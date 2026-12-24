@@ -69,6 +69,17 @@ pub(crate) const WILD_IMPORTS: [&str; 14] = [
 /// 1.2e-12 m.
 const SETTLES_ONE_TRIP_LATER: &str = "stepcode/TAIL_TURBINE.stp";
 
+/// The file whose marched edges are sampled afresh at every round trip:
+/// the samples move by up to 1e-9 m at ε 1e-9 and its export does not
+/// settle, so it is held to its band and not to its bytes
+/// (`a-marched-hole-edges-samples-move-within-the-band-at-every-round-trip`).
+const SAMPLED_AFRESH: &str = "odri/motor_antigravity_4004_custom_shaft.step";
+
+/// The refusal whose class follows the run's ε: at a coarse one it stops at
+/// a section edge before the class [`WILD_REFUSALS`] names. Its class is
+/// read off its pin ([`crate::tier_gate::refusal_at_run_eps`]).
+const CLASS_BY_EPS: &str = "low_cost_robot/gripper_trigger.step";
+
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose.
@@ -124,7 +135,7 @@ const WILD_REFUSALS: [(&str, &str); 12] = [
     ),
     // `an-imported-tangency-with-no-closed-form-locus-refuses`.
     (
-        "low_cost_robot/gripper_trigger.step",
+        CLASS_BY_EPS,
         "a tangency of its cylinder and its torus with no closed-form locus",
     ),
     // `an-untyped-uncertainty-value-refuses`.
@@ -618,11 +629,35 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
             );
             continue;
         }
+        if name == SAMPLED_AFRESH {
+            let (a, b) = (printed_points(&second), printed_points(&third));
+            assert_eq!(a.len(), b.len(), "{name}: the points a round trip prints");
+            let eps = Tol::witness().get().eps;
+            for (p, q) in a.iter().zip(&b) {
+                assert!(
+                    (*p - *q).norm() <= 2.0 * eps,
+                    "{name}: a round trip moves {p:?} to {q:?}"
+                );
+            }
+            continue;
+        }
         assert_eq!(
             second, third,
             "{name}: the second round trip's export must be byte-identical to the first's"
         );
     }
+}
+
+/// The points of a Part 21 text's `CARTESIAN_POINT` records, in order.
+fn printed_points(text: &str) -> Vec<geom_core::Point3<f64>> {
+    text.lines()
+        .filter(|l| l.contains("CARTESIAN_POINT("))
+        .map(|l| {
+            let at = l.rsplit_once('(').unwrap().1.trim_end_matches([')', ';']);
+            let x: Vec<f64> = at.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            geom_core::Point3::new(x[0], x[1], x[2])
+        })
+        .collect()
 }
 
 // ---- Row 3: the refusals -------------------------------------------
@@ -676,6 +711,12 @@ fn wild_refusals_are_typed_and_name_their_class() {
             .err()
             .unwrap_or_else(|| panic!("{name}: this fixture must refuse"));
         let message = err.render();
+        let class = if name == CLASS_BY_EPS {
+            crate::tier_gate::refusal_at_run_eps(&format!("tests/fixtures/wild/{name}"))
+                .expect("its pin at this ε is a refusal")
+        } else {
+            class
+        };
         assert!(
             test_utils::pinned_text::reads(&message, class),
             "{name}: refusal must name {class:?}, got: {message}"

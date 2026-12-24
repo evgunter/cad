@@ -1263,6 +1263,17 @@ pub(crate) fn refuses_at_run_eps(rel: &str) -> Option<bool> {
     expected(rel, row, "file").map(|d| matches!(d, Refused(_)))
 }
 
+/// **The refusal fragment the corpus file `rel` is pinned to at the run's
+/// ε**, read off the same pin as [`refuses_at_run_eps`]. `None` where that
+/// pin is no refusal, or not known.
+pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
+    let &(_, row) = CORPUS.iter().find(|(p, _)| *p == rel)?;
+    match expected(rel, row, "file")? {
+        Refused(fragment) => Some(fragment),
+        _ => None,
+    }
+}
+
 /// Every corpus file's disposition, and the positive tier-validity of
 /// every body that ships — at each tolerance in the sweep.
 #[test]

@@ -89,11 +89,16 @@ fn read(text: &str) -> Result<Body<f64>, String> {
 
 /// `text` imports to `native`'s counts and volume.
 fn reads_back(what: &str, native: &Body<f64>, text: &str) {
+    reads_back_to(1e-9, what, native, text);
+}
+
+/// [`reads_back`], its volume held to `within` of the native one.
+fn reads_back_to(within: f64, what: &str, native: &Body<f64>, text: &str) {
     let body = read(text).unwrap_or_else(|e| panic!("{what}: imports: {e}"));
     assert_eq!(arena_census(&body), arena_census(native), "{what}: census");
     let (got, want) = (volume(&body), volume(native));
     assert!(
-        (got - want).abs() < 1e-9 * want,
+        (got - want).abs() < within * want,
         "{what}: volume {got} against the native {want}"
     );
 }
@@ -441,6 +446,9 @@ fn a_ringed_wall_misstated_refuses_typed() {
 /// under the narrow one. An edge of theirs ends where the ruling sweep
 /// places a cut, which is on the boundary of the ball it is swept in. Red if
 /// that cut is left there: the edge then refuses at the band's own top.
+///
+/// Its marched edges are fitted within ε, so the volume's allowance follows
+/// ε above the default.
 #[test]
 fn two_united_crossing_rods_read_back() {
     let rod = |plane, r: f64, h: f64| {
@@ -464,5 +472,6 @@ fn two_united_crossing_rods_read_back() {
         &rod(run, 0.010, 0.080),
         &rod(SketchPlane::yz(), 0.006, 0.040),
     );
-    reads_back("two crossing rods", &native, &exported(&native));
+    let within = tol().get().eps.max(1e-9);
+    reads_back_to(within, "two crossing rods", &native, &exported(&native));
 }
