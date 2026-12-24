@@ -536,3 +536,70 @@ fn a_length_spans_a_parameter_only_over_a_least_speed() {
         "the enclosure holds a point standing still"
     );
 }
+
+/// The cubic whose coordinates are the polynomials of coefficients `x`,
+/// `y` and `z`, constant first.
+fn cubic(x: [f64; 4], y: [f64; 4], z: [f64; 4]) -> Curve3<f64> {
+    let net = |[a, b, c, d]: [f64; 4]| {
+        let third = 1.0 / 3.0;
+        [a, a + third * b, a + third * (2.0 * b + c), a + b + c + d]
+    };
+    let (x, y, z) = (net(x), net(y), net(z));
+    curve(bezier(
+        (0..4).map(|k| Point3::new(x[k], y[k], z[k])).collect(),
+    ))
+}
+
+/// **The price of no least speed**: a carrier that touches the ground at
+/// `0.3` and crosses it at `0.8`. With a least speed the touch is a window
+/// about itself and the crossing is found. With none, no parameter step is
+/// known to hold the touch's meetings, so its window is the whole span,
+/// and the refusal gives no meeting, the plain crossing included.
+#[test]
+fn a_touch_on_a_span_with_no_least_speed_refuses_the_whole_span() {
+    let height = [-0.072, 0.57, -1.4, 1.0];
+    let along = [0.0, 1e-3, 0.0, 0.0];
+    let steady = cubic([0.0, 1.0, 0.0, 0.0], along, height);
+    let stopping = cubic([-0.27, 1.8, -3.0, 0.0], along, height);
+    assert!(floor(&steady) > 0.0 && floor(&stopping) < 0.0);
+    for zero in ZEROS {
+        let read = |c| match cross(&Span::new(c, (0.0, 1.0)), &ground(), band(zero)) {
+            Err(refusal) => refusal,
+            Ok(read) => panic!("zero {zero:e}: the touch is undecided: {read:?}"),
+        };
+        let held = read(&steady);
+        assert!(
+            matches!(&held.found[..], [m] if (m.place.value() - 0.8).abs() < 1e-3),
+            "zero {zero:e}: {held:?}"
+        );
+        assert!(
+            held.windows.iter().all(|w| w.window.1 < 0.8),
+            "zero {zero:e}: {held:?}"
+        );
+        let whole = read(&stopping);
+        assert!(whole.found.is_empty(), "zero {zero:e}: {whole:?}");
+        assert!(
+            whole.windows.iter().any(|w| w.window == (0.0, 1.0)),
+            "zero {zero:e}: {whole:?}"
+        );
+    }
+}
+
+/// **A window is widened at the least speed**: a spline ten times slower
+/// at its start than at its middle. The window at the start, widened by
+/// the escalation, holds every parameter within that length of it. Red
+/// where the length is taken to parameters at a greater speed.
+#[test]
+fn a_window_is_widened_at_the_least_speed() {
+    let c = cubic([0.0, 0.1, 0.9, 0.0], [0.0; 4], [0.0; 4]);
+    assert!(floor(&c) > 0.0);
+    for zero in ZEROS {
+        let b = band(zero);
+        let (_, hi) = super::super::widened(&Span::new(&c, (0.0, 1.0)), (0.0, 0.0), b);
+        assert!(
+            c.eval(hi).x >= b.escalate(),
+            "zero {zero:e}: widened to {hi:e}, {:e} along",
+            c.eval(hi).x
+        );
+    }
+}

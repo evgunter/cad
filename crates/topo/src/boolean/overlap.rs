@@ -740,7 +740,12 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
 /// `params` of `span` in ascending order, by decided differences: the
 /// scalars carry no order of their own. Two that read equal are one cut,
 /// so the differences are metred at the span's greatest speed, and the
-/// arc between the two is no longer than the zero band.
+/// arc between the two is no longer than the zero band. The converse is
+/// not claimed: two kept apart may bound a piece shorter than the band.
+/// Their order is the difference's sign, which any positive speed keeps,
+/// and such a piece costs a placement and no answer, since a witness
+/// rests on where the piece's middle point stands in `y`, past the band
+/// from its boundary, and never on the piece's length.
 fn sort_params<T: Decide>(
     params: &mut Vec<T>,
     span: &Span<'_, T>,

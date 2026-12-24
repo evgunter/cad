@@ -1355,8 +1355,51 @@ mod tests {
     use geom_core::k_stats::decide;
     use geom_core::{Band, Margin, Point3, Sign, Vec3};
 
-    use super::{Piece, Read, at_end, read_polished, step_taken, stop_log, window, witnesses};
+    use super::{
+        Arcs, ParamSide, Piece, Read, at_end, read_polished, step_taken, stop_log, window,
+        witnesses,
+    };
     use crate::curve_pair::Span;
+
+    /// **A length no parameter step is known to cover reads the whole
+    /// carrier's curvature**, which nothing bounds: a hairpin with no least
+    /// speed, and a polyline that turns back, read on a straight run of it
+    /// clear of the corner. A run of any width there would bound it.
+    #[test]
+    fn a_curvature_with_no_least_speed_is_unbounded() {
+        use geom::NurbsCurve3;
+        use geom_core::spline::{KnotVector, Knots};
+        let spline = |knots: Vec<f64>, degree, points: &[[f64; 3]]| {
+            let knots = Knots::from(KnotVector::clamped(knots, degree).unwrap());
+            let net = points.iter().map(|&[x, y, z]| Point3::new(x, y, z));
+            let net = NurbsCurve3::new(knots, net.collect(), vec![1.0; points.len()]);
+            Curve3::Nurbs(std::sync::Arc::new(net.unwrap()))
+        };
+        let hairpin = spline(
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            2,
+            &[[-0.27, 0.0, 0.09], [0.63, 5e-4, -0.21], [-1.47, 1e-3, 0.49]],
+        );
+        let turning = spline(
+            vec![0.0, 0.0, 0.5, 1.0, 1.0],
+            1,
+            &[[0.0; 3], [1.0, 0.0, 0.0], [0.0; 3]],
+        );
+        for (label, c) in [("hairpin", hairpin), ("turning", turning)] {
+            let floor = geom::carrier_speed::speed_range(&c).0.get();
+            assert!(floor <= 0.0, "{label}: a least speed of {floor}");
+            let span = Span::new(&c, (0.0, 1.0));
+            let arcs = [
+                Arcs::Around,
+                Arcs::Toward(ParamSide::Above),
+                Arcs::Toward(ParamSide::Below),
+            ];
+            for arcs in arcs {
+                let bound = Read::of(&span).curvature_near(0.2, 1e-3, arcs);
+                assert!(bound == f64::INFINITY, "{label}: {bound}");
+            }
+        }
+    }
 
     /// **The one-sided window's reach, checked against its pairs**: the
     /// window of the pieces `pa` of `a` and `pb` of `b`, held at `s` and

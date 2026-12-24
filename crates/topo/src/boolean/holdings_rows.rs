@@ -738,6 +738,14 @@ pub(super) fn slow_edge(body: &mut Body<f64>, ends: [geom_core::Point3<f64>; 2],
     body.set_edge_curve(edge, spec, tol()).unwrap();
 }
 
+/// A tile's corners, the first standing past `y = 0`.
+const TILE: [(f64, f64); 4] = [
+    (0.125, 0.025),
+    (-0.625, -0.725),
+    (0.125, -1.475),
+    (0.875, -0.725),
+];
+
 /// **Two faces meeting in a corner that only slow edges bound meet in
 /// area**: a tile's corner stands a twentieth of a metre wide past a bar's
 /// far edge, and that edge and the tile's two all but stop at their
@@ -749,17 +757,61 @@ pub(super) fn slow_edge(body: &mut Body<f64>, ends: [geom_core::Point3<f64>; 2],
 fn a_corner_bounded_by_slow_edges_is_an_overlap() {
     let creep = 10.0 * tol().eps();
     let at = |(x, y): (f64, f64)| geom_core::Point3::new(x, y, 1.0);
-    let tile = [
-        (0.125, 0.025),
-        (-0.625, -0.725),
-        (0.125, -1.475),
-        (0.875, -0.725),
-    ];
-    let (mut x, fx) = at_one(&tile, true);
-    slow_edge(&mut x, [at(tile[0]), at(tile[1])], creep);
-    slow_edge(&mut x, [at(tile[3]), at(tile[0])], creep);
+    let (mut x, fx) = at_one(&TILE, true);
+    slow_edge(&mut x, [at(TILE[0]), at(TILE[1])], creep);
+    slow_edge(&mut x, [at(TILE[3]), at(TILE[0])], creep);
     let (mut y, fy) = at_one(&rect((-1.0, 1.0), (0.0, 1.0)), true);
     slow_edge(&mut y, [at((-1.0, 0.0)), at((1.0, 0.0))], creep);
     let got = overlap((&x, fx), (&y, fy), band());
     assert!(matches!(got, Ok(true)), "{got:?}");
+}
+
+/// **A union whose spline edges lie in a member's face refuses**: a tile
+/// lies flush in a block's top, its two top edges to one corner splines,
+/// and a bar set on the block covers it but for that corner, its foot a
+/// spline there. The judgement of the block with the tile stops at the
+/// first spline edge in the block's plane. The branch
+/// `sectarms/a-fitted-edge-lies-on-its-glued-face` reads such an edge:
+/// there this union builds, its bare top holds the block's and the tile's,
+/// and this row pins that and the solid's volume, 19.2.
+#[test]
+fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
+    use crate::boolean::nary::{NaryEnd, NaryMember, NaryOp, NaryRefusal, nary_boolean};
+    let t = tol();
+    let creep = 10.0 * t.eps();
+    let at = |(x, y): (f64, f64)| geom_core::Point3::new(x, y, 1.0);
+    let mut tile = prism_z::<f64>(&TILE, 0.5, 1.0, t).body;
+    slow_edge(&mut tile, [at(TILE[0]), at(TILE[1])], creep);
+    slow_edge(&mut tile, [at(TILE[3]), at(TILE[0])], creep);
+    let mut bar = brick::<f64>((-1.0, 1.0), (-1.6, 0.0), (1.0, 2.0), t);
+    slow_edge(&mut bar, [at((-1.0, 0.0)), at((1.0, 0.0))], creep);
+    let bodies = [
+        finished(
+            "block",
+            brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), t),
+            t,
+        ),
+        finished("tile", tile, t),
+        finished("bar", bar, t),
+    ];
+    let members: Vec<_> = (0..)
+        .zip(&bodies)
+        .map(|(rank, body)| NaryMember { body, rank })
+        .collect();
+    let run = nary_boolean(
+        NaryOp::Union,
+        &members,
+        crate::boolean::SweepStrategy::Realized,
+        t,
+    );
+    let NaryEnd::Refused(NaryRefusal::Judgement { a: 0, b: 1, error }) = &run.end else {
+        panic!("{:?}", run.end)
+    };
+    assert!(
+        matches!(
+            **error,
+            crate::boolean::BooleanError::SplineCrossingUnsettled { .. }
+        ),
+        "{error:?}"
+    );
 }
