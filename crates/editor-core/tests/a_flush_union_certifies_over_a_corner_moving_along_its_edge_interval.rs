@@ -33,6 +33,7 @@ use editor_core::{
     Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, UnitSym, VarDecl, VarName, evaluate,
 };
+use geom_core::decision::Predicate;
 use geom_core::k_stats::Role;
 use geom_core::{Decide, Interval, Sign, Sym, Tol};
 
@@ -40,7 +41,7 @@ use crate::blocks::block_on;
 use crate::fixture::{insert, len, step};
 
 /// A node's record: each decision's name, sign and role, in order.
-fn record<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<(&'static str, Sign, Role)> {
+fn record<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<(Predicate, Sign, Role)> {
     node.verdicts
         .iter()
         .map(|v| (v.predicate, v.sign, v.role))

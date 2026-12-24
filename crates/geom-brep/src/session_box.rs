@@ -421,8 +421,12 @@ mod tests {
             (line.at(length) - past).norm().lo() == 0.0,
             "the premise: the line's own far end reaches the point"
         );
-        let cover =
-            edge_cover(&Curve3::Line(line), ParamWindow::new(Interval::from_f64(0.0), length), ends).unwrap();
+        let cover = edge_cover(
+            &Curve3::Line(line),
+            ParamWindow::new(Interval::from_f64(0.0), length),
+            ends,
+        )
+        .unwrap();
         let (near, _) = cover.distance_range(&geom::cover::Site::Point(past));
         assert!(near.lo() > 6e-5, "{near:?}");
     }
