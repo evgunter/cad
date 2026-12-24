@@ -23,7 +23,6 @@ use topo::{Body, EdgeKey, FinishedBody as _, validate_geometric};
 use crate::band_closed_mixed_chain_shapes::{
     Outline, every_edge, rect, rim_where, tightest_interval, volume,
 };
-use crate::band_open_mixed_chain::assert_chamfer_unbuilt_at_the_tightest;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -206,34 +205,48 @@ fn same_cells<T: Decide + Bounds>(what: &str, a: &Body<T>, b: &Body<T>) {
     }
 }
 
+/// Whether `e` is what stops one of `rims` blended by itself: at
+/// `Interval` at ε = 1e-12, where some rims do not certify, whatever rim
+/// is beside them
+/// (`work/band/some-closed-rims-refuse-at-interval-at-eps-1e-12.md`,
+/// `work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
+fn stops_as_alone<T: Decide + Bounds + topo::AtRestPolicy>(
+    verb: Verb,
+    body: &Body<T>,
+    rims: [&[EdgeKey]; 2],
+    size: f64,
+    e: &BlendError,
+) -> bool {
+    tightest_interval::<T>()
+        && rims.iter().any(|rim| {
+            verb.run(body, rim, size).is_err_and(|alone| {
+                core::mem::discriminant(&alone.error) == core::mem::discriminant(e)
+            })
+        })
+}
+
 /// **The two rims `a` and `b` blend in one call**, requested in either
-/// order, as in two calls in either order, each at `dv`.
-///
-/// A chamfer's mixed rim is unbuilt at `Interval` at ε = 1e-12, by
-/// itself, and `mixed` says that one of the rims is mixed.
+/// order, as in two calls in either order, each at `dv`; or the call
+/// stops as one of the rims does alone ([`stops_as_alone`]).
 fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     verb: Verb,
     body: &Body<T>,
     [a, b]: [&[EdgeKey]; 2],
-    (size, dv, mixed): (f64, f64, bool),
+    (size, dv): (f64, f64),
 ) {
     let what = format!("{what}, {verb:?} at {}", core::any::type_name::<T>());
-    if mixed && verb == Chamfer && tightest_interval::<T>() {
-        let Err(e) = verb.run(body, &[a, b].concat(), size) else {
-            panic!("{what}: built where a chamfer's mixed rim is pinned to refuse");
-        };
-        assert_chamfer_unbuilt_at_the_tightest(&what, &e.error);
-        return;
-    }
-    let call = |edges: &[EdgeKey]| {
-        verb.run(body, edges, size)
-            .unwrap_or_else(|e| panic!("{what}: one call builds, got {:?}", e.error))
-    };
     let edges = [a, b].concat();
-    let one = call(&edges);
+    let one = match verb.run(body, &edges, size) {
+        Ok(one) => one,
+        Err(e) if stops_as_alone(verb, body, [a, b], size, &e.error) => return,
+        Err(e) => panic!("{what}: one call builds, got {:?}", e.error),
+    };
     let (v1, w1) = check(&what, body, &edges, &one, dv);
-    same_cells(&what, &one.body, &call(&[b, a].concat()).body);
+    let turned = verb
+        .run(body, &[b, a].concat(), size)
+        .unwrap_or_else(|e| panic!("{what}, b before a: builds, got {:?}", e.error));
+    same_cells(&what, &one.body, &turned.body);
     for (order, [first, second]) in [("a then b", [a, b]), ("b then a", [b, a])] {
         let what = format!("{what}, {order}");
         let mid = verb
@@ -290,13 +303,7 @@ fn a_bosss_top_and_base_blend_in_one_call() {
         let (body, base, top) = boss::<T>(n, 1.0);
         for verb in [Fillet, Chamfer] {
             let what = format!("a boss of {n} arcs");
-            composes(
-                &what,
-                verb,
-                &body,
-                [&base, &top],
-                (SIZE, boss_dv(verb), false),
-            );
+            composes(&what, verb, &body, [&base, &top], (SIZE, boss_dv(verb)));
         }
     }
     row::<f64>(3);
@@ -346,7 +353,7 @@ fn a_counterbores_step_blends_at_both_rims_in_one_call() {
         for verb in [Fillet, Chamfer] {
             let dv = verb.circle(0.7, true, SIZE) - verb.circle(0.3, false, SIZE);
             let what = format!("a counterbore of {n} arcs");
-            composes(&what, verb, &body, [&foot, &mouth], (SIZE, dv, false));
+            composes(&what, verb, &body, [&foot, &mouth], (SIZE, dv));
         }
     }
     row::<f64>(3);
@@ -403,7 +410,7 @@ fn a_disc_and_the_window_through_it_blend_in_one_call() {
         for verb in [Fillet, Chamfer] {
             let what = format!("a disc of {n} arcs");
             let dv = disc_dv(verb, 1.5, SIZE);
-            composes(&what, verb, &body, [&outer, &inner], (SIZE, dv, true));
+            composes(&what, verb, &body, [&outer, &inner], (SIZE, dv));
         }
     }
     row::<f64>(3);
@@ -452,7 +459,7 @@ fn a_bosss_top_above_a_lugs_foot_blends_in_one_call() {
             let (area, out) = verb.section(SIZE);
             let dv = area * (length + 2.0 * PI * out) - verb.circle(BOSS_R, true, SIZE);
             let what = "a boss over a lug";
-            composes(what, verb, &body, [&foot, &top], (SIZE, dv, true));
+            composes(what, verb, &body, [&foot, &top], (SIZE, dv));
         }
     }
     row::<f64>();
@@ -487,11 +494,12 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
     fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         what: &str,
         gaps: &[f64],
-        at: impl Fn(Verb, f64) -> (Body<T>, Vec<EdgeKey>, f64),
+        at: impl Fn(Verb, f64) -> (Body<T>, [Vec<EdgeKey>; 2], f64),
     ) {
         for verb in [Fillet, Chamfer] {
             for &gap in gaps {
-                let (body, edges, dv) = at(verb, gap);
+                let (body, [a, b], dv) = at(verb, gap);
+                let edges = [a.clone(), b.clone()].concat();
                 let what = format!(
                     "{what}, {verb:?}, {gap:e} between the bands, at {}",
                     core::any::type_name::<T>()
@@ -501,14 +509,11 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
                         assert!(gap > 0.0, "{what}: built");
                         check(&what, &body, &edges, &out, dv);
                     }
-                    Err(e) if gap > 0.0 => {
-                        assert!(
-                            what.contains("disc") && verb == Chamfer && tightest_interval::<T>(),
-                            "{what}: refused, {:?}",
-                            e.error
-                        );
-                        assert_chamfer_unbuilt_at_the_tightest(&what, &e.error);
-                    }
+                    Err(e) if gap > 0.0 => assert!(
+                        stops_as_alone(verb, &body, [&a, &b], SIZE, &e.error),
+                        "{what}: refused, {:?}",
+                        e.error
+                    ),
                     Err(e) => met_at_a_meter(&what, &e.error),
                 }
             }
@@ -518,12 +523,12 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
         let gaps = |apart: f64| [&[apart], met].concat();
         row::<T>("a boss", &gaps(1e3 * tol().eps()), |verb, gap| {
             let (body, a, b) = boss::<T>(2, 2.0 * SIZE + gap);
-            (body, [a, b].concat(), boss_dv(verb))
+            (body, [a, b], boss_dv(verb))
         });
         row::<T>("a disc", &gaps(0.01), |verb, gap| {
             let rho = window_reach() + 2.0 * SIZE + gap;
             let (body, a, b) = disc::<T>(rho, 3);
-            (body, [a, b].concat(), disc_dv(verb, rho, SIZE))
+            (body, [a, b], disc_dv(verb, rho, SIZE))
         });
     }
     let eps = tol().eps();

@@ -3008,6 +3008,14 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all review_10323::every_state_the_doors_reach_opens_again
 #   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
+# Two closed rims on one face, blended in one call and in two in either
+# order, both verbs, at f64 and Interval (a local run, dev, alone):
+#   16.2 s  sweep::all band_rims_sharing_a_face::a_bosss_top_and_base_blend_in_one_call
+#   19.2 s  sweep::all band_rims_sharing_a_face::a_counterbores_step_blends_at_both_rims_in_one_call
+#   51.1 s  sweep::all band_rims_sharing_a_face::a_disc_and_the_window_through_it_blend_in_one_call
+#   22.8 s  sweep::all band_rims_sharing_a_face::a_bosss_top_above_a_lugs_foot_blends_in_one_call
+#   53.9 s  sweep::all band_rims_sharing_a_face::two_bands_that_meet_on_their_shared_face_refuse_at_a_meter
+#    1.9 s  sweep::all band_rims_sharing_a_face::every_edge_of_a_bossed_plate_fillets_in_one_call
 default-filter = """
 not (
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |

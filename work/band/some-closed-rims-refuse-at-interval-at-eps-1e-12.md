@@ -1,0 +1,32 @@
+---
+id: some-closed-rims-refuse-at-interval-at-eps-1e-12
+kind: issue
+title: Some closed rims' chamfers refuse at Interval at ε = 1e-12, with no rim beside them
+status: open
+opened: 2026-12-24
+---
+
+Found by the annulus-beside-mixed lane (2026-12-24), at the 1e-12 row of
+`band_rims_sharing_a_face`. No shared face is involved: each rim refuses
+by itself, and each builds at `f64`, and at `Interval` at ε = 1e-9.
+
+**Measured** at `Interval` at ε = 1e-12, size 0.1:
+
+| Rim, chamfered | Refusal |
+|---|---|
+| the top of a two-arc cylinder, radius 0.8 | `NotFinished`: a `Pcurve` finding, `Escalated { check: Envelope }`, margin in `[0, 1.06e-12]` |
+| the base and the top of a boss of that radius | the same, to 1.40e-12 and 1.15e-12 |
+| a counterbore's step, at least one of its two rims | the same, to 1.53e-12 |
+| the top of a three-arc disc, radius 1.27, 0.5 thick | `Op`, "surgery contact edge": `Escalated { check: SurfaceResidual }` |
+
+The top of a cylinder of radius 0.5 builds. The disc's top refuses
+filleted too, on the seam that
+`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`
+holds (`SeamUnspanned`).
+
+So the enclosures at these radii are a little wider than the band. Which
+terms carry the width is not measured. The mixed rim's own refusal there is
+`every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12`.
+
+`band_rims_sharing_a_face::stops_as_alone` lets a pair refuse there where
+one of its rims refuses alone, for this row and for `SeamUnspanned`.
