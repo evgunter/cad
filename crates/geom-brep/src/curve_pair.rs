@@ -1385,6 +1385,10 @@ fn window_off<T: geom::StoresFoot>(
 /// meeting and no second one. Read from each end of each span, nearest
 /// meeting first, until a run is not certified.
 ///
+/// **A root that stands apart from the end is not the end's** ([`apart`]):
+/// the spans cross there, inside the stretch, and it is a second meeting. A
+/// touch crosses nothing, and joins.
+///
 /// Answers, for each of `points`, the index of the one that stands for it.
 /// Each end's run is read over all the meetings found, whichever another
 /// end's has joined, and the joins are combined after: meetings joined to one
@@ -1396,8 +1400,9 @@ fn joined_to_ends<T: Decide>(
     points: &[Meeting<T>],
     band: Band,
 ) -> Vec<usize> {
-    let on_a: Vec<_> = points.iter().map(|m| (m.on_a, m.on_b)).collect();
-    let on_b: Vec<_> = points.iter().map(|m| (m.on_b, m.on_a)).collect();
+    let touch = |m: &Meeting<T>| matches!(m.kind, MeetingKind::Touch { .. });
+    let on_a: Vec<_> = points.iter().map(|m| (m.on_a, m.on_b, touch(m))).collect();
+    let on_b: Vec<_> = points.iter().map(|m| (m.on_b, m.on_a, touch(m))).collect();
     let mut of: Vec<usize> = (0..points.len()).collect();
     for (own, other, hits) in [(a, b, on_a), (b, a, on_b)] {
         for end in [SpanEnd::Start, SpanEnd::Stop] {
@@ -1421,21 +1426,22 @@ fn joined_to_ends<T: Decide>(
 }
 
 /// The meetings that `own`'s run from `end` joins to the meeting there, each
-/// with that one, of `hits`, the meetings' places on `own` and on `other`.
+/// with that one, of `hits`, the meetings' places on `own` and on `other` and
+/// whether each is a touch.
 fn run_from<T: Decide>(
     own: &Span<'_, T>,
     end: SpanEnd,
     other: &Span<'_, T>,
-    hits: &[(Hit<T>, Hit<T>)],
+    hits: &[(Hit<T>, Hit<T>, bool)],
     band: Band,
 ) -> Vec<(usize, usize)> {
     let mut joins = Vec::new();
-    let at_the_end = |(on, _): &(Hit<T>, Hit<T>)| matches!(on, Hit::End(e) if *e == end);
+    let at_the_end = |(on, ..): &(Hit<T>, Hit<T>, bool)| matches!(on, Hit::End(e) if *e == end);
     let Some(to_end) = hits.iter().position(at_the_end) else {
         return joins;
     };
     let mut inside: Vec<(usize, T)> = Vec::new();
-    for (k, (on, _)) in hits.iter().enumerate() {
+    for (k, (on, ..)) in hits.iter().enumerate() {
         let Hit::On { t, .. } = *on else { continue };
         let nearer = |&(_, s): &(usize, T)| match end {
             SpanEnd::Start => before(t, s),
@@ -1447,12 +1453,34 @@ fn run_from<T: Decide>(
     let at = own.at(Hit::End(end));
     let held = (at, other.at(hits[to_end].1));
     for (k, t) in inside {
-        if !run_joins(own, other, [held, (t, other.at(hits[k].1))], band) {
+        let run = [held, (t, other.at(hits[k].1))];
+        if !run_joins(own, other, run, band) || (!hits[k].2 && apart(own, other, run, band)) {
             break;
         }
         joins.push((to_end, k));
     }
     joins
+}
+
+/// **Whether a root stands apart from the meeting at `own`'s end**, each its
+/// parameters on `own` and on `other`: it is past the zero from both spans'
+/// tangents at the meeting (`pose`'s module docs, "A root at a found meeting").
+/// A chord that either of them cannot tell from its tangent is too shallow to be
+/// told from a touch. One left open stands apart, and the two are then two
+/// meetings in one stretch, which escalates ([`stretches`]).
+fn apart<T: Decide>(
+    own: &Span<'_, T>,
+    other: &Span<'_, T>,
+    [end, to]: [(T, T); 2],
+    band: Band,
+) -> bool {
+    let rise = |span: &Span<'_, T>, from: T, to: T| {
+        let run = span.carrier().deriv(from);
+        let chord = span.carrier().eval(to) - span.carrier().eval(from);
+        chord.cross(run).norm() / run.norm()
+    };
+    let least = rise(own, end.0, to.0).min(rise(other, end.1, to.1));
+    !pose::in_zero(least, band)
 }
 
 /// **Whether `own`'s run from the meeting at its end joins the one it goes

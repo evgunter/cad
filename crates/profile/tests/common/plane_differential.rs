@@ -103,10 +103,15 @@ pub enum Difference {
     /// right: `arc_span`'s margin moves by `cos(θ/4)` of the distance past
     /// the arc's end (its doc), so the band there reaches further.
     SegTouchesPastAnArcsEnd,
-    /// `seg` reads an overlap, or a contact away from where the instance
-    /// has its one meeting, and between the two places the segments stay
-    /// within the band. `seg` is right: the run is longer than a point, or
-    /// the segments cross in it, and the meeting does not say so
+    /// Each reads one meeting, at places that the segments stay within the band
+    /// between, and no crossing stands apart from the instance's
+    /// ([`a_crossing_apart`]). Neither is wrong: it is one stretch, and each
+    /// names a point of it, `seg` the carriers' and the instance the end that is
+    /// on it.
+    OneStretchNamedElsewhere,
+    /// `seg` reads an overlap, or a crossing in a stretch where the instance
+    /// has a meeting that is not at it. `seg` is right: the run is longer than a
+    /// point, or the segments cross in it, and the meeting does not say so
     /// (`work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md`).
     StretchAsAPoint,
     /// The instance reads a meeting of two segments that are apart. `seg`
@@ -460,6 +465,18 @@ fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
 /// thousandth is the second order of the two lengths.
 const SEG_REACHES: f64 = 2.002;
 
+/// **Whether a crossing `chord` from a meeting stands apart from it**: past
+/// `zero` from the tangent there of the flatter of the two, `chord²/2r`. Short
+/// of that the two are one, a chord too shallow to be told from a touch; and so
+/// is any beside a line, which is its own tangent.
+fn a_crossing_apart(pair: [Shape; 2], chord: f64, zero: f64) -> bool {
+    let bend = pair.map(|s| match s {
+        Shape::Line(..) => 0.0,
+        Shape::Arc { r, .. } => 1.0 / r,
+    });
+    chord * chord / 2.0 * bend[0].min(bend[1]) > zero
+}
+
 /// How much of a distance past an arc's end `seg`'s span margin keeps.
 fn kept(s: Shape) -> f64 {
     match s {
@@ -611,6 +628,10 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                         None => return wrong(&format!("seg reads {read:?} at {at:?}, a {kind:?}")),
                     }
                 }
+                let crosses: Vec<P> = (c.iter())
+                    .filter(|(_, kind)| *kind == Kind::Crossing)
+                    .map(|&(p, _)| less(p, origin))
+                    .collect();
                 let (c, m) = (points(&c), points(&m));
                 let held = |p: P, q: P| stays_within(s, o, [p, q], escalate + slack);
                 // A place `seg` reads past an arc's end by its margin there.
@@ -624,7 +645,12 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                             continue;
                         }
                         let found = if other.iter().any(|&q| held(p, q)) {
-                            Difference::StretchAsAPoint
+                            let crosses = seg_alone && crosses.contains(&p);
+                            if crosses && a_crossing_apart([s, o], nearest, zero + slack) {
+                                Difference::StretchAsAPoint
+                            } else {
+                                Difference::OneStretchNamedElsewhere
+                            }
                         } else if nearest * kept <= 2.0 * escalate + slack || (seg_alone && past(p))
                         {
                             Difference::SegTouchesPastAnArcsEnd

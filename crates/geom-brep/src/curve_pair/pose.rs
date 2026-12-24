@@ -765,11 +765,14 @@
 //! within the zero of the other span far from every root, and the spans change
 //! sides at a root that the end does not stand at.
 //!
-//! **A root is at a place `θ` of the first circle where it stands within the
-//! zero of that circle's tangent there**, `r₁·(1 − cos Δ)`, `Δ` the angle
-//! between: a chord too shallow to be told from a touch. Every root of two
-//! circles that is at no found meeting is offered, solved for by itself. Where
-//! a meeting is at one, the other is its reflection. The pair is a touch where
+//! **A root is at another place of the pair where it stands within the zero of
+//! the flatter circle's tangent there**: a chord too shallow to be told from a
+//! touch. A chord `c` stands `c²/2r` off the tangent at its end, and on the
+//! first circle `c² = 2r₁²(1 − cos Δ)`, `Δ` the angle between. (The rounder
+//! circle leaves its tangent sooner, and by that alone a sliver within the zero
+//! would be two crossings in one order of the pair and a touch in the other.)
+//! Every root of two circles that is at no found meeting is offered, solved for
+//! by itself. Where a meeting is at one, the other is its reflection. The pair is a touch where
 //! an extreme is within the zero and the roots are at the extreme.
 //!
 //! An offered root that is on both spans is a meeting beside the found one.
@@ -778,7 +781,8 @@
 //! a span it is none, so a cusp whose arcs only touch, or whose crossing is
 //! behind its joint, is one meeting.
 //!
-//! **A line and a conic need no such reading.** Let `J` be a found meeting `h`
+//! **A line and a conic need no such reading**, a line being its own tangent.
+//! It holds of the conic's too. Let `J` be a found meeting `h`
 //! from the line, `h` within the zero, and `X` the root on its side of the
 //! extremes. The conic is convex, so from `J` to `X` it runs on the line's side
 //! of its tangent at `J`: at `X` that tangent is at a height from `0` to `h`
@@ -2587,7 +2591,7 @@ fn zero_proof<T: Decide>(gap: T, band: Band) -> Result<Sign, geom_core::Indeterm
 
 /// Whether [`zero_proof`] holds, as a [`first_road`]: where it does not, the
 /// log keeps nothing of it.
-fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
+pub(super) fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
     first_road(Sign::Positive, || zero_proof(gap, band))
 }
 
@@ -3285,9 +3289,14 @@ fn coplanar_circles<T: Decide>(
     )
     .principal_as(EdgePairPose::Branch, Band::least());
     let range = past(T::zero(), toward);
-    // How far a root stands from the first circle's tangent at another place
-    // (module docs, "A root at a found meeting").
-    let one_with = |at: T, root: T| in_zero(ra * (T::one() - (root - at).cos()), band);
+    // How far a root stands from the flatter circle's tangent at another place,
+    // from the chord between them on the first (module docs, "A root at a found
+    // meeting").
+    let flatter = ra.max(rb);
+    let one_with = |at: T, root: T| {
+        let rise = ra.powi(2) * (T::one() - (root - at).cos()) / flatter;
+        in_zero(rise, band)
+    };
     let [ahead, behind] = range.roots();
     let touches = |extreme: T, at: T| {
         let height = kb.height_of(ka.point_at(at));
