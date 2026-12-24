@@ -1988,7 +1988,7 @@ struct FootSpeed<T: geom_core::Real> {
 }
 
 /// The carriers whose window floor reads the window
-/// ([`geom::carrier_speed::window_speed`]); any other's is its span's.
+/// ([`geom::carrier_speed::speed_inf_between`]); any other's is its span's.
 #[derive(Clone, Copy)]
 enum FootCarrier<T: geom_core::Real> {
     Line(geom::Line<T>),
@@ -2009,7 +2009,7 @@ impl<T: Decide> FootSpeed<T> {
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
     fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
-        let floor = geom::carrier_speed::speed_between(carrier, lo, hi).0;
+        let floor = geom::carrier_speed::speed_inf_between(carrier, lo, hi);
         geom_core::k_stats::decide_positive(
             GermJoinRead::FootSpeed,
             Margin::metered(hi - lo, floor),
@@ -2026,11 +2026,11 @@ impl<T: Decide> FootSpeed<T> {
     }
 
     /// **A floor on the carrier's speed over every parameter between `a`
-    /// and `b`** ([`geom::carrier_speed::speed_between`]), never below
+    /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
     /// the span's.
     fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
-            let w = geom::carrier_speed::speed_between(&carrier, a, b).0;
+            let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
             geom_core::InfSpeed::new(w.get().max(self.floor.get()))
         };
         match self.carrier {
@@ -5351,8 +5351,9 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     };
     let (mut o, mut r) = (read(outer)?, read(ring)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
-    // a limit either loop's witnesses met still refuses as its own.
-    let undecided = |x: &Reading| matches!(x, Reading::Undecided(t) if !t.kept.met_a_limit());
+    // a limit or a cap either loop's witnesses met still refuses as its own.
+    let undecided =
+        |x: &Reading| matches!(x, Reading::Undecided(t) if !t.kept.met_a_limit_or_cap());
     if undecided(&o) && undecided(&r) {
         if sliver_along_a_slit(red, side, face, ring)? {
             r = Reading::Side(SideCode::Out);
@@ -5857,10 +5858,13 @@ fn loop_roles(
         (Reading::Side(o), _) => Ok(in_first(o, outer, ring)),
         (Reading::Undecided(_), Reading::Side(r)) => Ok(in_first(r, ring, outer)),
         // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
-        // a limit is named, an in-band reading is not (it is about one
-        // point), so both of those and an empty one read undecided.
+        // a cap reached and a limit are named, an in-band reading is not
+        // (it is about one point), so both of those and an empty one read
+        // undecided.
         (Reading::Undecided(o), Reading::Undecided(r)) => Err(match o.kept.then(r.kept).ranked() {
-            geom_core::ladder::Ranked::Blocked(e) => BooleanError::Containment(e),
+            geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+                BooleanError::Containment(e)
+            }
             geom_core::ladder::Ranked::InBand(_)
             | geom_core::ladder::Ranked::Unsettled(_)
             | geom_core::ladder::Ranked::Neither => {
@@ -9702,7 +9706,7 @@ mod foot_rows {
             .unwrap(),
         ));
         assert!(
-            geom::carrier_speed::speed_between(&back, 0.0, 1.0).0.get() <= 0.0,
+            geom::carrier_speed::speed_inf_between(&back, 0.0, 1.0).get() <= 0.0,
             "fixture: the net's floor is not positive"
         );
         assert!(
