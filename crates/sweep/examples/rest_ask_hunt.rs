@@ -213,6 +213,13 @@ fn families() -> Vec<Fam> {
         }
         fam!(format!("iodonuty-equator{o}"), move |z| op(o, donut_io(z, 0.25 * z), at(along_y(rod(0.05 * z, 0.5 * z)), [1.225 * z, 0., 0.])));
     }
+    // The lathe's spline placement (`germ_sphere_torus_placements`), at size 1.
+    for o in ['+', '-', '&'] {
+        fam!(format!("moved-ball{o}"), move |z| {
+            let ball = mv(ball(0.5 * z), Vec3::new(0.3, 1.0, 0.2).normalize(), 1.1, [0.42 * z, -0.15 * z, 0.3 * z]);
+            op(o, donut(0.6 * z, 0.2 * z), ball)
+        });
+    }
     // Pipes.
     for o in ['+', '-', '&'] {
         for r in [0.2, 0.35, 0.5] {
