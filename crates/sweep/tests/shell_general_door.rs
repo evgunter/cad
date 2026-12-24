@@ -219,7 +219,7 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
 /// cap back onto the designated spline cap, which is an offset of a fit,
 /// and that is not built.
 #[test]
-fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
+fn a_spline_capped_box_shells_sealed_and_open_at_its_cap() {
     let eps = Tol::witness().eps();
     let (body, cap) = box_with_bumped_cap(0.0);
     let at_rest = finished("the spline-capped box", body, Tol::witness());
@@ -235,22 +235,17 @@ fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
-    let e = topo::shell_open(&at_rest, T, &[cap], Tol::witness())
-        .expect_err("an offset of a fit is not built");
+    let opened = topo::shell_open(&at_rest, T, &[cap], Tol::witness()).unwrap_or_else(|e| {
+        panic!(
+            "eps {eps:e}: the opened shell builds: {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
+    let (volume, pad) = volume_of("the opened shell", &opened.body);
+    let want = 4.0 - (2.0 - 2.0 * T).powi(2) * (1.0 - T);
     assert!(
-        matches!(
-            &e,
-            ShellError::Lift { face, error }
-                if *face == cap
-                    && matches!(
-                        error.as_ref(),
-                        ReplaceFaceError::Offset {
-                            error: geom_brep::OffsetError::ApproxNesting,
-                            ..
-                        }
-                    )
-        ),
-        "expected the lift to refuse offsetting the cavity's fit, got {e:?}"
+        (volume - want).abs() <= pad + 10.0 * eps,
+        "eps {eps:e}: the opened shell weighs {volume} against its closed form {want}"
     );
 }
 

@@ -534,7 +534,8 @@ pub enum ShellError<T: Real> {
         other: FaceKey,
         /// The measured distance between their planes, in meters.
         gap: T,
-        /// The wall the two offsets would need, `2t`.
+        /// What the two walls need between them: `2t`, or less where one of
+        /// the two is designated open.
         needed: T,
     },
     /// **Two moved walls meeting at an angle cross.** Two planar faces
@@ -790,8 +791,8 @@ impl<T: Real> ShellError<T> {
             ),
             Self::WallClearance { gap, needed, .. } => write!(
                 f,
-                "two faces face each other across {gap} of material and the two walls \
-                 need {needed}, so the cavity would self-intersect. Recourse: \
+                "two faces face each other across {gap} of material and the walls between them \
+                 need {needed}, so no room is left for a hollow. Recourse: \
                  {THINNER_WALL}",
                 gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
                 needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
@@ -1835,8 +1836,17 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         solid_charts.push((solid, charts));
     }
 
+    // How far each designated face goes in, by chart.
+    let depths = opening_depths(body, &solid_charts, open_faces, thickness);
+    let depth_of = |face: FaceKey| {
+        depths
+            .iter()
+            .find(|(faces, _)| faces.contains(&face))
+            .map_or(thickness, |&(_, depth)| depth)
+    };
+
     // ---- Decide: the walls are thick enough to hold two offsets. ----
-    wall_clearance(body, &partition, thickness, band)?;
+    wall_clearance(body, &partition, &depth_of, thickness, band)?;
 
     // ---- Decide: the designation. ----
     check_designation(body, &solid_charts, open_faces)?;
@@ -1916,7 +1926,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         for group in &mine {
             moves.push(crate::offset_together::ChartMove {
                 faces: group.to_vec(),
-                distance: inward(&cavity, group[0], thickness),
+                distance: inward(&cavity, group[0], depth_of(group[0])),
             });
         }
         // `ShellError::Face` carries ONE face, and the honest one is the
@@ -2202,12 +2212,19 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             ChartGroups::within(&out, lift_scope.faces_in_scope()).unwrap_or_else(|face| {
                 unreachable!("{face:?}, walked out of its solid's shells, resolved in that walk")
             });
-        let back = lift_to(&out, lift_charts.of(counterpart_chart), designated, band).map_err(
-            |error| ShellError::Lift {
-                face: designated,
-                error: Box::new(error),
-            },
-        )?;
+        let lift_error = |error| ShellError::Lift {
+            face: designated,
+            error: Box::new(error),
+        };
+        // A chart that stayed put is on the designated surface already.
+        let back = if crate::offset_restate::chart_moves(depth_of(designated), band)
+            .map_err(lift_error)?
+        {
+            lift_to(&out, lift_charts.of(counterpart_chart), designated, band)
+                .map_err(lift_error)?
+        } else {
+            T::zero()
+        };
         let lift_door = offset_door(&out, &lift_scope, band).map_err(|error| ShellError::Lift {
             face: designated,
             error: Box::new(error),
@@ -4903,13 +4920,16 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
 /// or a convex-edged pair whose offsets would have cleared; it cannot
 /// miss a planar pair within either window that crosses. A pair tilted
 /// further is read on the moved cavity ([`moved_walls_cross`]).
+///
+/// `depth_of` is how far each face goes in: `thickness`, or what
+/// [`opening_depths`] says of a designated face, which is no wall.
 fn wall_clearance<T: Decide>(
     body: &Body<T>,
     partition: &crate::offset_together::Scope,
+    depth_of: &impl Fn(FaceKey) -> T,
     thickness: T,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    let two_t = thickness + thickness;
     let planes = planar_faces(body, partition);
     for (i, a) in planes.iter().enumerate() {
         for b in &planes[i + 1..] {
@@ -4969,13 +4989,14 @@ fn wall_clearance<T: Decide>(
             // `gap - drift` bounds the wall from below: for `q` on `b`,
             // `(q − o_a)·n_a = ±gap + (q − o_b)·(n_a + n_b)`, since
             // `(q − o_b)·n_b = 0`, and `|q − o_b| ≤ L`. Together the two
-            // offsets close that separation by `t·(1 − n_a·n_b) ≤ 2t`, so
-            // a wall of at least `2t` everywhere keeps them apart. Read in either window, so a tilted pair the cosine
+            // offsets, by `d_a` and `d_b`, close that separation by at most
+            // `d_a + d_b`, so a wall of that everywhere keeps them apart. Read in either window, so a tilted pair the cosine
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
+            let needed = depth_of(a.face) + depth_of(b.face);
             match decide(
                 ShellRead::WallClearance,
-                Margin::of(gap - drift - two_t),
+                Margin::of(gap - drift - needed),
                 band,
             )
             .map_err(|source| ShellError::Escalated {
@@ -4987,7 +5008,7 @@ fn wall_clearance<T: Decide>(
                         face: a.face,
                         other: b.face,
                         gap,
-                        needed: two_t,
+                        needed,
                     });
                 }
             }
@@ -5984,6 +6005,65 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
         || apart(a.lo.y - b.hi.y)
         || apart(b.lo.z - a.hi.z)
         || apart(a.lo.z - b.hi.z)
+}
+
+/// **How far each designated chart goes in with the cavity**: the depth of
+/// the deepest inner rim behind it, `t·(n_wall · n_opened)` over its
+/// boundary with the faces that stay, and never outward.
+///
+/// An opened shell is the walls of the faces that stay, so no point of the
+/// result depends on this distance. It is chosen so that the closed cavity
+/// the walls are built in exists wherever they do. Beside an upright wall or
+/// one that leans outward it is zero: the face stays put, and a tray is as
+/// deep as its floor leaves it, however shallow. Where the opened face runs
+/// smoothly into a round it is `t`, since the moved round no longer reaches
+/// the face where it was.
+fn opening_depths<T: Decide>(
+    body: &Body<T>,
+    solid_charts: &[(SolidKey, ChartGroups)],
+    open_faces: &[FaceKey],
+    thickness: T,
+) -> Vec<(Vec<FaceKey>, T)> {
+    let outward = |face: FaceKey, at| {
+        let view = body.proven_face(face);
+        let surface = view.expect_described();
+        // A spline has no normal at a point here: its face stays put.
+        geom_brep::is_analytic(surface)
+            .then(|| geom_brep::implicit_outward_normal(surface, view.record().sense, at).vec())
+    };
+    let mut depths = Vec::new();
+    for (_, charts) in solid_charts {
+        for (_, group) in charts.iter() {
+            if !open_faces.contains(&group[0]) {
+                continue;
+            }
+            let mut lean = T::zero();
+            for &face in group {
+                for he in body.proven_face(face).half_edges() {
+                    let mate =
+                        body.proven_mate(he, crate::live::link(EntityId::Face(face), "cycle"));
+                    let kept = body.face_of_linked(mate.mate);
+                    if open_faces.contains(&kept) {
+                        continue;
+                    }
+                    let half = proven(&body.half_edges, he, EntityId::HalfEdge);
+                    let Some(curve) = body.proven_edge(half.edge).certified() else {
+                        continue;
+                    };
+                    let (t0, t1) = curve.params();
+                    for at in
+                        [t0, geom_core::mid_param(t0, t1), t1].map(|t| curve.carrier().eval(t))
+                    {
+                        if let (Some(wall), Some(opened)) = (outward(kept, at), outward(face, at)) {
+                            lean = lean.max(wall.dot(opened));
+                        }
+                    }
+                }
+            }
+            depths.push((group.to_vec(), thickness * lean));
+        }
+    }
+    depths
 }
 
 /// The signed distance that moves `face` INTO the material: the
