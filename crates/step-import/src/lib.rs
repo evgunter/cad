@@ -30,9 +30,7 @@
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
-//!    built from its ratio vectors by `build_axes`, or is the rotation
-//!    nearest its axes where the file states them rigid within their
-//!    rounding, and its move is reported beyond that ([`NormalizationKind::PlacementReMinted`]); a
+//!    built from its ratio vectors by `build_axes`; a
 //!    cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
@@ -513,30 +511,18 @@ pub enum NormalizationKind {
     /// own splits) and the faces it became with every edge and vertex
     /// they use.
     FaceSplitAtC0Knot,
-    /// **A placement whose stated fields `build_axes` moved** (`[import]`,
-    /// `[tolerance.boundary]`): a placement frame whose fields as stated
-    /// are no rigid frame within their own rounding is built from its
-    /// ratio vectors by ISO 10303-42's `build_axes` (the axis normalized,
-    /// the reference direction projected perpendicular and normalized).
-    /// A STEP `direction` is a ratio vector, so normalizing one is its
-    /// meaning and moves nothing: `moved_by` is measured from the frame
-    /// of the two directions normalized (its columns the reference, the
-    /// axis crossed with it and the axis) to the built frame, as the
-    /// farthest a point of the session box moves. Keyed by the
-    /// `AXIS2_PLACEMENT_3D` of a surface's or curve's placement, or by an
-    /// assembly's `ITEM_DEFINED_TRANSFORMATION`, whose one entry sums its
-    /// two frames' moves and, where the pair reads as the identity at the
-    /// file's band, the snap to it. A file's ε_in bounds no such move
-    /// (`work/onehome/a-step-files-input-tolerance-has-no-bound-the-ratified-text-states.md`).
-    /// Keyed by that record's instance id, not a face; its census
-    /// pair is empty, since no face, edge or vertex changes.
-    PlacementReMinted {
-        /// The `AXIS2_PLACEMENT_3D` or `ITEM_DEFINED_TRANSFORMATION` whose
-        /// frames were moved.
+    /// **An assembly's placement read as the identity** (`[import]`,
+    /// `[tolerance.boundary]`): the pair of frames an
+    /// `ITEM_DEFINED_TRANSFORMATION` states moves no point of the session
+    /// box by a distance the file's band reads off zero, so the component
+    /// takes no motion, and some point moves for it. Keyed by that
+    /// record's instance id, not a face; its census pair is empty, since
+    /// no face, edge or vertex changes.
+    PlacementSnappedToIdentity {
+        /// The `ITEM_DEFINED_TRANSFORMATION` read as the identity.
         transform: u64,
-        /// The move (metres): over the session box, the farthest a point
-        /// moves between a frame normalized and built, summed over a
-        /// pair's frames and its snap to the identity.
+        /// The move (metres): the farthest a point of the session box
+        /// stands from where the stated pair would put it.
         moved_by: f64,
     },
     /// **Two surface records of one locus, made one** (`[import]`,
@@ -679,17 +665,19 @@ pub enum SingularityFound {
 /// vertices, the census pair being the mapping a reader needs to
 /// reconcile the file's counts with the body's. An **interpretation
 /// move** ([`NormalizationKind::OneRecord`],
-/// [`NormalizationKind::PlacementReMinted`],
+/// [`NormalizationKind::PlacementSnappedToIdentity`],
 /// [`NormalizationKind::CurvePromoted`]) changes what the file's
 /// statements are read as, by at most the distance it reports (a face
-/// carried onto another record, a frame built, a carrier promoted
+/// carried onto another record, a placement read as the identity, a
+/// carrier promoted
 /// within its certified residual), so the body differs from the stated
 /// geometry by that bound; its census pair is [`FaceCensus::EMPTY`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states; where the
-    /// kind names no face, the entity it does: an `AXIS2_PLACEMENT_3D` or
-    /// `ITEM_DEFINED_TRANSFORMATION` ([`NormalizationKind::PlacementReMinted`]),
+    /// kind names no face, the entity it does: an
+    /// `ITEM_DEFINED_TRANSFORMATION`
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`]),
     /// a curve ([`NormalizationKind::CurvePromoted`]). The ledger's own row
     /// type is filed
     /// (`work/importgate/the-move-ledger-wants-its-own-row-type.md`).

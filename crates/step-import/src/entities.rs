@@ -4,11 +4,9 @@
 //!
 //! The mapping reads each record as the kernel description it is
 //! evidence of, at the file's band ([`crate::interpret`]): every
-//! `axis2_placement_3d` becomes a kernel frame, the rotation nearest
-//! the three axes the file states where they are rigid within their
-//! rounding, and built by `build_axes` from its ratio vectors otherwise
-//! (the move reported);
-//! every elementary surface and conic becomes its kernel twin, a length
+//! `axis2_placement_3d` becomes a kernel frame, built by `build_axes`
+//! from its ratio vectors; every elementary surface and conic becomes
+//! its kernel twin, a length
 //! a construction takes only positive read as one; control points,
 //! knots and weights are exact. A cone placed at its base circle is
 //! moved to its apex. Units and uncertainty are *read* (parsed, not
@@ -19,7 +17,7 @@ use std::collections::BTreeMap;
 use geom::{Curve3, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Mat3, Point3, Vec3};
+use geom_core::{Affine3, Point3, Vec3};
 
 use crate::chart;
 use crate::error::StepImportError;
@@ -632,21 +630,17 @@ impl<'a> Resolver<'a> {
     /// is applied to every placement. An unset axis is `(0, 0, 1)` and an
     /// unset reference the first coordinate axis not parallel to the
     /// axis (`first_proj_axis`). Only a degenerate pair refuses: a
-    /// reference parallel to its axis states no frame. Where the stated
-    /// fields are no rigid frame within their own rounding, the move the
-    /// build made is reported ([`NormalizationKind::PlacementReMinted`],
-    /// keyed by the placement).
+    /// reference parallel to its axis states no frame.
     fn placement(&self, from: u64, id: u64) -> Result<geom::Frame<f64>, StepImportError> {
-        let (frame, _, moved) = self.placement_built(from, id)?;
-        if let Some(moved_by) = moved {
-            self.report_placement(id, moved_by);
-        }
-        Ok(frame)
+        Ok(geom::Frame::of_motion(&self.placement_motion(from, id)?))
     }
 
-    /// [`Self::placement`] unreported: the frame, the built motion, and
-    /// the move the build made where it made one beyond rounding.
-    fn placement_built(&self, from: u64, id: u64) -> Result<BuiltPlacement, StepImportError> {
+    /// [`Self::placement`] as the rigid motion it is.
+    fn placement_motion(
+        &self,
+        from: u64,
+        id: u64,
+    ) -> Result<geom_core::RigidMotion<f64>, StepImportError> {
         let args = self.simple(from, id, "AXIS2_PLACEMENT_3D")?;
         let expected = "AXIS2_PLACEMENT_3D(name, #location, #axis, #ref_direction)";
         let [_, location, axis, ref_dir] = args else {
@@ -661,20 +655,11 @@ impl<'a> Resolver<'a> {
             Value::Null => first_proj_axis(axis),
             _ => self.direction(id, as_ref(id, ref_dir, expected)?)?,
         };
-        // A frame the file states rigid within its own rounding is
-        // admitted as the rotation nearest it (the f64 door,
-        // `check_rigid`), a move of rounding alone, which is not reported.
-        // Any other is built by `build_axes`, its two directions' lengths
-        // read at the least band, as an exact comparison would: a ratio
-        // vector's length is no distance for the file's band to read, so
-        // only a vanishing one (a reference exactly along its axis) is
-        // degenerate, and the move is the build's to report.
-        if let Ok(rigid) =
-            geom_core::RigidMotion::check_rigid(&stated_affine(origin, axis, reference))
-        {
-            return Ok((geom::Frame::of_motion(&rigid), rigid, None));
-        }
-        let built = geom_core::RigidMotion::from_axis_and_reference(
+        // The two directions' lengths are read at the least band, as an
+        // exact comparison would: a ratio vector's length is no distance
+        // for the file's band to read, so only a vanishing one (a
+        // reference exactly along its axis) is degenerate.
+        geom_core::RigidMotion::from_axis_and_reference(
             origin,
             axis,
             reference,
@@ -686,33 +671,22 @@ impl<'a> Resolver<'a> {
             expected: "AXIS2_PLACEMENT_3D(name, #location, #axis, #ref_direction) \
                        whose reference direction is not parallel to its axis (a \
                        parallel pair states no frame)",
-        })?;
-        let frame = geom::Frame::of_motion(&built);
-        // A `direction` is a ratio vector, so dividing one by its length
-        // is what it means, not a move: the move is measured from the
-        // frame of the two directions normalized, and is none where that
-        // frame is rigid within its rounding (a reference the build only
-        // scaled).
-        let unit = |v: Vec3<f64>| v.checked_direction().map_or(v, |(u, _)| u);
-        let normalized = stated_affine(origin, unit(axis), unit(reference));
-        let moved = geom_core::RigidMotion::check_rigid(&normalized)
-            .is_err()
-            .then(|| in_box_displacement(&built.to_affine(), &normalized));
-        Ok((frame, built, moved))
+        })
     }
 
-    /// Records a placement move ([`NormalizationKind::PlacementReMinted`])
-    /// keyed by `id`, once.
-    fn report_placement(&self, id: u64, moved_by: f64) {
+    /// Records that the pair `id` was read as the identity
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`]), once however
+    /// often the pair is resolved.
+    fn report_identity_snap(&self, id: u64, moved_by: f64) {
         let mut normalizations = self.normalizations.borrow_mut();
         if normalizations.iter().any(|n| {
-            matches!(n.kind, NormalizationKind::PlacementReMinted { transform, .. } if transform == id)
+            matches!(n.kind, NormalizationKind::PlacementSnappedToIdentity { transform, .. } if transform == id)
         }) {
             return;
         }
         normalizations.push(StructureNormalization {
             face: id,
-            kind: NormalizationKind::PlacementReMinted {
+            kind: NormalizationKind::PlacementSnappedToIdentity {
                 transform: id,
                 moved_by,
             },
@@ -2712,9 +2686,9 @@ impl Resolver<'_> {
     /// motion `B ∘ A⁻¹`, composed as motions, so it is rigid by
     /// construction and nothing re-derives that from its entries. A
     /// `ref_direction` parallel to the axis leaves no frame at all and
-    /// refuses; a frame whose stated fields are no rigid frame within
-    /// their rounding is built all the same, and the move `build_axes`
-    /// made is reported ([`NormalizationKind::PlacementReMinted`]).
+    /// refuses. Where the pair reads as the identity and moves some point
+    /// of the session box, the snap is reported
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`]).
     fn item_defined_transformation(
         &self,
         from: u64,
@@ -2751,8 +2725,8 @@ impl Resolver<'_> {
         let [_, _, from_ref, to_ref] = args else {
             return Err(StepImportError::MalformedRecord { id, expected });
         };
-        let (_, ma, da) = self.placement_built(id, as_ref(id, from_ref, expected)?)?;
-        let (_, mb, db) = self.placement_built(id, as_ref(id, to_ref, expected)?)?;
+        let ma = self.placement_motion(id, as_ref(id, from_ref, expected)?)?;
+        let mb = self.placement_motion(id, as_ref(id, to_ref, expected)?)?;
         let refuse = |what: &'static str| StepImportError::Structure { id, what };
         // B ∘ A⁻¹, composed as motions: `A⁻¹` is `A`'s transpose, and
         // the product is `Affine3`'s own, bit for bit.
@@ -2765,16 +2739,13 @@ impl Resolver<'_> {
         // **Whether the pair places anything** — a lane choice: the
         // farthest a point of the session box moves under the motion,
         // read at the file's band. Zero takes the identity (no motion),
-        // in band and apart the motion itself. The pair's one ledger
-        // entry bounds every move its interpretation made: the frames'
-        // builds, and the snap to the identity where it moves any point.
+        // in band and apart the motion itself. The snap is reported where
+        // it moves any point.
         let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
         let identity =
             self.budget().read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
-        let snap = (identity && displacement != 0.0).then_some(displacement);
-        let moves = [da, db, snap];
-        if moves.iter().any(Option::is_some) {
-            self.report_placement(id, moves.iter().flatten().sum());
+        if identity && displacement != 0.0 {
+            self.report_identity_snap(id, displacement);
         }
         Ok((!identity).then_some(motion))
     }
@@ -2827,20 +2798,6 @@ fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
     // The stated ratios where they are a unit direction to rounding, the
     // built frame's axis otherwise.
     Some(geom_core::UnitVec3::stated(ratios).unwrap_or_else(|| built.w()))
-}
-
-/// A placement as interpretation built it: the frame, the same frame as a
-/// rigid motion, and the move the build made beyond rounding, if any.
-type BuiltPlacement = (geom::Frame<f64>, geom_core::RigidMotion<f64>, Option<f64>);
-
-/// A placement frame as the file states it, as a map: its columns the
-/// reference direction, the axis crossed with it and the axis,
-/// unnormalized.
-fn stated_affine(origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Affine3<f64> {
-    Affine3::from_parts(
-        Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
-        origin - Point3::origin(),
-    )
 }
 
 /// **The farthest a point of the session box moves between two maps**:

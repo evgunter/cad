@@ -79,8 +79,8 @@ mod a_seamless_frustum_wall_stands_at_the_origin;
 mod a_smooth_join_imports_by_the_must_carry_rule;
 #[path = "a_spline_walls_pole_is_read_where_its_half_bands_meet.rs"]
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
-#[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
-mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
+#[path = "a_step_placement_is_built_by_its_axes.rs"]
+mod a_step_placement_is_built_by_its_axes;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]

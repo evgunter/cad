@@ -151,7 +151,7 @@ geom_core::decisions! {
         /// read for unit length within its rounding.
         LineDirectionUnit,
         /// The K row a placement frame's two directions are decided under where
-        /// `build_axes` mints it ([`crate::NormalizationKind::PlacementReMinted`]).
+        /// `build_axes` mints it.
         PlacementAxes,
         /// A recognized circle's frame: its plane's normal, a direction already,
         /// and its seam radial's part square to it, each length read at the

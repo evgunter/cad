@@ -1641,13 +1641,13 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted {
+        NormalizationKind::PlacementSnappedToIdentity {
             transform,
             moved_by,
         } => {
             named::<&u64>(transform);
             named::<&f64>(moved_by);
-            "placement_re_minted"
+            "placement_snapped_to_identity"
         }
         NormalizationKind::SurfacePromotion { to, residual } => {
             named::<&f64>(residual);

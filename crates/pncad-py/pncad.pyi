@@ -5914,9 +5914,9 @@ class StructureNormalization:
     and `joined` are `one_record`'s (the surface record kept and the one
     its faces left), `singularity` is `chart_singularity_vertex`'s
     (`interior` or `inside_edge`), and `transform`
-    and `moved_by` are `placement_re_minted`'s (the placement whose
-    frames the import built by their axes, and the farthest a point of
-    the session box moved, in metres; `moved_by` also `one_record`'s,
+    and `moved_by` are `placement_snapped_to_identity`'s (the placement
+    the import read as the identity, and the farthest a point of the
+    session box moved, in metres; `moved_by` also `one_record`'s,
     the farthest a face on either of two records of one surface lies
     from the other's, `snapped`'s, how far the snap catalogue moved a
     point of a surface's faces (`relation` is which construction moved
@@ -5927,7 +5927,7 @@ class StructureNormalization:
     carrier stands off the one the build constructed, whose `face` is the
     `EDGE_CURVE`'s), each `None` on the other arms —
     present on every row, so a read never raises and a caller never has
-    to branch on `kind` first. On `placement_re_minted`, `face` is the
+    to branch on `kind` first. On `placement_snapped_to_identity`, `face` is the
     transformation's entity id, the row naming no face."""
 
     @property

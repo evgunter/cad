@@ -2483,9 +2483,9 @@ impl FaceCensus {
 /// `residual` is the certified deviation that let it
 /// (`surface_promotion`), `singularity` is where the file put the
 /// pole or apex import made a vertex (`chart_singularity_vertex`), and
-/// `transform` and `moved_by` are the assembly placement whose frames the
-/// import built by their axes and how far that moved a point of the
-/// session box (`placement_re_minted`, whose `face` is the
+/// `transform` and `moved_by` are the assembly placement the import read
+/// as the identity and how far that moved a point of the session box
+/// (`placement_snapped_to_identity`, whose `face` is the
 /// transformation's entity id).
 /// Present on every row, so a read never raises and a caller never has
 /// to branch on `kind` first.
@@ -2496,7 +2496,7 @@ pub(crate) struct StructureNormalization(pncad::step_import::StructureNormalizat
 #[pymethods]
 impl StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states, or on
-    /// `placement_re_minted` the `ITEM_DEFINED_TRANSFORMATION`'s, the row
+    /// `placement_snapped_to_identity` the `ITEM_DEFINED_TRANSFORMATION`'s, the row
     /// naming no face.
     #[getter]
     fn face(&self) -> u64 {
@@ -2581,20 +2581,20 @@ impl StructureNormalization {
         }
     }
 
-    /// The `ITEM_DEFINED_TRANSFORMATION` whose frames the import built by
-    /// their axes — on `placement_re_minted` alone.
+    /// The `ITEM_DEFINED_TRANSFORMATION` the import read as the identity —
+    /// on `placement_snapped_to_identity` alone.
     #[getter]
     fn transform(&self) -> Option<u64> {
         match &self.0.kind {
-            pncad::step_import::NormalizationKind::PlacementReMinted { transform, .. } => {
-                Some(*transform)
-            }
+            pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
+                transform, ..
+            } => Some(*transform),
             _ => None,
         }
     }
 
-    /// The move's bound (metres): how far building the frames moved a
-    /// point of the session box on `placement_re_minted`, how far a face
+    /// The move's bound (metres): how far reading the pair as the
+    /// identity moved a point of the session box on `placement_snapped_to_identity`, how far a face
     /// on either record lies from the other's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
@@ -2604,7 +2604,9 @@ impl StructureNormalization {
     #[getter]
     fn moved_by(&self) -> Option<f64> {
         match &self.0.kind {
-            pncad::step_import::NormalizationKind::PlacementReMinted { moved_by, .. }
+            pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
+                moved_by, ..
+            }
             | pncad::step_import::NormalizationKind::OneRecord { moved_by, .. }
             | pncad::step_import::NormalizationKind::Snapped { moved_by, .. }
             | pncad::step_import::NormalizationKind::VertexBuilt { moved_by }

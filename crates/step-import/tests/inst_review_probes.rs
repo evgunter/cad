@@ -313,7 +313,7 @@ fn an_in_band_displacement_is_carried_not_snapped() {
         .filter(|n| {
             matches!(
                 n.kind,
-                step_import::NormalizationKind::PlacementReMinted { transform: 194, .. }
+                step_import::NormalizationKind::PlacementSnappedToIdentity { transform: 194, .. }
             )
         })
         .collect();

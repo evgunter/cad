@@ -2526,7 +2526,7 @@ pub fn normalization_kind_tag(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted { .. } => "placement_re_minted",
+        NormalizationKind::PlacementSnappedToIdentity { .. } => "placement_snapped_to_identity",
         NormalizationKind::OneRecord { .. } => "one_record",
         NormalizationKind::Snapped { .. } => "snapped",
         NormalizationKind::CurvePromoted { .. } => "curve_promoted",
