@@ -1372,13 +1372,15 @@ suits the slot. How variables are stored is
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
     is the boundary as it is at each evaluation.
-  - A **`Path`** is a planar open chain of line and arc legs whose
-    numbers, like a profile's, are read only against each other, written
-    in the PATHS steps with no closing step. A path sweep is the exact
+  - A **`Path`** is a planar open chain of line, arc and ellipse arc
+    legs whose numbers, like a profile's, are read only against each
+    other, written in the PATHS steps with no closing step. A path sweep is the exact
     solid the section sweeps, carried rigidly along the path without
     turning about it: a line leg is an extrude, an arc leg a revolve,
     and a corner is an arc of radius zero. So a section that reaches
-    across a corner's axis does not build. The path's start frame stands
+    across a corner's axis does not build. *Not yet*: a sweep along an
+    ellipse arc leg refuses (`PathSweepRefusal::EllipseLeg`;
+    `work/pydoor/a-path-sweep-refuses-an-ellipse-arc-leg.md`). The path's start frame stands
     on the profile: its start at the profile's origin, its start tangent
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.

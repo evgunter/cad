@@ -329,10 +329,22 @@ fn head(
     d: Vec3<f64>,
     len: f64,
 ) -> f64 {
+    head_at(chart, uv, p, d, len, band())
+}
+
+/// [`head`], at a band given it.
+fn head_at(
+    chart: &NurbsSurface<f64>,
+    uv: &[(f64, f64)],
+    p: Point3<f64>,
+    d: Vec3<f64>,
+    len: f64,
+    band: Band,
+) -> f64 {
     let (body, face) = sheet(chart, uv);
     let q = p + d * len;
     let (line, (_, length)) = exact_segment([p.x, p.y, p.z], [q.x, q.y, q.z]);
-    crate::clearance::head_on(&body, face, &line, (0.0, super::place_mid(length)), band())
+    crate::clearance::head_on(&body, face, &line, (0.0, super::place_mid(length)), band)
         .unwrap()
         .reached
 }
@@ -340,7 +352,11 @@ fn head(
 /// The first length past which `off` is over the level, by halving
 /// between `0` and `far`, where it is.
 fn leaves_at(off: impl Fn(f64) -> f64, far: f64) -> f64 {
-    let level = head_level(band());
+    leaves(off, far, head_level(band()))
+}
+
+/// [`leaves_at`], at a level given it.
+fn leaves(off: impl Fn(f64) -> f64, far: f64, level: f64) -> f64 {
     let (mut a, mut b) = (0.0, far);
     for _ in 0..90 {
         let m = 0.5 * (a + b);
@@ -352,7 +368,12 @@ fn leaves_at(off: impl Fn(f64) -> f64, far: f64) -> f64 {
 /// **A head leaving a spline face from its corner ends at its leave**: a
 /// wall that turns along its rulings (`z = 0.6·x·y`, the shape a twisted
 /// loft's wall has at its corner), from each of two corners into the face,
-/// at sines from `1e-4` to 0.8: the wall's leave, by its own form.
+/// at sines from `1e-4` to 0.8: the wall's leave, by its own form. At the
+/// run's band, and at one of `ε = 2e-12` whatever the run's.
+///
+/// Red at the finer band where a place beside the trim is placed only past a
+/// distance near the whole band, as the run's admission floor is: at a corner
+/// no path is then placed, and the head stops inside the band.
 ///
 /// Red where a spline face's stop is cleared at the band: the steep heads
 /// stop at the sides' leaves. Red where such a face is not read: the head
@@ -362,13 +383,17 @@ fn leaves_at(off: impl Fn(f64) -> f64, far: f64) -> f64 {
 fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
     let c = 0.6;
     let chart = twisted(c);
-    let level = head_level(band());
+    let fine = Band::new(2e-12, 2e-11).unwrap();
     // Its distance to the wall, to second order in it: far under the
     // rows' margin at the level.
     let off = |p: Point3<f64>| {
         (p.z - c * p.x * p.y).abs() / (1.0 + (c * p.x).powi(2) + (c * p.y).powi(2)).sqrt()
     };
-    for (corner, turn) in [((0.1, 0.1), 1.0), ((0.9, 0.9), -1.0)] {
+    for (band, corner, turn) in [band(), fine]
+        .into_iter()
+        .flat_map(|band| [(band, (0.1, 0.1), 1.0), (band, (0.9, 0.9), -1.0)])
+    {
+        let level = head_level(band);
         for (a, b) in [(1.0, 1.0), (0.4, 1.0)] {
             for sine in [1e-4, 1e-2, 0.04, 0.1, 0.5, 0.8] {
                 let p = chart.eval(corner.0, corner.1);
@@ -382,11 +407,11 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
                 while off(p + d * far) <= level {
                     far *= 1.05;
                 }
-                let want = leaves_at(|s| off(p + d * s), far);
-                let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), p, d, 0.05);
+                let want = leaves(|s| off(p + d * s), far, level);
+                let got = head_at(&chart, &rect((0.1, 0.9), (0.1, 0.9)), p, d, 0.05, band);
                 assert!(
-                    off(p + d * got) >= 0.999 * head_least(band()) && got <= 1.000_01 * want,
-                    "from {corner:?} along ({a}, {b}) at sine {sine}: {got:e} of {want:e}"
+                    off(p + d * got) >= 0.999 * head_least(band) && got <= 1.000_01 * want,
+                    "{band:?}, from {corner:?} along ({a}, {b}) at sine {sine}: {got:e} of {want:e}"
                 );
             }
         }
@@ -1033,12 +1058,11 @@ fn a_heads_stop_says_whether_it_ended_past_the_band() {
 /// cells beside the side stay undecided within a band past it, where the
 /// rest starts, and the reading stalls there.
 ///
-/// **At `ε = 1e-12` only the steep ones clear**: the others stop at the
-/// cutter's floor, their low end about 0.95 of the band, since the rest
-/// starts a tenth of the band past it, less than the enclosures there tell
-/// apart. A refusal, and never a rest read in the band
-/// (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`). At
-/// `3e-12` all clear.
+/// **Under `ε = 2e-12` one may stop at the cutter's floor instead**: the rest
+/// starts a tenth of the band past it, about as much as the enclosures there
+/// tell apart, so which of them clear turns on last digits. Each clears or
+/// stops, a refusal by its budget, and none is read in the band
+/// (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`).
 #[test]
 fn a_rest_that_starts_beside_a_spline_faces_side_clears() {
     use super::{Read, STALL_CUTS, read_to_face};
@@ -1078,10 +1102,9 @@ fn a_rest_that_starts_beside_a_spline_faces_side_clears() {
                 );
                 (head, read)
             });
-            let floored = band().zero() < 3e-12 && (inside, sine) != (20.0, 0.3);
             let right = match rest {
-                Read::Clear => !floored,
-                Read::Undecided(RunStop::Floor, _) => floored,
+                Read::Clear => true,
+                Read::Undecided(RunStop::Floor, _) => band().zero() < 2e-12,
                 _ => false,
             };
             assert!(
