@@ -12966,7 +12966,7 @@ mod end_rule_rows {
                 let (u, v) = ends(k);
                 of == [u, v] || of == [v, u]
             });
-            found.next().expect("the chord")
+            found.next().unwrap()
         };
         let chord = prism.body.proven_edge(edge([p, q]));
         let (u, v) = crate::query::edge_ends(&prism.body, edge([p, q]));
