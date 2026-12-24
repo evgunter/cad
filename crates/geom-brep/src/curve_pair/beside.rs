@@ -1,4 +1,5 @@
-//! Whether two spans that share an end stand apart past it.
+//! Whether two spans that share an end stand apart past it, and the parts
+//! of one span that may meet each other.
 //!
 //! Two edges that leave one vertex stand within the band of each other
 //! beside it, on every body, so [`super::meet`] may refuse them there: how
@@ -45,6 +46,11 @@
 //! ([`keeps_a_side`]). What it still allows is a pass over the other span
 //! less than the escalation deep, and a return into the band on the side it
 //! left on, neither a crossing by the band.
+//!
+//! **One span against itself** is two spans of one curve: the parts of it
+//! that run on ([`parts_that_run_on`]), none of which meets itself, read
+//! against each other. Two parts beside each other share the cut between
+//! them as an end.
 
 use core::convert::Infallible;
 

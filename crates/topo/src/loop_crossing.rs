@@ -189,11 +189,13 @@ impl<T: geom_core::Real> Read<'_, T> {
         T: geom_core::Decide + geom_core::Bounds,
     {
         if self.ends.iter().all(|end| end.vertex().is_some()) {
+            // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
             return crate::boxes::edge_box(body, self.edge, pad);
         }
         let (carrier, (t0, t1)) = (self.span.carrier(), self.span.params());
         let ends = (carrier.eval(t0), carrier.eval(t1));
         let window = geom::cover::ParamWindow::new(t0, t1);
+        // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
         crate::boxes::cover_box(&crate::cover::edge_cover_over(carrier, window, ends), pad)
     }
 
@@ -334,7 +336,6 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
         }
     }
     let pad = crate::boxes::sweep_pad(band);
-    // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
     let boxes: Vec<bvh::Aabb> = reads.iter().map(|r| r.boxed(body, pad)).collect();
     let tree = bvh::Bvh::build(&boxes);
     let mut arm = Arm {
