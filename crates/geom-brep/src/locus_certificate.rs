@@ -1112,7 +1112,8 @@ mod tests {
         };
         let marched =
             LocusCertificate::searched(Curve3::Nurbs(Arc::new(ruling)), lane, extent, band())
-                .unwrap_or_else(|refused| panic!("{:?}", refused.error));
+                .map_err(|refused| refused.error)
+                .unwrap();
         for held in [&marched, &marched.narrowed().unwrap()] {
             let region = held.0.search.unwrap().region.unwrap();
             assert_eq!(region.extent, extent);
