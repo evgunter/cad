@@ -1141,16 +1141,18 @@ pub fn nt_poly_volume(poly: &NtPoly) -> f64 {
 
 /// The body's mass properties at the pinned resolution: its volume and
 /// its surface area, read off the B-rep.
-pub fn body_props(body: &Body<f64>) -> topo::MassProperties<f64> {
+pub fn body_props(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> topo::MassProperties<f64> {
     topo::test_support::pinned_volume(
         "the meshed body",
-        &sweep::test_support::at_rest(body, Tol::witness()),
+        &finished("the meshed body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
 }
 
 /// [`body_props`]' volume.
-pub fn body_volume(body: &Body<f64>) -> f64 {
+pub fn body_volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     body_props(body).volume
 }
 
@@ -1158,7 +1160,13 @@ pub fn body_volume(body: &Body<f64>) -> f64 {
 /// chordal deficit of the body's, both read off the B-rep
 /// (`mesh::validate::check_volume`), and every sphere-, cylinder-,
 /// torus- and sheet-face triangle wound outward ([`assert_outward`]).
-pub fn assert_meshed_geometry(label: &str, body: &Body<f64>, mesh: &mesh::Mesh, delta: f64) {
+pub fn assert_meshed_geometry(
+    label: &str,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    mesh: &mesh::Mesh,
+    delta: f64,
+) {
+    let body = &finished("the meshed body", body.clone(), Tol::witness());
     let p = body_props(body);
     mesh::validate::check_volume(mesh, p.volume, p.surface_area, delta)
         .unwrap_or_else(|e| panic!("{label}: the mesh encloses the body, got {e:?}"));

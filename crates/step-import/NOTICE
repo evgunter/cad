@@ -104,6 +104,24 @@ foxtrot/ — an example assembly (Open CASCADE)
   License: MIT OR Apache-2.0, taken here under MIT (see
   foxtrot/LICENSE-foxtrot.txt). Copyright (c) 2021 Formlabs.
 
+framework/ — two assemblies and a tile (Creo Parametric)
+--------------------------------------------------------
+  License: Creative Commons Attribution 4.0 International (see
+  framework/LICENSE-framework.txt, and
+  https://creativecommons.org/licenses/by/4.0/). Provided as is, with no
+  warranty, as its section 5 says. Framework Computer Inc does not
+  endorse this project. Changed only by a provenance comment at the head
+  of each file.
+  13_5_hinge_l_assy.stp
+    Framework Laptop 13 (c) 2026 by Framework Computer Inc
+    Source: https://github.com/FrameworkComputer/Framework-Laptop-13
+  ExpansionCard_SelfTapping.stp
+    Expansion Cards (c) 2021 by Framework Computer Inc
+    Source: https://github.com/FrameworkComputer/ExpansionCards
+  FRAMEWORK_DESKTOP_BLANK_TILE.stp
+    Framework Desktop (c) 2025 by Framework Computer Inc
+    Source: https://github.com/FrameworkComputer/Framework-Desktop
+
 Nothing in `tests/fixtures/wild/` is part of the published library; the
 crate's own code remains dual-licensed MIT OR Apache-2.0 with the rest
 of this repository.

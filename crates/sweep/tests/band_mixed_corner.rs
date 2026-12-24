@@ -24,6 +24,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Sign, Tol};
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::blend::{BlendError, UnbuiltEnd};
@@ -551,17 +552,17 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
 /// states cylinder bands and octant corner spheres, each of the
 /// request's radius. The blend's log shows the band cylinders' radii
 /// decided by predicate 3 on their straight spines
-/// (`blend_cylinder_radius`, `RadiusMint::BlendCylinder`), the corner
-/// spheres' as stated radii (`surface_radius_positive`), and every
+/// (`geom::RadiusMint::BlendCylinder`, `RadiusMint::BlendCylinder`), the corner
+/// spheres' as stated radii (`geom::RadiusMint::Convention`), and every
 /// mixed corner's ring's tube under the convention's tube row
-/// (`torus_tube_positive`, `geom::RingTorus`), none under another
+/// (`geom::RadiusMint::TorusTube`, `geom::RingTorus`), none under another
 /// producer's row.
 ///
 /// Mutants: `arms::ball_radius` or predicate 3's straight arm
 /// (`arms::regular_spine`) minting under the offset's row
-/// (`RadiusMint::Offset`) logs `offset_radius_floor`; the straight arm
+/// (`RadiusMint::Offset`) logs `geom::RadiusMint::Offset`; the straight arm
 /// minting under the convention's row (`RadiusMint::Convention`) logs no
-/// `blend_cylinder_radius`.
+/// `geom::RadiusMint::BlendCylinder`.
 #[test]
 fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
     let body = bracket(true);
@@ -589,14 +590,17 @@ fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
+        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
         .collect();
-    let rows = ["blend_cylinder_radius", "surface_radius_positive"];
+    let rows = [
+        geom::RadiusMint::BlendCylinder.key(),
+        geom::RadiusMint::Convention.key(),
+    ];
     assert!(
         rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
                 .iter()
-                .all(|p| rows.contains(p) || *p == "torus_tube_positive"),
+                .all(|p| rows.contains(p) || *p == geom::RadiusMint::TorusTube.key()),
         "the band cylinders' radii are predicate 3's, the corner spheres' stated \
          ones, and every mixed corner's tube under the convention's own tube row: \
          {radius_rows:?}"
@@ -769,7 +773,11 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
         // `E` leans off the odd edge `+x` by `|n̂ × x̂| = 1/√5`, levered by
         // the odd link's extent, two metres: a reading that drops the
         // lever, or reads another link's, shows.
-        assert_eq!(margin.predicate, "fillet3_cap_transverse", "{verb:?}");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::CapTransverse.key(),
+            "{verb:?}"
+        );
         assert_eq!(margin.sign, Sign::Positive, "{verb:?}: decided off square");
         let lean = margin
             .reading

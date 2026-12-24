@@ -25,6 +25,9 @@ mod driven {
         for press in ["Add", "New profile"].iter().chain(adds) {
             click(&mut d, press);
         }
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(Pos2::ZERO);
+        d.settle().expect("settles");
         d
     }
 
@@ -66,7 +69,7 @@ mod driven {
         d.key(Key::Tab, Modifiers::NONE).expect("pressed");
     }
 
-    /// A path of four steps with circles under it, its last but one's menu
+    /// A closed path of four steps with circles under it, its last but one's menu
     /// open, and where its `Move earlier` lies over loop 1's `Remove loop`.
     fn menu_over_a_losing_button(label: &str) -> (Driver, Pos2) {
         let adds = [
@@ -80,6 +83,11 @@ mod driven {
             "Add step",
         ];
         let mut d = profile(label, Vec2::new(1400.0, 1000.0), &adds);
+        // Closed, so that nothing is said between its rows and loop 1.
+        d.click("point", 2).expect("the last step's target");
+        click(&mut d, "Start (close)");
+        d.move_to(Pos2::ZERO);
+        d.settle().expect("settles");
         d.click("\u{2630}", 2).expect("the step's handle");
         let place = |d: &Driver, text: &str, nth: usize| {
             (d.screen().iter())
@@ -291,38 +299,33 @@ mod driven {
         assert_eq!(count(&d, REMOVE), 2, "{}", d.dump());
     }
 
-    /// **One undo takes back one `Add step`**, and the steps before it
-    /// keep their numbers.
+    /// **One undo takes back one `Add step`**, by its button and by its
+    /// keys, and the steps before it keep their numbers.
     #[test]
     fn one_undo_takes_back_one_add_step() {
-        let mut d = profile(
-            "review-undo",
-            Vec2::new(1400.0, 1000.0),
-            &["Add path loop", "pick a verb", "start at", "Add step"],
-        );
-        typed(&mut d, "13 mm");
-        typed(&mut d, "0 mm");
-        click(&mut d, "Add step");
-        typed(&mut d, "13 mm");
-        typed(&mut d, "7 mm");
-        let steps = |d: &Driver| count(d, "line to");
-        assert_eq!(steps(&d), 2);
-        click(&mut d, "Add step");
-        assert_eq!(steps(&d), 3);
-        let ctrl_z = Modifiers::CTRL | Modifiers::COMMAND;
-        for said in ["ctrl-Z", "Escape, ctrl-Z"] {
-            if said.starts_with("Esc") {
-                d.key(Key::Escape, Modifiers::NONE).expect("pressed");
+        for by_keys in [false, true] {
+            let mut d = profile(
+                &format!("review-undo-{by_keys}"),
+                Vec2::new(1400.0, 1000.0),
+                &["Add path loop", "pick a verb", "start at", "Add step"],
+            );
+            typed(&mut d, "13 mm");
+            typed(&mut d, "0 mm");
+            click(&mut d, "Add step");
+            typed(&mut d, "13 mm");
+            typed(&mut d, "7 mm");
+            let steps = |d: &Driver| count(d, "line to");
+            assert_eq!(steps(&d), 2);
+            click(&mut d, "Add step");
+            assert_eq!(steps(&d), 3);
+            if by_keys {
+                d.key(Key::Z, Modifiers::COMMAND).expect("pressed");
+            } else {
+                click(&mut d, "Undo");
             }
-            d.key(Key::Z, ctrl_z).expect("pressed");
-            d.settle().expect("settles");
-            eprintln!("{said}: {} steps, focus {:?}", steps(&d), d.focused());
+            assert_eq!(steps(&d), 2, "{by_keys}: {}", d.dump());
+            assert!(d.shows("7 mm"), "{by_keys}: {}", d.dump());
         }
-        if steps(&d) == 3 {
-            click(&mut d, "Undo");
-        }
-        assert_eq!(steps(&d), 2, "{}", d.dump());
-        assert!(d.shows("7 mm"), "{}", d.dump());
     }
 
     /// **A number typed and not yet left is kept by `Add step`.**

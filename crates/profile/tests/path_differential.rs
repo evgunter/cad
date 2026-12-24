@@ -1359,7 +1359,7 @@ fn an_arc_carrier_arrival_refuses_carriers_that_never_meet() {
 }
 
 /// **At the least ε, a corner near a half turn refuses** where the other
-/// rows build: `fillet_half_turn` reads the run's rounding reach, which
+/// rows build: `profile::Gate::FilletHalfTurn` reads the run's rounding reach, which
 /// the admission floor puts at half main's, so at 1.37e-12 the turn onto
 /// the far arc of these two rows (chord ≈ 0.425) is past it. `true` where
 /// the row stands down on that typed refusal.

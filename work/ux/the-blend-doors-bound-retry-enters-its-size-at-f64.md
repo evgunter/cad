@@ -2,11 +2,12 @@
 id: the-blend-doors-bound-retry-enters-its-size-at-f64
 kind: issue
 title: The blend door's bound retry enters the size it tries through a bare from_f64
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P3
 cost: E
 refs: [a-failure-reads-in-kernel-vocabulary]
+branch: ux/blend-size
 ---
 
 ## Finding

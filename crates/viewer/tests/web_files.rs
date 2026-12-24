@@ -391,7 +391,9 @@ mod driven {
         for label in ["Save", "Save As…"] {
             driver.hover(label, 0).expect("hovered");
             assert!(
-                driver.shows("downloads untitled.pncad, which holds the whole document"),
+                driver
+                    .dump()
+                    .contains("downloads untitled.pncad, which holds the whole document⏎Ctrl+"),
                 "{label}: {}",
                 driver.dump()
             );

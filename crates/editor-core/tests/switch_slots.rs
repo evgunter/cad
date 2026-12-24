@@ -15,9 +15,8 @@ use editor_core::AuthoredNode;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
-    evaluate,
+    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName, evaluate,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -371,13 +370,10 @@ fn insert_node_checks_program_dimensions() {
 /// **Where the reach ends**, and it is the lattice's answer rather than
 /// addressing's: `profile`'s `family::ArrivalSpec` is implemented for
 /// `Center`, `Via` and `Radius` alone, so replay refuses one of these
-/// three modes in second position and the lattice door turns the program
-/// away at `InsertNode` (the persistence snapshot walk refuses the same
-/// program at load). No document holds the shape, so `SetParam`,
-/// `SetExpression` and `Doc::expr_at` have no node to route into — the
-/// payload's `expr`/`expr_mut`, which is the half of that route the
-/// three doors share and the only half a hand-built program reaches,
-/// is what the clauses below exercise.
+/// three modes in second position. A document holds the shape, and
+/// evaluation refuses it at the step. The payload's `expr`/`expr_mut`,
+/// the half of the route `SetParam`, `SetExpression` and `Doc::expr_at`
+/// share, is what the clauses below exercise.
 #[test]
 fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
     let sweep = |a: f64| ProgramArcData::Sweep {
@@ -497,31 +493,26 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
             "writing the arrival argument moved the incoming one"
         );
 
-        // The document door: the shape is refused as a lattice
-        // transition, so no `SetParam`/`SetExpression`/`expr_at` row
-        // can exist for these three roles.
-        match doc.apply(
-            &DocEdit::InsertNode {
-                node: Box::new(program),
-                fresh: Vec::new(),
-            },
-            Tol::witness(),
-        ) {
-            Err(EditError::ProfileProgramRefused { refusal, .. }) => match *refusal {
-                ProgramRefusal::Transition {
-                    loop_: 0,
-                    step: 1,
-                    verb,
-                    ..
-                } => assert_eq!(verb, Some(profile::Verb::ArcFilletArc)),
-                other => panic!("the refusal names the arriving transition, got {other:?}"),
-            },
-            other => {
-                panic!(
-                    "a {arrival:?}-carrying program must refuse at the lattice door, got {other:?}"
-                )
-            }
-        }
+        // A document holds the shape, and evaluation refuses it at the
+        // arriving step.
+        let (held, id) = crate::fixture::insert(doc.clone(), program);
+        let ev = crate::corpus::eval::<f64>(&held);
+        let kind = crate::fixture::own_failure(&ev, id).map(|e| &e.kind);
+        assert!(
+            matches!(
+                kind,
+                Some(editor_core::NodeErrorKind::ProfileReplay { loop_: 0, error, .. })
+                    if error.raised_at() == 1
+                        && matches!(
+                            error.kind,
+                            profile::ReplayErrorKind::Transition {
+                                verb: Some(profile::Verb::ArcFilletArc),
+                                ..
+                            }
+                        )
+            ),
+            "{arrival:?}: the refusal names the arriving transition, got {kind:?}"
+        );
     }
 }
 
@@ -788,9 +779,10 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
 }
 
 /// **`slots()` is `expr()`'s domain, for every node kind, it lists no
-/// slot twice, and each slot reads an expression of the dimension its
-/// address fixes.** A slot listed twice is two rows that `expr` answers
-/// from the first of.
+/// slot twice, and each slot reads an expression of its own dimension**:
+/// the one its address fixes, or, at a value claim's bound, the one of
+/// the value it bounds. A slot listed twice is two rows that `expr`
+/// answers from the first of.
 ///
 /// `profile_nodes_enumerate_program_slots` pins the same thing for one
 /// kind. This row is the whole vocabulary, welded by `NODE_KIND` so a
@@ -813,10 +805,18 @@ fn every_node_kinds_slots_are_all_readable() {
                     slot.label()
                 )
             };
+            // A bound's address fixes none: its claim does (E10).
+            let expected = match (slot, node) {
+                (
+                    SlotId::Bound,
+                    editor_core::Node::Assertion(editor_core::Claim::Value { value, .. }),
+                ) => Some(value.dim()),
+                _ => slot.dimension(),
+            };
             assert_eq!(
                 Some(expr.dim()),
-                slot.dimension(),
-                "{node:?}'s {} carries another dimension than the address fixes",
+                expected,
+                "{node:?}'s {} carries another dimension than its address or its claim fixes",
                 slot.label()
             );
         }

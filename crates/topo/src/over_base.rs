@@ -105,9 +105,10 @@ impl<S: Real, B> Clone for OverBase<S, B> {
 
 impl<S: Real, B: fmt::Debug> fmt::Debug for OverBase<S, B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { dual, base } = self;
         f.debug_struct("OverBase")
-            .field("dual", &self.dual)
-            .field("base", &self.base)
+            .field("dual", dual)
+            .field("base", base)
             .finish()
     }
 }
@@ -377,7 +378,7 @@ fn moved_dual<S: AtRestPolicy>(
     iso: &crate::Isometry<S>,
     tol: Tol,
 ) -> Result<Body<S>, MoveError> {
-    let (mut body, owed) = crate::finish::moved_body(dual, iso).map_err(MoveError::Map)?;
+    let (mut body, owed) = crate::finish::moved_body(dual, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         crate::finish::Owed::Nothing => Vec::new(),
         crate::finish::Owed::Faces(faces) => {

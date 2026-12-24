@@ -30,11 +30,16 @@ const SUBJECT: &str = "crates/topo/src/validate.rs";
 /// convention by its type.
 const DISCLOSED_READS: usize = 0;
 
-/// The spellings a bracket read can take. `Bounds::lo(x)` is the
+/// The spellings a bracket read can take. `geom_core::test_support::RawEnds::lo(x)` is the
 /// qualified form this file uses; `.lo()`/`.hi()` are the method forms
 /// the allowlist prose greps for and the ones a future read is most
 /// likely to arrive as.
-const NEEDLES: [&str; 4] = ["Bounds::lo(", "Bounds::hi(", ".lo()", ".hi()"];
+const NEEDLES: [&str; 4] = [
+    "geom_core::test_support::RawEnds::lo(",
+    "geom_core::test_support::RawEnds::hi(",
+    ".lo()",
+    ".hi()",
+];
 
 #[test]
 fn validate_rs_holds_exactly_the_bracket_reads_the_allowlist_discloses() {

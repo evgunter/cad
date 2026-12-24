@@ -569,3 +569,161 @@ fn a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars() {
         }
     }
 }
+
+/// The face of [`cap_at`]'s sphere above its rim, or with its sense
+/// turned the one below it: every one of a spread of its points lies in
+/// the face's cover, by its distance and along its support, and the
+/// cover's range along the chart's axis is the face's own latitudes where
+/// the rim is a parallel, and past them by no more than its rim's boxes
+/// where it is not.
+fn cap_cover_holds<T>(what: &str, (z, tilt, below): (f64, f64, bool))
+where
+    T: geom_core::Decide + geom_brep::ScalarLanes + topo::AtRestPolicy,
+{
+    // Tilted toward an azimuth off the rim's two vertices, so the rim's
+    // extreme latitudes are inside its arcs.
+    let (toward, across) = (Vec3::new(0.6, 0.8, 0.0), Vec3::new(-0.8, 0.6, 0.0));
+    let axis = toward * tilt.sin() + Vec3::unit_z() * tilt.cos();
+    let sphere = Surface::Sphere {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, across),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    };
+    let mut body = cap_at::<T>(z, &sphere);
+    let face = body.faces().next().unwrap().0;
+    if below {
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
+        topo::mint_pcurves(&mut body, Tol::witness()).unwrap();
+    }
+    let cover = topo::face_cover(
+        &body,
+        face,
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+    )
+    .unwrap();
+    let lift = |p: Point3<f64>| p.map(T::from_f64);
+    let ends = |x: T| x.structure_ends().unwrap().pair();
+    let golden = core::f64::consts::PI * (3.0 - 5f64.sqrt());
+    let on = |h: f64, u: f64| {
+        let rho = (1.0 - h * h).sqrt();
+        Point3::new(rho * u.cos(), rho * u.sin(), h)
+    };
+    let spread = (0..300).map(|i| {
+        on(
+            1.0 - 2.0 * (f64::from(i) + 0.5) / 300.0,
+            golden * f64::from(i),
+        )
+    });
+    let rim = (0..32).map(|i| on(z, core::f64::consts::TAU * f64::from(i) / 32.0));
+    let pole = Point3::origin() + axis;
+    let poles = [pole, Point3::origin() - axis];
+    let held = |p: &Point3<f64>| if below { p.z <= z } else { p.z >= z };
+    let points: Vec<_> = spread.chain(poles).filter(held).chain(rim).collect();
+    let directions = [
+        axis,
+        -axis,
+        Vec3::unit_x(),
+        -Vec3::unit_x(),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+    ];
+    for &p in &points {
+        let near = ends(cover.distance_range(&geom::cover::Site::Point(lift(p))).0).0;
+        assert!(near <= 1e-13, "{what}: {p:?} stands {near:e} off the cover");
+        for d in directions {
+            let (reach, support) = (
+                (p - Point3::origin()).dot(d),
+                ends(cover.support(d.map(T::from_f64))).1,
+            );
+            assert!(
+                reach <= support + 1e-13,
+                "{what}: {p:?} reaches {reach} along {d:?}, the cover {support}"
+            );
+        }
+    }
+    // The rim runs over latitudes `π/2 − (tilt ± α)` about the pole it
+    // winds, `α` its angular radius.
+    let [north, south] = [held(&poles[0]), held(&poles[1])];
+    let alpha = z.acos();
+    let far = (tilt + alpha)
+        .min(core::f64::consts::TAU - tilt - alpha)
+        .cos();
+    let near = (tilt - alpha).cos();
+    let (lo, hi) = match (south, north) {
+        (false, true) => (far.min(near), 1.0),
+        (true, false) => (-1.0, far.max(near)),
+        _ => (-1.0, 1.0),
+    };
+    let (below, above) = cover.range_along(axis.map(T::from_f64));
+    let slack = 1e-12 + 8.0 * Tol::witness().eps();
+    let (below, above) = (ends(below).0, ends(above).1);
+    // A rim that is no parallel of the chart has a projected image, read in
+    // boxes over sixteenths of each half turn. Every point of such a piece
+    // is within the chord `m` of its middle, so each coordinate's range is
+    // within `m` of the middle's, and the box's `(ρ, z)` within `√3·m`: a
+    // latitude within `asin(√3·m)` of the middle's on the unit circle.
+    let m = 2.0 * alpha.sin() * (core::f64::consts::PI / 64.0).sin();
+    let past = if tilt == 0.0 {
+        0.0
+    } else {
+        (3f64.sqrt() * m).asin()
+    };
+    let half = core::f64::consts::FRAC_PI_2;
+    let least = (lo.asin() - past).max(-half).sin() - slack;
+    let most = (hi.asin() + past).min(half).sin() + slack;
+    assert!(
+        (least..=lo + 1e-12).contains(&below) && (hi - 1e-12..=most).contains(&above),
+        "{what}: the cover spans [{below}, {above}] along the chart's axis, the face [{lo}, {hi}]"
+    );
+}
+
+/// **A cap on one seamless rim lies in its cover, which is its latitudes'
+/// zone where it holds one pole of its chart**: caps above and below the
+/// rim, short of a hemisphere, past it and nearly the whole sphere, on
+/// charts whose axis the rim is a parallel of and is not.
+///
+/// *Breaks if* the pole a winding rim holds is read as the other, a
+/// tilted rim's latitudes are read off its arcs' ends, or the zone stops
+/// at the rim.
+#[test]
+fn a_seamless_cap_lies_in_the_zone_its_cover_reads() {
+    the_caps_lie_in_their_covers::<f64>();
+}
+
+/// [`a_seamless_cap_lies_in_the_zone_its_cover_reads`] at the certified
+/// scalar.
+#[test]
+fn a_seamless_cap_lies_in_the_zone_its_cover_reads_at_interval() {
+    the_caps_lie_in_their_covers::<geom_core::Interval>();
+}
+
+/// The caps the two rows above read.
+fn the_caps_lie_in_their_covers<T>()
+where
+    T: geom_core::Decide + geom_brep::ScalarLanes + topo::AtRestPolicy,
+{
+    for z in [-0.6_f64, 0.5, 0.9995] {
+        for tilt in [0.0_f64, 0.3, 2.8] {
+            for below in [false, true] {
+                let what = format!("cap z {z}, tilt {tilt}, below {below}");
+                cap_cover_holds::<T>(&what, (z, tilt, below));
+            }
+        }
+    }
+}
+
+/// **Seamless caps over a spread of heights and tilts lie in their
+/// covers**, a rim inside, about and beside each pole of the chart.
+#[test]
+fn seamless_caps_at_every_height_and_tilt_lie_in_their_covers() {
+    for i in 0..6 {
+        let z = -0.95 + 1.9 * f64::from(i) / 5.0;
+        for j in 0..7 {
+            let tilt = 3.1 * f64::from(j) / 6.0;
+            for below in [false, true] {
+                let what = format!("cap z {z}, tilt {tilt}, below {below}");
+                cap_cover_holds::<f64>(&what, (z, tilt, below));
+            }
+        }
+    }
+}

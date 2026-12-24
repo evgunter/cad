@@ -273,9 +273,18 @@ fn could_not_look<T: Decide>(
     AtRestEvidence::Malformed(error)
 }
 
-/// The funnel site name of the contact quieting rule's decision that an
-/// assertion's bound is zero.
-pub(crate) const AT_REST_QUIET_CONTACT_BOUND: &str = "at_rest_quiet_contact_bound";
+geom_core::decisions! {
+    /// **What the at-rest check decides of its own.**
+    pub enum AtRestRead {
+        /// The quieting rule's decision that a bound is negative.
+        QuietBound,
+        /// The contact quieting rule's decision that an assertion's
+        /// bound is zero.
+        QuietContactBound,
+        /// The frame the beyond region is built on.
+        BeyondFrame,
+    }
+}
 
 /// **The row half of the quieting rule** (D10 `[assertions.quiet]`):
 /// the first assertion, in document order, that quiets `row`, or `None`
@@ -302,7 +311,7 @@ pub(crate) const AT_REST_QUIET_CONTACT_BOUND: &str = "at_rest_quiet_contact_boun
 /// lines, zero where they coincide or meet. A coaxial row is said by it
 /// only where the reading takes the parallel arm: the rule decides the
 /// two cells' axes parallel at the measure's own site
-/// (`carrier_cyl_axis_parallel`, levered by the faces' reach), so a
+/// (`geom_brep::CarrierEqRead::CylAxisParallel`, levered by the faces' reach), so a
 /// `Distance = 0` over two axes that only meet quiets no coaxial row.
 /// The kernel records a coaxial row only over axes it decided one, so
 /// this costs a document nothing; after an edit that tilts the axes
@@ -338,7 +347,8 @@ where
     };
     holding_measures(doc, evaluation).find_map(|held| {
         if held.relation != Quieting::RELATION
-            || decide(AT_REST_QUIET_CONTACT_BOUND, Margin::of(*held.bound), band) != Ok(Sign::Zero)
+            || decide(AtRestRead::QuietContactBound, Margin::of(*held.bound), band)
+                != Ok(Sign::Zero)
         {
             return None;
         }
@@ -371,7 +381,7 @@ where
 /// members of one family (an assertion reading both reads them by
 /// indexed reads, which the rule matches no cell by), a family some
 /// member of which does not read zero. Such a row's finding never
-/// refuses (CHECKS DS6), and its recourse names the construction alone.
+/// refuses (CHECKS DS6), and its recourse offers no assertion.
 pub(crate) fn quieting<P, T>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
@@ -658,7 +668,7 @@ impl Saying {
             .orders()
             .filter(|&(verb, order)| {
                 let [a, b] = order.map(|i| &carriers[i]);
-                measure_sign_as(verb, a, b, AT_REST_QUIET_CONTACT_BOUND, band) == Some(Sign::Zero)
+                measure_sign_as(verb, a, b, AtRestRead::QuietContactBound, band) == Some(Sign::Zero)
             })
             .collect();
         Some((kinds, zeros))
@@ -817,7 +827,7 @@ fn pose_kind<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **Whether two cells' axes read parallel**, at the site and lever the
-/// measure's own two-axes arm decides them (`carrier_cyl_axis_parallel`):
+/// measure's own two-axes arm decides them (`geom_brep::CarrierEqRead::CylAxisParallel`):
 /// the reading a coaxial row is said by. `None` where an axis does not
 /// read or the decision escalates.
 fn axes_parallel<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
@@ -833,17 +843,17 @@ fn axes_parallel<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 }
 
 /// **The sign a `Gap` assertion's measure reads over two carriers**,
-/// decided at `site`: the value the measure reports
+/// decided as `read`: the value the measure reports
 /// ([`crate::eval::measure::gap_value`]), `None` where it refuses or
 /// the decision does. Both halves of the quieting rule ask it of a pair
 /// an assertion could be written over.
 fn gap_sign_as<T: geom_brep::ScalarLanes>(
     outer: &crate::eval::measure::Carrier<'_, T>,
     inner: &crate::eval::measure::Carrier<'_, T>,
-    site: &'static str,
+    read: AtRestRead,
     band: Band,
 ) -> Option<Sign> {
-    measure_sign_as(crate::measure::PairMeasure::Gap, outer, inner, site, band)
+    measure_sign_as(crate::measure::PairMeasure::Gap, outer, inner, read, band)
 }
 
 /// [`gap_sign_as`] for a `Gap` or a `Distance`
@@ -852,11 +862,11 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
     verb: crate::measure::PairMeasure,
     a: &crate::eval::measure::Carrier<'_, T>,
     b: &crate::eval::measure::Carrier<'_, T>,
-    site: &'static str,
+    read: AtRestRead,
     band: Band,
 ) -> Option<Sign> {
     let value = crate::eval::measure::value_of(verb, a, b, band).ok()?;
-    decide(site, Margin::of(value), band).ok()
+    decide(read, Margin::of(value), band).ok()
 }
 
 /// **What says what a row decided** (D10 `[assertions.quiet]`): the
@@ -1299,6 +1309,16 @@ impl CopyRef {
     pub fn pair_through(a: Self, b: Self) -> Option<crate::RecipeNodeId> {
         a.through.or(b.through)
     }
+
+    /// `by`, saying a name of this copy's as it is read: through its
+    /// variable, or, for a part's piece, at the instance it entered
+    /// through.
+    pub(crate) fn said_by(self, by: crate::spoken::Speaker<'_>) -> crate::spoken::SiteSpeaker<'_> {
+        match self.through {
+            Some(instance) => by.at(instance),
+            None => by.through(self.var),
+        }
+    }
 }
 
 /// **A face of a copy**, as the copy's own name table spells it, which
@@ -1440,10 +1460,6 @@ pub struct GapAssertion {
     inner: (usize, FaceKey),
 }
 
-/// The funnel site name of the quieting rule's decision that a bound
-/// is negative.
-pub(crate) const AT_REST_QUIET_BOUND: &str = "at_rest_quiet_bound";
-
 /// **Every assertion in `doc` that can quiet an interference between
 /// two of `copies`** ([`GapAssertion`]), in document order.
 ///
@@ -1473,7 +1489,7 @@ pub(crate) fn gap_assertions<P: crate::program::ProfilePayload, T: Decide + topo
                 gap.relation,
                 AssertionRelation::AtMost | AssertionRelation::Equal
             )
-            || decide(AT_REST_QUIET_BOUND, Margin::of(*gap.bound), band) != Ok(Sign::Negative)
+            || decide(AtRestRead::QuietBound, Margin::of(*gap.bound), band) != Ok(Sign::Negative)
         {
             continue;
         }
@@ -1572,7 +1588,7 @@ fn pair_holds<T: geom_brep::ScalarLanes>(
         && gap_sign_as(
             &carrier(outer.1),
             &carrier(inner.1),
-            AT_REST_QUIET_BOUND,
+            AtRestRead::QuietBound,
             band,
         ) == Some(Sign::Negative)
 }
@@ -2421,9 +2437,6 @@ fn crossing(
     Ok(out)
 }
 
-/// The funnel site name of the frame the beyond region is built on.
-pub(crate) const AT_REST_BEYOND_FRAME: &str = "at_rest_beyond_frame";
-
 /// **The region past the carrier of aggregate face `face`**, away from
 /// its copy's material, as a solid that holds every point of `result`
 /// in that region: a box on the far side of a plane, the solid
@@ -2562,7 +2575,7 @@ fn beyond(
         sketch.base,
         sketch.normal,
         sketch.reference,
-        AT_REST_BEYOND_FRAME,
+        AtRestRead::BeyondFrame,
         band,
     )
     .map_err(|_| "the carrier's chart spans no frame")?;

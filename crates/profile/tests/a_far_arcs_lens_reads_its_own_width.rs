@@ -2,7 +2,7 @@
 //! two-vertex profiles, each an arc of radius about 7.3e5 and its chord,
 //! 10.3ε to 11.9ε wide at the least admitted ε (`.config/least-eps`; the
 //! bulges were sized at 1e-12, radius 1e6, and scaled by the least ε over
-//! 1e-12 when it moved): `loop_orientation`'s margin `2A/P` is `r·θ²/12`
+//! 1e-12 when it moved): `profile::Gate::LoopOrientation`'s margin `2A/P` is `r·θ²/12`
 //! to a part in `θ²` (`θ − sin θ = θ³/6·(1 − θ²/20 + …)`, the chord
 //! `r·θ·(1 − θ²/24 + …)`), past `10ε`, so each is a loop
 //! and validates. The segment's `θ − sin θ` taken as a difference keeps

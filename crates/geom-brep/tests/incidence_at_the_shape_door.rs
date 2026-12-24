@@ -23,7 +23,7 @@ fn door(surface: &Surface<f64>, circle: Curve3<f64>) -> Result<(), PropsError> {
 
 /// A circle in a plane that holds the cylinder's axis — no rim by its
 /// axis class — of radius 5 against the unit cylinder: its radius misses
-/// the cylinder's, decided on the refusing path by `props_rim_fit`.
+/// the cylinder's, decided on the refusing path by `geom_brep::RimRead::Fit`.
 #[test]
 fn a_circle_in_an_axial_plane_off_the_cylinder_is_off_its_surface() {
     let circle = Curve3::circle(
@@ -35,14 +35,14 @@ fn a_circle_in_an_axial_plane_off_the_cylinder_is_off_its_surface() {
     assert_eq!(
         door(&surf::cylinder(1.0), circle),
         Err(PropsError::OffSurface {
-            what: "props_rim_fit"
+            what: geom_brep::RimRead::Fit.key()
         })
     );
 }
 
 /// The same circle against the unit sphere: no great circle
-/// (`props_meridian_great`), and off the sphere, which the refusing path
-/// decides by `props_rim_fit`. A small circle ON the sphere whose plane
+/// (`geom_brep::MeridianRead::Great`), and off the sphere, which the refusing path
+/// decides by `geom_brep::RimRead::Fit`. A small circle ON the sphere whose plane
 /// holds the axis is the valid one, no iso curve of the chart.
 #[test]
 fn a_circle_in_an_axial_plane_off_the_sphere_is_off_its_surface() {
@@ -55,7 +55,7 @@ fn a_circle_in_an_axial_plane_off_the_sphere_is_off_its_surface() {
     assert_eq!(
         door(&surf::sphere(1.0), off),
         Err(PropsError::OffSurface {
-            what: "props_rim_fit"
+            what: geom_brep::RimRead::Fit.key()
         })
     );
     let on = Curve3::circle(
@@ -67,14 +67,14 @@ fn a_circle_in_an_axial_plane_off_the_sphere_is_off_its_surface() {
     assert_eq!(
         door(&surf::sphere(1.0), on),
         Err(PropsError::NotIsoRectangle {
-            what: "props_meridian_great"
+            what: geom_brep::MeridianRead::Great.key()
         })
     );
 }
 
 /// On the torus `(2, 0.5)`: a coaxial circle of radius 7 misses every
-/// rim (`props_rim_fit`), and a circle of radius 3 in an axial plane
-/// misses every meridian (`props_meridian_fit`) — each off the torus.
+/// rim (`geom_brep::RimRead::Fit`), and a circle of radius 3 in an axial plane
+/// misses every meridian (`geom_brep::MeridianRead::Fit`) — each off the torus.
 #[test]
 fn circles_off_the_torus_are_off_its_surface() {
     let torus = surf::torus(2.0, 0.5);
@@ -87,7 +87,7 @@ fn circles_off_the_torus_are_off_its_surface() {
     assert_eq!(
         door(&torus, coaxial),
         Err(PropsError::OffSurface {
-            what: "props_rim_fit"
+            what: geom_brep::RimRead::Fit.key()
         })
     );
     let axial = Curve3::circle(
@@ -99,7 +99,7 @@ fn circles_off_the_torus_are_off_its_surface() {
     assert_eq!(
         door(&torus, axial),
         Err(PropsError::OffSurface {
-            what: "props_meridian_fit"
+            what: geom_brep::MeridianRead::Fit.key()
         })
     );
 }
@@ -120,7 +120,7 @@ fn a_circle_of_the_cylinders_radius_in_an_axial_plane_is_off_its_surface() {
     assert_eq!(
         door(&surf::cylinder(1.0), circle),
         Err(PropsError::OffSurface {
-            what: "props_rim_fit"
+            what: geom_brep::RimRead::Fit.key()
         })
     );
 }
@@ -141,7 +141,7 @@ fn a_circle_with_the_spheres_norm_but_off_its_normal_is_off_its_surface() {
     assert_eq!(
         door(&surf::sphere(1.0), circle),
         Err(PropsError::OffSurface {
-            what: "props_rim_fit"
+            what: geom_brep::RimRead::Fit.key()
         })
     );
 }
@@ -150,11 +150,11 @@ fn a_circle_with_the_spheres_norm_but_off_its_normal_is_off_its_surface() {
 /// A chord of the unit sphere and of the torus `(2, 0.5)`, an ellipse on
 /// each, and a spiric of a torus against the unit cylinder: each kind
 /// lies on no such surface unless it is within band of it, which nine
-/// points of its span decide (`props_carrier_on_surface`).
+/// points of its span decide (`geom_brep::FaceRead::CarrierOnSurface`).
 #[test]
 fn a_line_ellipse_or_spiric_on_a_surface_it_cannot_lie_on_is_off_it() {
     let off = Err(PropsError::OffSurface {
-        what: "props_carrier_on_surface",
+        what: geom_brep::FaceRead::CarrierOnSurface.key(),
     });
     // A chord from `a` along `b − a`: the door reads the span `(0, 1)`,
     // which on the unit direction runs a metre of the same line.
@@ -251,7 +251,7 @@ fn a_carrier_that_evaluates_to_no_finite_point_escalates() {
     );
     let got = door(&surf::sphere(1.0), line);
     assert!(
-        matches!(&got, Err(PropsError::Escalated { cause, .. }) if cause.predicate == Some("props_carrier_on_surface")),
+        matches!(&got, Err(PropsError::Escalated { cause, .. }) if cause.predicate == Some(geom_brep::FaceRead::CarrierOnSurface.erased())),
         "{got:?}"
     );
 }

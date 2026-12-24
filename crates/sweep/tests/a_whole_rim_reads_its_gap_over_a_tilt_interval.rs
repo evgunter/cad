@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::cover::Cover;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Real, Tol, Vec3};
 use topo::{AtRestPolicy, Body, FaceKey};
 

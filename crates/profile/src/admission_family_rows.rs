@@ -11,10 +11,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds;
 use geom_core::tolerance::{
     ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
-use geom_core::{Band, Bounds, Decide, Interval, Point2, Tol, UNIT_ROUNDOFF};
+use geom_core::{Band, Decide, Interval, Point2, Tol, UNIT_ROUNDOFF};
 use test_utils::admission::{
     Draw, Floor, Held, Reading, at_corners, family, in_the_box, one, up_to_the_box,
 };
@@ -46,7 +47,7 @@ fn admits(p: [f64; 3], radii: f64) -> bool {
     geom_brep::session_box::admits_stored(geom_core::Point3::new(p[0], p[1], p[2]), radii, band())
 }
 
-/// **A sketch segment clear of a circle** (`circle_foot_past_segment`):
+/// **A sketch segment clear of a circle** (`Gate::CircleFootPastSegment`):
 /// the segment from `a` to `b` in the plane, the circle's centre's foot
 /// `tc` along its chord line and the miss `min(tc, L − tc)`. The sketch's
 /// corners: `a` at `p`, `b` at `q`, and the centre `c` along the second

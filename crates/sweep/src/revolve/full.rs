@@ -39,6 +39,7 @@
 //! handles map each run's wall and meridians back onto every canonical
 //! segment it holds.
 
+use super::RevolveRead;
 use geom_core::{ArcSweep, Band, Decide, Margin, Point2, Point3, Real, Sign};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
@@ -242,11 +243,11 @@ fn gap_stretches<T: Decide>(
         });
         let vertex_index = col.segs[start].canonical_vertex;
         let jump = frame.axial(col.segs[next].a) - frame.axial(col.segs[start].a);
-        match decide("axis_gap", Margin::of(jump), band).map_err(|source| {
+        match decide(RevolveRead::AxisGap, Margin::of(jump), band).map_err(|e| {
             RevolveError::AxisGapEscalated {
                 loop_index: 0,
                 vertex_index,
-                source,
+                source: e.erased(),
             }
         })? {
             Sign::Positive => {}
@@ -493,7 +494,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     for (j, he) in hes.iter().enumerate() {
         let Some(f) = swept.faces[j] else { continue };
         if let WallClass::Wall {
-            kind: WallKind::Plane { outward },
+            kind: WallKind::Plane { outward, .. },
             ..
         } = cls.walls[j]
         {
@@ -909,7 +910,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     let mut pole_killed = [false, false];
     for i in 0..k {
         let WallClass::Wall {
-            kind: WallKind::Plane { outward },
+            kind: WallKind::Plane { outward, .. },
             ..
         } = walls[i]
         else {

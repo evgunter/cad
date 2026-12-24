@@ -259,13 +259,25 @@ Rust reads it through `test_utils::least_eps()`; the workflows
 the file. Rows and goldens key it as `least`, not by its digits, so the
 next change of floor moves one file.
 
+A suite told to run at an ε the kernel refuses would fall back to the
+default ε and pass. So nextest runs `scripts/admitted-eps.py` before the
+tests of every run (`.config/nextest.toml`), and it stops one whose
+`CAD_TOLERANCE_EPS` is no number or lies below the least ε. `cargo test`,
+the Python tests and the demos do not start from that file and are not
+covered.
+
 Every 1e-12 row and job moved to it. Goldens and pins that moved:
 
 - `m10_6_accounting_1e-12.txt` became `m10_6_accounting_least.txt`,
   re-blessed. `perf12_census_1e-12.txt` became
   `perf12_census_least.txt`, unchanged.
 - `m10_6_certifying_keys.txt` was re-blessed: it gains
-  `session_box_stored_reach`.
+  `session_box_stored_reach`. The vectors less those rows alone give
+  main's four keys.
+- The steep ellipse at `k = 60` stops on another census read than at
+  1e-12 (`PierceCurveClear` for `PierceSpanStraddle`), and
+  `revalue_boss_union`, pinned red at 1e-12, passes at the least ε, so
+  its pin is at 1e-6 alone.
 - Decision-count pins gain the new decision's records: EXTRUDE_LOG
   905→929, INSTANCE_LOG 1→7, asm2a 1→7 (direct_total 1012→1036), drive
   482→517, m10_8 520→544, finish boxed 5→6, and the nested-part log
@@ -436,6 +448,22 @@ the same tolerance.
   `RUST_MIN_STACK=8388608`, so it is local only. In the full ci-profile
   runs, `enclosure_mints` is red on main and filed
   (`work/splice/held-gained-located-and-the-named-mints-test-was-not-told.md`).
+
+## Runs on the branch merged with main
+
+Local, dev profile, `--profile ci`, whole workspace, 22,227 tests in the
+fast set. Not hosted runs.
+
+| ε | head | passed | red |
+|---|---|---|---|
+| 1e-9 | `010f168327` | 22,225 | two, both green since `3ef5bd35ea`: `session_box_reach`'s pin and the certifying keys' golden |
+| 1e-6 | `3ef5bd35ea` | 22,225 | main's two one-band cover rows (`work/green/main-red-two-one-band-cover-rows-hold-a-flat-slack-at-1e-6.md`) |
+| 1.37e-12 | `3ef5bd35ea` | 22,225 | `arcs_crossing_at_unequal_radii_never_read_no_contact`, whose pin named its decision by its old text; and one seed of `a_gap_of_twenty_zeros_reads_transverse_for_each_partner`, red on main alone on that seed (`work/green/main-red-a-torus-gap-of-twenty-zeros-reads-undecided-on-one-seed.md`) |
+
+The rows edited since `010f168327` pass at 1e-9 on `3ef5bd35ea`, slow ones
+included (58 of 58). With the profile pin re-aimed, all of profile's fast
+set passes at the three ε (855 of 855). Clippy (whole workspace, all
+targets, all features) and every gate are clean on `3ef5bd35ea`.
 
 ## The rows keyed to 1e-12, and what stands down
 

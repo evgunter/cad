@@ -728,13 +728,13 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // placing op builds nothing and decides one thing: its pin is values
     // on the world's axes composed as a motion, reading no pose and
     // deciding no margin, and the placing door asks where the copy
-    // stands in its space (`session_box_reach`). 826 is the part's, on its own nodes — its
+    // stands in its space (`geom_brep::SessionBoxRead::Reach`). 826 is the part's, on its own nodes — its
     // profile's pre-pass on the Profile node's log, then what the second
     // pass the `f64` lane skips decides, logged in its place
     // (`editor_core::eval::ProfileLane`). Its placement's stand is the
     // identity bundle, placed by no map, which decides nothing.
     // Each validation of the part's own box re-certifies its edges,
-    // where limb 2's distance bound (`ssi_hull_sup`, C2) adds 24 = 12 box
+    // where limb 2's distance bound (`geom_brep::SectionLimbRead::HullSup`, C2) adds 24 = 12 box
     // edges × 2 operands: 826 → 850 on the part. Each of its profile's
     // two validations no longer reads a gap on the box's four corner
     // pairs, which share a vertex (`profile::seg`'s `line_line`):
@@ -744,17 +744,17 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // 12 × 19 more, 834 → 1062. Its caps are the sketch frame and its
     // walls the frame turning their segments, so it fits no plane: the
     // two caps' `cap_plane_orientation` and the six planes' four corners
-    // of `newell_plane_residual` go, 1062 → 1036. Each of the two
+    // of `geom_brep::NewellRead::PlaneResidual` go, 1062 → 1036. Each of the two
     // validations no longer reads the box's four corners' shared vertex,
     // six decisions a corner (two sides, two spans, two coincidences):
     // 1036 → 988. Each certification of the box's 12 edges, at its mint
     // and at its re-certification, then asks the session box of the edge
-    // first (`session_box_reach`, one decision where its cover is in the
+    // first (`geom_brep::SessionBoxRead::Reach`, one decision where its cover is in the
     // box): 988 → 1012. Each of those certifications then reads the
-    // edge's two faces' contact over the whole edge (`contact_crossing`,
+    // edge's two faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`,
     // one decision on a straight edge): 1012 → 1036. After its box, each
     // of them asks the one point a line carrier stores (its origin) against the
-    // scaled box (`session_box_stored_reach`): 1036 → 1060. The copy
+    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. The copy
     // is validated by no one, so main's matching increments on the
     // placing op do not arise; the placing door asks the stored extent of
     // the six plane carriers and of the twelve edges' line carriers after
@@ -1855,7 +1855,11 @@ fn two_cubes_glued_on_a_wall() -> (
 /// such a row no proof
 /// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`):
 /// handed the evaluation's resolver or none, each row on a part says the
-/// replay resolved no part and names an assertion as its recourse.
+/// replay resolved no part and names an assertion as its recourse, but
+/// for a pair of planes a mate of the second copy settles: with the
+/// resolver, which the check hands the door, the mate is made and named
+/// (its copies stand at `f64`, where the parts are read as the evaluation
+/// read them), and with none the copies cannot be stood, so none is.
 #[test]
 fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
     let (doc, union, rows, opts) = two_cubes_glued_on_a_wall();
@@ -1881,18 +1885,21 @@ fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
             &editor_core::Stop::default(),
         )
         .expect("an uncanceled door");
-        for proof in proofs.into_iter().flatten() {
-            assert!(
-                matches!(
-                    &proof,
-                    editor_core::Proof::Unproven { residual, recourse }
-                        if residual.replay == editor_core::Unreplayed::ThroughAPart
-                            && *recourse == editor_core::coincide::Recourse::Assert
-                ),
-                "with a resolver {}: {proof:?}",
-                resolver.is_some()
-            );
+        assert_eq!(proofs[0].len(), rows.len());
+        let mut mates = 0;
+        for (row, proof) in rows.iter().zip(&proofs[0]) {
+            use editor_core::coincide::Recourse;
+            let editor_core::Proof::Unproven { residual, recourse } = proof else {
+                panic!("with a resolver {}: {proof:?}", resolver.is_some());
+            };
+            assert_eq!(residual.replay, editor_core::Unreplayed::ThroughAPart);
+            match recourse {
+                Recourse::Assert => {}
+                Recourse::Mate(_) if row.site == topo::DecisionSite::PlaneLadder => mates += 1,
+                other => panic!("with a resolver {}: {other:?}", resolver.is_some()),
+            }
         }
+        assert_eq!(mates > 0, resolver.is_some(), "{mates} mates");
     }
 }
 

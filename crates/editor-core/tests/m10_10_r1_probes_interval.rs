@@ -354,9 +354,9 @@ fn halve(b: &ParamBox) -> Option<(ParamBox, ParamBox)> {
 /// OVER-BAND SET (the instrument the unit itself insists on), then
 /// bisects the leaf `DEPTH` times along its widest axis and prints the
 /// set at the deepest sub-box. A refusal that is the study's real flip
-/// shows `assert_bound` and nothing else, at every depth. A refusal
-/// that shows an IDENTITY residual — `carrier_matches_mapped_source`,
-/// `pcurve_map_residual`, `carrier_on_surface_*` — or a
+/// shows `AssertionRead::Bound` and nothing else, at every depth. A refusal
+/// that shows an IDENTITY residual — `geom_brep::CertifyRead::MappedSource`,
+/// `geom_brep::EnvelopeRead::MapResidual`, `carrier_on_surface_*` — or a
 /// dependency-widened real margin is a bound the headline does not
 /// name.
 #[test]

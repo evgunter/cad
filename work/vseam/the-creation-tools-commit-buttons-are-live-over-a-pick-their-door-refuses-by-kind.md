@@ -7,7 +7,6 @@ opened: 2026-09-28
 priority: P3
 cost: M
 design: true
-refs: [the-mirror-class-is-unswept-outside-the-properties-pane]
 ---
 
 

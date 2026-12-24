@@ -455,7 +455,7 @@ fn carry<E>(
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
     let binders = source.binders();
-    let is_space = |id: &RecipeNodeId| matches!(source.node(*id), Some(Node::Space));
+    let is_space = |id: &RecipeNodeId| source.node(*id).is_some_and(Node::is_new_space);
     let olds: Vec<RecipeNodeId> = olds
         .iter()
         .copied()
@@ -2239,6 +2239,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::LoftSectionsSpelled { .. }
             | EditError::LoftSectionCount { .. }
             | EditError::OperandUnresolved { .. }
+            | EditError::SourceBodyGone { .. }
             | EditError::AmbiguousOutput { .. }
             | EditError::DefinesNothing { .. }
             | EditError::UnknownSlot { .. }
@@ -2851,7 +2852,7 @@ fn remap_node(
 }
 
 /// The variables a node's slots and payload read. The expressions no
-/// slot addresses count too: a measured bound reading a variable is
+/// slot addresses count too: an assertion's value reading a variable is
 /// exactly as much a reason to carry that variable into a split part
 /// as an extrude's distance is. A pose the node reads is a variable it
 /// reads, and so is each pose and number that pose is defined over;
@@ -3309,7 +3310,7 @@ pub fn split(
     let mut space_readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
     for (&id, reads) in &node_spaces {
         for &(_, space) in reads {
-            if matches!(doc.node(space), Some(Node::Space)) {
+            if doc.node(space).is_some_and(Node::is_new_space) {
                 space_readers.entry(space).or_default().push(id);
             }
         }
@@ -5664,7 +5665,8 @@ pub fn flatten(
         Some(space)
             if doc
                 .operation_of(space)
-                .is_some_and(|at| matches!(doc.node(at), Some(Node::Space))) =>
+                .and_then(|at| doc.node(at))
+                .is_some_and(Node::is_new_space) =>
         {
             space
         }

@@ -262,6 +262,41 @@ struct HeldTarget {
 }
 
 impl ShellTool {
+    /// **A tool holding `target` with the faces `names` of it open**, in
+    /// that order, as a stored shell reads them; the body whole where it
+    /// opens none.
+    pub(crate) fn holding(
+        doc: &Doc<ProfileProgram>,
+        target: DrawnBody,
+        names: Vec<StableName>,
+    ) -> Self {
+        let mut tool = Self::default();
+        let faces: Vec<FaceSelection> = names
+            .into_iter()
+            .map(|name| FaceSelection {
+                name,
+                node: target.node(),
+                body: target.body(),
+            })
+            .collect();
+        tool.fix(
+            doc,
+            if faces.is_empty() {
+                Shelled::Whole(target.node())
+            } else {
+                Shelled::Drawn(target)
+            },
+        );
+        tool.faces = faces;
+        tool
+    }
+
+    /// The held faces as picks, in designation order: what the picture
+    /// lights.
+    pub fn picks(&self) -> &[FaceSelection] {
+        &self.faces
+    }
+
     /// The held body, once a pick has fixed it.
     pub fn target(&self) -> Option<Shelled> {
         self.target.as_ref().map(|held| held.at)

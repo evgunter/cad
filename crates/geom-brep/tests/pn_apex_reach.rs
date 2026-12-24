@@ -558,11 +558,11 @@ impl Apex {
     }
 
     /// The reach predicate that decides the bound.
-    fn row(self) -> &'static str {
+    fn row(self) -> geom_core::Predicate {
         match self {
-            Self::Point => "pn_apex_point_reach",
-            Self::Pair => "pn_apex_pair_reach",
-            Self::Tangent => "pn_apex_tangent_reach",
+            Self::Point => geom_brep::SectionPoseRead::PlaneConeApexPoint.erased(),
+            Self::Pair => geom_brep::SectionPoseRead::PlaneConeApexPair.erased(),
+            Self::Tangent => geom_brep::SectionPoseRead::PlaneConeApexTangent.erased(),
         }
     }
 }

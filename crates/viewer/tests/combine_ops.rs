@@ -866,7 +866,7 @@ fn a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a plane is held");
     assert!(
         tools.commits_open_tool(&op),
@@ -1021,7 +1021,7 @@ fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a body is held");
     let steps = session.history().len();
     let outcome = session.perform(op);
@@ -1189,7 +1189,11 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         "{refusal:?}"
     );
     assert!(
-        tools.repick().expect("still open").op().is_err(),
+        tools
+            .repick()
+            .expect("still open")
+            .op(session.committed_doc(), session.evaluation())
+            .is_err(),
         "nothing is held"
     );
     // The commit of the pick the tool declined: the datum's frame read
@@ -3267,10 +3271,11 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let right = |wanted: NodeKindWanted| match wanted {
         NodeKindWanted::Body => body,
         NodeKindWanted::Profile => profile,
+        NodeKindWanted::Path => unreachable!("no op here seats a path beside another seat"),
         NodeKindWanted::Instances => pattern,
     };
     let wrong = |wanted: NodeKindWanted| match wanted {
-        NodeKindWanted::Body => profile,
+        NodeKindWanted::Body | NodeKindWanted::Path => profile,
         NodeKindWanted::Profile => body,
         // The near miss the part selector has is a split: both are
         // several bodies, and a split's are read by port, not picked.
@@ -3364,6 +3369,15 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                 slot: OperandSlot::Profile,
                 pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(filled(
                     Seat::Profile,
+                )))),
+            },
+            // The pick is judged by the slot's kind before the node is
+            // asked for its slot.
+            Seat::Path => SessionOp::Repick {
+                node: extrude,
+                slot: OperandSlot::Path,
+                pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(filled(
+                    Seat::Path,
                 )))),
             },
             Seat::Referenced => SessionOp::Repick {
@@ -4747,8 +4761,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
         "the ray met the moved copy, drawn by its placement"
     );
     assert_ne!(
-        face.feature(),
-        moved,
+        face.feature(session.committed_doc()),
+        Some(moved),
         "and the face's FEATURE is the extrude upstream — the two answers differ here",
     );
     let doc = session.committed_doc();
@@ -5643,6 +5657,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::LoftSection
             | Seat::ShelledBody
             | Seat::Profile
+            | Seat::Path
             | Seat::Referenced => None,
         };
         if let Some(spec) = spec {
@@ -5790,6 +5805,7 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
     );
     assert_volume(&mut session, cut, one, tol);
 
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(&session, &["body"]);
     let mut tools = Tools::new();
     tools.open_repick(
         viewer::combine::RepickTool::aimed(
@@ -5812,7 +5828,7 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a member is held");
     assert!(
         matches!(

@@ -117,7 +117,9 @@ pub(super) fn refutes(id: SymId) -> bool {
             if sess.budget.max_terms == 0 || plain_is_zero(sess, id) {
                 return false;
             }
-            reading(sess, id).is_some_and(|x| Bounds::lo(x) > 0.0 || Bounds::hi(x) < 0.0)
+            reading(sess, id)
+                .and_then(Bounds::ends)
+                .is_some_and(|x| x.lo() > 0.0 || x.hi() < 0.0)
         })
     })
 }
@@ -242,12 +244,12 @@ pub(super) fn evaluate<T: Real>(
 /// The child slots of a `select` its decision's enclosure `d` takes:
 /// `when_le` where `d ≤ 0` holds over all of `d`, `when_gt` where
 /// `d > 0` does, both where it straddles, and none where the decision
-/// has no value. One rule for the walk and the evaluation.
+/// has no value or does not certify. One rule for the walk and the evaluation.
 pub(super) fn select_arms(d: Option<Interval>) -> &'static [usize] {
-    match d {
+    match d.and_then(Bounds::ends) {
         None => &[],
-        Some(d) if Bounds::hi(d) <= 0.0 => &[1],
-        Some(d) if Bounds::lo(d) > 0.0 => &[2],
+        Some(d) if d.hi() <= 0.0 => &[1],
+        Some(d) if d.lo() > 0.0 => &[2],
         Some(_) => &[1, 2],
     }
 }
@@ -263,14 +265,14 @@ pub struct Refuted {
     /// point of the box that the tier calls an identity is a kernel
     /// defect (an algebra, enclosure or registrant one), and each entry
     /// is `(predicate, node)`.
-    pub zeros: Vec<(&'static str, SymId)>,
+    pub zeros: Vec<(crate::decision::Predicate, SymId)>,
 }
 
 /// **The test instrument for the refuter** (DESIGN `[simple.checks]`: no
 /// shipped build contains it): every decision in `decisions` the numbers
 /// left undecided and the point reading refutes, asked of the whole
 /// ladder anyway, the door included, inside the session that took them.
-/// `None` outside a session or at a zero-term budget. Asked last, as
+/// `None` outside a session or at a zero-term budget. PointAsked last, as
 /// [`contradiction::check`](crate::sym::contradiction::check) is and for its reason: its walks are in
 /// the session's memos.
 #[cfg(feature = "sym-revalue-testing")]
@@ -317,6 +319,15 @@ mod tests {
     use crate::predicate::{Band, Margin, Sign};
     use crate::spline::SpanLocate;
     use crate::tolerance::Tol;
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum PointAsked {
+            PointTest,
+            ProbeId,
+            ProbeM1,
+        }
+    }
 
     type S = Sym<Interval>;
 
@@ -379,7 +390,7 @@ mod tests {
     fn asked(m: S) -> (Option<Sign>, usize) {
         let before = forms_built();
         let band = Band::linear(Tol::witness()).expect("a linear band");
-        let sign = crate::k_stats::decide("point_test", Margin::of(m), band).ok();
+        let sign = crate::k_stats::decide(PointAsked::PointTest, Margin::of(m), band).ok();
         (sign, forms_built() - before)
     }
 
@@ -736,8 +747,12 @@ mod tests {
             let want = op(px, py);
             assert!(
                 read.is_some_and(|r| {
-                    Bounds::lo(r).total_cmp(&Bounds::lo(want)).is_eq()
-                        && Bounds::hi(r).total_cmp(&Bounds::hi(want)).is_eq()
+                    crate::test_support::RawEnds::lo(r)
+                        .total_cmp(&crate::test_support::RawEnds::lo(want))
+                        .is_eq()
+                        && crate::test_support::RawEnds::hi(r)
+                            .total_cmp(&crate::test_support::RawEnds::hi(want))
+                            .is_eq()
                 }),
                 "{what}: {read:?} against {want:?}"
             );
@@ -969,7 +984,7 @@ mod tests {
             let m = x * x - Sym::<Dual<Interval>>::from_f64(0.01);
             let before = forms_built();
             let band = Band::linear(Tol::witness()).expect("a linear band");
-            let sign = crate::k_stats::decide("point_test", Margin::of(m), band).ok();
+            let sign = crate::k_stats::decide(PointAsked::PointTest, Margin::of(m), band).ok();
             (sign, forms_built() - before)
         });
         assert_eq!(forms, 0, "refuted at the dual's witness");
@@ -1004,9 +1019,9 @@ mod tests {
                 if climb_first {
                     let _ = discharge_in(m1.node(), Path::Decision);
                 } else {
-                    let _ = crate::k_stats::decide("probe_m1", Margin::of(m1), band());
+                    let _ = crate::k_stats::decide(PointAsked::ProbeM1, Margin::of(m1), band());
                 }
-                crate::k_stats::decide("probe_id", Margin::of(identity()), band())
+                crate::k_stats::decide(PointAsked::ProbeId, Margin::of(identity()), band())
             })
         };
         let (head, hc) = run(false);

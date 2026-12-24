@@ -19,6 +19,24 @@ use crate::entity::{EntityId, FaceKey, HalfEdge, HalfEdgeKey, LoopKey};
 use crate::live::{FaceView, linked, proven};
 use crate::props::AtRestPolicy;
 
+geom_core::decisions! {
+    /// What a chart image is minted on.
+    pub enum PcurveMintRead {
+        /// An edge's interval on a row has a length.
+        RowInterval,
+        /// An edge is a chart's shared side.
+        SharedSide,
+        /// An edge is a wall's seam.
+        WallSeam,
+        /// An edge is a row two walls share.
+        SharedRow,
+        /// A straight edge is a row of the net.
+        LineRim,
+        /// An edge is a column of the net.
+        SeamColumn,
+    }
+}
+
 /// Typed refusal of the pcurve minting pass (D4 ¶3).
 #[derive(Clone, Debug, PartialEq)]
 // The variant roster the sample-coverage row reads (test builds only).
@@ -84,7 +102,7 @@ pub enum PcurveMintError {
     /// than the joint bound: half the step to the next point of the
     /// joint's orbit, as the chord it spans at the vertex's own distance
     /// from the axis less the ends' `2ε`, is not definitely past the
-    /// band's escalation four times over (`loop_windings_joint_room`).
+    /// band's escalation four times over (`PcurveJointRead::JointRoom`).
     /// There a mark may name an orbit point other than the joint's own
     /// (both lifts of the one 3-D point), so the loop's winding may read
     /// zero while the loop truly winds. Raised by [`loop_windings`] alone,
@@ -169,11 +187,11 @@ pub enum PcurveMintError {
     },
     /// The joint into a half-edge lies on a spline net closed in `v`
     /// whose whole `v` sweep moves a point neither definitely past the
-    /// band nor definitely under it (`pcurve_loop_v_stretch`), so the
+    /// band nor definitely under it (`PcurveJointRead::VStretch`), so the
     /// joint's `v` periods are undecided and no element is written: a
     /// net whose `v` sections are within the band's sliver of collapsing
     /// to a curve. The same of a net closed in `u` whose `u` sweep is
-    /// undecided (`pcurve_loop_pole_joint`).
+    /// undecided (`PcurveJointRead::PoleJoint`).
     NetStretchUndecided {
         /// The half-edge whose ENTRY is the joint.
         half_edge: HalfEdgeKey,
@@ -511,6 +529,20 @@ fn derive_with<T: AtRestPolicy>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SeamSide<'s, T: Real>(geom_brep::SeamFace<'s, T>);
 
+impl<T: Decide> SeamSide<'_, T> {
+    /// The interior crease run of a spline face's chart its place lies on
+    /// ([`geom_brep::interior_crease_at`]); `None` on an analytic face,
+    /// which has none.
+    pub(crate) fn interior_crease(&self, band: Band) -> Option<geom_brep::CreaseReading> {
+        match self.0 {
+            geom_brep::SeamFace::Analytic(_) => None,
+            geom_brep::SeamFace::Spline { chart, uv, .. } => {
+                geom_brep::interior_crease_at(chart, uv, band)
+            }
+        }
+    }
+}
+
 impl<'s, T: Real> SeamSide<'s, T> {
     /// The face as the seam's dihedral reads it.
     #[cfg(test)]
@@ -566,24 +598,8 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
-/// witness ([`SeamSide`]), the face `surface` bounded by
-/// `half_edge`, whose edge's curve is `curve`: an analytic face at the
-/// witness; a spline face at the witness's parameters on its own chart,
-/// read off an image of the edge in that chart ([`pcurve_of`]) at the
-/// edge's own parameter of the witness, the middle of its interval.
-/// The image is the stored one where the half-edge has it, and otherwise
-/// the one the chart's description derives, an iso row or arc rim of the
-/// chart. Either is the edge on the face's own sheet, where a projection
-/// foot of the witness could land on another sheet of the chart; a
-/// stored `Pcurve::Fitted` image was itself fitted through the chart's
-/// feet of a trace, placed on the face's sheet when it was minted.
-///
-/// `None`, unplaced, on a spline face with no image of the edge in its
-/// chart to read the witness's parameters off, or on a null edge (no
-/// `curve`). A null edge's witness could be placed off its neighbour in
-/// the face's loop, but no class would follow: its zero-length chord gives
-/// the wedge no reach, so its dihedral escalates at the arm whatever the
-/// faces read.
+/// witness, the middle of its interval ([`seam_face_at`]). A null edge
+/// (no `curve`) has none.
 pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
@@ -591,15 +607,47 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     curve: Option<&geom_brep::EdgeCurve<T>>,
     band: Band,
 ) -> Option<SeamSide<'s, T>> {
+    let middle = curve.map(|curve| {
+        let (t0, t1) = curve.params();
+        geom::mid_param(t0, t1)
+    });
+    seam_face_at(body, half_edge, surface, middle, band)
+}
+
+/// **A face of a seam edge, as its dihedral reads it** at the edge's
+/// own parameter `at` ([`SeamSide`]), the face `surface` bounded by
+/// `half_edge`: an analytic face at the point; a spline face at the
+/// point's parameters on its own chart, read off an image of the edge in
+/// that chart ([`pcurve_of`]) at `at`.
+/// The image is the stored one where the half-edge has it, and otherwise
+/// the one the chart's description derives, an iso row or arc rim of the
+/// chart. Either is the edge on the face's own sheet, where a projection
+/// foot of the point could land on another sheet of the chart; a
+/// stored `Pcurve::Fitted` image was itself fitted through the chart's
+/// feet of a trace, placed on the face's sheet when it was minted.
+///
+/// `None`, unplaced, on a spline face with no image of the edge in its
+/// chart to read the point's parameters off, or on a null edge (no
+/// `at`). A null edge's witness could be placed off its neighbour in
+/// the face's loop, but no class would follow: its zero-length chord gives
+/// the wedge no reach, so its dihedral escalates at the arm whatever the
+/// faces read.
+pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
+    body: &Body<T>,
+    half_edge: HalfEdgeKey,
+    surface: &'s Surface<T>,
+    at: Option<T>,
+    band: Band,
+) -> Option<SeamSide<'s, T>> {
     let Some(chart) = surface.spline_chart() else {
         return Some(SeamSide(geom_brep::SeamFace::Analytic(surface)));
     };
-    let (t0, t1) = curve?.params();
+    let at = at?;
     // A refusal here, a picked arc rim's certificate's among them, ends
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
     let image = pcurve_of(body, half_edge, band).ok()?;
-    let uv = image.eval(geom::mid_param(t0, t1));
+    let uv = image.eval(at);
     // A fit's point is charged its allowance: the arm decides.
     let allowance = geom_brep::FitAllowance::of_image(&image, band);
     #[cfg(test)]
@@ -700,7 +748,7 @@ pub(super) fn row_interval<T: Decide>(
         .into_iter()
         .map(|(r, p)| {
             decide(
-                "pcurve_row_interval",
+                PcurveMintRead::RowInterval,
                 Margin::of(carrier.eval(r).distance(p)),
                 band,
             )
@@ -711,7 +759,7 @@ pub(super) fn row_interval<T: Decide>(
         Some(Ok(_)) => Err(PcurveMintError::RowInterval { half_edge: he }),
         Some(Err(cause)) => Err(PcurveMintError::Escalated {
             half_edge: he,
-            cause,
+            cause: cause.erased(),
         }),
     }
 }
@@ -837,7 +885,7 @@ pub(crate) fn side_image_of<T: Decide>(
             .into_iter()
             .flat_map(|x| [(v0, v1), (v1, v0)].map(|v| Pcurve::iso_column(x, v, (t0, t1))));
         probe_pick(
-            "pcurve_shared_side",
+            PcurveMintRead::SharedSide,
             carrier,
             (t0, span),
             wall,
@@ -952,7 +1000,7 @@ impl RowSpace {
 ///   iso lane.
 /// - A shared row (D2's structural selector) states its image on this
 ///   chart, which leads the same schedule (label
-///   `pcurve_iso_shared_row`), followed, for a column, by its `v` map at
+///   `PcurveMintRead::SharedRow`), followed, for a column, by its `v` map at
 ///   each chart boundary and at the foot's column, as the wall-seam
 ///   arm's. A chart that is neither of the row's (re-seated under the
 ///   description) is offered a column's `v` map the same way.
@@ -1095,7 +1143,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     // candidates a description itself states (the wall-seam arm's
     // columns), judged by the same probe.
     let iso_schedule =
-        |what: &'static str, stated: Vec<Pcurve<T>>| -> Result<ChartImage<T>, PcurveMintError> {
+        |what: PcurveMintRead, stated: Vec<Pcurve<T>>| -> Result<ChartImage<T>, PcurveMintError> {
             let Some(wall) = surface.spline_chart() else {
                 unreachable!(
                     "nurbs_iso_derive: every caller routes only a chart with a spline payload \
@@ -1248,8 +1296,13 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // as an image in THIS chart carries the image itself — there
         // is nothing left to derive, and re-deriving it would be a
         // second opinion about a locus the description already states.
+        // Which copy of a net's image the description wrote is not part
+        // of that locus: the row is the copy the edge's span places
+        // (`geom_brep::placed_on_net`).
         geom_brep::EdgeDescription::Chart(ref c) if c.surface == own => Ok(ChartImage::Stated {
-            pcurve: c.pcurve.clone(),
+            pcurve: geom_brep::placed_on_net(&c.pcurve, (t0, t1), surface, band)
+                .map_err(|error| PcurveMintError::Certify { half_edge, error })?
+                .unwrap_or_else(|| (*c.pcurve).clone()),
             t0,
             t1,
         }),
@@ -1284,16 +1337,15 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // image in another chart, read as a column of this one: the
         // stated `v` map is a candidate only, since nothing here says
         // the two charts share the seam's parameterization.
-        geom_brep::EdgeDescription::Chart(geom_brep::ChartCurve {
-            pcurve: Pcurve::IsoLine { line, at0, rate },
-            ..
-        }) => {
+        geom_brep::EdgeDescription::Chart(ref c)
+            if let Pcurve::IsoLine { line, at0, rate } = *c.pcurve =>
+        {
             let stated = if line.axis == geom_brep::ChartAxis::U {
                 seam_columns(at0, rate)
             } else {
                 Vec::new()
             };
-            iso_schedule("pcurve_iso_wall_seam", stated)
+            iso_schedule(PcurveMintRead::WallSeam, stated)
         }
         // **A row of both walls' charts, stated as one** (D2's
         // structural selector). Its image on this chart leads the
@@ -1321,7 +1373,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 // wall-seam arm offers another chart's.
                 None => row.images().iter().find_map(column).unwrap_or_default(),
             };
-            iso_schedule("pcurve_iso_shared_row", stated)
+            iso_schedule(PcurveMintRead::SharedRow, stated)
         }
         // **The boundary-iso arms: an INTERSECTION seam, and any other
         // carrier but a circle in every form but a tangency — a LINE rim,
@@ -1369,7 +1421,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
             if !carrier.is_curved() =>
         {
-            iso_schedule("pcurve_iso_line_rim", Vec::new())
+            iso_schedule(PcurveMintRead::LineRim, Vec::new())
         }
         // Every other curved carrier, an ellipse among them, is the same
         // question about the carrier in every form: an `OnPair` names the
@@ -1379,7 +1431,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
         | geom_brep::EdgeDescription::Chart(_)
         | geom_brep::EdgeDescription::Scaffold(_) => {
-            iso_schedule("pcurve_iso_seam_column", Vec::new())
+            iso_schedule(PcurveMintRead::SeamColumn, Vec::new())
         }
         // A tangency has no lane written, a capability gap reached only
         // behind the chart's incidence read: a carrier shown off the wall,
@@ -1518,7 +1570,7 @@ pub(crate) fn is_plus<T: Decide>(body: &Body<T>, half_edge: HalfEdgeKey) -> bool
 /// points are within ε — an ESCAPE claim in both of its two uses, and
 /// the sup bound is the conservative side of each:
 ///
-/// - `pcurve_loop_continuity` (`spline_gap_closes`) asks *"does this
+/// - `PcurveJointRead::Continuity` (`spline_gap_closes`) asks *"does this
 ///   joint gap keep the loop closed?"*. An OVER-stated arm over-states
 ///   the metre gap, which can only turn a `Zero` (closed) into a
 ///   definite discontinuity or an escalation. It refuses; it cannot
@@ -1526,7 +1578,7 @@ pub(crate) fn is_plus<T: Decide>(body: &Body<T>, half_edge: HalfEdgeKey) -> bool
 ///   UNDER-stated arm does the reverse, and `1` on a chart whose
 ///   stretch is 100 m per chart unit under-states by exactly that
 ///   factor.
-/// - `pcurve_loop_pole_joint` ([`singular_at`]'s net-level form) asks
+/// - `PcurveJointRead::PoleJoint` ([`singular_at`]'s net-level form) asks
 ///   *"is this lever zero, so that no shift can select a branch?"*.
 ///   Here too sup is the safe side: `Zero` under the SUP bound means no
 ///   `u` displacement anywhere on the chart moves the point past the
@@ -1606,7 +1658,7 @@ pub(crate) fn chart_u_period<T: Decide>(surface: &Surface<T>, band: Band) -> Opt
 /// [`chart_u_period`] (C4: every closed channel has its own period, which
 /// the chart owns). `τ` where `v` is an angle (sphere, torus:
 /// [`polar_arm`]); the knot domain's length on a spline net decided
-/// closed in `v` ([`net_closes_as`], `pcurve_chart_v_closed`); `None` on a
+/// closed in `v` ([`net_closes_as`], `geom_brep::ChartClosure::VClosed`); `None` on a
 /// plane, cylinder or cone, whose `v` is a length, and on an open net.
 /// The kind of period it is ([`VPeriod`]) is what levers its marks
 /// ([`decide_joint`]).
@@ -1688,7 +1740,7 @@ fn net_closes_as<T: Decide>(
 /// at most**: the channel's knot domain length crossed by the net's sup
 /// stretch in it ([`chart_u_arm`] in `u`, [`v_meter`] in `v`). The
 /// net-level gates ask whether this is under the band
-/// (`pcurve_loop_pole_joint` in [`singular_at`], `pcurve_loop_v_stretch`
+/// (`PcurveJointRead::PoleJoint` in [`singular_at`], `PcurveJointRead::VStretch`
 /// in [`decide_joint`]): where it is, no displacement in the channel
 /// anywhere on the chart, a whole period included, moves a point past
 /// ε. The stretch alone is a rate (metres per parameter unit), not a

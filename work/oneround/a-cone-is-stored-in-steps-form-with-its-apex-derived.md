@@ -4,7 +4,7 @@ kind: unit
 title: a cone is stored in STEP's form (an axis point, its radius there, its slope) with its apex derived
 status: open
 opened: 2026-12-19
-priority: P2
+priority: P1
 cost: H
 ---
 
@@ -12,6 +12,10 @@ cost: H
 From the reach-lengths design fork on `[ev]` PR 9580 (both designers agree; `analysis/design-fork/oneround-reach-lengths` @ `a87a18e38ff`).
 
 **The class it lifts (N1).** A cone nearly parallel to its axis stores an apex at about r·L/δ, which passes the run's rounding reach. PR 9580 refuses it, pinning `sweep revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading` (default ε, apex about 4.0e6 m) and topo's `a_seamless_frustum_band_does_not_hold_its_apex` (least ε, apex 10 km) to the refusal; this unit turns them back. At the default ε the class arises only from a revolve profile transformed in float32 or at 6–8 digits (a wall 10–200 nm off parallel). Precision alone tilts no wall.
+
+Since 2026-12-22 PR 9580 asks no cone's apex, so it refuses neither; the exception waits on this unit, which is why it is P1 (a gap that a design page discloses).
+
+**What main refuses for the same cause** (PR 9580's second delta read, `review/PR-9580/delta-1.md` @ `2fe6531365`; measured on main `d110898afe`): a slender cone cut in half by a plane that holds its axis. A tank of radius 100 m narrowing 0.3 mm over 10 m at ε 1e-9, and a column of radius 1 m narrowing 1 mm over 2 m at 1.37e-12, both refuse with the apex's stand-off from the plane undecided: the apex is derived 3,300 km (2 km) away, and its rounding there passes the band. The whole bodies build. The cut's rulings need no apex; they are read at the piece once the cone is stored there.
 
 **The state.** `Surface::Cone` stores (an axis point, at the carrier's point nearest the box's centre, or at the piece; the signed radius there; the slope), STEP's own CONICAL_SURFACE form. The apex is derived where a reader needs it. Import stops converting to the apex. A cylinder is this form at slope zero.
 - The apex readers that want it as a point (apex rulings, apex vertices, mesh fans, the apex closed forms) act only where the piece reaches the apex, which is in the box.

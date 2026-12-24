@@ -408,12 +408,9 @@ fn a_stem_window_reaching_over_a_loop_does_not_glue() {
         STEM_TUBE,
         Tol::witness(),
     );
-    let Some(long) = test_utils::kernel_limit::pinned(
-        long,
-        Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "the long stem",
-    ) else {
+    let Some(long) =
+        test_utils::kernel_limit::pinned(long, Tol::witness().eps(), &[], "the long stem")
+    else {
         return;
     };
     let (long, a) = (finished("the long stem", long.body, Tol::witness()), arch());

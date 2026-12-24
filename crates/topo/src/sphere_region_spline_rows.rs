@@ -180,6 +180,12 @@ fn a_crossing_beside_a_spline_arcs_end_is_never_lost() {
 /// escalation and aims at the arc's second target: the spline face reads
 /// each as the circle face does. Read where the end's meeting was
 /// decided again off the plane, a third of them read the other side.
+/// The circle face reads 36 of the 82 heights, those from
+/// `Kε·(1 + 3·10⁻¹⁰)` up, either side. At `Kε` and under, its vertex
+/// stands in the band's gap of the plane and the circle refuses (C5: an
+/// end the band reads in its gap owns no meeting); the heights `10⁻¹⁰`
+/// and `2·10⁻¹⁰` of `Kε` over it refuse too, within the rounding of the
+/// vertex's height.
 #[test]
 fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
     let net = rim_spline();
@@ -214,7 +220,7 @@ fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
             );
         }
     }
-    assert!(tried >= 40, "{tried} points read");
+    assert_eq!(tried, 36, "the heights read");
 }
 
 /// **A crossing joined to the rim's vertex by a shallow run is the
@@ -348,8 +354,8 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
         for ((y, t, sideless), (y_d, t_d, sideless_d)) in at_base.iter().zip(&at_dual) {
             let ((y, reach), (y_d, reach_d)) = (y.into_parts(), y_d.into_parts());
             assert_eq!(
-                reach.map(f64::to_bits),
-                reach_d.map(f64::to_bits),
+                reach.map(|r| r.in_space().to_bits()),
+                reach_d.map(|r| r.in_space().to_bits()),
                 "the dual's reach is its base's"
             );
             assert_eq!(

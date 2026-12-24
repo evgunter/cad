@@ -101,7 +101,7 @@ fn cone_faces(body: &Body<f64>) -> Vec<(f64, f64, f64)> {
 /// `1e-8`, size to `nu == 1`, and carry `nv_old` above 2^24: the pre-PR
 /// tree refused them `ResolutionOverflow` and this head serves them
 /// (8 triangles, certified). Two others are refused by the door itself,
-/// on ε-band predicates at large coordinates (`line_span`,
+/// on ε-band predicates at large coordinates (`profile::Gate::LineSpan`,
 /// `dihedral_wedge`) — recorded, because "the door refuses" is the
 /// other half of the answer.
 ///

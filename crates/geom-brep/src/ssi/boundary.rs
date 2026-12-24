@@ -53,9 +53,9 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{div_down, div_up, max_bound};
+use geom_core::interval::{certified_hi, div_down, div_up, max_bound};
 use geom_core::k_stats::decide;
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Sign};
+use geom_core::{Band, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
@@ -76,6 +76,22 @@ use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 /// the type [`geom_core::period::domain_end`] answers with, under the
 /// name a chart's sides and corners use.
 pub use geom_core::period::DomainEnd as ChartEnd;
+
+geom_core::decisions! {
+    /// How a marched section stands to its domain's sides.
+    pub enum BoundaryRead {
+        /// A strip of a side stands off the partner.
+        Strip,
+        /// A side lies on the partner.
+        SideCoincidence,
+        /// A corner stands off the partner.
+        Corner,
+        /// The section crosses a side.
+        Crossing,
+        /// A point of a side is on the partner.
+        OnPartner,
+    }
+}
 
 /// A side of a NURBS wall's knot rectangle: the iso-line where `fixed`
 /// sits at its `end`.
@@ -389,6 +405,7 @@ impl Partner for &ImplicitForm {
         if let Some(g) = self.constant_gradient() {
             return plane_partial([g.x, g.y, g.z], boxes, w, along_u);
         }
+        let chart = super::enclose::ChartPhi(self);
         let n = CURVED_PARTIAL_PIECES;
         let cut = |(a, b): (f64, f64), k: u32| {
             let at = |i: u32| {
@@ -408,14 +425,16 @@ impl Partner for &ImplicitForm {
                 let Some(piece) = UvWindow::new(u0, u1, v0, v1) else {
                     return Interval::refused();
                 };
-                let g = self.gradient(self.framed(boxes.rect_box(piece)));
+                let seated = chart.seat(boxes, Some(piece));
+                let (form, own) = (&*seated.form, &seated.boxes);
+                let g = form.gradient(form.framed(own.rect_box(piece)));
                 count_window();
-                let d = boxes.deriv_box(piece, along_u);
+                let d = own.deriv_box(piece, along_u);
                 let p = g.x * d.x + g.y * d.y + g.z * d.z;
                 out = Some(out.map_or(p, |o| Interval::hull(o, p)));
             }
         }
-        super::enclose::ChartPhi(self).met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
+        chart.met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
     }
 
     fn at_point(&self, p: Point3<f64>) -> (Interval, f64) {
@@ -431,12 +450,15 @@ impl Partner for &ImplicitForm {
 
     fn sine(&self, boxes: &NurbsBoxes<'_, f64>, r: UvRect, inf: f64, speed: f64) -> f64 {
         let g = r.window().map_or(f64::NAN, |w| {
-            self.gradient_sup(self.framed(boxes.rect_box(w)))
+            super::enclose::ChartPhi(self).gradient_sup(boxes, w)
         });
         if !(g.is_finite() && g > 0.0) {
             return 0.0;
         }
-        div_down(inf, (Interval::point(speed) * Interval::point(g)).hi())
+        div_down(
+            inf,
+            certified_hi(Interval::point(speed) * Interval::point(g)),
+        )
     }
 
     fn settle(
@@ -778,7 +800,7 @@ impl<P: Partner> Pass<'_, P> {
                 let sine = self.partner.sine(self.boxes, strip, inf, speed.get());
                 // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
                 let margin = Margin::levered(sine, geom_core::Lever::unsourced(self.extent));
-                if let Some(verdict) = band_verdict("ssi_boundary_strip", margin, self.band) {
+                if let Some(verdict) = band_verdict(BoundaryRead::Strip, margin, self.band) {
                     return Err(SsiError::BoundaryTangent { side, verdict });
                 }
             }
@@ -789,6 +811,7 @@ impl<P: Partner> Pass<'_, P> {
                 strip,
                 sup,
                 self.band,
+                &|| false,
             ) {
                 SideCover::Within { distance } => {
                     return Ok(Some(SideClass::Region {
@@ -811,8 +834,7 @@ impl<P: Partner> Pass<'_, P> {
         }
         if zero && covered {
             let margin = Margin::of(apart);
-            if let Some(verdict) = band_verdict("ssi_boundary_side_coincidence", margin, self.band)
-            {
+            if let Some(verdict) = band_verdict(BoundaryRead::SideCoincidence, margin, self.band) {
                 // Every rung's cover distance read past ε, so none decides
                 // Zero; a `Refused` verdict here is the decision and the
                 // cover disagreeing, a defect, still refused typed.
@@ -1094,11 +1116,11 @@ impl<P: Partner> Pass<'_, P> {
             }
             let (phi, metres) = self.corner_distance(corner);
             let margin = Margin::of(metres);
-            let zero = match decide("ssi_boundary_corner", margin, self.band) {
+            let zero = match decide(BoundaryRead::Corner, margin, self.band) {
                 Ok(Sign::Positive) => continue,
                 Ok(Sign::Zero | Sign::Negative) => true,
-                Err(cause) if cause.margin.is_invalid() => {
-                    return Err(TraceDecision::BoundarySection.escalated(cause));
+                Err(cause) if cause.source().margin.is_invalid() => {
+                    return Err(TraceDecision::BoundarySection.escalated(cause.erased()));
                 }
                 Err(_) => false,
             };
@@ -1158,6 +1180,7 @@ impl<P: Partner> Pass<'_, P> {
                 if !in_start {
                     // A root within the floor of a corner the plane is
                     // decided clear of: an ordinary crossing.
+                    // question-mark: not-a-search — every root is a branch's end, so each must cross.
                     super::section::decide_crossing(*root, self.extent, self.band)
                         .map_err(|e| e.on_side(*side))?;
                 }
@@ -1412,46 +1435,67 @@ pub(super) fn stretch_clear(
     })
 }
 
-/// Whether the side's cover over `r` cannot come within `eps`, read
-/// cheaply ahead of the stretch and the cover ([`side_stretch`]): a zero
+/// Whether the side's cover over `r` cannot come within `eps`, asked
+/// where the coarsest reading of it did not ([`strip_reach`]), before
+/// the finer ones: a zero
 /// reached across from a point of the side where `|φ| ≥ m` lies at least
 /// `m / s` from it, `s` the steepest `φ` changes per metre across `r`
 /// (`|∇f·S⊥| / ‖S⊥‖`, never above 1 where `φ` is a plane distance). So
 /// where that bound exceeds `eps` at the stretch's two ends or its
-/// middle, no cover over `r` is within `eps`. It only skips work: a
+/// middle, no cover over `r` is within `eps`. Nor is one where `|φ| ≤ sup`
+/// along the stretch and `sup` over the slope across at such a point,
+/// times the wall's speed across there, exceeds `eps`: whatever pieces
+/// the cover is read on, the one holding the point pairs a slope no
+/// steeper with a speed no less ([`strip_reach`]). It only skips work: a
 /// stretch it passes is read in full.
 fn beyond_reach<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across: Across<'_>,
     reader: &super::section::SectionReader,
     (side, r): (ChartSide, UvRect),
-    eps: f64,
+    (sup, eps): (f64, f64),
 ) -> bool {
     let Some(w) = r.window() else {
         return false;
     };
-    let d = boxes.deriv_box(w, side.fixed == ChartAxis::U);
-    if ![d.x, d.y, d.z].iter().all(|i| i.is_certified()) {
-        return false;
-    }
-    let rise = magnitude(across(Some(w), side.fixed == ChartAxis::U));
-    let mig = |i: Interval| {
-        Certification::powi(Interval::point(super::enclose::zero_free_lower_bound(i)), 2)
+    let across_u = side.fixed == ChartAxis::U;
+    // The steepest slope across and the least speed across over a window.
+    let rates = |w: UvWindow| {
+        let d = boxes.deriv_box(w, across_u);
+        if ![d.x, d.y, d.z].iter().all(|i| i.is_certified()) {
+            return None;
+        }
+        let rise = magnitude(across(Some(w), across_u));
+        let mig = |i: Interval| {
+            Certification::powi(Interval::point(super::enclose::zero_free_lower_bound(i)), 2)
+        };
+        let run = super::enclose::zero_free_lower_bound(Certification::sqrt(
+            mig(d.x) + mig(d.y) + mig(d.z),
+        ));
+        (rise.is_finite() && run > 0.0).then_some((rise, run))
     };
-    let run =
-        super::enclose::zero_free_lower_bound(Certification::sqrt(mig(d.x) + mig(d.y) + mig(d.z)));
-    if !(rise.is_finite() && run > 0.0) {
+    let Some((rise, run)) = rates(w) else {
         return false;
-    }
+    };
     let steepest = if reader.is_distance() {
         (rise / run).next_up().min(1.0)
     } else {
         (rise / run).next_up()
     };
     let (a, b) = along(side, r);
-    [a, geom::mid_param(a, b), b].into_iter().any(|t| {
+    let at = [a, geom::mid_param(a, b), b];
+    at.into_iter().any(|t| {
         let least = super::enclose::zero_free_lower_bound(reader.over((t, t)));
         least / steepest > eps
+    }) || at.into_iter().any(|t| {
+        let c = super::one_arc::edge_at(side, r);
+        let point = match side.fixed {
+            ChartAxis::U => UvWindow::new(c, c, t, t),
+            ChartAxis::V => UvWindow::new(t, t, c, c),
+        };
+        point
+            .and_then(rates)
+            .is_some_and(|(rise, run)| rise > 0.0 && div_down(sup, div_up(rise, run)) > eps)
     })
 }
 
@@ -1473,18 +1517,18 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
         return false;
     };
     let covered = || {
-        !beyond_reach(boxes, across, reader, (side, r), band.zero())
-            && matches!(
-                side_cover(
-                    boxes,
-                    &|w, along_u| across(Some(w), along_u),
-                    (side, domain),
-                    r,
-                    sup,
-                    band
-                ),
-                SideCover::Within { .. }
-            )
+        matches!(
+            side_cover(
+                boxes,
+                &|w, along_u| across(Some(w), along_u),
+                (side, domain),
+                r,
+                sup,
+                band,
+                &|| beyond_reach(boxes, across, reader, (side, r), (sup, band.zero())),
+            ),
+            SideCover::Within { .. }
+        )
     };
     covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
 }
@@ -1520,6 +1564,7 @@ pub(crate) enum SideCover {
 /// short of the strip's far face, or that face is the domain's opposite
 /// side (no zero lies beyond it): then the strip's zeros are all within
 /// `distance` of the side, and they end on the domain's sides.
+/// `beyond` is [`strip_reach`]'s.
 pub(crate) fn side_cover<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across: &dyn Fn(UvWindow, bool) -> Interval,
@@ -1527,8 +1572,9 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
     strip: UvRect,
     sup: f64,
     band: Band,
+    beyond: &dyn Fn() -> bool,
 ) -> SideCover {
-    let (depth, distance) = strip_reach(boxes, across, side, strip, sup, band);
+    let (depth, distance) = strip_reach(boxes, across, side, strip, sup, band, beyond);
     let (across, whole) = match side.fixed {
         ChartAxis::U => (strip.u, domain.u),
         ChartAxis::V => (strip.v, domain.v),
@@ -1558,6 +1604,10 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
 /// rational wall's derivative boxes over a whole side pair its least
 /// slope with its greatest speed, which pieces part. `(∞, ∞)` where a
 /// piece's slope is not one-signed.
+///
+/// `beyond` answers whether no cutting can bring the distance within ε.
+/// It is asked once, where the uncut strip's is not, and ends the cutting
+/// there; a caller that reads the distance itself past ε answers `false`.
 fn strip_reach<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across_of: &dyn Fn(UvWindow, bool) -> Interval,
@@ -1565,6 +1615,7 @@ fn strip_reach<T: CertifiedBounds>(
     strip: UvRect,
     sup: f64,
     band: Band,
+    beyond: &dyn Fn() -> bool,
 ) -> (f64, f64) {
     let along_u = side.fixed == ChartAxis::U;
     let along = if along_u { strip.v } else { strip.u };
@@ -1608,7 +1659,7 @@ fn strip_reach<T: CertifiedBounds>(
         if bound.1 < best.1 {
             best = bound;
         }
-        if best.1 <= band.zero() {
+        if best.1 <= band.zero() || (j == 0 && beyond()) {
             break;
         }
     }

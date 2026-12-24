@@ -74,7 +74,10 @@ fn perp(a: Vec3<f64>, rng: &mut Rng) -> Vec3<f64> {
 
 fn esc<T>(r: &Result<T, SectionError>) -> String {
     match r {
-        Err(SectionError::Escalated(d)) => format!("ESC:{}", d.predicate.unwrap_or("?")),
+        Err(SectionError::Escalated(d)) => format!(
+            "ESC:{}",
+            d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
         Err(e) => format!(
             "ERR:{}",
             format!("{e:?}").split([' ', '(', '{']).next().unwrap_or("")
@@ -391,7 +394,10 @@ fn one_sum_differential() {
                 Ok(TangentLocus::Line { .. }) => "Line".to_string(),
                 Err(e) => match e {
                     geom_brep::TangentLocusError::Escalated(d) => {
-                        format!("ESC:{}", d.predicate.unwrap_or("?"))
+                        format!(
+                            "ESC:{}",
+                            d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                        )
                     }
                     other => head_of(format!("{other:?}")),
                 },
@@ -477,12 +483,12 @@ fn one_sum_differential() {
                 frame: geom::Frame::new(apex + y * off + b2 * (s * rng.r(-3.0, 3.0)), b2, y),
                 radius: geom::Radius::fixture(rr, geom_core::Tol::witness()),
             };
-            let got = cone_cylinder_section(&cone, &wall, fixture_lever(extent), b);
+            let got = cone_cylinder_section(&cone, &wall, ExtentBall::fixture(apex, extent), b);
             let (label, truth) = match &got {
-                Ok(ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
-                    let t = circle_pts(c1, 720)
-                        .into_iter()
-                        .chain(circle_pts(c2, 720))
+                Ok(ConeCylinderSection::CoaxialCircles(circles)) => {
+                    let t = circles
+                        .iter()
+                        .flat_map(|c| circle_pts(c, 720))
                         .map(|p| {
                             (d_axis(p, apex + y * off, b2) - rr)
                                 .abs()

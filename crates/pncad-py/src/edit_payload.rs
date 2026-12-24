@@ -347,6 +347,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             bound,
         } => EditPayload {
             node: Some(node.id()),
+            slot: Some(slot_id_tag(&pncad::document::SlotId::Bound)),
             expected: Some(dim(*measured)),
             found: Some(dim(*bound)),
             ..none
@@ -424,6 +425,13 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         // `index`.
         EditError::OperandUnresolved { node, slot, read: _ } => EditPayload {
             node: Some(node.id()),
+            slot: Some(slot_id_tag(slot)),
+            index: operand_index(slot),
+            ..none
+        },
+        EditError::SourceBodyGone { node, slot, source } => EditPayload {
+            node: Some(node.id()),
+            param: source.name(),
             slot: Some(slot_id_tag(slot)),
             index: operand_index(slot),
             ..none

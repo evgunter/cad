@@ -287,16 +287,15 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
         PathError::ArcMissesAuthoredPoint { .. } => Some(true),
         PathError::ArcMissBelowSceneResolution { .. } => Some(false),
         PathError::Escalated { source, .. }
-            if source.predicate.is_some_and(|p| {
-                [
-                    "path_arc_start_on_carrier",
-                    "path_arc_landing",
-                    "path_arc_through_point",
-                    "path_arc_branch",
-                ]
-                .iter()
-                .any(|read| p.starts_with(read))
-            }) =>
+            if matches!(
+                source.decided::<profile::Gate>(),
+                Some(
+                    profile::Gate::PathArcStartOnCarrier
+                        | profile::Gate::PathArcLanding
+                        | profile::Gate::PathArcThroughPoint
+                        | profile::Gate::PathArcBranch
+                )
+            ) =>
         {
             Some(false)
         }

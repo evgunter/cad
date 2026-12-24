@@ -17,8 +17,7 @@ reach, and `eps_admitting_extent`'s own row exists because reading one for
 the other is off by exactly that. The names kept the first design's word:
 
 - `geom_brep::session_box`: `stored_past_reach`, `PastReach`,
-  `SESSION_BOX_STORED_REACH` (the predicate's string,
-  `session_box_stored_reach`), `STORED_REACH_RECOURSE`;
+  `SessionBoxRead::StoredReach` (the decision), `STORED_REACH_RECOURSE`;
 - `topo::session_box`: `faces_past_reach`;
 - `CertifyError::PastRoundingReach` and
   `ValidationError::PastRoundingReach`, whose words say none of it to a

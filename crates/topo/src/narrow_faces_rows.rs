@@ -1,6 +1,6 @@
 //! **What refuses a face narrower than the band.** The certificate reads
 //! a plane corner's sides by their signs alone (`injective`'s
-//! `SELF_INTERSECTION_CORNER`). It refuses a narrow strip's end itself
+//! `InjectiveRead::Corner`). It refuses a narrow strip's end itself
 //! by a distance, its cap within the band of its base
 //! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
 //! and at both scalars, what refuses the faces that end does not reach:
@@ -236,21 +236,25 @@ macro_rules! narrow_faces_at {
                     "{what}: a dip {w:e} over its base refuses naming a cap's edge along one \
                      side of the gap, in the band of the wall on the other: {whole:?}"
                 );
-                let in_band = |lo: f64| zero < lo && lo <= k;
+                // The dip's vertex stands `w` over the base's wall, to the
+                // rounding of a coordinate a centimetre out.
+                let in_band = |(lo, hi): (f64, f64)| {
+                    zero < lo && lo <= k && lo <= w + 1e-17 && w - 1e-17 <= hi
+                };
                 let read = match &alone {
-                    Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. })
-                        if in_band(*lo) => Some(false),
+                    Embedding::Refused(EngineRefusal::BandGap { separation, .. })
+                        if in_band(*separation) => Some(false),
                     Embedding::Refused(EngineRefusal::BracketBudget {
-                        separation: (lo, _),
+                        separation,
                         ..
-                    }) if in_band(*lo) => Some(true),
+                    }) if in_band(*separation) => Some(true),
                     _ => None,
                 };
                 assert_eq!(
                     read,
                     Some(matches!(pose, Pose::Turned)),
-                    "{what}: the base's wall and the dip's, alone, refuse by a bracket in the \
-                     band, at its budget where turned: {alone:?}"
+                    "{what}: the base's wall and the dip's, alone, refuse by a bracket of the \
+                     dip's distance in the band, at its budget where turned: {alone:?}"
                 );
             }
         }

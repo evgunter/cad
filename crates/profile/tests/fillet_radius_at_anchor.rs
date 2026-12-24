@@ -30,7 +30,7 @@
 //! - the sentence's radius X and its anchor distances S, typed back,
 //!   each leave a margin in `[0, ε/2]` — a Zero fit, the fillet ending
 //!   at the anchor — and are never refused by this gate again in any
-//!   form (no anchor-fit entry at this corner, no `fillet_leg_fit`
+//!   form (no anchor-fit entry at this corner, no `profile::Gate::FilletLegFit`
 //!   escalation); no radius in a sweep below X ("X m or less")
 //!   overruns again, and the sliver just below the window, which the
 //!   fit gate refuses in band, is counted. Another gate refusing a
@@ -913,7 +913,7 @@ fn a_pairs_radius_lever_is_its_largest_corner_bound() {
 
 /// Grid A's typed-back `(X, S)` that another gate refuses, per ε row.
 /// At the least ε the other gate is the half-turn class
-/// (`fillet_half_turn`), whose chord threshold is `2000 / reach`.
+/// (`profile::Gate::FilletHalfTurn`), whose chord threshold is `2000 / reach`.
 const GRID_A_TYPED: &[(&str, (usize, usize))] =
     &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("least", (92, 0))];
 
@@ -921,7 +921,7 @@ const GRID_A_TYPED: &[(&str, (usize, usize))] =
 const GRID_A_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (3_185, 2_923, 262)),
     ("1e-6", (3_179, 2_917, 262)),
-    // The half-turn class (`fillet_half_turn`) takes the corners nearest a
+    // The half-turn class (`profile::Gate::FilletHalfTurn`) takes the corners nearest a
     // half turn, and their typed-back radii refuse in it.
     ("least", (3_023, 2_801, 222)),
 ];
@@ -966,7 +966,7 @@ fn line_arc_bounds_are_the_anchor_fit_boundary() {
 }
 
 /// The line×arc grid's typed-back `(X, S)` another gate refuses: at the
-/// least ε, the half-turn class (`fillet_half_turn`).
+/// least ε, the half-turn class (`profile::Gate::FilletHalfTurn`).
 const LINE_ARC_TYPED: &[(&str, (usize, usize))] =
     &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("least", (9, 0))];
 
@@ -975,7 +975,7 @@ const LINE_ARC_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (246, 246, 0)),
     ("1e-6", (246, 246, 0)),
     // Every bound is its flip but eighteen, whose fillets below the bound
-    // turn within the half-turn class (`fillet_half_turn`), as nine of
+    // turn within the half-turn class (`profile::Gate::FilletHalfTurn`), as nine of
     // their typed-back radii do.
     ("least", (246, 228, 18)),
 ];

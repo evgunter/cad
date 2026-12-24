@@ -263,6 +263,16 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
+/// Whether every nonzero input to [`Real::axis_foot`] is within
+/// `2^±100` and finite: [`crate::exact::axis_foot`]'s products of six
+/// inputs then neither overflow nor lose a residual below the normal
+/// range.
+#[must_use]
+pub(crate) fn axis_foot_in_range(points: [[f64; 3]; 4], r: f64) -> bool {
+    let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
+    points.iter().flatten().all(|&x| ok(x)) && ok(r)
+}
+
 /// **The plain formulas for a depressed quartic's `Δ` and
 /// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
 /// one ([`Real::quartic_sign_algebra`]) does not apply.
@@ -275,6 +285,34 @@ pub fn plain_quartic_sign_algebra<T: Real>(p: T, q_hat: T, s: T) -> [T; 2] {
         + T::from_f64(16.0) * p2.powi(2) * s
         - T::from_f64(4.0) * p2 * p * q2;
     [disc, T::from_f64(64.0) * s - T::from_f64(16.0) * p2]
+}
+
+/// **A point's offset from an axis and its standing off a cylinder
+/// about it** ([`Real::axis_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct AxisFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The point's distance from the axis less the cylinder's radius:
+    /// positive outside the cylinder.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::axis_foot`]**: `w = (at − o) + by`
+/// rounded, its part along `k` subtracted, and the radius taken from the
+/// rounded length ([`radius_gap`]): the reading a scalar falls back to
+/// where its posed one does not apply.
+#[must_use]
+pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r: T) -> AxisFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - o[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let along = (w[0] * k[0] + w[1] * k[1] + w[2] * k[2]) / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+    AxisFoot {
+        radial,
+        offset: radius_gap(rho, r),
+    }
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -825,6 +863,38 @@ pub trait Real:
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
+    /// **The offset of the point `at + by` from the axis through `o`
+    /// along `k`, and its standing off the cylinder of radius `r` about
+    /// that axis, posed so their digits are their own** ([`AxisFoot`]).
+    /// `k` need not be unit. Formed as written, the offset subtracts
+    /// the point's part along `k`, which is as long as `o` stands far
+    /// along the axis, and the standing subtracts `r` from a length of
+    /// the cylinder's size, so each would keep a rounding at the datum's
+    /// distance; `by` is kept apart from `at` so a point stated as a
+    /// stored corner plus a short offset is never rounded to one
+    /// absolute coordinate.
+    ///
+    /// **At a value scalar** the offset's components and the standing's
+    /// numerator are exact expansions ([`crate::exact::axis_foot`]),
+    /// each rounded once and divided by the rounded `|k|²` (and the
+    /// standing by its rounded denominator), so each is within a few `u`
+    /// of itself, relative to itself and not to the datum's distance,
+    /// where every nonzero input is within `2^±100`; outside that range,
+    /// or where an expansion is not finite, the plain formulas
+    /// ([`plain_axis_foot`]). **At an enclosure** stated at points the
+    /// same expansions are enclosed and divided in interval arithmetic;
+    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// carries `T`'s value channel computes it through `T`'s own. There
+    /// is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self>;
+
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
     /// default) elsewhere: a point scalar's value is a rounding, not a
@@ -842,6 +912,25 @@ pub trait Real:
     /// spellings, and neither bounds the other where each widens in its
     /// own regime (`turn_arms` and `line_quadric::Moved`, geom-brep).
     /// Decides nothing.
+    ///
+    /// **Kept for a value the read door does not narrow**, whose own
+    /// interval is then what a decision reads, spelling and all. Those are:
+    ///
+    /// - a bare `Interval`, which has no expression;
+    /// - at `Sym`, a value the door is shut for: nothing its expression
+    ///   reaches has width in the leaf (a zero-width replay, and fixed
+    ///   geometry inside a wide leaf);
+    /// - at `Sym`, a moving value the door declines: its expression
+    ///   reaches an opaque node (a value found by iteration, a proposal a
+    ///   check admitted) or a free variable, or an operation with no
+    ///   enclosure over the box, or, its value being invalid, one not
+    ///   shown inside its domain. The door's second method, the normal
+    ///   form's enclosure, reads past one that cancels in the form, and
+    ///   declines on one left in it, on an invalid value, and on a form
+    ///   past the session's budget.
+    ///
+    /// The last is not rare on a boxed body: one opaque term in a lever
+    /// or a crossing puts every margin built on it there.
     ///
     /// - A plain enclosure (`Interval`): their intersection, the tighter
     ///   enclosure, sound because whatever lies outside either is not the
@@ -1425,7 +1514,7 @@ pub const fn pow2(e: i32) -> f64 {
 ///   [`UnitVec3::new`](crate::UnitVec3::new), which `sweep` reaches
 ///   for the revolve's sketch axis (`revolve::axis::AxisFrame::build`)
 ///   and for a path sweep's station tangents and chords
-///   (`sweep_path_tangent`, `sweep_path_chord`);
+///   (`sweep::PathCarryRead::Tangent`, `sweep::PathCarryRead::Chord`);
 /// - `topo`'s `sector_shape`, which asks it of each bounding chord
 ///   separately because its arm is their `min` and [`Real::min`]
 ///   propagates `NaN` but not infinity, so a `min` hides an
@@ -1605,6 +1694,10 @@ pub fn is_zero_length<T: Real>(len: T, witness: T) -> bool {
 /// and passed as its construction spelled it; the doors that admit one
 /// decide it positive first.
 ///
+/// Kept over `norm − radius` for the identity test alone, which proves
+/// that zero form a theorem: every scalar's enclosure of the plain
+/// difference is as narrow or narrower.
+///
 /// - `f64`: the difference to two roundings of itself, exactly zero
 ///   where `norm` is `radius`; no rounding of the squares enters.
 /// - `Interval`: an enclosure of the difference, wider than the direct
@@ -1732,7 +1825,7 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 ///
 /// **It clears the first thing an entry owes** — that its reads stay
 /// on the prune/report side — vacuously and checkably: the file
-/// contains no [`Bounds`] read at all. No `lo`, no `hi`, no
+/// contains no [`Bounds`] read at all. No `ends`, no
 /// comparison; the bound is spelled once, as the supertraits of the
 /// `verbs::DoorScalar` alias (and its blanket impl), which each run
 /// door's `impl<T: DoorScalar>` header names, purely so the callee's
@@ -1795,8 +1888,8 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 ///
 /// # Semantics
 ///
-/// `[lo(), hi()]` brackets every real number the scalar stands for. For
-/// `f64` the bracket is the value itself (`lo` = `hi`); for the interval
+/// [`Bounds::ends`] brackets every real number the scalar stands for. For
+/// `f64` the bracket is the value itself, both ends; for the interval
 /// scalar it is the enclosure of the **true** value of the computation —
 /// not of any particular `f64` evaluation of it. A libm-computed `f64` can
 /// land *outside* a tight enclosure of a transcendental result (libm makes
@@ -1808,16 +1901,13 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// transcendental results (exact operations — `+`, `·`, `sqrt` — are
 /// correctly rounded at `f64` and may be asserted contained).
 ///
-/// Poison surfaces honestly rather than narrowing: a poisoned `f64` yields
-/// NaN from both accessors, and the interval scalar yields NaN from both
-/// accessors for **both** the ill-formed interval (NaI) and the empty one.
-/// Empty and NaI are deliberately indistinguishable through this trait:
-/// IEEE 1788's canonical empty pair (+∞, −∞) would let `hi() ≤ ε` PASS for
-/// a poisoned-to-empty residual, and failing certification outranks
-/// representational honesty. A NaN bracket fails every downstream
-/// `residual ≤ ε` certification loudly (`NaN ≤ ε` is false under every
-/// comparison direction — the D4 ¶2 fail-loud path): certification treats
-/// such a bracket as failed, never as data.
+/// Poison has no ends: a NaN `f64`, the ill-formed interval (NaI) and the
+/// empty one each answer `None`, and so does an enclosure whose
+/// computation left a domain. IEEE 1788's canonical empty pair (+∞, −∞)
+/// would let an upper end `≤ ε` PASS for a poisoned-to-empty residual, so
+/// it is never handed out. A reader that carries the refusal on as a
+/// number reads `NaN` ([`crate::interval::certified_hi`]), which fails
+/// every `residual ≤ ε` (the D4 ¶2 fail-loud path).
 ///
 /// # The two shapes that are not decisions (#990, ratified 2026-08-27)
 ///
@@ -1889,29 +1979,13 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// wrappers. At a dual it says its value was defined; it does not
     /// make a dual certify ([`CertifiedEnclosure`]).
     fn ends(self) -> Option<crate::Ends>;
-
-    /// The infimum of the bracket the scalar carries — the value itself
-    /// where the bracket is a point, NaN where the value is poison.
-    fn lo(self) -> f64;
-
-    /// The supremum of the bracket the scalar carries — the value itself
-    /// where the bracket is a point, NaN where the value is poison.
-    fn hi(self) -> f64;
 }
 
-/// `f64` brackets itself exactly: `lo` = `hi` = the value. NaN stays NaN —
-/// poison surfaces through the bracket, never silently narrows away.
+/// `f64` brackets itself exactly: both ends are the value, and NaN has
+/// none.
 impl Bounds for f64 {
     fn ends(self) -> Option<crate::Ends> {
         crate::Ends::of(self, self)
-    }
-
-    fn lo(self) -> f64 {
-        self
-    }
-
-    fn hi(self) -> f64 {
-        self
     }
 }
 
@@ -1984,7 +2058,7 @@ pub mod bounds_allowlist {
     //! `edge_box`, a vertex point widened by the sweep pad) and
     //! `census::Candidates` drives the tree's queries, deciding nothing —
     //! the exact sweeps that follow decide. The read is necessary: the
-    //! tree's boxes are `f64` brackets read through `Bounds::lo`/`hi`
+    //! tree's boxes are `f64` brackets read through `Bounds::ends`
     //! (`bvh::Aabb::from_points`), and without them there is no tree to
     //! query; the census is decision code on the same scalar, so the
     //! bracket door stands beside `Decide`. The read decides nothing: a
@@ -2031,7 +2105,7 @@ pub mod bounds_allowlist {
     //! the pruning grant, in the disjointness direction the #571 rule
     //! allows: a box miss can only clear a pair, never make one meet. The
     //! read is necessary (the ring boxes are brackets read through
-    //! `Bounds::lo`/`hi`) and stands beside `Decide` because the arms
+    //! `Bounds::ends`) and stands beside `Decide` because the arms
     //! that follow decide on the same scalar. It reads no bound
     //! its callers do not already carry (`tier3_local_checks_marked`, under
     //! the at-rest validator's own entry).
@@ -2042,7 +2116,7 @@ pub mod bounds_allowlist {
     //! the C10 tree, deciding nothing. Sole `Bounds` fails (`face_box`'s
     //! cylinder rule decides the axis length through the funnel) and sole
     //! `Decide` fails (the boxes are `f64` brackets, read through
-    //! `Bounds::lo`/`hi`).
+    //! `Bounds::ends`).
     //!
     //! `Separation::of`, `Separation::certify` and `image` carry **no**
     //! [`CertifiedEnclosure`](super::CertifiedEnclosure), and their box NON-overlap answer is a GRANT
@@ -2109,7 +2183,7 @@ pub mod bounds_allowlist {
     //! **M5 PR 12 (orchestrator ruling 2026-08-03 applying the PR 11
     //! precedent; retroactive Ev review per the self-merge convention) — the
     //! edge-blend battery**, `sweep::blend::{battery, surgery, build}`: it
-    //! decides (its six `fillet3_*` funnel margins) and CONSUMES ENCLOSURES —
+    //! decides (its six `BlendDecision` funnel margins) and CONSUMES ENCLOSURES —
     //! a support's sup-normal-curvature hull through `curvature_lever_arm`, a
     //! blend's setback bound off the analytic arm — reporting each offending
     //! margin as an `f64` payload, which is a bracket read. Since
@@ -2151,8 +2225,8 @@ pub mod bounds_allowlist {
     //! **M6-2 (under the PR 11/PR 12 precedent; retroactive Ev review) — the
     //! SSI rung-3 certificate**: `geom_brep::ssi` (the `certify_rung3` door),
     //! `geom_brep::ssi::certify` (the three limbs) and
-    //! `geom_brep::pcurve_cache`'s fitted lane, deciding (its `ssi_on_locus`,
-    //! `ssi_hull_sup`, `ssi_tube_transversality`, `pcurve_*` funnel margins)
+    //! `geom_brep::pcurve_cache`'s fitted lane, deciding (its `geom_brep::SectionLimbRead::OnLocus`,
+    //! `geom_brep::SectionLimbRead::HullSup`, `geom_brep::SectionLimbRead::TubeTransversality`, `pcurve_*` funnel margins)
     //! and consuming certification enclosures (limb 2 a control-hull bound, limb 3 a
     //! box-chain enclosure). Its refusing side is **not** empty:
     //! the fitted door (`geom_brep::FittedLane`, answered by
@@ -2240,7 +2314,7 @@ pub mod bounds_allowlist {
     //! feet and its miss are structure read in `f64` (the carrier's held
     //! knots, a foot's chart point and the miss at the scalar's
     //! midpoint), which [`Real`](super::Real) offers no read for but
-    //! `Bounds::lo`/`hi`. Those reads place feet and knots, and three of
+    //! `Bounds::ends`. Those reads place feet and knots, and three of
     //! them are compared with the band as raw `f64`: the miss against
     //! the image's share of its zero (whether a span takes a knot); at
     //! the path's entry, how far apart the wall's points within the
@@ -2383,7 +2457,7 @@ pub mod bounds_allowlist {
     //! the within-band reader C5's `Lies` and C2's limbs 1 and 2 read:
     //! "bounded on certifying scalars with both bracket doors", as the
     //! ruling's final state states it. It decides (its measured miss,
-    //! `within_band_miss`, and the enclosure's verdicts), and the bracket
+    //! `geom_brep::WithinBandRead::Miss`, and the enclosure's verdicts), and the bracket
     //! READ is its callees': limb 2's composite
     //! (`pcurve_cache::limb2_offset_sup`, the C2 2026-10-24 entry) and
     //! limb 2's twin, whose reference direction is the coordinate axis
@@ -2516,14 +2590,14 @@ pub mod bounds_allowlist {
 pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// The bracket, or `None` if this value carries a domain violation.
     ///
-    /// `Some([lo, hi])` promises both things at once: the pair brackets
+    /// `Some` of the [`Ends`](crate::Ends) promises both things at once: they bracket
     /// every real the value stands for **and** the computation behind it
     /// was defined on the whole input box. `None` is the refusal, and it
     /// is a refusal rather than a NaN bracket on purpose — NaN would be
     /// indistinguishable from arithmetic poison and would travel silently
     /// through `f64` combinators (`f64::max` returns the non-NaN operand),
     /// whereas a `None` the caller must destructure cannot be ignored.
-    fn certified_bracket(self) -> Option<(f64, f64)>;
+    fn certified_bracket(self) -> Option<crate::Ends>;
 
     /// **This value's bracket, read as an `Interval`** (the lanes' bracket
     /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
@@ -2847,8 +2921,8 @@ impl CertifiedEnclosure for f64 {
         None
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
-        (!self.is_nan()).then_some((self, self))
+    fn certified_bracket(self) -> Option<crate::Ends> {
+        self.ends()
     }
 
     fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> C {
@@ -3143,6 +3217,34 @@ impl Real for f64 {
             .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
     }
 
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self> {
+        let plain = || plain_axis_foot(at, by, o, k, r);
+        if !axis_foot_in_range([at, by, o, k], r) {
+            return plain();
+        }
+        let Some((radial, big_k, stand)) = crate::exact::axis_foot(at, by, o, k, r) else {
+            return plain();
+        };
+        let big_k = big_k.estimate();
+        let radial = radial.map(|e| e.estimate() / big_k);
+        let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+        let offset = stand.estimate() / (big_k * big_k * (rho + r));
+        if offset.is_finite() && radial.iter().all(|x| x.is_finite()) {
+            AxisFoot { radial, offset }
+        } else {
+            plain()
+        }
+    }
+
     /// The identity — every `f64` embeds as itself, exactly.
     fn from_f64(x: f64) -> Self {
         x
@@ -3406,6 +3508,7 @@ impl Real for f64 {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::test_support::RawEnds as _;
     use proptest::prelude::*;
 
     /// **`pow2` is exact across `f64`'s range and saturates past it**:
@@ -3685,13 +3788,13 @@ mod tests {
     #[test]
     fn bounds_for_f64_is_the_identity_bracket() {
         for x in [0.0, -0.0, 1.5, -1e300, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(Bounds::lo(x).to_bits(), x.to_bits());
-            assert_eq!(Bounds::hi(x).to_bits(), x.to_bits());
+            assert_eq!(crate::test_support::RawEnds::lo(x).to_bits(), x.to_bits());
+            assert_eq!(crate::test_support::RawEnds::hi(x).to_bits(), x.to_bits());
         }
         // Poison surfaces: a NaN value yields a NaN bracket, which every
         // downstream certification comparison fails loudly (D4 ¶2).
-        assert!(Bounds::lo(f64::NAN).is_nan());
-        assert!(Bounds::hi(f64::NAN).is_nan());
+        assert!(crate::test_support::RawEnds::lo(f64::NAN).is_nan());
+        assert!(crate::test_support::RawEnds::hi(f64::NAN).is_nan());
     }
 
     #[test]

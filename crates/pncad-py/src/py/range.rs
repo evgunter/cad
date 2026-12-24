@@ -73,9 +73,10 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
             asked: (lo, hi), ..
         } => (Some(*lo), Some(*hi)),
         R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
-        | R::StructuralSlot { .. }
+        | R::CountSlot { .. }
         | R::SlotIsDefined { .. }
         | R::Derivation(_)
         | R::MoreThanOneAxisVaries { .. }
@@ -86,9 +87,10 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::SeedIsNotTheAnalyzedAxis { analyzed, .. } => Some(*analyzed),
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
-        | R::StructuralSlot { .. }
+        | R::CountSlot { .. }
         | R::SlotIsDefined { .. }
         | R::Derivation(_)
         | R::MoreThanOneAxisVaries { .. }
@@ -96,11 +98,11 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         | R::Drive(_) => None,
     };
     let param = match refusal {
-        R::NotAContinuousParam { param } => text(&d::var_text(param)),
+        R::NotAContinuousParam { param } | R::ParamIsDefined { param } => text(&d::var_text(param)),
         R::SeedNotABracket { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
-        | R::StructuralSlot { .. }
+        | R::CountSlot { .. }
         | R::SlotIsDefined { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
@@ -111,7 +113,7 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
     let node = match refusal {
         R::UnknownNode { node }
         | R::UnknownSlot { node, .. }
-        | R::StructuralSlot { node, .. }
+        | R::CountSlot { node, .. }
         | R::SlotIsDefined { node, .. } => Some(node.id()),
         R::Drive(drive) => match &**drive {
             a::DriveRefusal::WitnessDoesNotBuild { node, .. } => Some(node.id()),
@@ -119,17 +121,19 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         },
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
         | R::EvaluationOfAnotherDocument(_)
         | R::MoreThanOneAxisVaries { .. } => None,
     };
     let slot = match refusal {
-        R::UnknownSlot { slot, .. }
-        | R::StructuralSlot { slot, .. }
-        | R::SlotIsDefined { slot, .. } => text(slot_id_tag(slot)),
+        R::UnknownSlot { slot, .. } | R::CountSlot { slot, .. } | R::SlotIsDefined { slot, .. } => {
+            text(slot_id_tag(slot))
+        }
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }
@@ -145,9 +149,10 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         },
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
-        | R::StructuralSlot { .. }
+        | R::CountSlot { .. }
         | R::SlotIsDefined { .. }
         | R::SeedIsNotTheAnalyzedAxis { .. }
         | R::EvaluationOfAnotherDocument(_)
@@ -157,9 +162,10 @@ fn range_err(py: Python<'_>, refusal: &a::RangeRefusal) -> PyErr {
         R::MoreThanOneAxisVaries { varying } => Some(*varying),
         R::SeedNotABracket { .. }
         | R::NotAContinuousParam { .. }
+        | R::ParamIsDefined { .. }
         | R::UnknownNode { .. }
         | R::UnknownSlot { .. }
-        | R::StructuralSlot { .. }
+        | R::CountSlot { .. }
         | R::SlotIsDefined { .. }
         | R::Derivation(_)
         | R::SeedIsNotTheAnalyzedAxis { .. }

@@ -18,8 +18,9 @@ test_utils::gated_to![
     "crates/geom-core/src/interval.rs"
 ];
 
+use geom_core::test_support::RawEnds;
 use geom_core::tolerance::{ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT};
-use geom_core::{Bounds, Interval, Real, UNIT_ROUNDOFF};
+use geom_core::{Interval, Real, UNIT_ROUNDOFF};
 use test_utils::fuzz::{self, Rng};
 
 type V<T> = [T; 3];

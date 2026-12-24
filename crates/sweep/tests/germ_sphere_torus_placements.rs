@@ -20,6 +20,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::germ_pair;
+use crate::conic_edge_curved_face::ball as through_the_wall;
 use crate::revolve_common::{axis_y, validated};
 use geom::SurfaceKind;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
@@ -343,10 +345,17 @@ fn the_rings_solid_is_embedded_through_its_sections_join() {
     }
 }
 
-/// The last pair of the ball's and `kind`'s faces of `a ∪ b` that share
-/// two edges, a section loop cut in two, asked by themselves as the
-/// at-rest gate asks a solid (depth 40, 65,536 pairs), is embedded.
-fn a_loop_cut_in_two_is_embedded(a: &AtRestBody<f64>, b: &AtRestBody<f64>, kind: SurfaceKind) {
+/// The pair of a `kinds[0]` and a `kinds[1]` face of `a ∪ b` that share
+/// `halves` of a section loop cut in two, the `nth` such pair, asked by
+/// themselves as the at-rest gate asks a solid (depth 40, 65,536 pairs), is
+/// embedded.
+fn a_loop_cut_in_two_is_embedded(
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+    kinds: [SurfaceKind; 2],
+    halves: usize,
+    nth: usize,
+) {
     let tol = Tol::witness();
     let built = topo::union(a, b, tol).expect("the union builds");
     let at = &built.body().expect("a body").body;
@@ -358,16 +367,18 @@ fn a_loop_cut_in_two_is_embedded(a: &AtRestBody<f64>, b: &AtRestBody<f64>, kind:
     };
     let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
     let of = |f, kind| topo::query::face_surface_kind(at, f) == Some(kind);
-    let (ball_face, other_face) = faces
+    let pairs: Vec<_> = faces
         .iter()
         .flat_map(|&a| faces.iter().map(move |&b| (a, b)))
-        .filter(|&(a, b)| of(a, SurfaceKind::Sphere) && of(b, kind))
-        .rfind(|&(a, b)| topo::query::edges_between(at, a, b).is_some_and(|e| e.len() == 2))
-        .expect("a section loop cut in two");
-    let verdict = topo::clearance::embedded(&g, vec![ball_face, other_face], band, budgets).verdict;
+        .filter(|&(a, b)| of(a, kinds[0]) && of(b, kinds[1]))
+        .filter(|&(a, b)| kinds[0] != kinds[1] || a < b)
+        .filter(|&(a, b)| topo::query::edges_between(at, a, b).is_some_and(|e| e.len() == halves))
+        .collect();
+    let &(x, y) = pairs.get(nth).expect("a section loop cut in two");
+    let verdict = topo::clearance::embedded(&g, vec![x, y], band, budgets).verdict;
     assert!(
         matches!(verdict, topo::clearance::Embedding::Embedded),
-        "{ball_face:?}, {other_face:?}: {verdict:?}"
+        "{x:?}, {y:?} of {pairs:?}: {verdict:?}"
     );
 }
 
@@ -390,8 +401,9 @@ fn a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded() {
         Vec3::new(0.05, 0.1, 0.02),
     );
     let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
-    // Either section loop's pair would do: the last is the cheaper.
-    a_loop_cut_in_two_is_embedded(&ball0, &about, SurfaceKind::Torus);
+    // Either section loop's pair would do: the second is the cheaper.
+    let kinds = [SurfaceKind::Sphere, SurfaceKind::Torus];
+    a_loop_cut_in_two_is_embedded(&ball0, &about, kinds, 2, 1);
 }
 
 /// **A sphere and a cylinder that share their section's two halves are
@@ -420,5 +432,154 @@ fn a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded(
     .into_body();
     let rod = placed(&rod, Vec3::unit_z(), 0.7, Vec3::new(0.1, 0.0, 0.0));
     let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
-    a_loop_cut_in_two_is_embedded(&ball0, &rod, SurfaceKind::Cylinder);
+    let kinds = [SurfaceKind::Sphere, SurfaceKind::Cylinder];
+    a_loop_cut_in_two_is_embedded(&ball0, &rod, kinds, 2, 0);
+}
+
+/// **A ball and one half of a wall that share one half of their section are
+/// embedded**: a cylinder of radius ½ and a ball of radius 0.7, its centre
+/// 0.1 off the axis (`cylinder_sphere_frame`'s pose of two loops). An
+/// extruded wall is two faces, so a section loop is cut where it crosses the
+/// wall's seams, and each half wall shares one half with the ball's face. At
+/// each cut the ball's two halves meet at a straight angle, one shared by
+/// the pair and one not, which the ball reads as one run on past the vertex.
+///
+/// The cuts lie on a line the walk splits the ball's cells at, so the shared
+/// half ends on a cell's last column and the other starts a rounding past
+/// it. Red, `Uncertified` at the section edge: as stuck together where the
+/// ball reads no such run, and at the depth floor where its cell is not
+/// widened to the other half's start.
+#[test]
+fn a_ball_and_a_half_wall_sharing_one_half_of_their_section_are_embedded() {
+    let wall = germ_pair::cyl(0.5, 1.0);
+    let wall = finished("the cylinder", wall, Tol::witness());
+    let ball0 = through_the_wall(0.7, [0.1, 0.0, 0.0]);
+    let kinds = [SurfaceKind::Cylinder, SurfaceKind::Sphere];
+    a_loop_cut_in_two_is_embedded(&wall, &ball0, kinds, 1, 0);
+}
+
+/// **Two half walls that share one half of their section are embedded**: a
+/// cylinder of radius 1 and one of radius 0.6 across it at a right angle
+/// (`verbs_germarms2`'s unequal radii), cut and read as
+/// [`a_ball_and_a_half_wall_sharing_one_half_of_their_section_are_embedded`]'s.
+/// Here the run's other half, fitted to the section within the tolerance,
+/// misses the image of the cell that ends at the cut. Red, `Uncertified` at
+/// the section edge: as stuck together where a wall reads no such run, and at
+/// the depth floor where the graph is not read over what the cell holds of
+/// the other half.
+#[test]
+fn two_half_walls_sharing_one_half_of_their_section_are_embedded() {
+    let (tol, quarter) = (Tol::witness(), core::f64::consts::FRAC_PI_2);
+    let wide = finished("the wide wall", germ_pair::cyl(1.0, 2.0), tol);
+    let thin = germ_pair::spin(&germ_pair::cyl(0.6, 2.0), Vec3::unit_x(), quarter);
+    let thin = finished("the thin wall", thin, tol);
+    let kinds = [SurfaceKind::Cylinder; 2];
+    a_loop_cut_in_two_is_embedded(&wide, &thin, kinds, 1, 1);
+}
+
+/// The donut ∩ the moved ball, and its torus faces.
+fn donut_in_the_moved_ball() -> (Body<f64>, Vec<topo::FaceKey>) {
+    let tol = Tol::witness();
+    let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    let Ok(topo::BooleanResult::Body(met)) = topo::intersect(&o, &moved_ball(), tol) else {
+        panic!("donut ∩ ball builds");
+    };
+    let body = met.body.into_body();
+    let tori = body
+        .faces()
+        .map(|(k, _)| k)
+        .filter(|&k| {
+            body.face_surface(k)
+                .is_ok_and(|s| s.kind() == SurfaceKind::Torus)
+        })
+        .collect();
+    (body, tori)
+}
+
+/// The embedding question on `faces` of `body` at this run's ε, and the
+/// cells it split.
+fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embedding, usize) {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).expect("a band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_pairs: 1 << 16,
+        ..topo::clearance::Budgets::MIN_SEPARATION
+    };
+    let g = topo::geometric(body, tol).expect("the result's body is geometric");
+    let read = topo::clearance::embedded(&g, faces, band, budgets);
+    (read.verdict, read.receipt.splits)
+}
+
+/// **A section's row that ends past the line its vertex is on is read up to
+/// it, on the faces of a body** (`topo`'s `clearance::past_line`, through the
+/// lift): of the donut ∩ the moved ball, two faces are bounded by a spline
+/// that ends on the donut's seam `u = 0` and is stored ending past it, one
+/// where the loop enters the spline and one where it leaves it, and a third by
+/// splines stored ending past the tube's top and bottom, `v = ±π/2`. Each
+/// such bound of the extent is read at the line, every other as stored; and
+/// every pair of the body's torus faces is `Embedded`, in under 600 splits
+/// together (454 when written; the three pairs alone split 551 to refuse).
+/// Red if the lift asks for no row past a line, asks at the row's other end
+/// or of another vertex, or if the piece left out is not the shortest: three
+/// pairs then split to the depth floor and refuse.
+#[test]
+fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
+    if Tol::witness().eps() == test_utils::least_eps() {
+        return;
+    }
+    let (body, tori) = donut_in_the_moved_ball();
+    let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+    let lines = [
+        0.0,
+        core::f64::consts::FRAC_PI_2,
+        -core::f64::consts::FRAC_PI_2,
+    ];
+    let mut past = [0, 0];
+    for &face in &tori {
+        let [stored, read] =
+            topo::test_support::chart_extents(&body, face, band).expect("an extent");
+        for k in 0..2 {
+            for (was, now) in [(stored[k].0, read[k].0), (read[k].1, stored[k].1)] {
+                // Read inward of the stored bound, at the line, or as stored.
+                if was < now {
+                    let line = if was == stored[k].0 { now } else { was };
+                    assert!(lines.contains(&line), "{face:?}: {stored:?} read {read:?}");
+                    assert!(now - was < 1e-11, "{face:?}: {stored:?} read {read:?}");
+                    past[k] += 1;
+                }
+                assert!(was <= now, "{face:?}: {stored:?} read {read:?}");
+            }
+        }
+    }
+    assert_eq!(past, [2, 2], "bounds read at a line, on u and on v");
+    let mut splits = 0;
+    for (i, &a) in tori.iter().enumerate() {
+        for &b in &tori[i + 1..] {
+            let (verdict, n) = asked(&body, vec![a, b]);
+            assert!(
+                matches!(verdict, topo::clearance::Embedding::Embedded),
+                "{a:?}, {b:?}: {verdict:?}"
+            );
+            splits += n;
+        }
+    }
+    assert!(splits < 600, "{splits} splits");
+}
+
+/// **The donut ∩ the moved ball is `Embedded` whole**, its three pairs across
+/// the seam among its faces
+/// ([`a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`]).
+#[test]
+fn the_donut_in_the_moved_ball_is_embedded_whole() {
+    if Tol::witness().eps() == test_utils::least_eps() {
+        return;
+    }
+    let (body, _) = donut_in_the_moved_ball();
+    let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    assert_eq!(faces.len(), 7);
+    let (verdict, _) = asked(&body, faces);
+    assert!(
+        matches!(verdict, topo::clearance::Embedding::Embedded),
+        "{verdict:?}"
+    );
 }
