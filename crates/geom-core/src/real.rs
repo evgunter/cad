@@ -944,6 +944,10 @@ pub trait Real:
     ///   dual's value channel is the plain run's, and the tangent is
     ///   `first`'s: it encloses the real's derivative by itself.
     ///
+    /// **Put the plainer expression first.** At `Sym` only `first`'s
+    /// expression is kept, and no zero is proved off one that selects or
+    /// branches.
+    ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
     /// by a window or a guess, which is `Certification::clamped_to`'s
