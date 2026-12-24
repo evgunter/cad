@@ -25678,6 +25678,8 @@ pub(crate) fn flat_walls_part(
 /// the wall's edges until `psi` is back at zero. The far end of each such edge
 /// stands past the band, `K·ε`, so that is within the first `1/K` of the edge
 /// (the module docs, "A corner at a listed vertex"), and no length is asked.
+/// It is all that is conceded there: the pair is told whole, by this one plane,
+/// so no other reading's concession adds to it at the same point.
 ///
 /// Nothing of a cell is read, and no edge's direction: over a cell far wider
 /// than the shared edge is long, the rounding of its two ends turns its line
