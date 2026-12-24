@@ -87,3 +87,18 @@ Long chains of baked moves are the row
 **Tier:** single FULL review (M; a public door goes and
 every mint's arithmetic changes; the claims are whether any path still
 reads a rounding charge and whether a mirror can be spelled).
+
+## Cut in two, 2026-12-23 (orchestrator)
+
+This row keeps the arithmetic: every product and every turn steps, every
+construction from an axis and a reference squares, and nothing measures a
+frame (`keeps_its_bits`, `Repair` and `measured_frame` go; a held axis is
+divided by its length, always). `Reflection` moves to geom-core. The doors
+from twelve numbers are
+`no-door-takes-twelve-numbers-as-a-rigid-motion`, stacked on it.
+
+The lane's sheet found turns that the list above misses: the two least
+turns, `turned`, `spun_toward`, `rotation_then_translation` and
+`rotation_about_normalized_axis`. After a stepped product, two frames on
+one axis hold different bits in 82% of moves, so every exact comparison of
+frame content is traced first.
