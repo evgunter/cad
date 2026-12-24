@@ -201,6 +201,12 @@ for r in rows:
             if x and x['verdict']=='red' and r[0] in 'td': r[0]='b'
 for r in rows:
     if 'a_kept_rim_leaving_along_the_dropped' in r[3] or 'p10_the_sliver_family' in r[3]: r[0]='c'; r[1]=''; r[8]+=('; ' if r[8] else '')+'rightly refused: a nested kiss whose material crescent the Boolean leaves two seams and a record on, where two cusp edges are owed (TANG); re-pin after PR 10264, its lane; read from the sources, not run'
+_M={x['test']:x for x in _c.DictReader(open('/home/user/cad/probes/landing-census/main-18fccdcb6b.tsv'),delimiter='\t',quoting=_c.QUOTE_NONE)}
+for r in rows:
+    x=_M.get(r[3])
+    if x: r[8]+=('; ' if r[8] else '')+'on main 18fccdcb6b: '+x['on main 18fccdcb6b, default eps']
+    if x and x['on main 18fccdcb6b, default eps']=='red' and r[0]=='b': r[0]='a'; r[1]=''
+    if 'shelling_the_curved_loft_refuses' in r[3]: r[8]+=' (main\'s ebdd98e5eb8 builds this shell and renamed the test; comes with merge 5)'
 if __name__=='__main__':
     print(collections.Counter((r[2],r[0]) for r in rows),len(rows))
     C=collections.Counter(r[1] for r in rows if r[0] in 'bt')
