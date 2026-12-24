@@ -159,12 +159,7 @@ fn continues<P: crate::program::ProfilePayload>(
 pub fn spelled<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
-) -> Option<
-    Vec<(
-        crate::Spell<VarId>,
-        crate::Spell<Formula>,
-    )>,
-> {
+) -> Option<Vec<(crate::Spell<VarId>, crate::Spell<Formula>)>> {
     let (Node::Union { members } | Node::Intersect { members } | Node::Assemble { members }) =
         doc.node(id)?
     else {
@@ -192,12 +187,7 @@ pub fn spelled<P: crate::program::ProfilePayload>(
 fn spelled_tools<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
-) -> Option<
-    Vec<(
-        crate::Spell<VarId>,
-        crate::Spell<Formula>,
-    )>,
-> {
+) -> Option<Vec<(crate::Spell<VarId>, crate::Spell<Formula>)>> {
     let Node::Subtract {
         tool: Bodies::Spelled(stored),
         ..
@@ -514,10 +504,12 @@ fn handed<P: crate::program::ProfilePayload>(
         }
         Operand::Node(_) | Operand::Output { .. } => Ok(Some(read.clone())),
         Operand::Select { body, names } => {
-            Ok(handed_body(doc, dead, body, at)?.map(|body| Operand::Select {
-                body: Box::new(body),
-                names: names.iter().map(|name| back(dead, name)).collect(),
-            }))
+            Ok(
+                handed_body(doc, dead, body, at)?.map(|body| Operand::Select {
+                    body: Box::new(body),
+                    names: names.iter().map(|name| back(dead, name)).collect(),
+                }),
+            )
         }
         // A line of a profile reads numbers alone.
         Operand::Pose2(_) => Ok(Some(read.clone())),

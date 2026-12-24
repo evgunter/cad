@@ -8029,12 +8029,10 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
         crate::node::InputFault::IndexedFamily
         | crate::node::InputFault::IndexRank { .. }
         | crate::node::InputFault::LeftOutRank { .. }
-        | crate::node::InputFault::LeftOutTwice { .. } => {
-            EditError::IndexedRead {
-                node: subject,
-                fault,
-            }
-        }
+        | crate::node::InputFault::LeftOutTwice { .. } => EditError::IndexedRead {
+            node: subject,
+            fault,
+        },
     })
 }
 

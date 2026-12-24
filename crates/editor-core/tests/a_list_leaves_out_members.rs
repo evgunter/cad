@@ -118,7 +118,10 @@ fn every_list_seat_takes_a_family_less_a_member() {
     let (doc, met) = insert(
         doc,
         Node::Intersect {
-            members: list(vec![Spell::One(BodyRead::plain(bar)), less(row, &[0, 1, 2])]),
+            members: list(vec![
+                Spell::One(BodyRead::plain(bar)),
+                less(row, &[0, 1, 2]),
+            ]),
         },
     );
     let (doc, cut) = insert(
@@ -215,12 +218,8 @@ fn a_key_named_twice_is_refused() {
         step(doc, DocEdit::DeclareVar { name, def }).0
     };
     let doc = named(named(doc, "a", 1), "b", 2);
-    let read = |name: &'static str| {
-        vec![Formula::named(
-            VarName::from_static(name),
-            Dimension::Count,
-        )]
-    };
+    let read =
+        |name: &'static str| vec![Formula::named(VarName::from_static(name), Dimension::Count)];
     let twins = Spell::less(row, vec![read("a"), read("b")]);
     let (doc, rest) = insert(doc, assemble(vec![twins]));
     let _ = run(&doc).value(rest).expect("two keys leave two out");
@@ -445,11 +444,17 @@ fn a_member_handed_back_rejoins_its_family() {
     assert_eq!(shown(&deleted(&listed, rounded)), shown(&was));
 
     // The family alone, in the slot's own list, is the slot's again.
-    let alone = deleted(&product(doc.clone(), vec![out(&[1]), result.clone()]), rounded);
+    let alone = deleted(
+        &product(doc.clone(), vec![out(&[1]), result.clone()]),
+        rounded,
+    );
     assert_eq!(alone.product(), Some(family), "the slot reads the family");
 
     // A list that does not leave the member out is handed the member.
     let member = Spell::One(BodyRead::indexed(Operand::Var(family), vec![count(1)]));
     let handed = deleted(&product(doc.clone(), vec![out(&[2]), result]), rounded);
-    assert_eq!(shown(&handed), shown(&product(doc, vec![out(&[2]), member])));
+    assert_eq!(
+        shown(&handed),
+        shown(&product(doc, vec![out(&[2]), member]))
+    );
 }

@@ -4601,7 +4601,8 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
                 at,
             })?;
         let body = bodies[index].clone();
-        let index = names::narrow(index, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?;
+        let index =
+            names::narrow(index, names::Numbered::OutputBody).map_err(NodeErrorKind::Naming)?;
         let table = piece
             .table
             .project(index)
@@ -5365,33 +5366,34 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
     // ([`family_less`]), in index order, each named as the family names
     // it, that member alone ([`names::name_member`]).
     // Each takes the places from `first` on, one per member, ∅ or not.
-    let whole = |slot: O, read: crate::VarId, at: RecipeNodeId, results: &View<'_, T>, first: usize| {
-        let less = left_out_values(vals, slot, node.family_read(slot).unwrap_or_default())?;
-        let bodies = family_less(at, family_read(results, at, port_of(doc, read, at))?, &less)?;
-        let held = spliced_bodies(&bodies)
-            .map(|(i, body, place)| {
-                let table = names::name_member(
-                    at,
-                    &bodies.member_at(i),
-                    place.names.table(),
-                    Some(body.body()),
-                )
-                .map_err(NodeErrorKind::Naming)?;
-                Ok(MemberRead {
-                    read,
-                    place: spelled_place(first + i)?,
-                    node: at,
-                    framed: body.clone(),
-                    table,
-                    // Each member's own, its records keyed in its arena.
-                    carry: place.carry.kept(doc, tol),
-                    pieces: None,
+    let whole =
+        |slot: O, read: crate::VarId, at: RecipeNodeId, results: &View<'_, T>, first: usize| {
+            let less = left_out_values(vals, slot, node.family_read(slot).unwrap_or_default())?;
+            let bodies = family_less(at, family_read(results, at, port_of(doc, read, at))?, &less)?;
+            let held = spliced_bodies(&bodies)
+                .map(|(i, body, place)| {
+                    let table = names::name_member(
+                        at,
+                        &bodies.member_at(i),
+                        place.names.table(),
+                        Some(body.body()),
+                    )
+                    .map_err(NodeErrorKind::Naming)?;
+                    Ok(MemberRead {
+                        read,
+                        place: spelled_place(first + i)?,
+                        node: at,
+                        framed: body.clone(),
+                        table,
+                        // Each member's own, its records keyed in its arena.
+                        carry: place.carry.kept(doc, tol),
+                        pieces: None,
+                    })
                 })
-            })
-            .collect::<Result<Vec<_>, NodeErrorKind>>()?;
-        let met_empty = bodies.places.iter().any(|p| p.body.is_none());
-        Ok::<_, NodeErrorKind>((held, met_empty, bodies.places.len()))
-    };
+                .collect::<Result<Vec<_>, NodeErrorKind>>()?;
+            let met_empty = bodies.places.iter().any(|p| p.body.is_none());
+            Ok::<_, NodeErrorKind>((held, met_empty, bodies.places.len()))
+        };
     // The next member's place as spelled.
     let mut next = 0;
     let mut members = Vec::new();

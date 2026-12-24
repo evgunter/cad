@@ -729,19 +729,29 @@ impl<'de, S: crate::expr::Slot> serde::Deserialize<'de> for Spell<S> {
                 f.write_str("a read, or a splice of one (`{\"All\": …}`)")
             }
             fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                <BodyRead<S> as serde::Deserialize>::deserialize(Spelled::<E>(v, core::marker::PhantomData)).map(Spell::One)
+                <BodyRead<S> as serde::Deserialize>::deserialize(Spelled::<E>(
+                    v,
+                    core::marker::PhantomData,
+                ))
+                .map(Spell::One)
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
                 let [all, left_out] = SPLICE;
                 let Some(first) = map.next_key::<String>()? else {
-                    return <BodyRead<S> as serde::Deserialize>::deserialize(MapAccessDeserializer::new(map)).map(Spell::One);
+                    return <BodyRead<S> as serde::Deserialize>::deserialize(
+                        MapAccessDeserializer::new(map),
+                    )
+                    .map(Spell::One);
                 };
                 if first != all {
                     let rest = Prepended {
                         first: Some(first),
                         rest: map,
                     };
-                    return <BodyRead<S> as serde::Deserialize>::deserialize(MapAccessDeserializer::new(rest)).map(Spell::One);
+                    return <BodyRead<S> as serde::Deserialize>::deserialize(
+                        MapAccessDeserializer::new(rest),
+                    )
+                    .map(Spell::One);
                 }
                 let family = map.next_value::<BodyRead<S>>()?;
                 let mut less = None;
