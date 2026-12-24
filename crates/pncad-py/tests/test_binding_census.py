@@ -4196,6 +4196,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
     "ValidationError::CycleSideUndecided": "ValidationFinding.variant",
+    "ValidationError::FaceRegionUnbuilt": "ValidationFinding.variant",
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",

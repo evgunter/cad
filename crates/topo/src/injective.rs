@@ -2199,6 +2199,10 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
     matches!(piece.boundary.edges.as_slice(), [e] if closed(e))
 }
 
+/// The carrier phrase of a spheroid face, which neither this engine nor
+/// the clearance's reads.
+pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading takes yet";
+
 /// **The analytic carrier's own injectivity**: every analytic carrier
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
@@ -2232,7 +2236,7 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
         Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
-            carrier: "a spheroid face, which no reading takes yet",
+            carrier: SPHEROID_UNREAD,
             face,
             side: Which::First,
         }),
@@ -7485,13 +7489,13 @@ fn on_nappe(
 
 /// **Whether a latitude span lies on the chart's canonical sheet**, its
 /// singular latitudes' range to [`chart_slack`]: a sphere's or a
-/// spheroid's `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that runs on
-/// through a pole onto the twin sheet (`v` past `π/2`, the point
+/// spheroid's `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that
+/// runs on through a pole onto the twin sheet (`v` past `π/2`, the point
 /// `(u + π, π − v)`) and back has rows off it, and its hull is then no
-/// bound of the face on the canonical sheet the cells are read on.
-/// `true` on a chart whose `v` has no such range (a cone's runs through
-/// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
-/// singular latitude does not certify, so no hull is granted on it.
+/// bound of the face on the canonical sheet the cells are read on. `true`
+/// on a chart whose `v` has no such range (a cone's runs through its apex
+/// onto the other nappe, read by [`on_nappe`]); `false` where a singular
+/// latitude does not certify, so no hull is granted on it.
 fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
     let singular = match surface {
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
@@ -28448,6 +28452,22 @@ mod iso_circle_rows {
                 super::by_kind(crate::FaceKey::default(), &spheroid),
                 Err(super::EngineRefusal::Unsupported { .. })
             ));
+            // A vertex at either pole, half its polar radius along the
+            // axis, meets that end of the latitude, and one at the
+            // equatorial radius along it meets none.
+            let band = geom_core::Band::linear(tol).unwrap();
+            let boundary = super::Boundary::default();
+            let ends = |h: f64| {
+                let at = frame.origin() + frame.axis() * p(h);
+                super::singular_ends(&spheroid, &boundary, at, band)
+                    .expect("a chart with poles")
+                    .into_iter()
+                    .map(|(side, _, _)| side)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ends(polar), [super::Side::of(Axis::V, false)], "the north");
+            assert_eq!(ends(-polar), [super::Side::of(Axis::V, true)], "the south");
+            assert_eq!(ends(2.0), [], "a place on the axis off the surface");
         }
     }
 }

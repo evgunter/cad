@@ -252,6 +252,18 @@ impl<T: Real> SpheroidRadii<T> {
         self.polar.get()
     }
 
+    /// The greater radius: a meridian's greatest rate in the latitude.
+    #[must_use]
+    pub fn greatest(self) -> T {
+        self.equatorial_radius().max(self.polar_radius())
+    }
+
+    /// The lesser radius: a meridian's least rate in the latitude.
+    #[must_use]
+    pub fn least(self) -> T {
+        self.equatorial_radius().min(self.polar_radius())
+    }
+
     /// **These radii at another scalar**, through a sealed lift, which
     /// keeps each radius the same number, so the decided convention holds
     /// of the lifted radii ([`Lift`]).
@@ -360,6 +372,76 @@ mod tests {
         );
     }
 
+    /// **Two spheroids share content only where both radii do.**
+    #[test]
+    fn two_spheroids_of_one_radius_are_two_surfaces() {
+        use crate::{Frame, Surface};
+        use geom_core::{Point3, Vec3};
+        let of = |a, c| Surface::Spheroid {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: SpheroidRadii::<f64>::fixture(a, c, Tol::witness()),
+        };
+        let same = |s: &Surface<f64>, t: &Surface<f64>| s.shares_content_by(t, |x, y| x == y);
+        assert!(same(&of(2.0, 1.0), &of(2.0, 1.0)));
+        assert!(!same(&of(2.0, 1.0), &of(2.0, 1.5)), "the polar radius");
+        assert!(!same(&of(2.0, 1.0), &of(2.5, 1.0)), "the equatorial radius");
+    }
+
+    /// **A chart closed over two poles gives every point a second
+    /// place**, `S(u + π, π − v) = S(u, v)`, and no other revolved chart
+    /// does.
+    #[test]
+    fn a_chart_closed_over_its_poles_names_each_point_twice() {
+        use crate::{Frame, Radius, RingTorus, Surface};
+        use core::f64::consts::PI;
+        use geom_core::{Point3, Vec3};
+        let tol = Tol::witness();
+        let frame = Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_y(), Vec3::unit_z());
+        let radii = |a, c| SpheroidRadii::<f64>::fixture(a, c, tol);
+        for (s, twin) in [
+            (
+                Surface::Sphere {
+                    frame,
+                    radius: Radius::fixture(1.5, tol),
+                },
+                true,
+            ),
+            (
+                Surface::Spheroid {
+                    frame,
+                    radii: radii(2.0, 0.5),
+                },
+                true,
+            ),
+            (
+                Surface::Spheroid {
+                    frame,
+                    radii: radii(0.5, 2.0),
+                },
+                true,
+            ),
+            (
+                Surface::Cylinder {
+                    frame,
+                    radius: Radius::fixture(1.5, tol),
+                },
+                false,
+            ),
+            (
+                Surface::Torus {
+                    frame,
+                    ring: RingTorus::fixture(2.0, 0.5, tol),
+                },
+                false,
+            ),
+        ] {
+            let (u, v) = (0.7, 0.4);
+            let apart = s.eval(u, v).distance(s.eval(u + PI, PI - v));
+            assert_eq!(s.closes_over_poles(), twin, "{s:?}");
+            assert_eq!(apart < 1e-13, twin, "{s:?}: {apart}");
+        }
+    }
+
     /// **The mint decides its two halves in order, each once**, the
     /// fixture none the log holds, and a lift none.
     #[test]
@@ -367,7 +449,7 @@ mod tests {
         let log = Bracket::open();
         let radii = SpheroidRadii::new(2.0_f64, 1.0, band()).unwrap();
         let rows: Vec<_> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
-        let ends: Vec<_> = SpheroidEnd::ALL.iter().map(|end| end.key()).collect();
+        let ends: Vec<_> = SpheroidEnd::ALL.iter().map(|end| end.erased()).collect();
         assert_eq!(rows, ends);
         let log = Bracket::open();
         let _ = SpheroidRadii::fixture(2.0_f64, 1.0, Tol::witness());

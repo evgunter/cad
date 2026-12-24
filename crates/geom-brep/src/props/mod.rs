@@ -501,6 +501,14 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     Unimplemented,
+    /// A face on an analytic kind whose area and volume no lane measures
+    /// yet ([`crate::unbuilt_kind`]). The face is valid.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    KindUnbuilt {
+        /// The surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// The boundary shape is outside the M2 iso-rectangle inventory:
     /// a carrier that is no rim or meridian of the face's chart (an
     /// ellipse, a tilted circle, a line off a ruling), a rim away from
@@ -923,6 +931,7 @@ impl PropsError {
         match self {
             Self::Escalated { cause, .. } => Ok(geom_core::ladder::Refusal::Margin(*cause)),
             Self::Unimplemented
+            | Self::KindUnbuilt { .. }
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
@@ -962,6 +971,12 @@ impl PropsError {
             Self::Unimplemented => f.write_str(
                 "no closed form here measures a NURBS or Approx carrier. Recourse: state the \
                  face on an analytic surface, where one is",
+            ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "a {} face's area and volume are not measured yet; the face is valid. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
             ),
             Self::NotIsoRectangle { what } => write!(
                 f,

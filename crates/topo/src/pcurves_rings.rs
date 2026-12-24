@@ -1901,6 +1901,36 @@ mod tests {
         assert_eq!((log.verdicts.len(), log.escalations.len()), (1, 0));
     }
 
+    /// **A window's arms are no more than the chart's speeds on it**, on a
+    /// stretched spheroid, whose latitude's rate runs between the radii:
+    /// the arm that gates a ring's window is the lesser, whichever that is.
+    ///
+    /// Mutant: the second arm the pcurve pass's greater one
+    /// (`pcurves::mint::polar_arm`), ten times over at 10:1.
+    #[test]
+    fn a_stretched_spheroids_arms_are_under_its_charts_speeds() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+            let spheroid = Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+            };
+            let outer = Outer::from_pieces(Vec::new(), &spheroid, Some(Period::new(TAU)));
+            let (lo, hi) = (-1.2, 0.9);
+            let (u, v) = outer.arms(lo, hi, band).expect("both arms gate");
+            for i in 0..=16 {
+                let at = lo + (hi - lo) * f64::from(i) / 16.0;
+                let speeds = [spheroid.deriv_u(0.3, at), spheroid.deriv_v(0.3, at)];
+                for (arm, speed) in [u.get(), v.get()].into_iter().zip(speeds) {
+                    assert!(
+                        arm <= speed.norm() * (1.0 + 1e-14),
+                        "({a}, {c}) at {at}: {arm} over {speed:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **Picking the point a ring is placed by leaves nothing on the
     /// log**: a circle `5·ε` round a sphere's pole, whose every lever is in
     /// band.

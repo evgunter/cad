@@ -6395,7 +6395,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             superset(u, v)
         }
         Surface::Spheroid { .. } => {
-            return unsupported("a spheroid face, which no clearance reading takes yet");
+            return unsupported(crate::injective::SPHEROID_UNREAD);
         }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));

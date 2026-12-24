@@ -347,8 +347,7 @@ pub enum ChartRegionError {
     },
     /// The chart has no certified positive LOWER stretch bound in at
     /// least one channel over the pair's own window, so no
-    /// positive-extent claim can be metred honestly there: a spheroid,
-    /// whose bound is not built; a sphere
+    /// positive-extent claim can be metred honestly there: a sphere
     /// window reaching a pole, a cone window straddling the apex, a
     /// degenerate ring torus, a spline chart whose derivative net
     /// crosses zero or whose skew swallows its own bound. The `sup`
@@ -357,6 +356,13 @@ pub enum ChartRegionError {
     ArmUnbounded {
         /// The chart kind that refused.
         chart: &'static str,
+    },
+    /// The chart's kind has no lower stretch bound built, over any
+    /// window (a spheroid, whose `v` stretch varies with the latitude).
+    /// The faces are valid.
+    KindUnbuilt {
+        /// The chart's kind.
+        kind: geom::SurfaceKind,
     },
     /// The pair's loops do not fit one period-wide azimuth window on
     /// a periodic chart — no common-branch region representation
@@ -514,8 +520,8 @@ impl ChartRegionError {
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
-    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`], both witness caps
-    ///   and [`Self::FaceUncovered`] (no region read for a face).
+    ///   [`Self::ArmUnbounded`], [`Self::KindUnbuilt`],
+    ///   [`Self::SeamBranch`], both witness caps and [`Self::FaceUncovered`] (no region read for a face).
     /// - A limit (row 1(b): a precision limit the model controls, which no
     ///   tolerance moves; its lever is the model's scale):
     ///   [`Self::EdgeScale`] (an edge length no ordinary number holds).
@@ -551,6 +557,7 @@ impl ChartRegionError {
             Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
             | Self::ArmUnbounded { .. }
+            | Self::KindUnbuilt { .. }
             | Self::SeamBranch
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::WitnessCellCapExceeded { .. }
@@ -624,6 +631,12 @@ impl ChartRegionError {
                  metred honestly — restrict the pair to a window clear of the chart's \
                  degeneracy (a pole, an apex, a fold), or read the pair on a chart that \
                  has one"
+            ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "chart-region: whether two faces on one {} overlap is not read yet; the faces \
+                 are valid",
+                kind.word()
             ),
             Self::SeamBranch => write!(
                 f,
@@ -3108,7 +3121,9 @@ fn certified_arms<T: Decide + Bounds>(
         }
         // Its `v` stretch varies with the latitude: no arm is built.
         Surface::Spheroid { .. } => {
-            return Err(ChartRegionError::ArmUnbounded { chart: "spheroid" });
+            return Err(ChartRegionError::KindUnbuilt {
+                kind: surface.kind(),
+            });
         }
         // The ring's two halves, decided positive past the band where
         // the torus was minted ([`geom::RingTorus`]): no gate asks again.
@@ -4548,6 +4563,9 @@ mod tests {
                 half_edge: HalfEdgeKey::default(),
             },
             ChartRegionErrorKind::ArmUnbounded => ChartRegionError::ArmUnbounded { chart: "cone" },
+            ChartRegionErrorKind::KindUnbuilt => ChartRegionError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid,
+            },
             ChartRegionErrorKind::SeamBranch => ChartRegionError::SeamBranch,
             ChartRegionErrorKind::PeriodFold => ChartRegionError::PeriodFold,
             ChartRegionErrorKind::CarrierTilt => ChartRegionError::CarrierTilt,
@@ -4615,6 +4633,7 @@ mod tests {
                 ChartRegionErrorKind::ChartDivergence
                 | ChartRegionErrorKind::NonPlanarTrim
                 | ChartRegionErrorKind::ArmUnbounded
+                | ChartRegionErrorKind::KindUnbuilt
                 | ChartRegionErrorKind::SeamBranch
                 | ChartRegionErrorKind::WitnessSegmentCapExceeded
                 | ChartRegionErrorKind::WitnessCellCapExceeded

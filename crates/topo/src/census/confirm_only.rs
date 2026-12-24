@@ -244,6 +244,7 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::TrimOffFace { .. }
                 | Region::MissingCache { .. }
                 | Region::ArmUnbounded { .. }
+                | Region::KindUnbuilt { .. }
                 | Region::SeamBranch
                 | Region::PeriodFold
                 | Region::DegenerateLoop { .. }
@@ -341,6 +342,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
         | ValidationError::CycleSideUndecided { .. }
+        | ValidationError::FaceRegionUnbuilt { .. }
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }

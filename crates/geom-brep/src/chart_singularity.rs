@@ -306,10 +306,11 @@ pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, P
 }
 
 /// **A surface's singular points, the one home**: a sphere's or a
-/// spheroid's two poles, north first ([`sphere_poles`]), a cone's apex, and a spindle sheet's
-/// two apexes ([`sheet_apexes`]), from the chart's own frame; a spline
-/// net's collapsed sides ([`collapsed_sides`]), an `Approx` read through
-/// its fitted net; none for a plane, a cylinder or a ring torus.
+/// spheroid's two poles, north first ([`sphere_poles`]), a cone's apex,
+/// and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
+/// own frame; a spline net's collapsed sides ([`collapsed_sides`]), an
+/// `Approx` read through its fitted net; none for a plane, a cylinder or
+/// a ring torus.
 pub fn singular_points<T: Real>(surface: &Surface<T>) -> Vec<(Singularity, Point3<T>)> {
     match surface {
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => Vec::new(),

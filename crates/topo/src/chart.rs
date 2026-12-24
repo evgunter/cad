@@ -125,16 +125,14 @@ impl<T: Real> Chart<T> {
     /// The v counterpart of [`Self::radial`]: `|∂S/∂v|`, the length
     /// one unit of the chart's v coordinate displaces a point by.
     ///
-    /// Constant per kind because v is either already a length
+    /// One length for the whole chart where v is already a length
     /// (cylinder — axial metres; cone — slant metres, both
     /// `|∂S/∂v| = 1`) or an angle turning on a fixed radius (sphere —
-    /// latitude on `r`; torus, spindle — minor angle on `r`). u needs the point
-    /// because its lever arm is the *distance from the axis*, which
-    /// varies over a cone and a sphere; v's does not, so this takes
-    /// none.
-    ///
-    /// `None` on a spheroid, whose `|∂S/∂v|` runs between its two radii
-    /// with the latitude, so no one length levers its `v`.
+    /// latitude on `r`; torus, spindle — minor angle on `r`), so this
+    /// takes no point, as u's lever does: that is the *distance from
+    /// the axis*, which varies over a cone and a sphere. `None` on a
+    /// spheroid, whose `|∂S/∂v|` runs between its two radii with the
+    /// latitude, so no one length levers its `v`.
     ///
     /// Together `(radial(p), v_lever())` convert a UV discrepancy into
     /// metres, which is the only honest unit to compare against ε.
@@ -149,10 +147,11 @@ impl<T: Real> Chart<T> {
 
     /// **Whether the chart's domain wraps in `v`**: the torus's minor
     /// angle does; a spindle sheet's is closed between its apexes, and a
-    /// sphere's or a spheroid's latitude spans `[−π/2, π/2]` without wrapping. This is
-    /// not whether `S` is periodic in `v` (`geom::Surface::angle_periods`,
-    /// which answers `τ` for a sphere's latitude too, as a lifted copy
-    /// reads it): the two questions differ on the sphere and the spindle.
+    /// sphere's or a spheroid's latitude spans `[−π/2, π/2]` without
+    /// wrapping. This is not whether `S` is periodic in `v`
+    /// (`geom::Surface::angle_periods`, which answers `τ` for a sphere's
+    /// latitude too, as a lifted copy reads it): the two questions differ
+    /// on the sphere and the spindle.
     pub fn v_domain_wraps(&self) -> bool {
         match self.kind {
             ChartKind::Torus { .. } => true,
@@ -202,9 +201,10 @@ impl<T: Decide> Chart<T> {
 impl Chart<f64> {
     /// The chart's singular points with their v values: the list
     /// [`geom_brep::chart_singularity::singular_points`] states (a sphere's
-    /// or a spheroid's poles, cone apex, a spindle sheet's apexes at `v = ±v*`; empty
-    /// otherwise). A horn's apexes are one cusp at `v = ±π`, listed at
-    /// both copies: which one a face reaches is its lift's `v` there.
+    /// or a spheroid's poles, cone apex, a spindle sheet's apexes at `v =
+    /// ±v*`; empty otherwise). A horn's apexes are one cusp at `v = ±π`,
+    /// listed at both copies: which one a face reaches is its lift's `v`
+    /// there.
     pub fn poles(&self) -> Vec<(Point3<f64>, f64)> {
         use geom_brep::chart_singularity::Singularity;
         let v_star = || match self.kind {
@@ -380,7 +380,8 @@ mod tests {
     /// The lever arms are the chart's own, and the two axes take
     /// different ones for a reason the type carries: u's varies over a
     /// cone and a sphere because it is the point's distance from the
-    /// axis, and v's does not.
+    /// axis, and v's is one length for the chart, or none: a spheroid's
+    /// changes with the latitude.
     #[test]
     fn the_two_axes_take_the_levers_their_charts_state() {
         let sphere = z_chart(|center, axis, u_ref| Surface::Sphere {
@@ -393,6 +394,12 @@ mod tests {
             sphere.radial(Point3::new(0.0, 0.0, 3.0)).abs() < 1e-15,
             "a pole"
         );
+        let spheroid = z_chart(|center, axis, u_ref| Surface::Spheroid {
+            frame: geom::Frame::new(center, axis, u_ref),
+            radii: geom::SpheroidRadii::fixture(3.0, 1.0, geom_core::Tol::witness()),
+        });
+        assert!(spheroid.v_lever().is_none(), "{:?}", spheroid.v_lever());
+        assert!((spheroid.radial(Point3::new(3.0, 0.0, 0.0)) - 3.0).abs() < 1e-15);
     }
 
     /// A plane is out of the chart's domain: it carries no chart, so

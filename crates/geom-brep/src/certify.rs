@@ -675,6 +675,12 @@ pub enum CertifyError {
     /// [`NurbsLane`]. The **NURBS × NURBS** rung: two spline charts,
     /// through the same lane.
     Unimplemented,
+    /// A described surface is of an analytic kind no edge is certified on
+    /// yet ([`crate::unbuilt_kind`]). The geometry is valid.
+    KindUnbuilt {
+        /// The surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// A two-surface description (`Intersection`, `TangentIntersection`,
     /// `OnPair`) names one surface twice — a locus on one surface is an
     /// image in its chart, never a pair's.
@@ -1209,6 +1215,12 @@ impl core::fmt::Display for CertifyError {
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
                  two spline charts, through the declare-and-check lane"
             ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "the edge lies on a {} surface, on which no edge is certified yet; the \
+                 geometry is valid",
+                kind.word()
+            ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
                 "a two-surface description names surface {key} twice (a locus \
@@ -1570,6 +1582,7 @@ impl CertifyError {
             | Self::UnresolvedSurface { .. }
             | Self::PendingSurface { .. }
             | Self::Unimplemented
+            | Self::KindUnbuilt { .. }
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::FitStated
@@ -5701,8 +5714,15 @@ fn resolve_spec<T: Decide>(
     // the IMPLICIT form, which a spline does not have. Admitting one
     // would meter poison. A plane × spline `Intersection`, fitted or
     // not, never reaches it: `plane_nurbs_pair` takes that pair first.
-    let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
+    let described = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
         let s = surfaces(key).map_err(|miss| CertifyError::missed(key, miss))?;
+        match crate::edge_nurbs::unbuilt_kind(&s) {
+            Some(kind) => Err(CertifyError::KindUnbuilt { kind }),
+            None => Ok(s),
+        }
+    };
+    let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
+        let s = described(key)?;
         if !crate::edge_nurbs::is_analytic(&s) {
             return Err(CertifyError::Unimplemented);
         }
@@ -5712,8 +5732,7 @@ fn resolve_spec<T: Decide>(
     // its surface as the CHART of the residual, so a DESCRIBED
     // `Surface::Nurbs` is exactly what it evaluates against — admitted
     // here and nowhere else.
-    let resolve_iso =
-        |key: SurfaceKey| surfaces(key).map_err(|miss| CertifyError::missed(key, miss));
+    let resolve_iso = described;
     Ok(match spec.description {
         EdgeDescriptionSpec::Intersection {
             pair,

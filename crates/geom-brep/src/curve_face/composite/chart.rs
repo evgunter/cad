@@ -40,8 +40,8 @@ pub(crate) struct Chart<S: Real> {
 /// # Errors
 ///
 /// [`CompositeRefusal::Unread`] off an analytic chart (a spline face), on
-/// a spheroid and on a spindle sheet; [`CompositeRefusal::FaceDegenerate`] where an axis
-/// does not read.
+/// a spheroid and on a spindle sheet;
+/// [`CompositeRefusal::FaceDegenerate`] where an axis does not read.
 pub(crate) fn chart<U: Real, S: Real>(
     surface: &Surface<U>,
     cross: impl Fn(U) -> S,

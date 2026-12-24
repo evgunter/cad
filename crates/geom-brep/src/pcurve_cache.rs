@@ -717,8 +717,9 @@ pub struct ChartMap<T> {
 
 impl<T: Real> ChartMap<T> {
     /// The sphere chart's involution `(u, v) ↦ (u + π, π − v)`:
-    /// `S(u + π, π − v) = S(u, v)` on a sphere, so every sphere image
-    /// has this second name, its twin.
+    /// `S(u + π, π − v) = S(u, v)` on a sphere and on a spheroid
+    /// ([`Surface::closes_over_poles`]), so every image there has this
+    /// second name, its twin.
     pub fn sphere_involution() -> Self {
         Self {
             u: AxisMap::shift(T::pi()),
@@ -3292,6 +3293,14 @@ impl PcurveCertifyError {
     /// ([`PcurveCertifyError::render`]).
     fn write_payload(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::UnsupportedChart {
+                chart: chart @ geom::SurfaceKind::Spheroid,
+            } => write!(
+                f,
+                "pcurve certification: no edge is imaged on a {} chart yet; the geometry is \
+                 valid",
+                chart.name()
+            ),
             Self::UnsupportedChart { chart } => write!(
                 f,
                 "pcurve certification: no {}-chart lane covers this pcurve — every \
@@ -8316,7 +8325,9 @@ fn run_harmonic_checks<T: Decide>(
     // The closed-form lane is the analytic charts'; a spline chart —
     // the payload's or an approximating surface's fit — goes through
     // the fitted lane instead. A spheroid's lane is not built.
-    if !crate::edge_nurbs::is_analytic(surface) || matches!(surface, Surface::Spheroid { .. }) {
+    if !crate::edge_nurbs::is_analytic(surface)
+        || crate::edge_nurbs::unbuilt_kind(surface).is_some()
+    {
         return Err(PcurveCertifyError::UnsupportedChart { chart });
     }
     let Some((period_u, _)) = surface.angle_periods() else {
@@ -9624,7 +9635,7 @@ fn fidelity<T: Decide>(
     //   tie-break names no row.
     // - Undecided, the twin read escalates typed, at the azimuth's term:
     //   no name is guessed, so the refusal names its own cause.
-    let sphere = matches!(surface, Surface::Sphere { .. });
+    let sphere = surface.closes_over_poles();
     let involution = ChartMap::sphere_involution();
     let named_twin = match (sv.winding(), dv.winding()) {
         (Some(stored), Some(derived)) if sphere && derived != 0 => {
@@ -10712,10 +10723,7 @@ pub fn chart_stretch_sup<T: Real>(
         // arm is the polar / meridional radius.
         Surface::Sphere { radius, .. } => Ok((azimuth(), SupSpeed::new(radius.get()))),
         // `√(a² sin² v + c² cos² v)` is at most the greater radius.
-        Surface::Spheroid { radii, .. } => Ok((
-            azimuth(),
-            SupSpeed::new(radii.equatorial_radius().max(radii.polar_radius())),
-        )),
+        Surface::Spheroid { radii, .. } => Ok((azimuth(), SupSpeed::new(radii.greatest()))),
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (_, minor_radius) = surface.revolved_radii();
             Ok((azimuth(), SupSpeed::new(minor_radius)))
@@ -12539,10 +12547,7 @@ impl<T: Decide> Placement<T> {
             }
             Surface::Sphere { radius, .. } => (T::one(), radius.get()),
             // The meridian's speed is at most the greater radius.
-            Surface::Spheroid { radii, .. } => (
-                T::one(),
-                radii.equatorial_radius().max(radii.polar_radius()),
-            ),
+            Surface::Spheroid { radii, .. } => (T::one(), radii.greatest()),
             _ => (T::one(), T::one()),
         };
         Self {
@@ -15638,18 +15643,17 @@ fn torus_oblique_circle<T: Decide>(
 const TORUS_OFF: &str = "the carrier's points are not on the torus (its distance from the torus \
                          at a sample is past the band)";
 
-/// **The charts the incidence test reads**: every kind but a spheroid, a
-/// point's distance from which is the root of a quartic no lane solves.
+/// **The charts the incidence test reads**: every kind but one whose
+/// closed forms are not built ([`crate::unbuilt_kind`]): a point's
+/// distance from a spheroid is the root of a quartic no lane solves.
 ///
 /// # Errors
 ///
-/// [`PcurveCertifyError::UnsupportedChart`] on a spheroid.
+/// [`PcurveCertifyError::UnsupportedChart`] on such a kind.
 fn incidence_chart<T: Real>(surface: &Surface<T>) -> Result<(), PcurveCertifyError> {
-    match surface {
-        Surface::Spheroid { .. } => Err(PcurveCertifyError::UnsupportedChart {
-            chart: surface.kind(),
-        }),
-        _ => Ok(()),
+    match crate::edge_nurbs::unbuilt_kind(surface) {
+        Some(chart) => Err(PcurveCertifyError::UnsupportedChart { chart }),
+        None => Ok(()),
     }
 }
 

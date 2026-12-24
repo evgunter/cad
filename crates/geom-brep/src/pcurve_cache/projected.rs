@@ -2496,8 +2496,7 @@ pub(crate) fn face_locus<T: Decide>(
 /// edge.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
-        // No lane on a spheroid is built.
-        (_, Surface::Spheroid { .. }) => None,
+        _ if crate::edge_nurbs::unbuilt_kind(surface).is_some() => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),
@@ -3520,10 +3519,10 @@ pub(crate) enum Meters<S> {
 impl<S: Real> Meters<S> {
     /// The conversion for `twin`, its scalars crossed into `S` by
     /// `cross`, on a cone against `locus`; `None` off an analytic chart, and
-    /// on a spheroid, whose form has no conversion yet. The cone's half-angle is crossed
-    /// before its sine and cosine are taken, so at an enclosure `S` they
-    /// enclose the stored angle's, never a lane scalar's rounding of
-    /// them.
+    /// on a spheroid, whose form has no conversion yet. The cone's
+    /// half-angle is crossed before its sine and cosine are taken, so at
+    /// an enclosure `S` they enclose the stored angle's, never a lane
+    /// scalar's rounding of them.
     pub(crate) fn of<U: Real>(
         twin: &Surface<U>,
         locus: Locus,
@@ -4957,7 +4956,7 @@ pub(super) fn projected_envelope<T: Decide>(
     // ---- The deck map and the chart scalars. ----
     let twin_deck = match decide(ProjectedRead::VSign, Margin::of(image.v_sign), band) {
         Ok(Sign::Positive) => false,
-        Ok(Sign::Negative) if matches!(surface, Surface::Sphere { .. }) => true,
+        Ok(Sign::Negative) if surface.closes_over_poles() => true,
         Ok(_) => {
             return Err(refuse(
                 "a reflected image on a curved chart is no deck map of it (only the sphere's twin is)",
@@ -5117,7 +5116,9 @@ pub(super) fn run_projected_checks<T: Decide>(
         why,
     };
     // ---- Check 1: the lane and the stored structure. ----
-    if !crate::edge_nurbs::is_analytic(surface) {
+    if !crate::edge_nurbs::is_analytic(surface)
+        || crate::edge_nurbs::unbuilt_kind(surface).is_some()
+    {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });

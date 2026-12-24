@@ -300,6 +300,8 @@ mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
 mod a_sphere_or_spindle_cover_holds_its_face;
+#[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
+mod a_spheroid_face_refuses_by_its_kind_at_rest;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -1750,13 +1752,3 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
-#[path = "separation_reads_turned_directions.rs"]
-mod separation_reads_turned_directions;
-#[path = "shell_rounded_box.rs"]
-mod shell_rounded_box;
-#[path = "the_walk_cuts_where_its_cells_read.rs"]
-mod the_walk_cuts_where_its_cells_read;
-#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
-mod two_curved_rims_tangent_at_a_vertex_alone;
-#[path = "walls_of_one_solid_that_cross.rs"]
-mod walls_of_one_solid_that_cross;

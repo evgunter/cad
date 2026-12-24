@@ -877,6 +877,9 @@ pub enum WedgeRung {
     /// carries
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
     Span,
+    /// A face of an analytic kind whose curvature is not read yet
+    /// ([`crate::unbuilt_kind`]), so no arm meters the wedge beside it.
+    Kind(geom::SurfaceKind),
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `geom_brep::WedgeRead::Arm`).
     Arm,
@@ -898,13 +901,17 @@ pub enum WedgeRung {
 
 impl WedgeRung {
     /// **Whether the rung is a limit of the kernel's reading of a
-    /// spline face** ([`Self::Normal`], [`Self::Image`], [`Self::Span`])
+    /// face** ([`Self::Normal`], [`Self::Image`], [`Self::Span`],
+    /// [`Self::Kind`])
     /// rather than a decision on a margin of the wedge: no size of the
     /// wedge and no tolerance moves it, so a refusal at it ends in no
     /// way through yet, not in a sized or levered recourse.
     #[must_use]
     pub const fn is_chart_limit(self) -> bool {
-        matches!(self, Self::Normal | Self::Image | Self::Span)
+        matches!(
+            self,
+            Self::Normal | Self::Image | Self::Span | Self::Kind(_)
+        )
     }
 }
 

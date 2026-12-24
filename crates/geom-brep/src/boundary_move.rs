@@ -189,8 +189,8 @@ pub fn edge_change(e: &LoopEdge<Interval>, eps: f64) -> Result<f64, PropsError> 
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] where the face's kind is bounded
-/// by no finite number: a spheroid, a spline past the degree its parts are read at,
-/// or an area that is not certified.
+/// by no finite number: a spheroid, a spline past the degree its parts
+/// are read at, or an area that is not certified.
 pub fn face_excess(
     surface: &Surface<Interval>,
     loops: &[Vec<LoopEdge<Interval>>],

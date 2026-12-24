@@ -475,8 +475,8 @@ pub enum NormalDecision {
 /// [`NormalAtError`] — an in-band margin, a point definitely off the
 /// surface, or a cone's apex. A
 /// face with no normal to read is `Ok(Err(_))`, by why ([`NoNormalAt`]):
-/// a spline, an approximating surface, a spheroid or a spindle sheet, or a key that no longer
-/// resolves to a face on a surface.
+/// a spline, an approximating surface, a spheroid or a spindle sheet, or
+/// a key that no longer resolves to a face on a surface.
 ///
 /// # Panics
 ///

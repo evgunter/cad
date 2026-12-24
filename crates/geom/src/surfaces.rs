@@ -910,9 +910,9 @@ impl<T: Real> Surface<T> {
     /// angle, none where it is a length (a plane's two, a cylinder's or a
     /// cone's `v`). The question is whether `S` is periodic in the channel,
     /// `S(u, v + τ) = S(u, v)`, which a lifted copy and a seam's two images
-    /// read; a sphere's or a spheroid's latitude is such an angle, though its chart's
-    /// domain does not wrap in it (`topo`'s `Chart::v_domain_wraps` asks
-    /// that other question). `None` on a spline chart, whose periods are
+    /// read; a sphere's or a spheroid's latitude is such an angle, though its
+    /// chart's domain does not wrap in it (`topo`'s `Chart::v_domain_wraps`
+    /// asks that other question). `None` on a spline chart, whose periods are
     /// its knot domains' and are decided closed at a band (`topo`'s
     /// `chart_u_period`, `chart_v_period`).
     ///
@@ -931,6 +931,25 @@ impl<T: Real> Surface<T> {
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => Some((angle(), angle())),
             Surface::Nurbs(_) | Surface::Approx(_) => None,
+        }
+    }
+
+    /// **Whether the chart closes over two poles**, as a sphere's and a
+    /// spheroid's does: every meridian runs from one pole to the other,
+    /// so the surface is closed and simply connected, and
+    /// `S(u + π, π − v) = S(u, v)`, which gives every image on it a second
+    /// name. Matched exhaustively so a new kind decides here.
+    #[must_use]
+    pub fn closes_over_poles(&self) -> bool {
+        match self {
+            Surface::Sphere { .. } | Surface::Spheroid { .. } => true,
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => false,
         }
     }
 }
@@ -2439,9 +2458,9 @@ mod tests {
     }
 
     /// **A witness's radii are walked as held**: a cylinder's and a
-    /// sphere's radius, a torus's ring, a spindle's sheet and a spheroid's radii were
-    /// decided where the surface was minted, so the datum walk hands
-    /// them out as numbers no reader checks again
+    /// sphere's radius, a torus's ring, a spindle's sheet and a
+    /// spheroid's radii were decided where the surface was minted, so the
+    /// datum walk hands them out as numbers no reader checks again
     /// ([`DatumValue::Held`]); tier 3's check 1 reads only a `Scalar`.
     /// The frame's entries are walked as before.
     ///

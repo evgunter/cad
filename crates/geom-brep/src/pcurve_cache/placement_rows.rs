@@ -1214,3 +1214,65 @@ fn a_round_spheroids_bounds_are_its_spheres() {
         assert_eq!(levers(&spheroid(a, c)).latitude, 1.0);
     }
 }
+
+/// **A stretched spheroid's bounds hold its chart**, at 10:1 both ways:
+/// the chart's stretch is at least its speed at every place, and the
+/// frame's defect takes each radius at its own direction's rounding.
+///
+/// Mutants: the stretch the polar radius's or the equatorial one's; the
+/// defect's radii exchanged.
+#[test]
+fn a_stretched_spheroids_bounds_take_each_radius_where_it_acts() {
+    use super::frame_defect;
+    let tol = Tol::witness();
+    // Off the coordinate directions, so the frame rounds, and by more
+    // about the axis than along it.
+    let frame = geom::Frame::new(
+        Point3::new(0.2, -0.1, 0.3),
+        Vec3::new(0.3, 0.4, 0.7),
+        Vec3::new(0.4, -0.3, 0.0),
+    );
+    let of = |a: f64, c: f64| -> Surface<f64> {
+        Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(a, c, tol),
+        }
+    };
+    for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+        let s = of(a, c);
+        let Ok((u_sup, v_sup)) = crate::chart_stretch_sup(&s) else {
+            panic!("a spheroid's stretch has a bound")
+        };
+        let mut fastest = (0.0_f64, 0.0_f64);
+        for i in 0..=16 {
+            let v = core::f64::consts::PI * (f64::from(i) / 16.0 - 0.5);
+            fastest.0 = fastest.0.max(s.deriv_u(0.4, v).norm());
+            fastest.1 = fastest.1.max(s.deriv_v(0.4, v).norm());
+        }
+        for (sup, seen) in [(u_sup.get(), fastest.0), (v_sup.get(), fastest.1)] {
+            assert!(
+                seen <= sup * (1.0 + 1e-14) && sup <= seen * (1.0 + 1e-9),
+                "({a}, {c}): {seen} against {sup}"
+            );
+        }
+    }
+    // A cylinder's defect is its radius on the radial direction and its
+    // reach along the axis, which reads the frame's two apart.
+    let wall = Surface::Cylinder {
+        frame,
+        radius: geom::Radius::fixture(1.0, tol),
+    };
+    let radial = frame_defect(&wall, 0.0);
+    let along = frame_defect(&wall, 1.0) - radial;
+    assert!(
+        radial > 2.0 * along && along >= 0.0,
+        "the two directions weigh apart: {radial}, {along}"
+    );
+    for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+        let (got, want) = (frame_defect(&of(a, c), 0.0), (a * radial).hypot(c * along));
+        assert!(
+            (got / want - 1.0).abs() <= 1e-9,
+            "({a}, {c}): {got}, {want}"
+        );
+    }
+}

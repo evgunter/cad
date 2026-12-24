@@ -6795,9 +6795,7 @@ pub(crate) fn read_seam_regions<T: Decide>(
         let Ok(surface) = body.proven_face(key).surface() else {
             continue;
         };
-        if !matches!(surface, Surface::Sphere { .. })
-            || regions.iter().any(|r| r.members.contains(&key))
-        {
+        if !surface.closes_over_poles() || regions.iter().any(|r| r.members.contains(&key)) {
             continue;
         }
         let region = match seam_region(body, key) {

@@ -2275,7 +2275,9 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         }
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
-            _ => Placed::Unread(EdgeInFaceGap::SplineFace),
+            Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
+            // A spindle sheet or a spheroid, which no arm above reads.
+            None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
         }),
     }
 }
@@ -6190,7 +6192,7 @@ mod curved_carrier_rows {
         for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
             let read = conic_or_line_on(&carrier, (0.0, span), &spheroid, band());
             assert!(
-                matches!(read, Ok(Placed::Unread(_))),
+                matches!(read, Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))),
                 "{carrier:?} against a spheroid: {read:?}"
             );
         }
