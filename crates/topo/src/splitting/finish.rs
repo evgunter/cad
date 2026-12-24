@@ -708,7 +708,12 @@ impl<'a, T: Real> Sides<'a, T> {
                 for &e in &pieces {
                     // A piece a side's join took into its neighbour has its
                     // ends on the edge it is now.
-                    let Cell::Edge(e) = lineage.joined(Cell::Edge(e)) else {
+                    let joined = if crate::census::probe("joined") {
+                        Cell::Edge(e)
+                    } else {
+                        lineage.joined(Cell::Edge(e))
+                    };
+                    let Cell::Edge(e) = joined else {
                         continue;
                     };
                     let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {

@@ -575,7 +575,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         })
         .collect();
     if reads.is_empty() {
-        return at_an_end.then_some(Read::Stale);
+        return (at_an_end && !super::probe("atend")).then_some(Read::Stale);
     }
     if reads.contains(&Some(true)) {
         return Some(Read::Met);

@@ -5002,6 +5002,8 @@ impl Incidence {
                     .push(c);
             }
         }
+        let started = std::time::Instant::now();
+        let sections = section.len();
         let section = section
             .into_iter()
             .map(|c| {
@@ -5018,6 +5020,9 @@ impl Incidence {
                 (c, twins)
             })
             .collect();
+        if std::env::var_os("RTIME").is_some() {
+            println!("incidence: {sections} section cells, twins in {:?}", started.elapsed());
+        }
         Self {
             vertex,
             edge,

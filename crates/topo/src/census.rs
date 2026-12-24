@@ -15064,14 +15064,33 @@ pub(crate) fn edges_are_one_path<T: geom::StoresFoot>(
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
 ) -> bool {
-    if edge_is_line(body, a) && edge_is_line(body, b) {
+    if probe("twins") {
         return true;
     }
+    if probe("notwin") {
+        return false;
+    }
+    if edge_is_line(body, a) && edge_is_line(body, b) {
+        return !probe("lines");
+    }
     let [x, y] = ordered(a, b);
-    matches!(
-        curved_edges_meet(body, (x, y), band),
-        Ok(EdgesMeeting::Along { .. })
-    )
+    let read = curved_edges_meet(body, (x, y), band);
+    if std::env::var_os("RSAY").is_some() {
+        let how = match &read {
+            Ok(EdgesMeeting::Along { alone, .. }) => format!("along alone={alone}"),
+            Ok(EdgesMeeting::Nowhere) => "nowhere".into(),
+            Ok(EdgesMeeting::Point(_)) => "point".into(),
+            Err(EdgesUnread::NotOne) => "notone".into(),
+            Err(EdgesUnread::Finding(f)) => format!("UNREAD {f:?}"),
+        };
+        println!("twin {x:?} {y:?} {how}");
+    }
+    matches!(read, Ok(EdgesMeeting::Along { .. }))
+}
+
+/// Review switch: whether `R` names this mutant.
+pub(crate) fn probe(name: &str) -> bool {
+    std::env::var("R").is_ok_and(|r| r.split(',').any(|n| n == name))
 }
 
 /// **How two edges' interiors meet** ([`edges_meet`]), the pair in
