@@ -3097,7 +3097,11 @@ fn a_listed_edge_between_two_kept_charts_keeps_or_loses_both_rows() {
     let s = run(false);
     assert_eq!(rows_of(&s.body, s.low), (4, 0), "restated: low");
     assert_eq!(rows_of(&s.body, s.up), (4, 0), "restated: up");
-    assert_eq!(validate_pcurves(&s.body, band()), vec![], "restated: as kept");
+    assert_eq!(
+        validate_pcurves(&s.body, band()),
+        vec![],
+        "restated: as kept"
+    );
     let s = run(true);
     assert_eq!(rows_of(&s.body, s.low), (3, 1), "own: low");
     assert_eq!(rows_of(&s.body, s.up), (3, 1), "own: up");
