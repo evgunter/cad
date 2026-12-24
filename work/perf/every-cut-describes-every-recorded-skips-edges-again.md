@@ -35,6 +35,10 @@ holds what it has walked (`wedge_reach::Describing`), so what is left is
 in proportion to the holes already there. It is still 14% of the cut, for
 edges that the cut did not touch.
 
+Counted again on main `2057ed3ff`: the pass is 74M without the shared walk
+and 66M with it at 24 holes, 368M and 260M at 99, and the whole cut 1,832M
+and 1,722M at 99.
+
 ## What a description rests on
 
 Read from `describe_edges` and `Body::certify_edge_spec`:
