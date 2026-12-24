@@ -4,6 +4,7 @@ kind: issue
 title: A cell just outside a face across its seam counts as meeting it, because the section spline that ends on the seam widens the face's extent by more than the chart's slack
 status: review
 branch: embedgate/a-splines-end-past-its-line
+pr: 10207
 priority: P1
 opened: 2026-12-23
 ---
@@ -75,4 +76,14 @@ the row, by its box, wholly on the line's near side is left out, where it is
 at the vertex. That is, its farthest point from the vertex's stored point, in
 metres, is decided zero at the band. Each piece is decided by itself.
 
-MEASURED
+The three pairs above are then `Embedded`, and so is the body whole, in 2,450
+splits. The pieces left out reach `4.7e-13` and `2.0e-11` m from their
+vertices.
+
+**The two other bodies are the same case** (measured 2026-12-24). The
+7-face one is `B ∩ O` and the 6-face one `B ∖ O`, of the same donut `O` and
+moved ball `B`. Without the unit the first refuses on `1v9`, `11v1` at 16v3
+(216 splits), `2v3`, `10v1` at 20v3 (165) and `10v1`, `11v1` at 18v3 (170). The
+second refuses on `3v7`, `4v5` at 14v3 (165), `3v7`, `9v1` at 17v3 (170) and a
+third pair, `6v3`, `9v1` at 15v3 (216). With it both are `Embedded` whole, in
+2,447 and 3,215 splits, and so are the bodies of the test's other three ops.

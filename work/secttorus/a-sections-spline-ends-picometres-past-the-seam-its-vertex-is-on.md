@@ -29,3 +29,8 @@ the seam.
 
 The embedding question reads such an end as its vertex since
 `embedgate/a-splines-end-past-its-line`, so no verdict waits on this.
+
+At ε 1e-12 the pairs these ends stop at 1e-9 certify without reading them so
+(measured 2026-12-24, the donut ∩, and the ball ∖, of the same pair). So the
+end's distance goes with the tolerance the section is made to; the ends
+themselves were not read at 1e-12.
