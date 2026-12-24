@@ -600,7 +600,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Run | R::Off | R::At | R::Nearest | R::OffAxis | R::Plane => {
                 CrossingDecision::OnEdge.subject()
             }
-            R::Budget => return None,
+            // A run refused by its budget, and the choice of a cone's reading,
+            // which refuses nothing.
+            R::Budget | R::Apex => return None,
         });
     }
     if <geom_brep::EdgePairPose as geom_core::decision::Decision>::of(predicate).is_some()
