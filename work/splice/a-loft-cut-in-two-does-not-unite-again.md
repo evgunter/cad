@@ -32,9 +32,10 @@ lofts of other sizes refuse alike in both operand orders.
 ## Why
 
 Cutting a wall keeps the wall's whole surface on each half. The union
-then stops in turn at these readings, each of which hid the next. 4 to 7
-were seen on a local prototype that takes the two halves' walls as one
-carrier, at ε 1e-6; more may stand behind them:
+then stops in turn at these readings, each of which hid the next. 4 and
+on were seen on a local prototype at ε 1e-6, which takes the two halves'
+walls as one carrier and steps past each stop, some of them unsoundly; no
+union has come out of it yet, so more may stand behind them:
 
 1. **An edge against the partner's untrimmed wall.** An edge of one half
    that bounds the wall, a cap rim or a corner seam, lies along the other
@@ -63,11 +64,33 @@ carrier, at ε 1e-6; more may stand behind them:
 7. **A germ along a spline edge**, in `join::germ_locus`, which orders
    germs along a line, a circle or an ellipse
    (`EdgeCarrierUnsupported`, site `GermFrame`).
+8. **The class a glue leaves on one record**, in `one_record::worst_cell`
+   (`ClassUnheld`). It bounds the moved wall's distance from the kept one
+   and then reads each vertex and edge of the moved face against the kept
+   record, and a spline has neither reading.
+9. **Which loop of a cut face is inside**, in `join::loop_roles`
+   (`SectionLoopUndecided`): the barrel and the round barrel cut in z. One
+   loop's witnesses read nothing and the other's is in band. It may be
+   the prototype's step past 7, or a chord whose region lies on a spline
+   face and reads no normal
+   (`work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal.md`).
+10. **An edge left between two faces of one spline record**, in
+    `Body::recharted_onto` (`crates/topo/src/attach.rs`,
+    `OneRecordUncertified`). It is restated in the kept chart, whose image
+    a certifier derives on an analytic chart alone; its derived image here
+    is a fit, which no description may state. The merge is about to
+    dissolve these edges.
+11. **The vertex a corner seam was cut at**, in
+    `boolean::edge_join::joinable` (`JoinUndecided`): the z and y cuts.
+    Its regularity is read off the two walls' implicit normals, which a
+    spline has none of.
+12. **A cut edge that outlives the merge**, in `ops::describe_edges`
+    (`EdgeUndescribed`, `SmoothAtAFit`): the notches.
 
-2 and 3 are answered. 1 waits on whether the ladder may decide two spline
-surfaces one: the row in `refs`. 4 and 5 can be read from the glue's
-record, and 6 by the reading that answers 2. 7 has no reading yet. All of
-4 to 7 are met only once 1 is answered.
+2 and 3 are answered, and 4 and 5 from the glue's record. 1 waits on
+whether the ladder may decide two spline surfaces one: the row in `refs`.
+6 looks answerable by the reading that answers 2. The rest have no
+answer yet, and all of 4 and on are met only once 1 is answered.
 
 ## Done when
 
