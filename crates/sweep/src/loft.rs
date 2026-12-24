@@ -639,7 +639,11 @@ impl LoftError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the lofted body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the lofted body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::Skin(e) => write!(f, "{e}"),
             Self::Euler(e) => write!(

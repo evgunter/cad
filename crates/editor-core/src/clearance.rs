@@ -912,7 +912,9 @@ impl crate::spoken::Say for ClearanceRefusal {
             Self::NotValid { findings } => write!(
                 f,
                 "the body is not valid at rest, so whether its boundary crosses itself is not \
-                 asked: {findings}"
+                 asked: {}",
+                // reads-at: at_rest — the findings are the at-rest gate's
+                findings.render(geom_brep::recourse::Reading::AtRest)
             ),
         }
     }

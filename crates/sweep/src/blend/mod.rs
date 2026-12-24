@@ -2920,7 +2920,11 @@ impl BlendError {
                 }
             }
             Self::NotFinished { findings } => {
-                write!(f, "the blended body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the blended body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, door)
+                )
             }
             Self::Carry { refusal } => refusal.write_at_a_door(f),
             Self::SurgeryInvariant { at, detail } => write!(

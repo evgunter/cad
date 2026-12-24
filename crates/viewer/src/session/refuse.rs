@@ -1707,7 +1707,7 @@ impl Refusal {
                 say!(out, format_args!("nothing to {}", direction.verb()))
             }
             Self::Display(fault) => {
-                let text = fault.to_string();
+                let text = pncad::geom_brep::recourse::read_at(fault, at).to_string();
                 say!(out, text)
             }
             Self::SlotUnit(fault) => {

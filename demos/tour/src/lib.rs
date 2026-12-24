@@ -551,8 +551,9 @@ pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (AtRestBody<f64>, bool) {
         Ok(finished) => (finished, false),
         Err(e) if sb.at_rest => {
             println!(
-                "   [{label}] tier-3' at rest: the body does not finish with its records ({e}); \
-                 finished as its solids alone"
+                "   [{label}] tier-3' at rest: the body does not finish with its records ({}); \
+                 finished as its solids alone",
+                e.render(pncad::geom_brep::recourse::Reading::AtRest)
             );
             (crate::booleans::at_rest(&sb.body, tol), true)
         }

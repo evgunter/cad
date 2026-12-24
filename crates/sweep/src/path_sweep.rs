@@ -446,7 +446,11 @@ impl PathSweepError {
                 mixed.ending(geom_core::MOVE_RECOURSE, geom_core::KERNEL_DEFECT_ENDING)
             ),
             Self::NotFinished { findings } => {
-                write!(f, "the swept body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the swept body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::Op { source } => write!(
                 f,

@@ -143,7 +143,7 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
             "{what}: the refusal names its findings"
         );
         for finding in findings {
-            let text = finding.to_string();
+            let text = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 !text.contains("report it"),
                 "{what}: an undecided reading reads as a kernel defect: {text}"
