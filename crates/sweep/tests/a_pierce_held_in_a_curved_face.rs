@@ -1017,11 +1017,11 @@ fn refuses_as(want: Grazed, got: &topo::BooleanError) -> bool {
             matches!(got, E::Join(_)) && format!("{got:?}").contains("DescriptionUncertified")
         }
         Grazed::SectionEscalated => matches!(
-            got,
-            E::Escalated {
-                decision: topo::BooleanDecision::Coincidence(topo::Coincide::Section, _),
-                ..
-            }
+            got.escalated(),
+            Some((
+                topo::BooleanDecision::Coincidence(topo::Coincide::Section, _),
+                _
+            ))
         ),
         Grazed::Decided(_) | Grazed::Built(_) => false,
     }

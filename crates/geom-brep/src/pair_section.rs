@@ -1095,9 +1095,6 @@ pub enum NoCarrier {
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
     RowRegion,
-    /// A spline × implicit loop closes inside the wall's chart, and no
-    /// seat opens a loop certified on a chart.
-    ChartLoop,
     /// A spline pair's section is read whole for its certificate alone,
     /// which carries none of its components.
     SplinePairWhole,
@@ -1137,10 +1134,6 @@ impl NoCarrier {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
                  row, or leaves the domain at the corner, and no carrier is minted for it"
             }
-            Self::ChartLoop => {
-                "a loop of a spline × implicit section closes inside the spline's chart, and no \
-                 seat opens a loop certified on a chart"
-            }
             Self::SplinePairWhole => {
                 "a spline pair's section is read whole for the section certificate alone, which \
                  carries none of its components"
@@ -1172,33 +1165,26 @@ impl NoCarrier {
             | Self::Touch
             | Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::ApexTouch => None,
         }
     }
 
     /// **The recourse every rendering of this reason ends with.** A
-    /// tangency and an inner pinch are each a meeting the surfaces can be
-    /// moved off, to cross or to part clearly; a spline × implicit touch,
-    /// only to part.
-    /// A loop on a chart and a spline pair's section are components the
-    /// kernel does not carry yet, and a section leaving a wall at its
+    /// tangency, an inner pinch and a touch are each a meeting the
+    /// surfaces can be moved off, to cross or to part clearly.
+    /// A spline pair's section is a component the kernel does not carry
+    /// yet, and a section leaving a wall at its
     /// corner or along a handed-in row, or a plane × cone parabola or
     /// hyperbola, is one it mints no carrier for yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
-            Self::Tangent | Self::Pinch | Self::ApexTouch => {
+            Self::Tangent | Self::Pinch | Self::Touch | Self::ApexTouch => {
                 geom_core::move_recourse!("so the surfaces clearly cross or clearly part")
             }
-            // A touch moved to cross opens a loop on the wall's chart,
-            // which is not carried (`ChartLoop`), so parting is the one
-            // way through.
-            Self::Touch => geom_core::move_recourse!("so the surfaces clearly part"),
             Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::Parabola
             | Self::Hyperbola => geom_core::NOT_YET_ENDING,
@@ -1220,7 +1206,13 @@ pub struct SectionComponent<T: Real> {
     /// Whether the arm proves it winds about each surface's carrier (it
     /// is essential there), in the order the section was asked of:
     /// `false` claims nothing, since an arm that does not read
-    /// essentiality lists none. An arc that ends at nodes claims
+    /// essentiality lists none. A component carried as its classification
+    /// fitted it ([`ClassCarrier::Fitted`]) is listed with the winding it
+    /// carries, so the certificate reads what the join does. The
+    /// certificate clears a loop that winds about a surface whose face
+    /// holds none that does (`topo`'s `section_cert`, W2), so a wrong claim
+    /// here would pass a loop inside both faces unseen, a wrong body; a
+    /// missing one only refuses. An arc that ends at nodes claims
     /// nothing here: its node-joined set, the connected component,
     /// claims it ([`PairSection::node_sets`]).
     pub winds: [bool; 2],
@@ -3476,22 +3468,26 @@ impl Tube {
         )?;
         // One rung, one chain: no narrower rung proved.
         let narrow = if narrow.rung == radius && narrow.boxes == certificate.tube_boxes {
-            chain.clone()
+            None
         } else {
-            counted(
+            Some(counted(
                 narrow.rung,
                 narrow.boxes,
                 "a marched branch's narrow chain is not the one its certificate counted",
-            )?
+            )?)
         };
+        let narrow = winds::of_chain(narrow.as_deref().unwrap_or(&chain));
         let ends = match (closed, chain.first(), chain.last()) {
-            (false, Some(first), Some(last)) => vec![*first, *last],
+            (false, Some(&(first, _, from)), Some(&(last, _, to))) => {
+                vec![(first, from), (last, to)]
+            }
             _ => Vec::new(),
         };
         let pieces: Vec<TubePiece> = narrow
             .iter()
-            .chain(&ends)
-            .map(|&(b, _, span)| TubePiece {
+            .map(|&(b, _, span)| (b, span))
+            .chain(ends)
+            .map(|(b, span)| TubePiece {
                 boxes: vec![b],
                 span,
                 samples: PAD_SAMPLES,
@@ -4022,7 +4018,8 @@ pub struct CarriedComponent<T: Real> {
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
-    /// narrow chain ([`winds`]). An arc of a node-joined set claims
+    /// narrow chain, or over its chart tube's windows where it was
+    /// certified on a spline's chart ([`winds`]). An arc of a node-joined set claims
     /// nothing here (`[false, false]`): its set does
     /// ([`PairSection::node_sets`]), so a reader of a carried arc asks the
     /// set.
@@ -4472,7 +4469,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_over, speed_range};
+        use geom::carrier_speed::{curvature_hi_over, speed_inf};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4484,7 +4481,7 @@ impl<T: Decide> CarriedComponent<T> {
         let arc = band.escalate_width().at::<T>();
         // The parameter run the arc spans at most: over the speed's inf,
         // which over-states it, the side a curvature bound over it needs.
-        let w = arc / speed_range(&self.carrier).0.get();
+        let w = arc / speed_inf(&self.carrier).get();
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a
         // straight carrier's `κ = 0` is a radius past any reach, where
@@ -4654,7 +4651,7 @@ impl<T: Decide> CarriedComponent<T> {
             Ok(Sign::Negative) => self.span.0,
             _ => return None,
         };
-        let sup = geom::carrier_speed::speed_between(&self.carrier, t, end).1;
+        let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, end);
         matches!(
             decide(
                 SectionSiteRead::SiteFootAtEnd,
@@ -6882,7 +6879,10 @@ mod wiring {
 
     /// The farthest a corner or centre of any of `boxes` stands from
     /// the nearest of `dense`, carrier points.
-    fn farthest_sampled(boxes: &[super::winds::Piece], dense: &[geom_core::Point3<f64>]) -> f64 {
+    fn farthest_sampled<E>(
+        boxes: &[(crate::ssi::enclose::Box3, E, (f64, f64))],
+        dense: &[geom_core::Point3<f64>],
+    ) -> f64 {
         use geom_core::Point3;
         use geom_core::test_support::RawEnds as _;
         let mut worst = 0.0f64;
@@ -6921,7 +6921,7 @@ mod wiring {
 
     /// A box's sides as bounds, with its span: what two chains are
     /// compared by.
-    fn sides(l: &super::winds::Piece) -> ([(f64, f64); 3], (f64, f64)) {
+    fn sides<E>(l: &(crate::ssi::enclose::Box3, E, (f64, f64))) -> ([(f64, f64); 3], (f64, f64)) {
         use geom_core::test_support::RawEnds as _;
         ([l.0.x, l.0.y, l.0.z].map(|s| (s.lo(), s.hi())), l.2)
     }
