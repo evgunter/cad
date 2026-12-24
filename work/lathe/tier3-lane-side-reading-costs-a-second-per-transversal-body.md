@@ -5,6 +5,7 @@ title: Tier 3's lane side reading more than doubles validate_geometric on the tr
 status: closed
 opened: 2026-11-25
 closed: 2026-12-24
+pr: 10416
 priority: P1
 cost: M
 ---
