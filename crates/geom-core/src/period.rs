@@ -691,6 +691,29 @@ impl<T: Decide> Period<T> {
         }
     }
 
+    /// **The step from `from` to `to`**, the shorter way round, in
+    /// `[−length/2, length/2]`: `to`'s copy [`Period::near`] `from`, less
+    /// `from`. [`Period::near`] names a point, and a difference of two names
+    /// is a run only where the point is short of half a turn off; this is
+    /// that difference, and it says so itself. **A tie** (half a turn off,
+    /// decided or undecided): a point steps forward, as `near`'s upper copy
+    /// does, and an enclosure steps the hull of both ways round, so it
+    /// encloses every step of its points.
+    ///
+    /// [`Period::run_from`] is the run one way round, cut at `from`, where
+    /// this is cut half a turn away. Neither reads the other's cut narrow.
+    #[must_use]
+    pub fn step(self, from: T, to: T) -> T {
+        use crate::k_stats::{Pick, respell};
+        let ahead = self.near(to, from) - from;
+        let half = self.length() / T::from_f64(2.0);
+        match respell(PeriodRow::StepShort, Margin::of(half - ahead.abs()), "F31") {
+            Pick::Positive => ahead,
+            _ if ahead.point_value().is_some() || ahead.is_poison() => ahead,
+            Pick::Negative | Pick::Tie => (T::zero() - half).enclosure_hull(half),
+        }
+    }
+
     /// The copy of `t` in the window of one period from `a`, closed at
     /// `closed`: `t`'s copy near `a`, lifted a period where it lies on
     /// the side of `a` the window excludes. A copy an ulp or so under `a`
@@ -1045,6 +1068,8 @@ crate::decisions! {
         NearMark,
         /// [`Period::run_from`]'s choice of the run ahead or behind.
         RunBehind,
+        /// Whether [`Period::step`] is short of half a turn.
+        StepShort,
         /// Which side of a window's start a copy lies.
         WindowEnd,
         /// Whether a lifted copy lands on a window's excluded end.
@@ -1605,6 +1630,39 @@ mod period_rows {
             (0.0, 0.0),
             "a point on the start runs nothing"
         );
+    }
+
+    /// **`step` holds the step of every point of its boxes.** Short of half
+    /// a turn it is `near`'s difference bit for bit. Astride it, points a
+    /// little short step forward and points a little past step back, and the
+    /// box holds both. Red where the box takes `near`'s one copy.
+    #[test]
+    fn step_at_an_enclosure_astride_half_a_turn_holds_both_ways() {
+        use crate::test_support::RawEnds as _;
+        let (tau, pi) = (f64::tau(), core::f64::consts::PI);
+        let point = Period::new(tau);
+        for (from, to) in [(0.3, 2.9), (2.9, 0.3), (0.89, 0.89), (1.0, -40.0)] {
+            assert_eq!(
+                point.step(from, to).to_bits(),
+                (point.near(to, from) - from).to_bits(),
+                "{from} → {to}"
+            );
+        }
+        let period = Period::new(Interval::tau());
+        let over = |mid: f64| {
+            let to = Interval::from_bounds(mid - 0.01, mid + 0.01);
+            period.step(Interval::from_f64(1.0), to)
+        };
+        let astride = over(1.0 + pi);
+        for member in [1.0 + pi - 0.005, 1.0 + pi + 0.005] {
+            let own = point.step(1.0, member);
+            assert!(
+                astride.lo() <= own && own <= astride.hi(),
+                "a member's step {own} is in the box's {astride:?}"
+            );
+        }
+        let short = over(1.0 + 2.0);
+        assert!(short.hi() - short.lo() < 0.021, "narrow short of it: {short:?}");
     }
 
     /// **A `t` that has no copy reads NaN**, rather than answering.
