@@ -1799,6 +1799,19 @@ impl<'a, T: Decide> Span<'a, T> {
     /// decides zero is the end `q` is at. Otherwise the chords as they
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
+    ///
+    /// **A point within the zero of both ends reads the start**, at a point
+    /// scalar. Over a box the start's chord can be undecided where the
+    /// stop's decides zero, and the box then reads the stop, where a member
+    /// reads the start. No answer turns on which:
+    /// - the start's undecided chord stays on the log beside the box's
+    ///   answer, so no leaf certifies on that end. Where the start's chord
+    ///   is decided, every member decides it alike;
+    /// - a reader that holds a decided meeting's record off the log
+    ///   (`topo`'s `meet_unlogged`, ledger row F54) reads the end as a cut
+    ///   or as its vertex. A whole turn's two ends are one vertex, and two
+    ///   vertices within the zero of each other are a contact the census's
+    ///   vertex pass reads for itself.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
         const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];

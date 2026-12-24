@@ -38,6 +38,7 @@ crates/geom-brep/src/pcurve_cache/speed.rs 2
 crates/geom-brep/src/pcurve_cache/test_support_channel_moves.rs 1
 crates/geom-brep/src/props/cone_shape.rs 1
 crates/geom-brep/src/props/curved.rs 10
+crates/geom-brep/src/props/mod.rs 1
 crates/geom-brep/src/reach.rs 1
 crates/geom-brep/src/ssi/certify.rs 4
 crates/geom-brep/src/tangent.rs 1
@@ -63,6 +64,9 @@ crates/geom/src/curves/on_carrier.rs 4
 crates/geom/src/curves/one_foot.rs 4
 crates/geom/src/frame.rs 1
 crates/geom/src/lib.rs 1
+crates/geom/src/surfaces/radius.rs 1
+crates/geom/src/surfaces/ring.rs 1
+crates/geom/src/surfaces/sheet.rs 1
 crates/mesh/src/sizing.rs 1
 crates/mesh/src/tessellate.rs 2
 crates/profile/src/gate.rs 1
