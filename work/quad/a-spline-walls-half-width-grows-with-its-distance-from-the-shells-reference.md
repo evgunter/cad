@@ -33,6 +33,17 @@ No verb's own check refuses on it: the body builds, passes tier 3 (which
 asks for a sign and not a width) and its volume is right within what it
 states. That is why this is P1.
 
+## The same stop on a thin lens, its cause not shown (PR 10281)
+
+What the barrel of that file and a rod that grazes its bulge 3e-5 deep have
+in common, at ε = 1e-6: a cap of the rod and a disc of the lofted wall, a
+hundredth across. Asked at ε, the finest width a volume may be asked at, it
+answers `stop: Wall` with 8.17e-10 ± 4.38e-10, about four times the width
+asked and 54 % of the volume; the true volume is inside. Whether the
+reference carries that width was not looked at. The row
+`a_rod_grazing_the_bulge_builds` pins only that the bracket excludes an
+empty body, and takes a tighter bar once this closes.
+
 ## Owed
 
 A reference near the faces that carry the width, a spline wall's own vertex
