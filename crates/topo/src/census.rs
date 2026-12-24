@@ -15543,7 +15543,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// lanes do not read; [`EdgesUnread::NotOne`] where the interiors share no
 /// run and meet at more than one point, or at points the reading did not
 /// settle are all of them. A run with a meeting beside it, or an end left
-/// undecided there, is [`EdgesMeeting::Along`], not `alone`: its escalation
+/// undecided there, is [`EdgesMeeting::Along`], not `only_runs`: its escalation
 /// is on the log where the caller asks for the whole ([`MeetingAsked`]).
 fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -15589,7 +15589,7 @@ fn edges_meet<T: geom::StoresFoot>(
             // ([`geom_brep::curve_pair::Meetings::undecided`]).
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along {
                 run: Run::Lines(span),
-                alone: true,
+                only_runs: true,
             }),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(first_finding(errors)),
@@ -15602,10 +15602,10 @@ fn edges_meet<T: geom::StoresFoot>(
             // The run is listed first, by its witness, and what lies
             // beside it after.
             Some(m) if m.overlap => {
-                let alone = settled && all.iter().all(|m| m.overlap);
+                let only_runs = settled && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {
                     run: Run::Curved(all.swap_remove(0)),
-                    alone,
+                    only_runs,
                 })
             }
             Some(_) if settled && all.len() == 1 => {
@@ -15677,13 +15677,15 @@ pub(crate) enum EdgesMeeting<T: Real> {
     Nowhere,
     /// Along a run of one line or one curve.
     Along {
-        /// The run.
+        /// The run, or one of the two that two arcs of a circle or an
+        /// ellipse share where together they pass a turn.
         run: Run<T>,
-        /// Whether the run is all of their meeting. `false` where they also
-        /// meet at a point beside it (one spline's crossing of itself), or
-        /// where the reading did not settle that they do not: a reader that
-        /// answers for the whole of the pair's meeting does not answer.
-        alone: bool,
+        /// Whether they meet along runs and nowhere else: not that `run` is
+        /// their only one. `false` where they also meet at a point beside
+        /// one (one spline's crossing of itself), or where the reading did
+        /// not settle that they do not: a reader that answers for the whole
+        /// of the pair's meeting does not answer.
+        only_runs: bool,
     },
     /// At exactly one point.
     Point(PointMeeting<T>),
@@ -22884,7 +22886,13 @@ mod tests {
             let read =
                 edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band()).unwrap();
             assert!(
-                matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+                matches!(
+                    read.meeting,
+                    EdgesMeeting::Along {
+                        only_runs: true,
+                        ..
+                    }
+                ),
                 "the pair's"
             );
             assert!(curved_overlap(&body, a, b, band()).is_some(), "a tie's");
@@ -30005,13 +30013,13 @@ mod edges_meet_rows {
                     edges_meet(&body, &snapshot(&body), (one, two), asked, band())
                 });
                 let Ok(EdgePairReading {
-                    meeting: EdgesMeeting::Along { alone, .. },
+                    meeting: EdgesMeeting::Along { only_runs, .. },
                     ..
                 }) = read
                 else {
                     panic!("the arcs share a run: {short} zeros short, {asked:?}")
                 };
-                assert_eq!(alone, !undecided, "{short} zeros short, {asked:?}");
+                assert_eq!(only_runs, !undecided, "{short} zeros short, {asked:?}");
                 assert_eq!(
                     log.recorded().escalations.is_empty(),
                     !undecided || asked == MeetingAsked::Whether,
@@ -30023,6 +30031,32 @@ mod edges_meet_rows {
             read::<f64>(short);
             read::<geom_core::Interval>(short);
         }
+    }
+
+    /// **Two arcs with two runs meet along runs and nowhere else**
+    /// ([`EdgesMeeting::Along`]): a unit circle's arcs that together pass a
+    /// turn overlap at both ends, and the one run handed on does not say that
+    /// it is the only one.
+    #[test]
+    fn two_arcs_past_a_turn_meet_along_runs_alone() {
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let mut body = Body::<f64>::new();
+        let one = lone(&mut body, &circle, (0.0, 4.0));
+        let two = lone(&mut body, &circle, (3.0, core::f64::consts::TAU + 1.0));
+        let asked = MeetingAsked::Whole;
+        let read = edges_meet(&body, &snapshot(&body), (one, two), asked, band());
+        assert!(matches!(
+            read.expect("the pair reads").meeting,
+            EdgesMeeting::Along {
+                only_runs: true,
+                ..
+            }
+        ));
     }
 
     /// **A meeting the walk did not settle is not the one point.** A unit
@@ -30447,7 +30481,13 @@ mod shallow_runs {
         let read = edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band())
             .expect("the pair reads");
         assert!(
-            matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+            matches!(
+                read.meeting,
+                EdgesMeeting::Along {
+                    only_runs: true,
+                    ..
+                }
+            ),
             "the pair meets along a run and nowhere else"
         );
     }

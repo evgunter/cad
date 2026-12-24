@@ -1163,11 +1163,17 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     .map_err(|_: EdgesUnread| unread_pair())?;
                                 match read.meeting {
                                     EdgesMeeting::Nowhere => continue,
-                                    EdgesMeeting::Along { alone: true, .. } => {}
+                                    // A landing names the pair of edges, so
+                                    // it stands for every run they share.
+                                    EdgesMeeting::Along {
+                                        only_runs: true, ..
+                                    } => {}
                                     // A run is structure to land on; what
                                     // is beside it is a minted meeting no
                                     // landing here names.
-                                    EdgesMeeting::Along { alone: false, .. } => {
+                                    EdgesMeeting::Along {
+                                        only_runs: false, ..
+                                    } => {
                                         return Err(unread_pair());
                                     }
                                     EdgesMeeting::Point(met) => meeting = Some(met),
@@ -1631,7 +1637,7 @@ mod tests {
             assert!(
                 matches!(
                     read.unwrap().meeting,
-                    EdgesMeeting::Along { alone: said, .. } if said == alone
+                    EdgesMeeting::Along { only_runs: said, .. } if said == alone
                 ),
                 "{spans:?}: a run, all of the meeting: {alone}"
             );

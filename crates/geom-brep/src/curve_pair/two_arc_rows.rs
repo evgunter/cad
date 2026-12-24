@@ -538,3 +538,31 @@ fn the_one_meeting_of_a_short_overlap_reaches_all_of_it() {
         over(0.0, w, |s| check(s, from, stop));
     }
 }
+
+/// **The speeds that meter a length hold all along it**, on a band wide
+/// enough that they change along the run: a short arc across the ellipse's
+/// flat side, fastest in its middle, is past the escalation and is not read as
+/// no run; one across its tip, slowest in its middle, is short of it and is
+/// not read as a run. Each length is measured beside, by its chords. Red where
+/// the speeds are read at the run's ends.
+#[test]
+fn a_length_on_an_ellipse_is_bounded_all_along_it() {
+    let band = Band::new(0.1, 1.0).unwrap();
+    let c = conic::<f64>(0.5, true);
+    for (at, h, past) in [(0.5 * PI, 0.3425, true), (0.0, 0.6, false)] {
+        let point = |i: u32| c.eval(at - h + 2.0 * h * f64::from(i) / 1000.0);
+        let length: f64 = (0..1000).map(|i| (point(i + 1) - point(i)).norm()).sum();
+        let ends = 2.0 * h * c.ders1(at + h).1.norm();
+        assert_eq!(
+            (length > 1.0, ends > 1.0),
+            (past, !past),
+            "{length}, {ends}"
+        );
+        let long = Span::new(&c, (at - 1.5, at + 1.5));
+        let short = Span::new(&c, (at - h, at + h));
+        for (met, _) in both_ways(&long, &short, band) {
+            let run = met.as_ref().ok().map(Meetings::shares_a_run);
+            assert_ne!(run, Some(!past), "{length} long at {at}: {met:?}");
+        }
+    }
+}
