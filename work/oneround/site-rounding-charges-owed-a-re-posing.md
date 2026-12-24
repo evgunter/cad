@@ -66,6 +66,11 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 
+- `topo::cell_region`, `CHART_ROUNDING` (named so on 2026-12-24; it was read
+  through `ADMISSION_FLOOR` before): how far off its trim a spline face's
+  station is held, for the rounding of the trim's cuts at `f64`. Read at
+  `Interval` the door needs none, which is EMBED's
+  `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`.
 - `geom_brep::implicit`: `sample_rounding`'s squares over `2r` (its
   point's far-centre share is below, under "Not this row"), and the
   harmonic machinery's `noise` (`conic_residual_harmonics`,

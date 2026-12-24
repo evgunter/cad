@@ -5,11 +5,16 @@
 //! replace is read where it stands.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use geom_core::Decide;
 
 use super::NodeResult;
 use crate::node::RecipeNodeId;
+
+/// A run's results, by node: each shared by the run that made it, what
+/// is handed out of it, and the memo of a run after it.
+pub(in crate::eval) type Settled<T> = BTreeMap<RecipeNodeId, Arc<NodeResult<T>>>;
 
 /// **The results a reader reads**, by node id ([`Self::get`]): a map,
 /// or another reader's results with some entries replaced.
@@ -22,19 +27,19 @@ pub(crate) struct Results<'a, T: topo::AtRestPolicy + Decide> {
 
 #[derive(Debug)]
 enum Under<'a, T: topo::AtRestPolicy + Decide> {
-    Map(&'a BTreeMap<RecipeNodeId, NodeResult<T>>),
+    Map(&'a Settled<T>),
     Results(&'a Results<'a, T>),
 }
 
 impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
     /// `map` as it stands.
-    pub(in crate::eval) fn of(map: &'a BTreeMap<RecipeNodeId, NodeResult<T>>) -> Self {
+    pub(in crate::eval) fn of(map: &'a Settled<T>) -> Self {
         Self::over_map(map, BTreeMap::new())
     }
 
     /// `map` with each of `over` standing in for its entry.
     pub(in crate::eval) fn over_map(
-        map: &'a BTreeMap<RecipeNodeId, NodeResult<T>>,
+        map: &'a Settled<T>,
         over: BTreeMap<RecipeNodeId, NodeResult<T>>,
     ) -> Self {
         Self {
@@ -60,7 +65,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
             return Some(result);
         }
         match self.under {
-            Under::Map(map) => map.get(id),
+            Under::Map(map) => map.get(id).map(|result| &**result),
             Under::Results(results) => results.get(id),
         }
     }

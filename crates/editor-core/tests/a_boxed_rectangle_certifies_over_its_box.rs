@@ -160,7 +160,7 @@ fn directors_under(
         ..editor_core::EvalOptions::default()
     };
     geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
-        let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::test_support::evaluate(
             doc,
             None,
             &editor_core::CancelToken::new(),

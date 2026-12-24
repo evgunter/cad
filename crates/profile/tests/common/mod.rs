@@ -883,7 +883,7 @@ pub fn assert_bit_identical(lowered: &ConstructedLoop<f64>, replayed: &Construct
 /// verb. Each is authored through the typed surface, so its recorded
 /// program is the table's own output.
 pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
-    use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
+    use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Stretched, Sweep, Via};
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI};
 
     // 1. The fused entry verb, the plain binders and the straight legs.
@@ -1278,6 +1278,50 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     let split = profile::circle_split(Point2::new(0.0, 0.0), 1.0, 5, 0.3, Tol::witness()).unwrap();
     let rectangle = profile::rectangle(Point2::new(-0.5, 1.25), 3.0, 0.75, Tol::witness()).unwrap();
 
+    // 20. An ellipse arc between sharp corners, and one closing at the
+    //     entry, a turn each way.
+    let along = geom_core::Vec2::new(1.0, 0.0);
+    let elliptic = Open
+        .at(Point2::new(-2.0, 0.0))
+        .line_to(Point2::new(2.0, 0.0), Tol::witness())
+        .unwrap()
+        .ellipse_to(
+            Stretched {
+                c: Point2::new(0.0, 0.0),
+                along,
+                factor: 2.0,
+                winding: ArcSweep::Ccw,
+                p: Point2::new(0.0, 1.0),
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .line_to(Point2::new(0.0, 3.0), Tol::witness())
+        .unwrap()
+        .line_to(Point2::new(-3.0, 2.0), Tol::witness())
+        .unwrap()
+        .ellipse_to(
+            Stretched {
+                c: Point2::new(-3.0, 0.0),
+                along,
+                factor: 0.5,
+                winding: ArcSweep::Cw,
+                p: Start,
+            },
+            Tol::witness(),
+        )
+        .unwrap();
+
+    // 21. A whole ellipse, its first semi-axis the shorter.
+    let oval = profile::ellipse(
+        Point2::new(0.25, -1.0),
+        geom_core::Vec2::new(3.0, 4.0),
+        0.75,
+        2.0,
+        Tol::witness(),
+    )
+    .unwrap();
+
     vec![
         fused,
         walk,
@@ -1298,6 +1342,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         circle,
         split,
         rectangle,
+        elliptic,
+        oval,
     ]
 }
 

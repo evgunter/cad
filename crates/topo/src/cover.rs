@@ -501,7 +501,8 @@ fn support_slab<T: geom_brep::ScalarLanes>(
 /// of `cover`'s support, the face's own ([`face_cover`]), and its support
 /// read off its boundary and its carrier's crests
 /// ([`face_support_along`]). Each holds the face, so the lesser does; a
-/// support not read leaves the cover's.
+/// support not read leaves the cover's. The boundary's is the stored edges'
+/// own reach, with no allowance for how far their rows may sit off.
 ///
 /// # Panics
 ///
@@ -2376,6 +2377,62 @@ fn poles_held<T: Decide>(
     }
 }
 
+/// **Where `face`, `cover` its cover, ends along its surface's own
+/// coordinates** ([`geom_brep::FaceEnds`]): a torus's by its chart window
+/// ([`bounded_chart_window`]), as its edges' images span it and widened by
+/// how far they may sit off, and the whole of both angles where the face
+/// has none; any other's by its reach each way along the frame
+/// ([`face_reach_along`]), whose boundary's own reading ends a face at its
+/// rim where a cover widened by the rows' allowance runs on past it. That
+/// end carries no allowance: where an edge sits up to ε inside the face's
+/// true rim, the face runs on past it by as much, and all of that is within
+/// ε of the edge, which the edge's own reading answers for (S′ in
+/// `boolean::section_cert`). `None` where the face has no cover and on a
+/// surface with no implicit form.
+pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    cover: &FaceCovered<T>,
+    band: Band,
+) -> Option<geom_brep::FaceEnds<T>> {
+    use geom_brep::{FaceEnds, RingAngles};
+    let along = |frame: &geom::Frame<T>, dir| {
+        let cover = cover.as_ref().ok()?;
+        let base = (frame.origin() - Point3::origin()).dot(dir);
+        let reach = |e| face_reach_along(body, face, cover, e, band);
+        Some((T::zero() - reach(-dir) - base, reach(dir) - base))
+    };
+    match body.proven_face(face).surface().ok()? {
+        Surface::Plane { frame } => Some(FaceEnds::Plane([
+            along(frame, frame.u_ref())?,
+            along(frame, frame.v_ref())?,
+        ])),
+        Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. }
+        | Surface::Sphere { frame, .. } => Some(FaceEnds::Axial(along(frame, frame.axis())?)),
+        Surface::Torus { .. } => {
+            let angles = |allowance| {
+                let whole = (T::zero(), T::tau());
+                let (turn, tube) = bounded_chart_window(body, face, allowance)
+                    .and_then(|window| window.u.map(|u| u.turn).zip(window.v))
+                    .map_or((whole, whole), |channels| {
+                        let ends = |turn: TurnWindow<T>| {
+                            let window = turn.window();
+                            (window.lo, window.hi)
+                        };
+                        (ends(channels.0), ends(channels.1))
+                    });
+                RingAngles { turn, tube }
+            };
+            Some(FaceEnds::Ring {
+                edges: angles(RowAllowance::none()),
+                holds: angles(band_allowance(band)),
+            })
+        }
+        _ => None,
+    }
+}
+
 /// **The periodic chart window, folded** over a face's loops
 /// ([`LoopRead`], `None` one that has no chart image) and finished on
 /// `channels` at `allowance` — see [`PeriodicChartWindow`]. It reads the loops' stored lift and decides
@@ -3344,7 +3401,7 @@ pub(crate) mod face_support_rows {
     use crate::boxes::tests::torus_wall;
     use crate::construction::FaceSurface;
     use crate::entity::FaceKey;
-    use crate::test_support_fixtures::{cone_cap, sphere_cap};
+    use crate::test_support_fixtures::{cone_cap, sphere_cap, sphere_cap_framed};
     use geom::Surface;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -3408,6 +3465,46 @@ pub(crate) mod face_support_rows {
             (got - 1.0).abs() < 1e-12,
             "the cap's support along x is {got}, not the equator's 1"
         );
+    }
+
+    /// **A sphere face ends where it reaches along its axis**, within a
+    /// hundredth of the band: at its rim, whatever its cover, widened by
+    /// what the rows may sit off, runs on to past it; at the axis's crest
+    /// where the crest lies inside the face, off the rim; and at the crest
+    /// where it lies on the rim. The unit sphere's caps below `z = 0` and
+    /// `z = 0.6`, charted about `z`, about `−z`, whose low end is the rim,
+    /// and about `x`. Red at the equator's rim with either end read off the
+    /// cover alone.
+    #[test]
+    fn a_sphere_face_ends_where_it_reaches_and_not_where_its_cover_does() {
+        let eps = Tol::witness().eps();
+        let ends = |z: f64, axis: Vec3<f64>| {
+            let frame = geom::Frame::new(Point3::origin(), axis, Vec3::unit_y());
+            let (body, cap) = sphere_cap_framed(z, frame, Tol::witness());
+            let cover = face_cover(&body, cap, band());
+            let past = cover.as_ref().expect("covered").support(axis);
+            let ends = match super::face_ends(&body, cap, &cover, band()) {
+                Some(geom_brep::FaceEnds::Axial(ends)) => Some(ends),
+                _ => None,
+            };
+            (ends.expect("a sphere face ends along its axis"), past)
+        };
+        for (z, axis, (lo, hi), at) in [
+            (0.0, Vec3::unit_z(), (-1.0, 0.0), "the rim"),
+            (0.6, Vec3::unit_z(), (-1.0, 0.6), "the rim"),
+            (0.0, -Vec3::unit_z(), (0.0, 1.0), "the rim, its low end"),
+            (0.6, -Vec3::unit_z(), (-0.6, 1.0), "the rim, its low end"),
+            (0.0, Vec3::unit_x(), (-1.0, 1.0), "a crest on the rim"),
+            (0.6, Vec3::unit_x(), (-1.0, 1.0), "a crest in the face"),
+        ] {
+            let ((a, b), _) = ends(z, axis);
+            assert!(
+                (a - lo).abs() < eps / 100.0 && (b - hi).abs() < eps / 100.0,
+                "the cap below {z} ends at {at}: {a} to {b}, not {lo} to {hi}"
+            );
+        }
+        let (_, past) = ends(0.0, Vec3::unit_z());
+        assert!(past > eps, "the cover runs on past the rim by {past}");
     }
 
     /// **A cone face holding its apex reaches it.** The cone of

@@ -203,12 +203,12 @@ pub use ::profile::{
 // `.end(tol)` returns one); and `circle_split` is the
 // declared-subdivision carrier the boss corpus authors with (the
 // `bossplate` scene's three-arc rim IS one), so `circle` alone left
-// half of the closed-carrier vocabulary a crate away; `rectangle` is
-// the third complete-loop form, beside them.
+// half of the closed-carrier vocabulary a crate away; `ellipse` and
+// `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
     CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split,
+    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
     rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
@@ -274,6 +274,9 @@ pub use ::profile::{
 //   and cosine and the length it was levered by. `TurnLever` is its
 //   lever kind — the shorter leg's arm or the anchors' separation — and
 //   so which length the caller moves.
+// - `DirectionBoundBy` is `PathError::DepartureOffDirection`'s: what
+//   bound the direction that the leg leaves otherwise than along, and
+//   so which step the way out changes.
 //
 // **`Step` is NOT here, and that is measured — the `MappedCurve`
 // argument in group 4 read on a value rather than on a refusal.** It
@@ -300,8 +303,8 @@ pub use ::profile::{
 // first. Stated so the next curation pass re-measures rather than
 // re-derives.
 pub use ::profile::{
-    ArcCheck, ArcRead, ContactKind, EscalatedAt, EscalationSite, FilletLeg, FilletLegCarrier, Gate,
-    LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
+    ArcCheck, ArcRead, ContactKind, DirectionBoundBy, EscalatedAt, EscalationSite, FilletLeg,
+    FilletLegCarrier, Gate, LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
 };
 
 // --- 3. The four body operations ------------------------------
