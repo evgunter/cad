@@ -68,3 +68,8 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   (here), `loftmatch/point-rim` (a cloud session,
   `session_01FZy7wp9AjpBHPsVgcUFgj6`). The first has pushed `sweep::Struts`,
   which the third builds on.
+- 2026-12-24 — **Ev approved the mixed seam (PR 10571):** an edge stays convex or
+  concave along its whole length. Its build is dispatched on
+  `loftmatch/turning-seam-build`, stacked on `loftmatch/point-rim`. Tier:
+  dual, letter H, since tier 3 passes a crossed body once it is cut, so a
+  wrong reading of flat is a bad body that nothing later refuses.
