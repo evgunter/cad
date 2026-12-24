@@ -125,7 +125,7 @@ pub(super) fn section(
         let pass = reading
             .pass()
             .map_err(super::super::whole_reading_refused)?;
-        super::sides::none_undecided(&pass, reading.boxes(), &form, band)?;
+        super::sides::none_undecided(pass, reading.boxes(), &form, band)?;
         pass.crossings
             .iter()
             .map(|c| ChartReach::side(c.at.side))

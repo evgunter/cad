@@ -819,7 +819,7 @@ pub(super) fn section(
     let (reading, read_band) = pivot.reading(&pose, band)?;
     let (reach, pass) = {
         let pass = reading.pass().map_err(super::whole_reading_refused)?;
-        sides::none_undecided(&pass, reading.boxes(), reading.form(), read_band)?;
+        sides::none_undecided(pass, reading.boxes(), reading.form(), read_band)?;
         let reach = pass
             .crossings
             .iter()
