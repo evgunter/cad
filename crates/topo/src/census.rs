@@ -14113,6 +14113,18 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         .filter_map(|h| body.face_of_half_edge(h))
         .filter(|&wall| beside.faces().contains(&(wall, face)))
         .find_map(|wall| point::edge_on_tangent_line(body, edge, (wall, face), band, errors));
+    if let Some(new) = on_line {
+        let mut before = Vec::new();
+        let old = point::edge_face(body, edge, face, band, &mut before);
+        let unread = before
+            .iter()
+            .any(|e| matches!(e, ValidationError::CensusEscalated { .. }));
+        assert!(
+            old == new || unread,
+            "LINE-READ-DIFFERS new={new:?} old={old:?} gate={}",
+            beside.records().is_some()
+        );
+    }
     let touch = on_line.unwrap_or_else(|| point::edge_face(body, edge, face, band, errors));
     let read = match (touch, line) {
         (point::Read::Lies, Some(e)) => {
