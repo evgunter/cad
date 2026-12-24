@@ -273,7 +273,9 @@ fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
     let looping = ",\n              \"115:1128090b4ec23a8f\"";
     assert_eq!(text.matches(looping).count(), 1);
     let cut = text.replace(looping, "");
-    if let Err(e) = editor_core::persist::load(&cut, Tol::witness()) {
+    let tol = Tol::witness();
+    let here = editor_core::test_support::restamped_at(&cut, tol);
+    if let Err(e) = editor_core::persist::load(&here, tol) {
         panic!("without its loop the file loads: {e}");
     }
 }

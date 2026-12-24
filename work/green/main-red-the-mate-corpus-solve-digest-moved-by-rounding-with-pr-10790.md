@@ -1,11 +1,12 @@
 ---
 id: main-red-the-mate-corpus-solve-digest-moved-by-rounding-with-pr-10790
 kind: issue
-title: "Main red (slow set): msolve14's f64 solve digest is off its pin since PR 10790, whose polar step moves one document's solved poses by rounding"
-status: open
+title: Main red (slow set): msolve14's f64 solve digest is off its pin since PR 10790, whose polar step moves one document's solved poses by rounding
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -53,3 +54,9 @@ it matters, no verdict moves with it, and the frames are better.
 
 The three pins are re-cut, with a note of PR 10790 beside the others, after
 reading at ε 1e-6 and the least ε that only poses moved, and by rounding.
+
+## Closed (2026-12-24)
+
+The same dump at ε 1e-6 and at the least ε (1.37e-12), on both sides of
+`be97e3ab4`, reads as at 1e-9: the same three poses, by the same
+rounding, and nothing else. The three pins are re-cut and pass on main.
