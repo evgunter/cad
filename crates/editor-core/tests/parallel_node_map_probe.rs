@@ -19,7 +19,8 @@
 
 use crate::fixture::{on_pool, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation};
 use geom_core::Tol;
 use geom_core::k_stats::{self, MarginSample, Probe};
 

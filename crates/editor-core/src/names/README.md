@@ -98,10 +98,10 @@ tells apart only what that variable holds.
   its index variables, because a family is one variable holding a body
   per index.
 - **What only passes an entity on adds no segment.** That is a
-  placement's copy, a mirror's image, an instance, a source, a split's
-  uncut entity. Copies are told apart by the variable each is in, and
-  where an operation gathers them, by `From { read, of }`, keyed by the
-  variable it read.
+  placement's copy, a mirror's image, a drafted body, an instance, a
+  source, a split's uncut entity. Copies are told apart by the variable
+  each is in, and where an operation gathers them, by
+  `From { read, of }`, keyed by the variable it read.
 - **An operation that continues a body passes on the names of what it
   keeps** (REFERENCES DM6: a fillet's, a chamfer's and a shell's input,
   and what a cut cuts). A name says what made an entity and what changed
@@ -160,6 +160,7 @@ would rename everything after an insertion.
   | the fused fillet verbs | the same, and `RunOut` where the arrival is an arc; an arc they author is a run |
   | `circle_split` with `n` pieces | `Piece(k)`, from vertex `k`, at `phase + 2πk/n`, to `k + 1` |
   | `circle` | `Piece(0)`, `Piece(1)`: the split with `n = 2`, phase 0 |
+  | `ellipse` | `Piece(0)`: one turn, from the end of its first semi-axis |
   | `rectangle` | `Piece(0)` to `Piece(3)`: bottom, right, top, left |
 
   A fillet trims the legs it meets and takes none of their segments, so

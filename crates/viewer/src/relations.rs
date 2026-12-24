@@ -30,12 +30,18 @@ pub struct Related(Sentence);
 impl Related {
     /// The node `node`, said as its row says it (its spelling, then
     /// which one of its kind it is, [`crate::nodes::node_label`]), a
-    /// mention in `doc`.
+    /// mention in `doc`. A label that another space reads as is told
+    /// further ([`crate::spaces::name_of`]).
     pub(crate) fn node(doc: &Doc<ProfileProgram>, node: RecipeNodeId, files: &PartFiles) -> Self {
         let which = doc
             .node(node)
             .and_then(|held| crate::nodes::part_file(held, files));
-        let mut said = pncad::document::sentence!(Speaker::of(doc).mention(&doc.spoken(node)));
+        let labelled = matches!(doc.node(node), Some(Node::Space)) && doc.label(node).is_some();
+        let space = doc.outputs(node).first().filter(|_| labelled).copied();
+        let mut said = match space {
+            Some(space) => crate::spaces::name_of(doc, space),
+            None => pncad::document::sentence!(Speaker::of(doc).mention(&doc.spoken(node))),
+        };
         if let Some(which) = which {
             let _ = pncad::document::say!(&mut said, format_args!(" — {which}"));
         }

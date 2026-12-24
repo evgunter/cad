@@ -34,6 +34,11 @@ its chords, and four rows that build refused with
 `a_lofted_cylinder_less_a_ball_holds_its_volume`). They have not been run
 stored whole since that lane changed.
 
+**A loop's chord there is not cut** (PR 10281, which gave a closed branch
+on a wall its periodic carrier): it stores the whole loop and its span, and
+the edge doors read the loop's view over that span. It is proved again all
+the same, since those doors read no component's certificate.
+
 **What to build**: split those doors' result as check 6 is split: the
 locus part (limbs 1 to 3 and the wall's image) read from the component's
 certificate, and the crossing angle asked of each edge. Then store

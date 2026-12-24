@@ -2,10 +2,12 @@
 id: a-part-name-in-the-host-is-spelled-in-the-parts-ids
 kind: issue
 title: A part's name enters the host verbatim, so its node id is the part's, read by host doors as the host's
-status: open
+status: closed
 priority: P1
 opened: 2026-10-23
 cost: M
+closed: 2026-12-24
+pr: 10367
 ---
 
 
@@ -145,3 +147,20 @@ say "a face" where one that carried its site would say which:
 
 A pick's refusal carries the node of each hit (`resolve/hit.rs`) and says
 each name there.
+
+## One home for the question (2026-12-24, `ux/copys-names-on-delete`)
+
+`ReadIn` (`crates/editor-core/src/doc.rs`) is where a name is read, and
+answers whose the name is, and whose each level it carries is. The rule is
+"Whose a name is" in `crates/editor-core/README.md`. `Doc::part_spelled`
+is gone. The doors that ask it: a delete's and a reshaping's strands, a
+re-point's reach, the edit doors' liveness and step checks, `Rebind`, the
+load door, the resolver, the appearance pass, split, inline, the delete by
+continuation, the takeover, the words of a name read at a node, and in
+the viewer the marks, the node panel, the selection and the datum tool.
+
+What it leaves is in `work/refs/what-is-still-said-or-offered-as-the-hosts-of-a-parts-name.md`.
+
+## Closed (2026-12-24, PR 10367)
+
+Every door that reads a name's ids first asks whose the name is where it is read (`ReadIn::whose`). Deleting a feature of the host strands no name of a copy's, and the saved file opens with the copy's fillet in place.
