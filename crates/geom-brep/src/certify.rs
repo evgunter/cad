@@ -404,10 +404,10 @@ pub enum CertCheck {
     /// bound on the miss, never the miss.
     PlaneNurbsHullValue,
     /// Intersection, limb 2 against an analytic operand: the carrier's
-    /// residual against it at a break of limb 2's composite — limb 1's
-    /// own residual, measured where the composite's bound did not clear:
-    /// the implicit form linearized to metres at the search, and a
-    /// certified lower bound on the carrier's distance from the surface
+    /// residual against it at a point of it, where limb 2's bound did not
+    /// clear: a break of its composite, or a line's end against a plane.
+    /// It is limb 1's own residual, the implicit form linearized to metres,
+    /// at the search, and the carrier's certified distance from the surface
     /// at the edge certificate (`crate::analytic_edge_limbs`).
     AnalyticBreakResidual,
     /// Intersection of two analytic surfaces: the carrier's certified
@@ -512,7 +512,7 @@ impl core::fmt::Display for CertCheck {
                  bound on the carrier's distance from the surface"
             }
             Self::AnalyticBreakResidual => {
-                "the carrier's linearized residual against an analytic surface, at a break"
+                "the carrier's residual against an analytic surface, measured at a point of it"
             }
             Self::AnalyticHull => "the carrier's certified distance bound from an analytic surface",
             Self::PlaneNurbsReportedTransversality => {
@@ -7291,9 +7291,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // that chart (C2), and the row's contact class over the whole row:
     // the walls cross or touch along all of it, read by the one reader
     // of an edge's contact (`row_contact`). Two spline walls whose rows
-    // that reader does not reach (their nets differ along the row) are
-    // read as a crease only, by the chart speeds' turn bound. No limb 3:
-    // the row is the curve. ----
+    // that reader does not reach (an arc rim whose two copies are not one
+    // row number for number) are read as a crease only, by the chart
+    // speeds' turn bound. No limb 3: the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         let walls = &**walls;
         // An analytic row is read clear of its chart's singular points
@@ -7304,8 +7304,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)?;
             }
         }
-        for (key, wall, image) in walls {
-            let cache = crate::pcurve_cache::PcurveCache::certify(
+        let held = |(key, wall, image): &(SurfaceKey, Surface<T>, Pcurve<T>)| {
+            crate::pcurve_cache::PcurveCache::certify(
                 image.clone(),
                 t0,
                 t1,
@@ -7313,14 +7313,18 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 wall,
                 band,
             )
-            .map_err(|e| row_image_refusal(*key, e))?;
+            .map_err(|e| row_image_refusal(*key, e))
+        };
+        let [first, second] = walls;
+        let (held_a, held_b) = (held(first)?, held(second)?);
+        for cache in [&held_a, &held_b] {
             let (on_locus, hull) = cache.certificate().limbs();
             max_residual = max_residual.max(on_locus.abs());
             record_limb(certified_ends(hull).1);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
-            [(a, image_a), (b, image_b)],
+            [(a, &held_a), (b, &held_b)],
             &spec.carrier,
             (t0, t1),
             extent,
@@ -7328,6 +7332,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         );
         let stations = |a, b| {
             crate::edge_nurbs::row_transversality(
+                &spec.carrier,
                 (t0, t1),
                 (a, image_a),
                 (b, image_b),
@@ -7372,6 +7377,13 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                         ends(image_b, 1),
                     ])
                 };
+                // The bound is of the walls as stored, and it proves no
+                // sign and is asked for none: that the two stored walls
+                // cross along the whole row. The stations above read that
+                // the angle about the edge is a crease at each of them, and
+                // which way it turns is the wedge's to read, whose own
+                // bound is held to the sign its stations read
+                // (`WedgeWalk::covers`).
                 let crossing = crate::ssi::row_crossing((a, b), span, read).map_err(
                     |crate::ssi::RowUnreadable(wall, refusal)| CertifyError::Row {
                         surface: walls[wall].0,
