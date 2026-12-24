@@ -7,7 +7,13 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
-test_utils::gated_to!["crates/viewer/src/lists.rs", "crates/viewer/src/session.rs"];
+test_utils::gated_to![
+    "crates/viewer/src/lists.rs",
+    "crates/viewer/src/session.rs",
+    "crates/viewer/src/session/",
+    "crates/viewer/src/world.rs",
+    "crates/viewer/tests/common/",
+];
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -124,7 +130,7 @@ fn making(doc: &Doc<ProfileProgram>, product: Operand) -> DocSession {
 type Rows = Vec<(RecipeNodeId, viewer::world::Covers, bool)>;
 
 fn listed(doc: &Doc<ProfileProgram>) -> Rows {
-    viewer::lists::product(doc)
+    viewer::lists::of_the_product(doc)
         .iter()
         .map(|entry| {
             let read = viewer::lists::shows(doc, RecipeNodeId::WORLD, &entry.reads)
@@ -589,7 +595,7 @@ fn adding_and_removing_a_body_leaves_every_other_entry() {
         let mut session = making(&doc, list.into());
         let before = listed(session.committed_doc());
         let stored = |doc: &Doc<ProfileProgram>| -> Vec<_> {
-            let entries = viewer::lists::product(doc).into_iter();
+            let entries = viewer::lists::of_the_product(doc).into_iter();
             entries.map(|entry| entry.reads).collect()
         };
         let stood = stored(session.committed_doc());
@@ -669,7 +675,7 @@ fn the_last_entry_left_stays_as_it_was() {
     );
 
     let (doc, _, _) = mixed(&stage);
-    let list = viewer::lists::product(making(&doc, last_list(&doc).into()).committed_doc());
+    let list = viewer::lists::of_the_product(making(&doc, last_list(&doc).into()).committed_doc());
     let (piece, shows) = (list[2].written.kept.clone(), "a piece");
     let (doc, pair) = listing(
         &doc,
@@ -747,7 +753,7 @@ fn deleting_a_feature_puts_its_entry_back_alone() {
     let (doc, list, held) = mixed(&stage);
     let mut session = making(&doc, list.into());
     let reads = |session: &DocSession| -> Vec<_> {
-        let entries = viewer::lists::product(session.committed_doc()).into_iter();
+        let entries = viewer::lists::of_the_product(session.committed_doc()).into_iter();
         entries.map(|entry| entry.reads).collect()
     };
     let before = reads(&session);
@@ -765,7 +771,7 @@ fn deleting_a_feature_puts_its_entry_back_alone() {
     let delete = SessionOp::DeleteNode { node: shell };
     let out = Out::Nothing;
     pressed(&mut session, delete, "deleted", held, out, |doc, _| {
-        let entries = viewer::lists::product(doc).into_iter();
+        let entries = viewer::lists::of_the_product(doc).into_iter();
         let after: Vec<_> = entries.map(|entry| entry.reads).collect();
         assert_eq!(after, before, "the body is back, and the others stand");
     });
@@ -1401,7 +1407,7 @@ fn a_half_of_one_member_taken_leaves_the_other_halves() {
     let entries = halves.map(|(port, at)| Spell::One(half(port, at)));
     let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries.to_vec()));
     let mut session = making(&doc, list.into());
-    let before = viewer::lists::product(session.committed_doc());
+    let before = viewer::lists::of_the_product(session.committed_doc());
     let union = combine(
         &session,
         BooleanSpec::Union(vec![half(0, 1), beside.into()]),
@@ -1414,7 +1420,7 @@ fn a_half_of_one_member_taken_leaves_the_other_halves() {
         all + volume(D),
         Out::Nothing,
         |doc, made| {
-            let after = viewer::lists::product(doc);
+            let after = viewer::lists::of_the_product(doc);
             assert_eq!(after.len(), before.len());
             for (at, (was, now)) in before.iter().zip(&after).enumerate() {
                 if at == 2 {
@@ -1441,7 +1447,7 @@ fn a_half_of_one_member_taken_leaves_the_other_halves() {
             };
             let mut rest = reads(&before);
             rest.remove(2);
-            assert_eq!(reads(&viewer::lists::product(doc)), rest);
+            assert_eq!(reads(&viewer::lists::of_the_product(doc)), rest);
         },
     );
 }

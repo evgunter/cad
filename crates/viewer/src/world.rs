@@ -1512,7 +1512,7 @@ pub fn is_seen(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
     };
     !doc.placements_of(node).is_empty()
         || listed()
-        || crate::lists::product(doc)
+        || crate::lists::of_the_product(doc)
             .iter()
             .any(|entry| shows(RecipeNodeId::WORLD, &entry.reads))
 }
@@ -1596,11 +1596,11 @@ pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
 }
 
 /// **The variables the product reads** (D10 `[operations]`), one per
-/// entry of its list ([`crate::lists::product`]), in order: which bodies
+/// entry of its list ([`crate::lists::of_the_product`]), in order: which bodies
 /// it is made of, for a question. A member read answers its family, so
 /// nothing writes the product back from this.
 pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
-    crate::lists::product(doc)
+    crate::lists::of_the_product(doc)
         .iter()
         .map(|entry| entry.var())
         .collect()

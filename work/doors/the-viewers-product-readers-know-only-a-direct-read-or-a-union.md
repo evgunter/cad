@@ -32,7 +32,7 @@ Claimed by DOORS on 2026-12-24 (`git mv` from CHROME) for the unit `doors/lists-
 
 ## Closed by the unit
 
-The home is `lists::product` with `lists::shows` (`crates/viewer/src/lists.rs`): an entry answers its operation, which of its bodies, and the piece where it is a pick. A source answers the body it reads.
+The home is `lists::of_the_product` with `lists::shows` (`crates/viewer/src/lists.rs`): an entry answers its operation, which of its bodies, and the piece where it is a pick. A source answers the body it reads.
 
 - `world::product_reads` is that list's variables, for questions only. Nothing writes the product back from it.
 - `world::is_seen` and the takeover ask `lists::shows`, so a copy read through a pick or a source is seen and taken over.

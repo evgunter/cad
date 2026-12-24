@@ -1739,7 +1739,7 @@ pub fn times_in_the_product(
     through: impl Fn(RecipeNodeId) -> bool,
 ) -> std::collections::BTreeMap<(RecipeNodeId, u32), usize> {
     let mut times = std::collections::BTreeMap::new();
-    let entries = viewer::lists::product(doc).into_iter();
+    let entries = viewer::lists::of_the_product(doc).into_iter();
     let mut next: Vec<viewer::world::ReadBody> = entries
         .filter_map(|entry| viewer::lists::shows(doc, RecipeNodeId::WORLD, &entry.reads))
         .collect();

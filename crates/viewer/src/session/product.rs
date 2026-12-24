@@ -434,7 +434,7 @@ impl Bench {
         let mut moved = Moved::default();
         let mut seed = None;
         let staged = self.staged_edits(|run| {
-            let was = lists::product(run.doc());
+            let was = lists::of_the_product(run.doc());
             let mut product = was.clone();
             while let Some(read) = next(run.doc(), &reads_of(&product)) {
                 let door = Door::of(run.doc(), &self.standing, &reads_of(&product), read)?;
@@ -1335,12 +1335,12 @@ fn taken_out(
         node: doc.spoken(node),
     };
     let without = |read: VarId| {
-        let mut product = lists::product(doc);
+        let mut product = lists::of_the_product(doc);
         product.retain(|entry| entry.var() != read);
         product
     };
     if let Some(read) = world::product_read_of(doc, var) {
-        let mut product = lists::product(doc);
+        let mut product = lists::of_the_product(doc);
         let listed_apart = product.iter().all(|entry| !entry.is_whole(read));
         let Some(member) = body.filter(|_| listed_apart) else {
             return product_written(run, without(read));

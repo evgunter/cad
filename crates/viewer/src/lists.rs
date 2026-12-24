@@ -167,7 +167,7 @@ pub fn entries(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<Entry> {
 /// slot reads, or its one read; empty where it reads nothing or a body
 /// that is gone. One `⊔` deep: [`crate::world::Picture::product`] is
 /// every `⊔` as its pieces.
-pub fn product(doc: &Doc<ProfileProgram>) -> Vec<Entry> {
+pub fn of_the_product(doc: &Doc<ProfileProgram>) -> Vec<Entry> {
     let Some(var) = doc.product() else {
         return Vec::new();
     };
