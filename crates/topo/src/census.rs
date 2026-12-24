@@ -1389,7 +1389,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         found.opposed.iter().chain(&found.same_side),
     );
     declared.add_unread(&found.unread);
-    let reads = match own {
+    let scope = match own {
         None => PairScope::Every,
         Some(own) => {
             cands.by_arrival(body, &geo, own);
@@ -1397,14 +1397,16 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
             PairScope::AllButOwn(own.clean(body, &geo, &declared, band, &cands, trace))
         }
     };
-    let pairs = PairCandidates { all: &cands, reads };
     let mut reads = PairReads::reporting();
     sweep_pairs(
         body,
         &geo,
         &declared,
         band,
-        &pairs,
+        &PairCandidates {
+            all: &cands,
+            reads: scope,
+        },
         &mut reads,
         trace.as_deref_mut(),
     );
