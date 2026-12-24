@@ -2136,7 +2136,11 @@ fn walk<P: crate::program::ProfilePayload>(
 /// # Errors
 ///
 /// [`Unwalked::InAPart`] where the path enters an instance's part, whose
-/// placements this document does not hold.
+/// placements this document does not hold. [`Unwalked::Through`] at
+/// anything else that is not the `⊔` holding the next step: the doors
+/// admit no such path (`edit::pick_fault`), and a node that came to keep
+/// its operand's pieces would place them by a map this walk does not
+/// know.
 fn piece<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     pick: crate::VarId,
@@ -2156,17 +2160,19 @@ fn piece<P: crate::program::ProfilePayload>(
             }
             let at = doc.operation_of(read).ok_or(Unwalked::Unread(read))?;
             let node = doc.node(at).ok_or(Unwalked::Absent(at))?;
-            match crate::names::verbatim_edge(doc, node) {
-                Some(VerbatimEdge::Copied {
-                    source: Some(source),
-                }) => {
-                    maps.push(Map::World(at));
-                    read = doc.through_sources(source).read;
+            if let Some(VerbatimEdge::Copied { source }) = crate::names::verbatim_edge(doc, node) {
+                let source = source.ok_or(Unwalked::InAPart(at))?;
+                maps.push(Map::World(at));
+                read = doc.through_sources(source).read;
+                continue;
+            }
+            match node {
+                crate::Node::Assemble { members }
+                    if members.rows().iter().any(|(_, member)| member.read == step) =>
+                {
+                    break;
                 }
-                Some(VerbatimEdge::Copied { source: None }) => {
-                    return Err(Unwalked::InAPart(at));
-                }
-                _ => break,
+                _ => return Err(Unwalked::Through(at)),
             }
         }
         read = step;
