@@ -18,7 +18,6 @@
 //!   [`Handed`] one of any family. Nothing else is, so no string reaches
 //!   a door.
 
-use core::any::TypeId;
 use core::fmt;
 
 use crate::Indeterminate;
@@ -52,30 +51,28 @@ pub trait Decision: Copy + Eq + fmt::Debug + 'static {
 
 /// **The erased decision**: what an escalation holds once it leaves the
 /// family that decided it. Two decisions are one token exactly when they
-/// are one variant of one enum: it compares by the key and by the enum's
-/// type, so two enums of one name in one crate do not alias. It orders by
-/// the key first. It is one pointer wide, so an error that holds it stays
+/// are one variant of one enum: it compares by the key and by the module
+/// that declares the enum, so two enums of one name in one crate do not
+/// alias. It orders by the key first. It is one pointer wide, so an error that holds it stays
 /// small.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Predicate(&'static Token);
 
-/// What a [`Predicate`] points at: a variant's key and its enum's type.
+/// What a [`Predicate`] points at: a variant's key and the module that
+/// declares its enum.
 #[doc(hidden)]
 #[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Token {
     key: &'static str,
-    family: TypeId,
+    module: &'static str,
 }
 
 impl Token {
-    /// The token of `D`'s variant `key` names: [`decisions!`](crate::decisions)'s
-    /// alone, which hands in the key it derived.
+    /// The token of a variant with this key, of an enum `module` declares:
+    /// [`decisions!`](crate::decisions)'s alone, which derives both.
     #[must_use]
-    pub const fn of_variant<D: Decision>(key: &'static str) -> Self {
-        Self {
-            key,
-            family: TypeId::of::<D>(),
-        }
+    pub const fn of_variant(key: &'static str, module: &'static str) -> Self {
+        Self { key, module }
     }
 }
 
@@ -85,7 +82,7 @@ impl Predicate {
     /// family.
     pub const UNNAMED: Self = Self(&Token {
         key: "<unnamed>",
-        family: TypeId::of::<Self>(),
+        module: "",
     });
 
     /// The erased decision of a variant's token:
@@ -316,9 +313,10 @@ macro_rules! decisions {
             $vis const fn erased(self) -> $crate::decision::Predicate {
                 match self {
                     $(Self::$variant => $crate::decision::Predicate::of_token(const {
-                        &$crate::decision::Token::of_variant::<$enum>(<$enum>::key(
-                            <$enum>::$variant,
-                        ))
+                        &$crate::decision::Token::of_variant(
+                            <$enum>::key(<$enum>::$variant),
+                            module_path!(),
+                        )
                     }),)*
                 }
             }
@@ -397,26 +395,30 @@ mod tests {
 
     #[test]
     fn two_enums_of_one_name_are_two_decisions() {
-        /// Declares the name it is handed, which is how one crate comes to
-        /// hold two of one name: `scripts/gates/decision-enums-named-once.sh`
-        /// refuses two that are spelled out.
-        macro_rules! declared {
-            ($name:ident) => {{
-                crate::decisions! {
-                    /// Another module's family.
-                    enum $name {
-                        /// [`super::Row`]'s variant's name again.
-                        Order,
-                    }
-                }
-                $name::Order.erased()
-            }};
-        }
-        let shadow = declared!(Row);
+        let shadow = elsewhere::Row::Order.erased();
         assert_eq!(shadow.name(), Row::Order.key());
         assert_ne!(shadow, Row::Order.erased());
         assert_eq!(Row::of(shadow), None);
     }
+
+    /// Declares the name it is handed, in a module of its own, which is how
+    /// one crate comes to hold two of one name:
+    /// `scripts/gates/decision-enums-named-once.sh` refuses two that are
+    /// spelled out.
+    macro_rules! declared_elsewhere {
+        ($name:ident) => {
+            mod elsewhere {
+                crate::decisions! {
+                    /// Another module's family.
+                    pub(super) enum $name {
+                        /// `Row`'s variant's name again.
+                        Order,
+                    }
+                }
+            }
+        };
+    }
+    declared_elsewhere!(Row);
 
     #[test]
     fn a_door_handed_a_decision_returns_its_escalation() {
