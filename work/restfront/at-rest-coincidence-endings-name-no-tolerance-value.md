@@ -2,8 +2,9 @@
 id: at-rest-coincidence-endings-name-no-tolerance-value
 kind: issue
 title: validate's too_close ends in the levers alone where it holds the margin that would value the tolerance arm
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -48,3 +49,7 @@ the three its own rows named — and announced the seam on this log; this
 is the residue it did not take.
 
 Moved from RESTWORD to RESTFRONT on 2026-11-20, by `git mv`, when RESTWORD merged into RESTFRONT: RESTWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `ring-contact-and-sliver-split-endings-want-their-decisions`
+
+One unit: give each of `validate.rs`'s unvalued in-band endings the margin that values it.

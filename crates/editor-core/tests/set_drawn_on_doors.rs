@@ -113,8 +113,12 @@ fn rich() -> Rich {
         doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: ang(std::f64::consts::FRAC_PI_2),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                ang(std::f64::consts::FRAC_PI_2),
+            )
+            .into(),
             angle: ang(std::f64::consts::FRAC_PI_2),
         },
     );

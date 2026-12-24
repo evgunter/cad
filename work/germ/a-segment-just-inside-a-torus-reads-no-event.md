@@ -39,3 +39,8 @@ the touch's margin, or a touch at a saddle (whose reach is about `2m`,
 4ε), would. The fix it wants is the sibling's: the silent answer
 decided as a clearance in metres (the residual's extreme over the
 span).
+
+## Measured again (2026-12-22, SPLICE's `splice/gap-end-escalates`)
+
+`curve_face::cross` now reads each span end against the surface (C5: an end the band reads in its gap owns no meeting, ruled on PR 9733). The generic segment `6ε` under the top, its ends about `6ε` deep and in the gap, refuses instead of reading no event (`section_cert_touch_doors_rows::a_segment_just_inside_the_torus_with_its_ends_in_the_gap_refuses`). A segment whose ends stand decided inside, past `Kε`, while its middle rises into the band is owed nothing at its ends and still reads as before: this row stays open for it.
+

@@ -80,3 +80,10 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   PR 10042, tier single FULL. The row's measurement already picks its
   second shape (the touch set certified from the cover's own locus), so it
   is no fork.
+- 2026-12-24 (orchestrator): PR 10293 (a covered curve's inner touch) is
+  built, and its review found one rule that still drops a touch in silence,
+  so it is in a fix pass. It meets a second row: the census confirms the
+  recorded touch by a double root and escalates, so the union refuses. That
+  row moves here from CENSUSREAD at P1 and is dispatched beside the fix
+  pass. The reviewer comparison concluded on 2026-12-24, so single reviews
+  run without a draw.

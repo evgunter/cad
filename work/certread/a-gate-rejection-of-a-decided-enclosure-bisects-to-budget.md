@@ -58,3 +58,7 @@ measure it.
   row's shape again.
 
 Not measured through `drive`.
+
+## Merged from a-floor-decided-zero-beside-a-definite-far-row-bisects-to-the-budget-though-no-box-settles-it
+
+`k_stats::decide_across` reads a datum across `± swing`: the far row, `|datum| + swing`, then the floor. Where the far row is definite and the floor is decided Zero, it refuses as a gate's rejection, `terminal_sliver` false. Both rows hold at every member of the box, so every sub-box refuses the same way. On a twin door, 928 of 928 straddling boxes straddled on every sub-box (review of PR 9853). Done when that refusal is terminal where both rows are decided over the box and a drive refuses the leaf without bisecting, or the reason it must stay curable is written at the mint.

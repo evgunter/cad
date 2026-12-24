@@ -2,8 +2,9 @@
 id: iso-bounded-domain-has-two-refusals-no-valid-body-reaches
 kind: issue
 title: iso_bounded_domain's does-not-close and winding refusals have no row: no valid body reaches either
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-24
 ---
 
 
@@ -38,3 +39,7 @@ its own test is the row.
 Filed by NURBSWIN (CLEAR), 2026-10-28.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The finding is that two guards have no test because no body the kernel admits can reach them. Both are meant to stay, and the row asks for nothing until a door mints such a loop, whose own test would then cover it.

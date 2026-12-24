@@ -413,9 +413,9 @@ filed:
 **Sites that still read a rate over the box**, the same class and not
 changed here, in `crates/topo/src/injective.rs`: `tied_read` (the tied
 side's departure), `plane_side` (the plane's own side departure),
-`sign_on`'s `Zero::Corner` sine `n.dot(fxy)`, and `curving`. Filed as
-one class, a liveness question rather than soundness:
-`work/embed/a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites.md`.
+`sign_on`'s `Zero::Corner` sine `n.dot(fxy)`, and `curving`. They are
+one class, a liveness question rather than soundness, on
+`work/embed/a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient.md`.
 
 - 2026-12-10 — (lane `embedcone/apex-planes`, PR 8840) **Moved:** a
   linear separator's rate along a chart axis is met with its centred
@@ -500,7 +500,7 @@ axis did not make the pair: the walk stops at its first refusal, which
 on main is the ruling's departure; signed beside the ruling, it walks on
 to this pair. Filed as
 `a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`
-(EMBEDWALK's walk ground).
+(closed: fixed).
 
 ## The thousandth sliver now holds (2026-12-10, EMBEDWALK, PR 8769)
 

@@ -121,6 +121,65 @@ When it lands, these retire:
 - `reask_pair`/`reask_chart` and the per-variant re-ask matches;
 - the sweeps' scaffold upgrade ladders.
 
-It also closes `a-smooth-chart-describe-edges-keeps-reads-under-determined-only-at-its-extent` and `the-onpair-re-ask-doors-have-no-under-determined-fixture`.
+It also closes `a-smooth-chart-describe-edges-keeps-reads-under-determined-only-at-its-extent` and `the-onpair-re-ask-doors-have-no-under-determined-fixture`, both merged below.
 
 Prerequisite outside SELECT: the act deciding a coincidence leaves one surface record (`onedoor/coincidence-leaves-one-surface-record`, ONEDOOR). The form reading off keys is exact only once that holds.
+
+## Merged from `a-smooth-chart-describe-edges-keeps-reads-under-determined-only-at-its-extent` (2026-12-24)
+
+### What
+
+Found by the probe for
+`a-kept-chart-is-not-re-asked-when-a-door-changes-its-extent` (PR 5197).
+
+`describe_edges` (`crates/topo/src/boolean/ops.rs`, the `stale` match)
+keeps an edge's existing `Chart` description when the image names one
+of its two sides and the must-carry rule reads the seam smooth and
+under-determined. One way that reading comes out under-determined is a
+zero-side second-order station: the sagitta over the edge's extent sits
+in the zero band. That reading depends on the extent. A longer edge
+over the same pair can read jet-determinate, and tier 3 then refuses
+the kept image (`TangentNotIntrinsic`).
+
+PR 5197 made every door that keeps a chart image over a changed extent
+ask the rule again (`geom_brep::reask_chart`), so such an image is
+restated when a split, join, re-anchor or offset lengthens it. What is
+left is the keep itself. The image is legal where it rests, but whether
+it stays legal rests on its extent, not on its pair. Coincident
+carriers, the other source of a kept image on two distinct surfaces,
+read under-determined at any extent.
+
+### Witness status
+
+None. The probe ran the six door arms over the topo, sweep, editor-core
+and step-export suites at ε 1e-9, 1e-6 and 1e-12. No valid body carried
+such an image into a door, and no body at rest was seen holding one.
+The nearest candidate, an extruded line tangent to an arc, stores its
+struts as declared `OnPair`, not as a chart image.
+
+### Owed
+
+A witness first: a boolean whose zipped seam between two curved
+surfaces is kept as a smooth `Chart` read under-determined on a
+zero-side station. Then decide whether the keep should store the pair
+(`OnPair`) instead, as `describe_edges`' stale arm does, so that every
+door's `OnPair` arm re-asks it.
+
+## Merged from `the-onpair-re-ask-doors-have-no-under-determined-fixture` (2026-12-24)
+
+Filed by U-lever (`u-lever-the-wedge-is-levered-at-the-faces-extent`).
+
+Before U-lever the shoulder rows in `sweep/tests/wedge_end_doors.rs`
+reached an under-determined `OnPair` seam by shortening the seam: the
+must-carry sagitta was levered at the edge's own length. It is now
+levered at the faces' extent, and a short seam between faces that run
+past the radius reads the intrinsic tangency, so those rows assert the
+tangency instead. What they no longer exercise is the doors that
+re-ask an `OnPair` after changing its edge: the join's
+`Body::reask_on` (`boolean::edge_join::joined_spec`), the offset doors'
+`offset_restate::re_ask_on_pair`, and `split::tangent_piece`'s pair arm.
+An `OnPair` still arises where the rule reads the pair under-determined
+at the faces' extent: a G2 join (`κ_rel = 0`), or faces that are short
+for their curvature, which the profile door tends to decide first
+(`must_carry_rule`'s extrude rows). A fixture of either kind through
+each re-ask door would restore the coverage.

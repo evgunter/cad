@@ -287,7 +287,13 @@ fn a_joint_is_the_arcs_point_at_its_neighbours_angle_at_sym() {
     let band = Band::linear(Tol::witness()).expect("a witness band forms");
     // A margin the tier proves zero: decided `Zero` on its form alone.
     let theorem = |m: S| {
-        let (sign, read) = record(|| decide("r1_probe", Margin::of(m), band));
+        let (sign, read) = record(|| {
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band,
+            )
+        });
         sign == Ok(Sign::Zero) && read.last().is_some_and(|d| d.proven)
     };
     let dyadic = |num: usize, den: usize| {

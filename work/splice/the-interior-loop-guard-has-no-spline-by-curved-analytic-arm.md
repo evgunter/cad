@@ -2,10 +2,11 @@
 id: the-interior-loop-guard-has-no-spline-by-curved-analytic-arm
 kind: issue
 title: The interior-loop guard reads a spline wall against its partner's whole carrier, so a touch past the partner face's edge refuses the pair
-status: open
+status: parked
 opened: 2026-10-31
 priority: P0
 cost: H
+blocked_on: [10060]
 ---
 
 
@@ -77,3 +78,5 @@ whole carriers, that holds at a shared rim the two are tangent along.
 
 Lily's wall 8 (NURBS × torus) was an instance of the missing arm; it
 has not been re-read since the arm landed.
+
+**2026-12-23, klein no longer rests on this row.** The scene's loop is exact now (`path_sweep`), so its walls are tori and wall 4 stops at `sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart`. The fitted loop this row traced is a test fixture, `demos/tour/tests/common/rim_tangent_loft.rs`, whose joins with the bulb `demos/tour/tests/rim_tangent_loft.rs` pins. The band above was inherited from the scene.

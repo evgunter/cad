@@ -148,8 +148,38 @@ it, and about 70 test sites in topo, sweep and editor-core match
 `Escalated { decision, diag }`. They need accessors once the fields are
 private.
 
-**The order.** (a) geom-brep's and geom's errors in group 3; (b) topo
-root's; (c) the splits in group 2; (d) the token with private fields,
-minted from group 1's enums and groups 3 and 4's maps, and the literals
-and key-taking helpers go; (e) `DeclarationRead` (item 4 of the design).
-(a) and (b) each land on their own; (c) and (d) are one PR.
+**The order, in small PRs.** Each touches a few files, compiles by
+itself, moves no margin, and is one row here. Not started: the unit
+waits for its go.
+
+1. *Readers first.* `BooleanError` gets an accessor for its question and
+   its reading, and the matches on `Escalated { decision, diag }` outside
+   `boolean/` move to it: topo's tests, then sweep's, then editor-core's
+   (three PRs, about 70 sites).
+2. *Group 1, one module a PR*: a total map from the enum to
+   `BooleanDecision` beside the enum, and the module's raises become `?`.
+   The one-enum modules first (`zip.rs`, `ops/interior_cuts.rs`,
+   `node.rs`, `factored_crossing.rs`, `fate.rs`), then `insert.rs`,
+   `slit.rs`, `vtxfac.rs`, `sectors.rs`, and `join.rs`'s own readings.
+3. *Group 2, one split a PR*, each before its module's map: the
+   `VertexFaceSide` split with `reduce.rs`; `Parallel` and `ShareApex`
+   with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
+4. *Group 3, one error type a PR*, producer and its readers together. The
+   narrow ones first: `DepartureRefusal`, `RimUnread` with `rim_wedge`'s
+   readings, `StarFault`, `BoundSideFault`, `VertexRefusal`,
+   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. Then the ones read
+   in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
+   `MeetKind`, `PoseRefusal`, `ReadFault`, and `SectionError` last (40
+   files name it, tests included, so its tests move in a PR before it).
+   With them go the three sites that choose a question by comparing a key.
+5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
+   `insert.rs` and `sectors.rs`.
+6. *The close*: `Escalated` holds the token with private fields,
+   `BooleanError::coincidence` and the key-taking helpers go, and
+   `decision_words` with them. By then no literal is left, so this is
+   `mod.rs`, `ops.rs` and `refusal_routes.rs`.
+
+Steps 2 to 5 do not depend on one another except where a split precedes
+its module's map. geom-core's README and the row
+`census-decided-names-are-a-closed-type` say a Boolean site can still
+mis-key an escalation; step 6 removes both sentences.

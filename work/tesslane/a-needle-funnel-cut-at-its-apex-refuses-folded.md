@@ -2,8 +2,9 @@
 id: a-needle-funnel-cut-at-its-apex-refuses-folded
 kind: issue
 title: A needle funnel cut 1e-5 above its apex refuses FoldedTriangle at δ 1e-3 and 2e-4 (once also UnclearedSharedSide, then BoundaryEar, both retired): its upper half's cone face
-status: open
+status: closed
 opened: 2026-11-16
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -94,3 +95,7 @@ halves' volumes summing to the cone's within the chord loss
 Splitting each far-reaching fold at its developed centroid instead was tried
 and not kept: it clears in 7 rounds against the budget of 6 and then trips the
 identified-vertex fan census (#678).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`reach_probes::a_needle_funnel_cut_at_its_apex_meshes_at_every_delta` (`crates/mesh/tests/reach_probes.rs`) builds this funnel and asserts that both halves mesh at h 1e-3 and 1e-5 and at each of the three δ, the refusing cells of the table included.

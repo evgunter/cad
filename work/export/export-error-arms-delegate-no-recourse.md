@@ -2,8 +2,9 @@
 id: export-error-arms-delegate-no-recourse
 kind: issue
 title: two ExportError arms state a condition and stop — Class B of the census recourse sweep, in step-export
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 refs: [2403]
 priority: P3
 cost: E
@@ -64,3 +65,7 @@ loudly rather than documented.
 Check first whether anything pins these two message texts; FIX found
 that for two of its three carriers nothing did, and recorded the
 missing pin as part of the defect rather than as a baseline.
+
+## Closed (2026-12-24, tracker clean-up): merged into `exchange-writers-take-a-body-no-at-rest-gate-read`
+
+Both arms were reachable only on a body that is not at rest. The writer takes an `AtRestBody` since PR 5684, so what is owed is to restate them as invariants, which that row holds, and not to give them a recourse.

@@ -4,7 +4,7 @@ kind: issue
 title: edge_nurbs::measured_ends decides each end twice: once in its identity, again detached to name the pass's margin
 status: open
 opened: 2026-12-06
-priority: P2
+priority: P4
 cost: M
 ---
 
@@ -19,3 +19,5 @@ margins for `Within { margin }` (PR 7481). Its miss branch already
 re-decides the same way to name the larger miss. Each end is decided
 twice. The climb's `Passes` rung could carry the end's `Decided` instead,
 so one reading serves both the verdict and the margin.
+
+Re-banded P2 → P4 (2026-12-24, tracker clean-up): the second read is detached and changes no answer, so this is duplicated work, not a defect.

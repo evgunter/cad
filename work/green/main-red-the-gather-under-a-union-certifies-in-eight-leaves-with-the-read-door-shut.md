@@ -2,10 +2,11 @@
 id: main-red-the-gather-under-a-union-certifies-in-eight-leaves-with-the-read-door-shut
 kind: issue
 title: main red: the gather under a union certifies in eight leaves with the read door shut, where its row pins sixteen
-status: open
+status: closed
 priority: P2
 cost: E
 opened: 2026-12-23
+closed: 2026-12-24
 ---
 
 `a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves`
@@ -33,3 +34,7 @@ because the door shut needs twice the leaves. With both at 8, the row no longer
 tells the two apart. Find what made the shut door need fewer leaves, check the
 8 leaves are sound, then pin 8 and pick a width or measure that still
 separates the door open from the door shut.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The row now pins 8 leaves at ±0.3 with the door shut, its doc names the cause (`Span::extent`), and ±0.1 (two leaves open, four shut) is what tells the two doors apart.

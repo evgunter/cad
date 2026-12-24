@@ -1,11 +1,11 @@
 ---
 id: the-pcurve-mint-error-keeps-a-third-ending-table
 kind: issue
-title: PcurveMintError::ending keeps a third ending table beside the one decision table
+title: PcurveMintError keeps a third ending table beside the one decision table, and its Escalated arm carries no decision to read one by
 status: open
 opened: 2026-11-04
 priority: P2
-cost: E
+cost: M
 ---
 
 
@@ -45,3 +45,17 @@ classifier's comment says the arm is never produced at rest.
 Outside geom-brep, so not folded by the refactor. Either read the
 table through a crate-visible door (its `Lever`/`NotYet` kinds) or
 state why a mint refusal ends by a table of its own.
+
+## Now (2026-12-24)
+
+`PcurveMintError::ending` is in `crates/topo/src/pcurves/mint.rs`. Its
+placeholder arm is `PendingChart` (`PENDING_SURFACE_RECOURSE`), and `FitGap`
+("not yet") and `SingularTurn` (its own lever) joined the match.
+
+## Merged from `pcurve-mint-escalation-carries-no-decision`
+
+`Escalated { half_edge, cause }` is raised by several readings of the loop
+walk and carries none of them, so every one ends "not yet" and none can
+name its lever or a tolerance. The recourse follows from the decision and
+its verdict (`[tolerance.recourse]`), so give the arm a closed decision,
+set where each reading is made. Priced M for the two together.

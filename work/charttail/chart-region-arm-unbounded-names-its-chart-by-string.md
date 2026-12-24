@@ -2,8 +2,9 @@
 id: chart-region-arm-unbounded-names-its-chart-by-string
 kind: issue
 title: ChartRegionError::ArmUnbounded carries its chart kind as a hand-written string beside geom_brep::SurfaceKind
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -21,3 +22,7 @@ spelling already disagrees with `geom_brep::SurfaceKind::name`
 by string match. Carry `geom_brep::SurfaceKind` (`SurfaceKind::of`
 at the site) and render it through `SurfaceKind::name`, as
 `PcurveCertifyError`'s chart payloads now do.
+
+## Closed (2026-12-24, tracker clean-up): merged into `chart-refusal-prose-outgrows-the-viewer`
+
+Still true: `ArmUnbounded { chart: &'static str }`. It changes with the arm's text.

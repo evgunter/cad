@@ -4,6 +4,8 @@ kind: issue
 title: A boolean whose brick crosses a wrap-tip hemisphere's wrap edge refuses UnpairedLooseEnds in every op, where the same brick across a cylinder's seam builds
 status: open
 opened: 2026-10-31
+priority: P2
+cost: M
 ---
 
 
@@ -27,9 +29,9 @@ So this is not a seam-crossing defect. It belongs to the wrap tip: the
 section crosses an edge whose one end is a valence-1 vertex at the pole,
 and the join is left with two ends it cannot pair.
 
-No door mints a tip yet, so nothing is live. It becomes live with the
-first door that does (`import-mints-the-wrap-tip-at-a-chart-singularity`,
-CARVE's revolve). The probe is `probe_tip_operand_booleans` on
+Doors mint a tip since PR 7774, so this is live. The probe is `probe_tip_operand_booleans` on
 `restcurve/review-lantern-6097` (`crates/sweep/tests/review_probe_6097.rs`).
 
 Signed: (RESTCURVE implementer)
+
+Banded P2, cost M (2026-12-24, tracker clean-up): a valid cut refuses, on imported bodies. `crates/sweep/tests/a_wrap_tip_reads_its_full_turn_in_the_boolean.rs` covers planes through the tip, not a brick across the wrap edge, so re-run the probe first.

@@ -4,7 +4,7 @@ kind: issue
 title: pncad-py reverses tag maps through hand-written lists: Formula.zero's four dimensions, role_of beside role_word, target_axis beside axis_word
 status: open
 opened: 2026-12-05
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -31,3 +31,5 @@ The sweep was a grep for `.find(|…| …_tag(…) ==` / `.name() ==` / `role_wo
 and `src`, then a read of `tags.rs` and `errors.rs` for inward maps. Grep cannot see an inverse
 spelled as a free `match` with no forward call beside it. That is how `role_of` and
 `target_axis` were found, by reading.
+
+- 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.

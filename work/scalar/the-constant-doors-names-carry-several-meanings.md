@@ -4,6 +4,8 @@ kind: issue
 title: station, fixture, share and Share name several things each
 status: open
 opened: 2026-12-04
+priority: P3
+cost: M
 ---
 
 

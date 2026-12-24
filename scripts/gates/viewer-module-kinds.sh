@@ -401,7 +401,7 @@ viewer_modules() {
 # module out of the roster with the gate at exit 0 and its OK line
 # `cmp`-identical to the clean run: the silent short roster this reader
 # was rewritten to remove, re-minted inside the rewrite.
-# `work/view/plan.md` carries the rule from #2172 — *a `^`-anchored
+# The rule is #2172's — *a `^`-anchored
 # pattern over markdown is a claim about column zero that markdown does
 # not make* — and it is the same boundary one sentinel over.
 #

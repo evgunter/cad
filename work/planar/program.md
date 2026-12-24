@@ -2,7 +2,7 @@
 id: planar
 kind: program
 title: PLANAR — two curves in one plane read once, through C5's plane instance, by profile validation, check 9, the census and both ray walks
-status: ready
+status: blocked
 opened: 2026-11-22
 group: kernel/geom/curves
 prefix: planar/

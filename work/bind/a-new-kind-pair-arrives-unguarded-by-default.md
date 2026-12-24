@@ -2,8 +2,9 @@
 id: a-new-kind-pair-arrives-unguarded-by-default
 kind: issue
 title: a new error/kind pair arrives unguarded by default, and the two purpose-built guards that exist have never fired
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 refs: [2417]
 priority: P3
 cost: D
@@ -119,3 +120,7 @@ you except where this note says Ev answered it.
 `kind-mirrors-have-no-single-declaration` was dropped from this row's `refs` because the row closed with **FIX**, which left the tracker at sweep 18 — `work/fix/` is deleted and `docs/DOC-LEDGER.md` is its done-state of record. The finding is unchanged and still readable: `git show 6f0e04ce1534:work/fix/kind-mirrors-have-no-single-declaration.md`.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+Ev declined the macro this comes from (2026-09-12). What is left is a convention sentence against a hypothetical: a kind nothing constructs, or an arm projected to the wrong kind. It names no pair with either fault.

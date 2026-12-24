@@ -4,7 +4,7 @@ kind: issue
 title: The sampler's own error has three spellings and no shared home: the crate all three reach is geom-core
 status: open
 opened: 2026-09-21
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -111,3 +111,7 @@ the kernel).
 ## Re-homed from FLUX to SCALAR (2026-10-10)
 
 (FLUX orchestrator) FLUX measured 125.5 budget points against 30 and was cut on its priority seam: FLUX kept the curved closed-form arms. SCALAR collects the scalar doors and the readers over them: the certified-door family, the margin and recourse readers, the unit-direction doors, and the box driver's readings. The id and the body above are unchanged; the move may have set `priority`, `cost` or `status` in the header.
+
+## 2026-12-24, tracker clean-up
+
+P3 to P4. The body calls the `mesh/src/nurbs_cert.rs` site production, but `SAMPLER_ULPS` sits in that file's `#[cfg(test)]` module, so all three sites are test allowances and `test-utils` can be the home.

@@ -4,6 +4,8 @@ kind: issue
 title: props' rotational lane and tier 3's side reading each derive a loop's chart position again, beside the lift
 status: open
 opened: 2026-11-12
+priority: P1
+cost: M
 ---
 
 
@@ -32,3 +34,5 @@ minted. The question for this slate is whether the rotational lane's
 `pcurves::lifted_images`) can hand the lift's decks down in place of
 `loop_lifts`' own count, so the quadrature and the stored lift cannot
 place one loop on two branches.
+
+(2026-12-24) Banded P1: two readings of one quantity (`[one-way.places]`), the class that the band names.

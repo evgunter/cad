@@ -6,6 +6,7 @@ status: parked
 opened: 2026-11-24
 priority: P2
 blocked_on: [a-band-seam-the-certificate-certifies-reads-under-determined-on-a-loose-drift-bound]
+cost: M
 ---
 
 

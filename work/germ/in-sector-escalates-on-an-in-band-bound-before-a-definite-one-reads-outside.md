@@ -29,3 +29,5 @@ reader states (`Rung::Answers` on the refusing sign).
 Found by PR 4918's second-review sweep (2026-10-13). Not measured.
 
 Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+2026-12-24: `in_sector` is now `within_signs` (`crates/topo/src/boolean/sectors.rs`), which still returns its first in-band reading before the later ones are asked.

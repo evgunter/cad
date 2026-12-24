@@ -4,6 +4,8 @@ kind: issue
 title: Profile-internal directions that claim a unit are held as bare Vec2s: validation's chord frame, a fillet leg's travel direction, the tangent arc's departure
 status: open
 opened: 2026-12-05
+cost: M
+priority: P4
 ---
 
 
@@ -39,3 +41,5 @@ about fifty predicate sites, and a full turn stores its heading there
 Also of this class: `validate::point_in_loop`'s containment ray,
 `(cos, sin)` of a fixed angle handed to `seg::ray_crossings` as a
 `Vec2` (`UnitVec2::of_angle`'s shape).
+
+**2026-12-24, tracker clean-up.** Banded P4, cost M: a type made tighter, with no wrong answer.

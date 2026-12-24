@@ -233,9 +233,8 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 ///
 /// Both texts here are real faults' own renderings, not
 /// prose written for the row: `NonRigidFrame` writes a
-/// `LIST_SEPARATOR` inside one sentence — the hazard
-/// `work/view/joined-notices-nest-their-own-separator.md` records as
-/// mechanical and present — and `NotShown` writes an em-dash.
+/// `LIST_SEPARATOR` inside one sentence — the hazard, present in the
+/// tree and not supposed — and `NotShown` writes an em-dash.
 /// Under the old spelling the first alone makes this split return
 /// three pieces where two went in.
 ///

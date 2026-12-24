@@ -2,11 +2,11 @@
 id: user-facing-number-format-is-not-one-across-payloads-endings-and-escalations
 kind: issue
 title: geom-core: the user-facing number format is not yet one across refusal payloads, sized endings, Indeterminate payloads and the blend payload
-status: parked
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P4
 cost: E
-blocked_on: [patherror-display-renders-float-noise]
 ---
 
 (Filed by the ENCL implementer of `zero-arm-payload-wording-doubles-words-and-hedges-a-definite-verdict`, PR 5157, at the ENCL orchestrator's direction.)
@@ -42,3 +42,7 @@ The told-quantity type (PR 7159) now spells a sized ending's offer as an offered
 
 - `predicate.rs` `impl Display for IndeterminatePayload` (the bullet above) prints `{margin:e}` in the same sentence as the told offer. The margin is not told as a computed number on the rule's grid, so a sentence can quote the margin at seventeen digits and its offer at four.
 - `crates/step-import/src/interpret.rs` (about line 364) writes its own "tighten the tolerance below {} m" through `Readable(below)`, the exact spelling, and not through the offered role. Its offer is therefore not on the grid, and not cut to the side that works when typed. That file is EXCH/EXPORT/IMPORTGATE ground, so the fix is coordinated there.
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-indeterminates-sentence-is-composed-as-a-string-in-metres`
+
+Its main site is `IndeterminatePayload`'s `Display`, the sentence that row rewrites. The `step-import` sites are `step-import-refusals-say-metres-and-carry-their-lever-as-prose`'s.

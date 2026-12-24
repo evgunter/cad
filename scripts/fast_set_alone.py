@@ -32,7 +32,7 @@ FASTEST over a contended reading) assume no runner is faster than that.
 REFERENCE_DIGEST pins the workload's files to the nominal time it was
 measured at, so an edit to the crate that does not measure it again is red.
 
-BAR, the fast set's one line (implementer-discipline.md §2), lives here and
+BAR, the fast set's one line (docs/prompts/ci-and-merging.md), lives here and
 both callers import it.
 
 A pass overwrites the `ci` profile's junit report: a caller that still
@@ -392,7 +392,7 @@ def selftest() -> int:
     assert cmd[cmd.index("-E") + 1] == "test(=a)", cmd
     wide = nextest_command(["--workspace", "--exclude", "viewer"], "test(=a)")
     assert REFERENCE_PACKAGE not in wide, f"a workspace scope holds the reference already: {wide}"
-    assert BAR == 0.25, "the ratified line (implementer-discipline.md §2)"
+    assert BAR == 0.25, "the ratified line (docs/prompts/ci-and-merging.md)"
     crate = Path(__file__).resolve().parent.parent / "crates" / REFERENCE_PACKAGE
     digest = reference_digest(crate)
     assert digest == REFERENCE_DIGEST, (

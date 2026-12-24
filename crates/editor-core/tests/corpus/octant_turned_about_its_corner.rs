@@ -12,11 +12,9 @@
 //! `ball` agreeing: off it they are two sheets, one across the other.
 
 use editor_core::{
-    BodyRead, Coord, Dimension, DocEdit, Formula, FreeVar, Node, Operand, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, SlotId, TargetAxis, VarDecl, VarName,
+    BodyRead, Coord, Dimension, DocEdit, Formula, FreeVar, Node, Operand, Pose2Def, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, SketchAxis, SlotId, TargetAxis, VarDecl, VarName,
 };
-
-use crate::fixture::along_y;
 
 use super::{CorpusDoc, PlacePart, Recorder, placed_in};
 
@@ -55,8 +53,12 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
     }));
     let octant = r.insert(Node::Revolve {
         profile: profile.into(),
-        axis_through: [zero(), zero()],
-        axis_heading: along_y(),
+        axis: Pose2Def::moved(
+            SketchAxis::Y,
+            [zero(), zero()],
+            Formula::zero(Dimension::Angle),
+        )
+        .into(),
         angle: quarter(),
     });
     let body = || Operand::output(octant, 0);

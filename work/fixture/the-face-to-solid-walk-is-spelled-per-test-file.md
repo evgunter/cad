@@ -2,8 +2,9 @@
 id: the-face-to-solid-walk-is-spelled-per-test-file
 kind: issue
 title: The face to shell to solid walk is spelled once per test file in topo/tests and sweep/tests (tint and tcost ground)
-status: open
+status: closed
 opened: 2026-09-19
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -112,3 +113,7 @@ planted in each door for that caller reds 4 and 16 of the `shell8`,
 remains; the other members of this row are untouched.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`shell8_common.rs` `solid_of` and `faces_of` call `Body::solid_of_face` and `Body::faces_of_solid`, and the shell8 suites import them. Two one-off spellings are left (`crates/sweep/tests/shell5_r1_probes.rs` near `:582`, `crates/topo/tests/bool4r1_probes.rs` near `:182`), for whoever next edits those files.

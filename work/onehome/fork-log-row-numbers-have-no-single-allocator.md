@@ -4,7 +4,7 @@ kind: issue
 title: Design-fork log row numbers collide: each program takes max+1 on its own branch, so rows 251, 255, 259, 260 and 261 each appear two or three times and 'fork N' citations are ambiguous
 status: open
 opened: 2026-11-12
-priority: P2
+priority: P4
 cost: E
 ---
 
@@ -27,3 +27,5 @@ A number with no single allocator is a fact decided at several sites. The row al
 A row's citation is unique by construction: the row is keyed by its fork slug, or the number is allocated at one place, and a lint check refuses a duplicate. The duplicates on main today are resolved and their citations rewritten.
 
 The protocol file is Ev's to change (`docs/DESIGN-FORK-PROTOCOL.md`, "Changing the protocol"). So keying rows by slug is an `[ev]` question, unless a lint check alone suffices without changing the protocol.
+
+- 2026-12-24 (tracker clean-up): P4, from P2: citation hygiene in an experiment log.

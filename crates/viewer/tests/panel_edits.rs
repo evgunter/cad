@@ -177,7 +177,7 @@ fn repointed_slot(text: &str, key: &str, id: editor_core::MintId) -> String {
 /// disagreement between the slot and its expression —
 /// `CountExprInContinuousEval` one way, `ContinuousExprInCountEval`
 /// the other. One predicate answers that disagreement for every door,
-/// `Node::slot_dimension_fault` over `Node::slots()`.
+/// `Node::slot_dimension_fault` over `Doc::slots()`.
 ///
 /// This row reads the rows; the two below hold the doors, **enumerated
 /// by the modality a document arrives through** rather than by code
@@ -765,6 +765,7 @@ test_utils::f6_variants! {
         BundleStale,
         PlaceOnACopy,
         SeveralSources,
+        ListedInOperand,
         OperandInAnotherSpace,
         SpaceStillRead,
         DrawnElsewhere,

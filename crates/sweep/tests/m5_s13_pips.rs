@@ -30,7 +30,7 @@ use sweep::ExtrudeSide;
 
 use geom::Surface;
 use geom_core::Tol;
-use geom_core::{Band, Point2, Vec3};
+use geom_core::{Affine3, Band, Point2, Point3, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{
     CircleAt, RealizedBody, Within, assert_circle, assert_circle_census, assert_closed_circle,
@@ -276,15 +276,36 @@ fn two_pips_cut_under_the_group_arm() {
     );
 }
 
+/// A cube of side 0.03 with one corner at `p` and its diagonal along
+/// `out`.
+fn corner_cube(p: Vec3<f64>, out: Vec3<f64>) -> Body<f64> {
+    let side = (0.0, 0.03);
+    let cube = topo::test_support::brick::<f64>(side, side, side, Tol::witness());
+    let diagonal = Vec3::new(1.0, 1.0, 1.0) / 3f64.sqrt();
+    let axis = diagonal.cross(out);
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        axis / axis.norm(),
+        axis.norm().atan2(diagonal.dot(out)),
+    );
+    let at = Affine3::translation(p) * turn;
+    let at = geom_core::test_support::rigid(&at, Tol::witness());
+    topo::transform_rigid(&cube, &at).unwrap()
+}
+
 /// **A cut-in ball's rows name the input face the cut divided, not the
 /// piece the cut minted.** `slab ∖ (two balls)` cuts each ball's face in
-/// along a meridian through its circle before the op re-enters, so the
-/// circle's crossings land on a piece under a key the cut minted. Every
-/// row naming a cell of the pair names one face of the pair (the face
-/// that piece reads back to), both balls reached.
+/// along a meridian through its circle before the op re-enters. The slab
+/// stands with four small cubes, each resting a corner on a ball above the
+/// slab's top, one on each side of each ball's meridian, so one of each
+/// two lands on a piece under a key the cut minted. The four rests are all
+/// the rows there are, each naming the ball's one face: red where a piece is
+/// not read back, and red where a meridian's own crossing of the slab's top
+/// is a row.
 #[test]
 fn a_cut_in_balls_rows_name_the_input_face_each_cut_divides() {
-    let pair = topo::union(&pip_ball(2.0, 1.2), &pip_ball(2.0, 2.8), Tol::witness())
+    let ys = [1.2, 2.8];
+    let pair = topo::union(&pip_ball(2.0, ys[0]), &pip_ball(2.0, ys[1]), Tol::witness())
         .expect("disjoint balls assemble")
         .body()
         .expect("a body")
@@ -295,7 +316,15 @@ fn a_cut_in_balls_rows_name_the_input_face_each_cut_divides() {
         .map(|(_, shell)| shell.faces.iter().map(|&f| topo::Cell::Face(f)).collect())
         .collect();
     assert_eq!(shells.len(), 2, "two disjoint balls, two shells");
-    let a = finished("operand A", slab::<f64>(), Tol::witness());
+    let mut a = slab::<f64>();
+    for y in ys {
+        for out in [-0.96, 0.96].map(|x| Vec3::new(x, 0.0, -0.28)) {
+            let corner = Vec3::new(2.0, y, 1.0 + PIP_R - PIP_H) + out * PIP_R;
+            topo::graft_disjoint_all_keyed(&mut a, &corner_cube(corner, out)).unwrap();
+        }
+    }
+    let a = finished("operand A", a, Tol::witness());
+    topo::test_support::take_cut_ins();
     let out = boolean_op_with(
         BooleanOp::Subtract,
         &a,
@@ -304,38 +333,37 @@ fn a_cut_in_balls_rows_name_the_input_face_each_cut_divides() {
         Tol::witness(),
     )
     .expect("the two pips cut");
+    assert_eq!(
+        topo::test_support::take_cut_ins(),
+        [[0, 2]],
+        "each ball's face is cut in"
+    );
     let out = out.body().expect("a body");
-    let mut reached = vec![false; shells.len()];
+    let mut rests = vec![0; shells.len()];
     for row in &out.coincidences {
-        let named: std::collections::BTreeSet<topo::Cell> = row
-            .every_cell()
-            .filter_map(|cell| match cell {
-                topo::RowCell::Input {
-                    input: topo::Operand::B,
-                    cell,
-                } => Some(cell),
-                _ => None,
-            })
-            .collect();
-        if named.is_empty() {
-            continue;
-        }
-        let shell = shells
-            .iter()
-            .position(|faces| named.len() == 1 && named.is_subset(faces));
-        assert!(
-            shell.is_some(),
-            "row {row:?} names the pair's {named:?}, not one face of one of its shells \
-             {shells:?}"
-        );
-        if let Some(at) = shell {
-            reached[at] = true;
-        }
+        let [
+            topo::RowCell::Input {
+                input: topo::Operand::A,
+                cell: topo::Cell::Vertex(_),
+            },
+            topo::RowCell::Input {
+                input: topo::Operand::B,
+                cell: face,
+            },
+        ] = row.cells
+        else {
+            panic!("a row that is no cube's corner on a ball: {row:?}");
+        };
+        let shell = shells.iter().position(|faces| faces.contains(&face));
+        let shell =
+            shell.unwrap_or_else(|| panic!("{row:?} names no face of the pair's {shells:?}"));
+        rests[shell] += 1;
     }
     assert_eq!(
-        reached,
-        [true, true],
-        "every shell's faces are named by a row"
+        rests,
+        [2, 2],
+        "each ball's two rests: {:?}",
+        out.coincidences
     );
 }
 
