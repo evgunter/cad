@@ -1,4 +1,4 @@
-(review 10837) verdict pending, two runs outstanding
+(review 10837) APPROVE-WITH-FIXES
 
 Read at d609f605cc. The proof holds, and I found no enclosure that misses.
 The fixes are one row, stale docs and a tracker row.
@@ -15,7 +15,7 @@ None.
    draws weights that vary fully or along one axis, and
    `a_weight_is_read_at_the_degrees_it_varies_on` puts one weight apart in
    the rows' case only. The exchanged direction needs the same.
-   `one_axis_weight_oracle`, pushed here, covers it: (run outstanding).
+   `one_axis_weight_oracle`, pushed here, covers it and goes red.
 
 ## NOTE
 2. **What is left has no open row** (sure). The point, second-order and
@@ -63,7 +63,9 @@ weight (along u, along v, both, one column apart, one weight an ulp off,
 equal): degrees to 11 each way, up to four spans, spans to 1e-9 wide,
 weights over 10^-6 to 10^6, whole cells, cuts to 1e-12 of the span, cuts to
 a point, halved or not. 0 outside, 0 refused, for the ratios' box and for
-the norm's sup. (run outstanding)
+the norm's sup.
+That run had no weight apart in a constant column. The pushed row draws eight
+shapes with it, at a smaller count, and is in the slow set.
 
 ## Claim 9
 No: nothing is recorded that an operation could break. The shape is made in
@@ -87,7 +89,7 @@ reader needs more" rests on those totals.
 | weights compared within 1e-12 | red | survives, inside the rounding |
 | weights an ulp apart taken as equal | red | survives, inside the rounding |
 | only the first row asked | red | red |
-| only the first column asked | **survives** | (run outstanding) |
+| only the first column asked | **survives** | red (after I added the shape) |
 | the last weight of a row not asked | red | red |
 | the first line taken as a column always | red | red |
 | the A*W_d term dropped | red | red |
@@ -100,7 +102,15 @@ reader needs more" rests on those totals.
 "Lane's rows" are `spline::derivative`'s unit tests.
 
 ## Slow rows
-(run outstanding)
+On this head, with `read-pins-testing` on, picked by name for spline walls.
+- `topo`: 135 run, 133 pass. The two red are `review_cleave_nurbs_lane`'s
+  M7-8 cube rows, red on the merge base 3f1bfd0b36 too, and filed.
+- `sweep`: 94 of 270 ended when this was written, 92 pass. Both red fail on
+  the merge base with the same refusal:
+  `a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed`
+  (`SplineCrossingUnsettled`, `Tangency`; I found no main-red row for it) and
+  `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form`
+  (`SectionLoopMixed`; `work/green` has rows for that test).
 
 ## Style
 Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7.

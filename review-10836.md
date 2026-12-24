@@ -117,8 +117,8 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7.
 - U1: the slow rows on spline walls, run on 10837's head, which contains
   this. `topo`: 135 rows picked by name, 133 pass. The two that fail,
   `review_cleave_nurbs_lane`'s M7-8 cube rows, are main's known red
-  (`work/green/main-red-the-unminted-m7-8-cube-...`). `sweep`'s are still
-  running and come with the 10837 report.
+  (`work/green/main-red-the-unminted-m7-8-cube-...`). Both are red on
+  the merge base too. `sweep`'s are in the 10837 report.
 - The table's figures for `row` and the lily: those bodies need the probe
   branch's own forms. Closed (periodic) walls and trims with inner loops had
   no body of mine. Interval, dual and Sym bodies end to end: read only.
