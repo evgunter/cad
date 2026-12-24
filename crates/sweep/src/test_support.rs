@@ -1419,10 +1419,16 @@ pub fn lift_places<T: Decide>(places: &[SketchPlane<f64>], tol: Tol) -> Vec<Sket
 /// [`PRISM_Z`]. The spacing is the only thing the fold varies, so it
 /// is the only thing this door takes.
 pub fn loft_prism_at(zs: &[f64], tol: Tol) -> Body<f64> {
-    crate::loft_body::<f64>(&loft_prism_sections(), &stacked_at(zs), PRISM_V_DEGREE, tol)
-        .expect("the prism's sections skin")
-        .body
-        .into_body()
+    crate::loft_body::<f64>(
+        &loft_prism_sections(),
+        &stacked_at(zs),
+        &crate::LoftMatch::InOrder,
+        PRISM_V_DEGREE,
+        tol,
+    )
+    .expect("the prism's sections skin")
+    .body
+    .into_body()
 }
 
 /// **The loft prism**: [`loft_prism_sections`] stacked at [`PRISM_Z`]
@@ -1448,7 +1454,7 @@ pub fn loft_prism(tol: Tol) -> Body<f64> {
 /// crease ([`lofted_cylinder_walls`] keeps the creased surfaces).
 pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
     let (sections, places) = lofted_cylinder_sections(h);
-    crate::loft_body::<f64>(&sections, &places, 1, tol)
+    crate::loft_body::<f64>(&sections, &places, &crate::LoftMatch::InOrder, 1, tol)
         .expect("the circle lofts")
         .body
         .into_body()
@@ -1460,10 +1466,17 @@ pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
 /// creased net for the readers whose crease arms no built face reaches.
 pub fn lofted_cylinder_walls(h: f64, tol: Tol) -> Vec<Arc<NurbsSurface<f64>>> {
     let (sections, places) = lofted_cylinder_sections(h);
-    crate::loft_geometry(&sections, &places, 1, &[0.0, 1.0], tol)
-        .expect("the circle skins")
-        .walls
-        .remove(0)
+    crate::loft_geometry(
+        &sections,
+        &places,
+        &crate::LoftMatch::InOrder,
+        1,
+        &[0.0, 1.0],
+        tol,
+    )
+    .expect("the circle skins")
+    .walls
+    .remove(0)
 }
 
 /// The unit circle as two semicircles at `z = 0` and `z = h`.
@@ -3020,10 +3033,11 @@ fn turn_readings_of<T: Decide>(
 pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
     sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
     places: &[profile::SketchPlane<T>],
+    matching: &crate::LoftMatch<T>,
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::loft_body_construction(sections, places, v_degree, tol)
+    crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
 }
 
@@ -3094,10 +3108,11 @@ pub fn f64_body_held_as_points_construction<
 /// The door's own, short of its finish.
 pub fn loft_profiles_construction<T: geom_core::Decide + topo::AtRestPolicy>(
     sections: &[profile::ValidatedProfile<T>],
+    matching: &crate::LoftMatch<T>,
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::loft_profiles_construction(sections, v_degree, tol)
+    crate::loft::loft_profiles_construction(sections, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
 }
 

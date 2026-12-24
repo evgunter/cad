@@ -117,9 +117,9 @@ pub fn narration(tol: Tol) {
     // ---- The loft: three sections, the middle one scaled. ----
     let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
     let sections = [chain(1.0, tol), chain(1.6, tol), chain(1.0, tol)];
-    let params = loft_parameters(&sections, &places, 2, tol).expect("the three sections skin");
+    let params = loft_parameters(&sections, &places, &pncad::sweep::LoftMatch::InOrder, 2, tol).expect("the three sections skin");
     let loft =
-        loft_geometry(&sections, &places, 2, &params, tol).expect("the three-section loft skins");
+        loft_geometry(&sections, &places, &pncad::sweep::LoftMatch::InOrder, 2, &params, tol).expect("the three-section loft skins");
     println!(
         "== loft: 3 sections (1.0 / 1.6 / 1.0 scale) x 1 loop x {} segments ==",
         loft.walls[0].len()
@@ -551,7 +551,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     let prism = pncad::sweep::loft_body::<f64>(
         &prism_sections(tol),
-        &lofted_at_z(&[0.0, 1.0, 2.0]),
+        &lofted_at_z(&[0.0, 1.0, 2.0]), &pncad::sweep::LoftMatch::InOrder,
         2,
         tol,
     )
@@ -630,7 +630,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // of it, so the derivation is pinned against the kernel's own
     // answer here — the pinned constant exactly, the closed form to
     // within the rounding of a mean over eight rows.
-    let params = pncad::sweep::loft_parameters(&prism_sections(tol), &nonuniform_places, 2, tol)
+    let params = pncad::sweep::loft_parameters(&prism_sections(tol), &nonuniform_places, &pncad::sweep::LoftMatch::InOrder, 2, tol)
         .expect("the non-uniform sections skin");
     assert_eq!(
         params,
@@ -646,7 +646,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the narrated closed form t = {nonuniform_t} is no longer the kernel's {NONUNIFORM_T}"
     );
     let nonuniform_at_origin =
-        pncad::sweep::loft_body::<f64>(&prism_sections(tol), &nonuniform_places, 2, tol)
+        pncad::sweep::loft_body::<f64>(&prism_sections(tol), &nonuniform_places, &pncad::sweep::LoftMatch::InOrder, 2, tol)
             .expect("the non-uniform loft builds")
             .body;
     // The pair is placed the way a user places anything: BUILD the
@@ -682,7 +682,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     };
     let twisted_places = lofted_at_z(&[0.0, 1.0, 2.0]);
     let twist_params =
-        pncad::sweep::loft_parameters(&twisted_sections(tol), &twisted_places, 2, tol)
+        pncad::sweep::loft_parameters(&twisted_sections(tol), &twisted_places, &pncad::sweep::LoftMatch::InOrder, 2, tol)
             .expect("the twisted sections skin");
     assert!(
         twist_params.len() == 3
@@ -696,7 +696,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         + (8.0 * twist_t + flare * (1.0 + 12.0 * twist_t - 10.0 * twist_t * twist_t))
             / (30.0 * twist_t * twist_t * (1.0 - twist_t) * (1.0 - twist_t));
     let twisted_at_origin =
-        pncad::sweep::loft_body::<f64>(&twisted_sections(tol), &twisted_places, 2, tol)
+        pncad::sweep::loft_body::<f64>(&twisted_sections(tol), &twisted_places, &pncad::sweep::LoftMatch::InOrder, 2, tol)
             .expect("the twisted loft builds")
             .body;
     assert_eq!(
@@ -1081,13 +1081,13 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         .map(|i| vec![square(TUBE_OUT * tube_taper(i), tol)])
         .collect();
 
-    let twisted_tube = pncad::sweep::loft_body::<f64>(&tube_sections, &tube_places, 3, tol)
+    let twisted_tube = pncad::sweep::loft_body::<f64>(&tube_sections, &tube_places, &pncad::sweep::LoftMatch::InOrder, 3, tol)
         .expect("the annular sections skin along the twisted cubic")
         .body;
-    let twisted_solid = pncad::sweep::loft_body::<f64>(&solid_sections, &tube_places, 3, tol)
+    let twisted_solid = pncad::sweep::loft_body::<f64>(&solid_sections, &tube_places, &pncad::sweep::LoftMatch::InOrder, 3, tol)
         .expect("the same stations without the hole skin too")
         .body;
-    let unrolled_tube = pncad::sweep::loft_body::<f64>(&tube_sections, &unrolled_places, 3, tol)
+    let unrolled_tube = pncad::sweep::loft_body::<f64>(&tube_sections, &unrolled_places, &pncad::sweep::LoftMatch::InOrder, 3, tol)
         .expect("the roll-free twin skins")
         .body;
 

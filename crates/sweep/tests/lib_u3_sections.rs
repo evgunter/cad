@@ -63,6 +63,7 @@ fn an_exactly_tangent_section_loop_lofts_and_records_its_joints() {
     let lofted = loft_body::<f64>(
         &[tangent_bite(), tangent_bite()],
         &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )

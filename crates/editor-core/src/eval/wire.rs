@@ -6568,7 +6568,7 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     let pieces: Vec<super::ProfilePieces> = values.iter().map(|v| v.pieces.clone()).collect();
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
-    let built = sweep::loft_profiles::<T>(&sections, v_degree, tol).map_err(|e| match e {
+    let built = sweep::loft_profiles::<T>(&sections, &sweep::LoftMatch::InOrder, v_degree, tol).map_err(|e| match e {
         sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
             error: Box::new(as_written(error, &values)),
             sections: profiles.to_vec(),

@@ -31,7 +31,7 @@ fn rational_pie() -> topo::AtRestBody<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    loft_body::<f64>(&sections, &places, 1, Tol::witness())
+    loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, Tol::witness())
         .expect("the rational pie lofts")
         .body
 }

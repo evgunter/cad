@@ -576,8 +576,14 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         ]),
     ];
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-        .expect("the carvetail lofts")
+    sweep::test_support::loft_body_construction::<T>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the carvetail lofts")
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
@@ -1033,9 +1039,15 @@ fn an_embedded_triangle_loft_holds() {
         };
         let sections = [tri(1.0, 0.0), tri(0.6, 0.3)];
         let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-            .expect("the triangles loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the triangles loft")
+        .body
     }
     holds_at_both("the triangle loft", loft::<f64>(), loft::<Interval>());
 }
@@ -1101,9 +1113,15 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let loft = |top: SketchPlane<f64>| {
         let sections = [vec![lune()], vec![lune()]];
-        sweep::loft_body::<f64>(&sections, &[SketchPlane::xy(), top], 1, tol())
-            .expect("the lune lofts")
-            .body
+        sweep::loft_body::<f64>(
+            &sections,
+            &[SketchPlane::xy(), top],
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the lune lofts")
+        .body
     };
     let up = SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0));
     let turned = SketchPlane::from_frame(geom_core::test_support::rigid(
@@ -1123,6 +1141,7 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let interval = sweep::test_support::loft_body_construction::<Interval>(
         &[lifted(&[lune()]), lifted(&[lune()])],
         &[SketchPlane::xy(), up].map(|p| plane_at(&p)),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     );
@@ -7385,9 +7404,15 @@ fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
         top.rotate_left(1);
         let sections = lift_sections::<T>(&[quad(PRISM_SQUARE), quad(PRISM_TRAPEZOID), quad(top)]);
         let places = lift_places::<T>(&stacked_at(&[0.0, 1.0, 2.0]), tol());
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 2, tol())
-            .expect("the twisted sections loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .expect("the twisted sections loft")
+        .body
     }
     /// Each seam's receipt and depth, every one holding, nothing
     /// refused, well under the depth budget.
@@ -12757,11 +12782,16 @@ fn moved_vase(k: f64, raise: f64) -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, k * z + raise)))
         .collect::<Vec<_>>();
-    let mut body =
-        sweep::loft_body::<f64>(&[circle(1.0), circle(1.3), circle(1.0)], &places, 2, tol())
-            .expect("the vase lofts")
-            .body
-            .into_body();
+    let mut body = sweep::loft_body::<f64>(
+        &[circle(1.0), circle(1.3), circle(1.0)],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the vase lofts")
+    .body
+    .into_body();
     let (cap, d) = body
         .faces()
         .find_map(|(f, _)| match body.face_surface(f) {

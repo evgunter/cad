@@ -64,7 +64,7 @@ fn arc_prism(s: f64) -> topo::Body<f64> {
     places[1] = profile::SketchPlane::xy_at(geom_core::Point3::new(0.25 * s, 0.0, 0.5 * s));
     sweep::loft_body::<f64>(
         &[arc_section(s), arc_section(s), arc_section(s)],
-        &places,
+        &places, &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

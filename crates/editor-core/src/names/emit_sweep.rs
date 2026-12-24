@@ -1171,7 +1171,7 @@ mod tests {
         let section = vec![circle(0.0, 1.0)];
         let lofted = sweep::loft_body::<f64>(
             &[section.clone(), section],
-            &sweep::test_support::stacked_at(&[0.0, 2.0]),
+            &sweep::test_support::stacked_at(&[0.0, 2.0]), &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -1222,7 +1222,7 @@ mod tests {
             ),
         ] {
             let k = ms.len();
-            let lofted = sweep::loft_body::<f64>(&vec![square(); k], &places(&ms), 1, tol)
+            let lofted = sweep::loft_body::<f64>(&vec![square(); k], &places(&ms), &sweep::LoftMatch::InOrder, 1, tol)
                 .unwrap_or_else(|e| panic!("{what}: the loft builds: {e}"));
             let pieces = ProfilePieces::numbered(&[4]);
             let ids: Vec<SectionId> = (1..=k)

@@ -108,6 +108,7 @@ fn arc_prism(s: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -269,6 +270,7 @@ fn try_arc_prism_at(s: f64, dx: f64) -> Result<Body<f64>, sweep::LoftError> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &[0.0, 1.0].map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )

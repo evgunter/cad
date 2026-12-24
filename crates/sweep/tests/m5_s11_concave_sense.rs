@@ -572,7 +572,14 @@ fn loft_pair(loops: &[ProfileLoop<f64>], h: f64) -> Lofted<f64> {
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, h)),
     ];
-    loft_body::<f64>(&sections, &places, 1, Tol::witness()).expect("the section pair lofts")
+    loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the section pair lofts")
 }
 
 fn extruded_twin(loops: &[ProfileLoop<f64>], h: f64) -> Body<f64> {
@@ -782,8 +789,14 @@ fn a_tapered_concave_loft_keeps_the_prism_wall_directions() {
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
-    let tapered =
-        loft_body::<f64>(&sections, &places, 1, Tol::witness()).expect("the tapered pair lofts");
+    let tapered = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the tapered pair lofts");
     assert_eq!(topo::validate(&tapered.body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&tapered.body), Ok(()), "tier 2");
     for (li, walls) in tapered.side_faces.iter().enumerate() {
@@ -942,8 +955,14 @@ fn a_convexity_flipping_loft_faces_out_at_every_level() {
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
-    let lofted = loft_body::<f64>(&sections, &places, 1, Tol::witness())
-        .expect("the convexity-flipping pair lofts");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the convexity-flipping pair lofts");
     assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
 
@@ -985,7 +1004,14 @@ fn a_three_section_curved_v_loft_faces_out_at_every_level() {
         SketchPlane::xy_at(Point3::new(0.35, 0.25, 0.5)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the dogleg lofts");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the dogleg lofts");
     assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
 

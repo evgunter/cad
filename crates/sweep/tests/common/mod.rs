@@ -599,6 +599,7 @@ pub fn quintic_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[sq(1.0), sq(1.05), sq(1.15), sq(1.3), sq(1.5), sq(1.75)],
         &stacked(&[0.0, 0.4, 0.8, 1.2, 1.6, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         5,
         Tol::witness(),
     )
@@ -617,10 +618,16 @@ pub fn quintic_prism() -> Body<f64> {
 /// isolates the CARRIER and nothing else.
 pub fn square_prism() -> Body<f64> {
     let sq = || quad([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
-    sweep::loft_body::<f64>(&[sq(), sq()], &stacked(&[0.0, 2.0], 1.0), 1, Tol::witness())
-        .expect("the square prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[sq(), sq()],
+        &stacked(&[0.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the square prism lofts")
+    .body
+    .into_body()
 }
 
 /// **The arc prism**: three identical [`arc_section`]s stacked one
@@ -637,6 +644,7 @@ pub fn arc_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[arc_section(1.0), arc_section(1.0), arc_section(1.0)],
         &stacked(&[0.0, 1.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

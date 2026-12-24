@@ -45,7 +45,7 @@ fn native_loft_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+    sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, Tol::witness())
         .expect("native loft_prism builds")
         .body
         .into_body()
@@ -174,7 +174,7 @@ fn native_arc_loft_for_probe() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+    sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, Tol::witness())
         .expect("arc loft builds")
         .body
         .into_body()

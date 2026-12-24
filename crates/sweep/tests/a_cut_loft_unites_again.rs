@@ -25,7 +25,13 @@ fn barrel(tol: Tol) -> AtRestBody<f64> {
             ])]
         })
         .collect();
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol);
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    );
     finished("the barrel", built.unwrap().body.into_body(), tol)
 }
 

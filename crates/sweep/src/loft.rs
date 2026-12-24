@@ -149,12 +149,12 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
     PathCarry, ProfileRefusal, Section, SectionLoop, SkinError, WallGrid, body_walls, check_counts,
-    check_degree, check_shapes, compatible_strips, loft_curves, on_stations, swept_curves,
-    validate_at_t, validate_guided, validate_loft,
+    check_degree, compatible_strips, loft_curves, on_stations, swept_curves, validate_at_t,
+    validate_guided, validate_loft,
 };
+use crate::strut::{LoftMatch, Struts, cut_sections, resolve};
 use crate::swept::{
     CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
-    swept_segments,
 };
 
 /// Everything [`loft_body`]/[`sweep_body`] built, keyed — the
@@ -243,6 +243,9 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// `T`, so at an enclosure scalar an interior parameter over a box
     /// reads as its bracket.
     pub section_params: Vec<T>,
+    /// The struts the match gave ([`LoftMatch`]), which say what each
+    /// wall has on each section and where each seam meets it.
+    pub struts: Struts<T>,
 }
 
 impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
@@ -264,6 +267,7 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             joint_edges,
             one_wall_junctions,
             section_params,
+            struts,
         } = self;
         Ok(Lofted {
             body: T::leaf(topo::Built::of(body), tol)
@@ -277,6 +281,7 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             joint_edges,
             one_wall_junctions,
             section_params,
+            struts,
         })
     }
 }
@@ -901,6 +906,7 @@ fn world<T: Real>(place: &Affine3<T>, p: geom_core::Point2<T>) -> Point3<T> {
 fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     sections: SectionsAtT<'_, T, L>,
     places: &[SketchPlane<T>],
+    matching: &LoftMatch<T>,
     params: Option<crate::skin::StationShares>,
     v_degree: usize,
     tol: Tol,
@@ -922,6 +928,7 @@ fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     T::split_projective(LoftBuild {
         sections,
         places,
+        matching,
         params,
         v_degree,
         tol,
@@ -976,6 +983,7 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
 struct LoftBuild<'a, T: Real, L> {
     sections: SectionsAtT<'a, T, L>,
     places: &'a [SketchPlane<T>],
+    matching: &'a LoftMatch<T>,
     /// The v each section sits at where the caller states it (a path
     /// sweep's path parameters); otherwise the loft's chord-length rule.
     params: Option<crate::skin::StationShares>,
@@ -992,16 +1000,18 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
     /// functions of them, and one wider than a point gives walls and
     /// caps that enclose its family.
     fn in_t(&self, canonical: Vec<ValidatedProfile<T>>) -> Result<Lofted<T, Body<T>>, LoftError> {
+        let struts = resolve(&canonical, self.matching, self.tol).map_err(LoftError::Skin)?;
+        let stretches = cut_sections(&canonical, &struts);
         let curves = match self.sections {
-            SectionsAtT::Swept(_) => swept_curves(&canonical[0], self.places),
+            SectionsAtT::Swept(_) => swept_curves(&stretches[0], self.places),
             SectionsAtT::Loops(_) | SectionsAtT::Validated(_) => {
-                loft_curves(&canonical, self.places)
+                loft_curves(&stretches, self.places)
             }
         }
         .map_err(LoftError::Skin)?;
         let (walls, section_params, pinned) = loft_walls(
             self.places,
-            &canonical,
+            &stretches,
             &curves,
             self.v_degree,
             self.params,
@@ -1010,7 +1020,8 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
         assemble(
             self.places,
             walls,
-            &canonical,
+            &stretches,
+            struts,
             section_params,
             &pinned,
             self.tol,
@@ -1026,7 +1037,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 /// joints the door pinned.
 fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
-    canonical: &[ValidatedProfile<T>],
+    stretches: &[Vec<Vec<SweptSeg<T>>>],
     curves: &[Vec<Vec<geom::NurbsCurve3<T>>>],
     v_degree: usize,
     shares: Option<crate::skin::StationShares>,
@@ -1036,7 +1047,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     let compat = compatible_strips(curves).map_err(LoftError::Skin)?;
     let joints = strip_joints(&compat)?;
     let strips = compat.iter().map(|lp| strip_points(lp)).collect();
-    let pinned = stacking::stacking_door(places, canonical, &strips, &joints, v_degree, band, tol)?;
+    let pinned = stacking::stacking_door(places, stretches, &strips, &joints, v_degree, band, tol)?;
     let (walls, section_params) = body_walls(
         compat,
         v_degree,
@@ -1084,10 +1095,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
                 validate_guided(sections, self.places, &structures, self.tol)
                     .map_err(LoftError::Skin)?
             }
-            SectionsAtT::Validated(sections) => {
-                check_shapes(sections).map_err(LoftError::Skin)?;
-                sections.to_vec()
-            }
+            SectionsAtT::Validated(sections) => sections.to_vec(),
             SectionsAtT::Swept(profile) => {
                 let start = self.places[0];
                 let channel_start = start.point_value().unwrap_or_else(|| {
@@ -1128,7 +1136,6 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
                 return self.in_t(on_stations(&validated, self.places));
             }
         };
-        check_shapes(&canonical).map_err(LoftError::Skin)?;
         self.in_t(canonical)
     }
 }
@@ -1237,38 +1244,15 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
     seg: SweptSeg<T>,
     cuts: &[f64],
 ) -> Result<Vec<SweptSeg<T>>, LoftError> {
-    if cuts.is_empty() {
-        return Ok(vec![seg]);
-    }
-    let piece = |a: Point2<T>, b: Point2<T>, kind| SweptSeg { a, b, kind, ..seg };
-    match seg.kind.get() {
-        profile::SegmentKind::Line { stride } => {
-            // A crease value is structure: the strip's `u` knots are the
-            // sections' sub-arc breaks `k/m`, unioned, so a constant.
-            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
-            //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
-            //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
-            let fractions: Vec<T> = core::iter::once(T::zero())
-                .chain(cuts.iter().map(|&u| T::from_f64(u)))
-                .chain(core::iter::once(T::one()))
-                .collect();
-            let last = fractions.len() - 2;
-            Ok(fractions
-                .windows(2)
-                .enumerate()
-                .map(|(i, f)| {
-                    let at = |u: T| stride.part(u).end_from(seg.a);
-                    let a = if i == 0 { seg.a } else { at(f[0]) };
-                    let b = if i == last { seg.b } else { at(f[1]) };
-                    piece(a, b, seg.kind.line_part(f[1] - f[0]))
-                })
-                .collect())
-        }
-        profile::SegmentKind::Arc {
-            arc,
-            turn,
-            radials: [start_radial, end_radial],
-        } => {
+    let parts: Vec<T> = match seg.kind.get() {
+        // A crease value is structure: the strip's `u` knots are the
+        // sections' sub-arc breaks `k/m`, unioned, so a constant.
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
+        //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
+        profile::SegmentKind::Line { .. } => cuts.iter().map(|&u| T::from_f64(u)).collect(),
+        profile::SegmentKind::Arc { .. } if cuts.is_empty() => Vec::new(),
+        profile::SegmentKind::Arc { arc, turn, .. } => {
             // The skin decided the sub-arc count over the sweep's bracket
             // (`segment_curve`) before this arc reached a wall, so a
             // sweep with no bracket here is the two disagreeing.
@@ -1281,7 +1265,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
             let steps = T::integer(m);
             let delta = arc.sweep / steps;
             let tan_q = geom_brep::sub_arc_tan_quarter(delta);
-            let fraction = |u: f64| -> Result<T, LoftError> {
+            let part = |u: f64| -> Result<T, LoftError> {
                 let (k, s) = geom_brep::sub_arc_at(u, m).ok_or(LoftError::SectionStructure)?;
                 // The arc's own joint is the on-arc control point itself,
                 // at the part `k/m` of the sweep the skin laid it at.
@@ -1297,33 +1281,10 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 let into = T::integer(k) + T::lit(geom_core::lit!(0.5)) + from_middle / delta;
                 Ok(into / steps)
             };
-            let fractions: Vec<T> = core::iter::once(Ok(T::zero()))
-                .chain(cuts.iter().map(|&u| fraction(u)))
-                .chain(core::iter::once(Ok(T::one())))
-                .collect::<Result<_, _>>()?;
-            let last = fractions.len() - 2;
-            // The unit radial at a cut: the start radial turned by the
-            // cut's angle, so nothing divides.
-            let radial_at = |f: T| arc.radial_from(start_radial, f);
-            Ok(fractions
-                .windows(2)
-                .enumerate()
-                .map(|(i, f)| {
-                    let (a, ra) = if i == 0 {
-                        (seg.a, start_radial)
-                    } else {
-                        (arc.point_from(seg.a, f[0]), radial_at(f[0]))
-                    };
-                    let (b, rb) = if i == last {
-                        (seg.b, end_radial)
-                    } else {
-                        (arc.point_from(seg.a, f[1]), radial_at(f[1]))
-                    };
-                    piece(a, b, seg.kind.part(arc.sweep * (f[1] - f[0]), [ra, rb]))
-                })
-                .collect())
+            cuts.iter().map(|&u| part(u)).collect::<Result<_, _>>()?
         }
-    }
+    };
+    Ok(crate::swept::cut_at(seg, &parts))
 }
 
 /// **The rim `edge` an interior section `section` laid**: the row
@@ -1553,7 +1514,8 @@ fn hinge_at_rest<T: Decide + topo::AtRestPolicy>(
 fn assemble<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     walls: Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>,
-    canonical: &[ValidatedProfile<T>],
+    stretches: &[Vec<Vec<SweptSeg<T>>>],
+    struts: Struts<T>,
     section_params: Vec<T>,
     door: &stacking::Pinned,
     tol: Tol,
@@ -1569,7 +1531,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // alike. Pieces are numbered along each loop, every segment's
     // sub-arcs in turn; `owner[l][q]` is piece `q`'s (segment, sub-arc).
     // Slab boundary `b ∈ 0 ..= slabs` sits at section `at(b)`. ----
-    let k = canonical.len();
+    let k = stretches.len();
     let segment_walls = walls;
     let mut walls: Vec<Vec<Vec<Arc<NurbsSurface<T>>>>> = Vec::with_capacity(segment_walls.len());
     let mut owner: Vec<Vec<(usize, usize)>> = Vec::with_capacity(segment_walls.len());
@@ -1621,39 +1583,30 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
 
     // ---- Traversals and world points, per section, per loop, per
     // piece ([`segment_pieces`]). ----
-    let loops_at: Vec<Vec<Vec<SweptSeg<T>>>> = canonical
+    if places.len() < 2
+        || places.len() != k
+        || stretches.iter().any(|ls| {
+            ls.len() != cuts.len() || ls.iter().zip(&cuts).any(|(lp, c)| lp.len() != c.len())
+        })
+        || walls.iter().flatten().any(|w| w.len() != slabs)
+    {
+        return Err(LoftError::SectionStructure);
+    }
+    let loops_at: Vec<Vec<Vec<SweptSeg<T>>>> = stretches
         .iter()
-        .map(|c| {
-            c.loops()
-                .iter()
+        .map(|ls| {
+            ls.iter()
                 .zip(&cuts)
                 .map(|(lp, cuts)| {
-                    swept_segments(lp, false)
-                        .into_iter()
+                    lp.iter()
                         .zip(cuts)
-                        .map(|(seg, c)| segment_pieces(seg, c))
+                        .map(|(&seg, c)| segment_pieces(seg, c))
                         .collect::<Result<Vec<_>, _>>()
                         .map(|pieces| pieces.into_iter().flatten().collect())
                 })
                 .collect::<Result<_, _>>()
         })
         .collect::<Result<_, _>>()?;
-    if places.len() < 2
-        || places.len() != k
-        || canonical.iter().any(|c| {
-            c.loops().len() != cuts.len()
-                || c.loops()
-                    .iter()
-                    .zip(&cuts)
-                    .any(|(lp, c)| lp.segments().len() != c.len())
-        })
-        || loops_at.iter().any(|ls| {
-            ls.len() != walls.len() || ls.iter().zip(&walls).any(|(segs, w)| segs.len() != w.len())
-        })
-        || walls.iter().flatten().any(|w| w.len() != slabs)
-    {
-        return Err(LoftError::SectionStructure);
-    }
     let q_at: Vec<Vec<Vec<Point3<T>>>> = loops_at
         .iter()
         .zip(places)
@@ -1949,6 +1902,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         joint_edges,
         one_wall_junctions,
         section_params,
+        struts,
     })
 }
 
@@ -1999,10 +1953,11 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
 pub fn loft_body<T: Decide + topo::AtRestPolicy>(
     sections: &[Section<impl SectionLoop<T>>],
     places: &[SketchPlane<T>],
+    matching: &LoftMatch<T>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
-    loft_body_construction(sections, places, v_degree, tol)?.leaf(tol)
+    loft_body_construction(sections, places, matching, v_degree, tol)?.leaf(tol)
 }
 
 /// **[`loft_body`] before its finish**: the built body in construction
@@ -2012,10 +1967,18 @@ pub fn loft_body<T: Decide + topo::AtRestPolicy>(
 pub(crate) fn loft_body_construction<T: Decide + topo::AtRestPolicy>(
     sections: &[Section<impl SectionLoop<T>>],
     places: &[SketchPlane<T>],
+    matching: &LoftMatch<T>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
-    build(SectionsAtT::Loops(sections), places, None, v_degree, tol)
+    build(
+        SectionsAtT::Loops(sections),
+        places,
+        matching,
+        None,
+        v_degree,
+        tol,
+    )
 }
 
 /// **The loft body over sections already validated at `T`** — each a
@@ -2038,10 +2001,11 @@ pub(crate) fn loft_body_construction<T: Decide + topo::AtRestPolicy>(
 /// re-described ([`topo::Body::restate_stored_edge`]).
 pub fn loft_profiles<T: Decide + topo::AtRestPolicy>(
     sections: &[ValidatedProfile<T>],
+    matching: &LoftMatch<T>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
-    loft_profiles_construction(sections, v_degree, tol)?.leaf(tol)
+    loft_profiles_construction(sections, matching, v_degree, tol)?.leaf(tol)
 }
 
 /// **[`loft_profiles`] before its finish**: the built body in construction
@@ -2050,6 +2014,7 @@ pub fn loft_profiles<T: Decide + topo::AtRestPolicy>(
 /// enclosure scalar whose certificate does not run on these walls).
 pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
     sections: &[ValidatedProfile<T>],
+    matching: &LoftMatch<T>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
@@ -2057,6 +2022,7 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
     build(
         SectionsAtT::<T, profile::ProfileLoop<T>>::Validated(sections),
         &places,
+        matching,
         None,
         v_degree,
         tol,
@@ -2170,6 +2136,7 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
     build(
         SectionsAtT::Swept(profile),
         &places,
+        &LoftMatch::InOrder,
         Some(carry.params()),
         v_degree,
         tol,
@@ -2177,7 +2144,8 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **A body at `T` whose carriers hold `f64` values as points**: the
-/// `f64` body [`loft_body`] builds over `sections` and `places`, each
+/// `f64` body [`loft_body`] builds over `sections` and `places` matched
+/// in order, each
 /// wall's poles, weights and knots, each cap profile's stored scalars
 /// and each placement entered at `T` as the point it is, and assembled
 /// there. A family of one whose member has `f64` values. It is not the
@@ -2202,9 +2170,12 @@ pub(crate) fn f64_body_held_as_points<
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
+    let matching = LoftMatch::InOrder;
     let (canonical, _) = validate_loft(sections, places, v_degree, tol).map_err(LoftError::Skin)?;
-    let curves = loft_curves(&canonical, places).map_err(LoftError::Skin)?;
-    let (walls, params, pinned) = loft_walls(places, &canonical, &curves, v_degree, None, tol)?;
+    let struts = resolve(&canonical, &matching, tol).map_err(LoftError::Skin)?;
+    let stretches = cut_sections(&canonical, &struts);
+    let curves = loft_curves(&stretches, places).map_err(LoftError::Skin)?;
+    let (walls, params, pinned) = loft_walls(places, &stretches, &curves, v_degree, None, tol)?;
     let held_places = crate::test_support::lift_places::<T>(places, tol);
     let held: Vec<ValidatedProfile<T>> = canonical
         .into_iter()
@@ -2231,7 +2202,17 @@ pub(crate) fn f64_body_held_as_points<
         .into_iter()
         .map(geom_core::test_support::fixture::<T>)
         .collect();
-    assemble(&held_places, walls, &held, params, &pinned, tol)
+    let struts = resolve(&held, &LoftMatch::InOrder, tol).map_err(LoftError::Skin)?;
+    let stretches = cut_sections(&held, &struts);
+    assemble(
+        &held_places,
+        walls,
+        &stretches,
+        struts,
+        params,
+        &pinned,
+        tol,
+    )
 }
 
 #[cfg(test)]

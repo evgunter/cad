@@ -11,7 +11,7 @@ use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
 use geom_core::decision::Escalation;
 use geom_core::ladder::read_identity;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
-use profile::{SketchPlane, ValidatedProfile};
+use profile::SketchPlane;
 
 use super::{LoftError, LoopSegment, PinnedSite};
 use crate::swept::{SweptSeg, decide, placed_segment_spec};
@@ -166,7 +166,7 @@ fn rim_pinned<T: Decide>(
 /// refuse before.
 pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
-    canonical: &[ValidatedProfile<T>],
+    stretches: &[Vec<Vec<SweptSeg<T>>>],
     strips: &Strips<T>,
     joints: &Joints,
     v_degree: usize,
@@ -174,8 +174,10 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
     tol: Tol,
 ) -> Result<Pinned, LoftError> {
     let k = places.len();
-    let shaped = canonical.len() == k
-        && strips.len() == canonical[0].loops().len()
+    let shaped = stretches.len() == k
+        && stretches.iter().all(|s| {
+            s.len() == strips.len() && s.iter().zip(strips).all(|(s, lp)| s.len() == lp.len())
+        })
         && strips
             .iter()
             .flatten()
@@ -212,7 +214,7 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
         if v_degree >= 2 {
             retraced(&pinned, slab)?;
         }
-        clearance(strips, canonical, places, &pinned, slab, band, tol)?;
+        clearance(strips, stretches, places, &pinned, slab, band, tol)?;
         step(strips, places, &pinned, slab, band)?;
     }
     Ok(pinned)
@@ -390,21 +392,20 @@ impl<T: Decide> Piece<T> {
 /// Section `i`'s segments as [`clearance`] reads them.
 fn pieces<T: Decide>(
     strips: &Strips<T>,
-    canonical: &ValidatedProfile<T>,
+    stretches: &[Vec<SweptSeg<T>>],
     place: &SketchPlane<T>,
     i: usize,
     tol: Tol,
 ) -> Vec<Piece<T>> {
     strips
         .iter()
-        .zip(canonical.loops())
+        .zip(stretches)
         .enumerate()
-        .flat_map(|(l, (lp, profile_loop))| {
+        .flat_map(|(l, (lp, segs))| {
             lp.iter().enumerate().map(move |(j, strip)| {
                 let c = &strip[i];
                 let ends = (c[0], c[c.len() - 1]);
-                let seg = SweptSeg::forward(profile_loop, j);
-                let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
+                let spec = placed_segment_spec(&segs[j], place.frame(), ends.0, tol);
                 Piece {
                     at: LoopSegment {
                         loop_index: l,
@@ -464,7 +465,7 @@ fn pieces<T: Decide>(
 /// contradict each other.
 fn clearance<T: geom::StoresFoot>(
     strips: &Strips<T>,
-    canonical: &[ValidatedProfile<T>],
+    stretches: &[Vec<Vec<SweptSeg<T>>>],
     places: &[SketchPlane<T>],
     pinned: &Pinned,
     slab: usize,
@@ -472,10 +473,10 @@ fn clearance<T: geom::StoresFoot>(
     tol: Tol,
 ) -> Result<(), LoftError> {
     let (base, far) = (
-        pieces(strips, &canonical[slab], &places[slab], slab, tol),
+        pieces(strips, &stretches[slab], &places[slab], slab, tol),
         pieces(
             strips,
-            &canonical[slab + 1],
+            &stretches[slab + 1],
             &places[slab + 1],
             slab + 1,
             tol,

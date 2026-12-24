@@ -143,7 +143,14 @@ fn both_loft_caps_read_off_the_result_s_own_handles() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let loft = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("it lofts");
+    let loft = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("it lofts");
 
     let bottom = face_pose(&loft.body, loft.bottom).expect("a planar cap");
     let top = face_pose(&loft.body, loft.top).expect("a planar cap");

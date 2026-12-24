@@ -107,7 +107,14 @@ fn lofted(
     bottom: Vec<ProfileLoop<f64>>,
     top: Vec<ProfileLoop<f64>>,
 ) -> Result<AtRestBody<f64>, LoftError> {
-    loft_body::<f64>(&[bottom, top], &[at(0.0), at(2.0)], 1, tol()).map(|lofted| lofted.body)
+    loft_body::<f64>(
+        &[bottom, top],
+        &[at(0.0), at(2.0)],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .map(|lofted| lofted.body)
 }
 
 /// The plate both loft sections stand in.

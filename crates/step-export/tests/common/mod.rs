@@ -885,11 +885,11 @@ pub fn nonuniform_loft() -> Body<f64> {
     // The `t` the doc comment derives above, ASKED rather than
     // re-derived (LIB-U5 deliverable 1).
     assert_eq!(
-        sweep::loft_parameters(&sections, &places, 2, Tol::witness()).expect("the sections skin"),
+        sweep::loft_parameters(&sections, &places, &sweep::LoftMatch::InOrder, 2, Tol::witness()).expect("the sections skin"),
         vec![0.0, NONUNIFORM_T, 1.0],
         "the derived v-parameterization is no longer what the skin chose"
     );
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+    sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, Tol::witness())
         .expect("the non-uniform loft builds")
         .body
         .into_body()

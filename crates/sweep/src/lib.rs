@@ -182,13 +182,12 @@ pub use revolve::{
 pub use geom_brep::{ChordRefusal, SketchLine, SketchSegment};
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
-    ArcSweepDecision, LoftGeometry, LoopForm, LoopOutline, PathCarryRead, PathDecision,
-    ProfileRefusal, Section, SectionLoop, SectionMismatch, SegmentError, SkinError, loft_geometry,
-    loft_parameters, make_compatible, segment_curve, skin, skin_on, skin_parameters,
-    sweep_geometry, sweep_places,
+    ArcSweepDecision, LoftGeometry, PathCarryRead, PathDecision, ProfileRefusal, Section,
+    SectionLoop, SegmentError, SkinError, loft_geometry, loft_parameters, make_compatible,
+    segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
-pub use strut::{Rim, Round, StrutEnd, Struts};
+pub use strut::{LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts};
 pub use swept::CosurfaceRead;
 
 pub mod blend;
