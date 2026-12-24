@@ -6052,6 +6052,10 @@ class Body:
         """Volume and area enclosures of a FINISHED body under
         `question`, and why the measurement stopped.
 
+        Both are sums over the body's solids: material or a wall that two
+        solids share counts in both, and `run_checks` reports an overlap.
+        The measure of the merged material is the union's.
+
         The measurement reads a body that passes tier 3, so this IS
         `validate_geometric_measured(question)`: the gate runs, and its
         own certified quadrature, continued under `question`, is the
