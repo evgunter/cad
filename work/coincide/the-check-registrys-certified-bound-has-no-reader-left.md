@@ -27,3 +27,7 @@ choice is between keeping it for that and saying only that, or taking it
 off with its three `// bounds: checks` markers and the entry in
 `scripts/gates/bounds-allowlist.sh`. The entry is Ev's, so removing it is a
 question for Ev.
+
+So that entry's text is out of date too: it says the bracket-derived
+verdicts of those two decide whether a finding is emitted. It is left as it
+is, to be put right with whatever is decided here.

@@ -21,9 +21,8 @@
 //! `pick_payload`'s second one rather than `mate_payload`'s
 //! arithmetic: **several arms are unreachable from Python**.
 //! `not_at_rest` needs a body that does not finish, which only the box
-//! scalars hold, and most of the at-rest check's
-//! could-not-look reasons need a census verdict nothing in the
-//! authoring surface arranges. Sited here, `src/tests.rs` can build
+//! scalars hold, and most of the at-rest check's could-not-look reasons
+//! need a census verdict nothing in the authoring surface arranges. Sited here, `src/tests.rs` can build
 //! the arms the façade's types allow and read what each one puts on
 //! the wire; sited in `py/`, the projection of those arms would be
 //! pinned nowhere at all.
@@ -36,8 +35,8 @@
 //! belong to those types' own vocabularies. What crosses here is the
 //! word a caller branches on — `inner_variant` for the inner refusal's
 //! discriminant — and the prose those types render, as `reason`. A
-//! finding the evidence carries whole (an interference, a carried row) crosses on the
-//! Python value, as a coincidence's row does.
+//! finding the evidence carries whole (an interference, a carried row)
+//! crosses on the Python value, as a coincidence's row does.
 
 use std::borrow::Cow;
 

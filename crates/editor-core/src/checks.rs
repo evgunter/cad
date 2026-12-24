@@ -73,10 +73,9 @@ pub mod quieting;
 pub enum CheckId {
     /// The connectedness check (I1(0b)): an operation that leaves a `⊔`'s
     /// arrival or the product in more separate pieces than the document
-    /// states. A piece is a solid, which in a finished body has one outer
-    /// shell; internal voids are boundary, not pieces, and are never
-    /// counted. What the document states is read off
-    /// the recipe (`mod@pieces`), never supplied to a run.
+    /// states. A piece is a solid of a finished body, and a cavity is
+    /// boundary and no piece (`mod@pieces` says why). What the document
+    /// states is read off the recipe there, never supplied to a run.
     Connectedness,
     /// The `unproven-coincidence` lint (D10): a coincidence an
     /// operation decided from values that the door
@@ -101,11 +100,11 @@ pub enum CheckId {
 
 impl CheckId {
     /// The honesty label (DS6): whether this check's finding is a
-    /// theorem or a judgment. `Connectedness` is certified — the count
-    /// is exact and combinatorial; the one decided predicate under it
-    /// is the named shell-orientation read, whose in-band outcomes
-    /// surface as their own typed findings rather than moving the
-    /// count.
+    /// theorem or a judgment. `Connectedness` is certified: the count is
+    /// exact and combinatorial, the solids of a finished body, and the
+    /// check decides no predicate to make it. (So nothing under the label
+    /// needs the certifying scalar that the registry's doors ask for:
+    /// `work/coincide/the-check-registrys-certified-bound-has-no-reader-left.md`.)
     pub fn kind(self) -> CheckKind {
         match self {
             Self::Connectedness => CheckKind::Certified,
@@ -587,7 +586,7 @@ fn copy_apart(
 // ([`crate::finding::Depth`]). The subject is the finding's (node,
 // output) attribution, left out of the headline where the story names
 // what it is about. Where the finding forwards a refusal that carries
-// its own recourse (a shell door's, a validation finding's, a gather's),
+// its own recourse (a validation finding's, a gather's),
 // the whole ends in it, so `recourse` answers "" ("already told") there,
 // and the headline takes that refusal's ending alone
 // ([`crate::finding::ending`]). A quiet finding, a count, an
@@ -1603,9 +1602,9 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 /// [`ChecksError`] — an evaluation of another document, a counted body
 /// without a value in `ev`, or a document whose placements do not gather
 /// into a product for a resident that reads one. These mean the checks
-/// could not run at all; a check that ran and disagreed is a FINDING, not an error. [`ChecksError::Canceled`]
-/// once `stop`'s token cancels the coincidence door, which `stop` holds
-/// to its member budget.
+/// could not run at all; a check that ran and disagreed is a FINDING,
+/// not an error. [`ChecksError::Canceled`] once `stop`'s token cancels
+/// the coincidence door, which `stop` holds to its member budget.
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks<

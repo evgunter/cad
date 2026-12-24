@@ -464,7 +464,8 @@ pub enum ErrorClass {
     /// wrapper's.
     NodePick,
     /// The advisory-check registry could not RUN: a placement without
-    /// a value, or placements that gather into no product. The Python class is `ChecksError`.
+    /// a value, or placements that gather into no product. The Python
+    /// class is `ChecksError`.
     ///
     /// Not a finding. A check that ran and disagreed is a value in the
     /// report; this class means nothing was checked, which is the

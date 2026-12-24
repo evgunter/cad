@@ -198,9 +198,14 @@ impl<T: topo::AtRestPolicy> Held<T> {
     }
 
     /// **Why it holds no finished body**: `None` for a finished one, whose
-    /// finish decided every shell's role and refused two outer shells
-    /// under one solid (tier 3, check 10). A box scalar's leaf holds no
-    /// verdict, so its finish is asked here.
+    /// solids a reader may count as its pieces ([`crate::checks`]'s
+    /// `pieces` says why). A box scalar's leaf holds no verdict, so its
+    /// finish is asked here.
+    ///
+    /// Not [`Held::finished`]`(tol).err()`, which answers the same: that
+    /// door takes an `f64` or `Probe` leaf, and a take relogs the leaf's
+    /// finish record. This one asks only whether the body is finished, so
+    /// where the leaf is it returns before the take and logs nothing.
     pub(crate) fn unfinished(&self, tol: Tol) -> Option<topo::NotFinished> {
         match self {
             Self::Leaf(leaf) if T::leaf_as_finished(leaf).is_none() => {

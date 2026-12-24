@@ -3725,9 +3725,9 @@ fn check_registry_tags_are_stable() {
 /// exact set it CARRIES, in publication order, with the rest `None`.
 ///
 /// Some are unreachable from Python entirely (a body that does not
-/// finish, most of the at-rest check's could-not-look reasons), so this is where their projection is
-/// pinned at all: `tests/test_checks.py` and `tests/test_interference.py`
-/// read the rest.
+/// finish, most of the at-rest check's could-not-look reasons), so this
+/// is where their projection is pinned at all: `tests/test_checks.py` and
+/// `tests/test_interference.py` read the rest.
 #[test]
 fn every_check_evidence_arm_projects_the_payload_it_carries() {
     use crate::check_payload::check_payload;

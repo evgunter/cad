@@ -480,6 +480,31 @@ fn a_count_of_a_finished_body_decides_nothing() {
     assert_eq!(report.findings, vec![]);
 }
 
+/// **A finished body has one outer shell to each solid**, which is what
+/// lets the check count solids as pieces: over a solid with a cavity, and
+/// over two solids in one body. The roles are read here by the kernel's
+/// own walk, which the check does not run.
+#[test]
+fn a_finished_body_has_one_outer_shell_to_each_solid() {
+    let mut read = Vec::new();
+    for (doc, node) in [voided(), disjoint_union()] {
+        let ev = run(&doc);
+        let framed = body_of(&doc, &ev, node);
+        let body = framed
+            .holding()
+            .finished(Tol::witness())
+            .expect("a finished body");
+        let roles = topo::classify_shells(&*body, Tol::witness()).expect("every role reads");
+        let outer = roles
+            .iter()
+            .filter(|row| row.role == topo::ShellRole::Outer)
+            .count();
+        assert_eq!(outer, body.solids().count());
+        read.push((outer, roles.len()));
+    }
+    assert_eq!(read, [(1, 2), (2, 2)], "outer shells, and shells");
+}
+
 #[test]
 fn severity_error_refuses_at_enforce_only() {
     let (doc, _, _) = two_placements(0.5);

@@ -34,11 +34,14 @@
 //! of that body is already written, on it or on a copy, a new number in
 //! it.
 //!
-//! **A piece is a solid of a finished body**, and it runs no predicate of
-//! its own: the finish read every shell's role and refused two outer
-//! shells under one solid (tier 3, check 10). A box scalar's leaf holds no
-//! verdict, so its finish is asked, and one that does not finish is a
-//! finding and not a count ([`crate::eval::Held::unfinished`]).
+//! **A piece is a solid of a finished body**, since a finished body has
+//! one outer shell to each solid, and any other shell is a cavity's wall.
+//! A solid's only shell is outer. Where a solid has more, tier 3's check
+//! 10 read the role of each, and refused the body where one does not read
+//! or two are outer. So the count decides nothing of its own. A box
+//! scalar's leaf holds no verdict, so its finish is asked, and one that
+//! does not finish is a finding and not a count
+//! ([`crate::eval::Held::unfinished`]).
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};

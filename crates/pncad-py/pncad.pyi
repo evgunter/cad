@@ -964,13 +964,13 @@ class ChecksError(PncadError):
     `variant` is `placement_without_value` (a placement produced no value in
     this evaluation — checks are defined over copies that evaluated, and
     a report over a partial one would claim more than was checked),
-    `evaluation_of_another_document` (the evaluation is not an evaluation of this document —
-    DI3, refused before any check runs), `product_unavailable` (the
+    `evaluation_of_another_document` (the evaluation is not an evaluation
+    of this document — DI3, refused before any check runs), `product_unavailable` (the
     document's product did not gather, so the registry has no subject
     for a check that reads one) or `canceled` (the coincidence door's
     replay was canceled by the token the evaluation ran under). `node`
-    names the placement on the first arm and is `None` on the others. Its message names each node as the
-    evaluation's own document holds it, the gather's included.
+    names the placement on the first arm and is `None` on the others. Its message names each
+    node as the evaluation's own document holds it, the gather's included.
 
     NOT a finding. A check that ran and disagreed is a value in the
     report; this class means nothing was checked."""
@@ -2150,7 +2150,8 @@ class Frame:
         The axis is DECIDED here: an axis of no definite direction raises EditError with tag
         `placement_axis`, naming the axis and its role, rather than
         building a frame that is refused later for not being
-        finite."""
+        finite. A run whose tolerance forms no band to decide it in
+        raises FrameError with `variant` `band`."""
 
     @staticmethod
     def rotate_by_turns_then_translate(
@@ -2163,8 +2164,8 @@ class Frame:
         ORIGIN, THEN translate: the rotation's sine and cosine read from
         the fraction, so a whole number of quarter turns about a
         coordinate axis has columns of `0` and `±1` exactly. The axis
-        is decided as `rotate_then_translate`'s is; a zero `den` raises
-        ValueError."""
+        is decided as `rotate_then_translate`'s is, with its EditError
+        and its FrameError; a zero `den` raises ValueError."""
 
     @staticmethod
     def point_at(
@@ -8190,8 +8191,7 @@ class CheckEvidence:
     built more separate pieces than its inputs state, compared exactly,
     with no epsilon anywhere in it.
     `not_at_rest` (`reason`, `inner_variant`) — the body does not pass
-    validation, so its shells are not classified and the count is not
-    read; `reason` and `inner_variant` are the validator's first finding,
+    validation, so its pieces are not counted; `reason` and `inner_variant` are the validator's first finding,
     in `ValidationError`'s vocabulary.
 
     `unused` (no payload) — the finding's subject is used by nothing:
