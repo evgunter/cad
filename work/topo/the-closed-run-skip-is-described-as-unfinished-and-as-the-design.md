@@ -2,8 +2,9 @@
 id: the-closed-run-skip-is-described-as-unfinished-and-as-the-design
 kind: issue
 title: The merge door's closed-run skip is described as unfinished work, and the sweep README calls keeping those cuts the design
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -31,3 +32,7 @@ and a union's members that open the run only together are
 skip is lifted when props integrate the closed form, those wall names
 change. Settle which text states the rule and make the other agree with
 it (the sweep README is CARVE's and LATHE's ground).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Both texts now state the design. `MergeCoplanarError::PeriodClosure`'s doc calls the edge "the cut that keeps the face's period open" and has no FLIP NOTE; the sweep README says no merge removes a closed run's authored cuts, citing `[topology.conventions]`.

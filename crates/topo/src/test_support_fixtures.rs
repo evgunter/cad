@@ -2628,7 +2628,7 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     merged.merge_all_solids().expect("the solids merge");
     let no_ray = |shell| {
         matches!(
-            side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
+            side_at_infinity(&SolidFaces::of_shell(&merged, shell), band, || {
                 Err::<crate::stands::Strict, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))
@@ -3048,6 +3048,53 @@ fn arc_sheet(
     .unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, e.edge)
+}
+
+/// Redraws `edge`, a chord from the origin to `(2, 0, 0)` on a face in
+/// `z = 0`, along [`bezier_arc`], that face re-charted from the origin
+/// along `x` (its sense kept).
+///
+/// # Panics
+///
+/// Where the arc does not certify on it.
+// pcurve-posture: Neither — `set_face_surface` and `set_edge_curve`, each on that entry's terms
+// tier1: survives — a test-support fixture builder: writes through the two entries above, which
+// declare the tier-1 postcondition themselves
+pub fn draw_on_bezier_arc(body: &mut Body<f64>, edge: EdgeKey, mx: f64, h: f64, tol: Tol) {
+    let he = body.get_edge(edge).unwrap().he_plus;
+    let face = body.face_of_half_edge(he).unwrap();
+    let at = body.get_face(face).unwrap();
+    let (sense, normal) = (at.sense, body.get_surface(at.surface).unwrap().clone());
+    let Surface::Plane { frame } = normal else {
+        unreachable!("a planar face")
+    };
+    let chart = body
+        .set_face_surface(
+            face,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), frame.axis(), Vec3::unit_x()),
+                },
+                sense,
+            },
+        )
+        .unwrap();
+    body.set_edge_curve(
+        edge,
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Chart {
+                surface: chart,
+                image: Some(Box::new(bezier_arc_image(mx, h))),
+                wrap: false,
+                declared: None,
+            },
+            carrier: bezier_arc(mx, h),
+            param_start: 0.0,
+            param_end: 1.0,
+        },
+        tol,
+    )
+    .unwrap();
 }
 
 /// A planar cap in the plane `x = offset`, bounded by one spiric arc

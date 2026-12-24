@@ -2,8 +2,9 @@
 id: plane-only-readers-hold-a-dead-off-ring-arm
 kind: issue
 title: plane-only readers of CarrierEqError hold a dead OffRing arm
-status: open
+status: closed
 opened: 2026-11-09
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -23,3 +24,7 @@ Each routes the arm the way a real off-ring pair would end, so no wrong answer i
 ## Shape
 
 Give `oriented_plane_eq` its own error type without `OffRing`, or a narrowing from `CarrierEqError`. Step 4 (`a-corner-reads-only-its-own-sectors`) removes vtxfac's ladder call either way.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`CarrierEqError` (`crates/geom-brep/src/carrier_eq.rs`) has only `Escalated` and `Undecided`. The `OffRing` arm the readers held is gone with the off-ring torus.

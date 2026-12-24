@@ -155,8 +155,9 @@ matched vertices' gap, which is a distance and is taken off as an area.
    straddles zero and refuses. That is the general question of PR 9892,
    on hold. Ev's comment there prefers a well-posed form trusted at
    `f64`, which the distance is.
-2. **A volume against a user's bound.** `settle::relation_step` and
-   `contains_step` hold `(bound − V)/A` against the band. This is not the
+2. **A volume against a user's bound.** (Settled on PR 10110: the claim
+   states its own tolerance, and neither site divides by the area.)
+   `settle::relation_step` and `contains_step` held `(bound − V)/A` against the band. This is not the
    sign of a region, and the quotient is a mean displacement of the whole
    boundary, not a point's. `[intrinsic.epsilon]` says that it decides
    nothing. `[tolerance.measure]` says that a relation refines until it

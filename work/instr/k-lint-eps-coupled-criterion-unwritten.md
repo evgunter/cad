@@ -1,13 +1,13 @@
 ---
 id: k-lint-eps-coupled-criterion-unwritten
 kind: issue
-title: What makes a predicate eps-coupled is nowhere written, so k-lint's roster cannot be pinned against the kernel in the ADDED direction
-status: parked
-blocked_on: [k-lint-roster-wants-a-kernel-side-vocabulary]
+title: What makes a predicate eps-coupled is nowhere written, and a kernel-side vocabulary in k_stats is where it would go
+status: open
 opened: 2026-09-07
 refs: [2115]
 priority: P3
-cost: D
+design: true
+cost: M
 ---
 
 
@@ -148,7 +148,7 @@ A unit writing the criterion would need, from PROPS, a statement at the
 mint of which `props_*` margins are metered against an ε-derived target
 — the thing `QUAD_TARGET_LEN_FACTOR` makes true of this family and
 nothing states in general.
-`k-lint-roster-wants-a-kernel-side-vocabulary` names the shape that
+`k-lint-roster-wants-a-kernel-side-vocabulary` (merged below) names the shape that
 would carry it: a `const` slice exported from `geom_core::k_stats`,
 declared beside which of its names are ε-metered, is one PROPS edit
 that closes both this item and the parser.
@@ -168,7 +168,8 @@ METER closed and its item files left the tracker (`docs/DOC-LEDGER.md`, sweep 10
 
 `k-lint-roster-wants-a-kernel-side-vocabulary` moved to `work/props/`
 on this date, because both shapes it proposes are edits under
-`crates/` and neither is INSTR's to make. This row is parked on it.
+`crates/` and neither is INSTR's to make. This row was parked on it until
+the two were merged (below).
 
 **The park is not a re-statement of the fence — it is what this row
 always said.** A subset selected from an open vocabulary by an unwritten
@@ -183,3 +184,30 @@ time.
 Until then the parser stays, for the reason the moved row gives: a
 textual pin that reds loudly on every spelling change is a worse
 instrument than an import and a better one than nothing.
+
+## Merged from k-lint-roster-wants-a-kernel-side-vocabulary
+
+The shape that writes the criterion. `tools/k-lint/tests/predicate_roster.rs`
+polices the roster by parsing kernel source: `include_str!` over
+`crates/geom-brep/src/props/quad/`, two blanked views, a bracket walk to each
+mint, about 200 lines. Two cheaper shapes are edits under `crates/`:
+
+- a `const` slice exported from `geom_core::k_stats`, the vocabulary as data,
+  declared beside which of its names are metered against an ε-derived target.
+  `k-lint` already dev-depends on that crate. The roster becomes a subset check, the
+  ADDED direction becomes checkable, and the parser goes. This is the better one.
+- a `#[test]` inside `geom-brep` over the crate's own minted names, which the
+  roster then reads. It does not give the criterion.
+
+A slice and `decide`'s `&'static str` signature do not conflict: `k-lint`'s own lists
+are matched by string compare already. The two lists that `k-lint` keeps by hand
+(`EPS_COUPLED_PREDICATES`, `EPS_COUPLED_UNRULED`) partition this one
+kernel property, and the slice would make the partition's domain checkable.
+
+## Re-read (2026-12-24)
+
+`EPS_COUPLED_PREDICATES` and `EPS_COUPLED_UNRULED` are empty today:
+`props_quad_converged` is no longer minted, and `ERA_EPS_COUPLED_PREDICATES` keeps it
+for the committed eras. The live candidate for the class is `bool_pair_gap`
+(`bool-pair-gap-is-eps-coupled-and-flags-74-rows-per-eps-under-k-lint`, P2),
+which names this row. The park is gone: what it waited for is in this row now.

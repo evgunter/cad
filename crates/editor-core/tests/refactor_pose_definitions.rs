@@ -473,3 +473,83 @@ fn a_slot_answers_an_operands_read_and_an_expressions_variable() {
         "a split has no cut operand"
     );
 }
+
+/// **A revolve's line crosses with it, along the same piece of the
+/// profile that crossed**: the part's steps are ids of its own, and the
+/// line names the one the straight side became, so the part turns the
+/// same ball and inlines back. A moved axis crosses with its numbers.
+#[test]
+fn a_revolves_line_crosses_onto_the_steps_its_profile_took() {
+    use editor_core::{DrawnPiece, Formula, PieceRole, Pose2Def, SketchAxis};
+    let doc = ProfileDoc::empty(DocumentId::derive("line-crosses"), Tol::witness());
+    let triangle = || {
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![
+                editor_core::LoopProgram::polygon([(0.1, 0.2), (0.4, 0.6), (-0.2, 0.9)])
+                    .expect("finite corners"),
+            ],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    let steps = |doc: &ProfileDoc, profile| match doc.node(profile) {
+        Some(Node::Profile(p)) => p.ids[0].clone(),
+        other => panic!("a profile: {other:?}"),
+    };
+    let side = |doc: &ProfileDoc, profile| DrawnPiece {
+        step: steps(doc, profile)[1],
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    };
+    let revolve_of = |doc: &ProfileDoc| {
+        doc.ids()
+            .into_iter()
+            .find(|&id| matches!(doc.node(id), Some(Node::Revolve { .. })))
+            .expect("a revolve")
+    };
+    for along in [true, false] {
+        // A profile left behind, so the part mints the cut one's steps at
+        // ids the source did not.
+        let (doc, _) = insert(doc.clone(), triangle());
+        let (doc, profile) = insert(doc, triangle());
+        let line = if along {
+            Pose2Def::along(side(&doc, profile))
+        } else {
+            Pose2Def::moved(
+                SketchAxis::Y,
+                [len(-1.0), len(0.0)],
+                Formula::zero(editor_core::Dimension::Angle),
+            )
+        };
+        let (doc, turned) = insert(
+            doc,
+            Node::Revolve {
+                profile: profile.into(),
+                axis: line.into(),
+                angle: fixture::ang(core::f64::consts::TAU),
+            },
+        );
+        let (doc, placed) = step(
+            doc,
+            DocEdit::place(
+                BodyRead::plain(Operand::output(turned, 0)),
+                Operand::Var(VarId::WORLD),
+                editor_core::stand().bundle(),
+            ),
+        );
+        let out = split(
+            &doc,
+            &[profile, turned, placed.expect("the placement mints")],
+            "line-part",
+        );
+        if along {
+            let part = &out.part;
+            let there = revolve_of(part);
+            let its_profile = part.upstream(there)[0];
+            let (_, held) = part.axis_line(part.node(there).unwrap()).unwrap();
+            assert_eq!(held.piece(), Some(&side(part, its_profile)));
+            assert_ne!(held.piece(), Some(&side(&doc, profile)), "ids of its own");
+        }
+        round_trips(&doc, &out, "line-part");
+    }
+}

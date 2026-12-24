@@ -36,7 +36,9 @@
 
 use geom::Conic;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_nonzero, straddle};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
+};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
 };
@@ -1008,40 +1010,80 @@ fn curvature<T: Decide>(
 // ------------------------------------------------------------- spline
 
 /// **A spline span against an analytic face**
-/// ([`Door::SplineComposite`]): in a plane where its net is
-/// (`curve_face_pose_spline_net`), and otherwise its method's to read,
-/// piece by piece.
-///
-/// **Why the net decides it.** The weights are positive, so every point of
-/// the carrier is a convex combination of its control points, and a
-/// plane's signed distance is affine: no point stands off the plane by
-/// more than the control point farthest from it does. The converse does
-/// not hold (a net may stand off a plane its curve comes near), so a net
-/// that is not decided within the band's zero claims nothing, and refuses
-/// nothing of its own.
+/// ([`Door::SplineComposite`]): in a plane where its cover is
+/// ([`lies_in_plane`]), and otherwise its method's to read, piece by piece.
 fn spline_composite<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Pose<T> {
-    let isolated = Pose::Isolated(Form(Formed::SplineComposite));
-    let (&geom::Surface::Plane { frame, .. }, geom::Curve3::Nurbs(net)) = (surface, span.carrier())
-    else {
-        return isolated;
+    let in_plane = match *surface {
+        geom::Surface::Plane { frame, .. } => {
+            lies_in_plane(span, (frame.origin(), frame.axis()), band)
+        }
+        _ => None,
     };
-    let farthest = net
-        .control()
-        .iter()
-        .map(|&p| geom::plane_offset(frame.origin(), frame.axis(), p).abs())
-        .fold(T::zero(), T::max);
-    match geom_core::k_stats::decide_reported(
-        "curve_face_pose_spline_net",
-        Margin::of(farthest),
-        band,
-    ) {
-        Ok(read) if read.sign == Sign::Zero => Pose::Lies(read.margin),
-        _ => isolated,
+    in_plane.map_or(Pose::Isolated(Form(Formed::SplineComposite)), Pose::Lies)
+}
+
+/// The answer of [`lies_in_plane`]'s question, the one it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct InPlane;
+
+impl Answer for InPlane {
+    fn says(self) -> Says {
+        Says {
+            sign: Sign::Zero,
+            beside: [None, None],
+        }
     }
+
+    /// The margin it was decided by.
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// **Whether `span` lies in the plane `(origin, n)`, by its cover**: the
+/// margin it was decided by, `None` where the cover does not show it.
+///
+/// **Why the cover decides it.** Every point of the span is in its cover
+/// ([`geom::Curve3::cover_over`]: a spline's net met with its pieces'),
+/// so none stands off the plane by more than the cover's farthest support
+/// does. The converse does not hold (a net may stand off a plane its curve
+/// comes near), so a cover that is not decided within the band's zero
+/// claims nothing, and refuses nothing of its own.
+fn lies_in_plane<T: Decide>(
+    span: &Span<'_, T>,
+    (origin, n): (Point3<T>, geom_core::Vec3<T>),
+    band: Band,
+) -> Option<MarginDiag> {
+    let (t0, t1) = span.params();
+    let cover = span
+        .carrier()
+        .cover_over(geom::cover::ParamWindow::new(t0, t1))
+        .ok()?;
+    let (least, most) = cover.range_along(n);
+    let at = (origin - Point3::origin()).dot(n);
+    let farthest = (least - at).abs().max((most - at).abs());
+    k_stats::ask(
+        "curve_face_pose_spline_in_plane",
+        || {
+            let read = k_stats::decide_reported(
+                "curve_face_pose_spline_cover",
+                Margin::of(farthest),
+                band,
+            )
+            .map_err(AttemptEnd::Undecided)?;
+            match read.sign {
+                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
+                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
+            }
+        },
+        |&ending| ending,
+    )
+    .ok()?
+    .value
 }
 
 // ------------------------------------------------------------- plane

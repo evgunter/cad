@@ -2,8 +2,11 @@
 id: the-cone-fuzz-calls-a-drawn-cone-a-fixture-defect-at-seed-0x951e080a1758fb21
 kind: issue
 title: The link cone fuzz reads drawn cone 0 at seed 0x951e080a1758fb21 as bounding no one material (a fixture defect): the closed thin-material row's class, again
-status: open
+status: closed
 opened: 2026-12-16
+closed: 2026-12-24
+priority: P3
+cost: E
 refs: []
 ---
 
@@ -12,8 +15,8 @@ refs: []
 
 Filed by EMBEDWALK (`embedwalk/lune-column`, its slow-set probe of
 `topo`, hosted `probe.yml` run 49897011967, 2026-12-16).
-`link::cone_fuzz::the_consumers_paths_never_contradict_the_exact_oracle`
-(`crates/topo/src/link/cone_fuzz.rs`, its assertion near `:2689`) went
+`boolean::cone_fuzz::the_consumers_paths_never_contradict_the_exact_oracle`
+(`crates/topo/src/boolean/cone_fuzz.rs`, its assertion near `:2689`) went
 red at `CAD_FUZZ_SEED=0x951e080a1758fb21 CAD_FUZZ_EFFORT=1`:
 
 ```text
@@ -33,3 +36,9 @@ message of the closed row
 
 Replay the seed on main; fix the one-material check or the draw, as
 that row did, and pin the seed as a deterministic row.
+
+- 2026-12-24 — P3, cost E, where it had no band: a fuzz seed whose message blames the fixture. The fuzz is now `crates/topo/src/boolean/cone_fuzz.rs`, where the earlier seed `0x91772ce9534bf9d6` is pinned; this one is not.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-cone-fuzz-draws-a-cone-bounding-no-one-material-at-a-seed`
+
+The same test and the same message at another seed. The seed is carried there.
