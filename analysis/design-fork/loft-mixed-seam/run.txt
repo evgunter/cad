@@ -1,0 +1,144 @@
+  --> crates/sweep/tests/review_chamfer_r1_probes.rs:44:5
+44 | use geom_core::decision::Decision as _;
+  --> crates/sweep/tests/review_chamfer_r1_probes.rs:48:20
+48 | use sweep::blend::{BlendDecision, BlendError};
+[extra 0] spline walls: 4
+[extra 0] level section at height fraction 0.1 (from the rectangle): 0 proper crossing(s)
+[extra 0] level section at height fraction 0.25 (from the rectangle): 0 proper crossing(s)
+[extra 0] level section at height fraction 0.5 (from the rectangle): 0 proper crossing(s)
+[extra 0] level section at height fraction 0.75 (from the rectangle): 0 proper crossing(s)
+[extra 0] level section at height fraction 0.9 (from the rectangle): 0 proper crossing(s)
+[extra 0] rows at the corner strut: 2
+[probe 45] today: NotFinished { findings: NotFinished { findings: [MixedDihedral { edge: EdgeKey(5v1), stations: Sign { convex: 5, concave: 6 } }, MixedDihedral { edge: EdgeKey(6v1), stations: Sign { convex: 5, concave: 6 } }, MixedDihedral { edge: EdgeKey(7v1), stations: Sign { convex: 5, concave: 6 } }, MixedDihedral { edge: EdgeKey(8v1), stations: Sign { convex: 5, concave: 6 } }] } }
+[probe 45] strut EdgeKey(5v1): corner (-0.020,-0.015) circle (0.0057,0.0057) closed-form fraction from circle 0.31818
+[extra 0] sign changes of det[SuA,SuB,Sv] at fractions from the circle: [0.274]
+[extra 0]   fraction 0.2540 wall A (u=0): Su (+7.0521e-3,+6.7751e-3,-1.1100e-3) |n| 1.565e-4 n/|n| (+0.539,-0.649,-0.536)
+[extra 0]   fraction 0.2540 wall B (u=1): Su (+3.1079e-3,+2.4850e-3,+1.1100e-3) |n| 2.438e-5 n/|n| (+0.336,-0.000,-0.942)
+[extra 0]   fraction 0.2740 wall A (u=0): Su (+7.6972e-3,+6.4658e-3,-1.1653e-3) |n| 1.519e-4 n/|n| (+0.541,-0.722,-0.432)
+[extra 0]   fraction 0.2740 wall B (u=1): Su (+3.2628e-3,+1.7417e-3,+1.1653e-3) |n| 1.858e-7 n/|n| (-0.336,-0.000,+0.942)
+[extra 0]   fraction 0.2940 wall A (u=0): Su (+8.3555e-3,+6.1637e-3,-1.2159e-3) |n| 1.498e-4 n/|n| (+0.533,-0.785,-0.315)
+[extra 0]   fraction 0.2940 wall B (u=1): Su (+3.4045e-3,+9.9130e-4,+1.2159e-3) |n| 2.475e-5 n/|n| (-0.336,-0.000,+0.942)
+[probe 45]   wall FaceKey(6v1) row u=1: |Su x Sv| at ends 3.874e-4 8.261e-4; min 6.859e-5 at fraction 0.3165; at closed form: 6.862e-5, |Su| 2.929e-3
+[probe 45]   wall FaceKey(3v1) row u=0: |Su x Sv| at ends 3.874e-4 9.180e-4; min 8.526e-5 at fraction 0.2925; at closed form: 9.149e-5, |Su| 5.071e-3
+[extra -30] spline walls: 4
+[probe 45]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.3185 (closed form 0.3182); SuA.SuB there -1.466e-5
+[probe 45] strut EdgeKey(6v1): corner (0.020,-0.015) circle (-0.0057,0.0057) closed-form fraction from circle 0.31818
+[probe -30] today: NotFinished { findings: NotFinished { findings: [MixedDihedral { edge: EdgeKey(5v1), stations: Sign { convex: 6, concave: 7 } }, MixedDihedral { edge: EdgeKey(6v1), stations: Turn { from: CoverPoint { piece: 0, num: 969, depth: 10 }, to: CoverPoint { piece: 0, num: 485, depth: 9 }, sign: true } }, MixedDihedral { edge: EdgeKey(7v1), stations: Sign { convex: 6, concave: 7 } }, MixedDihedral { edge: EdgeKey(8v1), stations: Turn { from: CoverPoint { piece: 0, num: 969, depth: 10 }, to: CoverPoint { piece: 0, num: 485, depth: 9 }, sign: true } }] } }
+[probe 45]   wall FaceKey(3v1) row u=1: |Su x Sv| at ends 3.874e-4 9.180e-4; min 8.526e-5 at fraction 0.2925; at closed form: 9.149e-5, |Su| 5.071e-3
+[probe 45]   wall FaceKey(4v1) row u=0: |Su x Sv| at ends 3.874e-4 8.261e-4; min 6.859e-5 at fraction 0.3165; at closed form: 6.862e-5, |Su| 2.929e-3
+[probe 45]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.3185 (closed form 0.3182); SuA.SuB there -1.466e-5
+[probe -30] strut EdgeKey(5v1): corner (-0.020,-0.015) circle (0.0069,-0.0040) closed-form fraction from circle 0.15624
+[probe 45] strut EdgeKey(7v1): corner (0.020,0.015) circle (-0.0057,-0.0057) closed-form fraction from circle 0.31818
+[probe 45]   wall FaceKey(4v1) row u=1: |Su x Sv| at ends 3.874e-4 8.261e-4; min 6.859e-5 at fraction 0.3165; at closed form: 6.862e-5, |Su| 2.929e-3
+[probe -30]   wall FaceKey(6v1) row u=1: |Su x Sv| at ends 2.312e-4 8.618e-4; min 4.804e-5 at fraction 0.2080; at closed form: 7.407e-5, |Su| 8.196e-3
+[probe 45]   wall FaceKey(5v1) row u=0: |Su x Sv| at ends 3.874e-4 9.180e-4; min 8.526e-5 at fraction 0.2925; at closed form: 9.149e-5, |Su| 5.071e-3
+[probe 45]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.3185 (closed form 0.3182); SuA.SuB there -1.466e-5
+[probe -30]   wall FaceKey(3v1) row u=0: |Su x Sv| at ends 2.312e-4 5.946e-4; min 1.642e-4 at fraction 0.2215; at closed form: 1.711e-4, |Su| 1.164e-2
+[probe 45] strut EdgeKey(8v1): corner (-0.020,0.015) circle (0.0057,-0.0057) closed-form fraction from circle 0.31818
+[probe -30]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.1565 (closed form 0.1562); SuA.SuB there 9.345e-5
+[probe 45]   wall FaceKey(5v1) row u=1: |Su x Sv| at ends 3.874e-4 9.180e-4; min 8.526e-5 at fraction 0.2925; at closed form: 9.149e-5, |Su| 5.071e-3
+[probe -30] strut EdgeKey(6v1): corner (0.020,-0.015) circle (0.0040,0.0069) closed-form fraction from circle 0.05338
+[probe 45]   wall FaceKey(6v1) row u=0: |Su x Sv| at ends 3.874e-4 8.261e-4; min 6.859e-5 at fraction 0.3165; at closed form: 6.862e-5, |Su| 2.929e-3
+[probe 45]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.3185 (closed form 0.3182); SuA.SuB there -1.466e-5
+[probe -30]   wall FaceKey(3v1) row u=1: |Su x Sv| at ends 1.681e-4 9.640e-4; min 5.845e-5 at fraction 0.1405; at closed form: 1.140e-4, |Su| 9.701e-3
+[probe -30]   wall FaceKey(4v1) row u=0: |Su x Sv| at ends 1.681e-4 5.660e-4; min 1.291e-4 at fraction 0.1635; at closed form: 1.481e-4, |Su| 1.083e-2
+[probe -30]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.0535 (closed form 0.0534); SuA.SuB there 1.045e-4
+[probe -30] strut EdgeKey(7v1): corner (0.020,0.015) circle (-0.0069,0.0040) closed-form fraction from circle 0.15624
+[probe -30]   wall FaceKey(4v1) row u=1: |Su x Sv| at ends 2.312e-4 8.618e-4; min 4.804e-5 at fraction 0.2080; at closed form: 7.407e-5, |Su| 8.196e-3
+[probe -30]   wall FaceKey(5v1) row u=0: |Su x Sv| at ends 2.312e-4 5.946e-4; min 1.642e-4 at fraction 0.2215; at closed form: 1.711e-4, |Su| 1.164e-2
+[probe -30]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.1565 (closed form 0.1562); SuA.SuB there 9.345e-5
+[probe -30] strut EdgeKey(8v1): corner (-0.020,0.015) circle (-0.0040,-0.0069) closed-form fraction from circle 0.05338
+[probe -30]   wall FaceKey(5v1) row u=1: |Su x Sv| at ends 1.681e-4 9.640e-4; min 5.845e-5 at fraction 0.1405; at closed form: 1.140e-4, |Su| 9.701e-3
+[probe -30]   wall FaceKey(6v1) row u=0: |Su x Sv| at ends 1.681e-4 5.660e-4; min 1.291e-4 at fraction 0.1635; at closed form: 1.481e-4, |Su| 1.083e-2
+[probe -30]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.0535 (closed form 0.0534); SuA.SuB there 1.045e-4
+[extra -30] level section at height fraction 0.1 (from the rectangle): 0 proper crossing(s)
+[probe 0] today: NotFinished { findings: NotFinished { findings: [MixedDihedral { edge: EdgeKey(5v1), stations: Sign { convex: 5, concave: 6 } }, MixedDihedral { edge: EdgeKey(6v1), stations: Sign { convex: 6, concave: 7 } }, MixedDihedral { edge: EdgeKey(7v1), stations: Sign { convex: 5, concave: 6 } }, MixedDihedral { edge: EdgeKey(8v1), stations: Sign { convex: 6, concave: 7 } }] } }
+[probe 0] strut EdgeKey(5v1): corner (-0.020,-0.015) circle (0.0080,0.0000) closed-form fraction from circle 0.27385
+[extra -30] level section at height fraction 0.25 (from the rectangle): 0 proper crossing(s)
+[probe 0]   wall FaceKey(6v1) row u=1: |Su x Sv| at ends 3.364e-4 8.920e-4; min 1.858e-7 at fraction 0.2740; at closed form: 1.436e-19, |Su| 3.879e-3
+[probe 0]   wall FaceKey(3v1) row u=0: |Su x Sv| at ends 3.364e-4 7.211e-4; min 1.497e-4 at fraction 0.2990; at closed form: 1.519e-4, |Su| 1.012e-2
+[probe 0]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.2735 (closed form 0.2738); SuA.SuB there 3.502e-5
+[probe 0] strut EdgeKey(6v1): corner (0.020,-0.015) circle (0.0000,0.0080) closed-form fraction from circle 0.22048
+[probe 0]   wall FaceKey(3v1) row u=1: |Su x Sv| at ends 2.837e-4 1.003e-3; min 2.418e-8 at fraction 0.2205; at closed form: 1.141e-19, |Su| 3.230e-3
+[probe 0]   wall FaceKey(4v1) row u=0: |Su x Sv| at ends 2.837e-4 6.708e-4; min 1.186e-4 at fraction 0.2810; at closed form: 1.309e-4, |Su| 8.112e-3
+[probe 0]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.2205 (closed form 0.2205); SuA.SuB there 2.251e-5
+[probe 0] strut EdgeKey(7v1): corner (0.020,0.015) circle (-0.0080,0.0000) closed-form fraction from circle 0.27385
+[probe 0]   wall FaceKey(4v1) row u=1: |Su x Sv| at ends 3.364e-4 8.920e-4; min 1.858e-7 at fraction 0.2740; at closed form: 4.177e-20, |Su| 3.879e-3
+[probe 0]   wall FaceKey(5v1) row u=0: |Su x Sv| at ends 3.364e-4 7.211e-4; min 1.497e-4 at fraction 0.2990; at closed form: 1.519e-4, |Su| 1.012e-2
+[probe 0]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.2735 (closed form 0.2738); SuA.SuB there 3.502e-5
+[probe 0] strut EdgeKey(8v1): corner (-0.020,0.015) circle (-0.0000,-0.0080) closed-form fraction from circle 0.22048
+[probe 0]   wall FaceKey(5v1) row u=1: |Su x Sv| at ends 2.837e-4 1.003e-3; min 2.418e-8 at fraction 0.2205; at closed form: 1.235e-19, |Su| 3.230e-3
+[probe 0]   wall FaceKey(6v1) row u=0: |Su x Sv| at ends 2.837e-4 6.708e-4; min 1.186e-4 at fraction 0.2810; at closed form: 1.309e-4, |Su| 8.112e-3
+[probe 0]   kernel walls: det[SuA,SuB,Sv] changes sign at fraction 0.2205 (closed form 0.2205); SuA.SuB there 2.251e-5
+[extra -30] level section at height fraction 0.5 (from the rectangle): 0 proper crossing(s)
+[probe 45] cut at closed form +0e0: tier 3 OK
+[extra -30] level section at height fraction 0.75 (from the rectangle): 0 proper crossing(s)
+[probe -30] cut at closed form +0e0: tier 3 OK
+[extra -30] level section at height fraction 0.9 (from the rectangle): 0 proper crossing(s)
+[extra -30] rows at the corner strut: 2
+[extra -30] sign changes of det[SuA,SuB,Sv] at fractions from the circle: [0.156]
+[extra -30]   fraction 0.1360 wall A (u=0): Su (+8.4740e-3,+7.7083e-3,-6.8832e-4) |n| 1.758e-4 n/|n| (+0.482,-0.587,-0.650)
+[extra -30]   fraction 0.1360 wall B (u=1): Su (+6.7411e-3,+5.1426e-3,+6.8832e-4) |n| 9.193e-5 n/|n| (+0.477,-0.532,-0.700)
+[extra -30]   fraction 0.1560 wall A (u=0): Su (+8.9375e-3,+7.4211e-3,-7.7127e-4) |n| 1.711e-4 n/|n| (+0.483,-0.644,-0.593)
+[extra -30]   fraction 0.1560 wall B (u=1): Su (+6.8513e-3,+4.4379e-3,+7.7127e-4) |n| 7.427e-5 n/|n| (+0.483,-0.643,-0.594)
+[extra -30]   fraction 0.1760 wall A (u=0): Su (+9.4136e-3,+7.1390e-3,-8.4953e-4) |n| 1.676e-4 n/|n| (+0.482,-0.698,-0.529)
+[extra -30]   fraction 0.1760 wall B (u=1): Su (+6.9489e-3,+3.7280e-3,+8.4953e-4) |n| 5.939e-5 n/|n| (+0.470,-0.785,-0.403)
+[extra 45] spline walls: 4
+[extra 45] level section at height fraction 0.1 (from the rectangle): 0 proper crossing(s)
+[extra 45] level section at height fraction 0.25 (from the rectangle): 0 proper crossing(s)
+[probe 0] cut at closed form +0e0: tier 3 OK
+[probe 45] cut at closed form +1e-7: tier 3 OK
+[extra 45] level section at height fraction 0.5 (from the rectangle): 0 proper crossing(s)
+[probe -30] cut at closed form +1e-7: tier 3 OK
+[extra 45] level section at height fraction 0.75 (from the rectangle): 2 proper crossing(s); first between walls #1 and #3 near (0.00001,0.00059)
+[extra 45] level section at height fraction 0.9 (from the rectangle): 0 proper crossing(s)
+[extra 45] rows at the corner strut: 2
+[extra 45] sign changes of det[SuA,SuB,Sv] at fractions from the circle: [0.318]
+[extra 45]   fraction 0.2980 wall A (u=0): Su (+3.1599e-3,+3.0846e-3,-1.2254e-3) |n| 8.556e-5 n/|n| (+0.656,-0.737,-0.162)
+[extra 45]   fraction 0.2980 wall B (u=1): Su (-2.4719e-3,-7.9262e-4,+1.2254e-3) |n| 7.213e-5 n/|n| (-0.461,+0.779,-0.426)
+[extra 45]   fraction 0.3180 wall A (u=0): Su (+4.0045e-3,+2.8317e-3,-1.2704e-3) |n| 9.140e-5 n/|n| (+0.597,-0.795,+0.110)
+[extra 45]   fraction 0.3180 wall B (u=1): Su (-2.1965e-3,-1.4597e-3,+1.2704e-3) |n| 6.861e-5 n/|n| (-0.595,+0.795,-0.115)
+[extra 45]   fraction 0.3380 wall A (u=0): Su (+4.8611e-3,+2.5884e-3,-1.3107e-3) |n| 1.036e-4 n/|n| (+0.511,-0.794,+0.328)
+[extra 45]   fraction 0.3380 wall B (u=1): Su (-1.9331e-3,-2.1364e-3,+1.3107e-3) |n| 7.330e-5 n/|n| (-0.661,+0.723,+0.203)
+test self_intersection_proves_injectivity::designer_b_extra ... ok
+[probe -30] cut at closed form +1e-5: tier 3 OK
+[probe 0] cut at closed form +1e-7: tier 3 OK
+[probe 45] cut at closed form +1e-5: tier 3 OK
+[probe -30] cut at closed form +1e-3: tier 3 refuses 4 finding(s); first: Some(MixedDihedral { edge: EdgeKey(13v1), stations: Turn { from: CoverPoint { piece: 0, num: 3, depth: 9 }, to: CoverPoint { piece: 0, num: 7, depth: 10 }, sign: true } })
+[probe -30] cut at closed form +1e-2: tier 3 refuses 4 finding(s); first: Some(MixedDihedral { edge: EdgeKey(13v1), stations: Turn { from: CoverPoint { piece: 0, num: 61, depth: 10 }, to: CoverPoint { piece: 0, num: 31, depth: 9 }, sign: true } })
+[probe 45] cut at closed form +1e-3: tier 3 OK
+[probe 0] cut at closed form +1e-5: tier 3 OK
+[probe -30] cut at closed form -1e-2: tier 3 refuses 4 finding(s); first: Some(MixedDihedral { edge: EdgeKey(5v1), stations: Turn { from: CoverPoint { piece: 0, num: 1011, depth: 10 }, to: CoverPoint { piece: 0, num: 1013, depth: 10 }, sign: true } })
+[probe -30] tier 2: Ok(())
+[probe 0] cut at closed form +1e-3: tier 3 OK
+[probe 45] cut at closed form +1e-2: tier 3 OK
+[probe -30] cut vertex at Point3 { x: 0.002720823097553125, y: -0.005718688063372607, z: 0.008437556306024902 }
+[probe -30] cut vertex at Point3 { x: 0.00485403787972848, y: 0.005757733468210528, z: 0.0094662263251697 }
+[probe -30] cut vertex at Point3 { x: -0.002720823097553125, y: 0.005718688063372607, z: 0.008437556306024902 }
+[probe -30] cut vertex at Point3 { x: -0.004854037879728478, y: -0.005757733468210532, z: 0.009466226325169703 }
+[probe 45] cut at closed form -1e-2: tier 3 refuses 4 finding(s); first: Some(MixedDihedral { edge: EdgeKey(5v1), stations: Turn { from: CoverPoint { piece: 0, num: 1009, depth: 10 }, to: CoverPoint { piece: 0, num: 505, depth: 9 }, sign: true } })
+[probe 45] tier 2: Ok(())
+[probe 0] cut at closed form +1e-2: tier 3 OK
+[probe 0] cut at closed form -1e-2: tier 3 OK
+test self_intersection_proves_injectivity::designer_b_probe_phase_0 ... ok
+[probe 45] cut vertex at Point3 { x: -0.0025066902844370176, y: -0.0009157811935279255, z: 0.006818181818181817 }
+[probe 45] cut vertex at Point3 { x: 0.002506690284437015, y: -0.0009157811935279229, z: 0.006818181818181818 }
+[probe 45] cut vertex at Point3 { x: 0.002506690284437017, y: 0.0009157811935279255, z: 0.006818181818181817 }
+[probe 45] cut vertex at Point3 { x: -0.0025066902844370154, y: 0.000915781193527922, z: 0.006818181818181818 }
+[probe 45] injective: Violated(Witness { a: FaceKey(4v1), b: FaceKey(6v1), pa: Point3 { x: 5.06295644329106e-18, y: -0.00014458017712727373, z: 0.00719984440151236 }, pb: Point3 { x: 3.1342111315611326e-18, y: -0.000144580177127274, z: 0.007199844401512361 }, d: 2.1320983230078373e-18 }) CellReceipt { candidates: 20, discharged: 10, violated: 1, within: 0, refused: 0, splits: 8, outside: 0, certified: 8, by_kind: 2, abandoned: 17 }
+[probe 45] leaf: finished
+[probe 45] tier 3': Err([UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(13v1), b: EdgeKey(14v1), side: None }, witness: "(-8.673617379884035e-19, 0.0011024060460577108, 0.007795187907884576)", margin: Some(MarginDiag(Value(2.742838647325548e-18, None, ZeroWord(0)))) }, UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(13v1), b: EdgeKey(16v1), side: None }, witness: "(-0.001369243879336418, -1.734723475976807e-18, 0.007261512241327165)", margin: Some(MarginDiag(Value(1.2266347333466993e-18, None, ZeroWord(0)))) }, UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(14v1), b: EdgeKey(15v1), side: None }, witness: "(0.0013692438793364162, 8.673617379884035e-19, 0.007261512241327166)", margin: Some(MarginDiag(Value(1.939479807224432e-18, None, ZeroWord(0)))) }, UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(15v1), b: EdgeKey(16v1), side: None }, witness: "(-2.6020
+[probe 45] volume 0.0000029973519155732296 ± 0.0000000009519620249991603
+[probe 45] mesh: check Ok(()), signed volume 0.0000029974560516336336
+[probe -30] injective: Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(4v1), shared: Edge(EdgeKey(6v1)), arm: Departure }) CellReceipt { candidates: 20, discharged: 8050, violated: 0, within: 0, refused: 1, splits: 9246, outside: 0, certified: 1596, by_kind: 2, abandoned: 1215 }
+[probe -30] leaf: finished
+[probe -30] tier 3': Ok(())
+[probe -30] volume 0.0000042372394647230916 ± 0.0000000006043611184465997
+[probe -30] mesh: check Ok(()), signed volume 0.000004237260490394456
+test self_intersection_proves_injectivity::designer_b_probe_phase_45 has been running for over 60 seconds
+test self_intersection_proves_injectivity::designer_b_probe_phase_minus_30 has been running for over 60 seconds
+[probe 45] subtract below z=5mm: ok, tier 3 Some("a body")
+test self_intersection_proves_injectivity::designer_b_probe_phase_45 ... ok
+[probe -30] subtract below z=5mm: ok, tier 3 Some("a body")
+test self_intersection_proves_injectivity::designer_b_probe_phase_minus_30 ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 4832 filtered out; finished in 77.56s

@@ -1,0 +1,368 @@
+diff --git a/crates/sweep/tests/self_intersection_proves_injectivity.rs b/crates/sweep/tests/self_intersection_proves_injectivity.rs
+index 829487a9a25..e2b5b6a3654 100644
+--- a/crates/sweep/tests/self_intersection_proves_injectivity.rs
++++ b/crates/sweep/tests/self_intersection_proves_injectivity.rs
+@@ -13338,3 +13338,363 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
+     row::<Interval>("Interval", &mut wrong);
+     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
+ }
++
++// ------------------------------------------------ designer-b probe (throwaway)
++fn probe_sections(phase: f64) -> ([Vec<ProfileLoop<f64>>; 2], [SketchPlane<f64>; 2]) {
++    let rect = vec![ProfileLoop::polygon(
++        [(-0.020, -0.015), (0.020, -0.015), (0.020, 0.015), (-0.020, 0.015)]
++            .iter()
++            .map(|&(x, y)| Point2::new(x, y)),
++    )];
++    let b = (core::f64::consts::PI / 8.0).tan();
++    let r = 0.008;
++    let p = |k: f64| {
++        let t = phase + k * core::f64::consts::FRAC_PI_2;
++        Point2::new(r * t.cos(), r * t.sin())
++    };
++    let circle = vec![profile::test_support::bulge_loop(vec![
++        (p(0.0), b),
++        (p(1.0), b),
++        (p(2.0), b),
++        (p(3.0), b),
++    ])];
++    let places = [0.0, 0.010].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
++    ([rect, circle], places)
++}
++
++fn probe_at(phase_deg: f64, full: bool) {
++    use topo::construction::Construct as _;
++    let tol = tol();
++    let tag = format!("[probe {phase_deg}]");
++    let (sections, places) = probe_sections(phase_deg.to_radians());
++    match sweep::loft_body::<f64>(&sections, &places, 1, tol) {
++        Ok(_) => println!("{tag} today: BUILDS"),
++        Err(e) => println!("{tag} today: {e:?}"),
++    }
++    let lofted = sweep::test_support::loft_body_construction::<f64>(&sections, &places, 1, tol)
++        .expect("constructs");
++    let base = lofted.body.clone();
++    let pt = |b: &Body<f64>, v: VertexKey| topo::readback::vertex_point(b, v).unwrap();
++    let struts: Vec<topo::EdgeKey> = base
++        .edges()
++        .map(|(e, _)| e)
++        .filter(|&e| {
++            let (u, v) = base.edge_vertices(e).unwrap();
++            (pt(&base, u).z - pt(&base, v).z).abs() > 1e-6
++        })
++        .collect();
++    let a0 = 2.0_f64.sqrt() * 0.008;
++    // closed form: fraction along the strut from the circle end.
++    let predicted = |corner: Point3<f64>, on_circle: Point3<f64>| -> f64 {
++        let (x, y) = (corner.x, corner.y);
++        let (a1, b1): ((f64, f64), (f64, f64)) = if x < 0.0 && y < 0.0 {
++            ((0.0, -0.030), (0.040, 0.0))
++        } else if x > 0.0 && y < 0.0 {
++            ((0.040, 0.0), (0.0, 0.030))
++        } else if x > 0.0 && y > 0.0 {
++            ((0.0, 0.030), (-0.040, 0.0))
++        } else {
++            ((-0.040, 0.0), (0.0, -0.030))
++        };
++        let t0 = (-on_circle.y / 0.008, on_circle.x / 0.008);
++        let cr = |p: (f64, f64), q: (f64, f64)| p.0 * q.1 - p.1 * q.0;
++        let c = cr(t0, (b1.0 - a1.0, b1.1 - a1.1));
++        let q = cr(a1, b1);
++        a0 * c / (a0 * c - q)
++    };
++    // the kernel's own walls along each strut: |S_u x S_v| and the signed sine.
++    for &e in &struts {
++        let (u, v) = base.edge_vertices(e).unwrap();
++        let (pu, pv) = (pt(&base, u), pt(&base, v));
++        let (corner, circ) = if pu.z > pv.z { (pv, pu) } else { (pu, pv) };
++        let f = predicted(corner, circ);
++        println!("{tag} strut {e:?}: corner ({:.3},{:.3}) circle ({:.4},{:.4}) closed-form fraction from circle {f:.5}", corner.x, corner.y, circ.x, circ.y);
++        let near = |a: Point3<f64>, b: Point3<f64>| {
++            ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt() < 1e-9
++        };
++        let mut rows = Vec::new();
++        for fk in topo::edge_faces(&base, e) {
++            let Ok(s) = base.face_surface(fk) else { continue };
++            if !matches!(s, Surface::Nurbs(_)) {
++                println!("{tag}   face {fk:?}: not a spline wall");
++                continue;
++            }
++            for uu in [0.0, 1.0] {
++                let (p0, p1) = (s.eval(uu, 0.0), s.eval(uu, 1.0));
++                let fwd = near(p0, corner) && near(p1, circ);
++                let back = near(p0, circ) && near(p1, corner);
++                if fwd || back {
++                    rows.push((fk, s, uu, back));
++                }
++            }
++        }
++        let jet_at = |row: &(FaceKey, &Surface<f64>, f64, bool), g: f64| {
++            // g = fraction from the circle end.
++            let vv = if row.3 { g } else { 1.0 - g };
++            row.1.jet(row.2, vv)
++        };
++        let cross = |a: geom_core::Vec3<f64>, b: geom_core::Vec3<f64>| {
++            geom_core::Vec3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
++        };
++        let norm = |a: geom_core::Vec3<f64>| (a.x * a.x + a.y * a.y + a.z * a.z).sqrt();
++        for row in &rows {
++            let n = |g: f64| {
++                let j = jet_at(row, g);
++                norm(cross(j.du, j.dv))
++            };
++            let (mut gmin, mut nmin) = (0.0, f64::INFINITY);
++            for i in 0..=2000 {
++                let g = f64::from(i) / 2000.0;
++                if n(g) < nmin {
++                    (gmin, nmin) = (g, n(g));
++                }
++            }
++            let j = jet_at(row, f);
++            println!(
++                "{tag}   wall {:?} row u={}: |Su x Sv| at ends {:.3e} {:.3e}; min {:.3e} at fraction {:.4}; at closed form: {:.3e}, |Su| {:.3e}",
++                row.0, row.2, n(0.0), n(1.0), nmin, gmin, n(f), norm(j.du)
++            );
++        }
++        if rows.len() == 2 {
++            let sine = |g: f64| {
++                let (ja, jb) = (jet_at(&rows[0], g), jet_at(&rows[1], g));
++                // u runs into wall a at u=1 and out of wall b at u=0: orient both along +u.
++                let d = ja.dv;
++                let t = cross(ja.du, jb.du);
++                let dot = ja.du.x * jb.du.x + ja.du.y * jb.du.y + ja.du.z * jb.du.z;
++                ((t.x * d.x + t.y * d.y + t.z * d.z) * if rows[0].3 { 1.0 } else { -1.0 }, dot)
++            };
++            let mut prev = sine(0.001).0;
++            for i in 2..=999 {
++                let g = f64::from(i) / 1000.0;
++                let (s, dot) = sine(g);
++                if s.signum() != prev.signum() {
++                    println!("{tag}   kernel walls: det[SuA,SuB,Sv] changes sign at fraction {:.4} (closed form {f:.4}); SuA.SuB there {dot:.3e}", g - 0.0005);
++                }
++                prev = s;
++            }
++        } else {
++            println!("{tag}   rows matched: {}", rows.len());
++        }
++    }
++    let split_all = |body: &mut Body<f64>, delta: f64| -> Vec<VertexKey> {
++        struts
++            .iter()
++            .map(|&e| {
++                let (u, v) = body.edge_vertices(e).unwrap();
++                let (pu, pv) = (pt(body, u), pt(body, v));
++                let curve = body.get_edge(e).unwrap().curve;
++                let (t0, t1) = body
++                    .get_curve_geom(curve)
++                    .and_then(|c| c.certified())
++                    .expect("certified")
++                    .params();
++                let (f, circle_first) = if pu.z > pv.z {
++                    (predicted(pv, pu), true)
++                } else {
++                    (predicted(pu, pv), false)
++                };
++                let f = f + delta;
++                let t = if circle_first { t0 + f * (t1 - t0) } else { t1 - f * (t1 - t0) };
++                body.split_edge(e, t, tol).expect("splits").vertex
++            })
++            .collect()
++    };
++    for delta in [0.0, 1e-7, 1e-5, 1e-3, 1e-2, -1e-2] {
++        let mut b = base.clone();
++        split_all(&mut b, delta);
++        match topo::validate_geometric(&b, tol) {
++            Ok(()) => println!("{tag} cut at closed form {delta:+e}: tier 3 OK"),
++            Err(f) => println!(
++                "{tag} cut at closed form {delta:+e}: tier 3 refuses {} finding(s); first: {:?}",
++                f.len(),
++                f.first()
++            ),
++        }
++    }
++    if !full {
++        return;
++    }
++    let mut b = base.clone();
++    let flats = split_all(&mut b, 0.0);
++    println!("{tag} tier 2: {:?}", topo::validate_closed(&b));
++    let t3 = topo::validate_geometric(&b, tol);
++    for &v in &flats {
++        println!("{tag} cut vertex at {:?}", pt(&b, v));
++    }
++    if t3.is_ok() {
++        let report = injective(&b, None, BUDGET);
++        println!("{tag} injective: {:?} {:?}", report.verdict, report.receipt);
++    }
++    match <f64 as topo::AtRestPolicy>::leaf(topo::Built::of(b), tol) {
++        Err(f) => println!("{tag} leaf refuses: {f:?}"),
++        Ok(leaf) => {
++            println!("{tag} leaf: finished");
++            println!(
++                "{tag} tier 3': {:?}",
++                topo::validate_pseudomanifold(&leaf, &topo::ContactRecords::default(), tol)
++            );
++            match topo::mass_properties(&leaf, tol, topo::test_support::pinned_resolution(tol)) {
++                Ok(m) => println!("{tag} volume {} ± {}", m.enclosure.volume, m.enclosure.volume_pad),
++                Err(e) => println!("{tag} volume refuses: {e:?}"),
++            }
++            match mesh::tessellate(&leaf, 1e-5, tol) {
++                Ok(m) => println!(
++                    "{tag} mesh: check {:?}, signed volume {}",
++                    mesh::validate::check_mesh(&m),
++                    mesh::validate::signed_volume(&m)
++                ),
++                Err(e) => println!("{tag} mesh refuses: {e:?}"),
++            }
++            let brick = <f64 as topo::AtRestPolicy>::leaf(
++                topo::Built::of(topo::test_support::brick::<f64>(
++                    (-1.0, 1.0),
++                    (-1.0, 1.0),
++                    (-1.0, 0.005),
++                    tol,
++                )),
++                tol,
++            )
++            .expect("the brick finishes");
++            match topo::subtract(&leaf, &brick, tol) {
++                Ok(r) => println!(
++                    "{tag} subtract below z=5mm: ok, tier 3 {:?}",
++                    r.body().map(|_| "a body")
++                ),
++                Err(e) => println!("{tag} subtract refuses: {e}"),
++            }
++        }
++    }
++}
++
++#[test]
++fn designer_b_probe_phase_0() {
++    probe_at(0.0, false);
++}
++
++#[test]
++fn designer_b_probe_phase_minus_30() {
++    probe_at(-30.0, true);
++}
++
++fn probe_extra(phase_deg: f64) {
++    let tol = tol();
++    let tag = format!("[extra {phase_deg}]");
++    let (sections, places) = probe_sections(phase_deg.to_radians());
++    let lofted = sweep::test_support::loft_body_construction::<f64>(&sections, &places, 1, tol)
++        .expect("constructs");
++    let body = &lofted.body;
++    let walls: Vec<&Surface<f64>> = body
++        .faces()
++        .filter_map(|(k, _)| body.face_surface(k).ok())
++        .filter(|s| matches!(s, Surface::Nurbs(_)))
++        .collect();
++    println!("{tag} spline walls: {}", walls.len());
++    // v at height z on the row u of a wall (z is monotone in v).
++    let v_at = |s: &Surface<f64>, u: f64, z: f64| {
++        let up = s.eval(u, 1.0).z > s.eval(u, 0.0).z;
++        let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
++        for _ in 0..60 {
++            let m = 0.5 * (lo + hi);
++            if (s.eval(u, m).z < z) == up { lo = m } else { hi = m }
++        }
++        0.5 * (lo + hi)
++    };
++    // level sections: does the outline cross itself?
++    for h in [0.1, 0.25, 0.5, 0.75, 0.9] {
++        let z = 0.010 * h;
++        let mut segs: Vec<[(f64, f64); 2]> = Vec::new();
++        for s in &walls {
++            let n = 400;
++            let p = |i: usize| {
++                let u = i as f64 / n as f64;
++                let q = s.eval(u, v_at(s, u, z));
++                (q.x, q.y)
++            };
++            for i in 0..n {
++                segs.push([p(i), p(i + 1)]);
++            }
++        }
++        let o = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
++            (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
++        };
++        let mut hits = Vec::new();
++        for i in 0..segs.len() {
++            for j in (i + 1)..segs.len() {
++                let ([a, b], [c, d]) = (segs[i], segs[j]);
++                if o(a, b, c) * o(a, b, d) < 0.0 && o(c, d, a) * o(c, d, b) < 0.0 {
++                    hits.push((i / 400, j / 400, a));
++                }
++            }
++        }
++        println!(
++            "{tag} level section at height fraction {h} (from the rectangle): {} proper crossing(s){}",
++            hits.len(),
++            hits.first().map_or(String::new(), |h| format!("; first between walls #{} and #{} near ({:.5},{:.5})", h.0, h.1, h.2.0, h.2.1))
++        );
++    }
++    // one strut: the one at the rectangle corner (-20,-15).
++    let corner = Point3::new(-0.020, -0.015, 0.0);
++    let near = |a: Point3<f64>, b: Point3<f64>| {
++        ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt() < 1e-9
++    };
++    let cross = |a: geom_core::Vec3<f64>, b: geom_core::Vec3<f64>| {
++        geom_core::Vec3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
++    };
++    let mut rows = Vec::new();
++    for s in &walls {
++        for uu in [0.0, 1.0] {
++            for (v0, back) in [(0.0, false), (1.0, true)] {
++                if near(s.eval(uu, v0), corner) {
++                    rows.push((*s, uu, back));
++                }
++            }
++        }
++    }
++    println!("{tag} rows at the corner strut: {}", rows.len());
++    // g = fraction from the circle end.
++    let jet = |r: &(&Surface<f64>, f64, bool), g: f64| r.0.jet(r.1, if r.2 { g } else { 1.0 - g });
++    if rows.len() == 2 {
++        let det = |g: f64| {
++            let (ja, jb) = (jet(&rows[0], g), jet(&rows[1], g));
++            let t = cross(ja.du, jb.du);
++            t.x * ja.dv.x + t.y * ja.dv.y + t.z * ja.dv.z
++        };
++        let mut changes = Vec::new();
++        let mut prev = det(0.0005);
++        for i in 1..2000 {
++            let g = (f64::from(i) + 0.5) / 2000.0;
++            let d = det(g);
++            if d.signum() != prev.signum() {
++                changes.push(g - 0.00025);
++            }
++            prev = d;
++        }
++        println!("{tag} sign changes of det[SuA,SuB,Sv] at fractions from the circle: {changes:?}");
++        for &g0 in &changes {
++            for g in [g0 - 0.02, g0, g0 + 0.02] {
++                for (name, r) in ["A", "B"].iter().zip(&rows) {
++                    let j = jet(r, g);
++                    let n = cross(j.du, j.dv);
++                    let len = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
++                    println!(
++                        "{tag}   fraction {g:.4} wall {name} (u={}): Su ({:+.4e},{:+.4e},{:+.4e}) |n| {:.3e} n/|n| ({:+.3},{:+.3},{:+.3})",
++                        r.1, j.du.x, j.du.y, j.du.z, len, n.x / len, n.y / len, n.z / len
++                    );
++                }
++            }
++        }
++    }
++}
++
++#[test]
++fn designer_b_extra() {
++    for phase in [0.0, -30.0, 45.0] {
++        probe_extra(phase);
++    }
++}
++
++#[test]
++fn designer_b_probe_phase_45() {
++    probe_at(45.0, true);
++}
