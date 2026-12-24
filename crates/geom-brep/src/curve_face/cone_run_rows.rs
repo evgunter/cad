@@ -10,8 +10,8 @@ use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
 use super::carrier_distance::{Between, Run, RunReading, between, run_on, run_reading};
 use super::pose::{PoseRefusal, PoseRung};
-use super::{CrossWhy, OnSpan, Pose, cross};
-use crate::curve_pair::{Span, SpanEnd};
+use super::{CrossWhy, OnSpan, Pose, cross, ends_agree};
+use crate::curve_pair::{MeetFault, Span, SpanEnd};
 
 const HALF_ANGLES: [f64; 3] = [0.2, 0.7, 1.3];
 
@@ -506,4 +506,26 @@ fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
             }
         }
     }
+}
+
+/// **An end given a meeting on a cone is checked against its vertex**
+/// (`ends_agree`), as on a cylinder: a touch joined to the end `0.5ε` off
+/// is that end's, so a vertex decided off the cone there contradicts it,
+/// and one not decided off agrees.
+///
+/// Mutant: an end's point on a cone unread, red.
+#[test]
+fn a_vertex_off_a_cone_contradicts_its_ends_meeting() {
+    let surface = cone(0.7);
+    let c = beside(0.7, 1.0, 1.0, (0.0, 0.1));
+    let end = rises_to(&surface, &c, (0.0, 1.0), 0.5 * band().zero());
+    let span = Span::new(&c, (-0.5, end));
+    let answer = cross(&span, &surface, band());
+    let agree = |off| ends_agree(&span, &surface, &answer, ([false, off], false), band());
+    assert!(agree(false).is_ok());
+    let fault = agree(true);
+    assert!(
+        matches!(fault, Err(MeetFault::Contradiction { .. })),
+        "{fault:?}"
+    );
 }

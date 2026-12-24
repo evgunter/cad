@@ -1342,7 +1342,8 @@ impl<T: Decide> Walked<T> {
 /// against the surface ([`super::carrier_distance::end_reading`]): in the
 /// band's gap, [`MeetFault::Escalated`] on it; decided either way,
 /// [`MeetFault::Contradiction`]. On a surface with no distance here (a
-/// cone, a spline) the carrier's end is unread and nothing is checked.
+/// spline, and a cone but for a line's end) the carrier's end is unread and
+/// nothing is checked.
 pub fn ends_agree<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
