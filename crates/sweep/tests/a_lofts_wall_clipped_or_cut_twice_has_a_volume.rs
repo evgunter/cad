@@ -411,16 +411,21 @@ fn a_clipped_belly_holds_a_knot() {
     }
 }
 
-/// **Every upright cut from the rims to the belly's top**, of the knotted
-/// barrel and of ones a few ε off symmetric.
+/// **Every upright cut of the knotted barrel, from its rims to its top.**
 ///
 /// Red against: a corner edge's crossing refused where its slope at the knot
-/// is rounding, or a few ε.
+/// is rounding.
 #[test]
 fn a_knotted_barrel_is_clipped_at_every_depth() {
     for c in [1.05, 1.1, 1.15, 1.19, 1.21, 1.3, 1.36] {
         cut_in_turn(KNOTTED, &[x_past(c)]);
     }
+}
+
+/// **The knotted barrel a few ε off symmetric**, clipped upright: its corner
+/// edges are flat a little to one side of the knot.
+#[test]
+fn a_nearly_symmetric_knotted_barrel_is_clipped() {
     for off in [-3.0, 0.3, 3.0] {
         let off = off * tol().eps();
         cut_in_turn(Loft { off, ..KNOTTED }, &[x_past(1.2)]);
