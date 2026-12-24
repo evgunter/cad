@@ -270,8 +270,11 @@ fn a_bar_twists_about_an_axis_across_its_section() {
     holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
 }
 
-/// The slots of each screw, in order, and the number each is edited to.
-fn edits() -> Vec<(&'static str, Swept, Vec<(SlotId, Formula)>)> {
+/// A screw's slots in order, each with the number it is edited to.
+type Numbers = Vec<(SlotId, Formula)>;
+
+/// Screws whose slots are all listed.
+fn edits() -> Vec<(&'static str, Swept, Numbers)> {
     let line = |x: f64, y: f64, spin: f64| {
         vec![
             (SlotId::AxisLine(LineMove::SlideX), len(x)),
@@ -364,18 +367,19 @@ fn an_edit_of_the_outline_builds_the_rod_again() {
     rebuilt("the crest", &prior, &after, s.screw);
 }
 
-/// **A screw turns about a line drawn beside its section**: a leg of a path
-/// on the wire's frame. An edit of that path alone, which is no number and
-/// no operand of the screw's own, builds the screw again; and an outline's
-/// own leg is no axis, since the outline would lie on it.
+/// **A screw turns about a line drawn beside its section**: a side of
+/// another profile on the wire's frame. An edit of that profile alone,
+/// which is no number and no operand of the screw's own, builds the screw
+/// again; and an outline's own leg is no axis, since the outline would lie
+/// on it.
 #[test]
 fn an_axis_along_a_drawn_leg_follows_it() {
-    let drawn_on = |frame, points: &[(f64, f64)], closed| ProfileProgram {
+    let drawn_on = |frame, points: &[(f64, f64)]| ProfileProgram {
         on: Some(editor_core::DrawnOn {
             frame: Operand::Var(frame),
             faces: Vec::new(),
         }),
-        ..program(points, closed)
+        ..program(points, true)
     };
     let doc = empty();
     let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
@@ -383,13 +387,13 @@ fn an_axis_along_a_drawn_leg_follows_it() {
     let (doc, datum) = insert(doc, Node::datum(world, bundle));
     let frame = fixture::out(&doc, datum);
     let (a, b, h) = (4.5e-3, 5.5e-3, 0.5e-3);
-    let square = drawn_on(frame, &[(a, -h), (b, -h), (b, h), (a, h)], true);
+    let square = drawn_on(frame, &[(a, -h), (b, -h), (b, h), (a, h)]);
     let (doc, section) = insert(doc, Node::Profile(square));
-    let up = drawn_on(frame, &[(0.0, 0.0), (0.0, 1.0e-3)], false);
-    let (doc, line) = insert(doc, Node::Path(up));
+    let up = drawn_on(frame, &[(0.0, 0.0), (0.0, 1.0e-3), (-1.0e-3, 0.0)]);
+    let (doc, line) = insert(doc, Node::Profile(up));
     let leg = |doc: &ProfileDoc, of, at: usize| {
-        let Some(Node::Path(p)) = doc.node(of) else {
-            panic!("a path");
+        let Some(Node::Profile(p) | Node::Path(p)) = doc.node(of) else {
+            panic!("a drawing");
         };
         Pose2Def::along(editor_core::DrawnPiece {
             step: p.ids[0][at],
