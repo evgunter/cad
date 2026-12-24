@@ -33,8 +33,8 @@ The test also takes 351 s here. It took 61 s on a hosted run at
 
 ## What closes it
 
-Two edges of the circle's own loop are read as perhaps meeting over a box
-`1e-6` either side. No member's circle meets itself, so the reading is one
-that a narrower box would settle. Decide whether that arm can read the two
-arcs apart over this box. If it can, fix it there. If not, re-pin the cell to
+Two edges of one planar face's loop are read as perhaps meeting over a box
+`1e-6` either side. The slab of a circle meets itself nowhere, at any member,
+and over the row's narrow box it finishes. Which face and edges they are is
+not traced. Decide whether that arm can read the two apart over this box. If it can, fix it there. If not, re-pin the cell to
 the new finding, with the cause in the test's doc.
