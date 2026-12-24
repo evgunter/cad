@@ -687,3 +687,36 @@ fn a_faces_senses_are_levered_from_where_they_are_read() {
         "the senses read in band at the face's reach from its edge: {got:?}"
     );
 }
+
+/// MEASUREMENT ONLY: a wall's notch, its far side leaning `k`, filled by a
+/// second block's wall in the same plane, turned about a general axis.
+#[test]
+fn zz_filled_notch_corners() {
+    use geom_core::Point3;
+    let t = tol();
+    for (at, turn) in [("rest", 0.0), ("quarter-ish", 0.37), ("general", 1.234)] {
+        for k in [0.0, 0.3, -0.3, 1.0, -1.0, 3.0, -3.0] {
+            for shift in [0.0, 0.0123] {
+                let base = crate::test_support::prism_z::<f64>(
+                    &[(-5.0, 0.0), (9.0, 0.0), (9.0, 1.0), (2.0 + 0.5 * k, 1.0), (2.0, 0.5), (1.0 - shift, 0.5), (1.0 - shift, 1.0), (-5.0, 1.0)],
+                    -3.0, 0.0, t).body;
+                let tool = crate::test_support::prism_z::<f64>(
+                    &[(-7.0, 0.5), (2.0, 0.5), (2.0 + k, 1.5), (-7.0, 1.5)], 0.0, 1.0, t).body;
+                let what = format!("NOTCH {at} k {k} shift {shift}");
+                let pose = |b: crate::Body<f64>| {
+                    let b = finished("a block", b, t);
+                    if turn == 0.0 { return b; }
+                    [geom_core::UnitVec3::exact_z(), geom_core::UnitVec3::exact_x()].into_iter().fold(b, |b, axis| {
+                        let m = geom_core::RigidMotion::rotation_about_axis(Point3::new(0.1, 0.2, 0.3), axis, turn).unwrap();
+                        b.moved_by(&crate::Isometry::Proper(m), t).unwrap()
+                    })
+                };
+                let (a, b) = (pose(base), pose(tool));
+                for (o, out) in [("ab", super::union(&a, &b, t)), ("ba", super::union(&b, &a, t))] {
+                    let v = match out { Ok(_) => "ok".to_owned(), Err(e) => format!("{e:?}") };
+                    println!("{what} {o}: {}", &v[..v.len().min(330)]);
+                }
+            }
+        }
+    }
+}

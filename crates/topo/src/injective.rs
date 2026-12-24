@@ -23090,6 +23090,33 @@ fn first_order(
             };
         }
     }
+    // MEASUREMENT ONLY: `EDGEWISE` reads one face piece by piece, the
+    // partner against that piece's own shared edge and its ends alone.
+    if near.edges.len() > 1 && std::env::var_os("EDGEWISE").is_some() {
+        let unposed = FacePoses::default();
+        let unposed = Poses::none(&unposed);
+        let by_edge = |mine: &[&Presented<'_>], first: bool| {
+            !mine.is_empty() && mine.iter().all(|&q| {
+                let own: Vec<(usize, usize)> = near.edges.iter().copied()
+                    .filter(|&(i, _)| x.boundary.edges.get(i).is_some_and(|r| q.zero.along(r.key)))
+                    .collect();
+                let [(i, j)] = own[..] else { return false };
+                let Some(r) = x.boundary.edges.get(i) else { return false };
+                let one = Near { edges: vec![(i, j)], vertices: near.vertices.iter().copied().filter(|v| r.ends.contains(v)).collect() };
+                let (other, k) = if first { (y, j) } else { (x, i) };
+                present(other, &[k], &one.vertices, band, &unposed).is_ok_and(|p| {
+                    let rs = p.pieces();
+                    rs.iter().all(|&r| {
+                        let (a, b) = if first { (q, r) } else { (r, q) };
+                        pieces_parted(x, y, &one, a, b, extent, band)
+                    })
+                })
+            })
+        };
+        if by_edge(&qxs, true) || by_edge(&qys, false) {
+            return Outcome::Certified { corner: true };
+        }
+    }
     // The pair's one shared vertex `v`, with shared edges near: the plane
     // through `v` alone, each face presented against `v` alone. Its own
     // path, not one more separator of the list above: those are read on
