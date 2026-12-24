@@ -78,3 +78,15 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "h3_cmp"
+path = "tests/h3_cmp.rs"
+
+[[test]]
+name = "h3_aim"
+path = "tests/h3_aim.rs"
+
+[[test]]
+name = "h3_probe"
+path = "tests/h3_probe.rs"

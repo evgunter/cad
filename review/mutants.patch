@@ -1,0 +1,118 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index e7dccf302..78ac10fdd 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -83,6 +83,8 @@ use geom_core::{Band, Decide, Indeterminate, Point3};
+ use crate::roots::{RootRefusal, Unsettled};
+ use pose::Coplanarity;
+ 
++pub(crate) fn h3m(n: u32) -> bool { std::env::var("H3M").is_ok_and(|v| v == n.to_string()) }
++
+ /// Whether `predicate` is decided by the curve-pair reader: a name of a
+ /// family declared in this module or under it.
+ #[must_use]
+@@ -958,13 +960,16 @@ impl<T: Decide> Found<T> {
+         T: geom::StoresFoot,
+     {
+         let placed = || {
+-            let places = [a.place_param(c.ta, band), b.place_param(c.tb, band)];
++            let mut places = [a.place_param(c.ta, band), b.place_param(c.tb, band)];
++            if h3m(1) { places[1] = Ok(Place::Inside); }
++            if h3m(2) { places[0] = Ok(Place::Inside); }
+             if places.contains(&Ok(Place::Past)) {
+                 return Ok(None);
+             }
+             let gap = geom_core::Margin::norm3(b.carrier().eval(c.tb) - c.point);
+             let gap = geom_core::k_stats::decide_reported(PairWalkRead::PairGap, gap, band)
+                 .map_err(Escalation::erased)?;
++            if h3m(3) && gap.sign != geom_core::Sign::Zero { return Ok(None); }
+             if gap.sign != geom_core::Sign::Zero {
+                 return Err(MeetFault::Unsettled(Unsettled::Meter {
+                     row: PairWalkRead::PairGap.erased(),
+diff --git a/crates/geom-brep/src/curve_pair/plane.rs b/crates/geom-brep/src/curve_pair/plane.rs
+index 07e232f50..86ab9e0a5 100644
+--- a/crates/geom-brep/src/curve_pair/plane.rs
++++ b/crates/geom-brep/src/curve_pair/plane.rs
+@@ -129,6 +129,7 @@ impl<T: Decide> SketchSpan<T> {
+                 let seamed = world.spun_toward(a - arc.centre);
+                 let run = match turn {
+                     ArcSweep::Ccw => seamed,
++                    ArcSweep::Cw if super::h3m(5) => seamed,
+                     ArcSweep::Cw => seamed.reversed_as_difference(),
+                 };
+                 let frame = Frame::of_motion(&run.with_origin(lifted(arc.centre)));
+@@ -180,7 +181,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
+         [a, b]: [(SurfaceKey, Span<'a, T>); 2],
+     ) -> Result<Self, PlanePairRefusal> {
+         let record = plane.key();
+-        for (edge, _) in [&a, &b] {
++        for (edge, _) in [&a, &b].into_iter().take(if super::h3m(11) { 1 } else { 2 }) {
+             if *edge != record {
+                 return Err(PlanePairRefusal::OffRecord {
+                     edge: *edge,
+@@ -251,7 +252,9 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
+     /// `m` at its holder's point: the first edge's end where it is at one,
+     /// else the second's, else the first's own point there.
+     fn given(&self, m: Meeting<T>) -> Meeting<T> {
++        if super::h3m(6) { return m; }
+         let point = match (&self.a.edge, &self.b.edge) {
++            (Some(a), Some(_)) if super::h3m(7) => a.carrier().eval(a.at(m.on_a)),
+             (Some(a), Some(b)) => end_of(a, m.on_a)
+                 .or_else(|| end_of(b, m.on_b))
+                 .unwrap_or_else(|| a.carrier().eval(a.at(m.on_a))),
+@@ -268,6 +271,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
+ /// It is a place ([`Real::from_place`]): its tangent is zero, and the
+ /// spans' own motion stays in the differences.
+ fn stood<T: Decide>(p: Point3<T>) -> Point3<T> {
++    if super::h3m(8) { return p; }
+     let at = |x: T| x.middle().map_or(x, |m| T::from_place(m));
+     Point3::new(at(p.x), at(p.y), at(p.z))
+ }
+@@ -287,6 +291,8 @@ impl<T: Decide> InPlane<'_, T> {
+     fn span(&self, band: Band) -> Span<'_, T> {
+         let whole = Span::new(&self.carrier, self.params);
+         match self.ends {
++            None if super::h3m(9) => whole,
++            Some(_) if super::h3m(10) => whole,
+             None => whole.endless(),
+             Some([start, stop]) => {
+                 whole
+@@ -320,6 +326,7 @@ impl<T: Decide> Chart<T> {
+     fn frame(&self, at: &Frame<T>) -> Frame<T> {
+         let run = RigidMotion::world().spun_onto(self.direction(at.u_ref_unit()));
+         let side = at.axis().dot(self.0.axis());
++        let side = if super::h3m(4) { T::one() } else { side };
+         let run = RigidMotion::select_le_zero(side, run.reversed_as_difference(), run);
+         Frame::of_motion(&run.with_origin(self.point(at.origin())))
+     }
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index c618170ba..8ef0591b1 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1890,7 +1890,7 @@ fn line_conic<T: geom::StoresFoot>(
+     );
+     let cleared = || known.is_empty() && spans_apart((a, n), (b, n), band);
+     if planes == Coplanarity::Given {
+-        return if parted(&at, band) || cleared() {
++        return if (!super::h3m(12) && parted(&at, band)) || (!super::h3m(13) && cleared()) {
+             Ok(Pose::Apart)
+         } else {
+             line_beside_conic((a, b), (line, &k), planes, known, band)
+@@ -1993,7 +1993,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
+             return Ok(Some(Candidate {
+                 point,
+                 ta: line.param(point),
+-                tb: theta,
++                tb: if super::h3m(15) { theta + T::from_f64(1e-6) } else { theta },
+                 bound: None,
+                 root,
+             }));
+@@ -2423,7 +2423,7 @@ fn conic_conic<T: geom::StoresFoot>(
+             && spans_apart((a, ka.axis()), (b, kb.axis()), band)
+     };
+     if planes == Coplanarity::Given {
+-        return if cleared() {
++        return if !super::h3m(14) && cleared() {
+             Ok(Pose::Apart)
+         } else {
+             conics_in_one_plane((a, b), (&ka, &kb), (coplanar, T::zero(), arm), known, band)
