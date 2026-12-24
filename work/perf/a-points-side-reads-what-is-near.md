@@ -24,3 +24,8 @@ A finished body now holds its faces' boxes and the reach of all of them
 asks. The boolean's crossing sweep and its point-in-solid questions start
 there. A question reads the faces whose box holds its point, the rings of
 such a face whose box does, and the faces that its rays meet.
+
+After: the 8 questions are 9.3M of the 99-hole cut's 2,100M. What of them
+still grows with the holes is the walk of a cap's own loops, cheap for
+each, and a ray that runs along a row
+(`a-ray-reads-every-face-on-its-line-past-its-answer`).
