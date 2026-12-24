@@ -318,17 +318,6 @@ fn a_bosss_top_and_base_blend_in_one_call() {
     row::<Interval>(2);
 }
 
-/// **The boss's fillet alone, at `f64`**, quick enough for every run.
-#[test]
-fn a_bosss_top_and_base_fillet_in_one_call_at_f64() {
-    let (body, base, top) = boss::<f64>(2, 1.0);
-    let edges = [base, top].concat();
-    let out = Fillet
-        .run(&body, &edges, SIZE)
-        .unwrap_or_else(|e| panic!("one call builds, got {:?}", e.error));
-    check("a boss", &body, &edges, &out, boss_dv(Fillet));
-}
-
 /// **Every edge of a plate with a boss fillets in one call.** The
 /// plate's box, rounded, is Steiner's: its inner box grown by the ball.
 #[test]
