@@ -1,11 +1,6 @@
-//! PR 3 adversarial review — target 5 (the in-plane total order) and
-//! D9: a TILTED split plane (non-axis normal, non-dyadic components)
-//! driven through the full pipeline on both lanes — the in-plane
-//! frame arm, the exact-order comparator on computed (inexact)
-//! crossing coordinates, byte-identical f64 replay, and f64↔interval
-//! structural agreement. The acceptance suite only ever splits by
-//! axis planes, where the frame degenerates to exact coordinate
-//! pairs — this file is the non-trivial-frame witness.
+//! **A split by a tilted plane** (non-axis normal, non-dyadic
+//! components), whose crossings are computed: byte-identical `f64` replay,
+//! and `f64`↔`Interval` structural agreement.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -22,7 +17,7 @@ fn body_of<T: topo::AtRestPolicy>(part: &SplitPart<T>) -> &Body<T> {
 
 /// Tilted plane x + y = 2 (unit normal (1,1,0)/√2 — NON-dyadic) on a
 /// 4×4×1 box: crossings at dyadic positions but through inexact
-/// arithmetic; the sort happens in a genuinely rotated frame.
+/// arithmetic.
 fn tilted<T: geom_core::Decide>() -> SplitPlane<T> {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     topo::test_support::split_plane(
@@ -72,7 +67,7 @@ fn tilted_plane_f64_and_replay() {
     );
     assert!((vb - 2.0).abs() < 1e-9, "below {vb}");
     assert!((va + vb - v0).abs() <= 1e-12 * v0);
-    // D9 byte-identical replay under the rotated frame.
+    // D9 byte-identical replay.
     let again = split(&fx, &tilted(), Tol::witness()).unwrap();
     assert_eq!(format!("{above:?}"), format!("{:?}", body_of(&again.above)));
     assert_eq!(format!("{below:?}"), format!("{:?}", body_of(&again.below)));

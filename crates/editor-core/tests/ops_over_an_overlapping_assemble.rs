@@ -750,11 +750,9 @@ fn a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own() {
 /// one solid of one shell. The same split with the rod clear of the
 /// floor edge builds the same way.
 ///
-/// At Interval the split refuses in its join (`OrderEscalated`), with or
-/// without the rod through the floor edge, and with a rod apart from the
-/// block too, while the holed block alone builds there: the join's
-/// reading of a two-solid operand under this plane, before any nesting
-/// (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
+/// At Interval each side holds its two solids too. Red there if the join
+/// orders crossings of different faces: two of them, on the two solids,
+/// share a coordinate of the plane, computed apart.
 #[test]
 fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
     // The block above x + z = 3.5 is 39.5 less the pocket's 2, below
@@ -796,10 +794,12 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
                 "{what}: the ⊔'s one finding"
             );
         }
-        let why = at_interval(&doc, cut, 0).expect_err("refused at Interval");
-        assert!(
-            why.contains("Split(Join(OrderEscalated"),
-            "{what}: at Interval the refusal is the join's: {why}"
-        );
+        for port in [0, 1] {
+            assert_eq!(
+                at_interval(&doc, cut, port),
+                Ok(2),
+                "{what}, side {port}: the solids at Interval"
+            );
+        }
     }
 }
