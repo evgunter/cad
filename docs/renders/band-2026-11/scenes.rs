@@ -31,7 +31,10 @@ fn slab(loops: Vec<ConstructedLoop<f64>>, z0: f64, h: f64) -> AtRestBody<f64> {
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     extrude(
         &validated(plane, loops, tol()).expect("the profile validates"),
-        Extrusion::straight(h, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .expect("the profile extrudes")

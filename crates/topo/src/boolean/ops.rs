@@ -1148,19 +1148,11 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
 /// An in-band reading of whether two straight edges lie on one line
 /// ([`BooleanDecision::LineEdges`]), of the subtracted solid's or of the
 /// result's: a reading of the input, which moving its geometry reaches.
-/// Read past the rounding of edges too long for the tolerance
-/// ([`crate::census::is_span_precision`]), it is that precision limit
-/// instead ([`BooleanDecision::LineSpanPrecision`]), which no move apart
-/// reaches.
 pub(super) fn collinear_escalated(
     (_, diag): ([crate::entity::EdgeKey; 2], Indeterminate),
 ) -> BooleanError {
     BooleanError::Escalated {
-        decision: if crate::census::is_span_precision(diag.predicate) {
-            BooleanDecision::LineSpanPrecision
-        } else {
-            BooleanDecision::LineEdges
-        },
+        decision: BooleanDecision::LineEdges,
         diag,
     }
 }
@@ -4046,7 +4038,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             .iter()
             .any(|s| s.faces.contains(&f1) && s.faces.contains(&f2))
     };
+    let mut pass = crate::wedge_reach::Describing::of(body);
     for edge in worklist {
+        let body = &*pass;
         let corrupt = || DescribeRefusal::failed(edge, EdgeDescribeFailure::NotWalkable);
         let edge_data = body.get_edge(edge).ok_or_else(corrupt)?.clone();
         let sides = crate::readback::edge_sides_of(body, edge, &edge_data);
@@ -4060,13 +4054,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach_read = crate::wedge_reach(
-            body,
-            [sides.plus.face, sides.minus.face],
-            carrier,
-            interval,
-            band,
-        );
+        let reach_read =
+            pass.points()
+                .wedge_reach([sides.plus.face, sides.minus.face], carrier, interval, band);
         let reach = reach_read.bounds();
         let witness = draft.witness;
         let face = |side: crate::readback::EdgeSide, surface| {
@@ -4096,7 +4086,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     ],
                     band,
                 );
-                body.describe_intersection(
+                pass.describe_intersection(
                     crate::policy_lane::KernelSite::SeamIntersection,
                     edge,
                     drafted,
@@ -4169,7 +4159,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                         pair: geom_brep::SurfacePair::new(s1, s2),
                         witness,
                     };
-                    body.restate_edge(
+                    pass.restate_edge(
                         crate::policy_lane::KernelSite::SeamTangency,
                         edge,
                         description,
@@ -4192,7 +4182,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                         geom_brep::RestLocus::Pair(_) => EdgeDescribeFailure::Pair,
                     };
                     let description = c.restated_at(rest).description;
-                    body.restate_edge(
+                    pass.restate_edge(
                         crate::policy_lane::KernelSite::SeamAtRest,
                         edge,
                         description,
@@ -8288,9 +8278,9 @@ fn sphere_pair_cut<T: Decide>(
                 meridian: None,
             })
         }
-        Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::Escalated {
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(BooleanError::Escalated {
             decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-            diag,
+            diag: margin.reading(),
         }),
         Ok(_) | Err(_) => Err(corrupt(
             "extent scan: spheres the scan decided cross have no section circle",
