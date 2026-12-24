@@ -18,6 +18,10 @@ its chord down the axis, revolved by 1 rad: a wedge of an apple's sheet.
 (`crates/topo/src/clearance/part_distance.rs`, `ask_rest`) it refuses
 `BandGap` in 2 of 16 poses. With none asked it is embedded in all 16.
 
+**A wider wedge does it too.** Cut by 4 rad, the same body is embedded on main
+and refuses in 1 of 3 poses with its rests asked (the review's last look at
+PR 10220, on `2e0f670e86`).
+
 **Not traced.** At smaller sizes the family embeds. **Why P3**: a body this
 size with such a face is rare, and the rests are asked only at `f64`, where no
 door builds a body by the question today.

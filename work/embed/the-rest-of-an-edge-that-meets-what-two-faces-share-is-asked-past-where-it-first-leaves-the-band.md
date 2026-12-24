@@ -228,6 +228,8 @@ on a moved body, the feet read as they run, and no ask after a held refusal
   PR 10420). With it mended all that were found are embedded: `sweep`'s
   `a_rod_across_the_tubes_faces_are_parted_beside_their_corner` and
   `a_small_cross_drilled_rod_is_embedded_turned`.
-- **What no row holds**: that `ask` reads `short_head` at all. With that call
-  dropped the rows on the asking stay green; `short_head` itself has a row. No
-  body is known whose head stops short.
+- **A head that runs out of cuts in the band** is refused by its budget and
+  not as an edge found in the band
+  (`an_arc_whose_head_runs_out_of_cuts_in_the_band_refuses_by_the_head`): a half
+  circle of radius 0.4 that rises 13 eps over a flat face, at eps 1e-9 or
+  finer. No body is known that holds such an edge.
