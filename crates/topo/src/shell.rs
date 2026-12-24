@@ -752,7 +752,29 @@ impl<T: Real> ShellError<T> {
     pub fn capped(&self) -> Option<geom_core::descent::Capped> {
         match self {
             Self::Face { error, .. } | Self::Lift { error, .. } => error.capped(),
-            _ => None,
+            Self::Band { .. }
+            | Self::Thickness { .. }
+            | Self::NoSolid
+            | Self::Roles { .. }
+            | Self::Partition { .. }
+            | Self::WallClearance { .. }
+            | Self::OffsetsCross { .. }
+            | Self::CavityCrosses { .. }
+            | Self::CavityUncertified { .. }
+            | Self::ChartSenseMixed { .. }
+            | Self::OpenFaceStale { .. }
+            | Self::OpenFaceRepeated { .. }
+            | Self::OpenFacesExhaustShell { .. }
+            | Self::OpenFacesDisconnect { .. }
+            | Self::OpenFaceChartPartial { .. }
+            | Self::Insert { .. }
+            | Self::OpenFaceRimNotExpressible { .. }
+            | Self::Rim { .. }
+            | Self::Escalated { .. }
+            | Self::RimSeamMixed { .. }
+            | Self::Join { .. }
+            | Self::Carry { .. }
+            | Self::NotValid { .. } => None,
         }
     }
 
@@ -1144,6 +1166,8 @@ impl<T: Real> AsShelled<'_, T> {
             R::Fit {
                 error:
                     F::BoundNotFinite {
+                        out,
+                        open,
                         d,
                         tolerance,
                         best: None,
@@ -1152,9 +1176,28 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "no refinement of the offset surface's fit could bound its error for a wall {} m \
-                 thick, so it cannot be certified to {tolerance} m. Recourse: use a thicker wall",
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 use a thicker wall",
+                geom_brep::offset_fit::stopped_open(*out, *open),
                 d.abs()
+            ),
+            R::Fit {
+                error:
+                    F::OpenAtWall {
+                        capped,
+                        open,
+                        d,
+                        tolerance,
+                        ..
+                    },
+                ..
+            } => write!(
+                f,
+                "{}, for a wall {} m thick, so it is not certified to {tolerance} m. Recourse: \
+                 {}, or use a thicker wall",
+                geom_brep::offset_fit::stopped_open(Some(capped.ran_out()), *open),
+                d.abs(),
+                capped.lever()
             ),
             // The thickness gate passes only a finite, positive wall, and
             // the tolerance is the run's witness.

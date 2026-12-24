@@ -17,11 +17,11 @@ use editor_core::{
     Axis3, CancelToken, EvalOptions, Evaluation, Formula, LoftSection, Node, NodeErrorKind,
     ProfileDoc, RecipeNodeId, RecordMispairing, StationMove, evaluate, evaluate_recorded,
 };
-use geom_core::{Dual64, Tol, WorkAllowance};
+use geom_core::{Dual64, Tol};
 
 fn times(factor: u32) -> EvalOptions {
     EvalOptions {
-        allowance: WorkAllowance::times(core::num::NonZeroU32::new(factor).unwrap()),
+        allowance: geom_core::test_support::work_factor(factor),
         ..EvalOptions::default()
     }
 }
@@ -116,35 +116,86 @@ fn a_capped_node_is_asked_again_at_a_larger_factor() {
     assert_eq!(said(&back), (1, 2304, spent));
 }
 
-/// **A build of record that ran out of a smaller allowance is no record
-/// of a run at a larger one**: a dual run refuses what its record
-/// refused before asking, which here would hand on a refusal the run
-/// might not make. At the record's own factor the refusal stands.
+/// A box shelled by a wall of `by` of its half side, and its shell.
+fn shelled_box(by: f64) -> (ProfileDoc, RecipeNodeId) {
+    let scale = 5e8 * Tol::witness().eps();
+    let mut r = Recorder::new();
+    let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+        .map(|(x, y)| (x * scale, y * scale))
+        .to_vec();
+    let profile = r.insert(Node::Profile(desc(vec![square])));
+    let solid = r.insert(Node::Extrude {
+        profile: profile.into(),
+        distance: len(2.0 * scale),
+    });
+    let shell = r.insert(Node::Shell {
+        thickness: len(by * scale),
+        open: editor_core::Operand::select(solid, vec![]),
+    });
+    (r.doc, shell)
+}
+
+/// **A build of record that refused anything is the record of runs at its
+/// own allowance alone**: a dual run refuses what its record refused
+/// before asking, and a refusal crosses no factor, up or down, whether or
+/// not it was a cap reached. One that answered everything is the record
+/// of a run at any.
 ///
-/// Mutant: `RecordBinding::of` that does not read the refusals' factors
-/// refuses the shell for the record's sake at 2.
+/// Mutants: a `refusals_hold_at` that asks only for no smaller allowance
+/// binds the record at 2 to the run at 1; one asked of reached caps alone
+/// binds the thick wall's; one asked of every record refuses the last.
 #[test]
-fn a_record_out_of_a_smaller_allowance_is_no_record_of_the_run() {
-    let (doc, shell) = shelled_loft();
-    let record = |factor| run(&doc, None, &times(factor).of_record());
-    let bound = |record: &Evaluation<f64>, factor| -> NodeErrorKind {
-        let ev: Evaluation<Dual64> = evaluate_recorded(
-            &doc,
-            None,
-            record,
-            &CancelToken::new(),
-            &times(factor),
-            Tol::witness(),
+fn a_record_that_refused_serves_its_own_allowance_alone() {
+    let (loft, loft_shell) = shelled_loft();
+    let (thick, thick_shell) = shelled_box(3.0);
+    for (doc, shell, a_cap) in [(loft, loft_shell, true), (thick, thick_shell, false)] {
+        for made_at in [1, 2] {
+            let record = run(&doc, None, &times(made_at).of_record());
+            assert_eq!(refusal(&record, shell).capped().is_some(), a_cap);
+            for asked_at in [1, 2] {
+                let kind = bound(&doc, shell, &record, asked_at).expect("the shell refuses");
+                assert!(
+                    if made_at == asked_at {
+                        matches!(kind, NodeErrorKind::RecordRefused)
+                    } else {
+                        matches!(
+                            kind,
+                            NodeErrorKind::RecordMispaired(RecordMispairing::Options)
+                        )
+                    },
+                    "a record at {made_at} bound at {asked_at}: {kind:?}"
+                );
+            }
+        }
+    }
+    let (doc, shell) = shelled_box(0.1);
+    let record = run(&doc, None, &times(2).of_record());
+    for asked_at in [1, 2, 4] {
+        let kind = bound(&doc, shell, &record, asked_at);
+        assert!(
+            !matches!(
+                kind,
+                Some(NodeErrorKind::RecordMispaired(_) | NodeErrorKind::RecordRefused)
+            ),
+            "{kind:?}"
         );
-        own_failure(&ev, shell)
-            .expect("the shell refuses")
-            .kind
-            .clone()
-    };
-    let at_1 = record(1);
-    assert!(matches!(bound(&at_1, 1), NodeErrorKind::RecordRefused));
-    assert!(matches!(
-        bound(&at_1, 2),
-        NodeErrorKind::RecordMispaired(RecordMispairing::Options)
-    ));
+    }
+}
+
+/// What the shell of `doc` refuses at `factor`, bound to `record`.
+fn bound(
+    doc: &ProfileDoc,
+    shell: RecipeNodeId,
+    record: &Evaluation<f64>,
+    factor: u32,
+) -> Option<NodeErrorKind> {
+    let ev: Evaluation<Dual64> = evaluate_recorded(
+        doc,
+        None,
+        record,
+        &CancelToken::new(),
+        &times(factor),
+        Tol::witness(),
+    );
+    own_failure(&ev, shell).map(|e| e.kind.clone())
 }

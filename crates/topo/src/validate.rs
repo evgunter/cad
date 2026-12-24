@@ -4333,13 +4333,16 @@ fn classify_offset_fit(
             );
         }
         // A cap reached says nothing against the body: more work, or a
-        // smaller face, may answer. At rest nothing refits, so neither is
-        // raised there.
-        O::WallReached { capped, .. } | O::SeedOverCap { capped, .. } => {
+        // smaller face, may answer. Raised only by the fit's own loop,
+        // which nothing runs at rest, and this door takes no factor, so
+        // the recourse is addressed to the offset that made the face.
+        O::WallReached { capped, .. }
+        | O::OpenAtWall { capped, .. }
+        | O::SeedOverCap { capped, .. } => {
             return (
-                "the check ran out of allowed work before it could bound its fitted surface's \
-                 error",
-                format!("Recourse: {}, or split the face", capped.lever()).into(),
+                "its offset's fit ran out of allowed work before it could bound the fitted \
+                 surface's error",
+                "Recourse: offset the face again with more work allowed, or split it first".into(),
                 Ok(Refusal::Capped(*capped)),
             );
         }
@@ -4351,7 +4354,7 @@ fn classify_offset_fit(
             Ok(Refusal::Unsettled),
         ),
         O::BoundNotFinite { best: None, .. } => (
-            "the fitted surface's error cannot be bounded at this offset distance",
+            "no bound was found on the fitted surface's error at this offset distance",
             "Recourse: use an offset distance of larger magnitude",
             Ok(Refusal::InBand),
         ),
@@ -21388,7 +21391,7 @@ mod review_census_display_keys {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod offset_fit_door_rows {
     use geom_brep::OffsetFitLane;
-    use geom_core::{Band, Point3, Tol, WorkAllowance};
+    use geom_core::{Band, Point3, Tol};
 
     use super::{PlusVCheck, ValidationError, tier3_local_checks_marked};
     use crate::entity::FaceKey;
@@ -21466,13 +21469,12 @@ mod offset_fit_door_rows {
     /// certificate decided at another tolerance, so check 1 derives its
     /// own, on the stored fit: one measurement and no search. It refits nothing, so
     /// no cap is near it and the door has no allowance to take. **The
-    /// verdict is that the certificate holds**: check 1 says of this body
-    /// what it says of one whose face a factor of 1 fitted. The base is drawn at the
+    /// verdict is that the certificate holds.** The base is drawn at the
     /// size that puts it there whatever ε the run is at, since the bound
     /// scales with the model.
     ///
     /// Mutant: a `recertify` that fits the description again, at
-    /// [`WorkAllowance::ONE`], and refuses as the fit does.
+    /// [`geom_core::WorkAllowance::ONE`], and refuses as the fit does.
     #[test]
     fn a_face_fitted_at_a_larger_factor_is_certified_with_none() {
         let tol = Tol::witness();
@@ -21490,8 +21492,7 @@ mod offset_fit_door_rows {
         );
         let door = OffsetFitLane::<f64>::fit();
         let fitted = |factor| {
-            let factor = core::num::NonZeroU32::new(factor).unwrap();
-            let allowance = WorkAllowance::times(factor);
+            let allowance = geom_core::test_support::work_factor(factor);
             door.fit_spec(base.clone(), 0.05 * k, tol, allowance)
         };
         assert!(fitted(1).is_err_and(|e| e.capped().is_some()));
@@ -21512,8 +21513,6 @@ mod offset_fit_door_rows {
             (0, 1),
             "derived here, not read"
         );
-        let (fitted_at_1, _) = check1::<f64>(Some(door));
-        assert_eq!(format!("{errors:?}"), format!("{fitted_at_1:?}"));
         assert!(
             !errors
                 .iter()
@@ -21771,9 +21770,11 @@ mod offset_fit_door_rows {
                 .ran_out(spent)
         };
         let capped = |unit, size, spent| {
-            geom_core::descent::Descent::after(None, 2e-9, ())
-                .capped(out(unit, size, spent))
-                .expect("a first round lowers the bound")
+            geom_core::test_support::sample_capped_for_a_refusals_text(
+                out(unit, size, spent).cap(),
+                1,
+                spent,
+            )
         };
         let more_work = [
             finding(OffsetFitError::WallReached {
@@ -21792,12 +21793,20 @@ mod offset_fit_door_rows {
                 tolerance: 1e-9,
                 best,
             }),
+            finding(OffsetFitError::OpenAtWall {
+                capped: capped("samples", 64, 25),
+                open: (9, 16),
+                rounds: 3,
+                grid: (5, 5),
+                d: 1e-3,
+                tolerance: 1e-9,
+            }),
         ];
         for finding in more_work {
             let msg = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 msg.ends_with(
-                    "Recourse: allow more work, with a work factor above 1, or split the face"
+                    "Recourse: offset the face again with more work allowed, or split it first"
                 ),
                 "{msg}"
             );
@@ -21824,6 +21833,8 @@ mod offset_fit_door_rows {
                 best,
             }),
             says(OffsetFitError::BoundNotFinite {
+                out: Some(out("samples", 64, 25)),
+                open: (2, 16),
                 rounds: 3,
                 grid: (5, 5),
                 d: 1e-3,

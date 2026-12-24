@@ -37,11 +37,10 @@ use geom_brep::patch_bound::{PatchBoundError, patch_cells_refined};
 use geom_brep::recourse::Refused;
 use geom_core::MarginDiag;
 use geom_core::Point3;
-use geom_core::WorkAllowance;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{max_bound, min_bound};
 use geom_core::spline::KnotVector;
-use geom_core::test_support::RawEnds as _;
+use geom_core::test_support::{RawEnds as _, work_factor as times};
 
 use crate::shared::fixture::{bumpy_patch, kv1, kv2, quarter_cylinder, sphere_band};
 use crate::shared::sample::{grid, worst_offset_residual};
@@ -800,7 +799,9 @@ fn the_bumpy_patch_certifies_a_micron_offset_below_a_nanometre() {
 /// the cells that carry the sup — and the cap stops it after five
 /// refinement rounds with no finite bound ever produced. A refusal
 /// that "carries the achieved bound" must not carry `inf` there: the
-/// face says there is no number, and prints none.
+/// face says there is no number, and prints none. The two part on whether
+/// the last round bounded any cell: at `1e-8` it did, which is a cap
+/// reached, and at `1e-9` it did not.
 ///
 /// One decade up the face is not reached: `d = 1e-7` certifies at
 /// `4.8225e-7` on the fifth round's 1144 cells (`5.2539e-7` before the
@@ -823,59 +824,56 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
         "d = 1e-7 certifies at {:e}",
         cert.hull_sup
     );
-    for d in [1e-8_f64, 1e-9] {
-        match fit_offset_at(&base, d, 1e-3, band(), geom_core::WorkAllowance::ONE) {
-            Err(OffsetFitError::BoundNotFinite {
-                rounds,
-                grid,
-                d: dd,
-                tolerance,
-                best,
-            }) => {
-                assert_eq!(rounds, 5, "d = {d}: five rounds ran before the cap");
-                assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP.size());
-                assert_eq!(dd, d);
-                assert!(
-                    best.is_none(),
-                    "d = {d}: a round reached a finite bound: {best:?}"
-                );
-                let msg = OffsetFitError::BoundNotFinite {
-                    rounds,
-                    grid,
-                    d: dd,
-                    tolerance,
-                    best,
-                }
-                .render(geom_brep::recourse::Reading::Build);
-                // The type cannot print an `inf` here — the face has no
-                // bound field — so the row asserts what the message DOES
-                // say: that no refinement bounded the error, the `d` it
-                // was asked for, and the distance as the repair, which
-                // the decade above (`1e-7` certifies) bears out. The
-                // sample cap is not named: no round lowered a bound, so
-                // the loop cannot say that a larger one would help (at
-                // `1e-8` one eight times as large does).
-                assert!(
-                    msg.contains("no refinement of the offset surface's fit could bound its error"),
-                    "d = {d}: {msg}"
-                );
-                assert!(
-                    msg.contains(&format!("offset distance of {d} m")),
-                    "d = {d}: {msg}"
-                );
-                assert!(
-                    msg.contains("Recourse: use an offset distance of larger magnitude"),
-                    "d = {d}: {msg}"
-                );
-                assert!(!msg.contains("inf"), "d = {d}: prints a bound: {msg}");
-                assert!(
-                    !msg.contains("rounds") && !msg.contains("samples"),
-                    "d = {d}: points at the budget or the cap: {msg}"
-                );
+    // One decade on, the last round within the cap is the first to bound
+    // any cell: a cap reached, with the cells still open counted.
+    let limit = format!("limit of {} samples", OFFSET_FIT_SAMPLE_CAP.size());
+    let refused = |d| {
+        let e = fit_offset_at(&base, d, 1e-3, band(), geom_core::WorkAllowance::ONE).unwrap_err();
+        let said = e.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            said.contains(&limit) && said.contains(&format!("offset distance of {d} m")),
+            "{said}"
+        );
+        assert!(!said.contains("inf"), "d = {d}: prints a bound: {said}");
+        (e, said)
+    };
+    let (e, said) = refused(1e-8);
+    assert!(
+        matches!(
+            e,
+            OffsetFitError::OpenAtWall {
+                rounds: 5,
+                open: (728, 1196),
+                ..
             }
-            other => panic!("d = {d}: a never-finite bound did not refuse as one: {other:?}"),
-        }
+        ) && e.capped().is_some(),
+        "{e:?}"
+    );
+    assert!(
+        said.contains("728 of its 1196 parts still without an error bound"),
+        "{said}"
+    );
+    // Two on, no cell has a bound when the cap stops the loop, so nothing
+    // shows that refining narrows. The refusal says so and carries the
+    // cap's token without claiming it: a factor of 4 does answer this one
+    // (`offset_fit`'s `traced_rounds`), which the loop cannot tell.
+    let (e, said) = refused(1e-9);
+    match e {
+        OffsetFitError::BoundNotFinite {
+            out: Some(out),
+            open: (1196, 1196),
+            rounds: 5,
+            best: None,
+            ..
+        } => assert_eq!(out.cap(), OFFSET_FIT_SAMPLE_CAP),
+        ref other => panic!("a never-finite bound did not refuse as one: {other:?}"),
     }
+    assert_eq!(e.capped(), None);
+    assert!(
+        said.contains("before any part of it had an error bound")
+            && said.ends_with("Recourse: use an offset distance of larger magnitude"),
+        "{said}"
+    );
 }
 
 /// **The small-`|d|` row, and the limit it pins.** The certificate's
@@ -1404,11 +1402,6 @@ fn a_round_whose_bound_rose_takes_the_both_directions_step() {
 // ---------------------------------------------------------------------
 // The allowed work
 // ---------------------------------------------------------------------
-
-/// Every cap times `factor`.
-fn times(factor: u32) -> WorkAllowance {
-    WorkAllowance::times(core::num::NonZeroU32::new(factor).unwrap())
-}
 
 /// A bilinear saddle a metre high and two wide, its top edge tilted by
 /// `tilt`, standing `at` metres out along `x`.

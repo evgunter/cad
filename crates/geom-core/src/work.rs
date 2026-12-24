@@ -1,4 +1,4 @@
-//! **The one counter of allowed work** (DESIGN `[failure]`, "Every
+//! **A counter of allowed work** (DESIGN `[failure]`, "Every
 //! traversal is bounded"): what a question that refines may spend, what
 //! it has spent, and what it says when that runs out.
 //!
@@ -11,8 +11,12 @@
 //!   same spent round by round.
 //! - [`RanOut`] is the token left when it runs dry. It is a payload and
 //!   no standing: that more work might have answered is
-//!   [`crate::descent::Capped`], which only a loop with a stall rule can
-//!   make out of a token.
+//!   [`crate::descent::Capped`], which adds that refining still narrowed
+//!   the question.
+//!
+//! Not every bound on work is here yet: `geom-brep`'s and `topo`'s
+//! searches with a budget and no stall rule keep counters of their own
+//! ([`crate::bisect::Budget`] among them).
 //!
 //! **A cap decides whether there is an answer, never which**, so nothing
 //! here can be read for a value, and the allowance enters no key.
@@ -148,7 +152,8 @@ impl Allowed {
         self.cap.size.saturating_mul(factor)
     }
 
-    /// The token of this cap run dry, with `spent` of it used.
+    /// The token of this cap run dry, with `spent` of it used
+    /// ([`RanOut::spent`]).
     #[must_use]
     pub const fn ran_out(self, spent: usize) -> RanOut {
         RanOut {
@@ -197,8 +202,8 @@ impl Counter {
     }
 }
 
-/// **A cap run dry**: which, how much it allowed, how much was spent
-/// before the round that did not fit, and the factor in force.
+/// **A cap run dry**: which, how much it allowed, how far the loop got
+/// under it, and the factor in force.
 ///
 /// A payload, and no advice: whether more work would help is what
 /// [`crate::descent::Capped`] adds.
@@ -221,7 +226,10 @@ impl RanOut {
         self.allowed.limit()
     }
 
-    /// What was spent.
+    /// How far the loop got before the round that did not fit, in the
+    /// cap's unit: all rounds together for a cumulative budget
+    /// ([`Counter::ran_out`]), and the last object built for a cap on one
+    /// round's object ([`Allowed::ran_out`]).
     #[must_use]
     pub const fn spent(self) -> usize {
         self.spent
@@ -235,9 +243,9 @@ impl RanOut {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
 mod tests {
-    use super::{Allowed, Cap, Counted, Counter, WorkAllowance};
+    use super::{Allowed, Cap, Counted, Counter};
+    use crate::test_support::work_factor as times;
     use core::num::NonZeroU32;
 
     const CAP: Cap = Cap::new(
@@ -247,10 +255,6 @@ mod tests {
         },
         10,
     );
-
-    fn times(factor: u32) -> WorkAllowance {
-        WorkAllowance::times(NonZeroU32::new(factor).expect("a factor of at least 1"))
-    }
 
     #[test]
     fn the_counter_admits_a_round_that_spends_it_exactly() {

@@ -8,6 +8,7 @@ use crate::common::approx::{SADDLE_WALL_CAP_REACH, band, nurbs_walls, twisted_lo
 use geom_brep::OffsetFitError;
 use geom_brep::offset_fit::{OFFSET_FIT_SAMPLE_CAP, fit_offset, fit_offset_at};
 use geom_core::Tol;
+use geom_core::test_support::work_factor as times;
 
 /// **The sample cap is a total, not a per-direction count.** At
 /// `d = ±0.05` and 1e-9 the wall certifies on a 49 x 26 grid, round 9:
@@ -88,11 +89,6 @@ fn a_saddle_wall_fits_at_the_runs_eps_or_stops_at_the_cap() {
             Err(e) => panic!("eps {eps:e}, d = {d}: {e:?}"),
         }
     }
-}
-
-/// Every cap times `factor`.
-fn times(factor: u32) -> geom_core::WorkAllowance {
-    geom_core::WorkAllowance::times(core::num::NonZeroU32::new(factor).expect("at least 1"))
 }
 
 /// **A fit out of allowed work answers at a larger factor, and one that

@@ -1674,6 +1674,14 @@ mod tests {
         in_band.in_band("in band");
         assert_eq!(in_band.into_rung::<()>(), Rung::InBand("in band"));
         e.blocked("limit");
+        let mut capped = Evidence::default();
+        capped.blocked("limit");
+        capped.capped("capped");
+        assert_eq!(
+            capped.into_rung::<()>(),
+            Rung::Capped("capped"),
+            "a cap stays a cap through a nested ladder"
+        );
         assert_eq!(e.into_rung::<()>(), Rung::Blocked("limit"));
         let mut unsettled = Evidence::default();
         unsettled.unsettled("unsettled");
@@ -2170,20 +2178,15 @@ mod tests {
     #[test]
     fn a_cap_reached_ranks_first_and_ends_on_more_work() {
         use super::{Ending, Refusal};
-        use crate::descent::Descent;
-        use crate::work::{Cap, Counted, WorkAllowance};
-        let out = WorkAllowance::ONE
-            .of(Cap::new(
-                &Counted {
-                    name: "a_cap",
-                    unit: "steps",
-                },
-                8,
-            ))
-            .ran_out(8);
-        let capped = Descent::after(None, 1.0, ())
-            .capped(out)
-            .expect("the round lowered the bound");
+        use crate::work::{Cap, Counted};
+        let cap = Cap::new(
+            &Counted {
+                name: "a_cap",
+                unit: "steps",
+            },
+            8,
+        );
+        let capped = crate::test_support::sample_capped_for_a_refusals_text(cap, 1, 8);
         let standing = Refusal::Capped(capped);
 
         let mut e = Evidence::default();

@@ -350,7 +350,7 @@ fn a_store_of_another_work_allowance_is_not_read() {
     let (root, _, _) = root_and_half(&doc);
     let shared = table();
     let opts = EvalOptions {
-        allowance: geom_core::WorkAllowance::times(core::num::NonZeroU32::new(2).unwrap()),
+        allowance: geom_core::test_support::work_factor(2),
         ..opts_over(&root)
     };
     let store = Store::<Sym<Interval>>::new(&doc, &opts, Some(shared.token()));

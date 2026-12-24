@@ -95,12 +95,24 @@ class TestWorkFactor(unittest.TestCase):
         self.assertIsNone(refused.capped)
 
     def test_a_factor_is_a_whole_number_of_at_least_one(self):
-        with self.assertRaises(ValueError):
-            evaluate(Doc(), work_factor=0)
-        with self.assertRaises(OverflowError):
-            evaluate(Doc(), work_factor=-1)
-        with self.assertRaises(TypeError):
-            evaluate(Doc(), work_factor=1.5)
+        for error, given in [
+            (ValueError, 0),
+            (ValueError, -1),
+            (ValueError, 2**32),
+            (ValueError, 2**70),
+            (TypeError, 1.5),
+            (TypeError, "2"),
+            (TypeError, True),
+            (TypeError, False),
+        ]:
+            with self.subTest(given=given), self.assertRaises(error) as refused:
+                evaluate(Doc(), work_factor=given)
+            self.assertEqual(
+                str(refused.exception),
+                f"work_factor must be a whole number from 1 to 4294967295, not {given!r}",
+            )
+        evaluate(Doc(), work_factor=None)
+        evaluate(Doc(), work_factor=2**32 - 1)
 
 
 if __name__ == "__main__":

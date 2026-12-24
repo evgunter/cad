@@ -54,6 +54,8 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_cap_reached.rs"]
+mod a_cap_reached;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
@@ -247,8 +249,6 @@ mod cert10r2_probes;
 
 #[path = "offset_fit.rs"]
 mod offset_fit;
-#[path = "reached_cap_r1_probes.rs"]
-mod reached_cap_r1_probes;
 #[path = "offset_fit_band_probes.rs"]
 mod offset_fit_band_probes;
 #[path = "ring2_r2_probes.rs"]

@@ -53,10 +53,12 @@
 //! the bound) or the refinement itself
 //! ([`OffsetFitError::RefinementStalled`]),
 //! each carrying the bound its last grid achieved and the smallest any
-//! round reached, or [`OffsetFitError::BoundNotFinite`] when the last
-//! round's bound is not one, carrying the smallest finite one (a bound
-//! decides, expiry is typed and carries what was reached), never an
-//! uncertified return.
+//! round reached. Where the last grid has a cell with no finite bound,
+//! the refusal says how many: [`OffsetFitError::OpenAtWall`] where the
+//! open part of the chart was still shrinking, and
+//! [`OffsetFitError::BoundNotFinite`] where it was not, with the smallest
+//! finite bound if a coarser grid had one (a bound decides, expiry is
+//! typed and carries what was reached). Never an uncertified return.
 //!
 //! The compression half of A9.10 (knot removal under Eqs. 9.86–9.89,
 //! shrinking the fitted structure once the tolerance is met) is NOT
@@ -234,7 +236,7 @@
 use geom::curves::fit::{FitError, interpolate_columns};
 use geom::surfaces::NurbsSurface;
 use geom_core::Bounds;
-use geom_core::descent::{self, Capped, Descent};
+use geom_core::descent::{Capped, Descent, Ended, Reach};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::algebra::equal_split_points;
@@ -411,11 +413,11 @@ pub struct BestBound {
 /// # How the refinement loop ends without a certificate
 ///
 /// The certify-and-insert loop of [`fit_offset_at`] (and so of every
-/// production door over it) leaves without a certificate in seven ways.
+/// production door over it) leaves without a certificate in eight ways.
 /// Two are propagations from a round's own work and say nothing about
 /// the loop: the interpolation's refusals ([`Self::Fit`],
 /// [`Self::Structure`], [`Self::NonFiniteSample`]) and the certificate
-/// assembly's ([`Self::PatchBound`]). The other five are the loop's
+/// assembly's ([`Self::PatchBound`]). The other six are the loop's
 /// own terminations, each a face whose doc below names the kernel
 /// lever that would have changed it. They are the kernel's stop rule
 /// ([`geom_core::descent`]), with a stall speaking over a wall on the
@@ -439,27 +441,31 @@ pub struct BestBound {
 /// 3. **Two rounds in a row did not lower the lowest bound, or the
 ///    both-directions step could not grow the schedule at all** —
 ///    [`Self::RefinementStalled`]; no lever, more rounds cannot help.
-/// 4. **The last round's bound is not finite** —
-///    [`Self::BoundNotFinite`], when a wall stopped the loop or on a
-///    stall with no finite round behind it; it
-///    carries the smallest finite bound any round
-///    reached in place of an `inf`, and its lever is the schedule
-///    when there was one and the offset distance when there was not.
+/// 4. **A cap stopped the next round with cells still open, and the last
+///    round had closed some** — [`Self::OpenAtWall`]. An open cell is one
+///    with no finite bound, so the fit has none either, and what a round
+///    narrows is the share of the chart's area that is open
+///    ([`geom_core::descent::Reach`]).
+/// 5. **The loop ended with cells open, and the last round had closed
+///    none** — [`Self::BoundNotFinite`]: on a cap, or on a schedule that
+///    could not grow with no finite round behind it. It carries the
+///    smallest finite bound any round reached, if one did, and its lever
+///    is the tolerance then and the offset distance otherwise.
 ///
-/// **The first two are a cap reached** ([`Self::capped`]), and their
+/// **0, 1 and 4 are a cap reached** ([`Self::capped`]), and their
 /// recourse is allowing more work ([`WorkAllowance`], which multiplies
 /// both constants), beside a face split into pieces that need less
-/// refinement. When no bound was ever finite the lever is an offset
-/// distance of larger magnitude. A face whose last round did not
-/// fall has neither lever: nothing in the loop's state says more rounds
+/// refinement, or, with cells open, an offset distance of larger
+/// magnitude. A face whose last round did not
+/// fall has neither of the first two levers: nothing in the loop's state says more rounds
 /// or a smaller piece would fall further. It names loosening the tolerance to no
 /// tighter than the smallest bound any round reached ([`BestBound`],
 /// whose doc states when a request there certifies) as the last resort
 /// a kernel approximation limit leaves, with the note that the refusal
 /// may be a kernel bug ([`geom_core::KERNEL_LIMIT_LAST_RESORT`]).
 ///
-/// **D2 classification: row 6 for the two caps reached, row 1 for the
-/// rest**, stated here once for the five faces
+/// **D2 classification: row 6 for the three caps reached, row 1 for the
+/// rest**, stated here once for the six faces
 /// (their own docs point back here rather than restating it). Every
 /// input that any face refuses is refused — the admission set of the
 /// door is unchanged by which face speaks — and the split exists so
@@ -541,8 +547,8 @@ pub enum OffsetFitError {
     /// carried more samples than the call allows, or would have passed
     /// the cumulative budget, and the last round had still lowered the
     /// lowest bound. Carries the FINITE bound achieved on
-    /// the grid the loop stopped on (a stop whose bound is not finite
-    /// is [`Self::BoundNotFinite`]). Classification: the enum's, above.
+    /// the grid the loop stopped on (one with no finite bound is
+    /// [`Self::OpenAtWall`]). Classification: the enum's, above.
     WallReached {
         /// Which cap stopped the next round, and the factor in force:
         /// [`OFFSET_FIT_SAMPLE_CAP`], its spent count the last grid's
@@ -599,6 +605,31 @@ pub enum OffsetFitError {
         /// The seed grid, per direction.
         grid: (usize, usize),
     },
+    /// **A cap was reached with part of the surface still open**: some
+    /// cells of the last grid have no finite bound, so the fit has none
+    /// and no round had one, but the last round left a smaller part of
+    /// the chart open than any before it. Refining was narrowing the
+    /// question when the allowed work ran out. The quarter cylinder at
+    /// `d = 1e-8` is one: its last round at a factor of 1 is the first to
+    /// close any cell, and at 2 it certifies `1e-3`. Classification: the
+    /// enum's, above.
+    OpenAtWall {
+        /// Which cap stopped the next round, and the factor in force, as
+        /// in [`Self::WallReached`].
+        capped: Capped,
+        /// The cells of the last grid with no finite bound, and all of
+        /// its cells.
+        open: (u32, u32),
+        /// How many refinement rounds ran before the wall stopped the
+        /// next one.
+        rounds: u32,
+        /// The sample grid the loop stopped on, per direction.
+        grid: (usize, usize),
+        /// The offset distance the request was for, in metres.
+        d: f64,
+        /// The tolerance it had to reach.
+        tolerance: f64,
+    },
     /// The loop stopped with the bound on its last grid not finite —
     /// on a wall, or on a stall with no finite round behind it:
     /// the certifying limb answered `+∞` there, so there is no achieved
@@ -607,19 +638,21 @@ pub enum OffsetFitError {
     /// that field, because they send the caller to different places:
     ///
     /// - **`best: None` — no round ever produced a finite
-    ///   bound.** A cell's sign witness or its lower bound on `‖E‖`
-    ///   could not be proved at the sampled cells on any grid, and a
-    ///   finer schedule did not change that; the module docs'
-    ///   small-`|d|` limit is the shape of it. It is no reached cap,
-    ///   since no round lowered a bound, and nothing in the loop's state
-    ///   says that more work would have found one. It can: the quarter
-    ///   cylinder at `d = 1e-8` refuses here, and was measured to certify
-    ///   `1e-3` with both walls eight times as large. What decides it is
+    ///   bound, and the last one closed no more of the chart.** A cell's
+    ///   sign witness or its lower bound on `‖E‖` could not be proved;
+    ///   the module docs' small-`|d|` limit is the shape of it. The
+    ///   allowed work ran out before the loop had shown that refining
+    ///   narrows anything, so it claims no reached cap, and it does not
+    ///   say that more work would not help either. **It can help, and the
+    ///   loop cannot tell:** the quarter cylinder at `d = 1e-9` stops
+    ///   here with every cell open at factors of 1 and 2 and certifies
+    ///   `1e-3` at 4, and at `d = 1e-12` it stops the same way at every
+    ///   factor up to 32. What decides it is
     ///   the limb's floors against the request's own `|d|`: the
     ///   regularity floor the door meters certify and the
     ///   floor on `‖E‖` — the larger of the hull reading on `Ẽ`'s
-    ///   coefficient vectors and the projection through the sign witness. The
-    ///   caller's move is there, not at a wall. Every instance the
+    ///   coefficient vectors and the projection through the sign witness. So
+    ///   the caller's move is the distance. Every instance the
     ///   shipped corpus reaches stops on the cap. The stall route, a
     ///   stall with no finite round behind it, has no row and none was
     ///   constructed: no round is idle until one is finite, so on a
@@ -641,6 +674,12 @@ pub enum OffsetFitError {
     ///
     /// Classification: the enum's, above.
     BoundNotFinite {
+        /// Which cap stopped the next round, a payload and not a
+        /// recourse; `None` where the schedule could not grow.
+        out: Option<RanOut>,
+        /// The cells of the last grid with no finite bound, and all of
+        /// its cells.
+        open: (u32, u32),
         /// How many refinement rounds ran before the loop stopped.
         rounds: u32,
         /// The sample grid the loop stopped on, per direction.
@@ -787,6 +826,32 @@ impl From<FitError> for OffsetFitError {
     }
 }
 
+/// What stopped a fit that has cells with no finite bound, and how many:
+/// the opening clause of [`OffsetFitError::OpenAtWall`] and
+/// [`OffsetFitError::BoundNotFinite`], for each door that ends them in
+/// its own lever.
+pub fn stopped_open(out: Option<RanOut>, (open, cells): (u32, u32)) -> impl core::fmt::Display {
+    core::fmt::from_fn(move |f| {
+        match out {
+            Some(out) => write!(
+                f,
+                "the offset surface's fit reached its limit of {} {}",
+                out.allowed(),
+                out.cap().unit()
+            ),
+            None => f.write_str("the offset surface's fit could add no more samples"),
+        }?;
+        if open == cells {
+            f.write_str(" before any part of it had an error bound")
+        } else {
+            write!(
+                f,
+                " with {open} of its {cells} parts still without an error bound"
+            )
+        }
+    })
+}
+
 /// What [`OffsetFitError::Meter`] says before its meter's refusal.
 const METER_UNFITTED: &str = "the offset surface cannot be fitted";
 
@@ -797,7 +862,9 @@ impl OffsetFitError {
     #[must_use]
     pub const fn capped(&self) -> Option<Capped> {
         match self {
-            Self::WallReached { capped, .. } | Self::SeedOverCap { capped, .. } => Some(*capped),
+            Self::WallReached { capped, .. }
+            | Self::OpenAtWall { capped, .. }
+            | Self::SeedOverCap { capped, .. } => Some(*capped),
             Self::IdleAtWall { .. }
             | Self::Meter(_)
             | Self::PatchBound(_)
@@ -935,27 +1002,44 @@ impl OffsetFitError {
                 capped.ran_out().cap().unit(),
                 capped.lever()
             ),
+            Self::OpenAtWall {
+                capped,
+                open,
+                d,
+                tolerance,
+                ..
+            } => write!(
+                f,
+                "{}, at an offset distance of {d} m, so it is not certified to \
+                 {tolerance} m. Recourse: {}, or use an offset distance of larger magnitude",
+                stopped_open(Some(capped.ran_out()), *open),
+                capped.lever()
+            ),
             Self::BoundNotFinite {
+                out,
+                open,
                 d,
                 tolerance,
                 best: None,
                 ..
             } => write!(
                 f,
-                "no refinement of the offset surface's fit could bound its error at an \
-                 offset distance of {d} m, so it cannot be certified to {tolerance} m. \
-                 Recourse: use an offset distance of larger magnitude"
+                "{}, at an offset distance of {d} m, so it is not certified to \
+                 {tolerance} m. Recourse: use an offset distance of larger magnitude",
+                stopped_open(*out, *open)
             ),
             Self::BoundNotFinite {
+                out,
+                open,
                 tolerance,
                 best: Some(BestBound { bound: b, .. }),
                 ..
             } => write!(
                 f,
-                "the offset surface's fit bounded its error at {b} m on coarser sampling \
-                 and lost that bound on finer sampling, so it cannot be certified to \
-                 {tolerance} m. Recourse: loosen the tolerance to {b} m or more, \
-                 {KERNEL_LIMIT_LAST_RESORT}"
+                "{}, after bounding its error at {b} m on coarser sampling, so it is not \
+                 certified to {tolerance} m. Recourse: loosen the tolerance to {b} m or \
+                 more, {KERNEL_LIMIT_LAST_RESORT}",
+                stopped_open(*out, *open)
             ),
             Self::RefinementStalled {
                 tolerance,
@@ -1213,8 +1297,10 @@ pub fn fit_offset_at(
 /// row is [`OffsetFitError::RefinementStalled`], the sample cap and the
 /// cumulative budget, each times `allowance`'s factor, are
 /// [`OffsetFitError::WallReached`] or, after one idle round,
-/// [`OffsetFitError::IdleAtWall`], and a stall speaks over a wall on the
-/// round both fire. The two caps are the only thing `allowance` reaches:
+/// [`OffsetFitError::IdleAtWall`], or, where the last grid has cells with
+/// no finite bound, [`OffsetFitError::OpenAtWall`] or
+/// [`OffsetFitError::BoundNotFinite`], and a stall speaks over a wall on
+/// the round both fire. The two caps are the only thing `allowance` reaches:
 /// no round, marking or fit reads it. This loop's action on the first
 /// idle round is the both-directions marking ([`Refine::BothDirections`]).
 fn refine_rounds_at<S>(
@@ -1237,7 +1323,7 @@ fn refine_rounds_at<S>(
     let mut round = 0usize;
     // The cap reads every grid the loop fits, the seed's included.
     if us.len().saturating_mul(vs.len()) > samples.limit() {
-        let Some(capped) = Descent::<()>::not_begun(samples.ran_out(0)) else {
+        let Some(capped) = Capped::not_begun(samples.ran_out(0)) else {
             unreachable!("the allowance reaches this cap, and none of it is spent");
         };
         return Err(OffsetFitError::SeedOverCap {
@@ -1250,7 +1336,14 @@ fn refine_rounds_at<S>(
         let achieved = report.hull_sup;
         let grid = (us.len(), vs.len());
         work.spend(grid.0 * grid.1);
-        let rounds = Descent::after(descent.take(), achieved, grid);
+        // Cells with no finite bound leave the fit none, and what the
+        // round then narrows is the open part of the chart.
+        let reach = if report.open == 0 {
+            Reach::from(achieved)
+        } else {
+            Reach::Open(report.open_share)
+        };
+        let rounds = Descent::after(descent.take(), reach, grid);
         nan_residual_at(report.on_locus_max, tolerance)?;
         if achieved <= tolerance {
             return Ok((fit, report, round));
@@ -1296,8 +1389,8 @@ fn refine_rounds_at<S>(
         // either — the intervals only narrow — so it stops as the stall
         // does, on the schedule rather than on the bound. A round that
         // marks nothing ends there too.
-        if let Some(stop) = rounds.stop(!next.grew(&us, &vs), wall) {
-            return Err(expiry(stop, &rounds, round, grid, achieved, d, tolerance));
+        if let Some(ended) = rounds.ended(!next.grew(&us, &vs), wall) {
+            return Err(expiry(ended, &rounds, round, grid, &report, d, tolerance));
         }
         descent = Some(rounds);
         us = next.us;
@@ -1738,10 +1831,6 @@ pub fn recertify_approx_at(
 // signature on the shell chain. A private constructor that takes the
 // tolerance it reports is not a door, so it lives here.
 
-/// Which stopping condition ended the refinement loop without a
-/// certificate: a stall, or the cap the next round did not fit.
-type Stop = descent::Stop<RanOut>;
-
 /// A round count as the refusals and the certificate's record carry it.
 /// Every round adds a sample to a grid the call's allowance bounds, so
 /// only a loop past `u32::MAX` rounds would saturate here.
@@ -1749,67 +1838,80 @@ fn round_count(rounds: usize) -> u32 {
     u32::try_from(rounds).unwrap_or(u32::MAX)
 }
 
-/// The refusal for a loop that `stop` ended after `rounds` refinement
-/// rounds, with `achieved` measured on `grid` and `descent` the rounds'
-/// own record: its lowest bound where finite, and whether a wall is a cap
-/// reached ([`Descent::capped`]).
+/// The refusal for a loop that `ended` after `rounds` refinement rounds,
+/// with `last` measured on `grid` and `descent` the rounds' own record,
+/// read for its lowest bound where finite.
 ///
 /// Every face that carries a finite number carries `best`
-/// ([`BestBound`]). [`OffsetFitError::BoundNotFinite`] speaks for a
-/// wall stop whose last bound is not finite, and for a stall
+/// ([`BestBound`]). [`OffsetFitError::OpenAtWall`] speaks for a cap
+/// reached with cells open. [`OffsetFitError::BoundNotFinite`] speaks for
+/// any other wall stop whose last bound is not finite, and for a stall
 /// with no finite round behind it, whose "loosen the tolerance" would
 /// have no number to name. A stall with a finite round behind it keeps
 /// the stall's face even when its own bound is `+∞`: the stall's
 /// evidence is about the rounds, and `best` is still a bound reached.
 ///
-/// The routing is one match over `(stop, best, achieved is finite)`
+/// The routing is one match over `(ended, best, achieved is finite)`
 /// whose arms are pairwise disjoint, so their order decides nothing.
 fn expiry(
-    stop: Stop,
+    ended: Ended,
     descent: &Descent<(usize, usize)>,
     rounds: usize,
     grid: (usize, usize),
-    achieved: f64,
+    last: &Report,
     d: f64,
     tolerance: f64,
 ) -> OffsetFitError {
     let rounds = round_count(rounds);
+    let (achieved, open) = (last.hull_sup, (last.open, last.cells));
     let best = Some(descent.lowest())
         .filter(|(bound, _)| bound.is_finite())
         .map(|(bound, &grid)| BestBound { bound, grid });
-    let not_finite = || OffsetFitError::BoundNotFinite {
+    let not_finite = |out| OffsetFitError::BoundNotFinite {
+        out,
+        open,
         rounds,
         grid,
         d,
         tolerance,
         best,
     };
-    match (stop, best, achieved.is_finite()) {
-        (_, None, _) | (Stop::Wall(_), Some(_), false) => not_finite(),
-        (Stop::Stall, Some(best), _) => OffsetFitError::RefinementStalled {
+    match (ended, best, achieved.is_finite()) {
+        (Ended::Stalled, None, _) => not_finite(None),
+        (Ended::Stalled, Some(best), _) => OffsetFitError::RefinementStalled {
             rounds,
             grid,
             achieved,
             tolerance,
             best,
         },
-        (Stop::Wall(out), Some(best), true) => match descent.capped(out) {
-            Some(capped) => OffsetFitError::WallReached {
-                capped,
-                rounds,
-                grid,
-                achieved,
-                tolerance,
-                best,
-            },
-            None => OffsetFitError::IdleAtWall {
-                out,
-                rounds,
-                grid,
-                achieved,
-                tolerance,
-                best,
-            },
+        (Ended::Capped(capped), None, _) => OffsetFitError::OpenAtWall {
+            capped,
+            open,
+            rounds,
+            grid,
+            d,
+            tolerance,
+        },
+        (Ended::Capped(capped), Some(best), true) => OffsetFitError::WallReached {
+            capped,
+            rounds,
+            grid,
+            achieved,
+            tolerance,
+            best,
+        },
+        // A round with cells open after one with none is no further than
+        // it, so a cap reached is not among these.
+        (Ended::Capped(capped), Some(_), false) => not_finite(Some(capped.ran_out())),
+        (Ended::Spent(out), None, _) | (Ended::Spent(out), Some(_), false) => not_finite(Some(out)),
+        (Ended::Spent(out), Some(best), true) => OffsetFitError::IdleAtWall {
+            out,
+            rounds,
+            grid,
+            achieved,
+            tolerance,
+            best,
         },
     }
 }
@@ -1975,12 +2077,24 @@ fn interpolate_offset_grid(
 /// consolidation that would give the patch-cell vocabulary a shared
 /// home is #1006's, sequenced after this unit precisely so its seam
 /// stays clean.
-type CellBox = ((f64, f64), (f64, f64));
+type CellBox = (CellSide, CellSide);
+
+/// One side of a cell, `(lo, hi)`.
+type CellSide = (f64, f64);
 
 /// What one measurement pass proved, plus which sample intervals the
 /// next refinement round must bisect.
 struct Report {
     cells: u32,
+    /// The cells with no finite bound. None of them where `hull_sup` is
+    /// finite.
+    open: u32,
+    /// Their share of the chart's area, and exactly 1 where every cell is
+    /// one. By area and not by count: a cell on a bisected column and a
+    /// bisected row is cut in four where the cells that asked for the
+    /// cuts are cut in two, so the count's share falls with nothing newly
+    /// bounded.
+    open_share: f64,
     on_locus_max: f64,
     hull_sup: f64,
     /// The `(u, v)` rectangles of the cells that carry the sup — what
@@ -2003,6 +2117,8 @@ fn measure(
         // tolerance" (D4 ¶2). The unbounded report refuses.
         return Ok(Report {
             cells: 0,
+            open: 0,
+            open_share: 1.0,
             on_locus_max: f64::INFINITY,
             hull_sup: f64::INFINITY,
             failing: Vec::new(),
@@ -2044,9 +2160,21 @@ fn measure(
         .filter(|(_, _, b)| !(*b < cut))
         .map(|(u, v, _)| (*u, *v))
         .collect();
+    let area = |cells: &mut dyn Iterator<Item = &(CellSide, CellSide, f64)>| -> f64 {
+        cells.map(|(u, v, _)| (u.1 - u.0) * (v.1 - v.0)).sum()
+    };
+    let is_open = |cell: &&(CellSide, CellSide, f64)| !cell.2.is_finite();
+    let open = bounds.iter().filter(is_open).count();
+    let open_share = if open == bounds.len() {
+        1.0
+    } else {
+        area(&mut bounds.iter().filter(is_open)) / area(&mut bounds.iter())
+    };
     #[allow(clippy::cast_possible_truncation)]
     Ok(Report {
         cells: (nu * nv) as u32,
+        open: open as u32,
+        open_share,
         on_locus_max,
         hull_sup,
         failing,
@@ -3631,7 +3759,7 @@ mod recourse_tests {
     use crate::patch_bound::PatchBoundError;
     use crate::recourse::{Classified, NARROW_SPAN_RECOURSE, Reading, Refused};
     use geom::curves::fit::FitError;
-    use geom_core::descent::{Capped, Descent};
+    use geom_core::descent::Capped;
     use geom_core::spline::SplineError;
     use geom_core::work::{Cap, Counted, RanOut};
     use geom_core::{BandError, BandField, WorkAllowance};
@@ -3651,7 +3779,7 @@ mod recourse_tests {
 
     /// The same, met while the bound still fell.
     fn capped(out: RanOut) -> Capped {
-        Descent::after(None, 2e-9, ()).capped(out).unwrap()
+        geom_core::test_support::sample_capped_for_a_refusals_text(out.cap(), 1, out.spent())
     }
 
     /// **The recourse claim for the carrier tier 3 renders whole.**
@@ -3739,7 +3867,7 @@ mod recourse_tests {
             },
             OffsetFitError::NonFiniteSample { uv: (0.5, 0.5) },
             OffsetFitError::SeedOverCap {
-                capped: Descent::<()>::not_begun(dry("samples", 64, 0)).unwrap(),
+                capped: capped(dry("samples", 64, 0)),
                 grid: (9, 8),
             },
             OffsetFitError::WallReached {
@@ -3775,7 +3903,17 @@ mod recourse_tests {
                     grid: (16, 5),
                 },
             },
+            OffsetFitError::OpenAtWall {
+                capped: capped(dry("samples", 64, 25)),
+                open: (9, 16),
+                rounds: 3,
+                grid: (5, 5),
+                d: 1e-3,
+                tolerance: 1e-9,
+            },
             OffsetFitError::BoundNotFinite {
+                out: Some(dry("samples", 64, 25)),
+                open: (16, 16),
                 rounds: 3,
                 grid: (5, 5),
                 d: 1e-3,
@@ -3783,6 +3921,8 @@ mod recourse_tests {
                 best: None,
             },
             OffsetFitError::BoundNotFinite {
+                out: Some(dry("samples", 64, 25)),
+                open: (2, 16),
                 rounds: 3,
                 grid: (5, 5),
                 d: 1e-3,
@@ -3949,14 +4089,10 @@ mod recourse_tests {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod scripted_rounds {
     use super::{
-        OFFSET_FIT_SAMPLE_CAP, OFFSET_FIT_WORK, OffsetFitError, Report, WorkAllowance,
-        refine_rounds_at,
+        OFFSET_FIT_SAMPLE_CAP, OFFSET_FIT_WORK, OffsetFitError, Refine, Report, WorkAllowance,
+        refine_rounds_at, refine_schedule,
     };
-    use core::num::NonZeroU32;
-
-    fn times(factor: u32) -> WorkAllowance {
-        WorkAllowance::times(NonZeroU32::new(factor).unwrap())
-    }
+    use geom_core::test_support::work_factor as times;
 
     /// Runs the loop from a 3 × 3 seed at chart speeds `speeds`, round
     /// `k` reporting `bound(k)` against a tolerance of 1, with one
@@ -4008,6 +4144,8 @@ mod scripted_rounds {
                 (),
                 Report {
                     cells: 1,
+                    open: u32::from(!hull_sup.is_finite()),
+                    open_share: 1.0,
                     on_locus_max: 0.0,
                     hull_sup,
                     failing: vec![((us[0], u1), (vs[0], v1))],
@@ -4155,6 +4293,8 @@ mod scripted_rounds {
                         (),
                         Report {
                             cells: 1,
+                            open: 0,
+                            open_share: 0.0,
                             on_locus_max: 0.0,
                             hull_sup: 0.5,
                             failing: Vec::new(),
@@ -4290,8 +4430,8 @@ mod scripted_rounds {
     /// that refining was still narrowing it, so the refusal is not told
     /// apart from a stall and sends nobody to a larger factor.
     ///
-    /// Mutant: a [`geom_core::descent::Descent::capped`] that reads no
-    /// idle count answers `WallReached` here.
+    /// Mutant: a [`geom_core::descent::Descent::ended`] that does not ask
+    /// whether the last round narrowed answers `WallReached` here.
     #[test]
     fn a_cap_met_on_an_idle_round_is_not_a_cap_reached() {
         // The cap stops round 9 of this schedule
@@ -4310,29 +4450,137 @@ mod scripted_rounds {
             other => panic!("an idle round at the cap: {other:?}"),
         }
     }
-}
-
-/// Review probes (r1) of the reached-cap unit: what the real loop's rounds
-/// read on the fits the refusals' classes turn on.
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod reached_cap_r1_probes {
-    use super::{
-        OffsetFitError, WorkAllowance, interpolate_offset_grid, measure, meter_patch,
-        refine_rounds_at, seed_params,
-    };
-    use core::num::NonZeroU32;
-    use geom_core::spline::KnotVector;
-    use geom_core::{Band, Point3, Tol};
-
-    fn times(factor: u32) -> WorkAllowance {
-        WorkAllowance::times(NonZeroU32::new(factor).unwrap())
+    /// **With cells open the cap is reached only where the open part of
+    /// the chart still shrank**, and the refusal carries its token and the
+    /// count either way.
+    ///
+    /// Mutant: a loop that hands its descent the bound alone answers
+    /// `BoundNotFinite` to the first; one that calls every open round
+    /// narrowing answers `OpenAtWall` to the rest.
+    #[test]
+    fn a_cap_met_with_cells_open_is_reached_where_the_open_part_shrank() {
+        let ended = |shares: &[f64]| {
+            let mut k = 0;
+            // The whole of `u` is marked each round, so the grid doubles
+            // and the sample cap stops round 9 as in
+            // `a_fast_growing_loop_ends_on_the_total_sample_cap`.
+            refine_rounds_at(
+                (vec![0.0, 0.5, 1.0], vec![0.0, 0.5, 1.0]),
+                (1.0, 0.0),
+                0.1,
+                1.0,
+                WorkAllowance::ONE,
+                |us, vs| {
+                    let share = shares[k.min(shares.len() - 1)];
+                    k += 1;
+                    Ok((
+                        (),
+                        Report {
+                            cells: 8,
+                            open: (8.0 * share).ceil() as u32,
+                            open_share: share,
+                            on_locus_max: 0.0,
+                            hull_sup: f64::INFINITY,
+                            failing: vec![((us[0], us[us.len() - 1]), (vs[0], vs[vs.len() - 1]))],
+                        },
+                    ))
+                },
+            )
+            .map(|(_, _, round)| (round, k))
+        };
+        let last = match ended(&[1.0]) {
+            Err(
+                ref e @ OffsetFitError::BoundNotFinite {
+                    out: Some(out),
+                    open: (8, 8),
+                    rounds,
+                    best: None,
+                    ..
+                },
+            ) => {
+                assert_eq!(out.cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(e.capped(), None);
+                rounds as usize
+            }
+            other => panic!("no cell closed: {other:?}"),
+        };
+        let closing_on = |round: usize| {
+            let mut shares = vec![1.0; last + 1];
+            for share in &mut shares[round..] {
+                *share = 0.5;
+            }
+            shares
+        };
+        match ended(&closing_on(last)) {
+            Err(ref e @ OffsetFitError::OpenAtWall { open: (4, 8), .. }) => {
+                let capped = e.capped().unwrap();
+                assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
+            }
+            other => panic!("half the chart closed on the last round: {other:?}"),
+        }
+        match ended(&closing_on(last - 1)) {
+            Err(ref e @ OffsetFitError::BoundNotFinite { open: (4, 8), .. }) => {
+                assert_eq!(e.capped(), None);
+            }
+            other => panic!("the last round closed nothing more: {other:?}"),
+        }
     }
 
+    /// **Why the open share is of area and not of cells**: one round's
+    /// marking of two open cells of four, a wide one and a tall one, with
+    /// nothing newly bounded. Each open cell is cut in two and the closed
+    /// cell on both their marks in four, so the count's share falls from
+    /// 2 in 4 to 4 in 9. The chart's stays where it was.
+    #[test]
+    fn a_marking_alone_moves_the_count_of_open_cells_and_not_their_area() {
+        let (us, vs) = (vec![0.0, 2.0, 3.0], vec![0.0, 1.0, 3.0]);
+        let open = [((0.0, 2.0), (0.0, 1.0)), ((2.0, 3.0), (1.0, 3.0))];
+        let read = |us: &[f64], vs: &[f64]| {
+            let (mut held, mut cells, mut area) = (0, 0, 0.0);
+            for u in us.windows(2) {
+                for v in vs.windows(2) {
+                    cells += 1;
+                    if open.iter().any(|((u0, u1), (v0, v1))| {
+                        *u0 <= u[0] && u[1] <= *u1 && *v0 <= v[0] && v[1] <= *v1
+                    }) {
+                        held += 1;
+                        area += (u[1] - u[0]) * (v[1] - v[0]);
+                    }
+                }
+            }
+            (held, cells, area)
+        };
+        let report = Report {
+            cells: 4,
+            open: 2,
+            open_share: 4.0 / 9.0,
+            on_locus_max: 0.0,
+            hull_sup: f64::INFINITY,
+            failing: open.to_vec(),
+        };
+        let next = refine_schedule(&us, &vs, &report, 1.0, 1.0, Refine::Directional);
+        assert_eq!(read(&us, &vs), (2, 4, 4.0));
+        assert_eq!(read(&next.us, &next.vs), (4, 9, 4.0));
+    }
+}
+
+/// What the real loop's rounds read on the fits that the refusals' classes
+/// turn on.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod traced_rounds {
+    use super::{
+        OffsetFitError, interpolate_offset_grid, measure, meter_patch, refine_rounds_at,
+        seed_params,
+    };
+    use geom_core::spline::KnotVector;
+    use geom_core::test_support::work_factor as times;
+    use geom_core::{Band, Point3, Tol};
+
     /// One round as the loop saw it: the grid, the bound, the cells, and
-    /// the cells it marked (with an infinite sup, the cells with no finite
-    /// bound).
-    type Round = ((usize, usize), f64, u32, usize);
+    /// the cells with no finite bound, by count and by their share of the
+    /// chart.
+    type Round = ((usize, usize), f64, u32, u32, f64);
 
     fn trace(
         base: &geom::NurbsSurface<f64>,
@@ -4356,7 +4604,8 @@ mod reached_cap_r1_probes {
                     (us.len(), vs.len()),
                     report.hull_sup,
                     report.cells,
-                    report.failing.len(),
+                    report.open,
+                    report.open_share,
                 ));
                 Ok(((), report))
             },
@@ -4380,61 +4629,70 @@ mod reached_cap_r1_probes {
         geom::NurbsSurface::new(kv2, kv1, control, vec![1.0, 1.0, s, s, 1.0, 1.0]).unwrap()
     }
 
-    fn kind(e: &Result<usize, OffsetFitError>) -> String {
-        match e {
-            Ok(round) => format!("Ok({round})"),
-            Err(OffsetFitError::WallReached { capped, best, .. }) => format!(
-                "WallReached({}, best {:e})",
-                capped.ran_out().cap().name(),
-                best.bound
-            ),
-            Err(OffsetFitError::IdleAtWall { out, best, .. }) => {
-                format!("IdleAtWall({}, best {:e})", out.cap().name(), best.bound)
-            }
-            Err(OffsetFitError::RefinementStalled { best, .. }) => {
-                format!("Stalled(best {:e})", best.bound)
-            }
-            Err(OffsetFitError::BoundNotFinite { best, .. }) => {
-                format!("BoundNotFinite(best {best:?})")
-            }
-            Err(other) => format!("{other:?}"),
-        }
-    }
-
     /// **The never-finite quarter cylinder was narrowing when its cap
     /// stopped it.** At `d = 1e-8` every cell of rounds 0 to 4 has no
     /// finite bound. Round 5, the last a factor of 1 admits, is the first
-    /// to bound any: 468 of its 1196 cells. With an infinite sup the
-    /// round's marking is exactly the cells with no finite bound, so the
-    /// loop holds that count. A factor of 2 admits two more rounds, which
-    /// leave 50 of 3850 and then none, and the fit certifies.
+    /// to bound any: 468 of its 1196 cells. So the refusal is a cap reached,
+    /// and a factor of 2 admits two more rounds, which leave 50 open of
+    /// 3850 and then none, and the fit certifies.
     ///
-    /// The refusal at 1 is `BoundNotFinite`: no cap claimed, no token
-    /// carried, and "no refinement of the offset surface's fit could
-    /// bound its error".
+    /// At `d = 1e-9` the same grids leave every cell open at 1, so nothing
+    /// shows that refining narrows and the refusal claims no cap, though
+    /// a factor of 4 answers it.
     #[test]
     fn the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell() {
         let base = quarter_cylinder();
         let (rounds, end) = trace(&base, 1e-8, 1e-3, 1);
-        assert_eq!(kind(&end), "BoundNotFinite(best None)");
-        let unbounded: Vec<(u32, usize)> = rounds.iter().map(|r| (r.2, r.3)).collect();
+        assert!(
+            matches!(
+                end,
+                Err(OffsetFitError::OpenAtWall {
+                    open: (728, 1196),
+                    rounds: 5,
+                    ..
+                })
+            ),
+            "{end:?}"
+        );
+        let unbounded: Vec<(u32, u32)> = rounds.iter().map(|r| (r.2, r.3)).collect();
         assert_eq!(
             unbounded,
             [(1, 1), (4, 4), (16, 16), (80, 80), (308, 308), (1196, 728)]
         );
+        // The share is of the chart, exactly 1 until a cell closes, and not
+        // the count's 728 in 1196, which is 0.609.
+        assert!(rounds[..5].iter().all(|r| r.4 == 1.0), "{rounds:?}");
+        assert!((rounds[5].4 - 0.625).abs() < 5e-3, "{rounds:?}");
         assert!(rounds.iter().all(|r| r.1 == f64::INFINITY));
 
         let (rounds, end) = trace(&base, 1e-8, 1e-3, 2);
-        assert_eq!(kind(&end), "Ok(7)");
+        assert_eq!(end.unwrap(), 7);
         assert_eq!((rounds[6].2, rounds[6].3), (3850, 50));
         assert!(rounds[6].1 == f64::INFINITY && rounds[7].1 < 4e-8);
+
+        let (rounds, end) = trace(&base, 1e-9, 1e-3, 1);
+        assert!(rounds.iter().all(|r| r.2 == r.3), "{rounds:?}");
+        assert!(
+            matches!(
+                end,
+                Err(OffsetFitError::BoundNotFinite {
+                    out: Some(_),
+                    open: (1196, 1196),
+                    best: None,
+                    ..
+                })
+            ),
+            "{end:?}"
+        );
+        assert_eq!(trace(&base, 1e-9, 1e-3, 4).1.unwrap(), 7);
     }
 
     /// **A bound lower by one rounding counts as narrowing.** The quarter
     /// cylinder at `d = 0.1`: round 2 repeats round 1's bound to fourteen
     /// digits and is lower in the last two, so it is no idle round, the
     /// next marking is directional again, and a cap met here would be a
-    /// cap reached on the strength of 2e-17 m. Round 3 then lowers the
+    /// cap reached on the strength of 2e-17 m
+    /// ([`geom_core::descent::Reach`]). Round 3 then lowers the
     /// bound twentyfold, and the loop falls for six more rounds.
     #[test]
     fn a_bound_lower_by_one_rounding_counts_as_narrowing() {
@@ -4449,6 +4707,9 @@ mod reached_cap_r1_probes {
             bounds.len() == 10 && bounds[9] < bounds[3] / 1000.0,
             "{bounds:?}"
         );
-        assert!(kind(&end).starts_with("WallReached"), "{}", kind(&end));
+        assert!(
+            matches!(end, Err(OffsetFitError::WallReached { .. })),
+            "{end:?}"
+        );
     }
 }

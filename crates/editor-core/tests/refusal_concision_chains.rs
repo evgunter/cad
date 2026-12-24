@@ -3594,10 +3594,16 @@ fn meter_verdicts(curvature: &str) -> [(&'static str, String); 4] {
 
 /// The endings the shell route alone gives the fit's other arms about
 /// the move's length, by row: the unbounded fit's `best: None` sample
-/// names a thicker wall, and an invalid request is the op's own defect
+/// names a thicker wall, the one stopped while its bounded part grew
+/// names more work before it, and an invalid request is the op's own defect
 /// (its thickness gate and its tolerance witness never make one).
-fn wall_endings() -> [(&'static str, String); 2] {
+fn wall_endings() -> [(&'static str, String); 3] {
     [
+        (
+            "OpenAtWall",
+            "Recourse: allow more work, with a work factor above 1, or use a thicker wall"
+                .to_owned(),
+        ),
         (
             "BoundNotFinite#2",
             "Recourse: use a thicker wall".to_owned(),
@@ -3617,7 +3623,7 @@ fn wall_endings() -> [(&'static str, String); 2] {
 ///   raises every arm but `WindowUnsupported` (the mint certifies over
 ///   the chart rectangle it fitted), `Limb` (a limb refusing at the
 ///   mint is `MintLimb`) and `Band` (below). The loop's own
-///   terminations — `SeedOverCap`, `WallReached`, `IdleAtWall`,
+///   terminations — `SeedOverCap`, `WallReached`, `OpenAtWall`, `IdleAtWall`,
 ///   `BoundNotFinite`, `RefinementStalled` — and the interpolation's `Fit`, `Structure`
 ///   and `NonFiniteSample` reach the user by this route, and so does
 ///   `MintLimb`, whose re-fit is the call that refused, so it ends in
@@ -3674,6 +3680,7 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
         ("NonFiniteSample", 1),
         ("SeedOverCap", 1),
         ("WallReached", 2),
+        ("OpenAtWall", 1),
         ("IdleAtWall", 1),
         ("BoundNotFinite", 2),
         ("RefinementStalled", 1),

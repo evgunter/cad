@@ -31,6 +31,34 @@ fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
     ends.unwrap_or((f64::NAN, f64::NAN))
 }
 
+/// Every cap times `factor`, for a row that states a factor.
+///
+/// # Panics
+///
+/// At a factor of 0, which is no factor.
+#[must_use]
+pub fn work_factor(factor: u32) -> crate::WorkAllowance {
+    assert!(factor > 0, "a work factor is at least 1");
+    crate::WorkAllowance::times(
+        core::num::NonZeroU32::new(factor).unwrap_or(core::num::NonZeroU32::MIN),
+    )
+}
+
+/// **A reached cap that no loop reached**, for a row that reads or prints
+/// a refusal carrying one: `cap` at `factor`, with `spent` of it used. A
+/// loop's own comes out of its [`Descent`](crate::descent::Descent).
+#[must_use]
+pub fn sample_capped_for_a_refusals_text(
+    cap: crate::work::Cap,
+    factor: u32,
+    spent: usize,
+) -> crate::descent::Capped {
+    match crate::descent::Capped::of(work_factor(factor).of(cap).ran_out(spent)) {
+        Some(capped) => capped,
+        None => unreachable!("a call's allowance states a factor"),
+    }
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a

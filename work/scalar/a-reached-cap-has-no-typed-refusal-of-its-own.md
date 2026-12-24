@@ -94,7 +94,8 @@ reached, since a larger cap would not help it.
    standing.
 6. The other sites, by census (about 150 constants, of which about a third
    can end in a refusal), and then a gate: no counted loop outside the
-   counter.
+   counter. When a question under a ladder first reaches a cap, look again
+   at what unit 1 left ("Left for unit 6", below).
 7. An evaluation reports the factor that its answers needed.
 8. **Weigh one shared cap** in place of a cap for each question. Ev on
    PR 10010: "a shared pool is fine and may be better; it's totally
@@ -130,23 +131,32 @@ Decided on the way, for the units after it:
 - **A cap met on an idle round is not a reached cap.** The stall rule lets
   one idle round pass, so a cap there is neither finding: nothing shows
   that refining still narrowed the bound. The fit refuses it as
-  `IdleAtWall`, the kernel's limit, with the cap as a payload. The same for
-  a bound that never became finite, or stopped being so.
+  `IdleAtWall`, the kernel's limit, with the cap as a payload.
+- **A fit with no finite bound yet can still be narrowing.** A round's
+  progress (`geom_core::descent::Reach`) is the share of the question with
+  no bound yet, and then the bound. So the fit has two refusals for a cap
+  met with cells still open: `OpenAtWall`, a reached cap, where the last
+  round closed some of the chart, and `BoundNotFinite`, the kernel's limit
+  with the cap as a payload, where it did not. The share is of the question
+  itself, by a measure that cutting it finer leaves unmoved: the chart's
+  area, not a count of cells, which one marking moves with nothing newly
+  bounded.
+- **What that costs:** where no cell has closed when the work runs out, the
+  loop cannot tell a fit that more work answers from one that none does,
+  so it claims no cap and a script that retries on `Capped` alone stops.
+  The quarter cylinder at a tolerance of 1e-3: `d = 1e-8` is a reached cap
+  at a factor of 1 and fits at 2; `d = 1e-9` is refused as the limit at 1
+  and 2 and fits at 4; `d = 1e-12` has every cell open up to a factor
+  of 32.
 - **A `Capped` comes out of a `Descent` and a token whose cap the factor
-  reaches**, and is never a literal. That the `Descent` is the loop's own,
-  with its stall asked first, is a rule for whoever writes the loop: a
+  reaches**, and is never a literal. `Descent::ended` asks the stall
+  first. That the `Descent` is the loop's own is a rule for whoever writes the loop: a
   `Descent` of one round made on the spot would claim one too. A loop with
   no stall rule gets one first (unit 5).
-- **A stored refusal is never served across factors.** A prior serves no
-  refusal, and a drive's store is of the factor that it was filled at. A
-  build of record that was refused at a smaller factor than the run's is
-  not that run's record.
-- **A fit whose bound was never finite is no `Capped`**, though its cap
-  stopped it: no round lowered a bound, so nothing says that refining was
-  narrowing. More work can answer it all the same: the quarter cylinder at
-  `d = 1e-8` and a tolerance of 1e-3 refuses `BoundNotFinite` at a factor
-  of 1 and fits with both caps eight times as large. A script that retries on
-  `Capped` alone does not retry it.
+- **A refusal crosses no factor, and an answer crosses any.** A prior
+  serves no refusal, a drive's store is of the factor that it was filled
+  at, and a build of record that refused anything, a cap reached or not,
+  is the record of runs at its own factor alone.
 - **A fitted face is measured at rest, not fitted again**, so its check
   takes no factor. That is the fit alone: the injectivity question and the
   clearance walk are asked at rest too, each with a pair budget of its own
@@ -167,3 +177,22 @@ Measured, for whoever sizes the caps:
   (`FootPointInconclusive` or `PairBoundaryUnresolved`), as do two that fit
   at 1. So the factor is not the cause:
   `work/shell/a-shelled-loft-stops-at-a-section-of-its-fitted-walls.md`.
+
+Left for unit 6, none of it reached while the offset fit is the only
+question that is capped, since no ladder asks it:
+
+- **These file a reached cap with another class**, and each has to say which
+  is right once one can arrive. With an abort: `boolean/join.rs`,
+  `boolean/shell_witness.rs` and `solid_contain.rs`, in their match on
+  `Ranked`, and `link.rs` in the second of its two. With a limit:
+  `chord_join.rs`, and `link.rs` in the first. With an unsettled question:
+  `ray_walk.rs` (twice), `stands.rs` and `boolean/stretch_reading.rs`.
+- **That list is from a search for `Ranked::Capped` and `Refusal::Capped`**,
+  so a `_` arm or a `matches!` that names neither is not on it.
+- **A ladder can keep a reached cap and answer at a later rung.** Its answer
+  is the same at any factor, but the evidence kept on the way is not, so a
+  log that prints it differs by factor.
+- **At the largest factor there is no larger one**, and the recourse still
+  asks for one (`Capped::lever`). A token with no factor would claim no cap
+  there, which makes `IdleAtWall`'s and `SeedOverCap`'s words untrue in
+  turn, for a factor of four thousand million.

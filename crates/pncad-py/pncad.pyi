@@ -6896,7 +6896,8 @@ def evaluate(
     member_budget: Optional[int] = None,
     work_factor: Optional[int] = None,
 ) -> Evaluation:
-    """Evaluate a document. Total — never raises.
+    """Evaluate a document. Total over documents: what a node refuses is
+    on the result, and only an argument that is none of its values raises.
 
     `resolver` is the DOCUMENT SEAM: what an `InstantiatePart` node
     reaches the document it pins through. A `Workspace` IS a resolver,
@@ -6968,8 +6969,9 @@ def evaluate(
     has a value, not which. So `prior` may be a run at any factor. What
     it answered is kept, and what it refused is asked again under this
     run's factor. The document does not record the factor, so a saved
-    document that needed 4 needs it stated again. `0` raises
-    `ValueError`. Today the caps it reaches are the two of the offset
+    document that needed 4 needs it stated again. A whole number out of
+    range, `0` and `-1` among them, raises `ValueError`, and anything
+    that is no whole number raises `TypeError`, `True` included. Today the caps it reaches are the two of the offset
     surface's fit, which `shell` runs on a wall that has no exact offset.
 
     THE GIL IS RELEASED for the kernel run, which is what makes the

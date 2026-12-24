@@ -146,7 +146,10 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 d: dd,
                 tolerance,
                 best,
+                out,
+                open,
             }) => {
+                assert!(out.is_some() && 0 < open.0 && open.0 <= open.1);
                 assert_eq!(dd, d, "{name} d={d} t={t}");
                 assert_eq!(tolerance, t, "{name} d={d} t={t}");
                 assert!(
@@ -292,13 +295,11 @@ fn each_faces_message_names_its_lever() {
     // rewording of the clause before it can hide a loosening creeping in.
     let recourse = |m: &str| m.split_once("Recourse: ").map(|(_, r)| r.to_owned());
     let c = OffsetFitError::WallReached {
-        capped: geom_core::descent::Descent::after(None, 1e-3, ())
-            .capped(
-                geom_core::WorkAllowance::ONE
-                    .of(OFFSET_FIT_SAMPLE_CAP)
-                    .ran_out(41 * 40),
-            )
-            .unwrap(),
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            OFFSET_FIT_SAMPLE_CAP,
+            1,
+            41 * 40,
+        ),
         rounds: 5,
         grid: (41, 40),
         achieved: 2e-3,
@@ -327,7 +328,38 @@ fn each_faces_message_names_its_lever() {
         ),
         "{c}"
     );
+    let out = geom_core::WorkAllowance::ONE
+        .of(OFFSET_FIT_SAMPLE_CAP)
+        .ran_out(25 * 17);
+    let limit = format!("limit of {} samples", OFFSET_FIT_SAMPLE_CAP.size());
+    let o = OffsetFitError::OpenAtWall {
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            OFFSET_FIT_SAMPLE_CAP,
+            1,
+            25 * 17,
+        ),
+        open: (7, 40),
+        rounds: 4,
+        grid: (25, 17),
+        d: 1e-7,
+        tolerance: 1e-3,
+    }
+    .render(geom_brep::recourse::Reading::Build);
+    assert!(
+        o.contains(&limit) && o.contains("7 of its 40 parts still without an error bound"),
+        "{o}"
+    );
+    assert_eq!(
+        recourse(&o).as_deref(),
+        Some(
+            "allow more work, with a work factor above 1, or use an offset distance of larger \
+             magnitude"
+        ),
+        "{o}"
+    );
     let n = OffsetFitError::BoundNotFinite {
+        out: Some(out),
+        open: (40, 40),
         rounds: 4,
         grid: (25, 17),
         d: 1e-7,
@@ -340,13 +372,17 @@ fn each_faces_message_names_its_lever() {
         n.contains("Recourse: use an offset distance of larger magnitude"),
         "{n}"
     );
-    // The never-finite message names no knob of the loop, and no
-    // tolerance to loosen to: there is no bound to size one against.
+    // The never-finite message says what ran out and claims nothing of
+    // more work either way, and names no tolerance to loosen to: there is
+    // no bound to size one against.
     assert!(
-        !n.contains("rounds") && !n.contains("samples") && !n.contains("loosen"),
+        n.contains(&limit) && n.contains("before any part of it had an error bound"),
         "{n}"
     );
+    assert!(!n.contains("more work") && !n.contains("loosen"), "{n}");
     let l = OffsetFitError::BoundNotFinite {
+        out: Some(out),
+        open: (3, 40),
         rounds: 4,
         grid: (25, 17),
         d: 1e-7,
@@ -363,6 +399,6 @@ fn each_faces_message_names_its_lever() {
         Some(want.as_str()),
         "the lost bound is not what the repair is sized to: {l}"
     );
-    assert!(!l.contains("offset distance"), "{l}");
+    assert!(l.contains(&limit) && !l.contains("offset distance"), "{l}");
     assert_ne!(n, l, "the two not-finite cases must read differently");
 }

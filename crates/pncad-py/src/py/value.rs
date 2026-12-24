@@ -3240,8 +3240,9 @@ pub(crate) fn evaluate(
     prior: Option<&Evaluation>,
     cancel: Option<&CancelToken>,
     member_budget: Option<u64>,
-    work_factor: Option<core::num::NonZeroU32>,
-) -> Evaluation {
+    work_factor: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Evaluation> {
+    let work_factor = work_factor.map(read_work_factor).transpose()?;
     let tol = Tol::witness();
     let defaults = d::EvalOptions::default();
     let opts = d::EvalOptions {
@@ -3264,12 +3265,38 @@ pub(crate) fn evaluate(
     let recipe = &doc.inner;
     let memo = prior.map(|p| &p.inner);
     let inner = py.detach(|| d::evaluate::<f64>(recipe, memo, &token, &opts, tol));
-    Evaluation {
+    Ok(Evaluation {
         inner,
         params: doc.inner.var_env::<f64>(),
         doc: Arc::new(doc.inner.clone()),
         product: crate::product_memo::ProductMemo::default(),
         stop: d::Stop::of(&token, &opts),
+    })
+}
+
+/// `work_factor=`: a whole number from 1 to `u32::MAX`. `TypeError` for
+/// what is no whole number, `bool` included, which Python would read as 0
+/// or 1, and `ValueError` for one out of range.
+fn read_work_factor(given: &Bound<'_, PyAny>) -> PyResult<core::num::NonZeroU32> {
+    use pyo3::exceptions::{PyOverflowError, PyTypeError, PyValueError};
+    let wants = |got: &str| {
+        format!(
+            "work_factor must be a whole number from 1 to {}, not {got}",
+            u32::MAX
+        )
+    };
+    let shown = given.repr()?.to_string();
+    if given.is_instance_of::<pyo3::types::PyBool>() {
+        return Err(PyTypeError::new_err(wants(&shown)));
+    }
+    let out_of_range = || PyValueError::new_err(wants(&shown));
+    match given.extract::<u32>() {
+        Ok(factor) => core::num::NonZeroU32::new(factor).ok_or_else(out_of_range),
+        Err(e) if e.is_instance_of::<PyOverflowError>(given.py()) => Err(out_of_range()),
+        Err(e) if e.is_instance_of::<PyTypeError>(given.py()) => {
+            Err(PyTypeError::new_err(wants(&shown)))
+        }
+        Err(e) => Err(e),
     }
 }
 

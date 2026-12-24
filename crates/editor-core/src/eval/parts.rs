@@ -170,6 +170,15 @@ pub(crate) struct Refusals {
 /// holds.
 pub(crate) type PartRecords = BTreeMap<(DocRef, u64), Result<Arc<Refusals>, PartFault>>;
 
+/// Whether any of `parts`, or a part one instantiates, refused a node or
+/// holds a fault.
+pub(crate) fn refused_any(parts: &PartRecords) -> bool {
+    parts.values().any(|part| match part {
+        Ok(tree) => !tree.nodes.is_empty() || refused_any(&tree.parts),
+        Err(_) => true,
+    })
+}
+
 impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
     /// **What the copy instance `through` defines carries**: the
     /// product body's carry, and the part's rows, each the part's,

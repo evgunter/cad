@@ -126,6 +126,8 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// ([`EvalOptions::boolean_sweep`]), which no key hashes: what a run
     /// holds its prior to ([`PriorRefusal::Options`]).
     pub(crate) boolean_sweep: topo::SweepStrategy,
+    /// The allowance its refusals were made at ([`refusals_hold_at`]).
+    pub(crate) allowance: geom_core::WorkAllowance,
     /// **The run refused before building anything** ([`Self::refused_whole`]):
     /// every node carries one refusal the run raised up front — a
     /// tolerance conflict, a parameter box or a seed its scalar cannot
@@ -1699,6 +1701,7 @@ impl Evaluation<f64> {
             tolerance: tolerance_of(tol),
             lane: RunLane::default(),
             boolean_sweep: topo::SweepStrategy::Realized,
+            allowance: geom_core::WorkAllowance::ONE,
             whole_refusal: false,
             prior_refused: None,
             recomputed: order.len(),
@@ -3770,7 +3773,74 @@ impl NodeErrorKind {
     pub fn capped(&self) -> Option<geom_core::descent::Capped> {
         let own = |kind: &Self| match kind {
             Self::Shell(refusal) => refusal.capped(),
-            _ => None,
+            Self::Expr { .. }
+            | Self::Profile(_)
+            | Self::RepeatedProfile { .. }
+            | Self::ProfileReplay { .. }
+            | Self::ProfileLaneReplay { .. }
+            | Self::Trace(_)
+            | Self::Extrude(_)
+            | Self::Revolve(_)
+            | Self::Tube(_)
+            | Self::Split(_)
+            | Self::ContactCarry { .. }
+            | Self::Blend { .. }
+            | Self::Boolean { .. }
+            | Self::Transform(_)
+            | Self::Mirror(_)
+            | Self::Motion(_)
+            | Self::Skin { .. }
+            | Self::Loft(_)
+            | Self::PathSweep(_)
+            | Self::MissingInput { .. }
+            | Self::UnresolvedRead { .. }
+            | Self::SelectResolve { .. }
+            | Self::ToleranceConflict { .. }
+            | Self::ParamBox { .. }
+            | Self::Seed { .. }
+            | Self::RecordRefused
+            | Self::RecordMispaired(_)
+            | Self::WrongOperand { .. }
+            | Self::EmptyOperand { .. }
+            | Self::NotFinished { .. }
+            | Self::PastSessionBox { .. }
+            | Self::UnfinishedLeaf { .. }
+            | Self::MemberOutOfRange { .. }
+            | Self::MemberRefused { .. }
+            | Self::TwoBinders { .. }
+            | Self::YieldsNothing { .. }
+            | Self::IndexCount { .. }
+            | Self::IndexCountOutOfRange { .. }
+            | Self::NoSuchPiece { .. }
+            | Self::PieceShape { .. }
+            | Self::DegenerateDirection { .. }
+            | Self::NonFiniteDirection { .. }
+            | Self::UnderflowedDirection { .. }
+            | Self::Band(_)
+            | Self::MissingSlot { .. }
+            | Self::Escalated { .. }
+            | Self::MeasureEscalated { .. }
+            | Self::PlacementAxisEscalated { .. }
+            | Self::PoseDirectionEscalated { .. }
+            | Self::PoseRead { .. }
+            | Self::PoseDegenerate { .. }
+            | Self::PoseScalar { .. }
+            | Self::CountOutOfRange { .. }
+            | Self::UnschedulableCycle
+            | Self::Naming(_)
+            | Self::FoldStep { .. }
+            | Self::ShellLaneUnsupported { .. }
+            | Self::WitnessBifurcation(_)
+            | Self::Part { .. }
+            | Self::Mate(_)
+            | Self::SpaceMismatch { .. }
+            | Self::CrossingUnverified { .. }
+            | Self::MeasureRefUnreadable { .. }
+            | Self::MeasureNonFinite { .. }
+            | Self::MeasureNotParallel { .. }
+            | Self::MeasureUnsupported(_)
+            | Self::PayloadExpr { .. }
+            | Self::AssertionDimension { .. } => None,
         };
         own(self).or_else(|| {
             self.carried_chain()
@@ -4408,9 +4478,10 @@ pub struct EvalOptions {
     /// refused is asked again under this run's allowance, whatever that
     /// is, and a node it answered keeps its answer at a smaller one. A
     /// build of record ([`evaluate_recorded`]) is no prior: what it
-    /// refused stays refused in the run bound to it, so one that ran out
-    /// of a smaller allowance than the run's is not that run's record
-    /// ([`RecordMispairing::Options`]).
+    /// refused stays refused in the run bound to it, so one that refused
+    /// anything is the record of runs at its own allowance alone
+    /// ([`RecordMispairing::Options`]), and one that answered everything
+    /// is the record of a run at any.
     ///
     /// [`geom_core::WorkAllowance::ONE`] by default.
     pub allowance: geom_core::WorkAllowance,
@@ -5231,8 +5302,8 @@ pub enum RecordMispairing {
     /// The record decided at another tolerance.
     Tolerance,
     /// The record was built over other options: another parameter box,
-    /// symbols, a seed, another computing frame, or a smaller
-    /// [`EvalOptions::allowance`] that one of its nodes ran out of.
+    /// symbols, a seed, another computing frame, or, where it refused
+    /// anything, another [`EvalOptions::allowance`].
     Options,
     /// The document instantiates a part, and the record crossed the
     /// document seam over no resolver where the run has one, or over one
@@ -5259,7 +5330,8 @@ impl core::fmt::Display for RecordMispairing {
             Self::Tolerance => f.write_str("the build of record decided at another tolerance"),
             Self::Options => f.write_str(
                 "the build of record was built over other options (a parameter box, symbols, \
-                 a seed, a computing frame, or less allowed work, which it ran out of)",
+                 a seed, a computing frame, or another work factor, which its refusals do not \
+                 cross)",
             ),
             Self::Resolver => f.write_str(
                 "the build of record crossed the document seam over no resolver where this \
@@ -5302,6 +5374,18 @@ pub enum PriorRefusal {
     /// in the same deferring session names that session's entries, and
     /// is read.
     Table,
+}
+
+/// **Whether refusals made at `made_at` are a run's at `run`**: at the
+/// same allowance alone. The allowance decides whether a node has a
+/// value and never which, so an answer serves a run at any, and a
+/// refusal, of whatever kind, serves none at another: which refusal a
+/// node ends in can move with the work it was allowed, and a refusal's
+/// reader is told the factor it was made at. The one spelling for a store that
+/// serves refusals ([`PriorRefusal::of`]) and for a build of record,
+/// whose refused nodes its runs refuse unasked ([`RecordBinding::of`]).
+fn refusals_hold_at(made_at: geom_core::WorkAllowance, run: geom_core::WorkAllowance) -> bool {
+    made_at == run
 }
 
 /// **What a run holds its prior to** ([`PriorRefusal::of`]): the
@@ -5407,7 +5491,7 @@ impl PriorRefusal {
         }
         if prior
             .refused_at
-            .is_some_and(|made_at| made_at != *allowance)
+            .is_some_and(|made_at| !refusals_hold_at(made_at, *allowance))
         {
             return Some(Self::Options);
         }
@@ -5507,8 +5591,8 @@ where
 /// `record` is a build of this run's input: the base-scalar evaluation
 /// of the same document, at the same version (its content pin, so it
 /// was run with [`EvalOptions::pin`]), at the same tolerance, over the
-/// same options with no seed ([`EvalOptions::of_record`]), a larger
-/// allowance aside where the record ran out of none, that built
+/// same options with no seed ([`EvalOptions::of_record`]), the
+/// allowance aside where the record refused nothing, that built
 /// something. A record that is not refuses every node
 /// ([`NodeErrorKind::RecordMispaired`], naming the first input it read
 /// otherwise). A record that did not complete built nothing at the
@@ -5653,18 +5737,6 @@ impl RecordBinding {
         {
             return Err(RecordMispairing::Options);
         }
-        // What the record refused, this run refuses before asking, so a
-        // node that ran out of a smaller allowance than this run's would
-        // be handed a refusal that this run might not make.
-        if record.nodes.values().any(|r| match r {
-            NodeResult::Failed(e) => e
-                .kind
-                .capped()
-                .is_some_and(|c| c.factor() < opts.allowance.factor()),
-            _ => false,
-        }) {
-            return Err(RecordMispairing::Options);
-        }
         let instantiates = doc
             .ids()
             .into_iter()
@@ -5673,6 +5745,16 @@ impl RecordBinding {
             return Err(RecordMispairing::Resolver);
         }
         let parts = Arc::new(record.parts.records());
+        // What the record refused, here or in a part, this run refuses
+        // before asking.
+        let refused_any = record
+            .nodes
+            .values()
+            .any(|r| matches!(r, NodeResult::Failed(_)))
+            || parts::refused_any(&parts);
+        if refused_any && !refusals_hold_at(record.allowance, opts.allowance) {
+            return Err(RecordMispairing::Options);
+        }
         let failed = record
             .nodes
             .iter()
@@ -6531,6 +6613,7 @@ where
         tolerance: tolerance_of(tol),
         lane: RunLane::of(opts),
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         whole_refusal: false,
         prior_refused,
         order,
@@ -6826,6 +6909,7 @@ where
         tolerance: tolerance_of(tol),
         lane: RunLane::of(opts),
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         whole_refusal: true,
         prior_refused,
         order,

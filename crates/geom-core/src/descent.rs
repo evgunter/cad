@@ -48,12 +48,14 @@
 //!   where a round refuses a split for it; a round that would not fit
 //!   the budget at all is not started, by the walk the bracket shares
 //!   with `topo::clearance`'s `min_separation`, and stops it as a wall.
-//! - **Whether more work might have answered** ([`Descent::capped`]) is
-//!   said only where the last round still lowered the bound. A wall
-//!   after an idle round is neither finding: the loop has not stalled
-//!   yet, and nothing shows that it was still being paid. DESIGN
-//!   `[failure]` reads that as the kernel's limit, and so the loop's
-//!   refusal carries the token alone.
+//! - **Whether more work might have answered** ([`Descent::ended`]) is
+//!   said only where the last round still narrowed the question. A
+//!   round's progress is a [`Reach`]: the share of the question that has
+//!   no bound yet, and then the bound. A wall after a round that got no
+//!   further is neither finding: the loop has not stalled, and nothing
+//!   shows that it was still being paid. DESIGN `[failure]` reads that as
+//!   the kernel's limit, and so the loop's refusal carries the token
+//!   alone. The stall reads finite bounds and never the share.
 
 #[cfg(doc)]
 use crate::work::Counter;
@@ -74,44 +76,104 @@ use core::num::NonZeroU32;
 /// whole round each time for what the lowest bound already reports.
 pub const PATIENCE: usize = 2;
 
-/// The lowest certified bound a loop's rounds reached, what was
-/// reached on it, and how many rounds in a row have not lowered it.
-/// It exists from the first round on, so it always has a lowest bound.
+/// **How far one round got**: the share of the question that has no
+/// bound yet, or, once every part of it has one, the bound. A bound is
+/// further than any share, a smaller share further than a larger one,
+/// and a smaller bound further than a larger one.
+///
+/// Both are compared as plain numbers, so a fall by one rounding counts,
+/// and so does the little that a share moves where a round cuts its parts
+/// along other lines with nothing newly bounded. That can call a stopped
+/// loop capped one round too often, at the cost of one retry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reach {
+    /// Part of the question has no bound: that part's share of the whole,
+    /// in `(0, 1]`, and exactly 1 where no part has a bound.
+    ///
+    /// **A rule for whoever writes a loop:** the share is of the question
+    /// itself, by a measure that cutting it finer leaves unmoved, such as
+    /// a chart's area. A count of cells is none. Where one mark cuts a
+    /// column and another a row, a cell on both is cut in four and the
+    /// cells that asked for the marks in two: two open cells of four
+    /// become four of nine, with nothing newly bounded.
+    Open(f64),
+    /// Every part has a bound, and this is the certified bound of the
+    /// whole.
+    Bounded(f64),
+}
+
+impl Reach {
+    /// Nothing of the question has a bound.
+    pub const NOTHING: Self = Self::Open(1.0);
+
+    /// Whether this is further than `other`. A NaN is further than
+    /// nothing.
+    fn past(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Bounded(_), Self::Open(_)) => true,
+            (Self::Open(_), Self::Bounded(_)) => false,
+            (Self::Bounded(new), Self::Bounded(old)) | (Self::Open(new), Self::Open(old)) => {
+                new < old
+            }
+        }
+    }
+}
+
+/// A loop whose measure is finite from its first round hands the bound
+/// alone. One that is not finite bounds nothing.
+impl From<f64> for Reach {
+    fn from(bound: f64) -> Self {
+        if bound.is_finite() {
+            Self::Bounded(bound)
+        } else {
+            Self::NOTHING
+        }
+    }
+}
+
+/// The furthest a loop's rounds got ([`Reach`]), what the lowest
+/// certified bound was reached on, and how many rounds in a row have not
+/// lowered it. It exists from the first round on.
 #[derive(Debug)]
 pub struct Descent<T> {
-    lowest: (f64, T),
+    furthest: Reach,
+    at: T,
     idle: usize,
+    narrowed: bool,
 }
 
 impl<T> Descent<T> {
-    /// The tracker after a round that reported `bound` on `at`, from
+    /// The tracker after a round that got to `reach` on `at`, from
     /// `before`, the tracker after the round before it (`None` before
-    /// the first round).
+    /// the first round, which is measured against [`Reach::NOTHING`]).
     ///
     /// A round lowers the lowest bound when it is strictly smaller than
     /// a finite lowest bound, or finite where the lowest is not; it is
     /// idle when it does not lower a finite lowest bound, so an equal
     /// bound, a NaN or `+∞` is idle and the older `at` is kept (the
     /// first round to reach the minimum). While the lowest bound is not
-    /// finite no round is idle, and a round that is not finite either
-    /// keeps the older `at`.
-    pub fn after(before: Option<Self>, bound: f64, at: T) -> Self {
+    /// finite no round is idle, whatever its share, and a round that is
+    /// not finite either keeps the older `at`.
+    pub fn after(before: Option<Self>, reach: impl Into<Reach>, at: T) -> Self {
+        let reach = reach.into();
         let Some(mut d) = before else {
             return Self {
-                lowest: (bound, at),
+                furthest: reach,
+                at,
                 idle: 0,
+                narrowed: reach.past(Reach::NOTHING),
             };
         };
-        let low = d.lowest.0;
-        if low.is_finite() {
-            if bound < low {
-                d.lowest = (bound, at);
-                d.idle = 0;
-            } else {
-                d.idle += 1;
+        d.narrowed = reach.past(d.furthest);
+        let had_a_bound = matches!(d.furthest, Reach::Bounded(_));
+        if d.narrowed {
+            d.furthest = reach;
+            d.idle = 0;
+            if matches!(reach, Reach::Bounded(_)) {
+                d.at = at;
             }
-        } else if bound.is_finite() {
-            d.lowest = (bound, at);
+        } else if had_a_bound {
+            d.idle += 1;
         }
         d
     }
@@ -135,42 +197,37 @@ impl<T> Descent<T> {
         }
     }
 
-    /// **The standing of a loop that `out` stopped after this round**:
-    /// a cap reached, where the round lowered the lowest bound, so that
-    /// refining still narrowed the question when the work ran out.
-    /// `None` where it did not, and where no factor reaches the cap,
-    /// since no allowance would then answer.
+    /// **How a loop whose walls are allowed work ended on its last round**,
+    /// if it did: [`Self::stop`], with the wall read for its standing. A
+    /// stall is asked first. `out`, the allowed work the next round would
+    /// pass, is a cap reached where the last round narrowed the question,
+    /// going further than any round before it ([`Reach`]). Where it did
+    /// not, or where no factor reaches the cap, it is work spent and no
+    /// more, since nothing says that a larger allowance would answer.
     #[must_use]
-    pub fn capped(&self, out: RanOut) -> Option<Capped> {
-        if self.idle == 0 && self.lowest.0.is_finite() {
-            Capped::of(out)
-        } else {
-            None
-        }
+    pub fn ended(&self, exhausted: bool, out: Option<RanOut>) -> Option<Ended> {
+        Some(match self.stop(exhausted, out)? {
+            Stop::Stall => Ended::Stalled,
+            Stop::Wall(out) => match Capped::of(out) {
+                Some(capped) if self.narrowed => Ended::Capped(capped),
+                _ => Ended::Spent(out),
+            },
+        })
     }
 
-    /// **The standing of a loop whose first round `out` does not
-    /// admit**: a cap reached. The allowed work is all that stopped it,
-    /// since a loop that has run no round cannot have stopped narrowing.
-    /// `None` where something was spent, or no factor reaches the cap.
-    #[must_use]
-    pub fn not_begun(out: RanOut) -> Option<Capped> {
-        if out.spent() == 0 {
-            Capped::of(out)
-        } else {
-            None
-        }
-    }
-
-    /// The lowest bound reached and what it was first reached on: the
-    /// first round's where no round's bound was finite.
+    /// The lowest bound reached and what it was first reached on: `+∞`
+    /// and the first round's where no round's bound was finite.
     pub fn lowest(&self) -> (f64, &T) {
-        (self.lowest.0, &self.lowest.1)
+        let bound = match self.furthest {
+            Reach::Bounded(bound) => bound,
+            Reach::Open(_) => f64::INFINITY,
+        };
+        (bound, &self.at)
     }
 
     /// [`Self::lowest`], by value.
     pub fn into_lowest(self) -> (f64, T) {
-        self.lowest
+        (self.lowest().0, self.at)
     }
 }
 
@@ -178,14 +235,14 @@ impl<T> Descent<T> {
 /// while refining still narrowed the question, so a larger allowance may
 /// answer it. The payload of [`crate::ladder::Refusal::Capped`].
 ///
-/// **What the types hold:** it is made only through a [`Descent`]
-/// ([`Descent::capped`], [`Descent::not_begun`]), out of a token whose
-/// cap the call's factor reaches, and never written as a literal (below).
+/// **What the types hold:** a loop gets one out of its [`Descent`], which
+/// asks for the stall first ([`Descent::ended`]), or before its first
+/// round ([`Capped::not_begun`]), from a token whose cap the call's factor
+/// reaches. It is never written as a literal (below).
 ///
 /// **What stays a rule for whoever writes a loop:** the `Descent` is the
-/// loop's own, fed every round's bound, with its stall asked first
-/// ([`Descent::stop`]). No type stops a loop from making a `Descent` of
-/// one round on the spot. A loop with neither a floor nor a stall rule
+/// loop's own, fed every round. No type stops a loop from making one of a
+/// single round on the spot. A loop with neither a floor nor a stall rule
 /// cannot tell a cap from a stall, so it carries its [`RanOut`] and does
 /// not come here.
 ///
@@ -203,8 +260,21 @@ pub struct Capped {
 }
 
 impl Capped {
+    /// **The standing of a loop whose first round `out` does not
+    /// admit**: a cap reached. The allowed work is all that stopped it,
+    /// since a loop that has run no round cannot have stopped narrowing.
+    /// `None` where something was spent, or no factor reaches the cap.
+    #[must_use]
+    pub fn not_begun(out: RanOut) -> Option<Self> {
+        if out.spent() == 0 {
+            Self::of(out)
+        } else {
+            None
+        }
+    }
+
     /// `out`, where the call's factor reaches its cap.
-    fn of(out: RanOut) -> Option<Self> {
+    pub(crate) fn of(out: RanOut) -> Option<Self> {
         out.factor().map(|factor| Self {
             cap: out.cap(),
             factor,
@@ -241,6 +311,20 @@ impl Capped {
     }
 }
 
+/// **How a loop whose walls are allowed work ended short of its target**
+/// ([`Descent::ended`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// Refinement stopped paying ([`Stop::Stall`]).
+    Stalled,
+    /// The allowed work ran out while the last round still narrowed the
+    /// question.
+    Capped(Capped),
+    /// It ran out after a round that did not, or at a cap that no factor
+    /// reaches.
+    Spent(RanOut),
+}
+
 /// Why a loop stopped short of its target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop<W> {
@@ -254,7 +338,7 @@ pub enum Stop<W> {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod tests {
-    use super::{Descent, PATIENCE, Stop};
+    use super::{Capped, Descent, Ended, PATIENCE, Reach, Stop};
     use crate::work::{Allowed, Cap, Counted, WorkAllowance};
     use core::num::NonZeroU32;
 
@@ -308,10 +392,11 @@ mod tests {
         assert_eq!(stalled.stop(false, Some('w')), Some(Stop::Stall));
     }
 
-    /// A cap is claimed only after a round that lowered the bound, or
-    /// before any round, and never for a cap no factor reaches.
+    /// A cap is claimed only after a round that went further than any
+    /// before it, or before any round, and never for a cap no factor
+    /// reaches.
     #[test]
-    fn a_cap_is_claimed_only_while_the_bound_still_falls() {
+    fn a_cap_is_claimed_only_while_the_question_still_narrows() {
         const CAP: Cap = Cap::new(
             &Counted {
                 name: "a_cap",
@@ -320,22 +405,78 @@ mod tests {
             8,
         );
         let out = WorkAllowance::ONE.of(CAP).ran_out(6);
-        let claims = |bounds: &[f64]| run(bounds).1.capped(out).is_some();
-        assert!(claims(&[1.0]) && claims(&[1.0, 0.5]));
-        assert!(!claims(&[1.0, 1.0]), "an idle round");
-        assert!(!claims(&[f64::INFINITY]), "no bound to have lowered");
+        let ended = |rounds: &[Reach], out| {
+            let mut d = None;
+            for &r in rounds {
+                d = Some(Descent::after(d, r, ()));
+            }
+            d.and_then(|d| d.ended(false, Some(out)))
+        };
+        let claims = |rounds: &[Reach]| match ended(rounds, out) {
+            Some(Ended::Capped(capped)) => {
+                assert_eq!(capped.ran_out(), out);
+                true
+            }
+            Some(Ended::Spent(spent)) => {
+                assert_eq!(spent, out);
+                false
+            }
+            other => panic!("{other:?}"),
+        };
+        let (open, to) = (Reach::Open, Reach::Bounded);
+        assert!(claims(&[to(1.0)]) && claims(&[to(1.0), to(0.5)]));
+        assert!(!claims(&[to(1.0), to(1.0)]), "an idle round");
+        assert!(!claims(&[f64::INFINITY.into()]), "nothing has a bound");
+        assert!(!claims(&[open(1.0), open(1.0)]), "and still nothing");
+        assert!(claims(&[open(1.0), open(0.625)]), "a part got one");
+        assert!(!claims(&[open(0.5), open(0.5)]), "no further part did");
+        assert!(!claims(&[open(0.5), open(0.7)]), "one lost its own");
+        assert!(
+            !claims(&[open(0.5), open(0.7), open(0.6)]),
+            "won back, short of the furthest"
+        );
+        assert!(claims(&[open(0.1), to(1e9)]), "a bound is past any share");
+        assert!(!claims(&[to(1.0), open(0.1)]), "and is not won by one");
+        assert!(!claims(&[open(1.0), open(f64::NAN)]));
+        assert_eq!(
+            ended(&[to(1.0), to(1.0), to(1.0)], out),
+            Some(Ended::Stalled),
+            "the stall is asked first"
+        );
         let fixed = Allowed::fixed(CAP);
-        assert_eq!(run(&[1.0, 0.5]).1.capped(fixed.ran_out(6)), None);
+        assert_eq!(
+            ended(&[to(1.0), to(0.5)], fixed.ran_out(6)),
+            Some(Ended::Spent(fixed.ran_out(6)))
+        );
         let unspent = WorkAllowance::ONE.of(CAP).ran_out(0);
-        assert!(Descent::<()>::not_begun(unspent).is_some());
-        assert_eq!(Descent::<()>::not_begun(out), None, "work was spent");
-        assert_eq!(Descent::<()>::not_begun(fixed.ran_out(0)), None);
+        assert!(Capped::not_begun(unspent).is_some());
+        assert_eq!(Capped::not_begun(out), None, "work was spent");
+        assert_eq!(Capped::not_begun(fixed.ran_out(0)), None);
         // The lever asks for more than the factor in force, whatever it is.
         let at_4 = WorkAllowance::times(NonZeroU32::new(4).unwrap_or(NonZeroU32::MIN));
-        let lever = run(&[1.0]).1.capped(at_4.of(CAP).ran_out(30));
+        let Some(Ended::Capped(capped)) = ended(&[to(1.0)], at_4.of(CAP).ran_out(30)) else {
+            panic!("a cap reached");
+        };
         assert_eq!(
-            lever.map(|c| c.lever().to_string()).as_deref(),
-            Some("allow more work, with a work factor above 4")
+            capped.lever().to_string(),
+            "allow more work, with a work factor above 4"
         );
+    }
+
+    /// **The share decides no stall**: a loop with no finite bound yet is
+    /// never idle, however long its share stands still, and a share after
+    /// a finite bound is an idle round.
+    #[test]
+    fn a_share_that_stands_still_is_no_idle_round() {
+        let mut d = Descent::after(None, Reach::NOTHING, 0);
+        for i in 1..6 {
+            d = Descent::after(Some(d), Reach::Open(0.5), i);
+            assert_eq!(d.idle(), 0);
+            assert_eq!(d.stop::<()>(false, None), None);
+        }
+        assert_eq!(d.lowest(), (f64::INFINITY, &0));
+        d = Descent::after(Some(d), 1e-3, 6);
+        d = Descent::after(Some(d), Reach::Open(0.1), 7);
+        assert_eq!((d.idle(), d.lowest()), (1, (1e-3, &6)));
     }
 }
