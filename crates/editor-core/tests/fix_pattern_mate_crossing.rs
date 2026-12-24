@@ -222,7 +222,7 @@ fn a_family_headed_mate_edge_crosses_a_cut_of_its_target_and_severs_a_cut_of_its
     .expect("a cut of the family side splits");
     // The kept top is an instance, so its face is its part's name, which
     // a record has no spelling for: the crossing goes unrecorded
-    // (`work/intent/a-part-name-in-the-host-is-spelled-in-the-parts-ids.md`).
+    // (`work/refs/a-part-name-in-the-host-is-spelled-in-the-parts-ids.md`).
     let record = crossings(&across.remainder, across.instance);
     assert!(
         record.crossings.is_empty(),
@@ -424,7 +424,7 @@ fn an_underqualified_member_side_is_refused_at_the_door() {
 /// no instance: the member walk is structural and reads no part, and
 /// it admits the side read at the stranger as the stranger's member.
 /// Whether the stranger's copy carries the name is the evaluation's to
-/// say, and it refuses the side (`work/intent/a-part-name-in-the-host-
+/// say, and it refuses the side (`work/refs/a-part-name-in-the-host-
 /// is-spelled-in-the-parts-ids.md`).
 ///
 /// *Breaks if* a side read at an instance whose copy carries no such

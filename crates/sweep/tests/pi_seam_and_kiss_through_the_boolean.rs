@@ -465,7 +465,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     assert_eq!(c, rims, "{label}: F, E, V, shells");
                 }
                 Expect::RimDoor => {
-                    let Err(BooleanError::Escalated { diag, .. }) = &r else {
+                    let Some((_, diag)) = r.as_ref().err().and_then(BooleanError::escalated) else {
                         panic!("{label}: the rim routing escalates: {r:?}");
                     };
                     assert_eq!(
@@ -490,14 +490,14 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert!(
                         matches!(
-                            &r,
-                            Err(BooleanError::Escalated {
-                                decision: topo::BooleanDecision::Coincidence(
+                            r.as_ref().err().and_then(BooleanError::escalated),
+                            Some((
+                                topo::BooleanDecision::Coincidence(
                                     topo::Coincide::SectorSide,
                                     _
                                 ),
                                 diag,
-                            }) if diag.predicate == Some(geom_brep::WallRead::Departure.erased())
+                            )) if diag.predicate == Some(geom_brep::WallRead::Departure.erased())
                                 && matches!(
                                     diag.margin.diagnostic_f64_for_error_text(),
                                     geom_core::ErrorTextReading::Value(m)
@@ -520,7 +520,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     ("tube ∩ cap", topo::intersect(&tube, &hemi, tol)),
                     ("cap ∩ tube", topo::intersect(&hemi, &tube, tol)),
                 ] {
-                    let Err(BooleanError::Escalated { diag, .. }) = &r else {
+                    let Some((_, diag)) = r.as_ref().err().and_then(BooleanError::escalated) else {
                         panic!("{label}, {op}: the rim routing escalates: {r:?}");
                     };
                     assert_eq!(
@@ -702,13 +702,13 @@ fn lens_turned(turn: LensTurn) -> LensArm {
     {
         let label = format!("turned {deg}°, order {order}, rim vertices {gap:e} apart, {arm:?}");
         if arm == LensArm::InBand {
-            let Err(BooleanError::Escalated { decision, diag }) = &r else {
+            let Some((decision, diag)) = r.as_ref().err().and_then(BooleanError::escalated) else {
                 panic!("{label}: the rim vertices' reading refuses: {r:?}");
             };
             assert_eq!(
                 (decision, diag.predicate),
                 (
-                    &topo::BooleanDecision::Containment {
+                    topo::BooleanDecision::Containment {
                         decision: Some(topo::ContainDecision::Loop(topo::LoopDecision::Boundary)),
                         escalation: topo::Escalation::Margin,
                     },

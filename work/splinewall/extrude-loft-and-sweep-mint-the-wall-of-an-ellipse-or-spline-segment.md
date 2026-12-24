@@ -8,7 +8,7 @@ priority: P1
 cost: H
 design: true
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-spline-segment-extrudes-to-its-exact-wall, measure-what-an-exact-nurbs-wall-of-revolution-does-today, a-profile-segment-is-an-ellipse-arc]
+blocked_on: [a-spline-segment-extrudes-to-its-exact-wall, measure-what-an-exact-nurbs-wall-of-revolution-does-today]
 ---
 
 

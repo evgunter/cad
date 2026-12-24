@@ -7,10 +7,11 @@
 //! two pieces of one band, and the merge glues the pieces across it: the
 //! body and its names are the same wherever the ring's seam stands.
 //!
-//! A hole drilled across the seam leaves two stretches of it between the
-//! same two pieces. The merge glues no run whose pieces share two edges,
-//! so the stretches stay, each named as a piece of the ring's own edge
-//! (`names/README.md`, "Flush edges").
+//! A hole across the seam leaves two stretches of it between the same two
+//! pieces, and they glue too: the piece is one face with a hole in it.
+//! Where the merge still leaves a seam between two pieces, on a cone, it is
+//! named as a piece of the member's own edge (`names/README.md`, "Flush
+//! edges").
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
@@ -260,32 +261,246 @@ fn a_rings_names_hold_in_both_orders_at_another_radius_and_wherever_its_seam_sta
     }
 }
 
+/// A square hole drilled across the ring's seam, away from the block: each
+/// band is one face with the hole's rim in it, in both orders.
 #[test]
-fn a_seam_a_hole_divides_stays_as_pieces_of_the_rings_edge() {
+fn a_band_drilled_across_its_seam_is_one_face() {
     let drilled = Ring {
         drilled: true,
         ..LINK
     };
-    let mut spelled = Vec::new();
+    let mut held = Vec::new();
     for ring_first in [false, true] {
         let (ev, union) = unite(Wall::Block, drilled, ring_first);
-        let seams = table(&ev, union)
-            .iter()
-            .filter(|(name, _)| on_the_rings_seam(name))
-            .map(|(name, entry)| {
-                let held = match entry {
-                    Entry::Unique(_) => 1,
-                    Entry::Tied(es) => es.len(),
-                };
-                (undigested(name), held)
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            seams.iter().map(|(_, n)| n).sum::<usize>(),
-            4,
-            "the hole leaves two stretches of the seam in each band: {seams:?}"
+        let names = names(&ev, union);
+        assert!(
+            table(&ev, union)
+                .iter()
+                .all(|(name, _)| !on_the_rings_seam(name)),
+            "nothing is left of the seam"
         );
-        spelled.push(seams);
+        held.push(names);
     }
-    assert_eq!(spelled[0], spelled[1], "in either member order");
+    assert_eq!(held[0], held[1], "in either member order");
+}
+
+/// A block between the corners `lo` and `hi`.
+fn block(doc: ProfileDoc, lo: [f64; 3], hi: [f64; 3]) -> (ProfileDoc, Operand) {
+    let corners = [
+        (lo[0], lo[1]),
+        (hi[0], lo[1]),
+        (hi[0], hi[1]),
+        (lo[0], hi[1]),
+    ];
+    let (doc, block) = prism(doc, LoopProgram::polygon(corners).unwrap(), hi[2] - lo[2]);
+    let at = axes_at([0.0, 0.0, lo[2]], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let (doc, block) = in_world(doc, block, &at, Tol::witness());
+    (doc, Operand::Node(block))
+}
+
+fn ring(doc: ProfileDoc, seam: f64) -> (ProfileDoc, Operand) {
+    let (doc, tube) = insert(
+        doc,
+        Node::Tube {
+            major_radius: len(LINK.major),
+            window: TubeWindow::Full,
+            minor_radius: len(LINK.minor),
+        },
+    );
+    let (s, c) = seam.to_radians().sin_cos();
+    let at = axes_at([0.0; 3], [c, s, 0.0], [-s, c, 0.0]);
+    let (doc, ring) = in_world(doc, tube, &at, Tol::witness());
+    (doc, Operand::Node(ring))
+}
+
+fn run(doc: &ProfileDoc, node: RecipeNodeId) -> Evaluation<f64> {
+    let ev = evaluate::<f64>(
+        doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    if let Some(e) = ev.node_error(node) {
+        panic!("it builds and names: {}", e.kind);
+    }
+    ev
+}
+
+#[test]
+fn a_ring_a_bead_over_its_seam_and_a_block_name_alike_in_every_order() {
+    let mut held: Option<BTreeMap<String, EntityKind>> = None;
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let doc = ProfileDoc::empty_derived("a_ring_and_a_bead", Tol::witness());
+        let (doc, ring) = ring(doc, 0.0);
+        let (doc, bead) = block(doc, [0.95, -0.1, 0.2], [1.08, 0.13, 0.42]);
+        let (doc, wall) = block(doc, [-1.6, -0.45, -0.5], [-0.5, 0.35, 0.5]);
+        let parts = [ring, bead, wall];
+        let members = order.map(|i| parts[i].clone().into()).to_vec();
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        let ev = run(&doc, union);
+        let names = names(&ev, union);
+        assert_eq!(count(&names, EntityKind::Face), 13, "{order:?}");
+        match &held {
+            Some(held) => assert_eq!(&names, held, "{order:?}"),
+            None => held = Some(names),
+        }
+    }
+}
+
+/// The volume of the solid node `node` holds, which is one piece.
+fn volume(ev: &Evaluation<f64>, node: RecipeNodeId) -> f64 {
+    let body = crate::corpus::finished_of(ev, node);
+    assert_eq!(body.solids().count(), 1, "one piece");
+    topo::test_support::pinned_volume("the result", &body, Tol::witness()).volume
+}
+
+fn close(a: f64, b: f64, what: &str) {
+    assert!((a - b).abs() <= 1e-9 * a.abs(), "{what}: {a} against {b}");
+}
+
+/// `node` less the block between `lo` and `hi`: the document and the cut.
+fn less(doc: ProfileDoc, node: Operand, lo: [f64; 3], hi: [f64; 3]) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, tool) = block(doc, lo, hi);
+    insert(
+        doc,
+        Node::Subtract {
+            from: BodyRead::plain(node),
+            tool: Bodies::spelled(vec![tool.into()]),
+        },
+    )
+}
+
+/// **A ring cut flat is a cap and one face**, wherever its seam stood: the
+/// four pieces the cut leaves of its two bands go round nothing, so they
+/// glue, and what bounds them is one closed section curve, named as the
+/// seam of the ring and the block.
+#[test]
+fn a_ring_cut_flat_is_one_face_and_a_cap() {
+    let mut volumes = Vec::new();
+    for seam in [0.0, 90.0] {
+        let doc = ProfileDoc::empty_derived("a_ring_cut_flat", Tol::witness());
+        let (doc, ring) = ring(doc, seam);
+        let (doc, cut) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
+        let ev = run(&doc, cut);
+        let names = names(&ev, cut);
+        assert_eq!(count(&names, EntityKind::Face), 2, "seam at {seam}");
+        assert_eq!(count(&names, EntityKind::Edge), 1, "seam at {seam}");
+        volumes.push(volume(&ev, cut));
+    }
+    close(volumes[0], volumes[1], "wherever the seam stood");
+}
+
+/// Two collars of radius 1 and height 2 standing on one another about `z`,
+/// each a full revolve with its seam at the angle given, as one union.
+fn collars(doc: ProfileDoc, seams: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
+    let tol = Tol::witness();
+    let outline = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)];
+    let (doc, section) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(outline).unwrap()],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (mut doc, collar) = insert(
+        doc,
+        crate::fixture::revolve_about(
+            section,
+            (0.0, 0.0),
+            crate::fixture::along_y(),
+            Formula::turn_over(1).unwrap(),
+        ),
+    );
+    let mut members = Vec::new();
+    for (k, seam) in seams.into_iter().enumerate() {
+        let (s, c) = seam.to_radians().sin_cos();
+        let base = if k == 0 { 0.0 } else { 2.0 };
+        let at = axes_at([0.0, 0.0, base], [c, s, 0.0], [0.0, 0.0, 1.0]);
+        let (d, placed) = in_world(doc, Operand::output(collar, 0), &at, tol);
+        doc = d;
+        members.push(Operand::Node(placed).into());
+    }
+    insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(members),
+        },
+    )
+}
+
+/// **Two stacked collars cut across their joint**, their seams a quarter
+/// turn apart: the slot opens the upper collar, whose seam goes, and the
+/// two arcs the joint's rim had, one name between them, join into one edge
+/// that has the name alone. The solid is the one the aligned collars make.
+#[test]
+fn stacked_collars_cut_across_their_joint_name_their_rim() {
+    let mut volumes = Vec::new();
+    for seams in [[90.0, 0.0], [0.0, 90.0], [0.0, 0.0]] {
+        let doc = ProfileDoc::empty_derived("collars", Tol::witness());
+        let (doc, stack) = collars(doc, seams);
+        let (doc, cut) = less(
+            doc,
+            Operand::Node(stack),
+            [-2.0, -0.2, 1.5],
+            [-0.5, 0.3, 5.0],
+        );
+        let ev = run(&doc, cut);
+        names(&ev, cut);
+        volumes.push(volume(&ev, cut));
+    }
+    close(volumes[0], volumes[2], "the lower seam turned");
+    close(volumes[1], volumes[2], "the upper seam turned");
+}
+
+/// **A split leaves its half the faces that the same cut by a subtract
+/// leaves it**: the stacked collars cut on a slant through their joint, so
+/// the upper one is open and the lower one still goes round.
+#[test]
+fn a_split_and_a_subtract_leave_a_cut_open_collar_the_same_faces() {
+    let tol = Tol::witness();
+    let (on, slant) = ([0.0, 0.0, 2.0], [1.0, 0.0, 1.0]);
+    let doc = ProfileDoc::empty_derived("collars_split", tol);
+    let (doc, stack) = collars(doc, [180.0, 180.0]);
+    let tool = editor_core::test_support::plane_on_frame(&doc, stack, on, slant, tol);
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: Operand::Node(stack).into(),
+            tool,
+        },
+    );
+    let corners = [(-6.0, -6.0), (6.0, -6.0), (6.0, 6.0), (-6.0, 6.0)];
+    let (doc, slab) = prism(doc, LoopProgram::polygon(corners).unwrap(), 6.0);
+    let above = axes_at(on, [0.0, 1.0, 0.0], [-1.0, 0.0, 1.0]);
+    let (doc, slab) = in_world(doc, slab, &above, tol);
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: BodyRead::plain(Operand::Node(stack)),
+            tool: Bodies::spelled(vec![Operand::Node(slab).into()]),
+        },
+    );
+    let ev = run(&doc, cut);
+    assert!(ev.node_error(split).is_none(), "the split builds");
+    let faces = |t: &editor_core::names::NameTable| {
+        t.iter()
+            .filter(|(name, _)| name.kind == EntityKind::Face)
+            .count()
+    };
+    let half = crate::fixture::half(&ev, split, editor_core::SplitHalf::Below);
+    assert_eq!(faces(half), faces(table(&ev, cut)));
 }

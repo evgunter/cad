@@ -20,7 +20,7 @@ only. Its `Cone` arm (`tan_half_angle: f64`, a transcendental of the
 stored angle taken in `f64`) and its `Torus` arm now have callers only
 in `compose.rs`'s own tests and in `crates/geom/tests/curves/`
 (`review_m5_pr4_adversarial.rs`). The canonical form
-(`compose::CanonicalSurface`, enclosure-valued coefficients) is the one
+(`canonical_form::CanonicalSurface`, enclosure-valued coefficients) is the one
 every certificate reads. Retire the two arms, or say what they are
 kept for.
 

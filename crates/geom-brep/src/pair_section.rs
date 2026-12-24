@@ -147,7 +147,7 @@ pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
 pub use ruling::RulingRead;
-pub use spline_implicit::SplineImplicitPose;
+pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, RingAngles, SplineImplicitPose};
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
@@ -1095,9 +1095,6 @@ pub enum NoCarrier {
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
     RowRegion,
-    /// A spline × implicit loop closes inside the wall's chart, and no
-    /// seat opens a loop certified on a chart.
-    ChartLoop,
     /// A spline pair's section is read whole for its certificate alone,
     /// which carries none of its components.
     SplinePairWhole,
@@ -1137,10 +1134,6 @@ impl NoCarrier {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
                  row, or leaves the domain at the corner, and no carrier is minted for it"
             }
-            Self::ChartLoop => {
-                "a loop of a spline × implicit section closes inside the spline's chart, and no \
-                 seat opens a loop certified on a chart"
-            }
             Self::SplinePairWhole => {
                 "a spline pair's section is read whole for the section certificate alone, which \
                  carries none of its components"
@@ -1172,33 +1165,26 @@ impl NoCarrier {
             | Self::Touch
             | Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::ApexTouch => None,
         }
     }
 
     /// **The recourse every rendering of this reason ends with.** A
-    /// tangency and an inner pinch are each a meeting the surfaces can be
-    /// moved off, to cross or to part clearly; a spline × implicit touch,
-    /// only to part.
-    /// A loop on a chart and a spline pair's section are components the
-    /// kernel does not carry yet, and a section leaving a wall at its
+    /// tangency, an inner pinch and a touch are each a meeting the
+    /// surfaces can be moved off, to cross or to part clearly.
+    /// A spline pair's section is a component the kernel does not carry
+    /// yet, and a section leaving a wall at its
     /// corner or along a handed-in row, or a plane × cone parabola or
     /// hyperbola, is one it mints no carrier for yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
-            Self::Tangent | Self::Pinch | Self::ApexTouch => {
+            Self::Tangent | Self::Pinch | Self::Touch | Self::ApexTouch => {
                 geom_core::move_recourse!("so the surfaces clearly cross or clearly part")
             }
-            // A touch moved to cross opens a loop on the wall's chart,
-            // which is not carried (`ChartLoop`), so parting is the one
-            // way through.
-            Self::Touch => geom_core::move_recourse!("so the surfaces clearly part"),
             Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::Parabola
             | Self::Hyperbola => geom_core::NOT_YET_ENDING,
@@ -1220,7 +1206,13 @@ pub struct SectionComponent<T: Real> {
     /// Whether the arm proves it winds about each surface's carrier (it
     /// is essential there), in the order the section was asked of:
     /// `false` claims nothing, since an arm that does not read
-    /// essentiality lists none. An arc that ends at nodes claims
+    /// essentiality lists none. A component carried as its classification
+    /// fitted it ([`ClassCarrier::Fitted`]) is listed with the winding it
+    /// carries, so the certificate reads what the join does. The
+    /// certificate clears a loop that winds about a surface whose face
+    /// holds none that does (`topo`'s `section_cert`, W2), so a wrong claim
+    /// here would pass a loop inside both faces unseen, a wrong body; a
+    /// missing one only refuses. An arc that ends at nodes claims
     /// nothing here: its node-joined set, the connected component,
     /// claims it ([`PairSection::node_sets`]).
     pub winds: [bool; 2],
@@ -2958,6 +2950,9 @@ pub struct SsiLane<T: geom_core::Certifies> {
     whole: fn(&SplineImplicitPose<T>, Band) -> Result<PairSection<T>, SectionError>,
     /// Two spline walls' section, read whole ([`spline_pair`]).
     spline_pair: fn(SplinePairPose<T>, Band) -> Result<PairSection<T>, SectionError>,
+    /// Whether a closed loop of a spline wall and an implicit surface's
+    /// section can lie inside both faces ([`FacesRead`]).
+    faces: fn(&SplineImplicitPose<T>, &FaceEnds<T>, Band) -> FacesRead,
     /// How far a tube's boxes reach along a direction.
     extents_along: ExtentsAlong<T>,
 }
@@ -2981,6 +2976,7 @@ impl SsiLane<f64> {
             spline: spline_implicit::section,
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
+            faces: spline_implicit::faces_read,
             extents_along,
         }
     }
@@ -3019,7 +3015,8 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::{
-///     CarryError, FittedCarrier, PairSection, SectionError, SplineImplicitPose, SplinePairPose,
+///     CarryError, FaceEnds, FacesRead, FittedCarrier, PairSection, SectionError,
+///     SplineImplicitPose, SplinePairPose,
 /// };
 /// use geom_core::Band;
 /// #[derive(Clone, Copy, Debug)]
@@ -3035,6 +3032,9 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///         unimplemented!()
 ///     }
 ///     fn spline_pair(self, _p: SplinePairPose<f64>, _b: Band) -> Result<PairSection<f64>, SectionError> {
+///         unimplemented!()
+///     }
+///     fn faces(self, _p: &SplineImplicitPose<f64>, _f: &FaceEnds<f64>, _b: Band) -> FacesRead {
 ///         unimplemented!()
 ///     }
 ///     fn extents_along(
@@ -3089,6 +3089,10 @@ pub trait SsiLaneOf<T: Real>:
         band: Band,
     ) -> Result<PairSection<T>, SectionError>;
 
+    /// Whether a closed loop of a spline × implicit pose's section can lie
+    /// inside both faces, `face` the implicit one's ends.
+    fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead;
+
     /// **How far each box of a tube the march found reaches** along the
     /// direction `along.1` from the point `along.0`: certified bounds on
     /// `along.1·(q − along.0)` over the box's points `q`, to decide
@@ -3130,6 +3134,10 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
         (self.spline_pair)(pose, band)
     }
 
+    fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead {
+        (self.faces)(pose, face, band)
+    }
+
     fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         (self.extents_along)(along, boxes)
     }
@@ -3165,6 +3173,10 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
         _pose: SplinePairPose<T>,
         _band: Band,
     ) -> Result<PairSection<T>, SectionError> {
+        match self {}
+    }
+
+    fn faces(self, _pose: &SplineImplicitPose<T>, _face: &FaceEnds<T>, _band: Band) -> FacesRead {
         match self {}
     }
 
@@ -3476,22 +3488,26 @@ impl Tube {
         )?;
         // One rung, one chain: no narrower rung proved.
         let narrow = if narrow.rung == radius && narrow.boxes == certificate.tube_boxes {
-            chain.clone()
+            None
         } else {
-            counted(
+            Some(counted(
                 narrow.rung,
                 narrow.boxes,
                 "a marched branch's narrow chain is not the one its certificate counted",
-            )?
+            )?)
         };
+        let narrow = winds::of_chain(narrow.as_deref().unwrap_or(&chain));
         let ends = match (closed, chain.first(), chain.last()) {
-            (false, Some(first), Some(last)) => vec![*first, *last],
+            (false, Some(&(first, _, from)), Some(&(last, _, to))) => {
+                vec![(first, from), (last, to)]
+            }
             _ => Vec::new(),
         };
         let pieces: Vec<TubePiece> = narrow
             .iter()
-            .chain(&ends)
-            .map(|&(b, _, span)| TubePiece {
+            .map(|&(b, _, span)| (b, span))
+            .chain(ends)
+            .map(|(b, span)| TubePiece {
                 boxes: vec![b],
                 span,
                 samples: PAD_SAMPLES,
@@ -3908,7 +3924,7 @@ crate::ended_by_write!(CarryError);
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
 /// `spline_implicit::cells::apart`): the two a refining loop stops on
-/// short of its target (`crate::descent`).
+/// short of its target (`geom_core::descent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::VariantArray))]
 pub enum PadsStop {
@@ -4022,7 +4038,8 @@ pub struct CarriedComponent<T: Real> {
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
-    /// narrow chain ([`winds`]). An arc of a node-joined set claims
+    /// narrow chain, or over its chart tube's windows where it was
+    /// certified on a spline's chart ([`winds`]). An arc of a node-joined set claims
     /// nothing here (`[false, false]`): its set does
     /// ([`PairSection::node_sets`]), so a reader of a carried arc asks the
     /// set.
@@ -4472,7 +4489,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_over, speed_range};
+        use geom::carrier_speed::{curvature_hi, curvature_hi_over, param_reach};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4482,16 +4499,18 @@ impl<T: Decide> CarriedComponent<T> {
         let off = p - at;
         let along = d1.dot(off) / d1.norm();
         let arc = band.escalate_width().at::<T>();
-        // The parameter run the arc spans at most: over the speed's inf,
-        // which over-states it, the side a curvature bound over it needs.
-        let w = arc / speed_range(&self.carrier).0.get();
+        // Over the parameter run the arc spans at most, and over the whole
+        // carrier where its least speed gives no such run.
+        let run = param_reach(&self.carrier, arc).map_or_else(
+            || curvature_hi(&self.carrier),
+            |w| curvature_hi_over(&self.carrier, (t - w, t + w)),
+        );
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a
         // straight carrier's `κ = 0` is a radius past any reach, where
         // `1 / [0, 0]` (or `1 / [0, k]`) is no enclosure at `Interval`. A
         // refused bound stays refused.
-        let kappa =
-            curvature_hi_over(&self.carrier, (t - w, t + w)).max(T::from_f64(f64::MIN_POSITIVE));
+        let kappa = run.max(T::from_f64(f64::MIN_POSITIVE));
         let r = off.norm() + arc;
         let (decided, record) = detached(|| {
             // The curvature radius less the site's reach, a length.
@@ -4654,7 +4673,7 @@ impl<T: Decide> CarriedComponent<T> {
             Ok(Sign::Negative) => self.span.0,
             _ => return None,
         };
-        let sup = geom::carrier_speed::speed_between(&self.carrier, t, end).1;
+        let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, end);
         matches!(
             decide(
                 SectionSiteRead::SiteFootAtEnd,
@@ -5368,6 +5387,12 @@ mod wiring {
             super::spline_pair::section as fn(_, _) -> _,
         ) {
             return Err("spline_pair is not `spline_pair::section`");
+        }
+        if !std::ptr::fn_addr_eq(
+            SsiLane::marched().faces,
+            super::spline_implicit::faces_read as fn(_, _, _) -> _,
+        ) {
+            return Err("faces is not `spline_implicit::faces_read`");
         }
         Ok(())
     }
@@ -6882,7 +6907,10 @@ mod wiring {
 
     /// The farthest a corner or centre of any of `boxes` stands from
     /// the nearest of `dense`, carrier points.
-    fn farthest_sampled(boxes: &[super::winds::Piece], dense: &[geom_core::Point3<f64>]) -> f64 {
+    fn farthest_sampled<E>(
+        boxes: &[(crate::ssi::enclose::Box3, E, (f64, f64))],
+        dense: &[geom_core::Point3<f64>],
+    ) -> f64 {
         use geom_core::Point3;
         use geom_core::test_support::RawEnds as _;
         let mut worst = 0.0f64;
@@ -6921,7 +6949,7 @@ mod wiring {
 
     /// A box's sides as bounds, with its span: what two chains are
     /// compared by.
-    fn sides(l: &super::winds::Piece) -> ([(f64, f64); 3], (f64, f64)) {
+    fn sides<E>(l: &(crate::ssi::enclose::Box3, E, (f64, f64))) -> ([(f64, f64); 3], (f64, f64)) {
         use geom_core::test_support::RawEnds as _;
         ([l.0.x, l.0.y, l.0.z].map(|s| (s.lo(), s.hi())), l.2)
     }

@@ -2668,7 +2668,8 @@ fn joined_cover<T: Decide>(
 /// (several, `joined_one` holding the single ones): `Merged` of their
 /// names, each wrapped by its side, and flat — an operand edge that is
 /// itself a set stands for its constituents (N3). Whether any of them
-/// is tied comes with it (`join_names::joined_name`).
+/// is tied comes with it (`join_names::joined_name`): a tied name the set
+/// holds every candidate of names this one edge, and is a tie no more.
 fn set_name<T: Decide>(
     node: RecipeNodeId,
     set: &[OpSide<EdgeKey>],
@@ -2680,11 +2681,26 @@ fn set_name<T: Decide>(
         let (op, k) = r.of(a, b);
         let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
         names.push((
-            name1(EntityKind::Edge, node, r.wrap(a, b, up.name)),
-            up.tied,
+            name1(EntityKind::Edge, node, r.wrap(a, b, up.name.clone())),
+            up.tied && !holds_every_candidate(op.table, &up.name, |k| set.contains(&r.with(k))),
         ));
     }
     Ok(super::join_names::joined_name(node, names))
+}
+
+/// Whether every edge that the tied `name` stands for in `table` is one
+/// `held` says a joined edge covers.
+fn holds_every_candidate(
+    table: &NameTable,
+    name: &StableName,
+    held: impl Fn(EdgeKey) -> bool,
+) -> bool {
+    table.lookup(name).is_some_and(|entry| {
+        entry
+            .entities()
+            .iter()
+            .all(|e| matches!(e.key, EntityKey::Edge(k) if held(k)))
+    })
 }
 
 /// The edges of a pair boolean's result that share one parent: its
@@ -2759,17 +2775,36 @@ fn name_boolean_vertices<T: Decide>(
     // The operand edges of a joined edge's set that hold vertex `v`, each
     // with its name in its operand's table: A's where any does, else
     // B's. A vertex cites an edge it lies on, never the whole set (N2).
+    // On a spline the vertex is placed as the end of the joined edge `e` it
+    // is, by the spans the pieces state.
     let set_holding = |v: VertexKey,
+                       e: EdgeKey,
                        set: &[OpSide<EdgeKey>]|
      -> Result<Vec<(OpSide<EdgeKey>, NameRef)>, NamingError> {
-        let held = edges_holding(
-            vertex_point(body, v),
-            set.iter().map(|&r| {
-                let (op, k) = r.of(a, b);
-                (r, op.body, k)
-            }),
-            bnd,
-        )?;
+        let sources = set.iter().map(|&r| {
+            let (op, k) = r.of(a, b);
+            (r, op.body, k)
+        });
+        let held = match EdgeCarrier::of_edge(body, e)? {
+            EdgeCarrier::Unread => {
+                let track = Track::of_edge(body, e)?;
+                let at = if edge_ends(body, e).0 == v {
+                    EdgeEnd::Start
+                } else {
+                    EdgeEnd::Finish
+                };
+                let mut held = Vec::new();
+                for (r, source, k) in sources {
+                    if track.end_on(&carrier_arc(source, k), at, NameRead::OnMemberEdge, bnd)? {
+                        held.push(r);
+                    }
+                }
+                held
+            }
+            EdgeCarrier::Straight(_) | EdgeCarrier::Curved(_) => {
+                edges_holding(vertex_point(body, v), sources, bnd)?
+            }
+        };
         let a_holds = held.iter().any(|r| matches!(r, OpSide::A(_)));
         let mut out = Vec::with_capacity(held.len());
         for r in held {
@@ -2926,8 +2961,10 @@ fn name_boolean_vertices<T: Decide>(
             };
             from_tie |= tied;
             match ename.path.first() {
-                Some(RoleSeg::Merged(_)) => {
-                    let held = set_holding(v, set)?;
+                // A joined set, whose name is one `From` where one tied
+                // name covers all of it.
+                _ if !set.is_empty() => {
+                    let held = set_holding(v, e, set)?;
                     if held.is_empty() {
                         return Err(NamingError::BandVerdictsDisagree {
                             vertex: v,
@@ -4071,6 +4108,9 @@ pub(super) struct CarrierArc<T: Decide> {
     pub(super) mid: Point3<T>,
     pub(super) p1: Point3<T>,
     pub(super) closed: bool,
+    /// On a carrier that places no point (a spline), the carrier and the
+    /// edge's span on it.
+    pub(super) stored: Option<(geom::Curve3<T>, (T, T))>,
 }
 
 /// **An edge's span along its certified carrier** — [`Segment`]'s twin
@@ -4119,20 +4159,16 @@ impl<T: Decide> Track<T> {
                 // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
                 Some(T::from_f64(std::f64::consts::TAU))
             }
-            _ => None,
+            // A clamped spline closes where its one span ends.
+            geom::Curve3::Line(..) | geom::Curve3::Nurbs(..) => None,
+            geom::Curve3::Periodic(..) => carrier.period().map(|p| p.length()),
         };
         let len = match (closed, period) {
             (true, Some(p)) => p,
-            (true, None) => {
-                return Err(NamingError::ClosedCarrierUnread {
-                    edge: e,
-                    carrier: carrier.kind(),
-                });
-            }
-            (false, _) => t1 - t0,
+            (true, None) | (false, _) => t1 - t0,
         };
         let mid = geom::mid_param(t0, t1);
-        let rate = geom::carrier_speed::speed_range(&carrier).1;
+        let rate = geom::carrier_speed::speed_sup(&carrier);
         Ok(Track {
             edge: e,
             carrier,
@@ -4256,6 +4292,52 @@ impl<T: Decide> Track<T> {
         }))
     }
 
+    /// **Where `arc` lies along a carrier that places no point** (a
+    /// spline): by its own span, where it states this very carrier
+    /// ([`geom::Curve3::same_content`]), as two pieces of one stored edge
+    /// do. `None` where its carrier is of another kind, which runs along no
+    /// spline ([`EdgeCarrier::runs_with_as`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NamingError::CarrierUnplaced`] where it states another spline:
+    /// whether the two run together is not read.
+    fn stored_span(&self, arc: &CarrierArc<T>) -> Result<Option<(T, T)>, NamingError> {
+        match &arc.stored {
+            None => Ok(None),
+            Some((carrier, (a, b))) if carrier.same_content(&self.carrier) => {
+                Ok(Some((*a - self.t0, *b - self.t0)))
+            }
+            Some(_) => Err(NamingError::CarrierUnplaced {
+                edge: self.edge,
+                carrier: self.carrier.kind(),
+            }),
+        }
+    }
+
+    /// Whether `arc`, on this edge's very carrier, holds the end of this
+    /// edge at `at` ([`Track::stored_span`]).
+    fn end_on(
+        &self,
+        arc: &CarrierArc<T>,
+        at: EdgeEnd,
+        read: NameRead,
+        bnd: geom_core::Band,
+    ) -> Result<bool, NamingError> {
+        let u = match at {
+            EdgeEnd::Start => T::zero(),
+            EdgeEnd::Finish => self.len,
+        };
+        for (lo, hi) in self.stretches_as(arc, read, bnd)?.unwrap_or_default() {
+            if self.sign_as(u - lo, read, bnd)? != Sign::Negative
+                && self.sign_as(hi - u, read, bnd)? != Sign::Negative
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// The stretches of offsets `arc` holds ([`Track::span_as`]): one on
     /// an open carrier; on a periodic one the arc and that arc a period
     /// back, so a stretch through the start reads whole on one side or
@@ -4267,8 +4349,16 @@ impl<T: Decide> Track<T> {
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<Vec<(T, T)>>, NamingError> {
-        let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
-            return Ok(None);
+        let (lo, hi) = if places_points(&self.carrier) {
+            let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
+                return Ok(None);
+            };
+            (lo, hi)
+        } else {
+            let Some(span) = self.stored_span(arc)? else {
+                return Ok(None);
+            };
+            span
         };
         Ok(Some(match self.period {
             None => vec![(lo, hi)],
@@ -4323,6 +4413,13 @@ impl<T: Decide> Track<T> {
             Ok(self.sign_as(p - q, read, bnd)? == Sign::Positive)
         })
     }
+}
+
+/// An end of an edge along its carrier.
+#[derive(Clone, Copy)]
+enum EdgeEnd {
+    Start,
+    Finish,
 }
 
 /// **An edge's line for the flush readings**: its [`Segment`] where it
@@ -4909,6 +5006,10 @@ pub(super) fn carrier_arc<T: Decide>(body: &Body<T>, e: EdgeKey) -> CarrierArc<T
         mid,
         p1: vertex_point(body, v1),
         closed: v0 == v1,
+        stored: (!is_straight(body, e))
+            .then(|| certified_curve(body, e))
+            .filter(|c| !places_points(c.carrier()))
+            .map(|c| (c.carrier().clone(), c.params())),
     }
 }
 
@@ -7162,7 +7263,7 @@ mod wavy_loft {
             "the union: V = {} ± {:e}, {:?}",
             measured.volume, measured.volume_pad, read.stop
         );
-        // At 1e-12 the kernel's fixed work ends before the resolution.
+        // At the least ε the kernel's fixed work ends before the resolution.
         let (guard, stop) = match t.eps() {
             1e-6 => (1.7e-2, topo::Stop::Met),
             1e-9 => (7.9e-5, topo::Stop::Met),
@@ -7553,6 +7654,7 @@ mod track_cover {
             mid: c.eval(0.5 * (t0 + t1)),
             p1: c.eval(t1),
             closed: (t1 - t0 - TAU).abs() < 1e-12,
+            stored: None,
         }
     }
 
@@ -7579,6 +7681,7 @@ mod track_cover {
             mid: Point3::new(0.0, 2.0, 0.0),
             p1: Point3::new(-2.0, 0.0, 0.0),
             closed: false,
+            stored: None,
         };
         for vertex in [2.0, 5.5, 1.0, 4.0] {
             let t = track(vertex, vertex + TAU);

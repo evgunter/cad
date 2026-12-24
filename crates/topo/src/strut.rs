@@ -22,9 +22,12 @@
 //!
 //! A delete is planned, then run ([`Body::plan_strut_prune`],
 //! [`Body::prune_strut`]): the plan only reads, so a door can re-check
-//! what it proved between the two. Only a planar face is pruned: the
-//! bridge `mekr` mints is a line chord, which lies in a plane's face and
-//! in no curved one's.
+//! what it proved between the two. A planar face loses any strut. A curved
+//! one loses a strut whose other end the face's boundary holds, where its
+//! chart has no singular point ([`regular`]): elsewhere the free end may be
+//! the pole or the apex the face keeps a vertex at. A strut free at both
+//! ends is a plane's alone to lose: the bridge `mekr` mints for the lone
+//! vertex is a line chord, which lies in no curved face.
 
 use geom_core::Tol;
 
@@ -32,6 +35,21 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::live::proven;
+
+/// Whether `surface`'s chart has no singular point: a plane, a cylinder, or
+/// a ring torus, whose two radii are decided apart. A spline's is not
+/// asked, so it is not regular here.
+pub(crate) fn regular<T: geom_core::Real>(surface: &geom::Surface<T>) -> bool {
+    use geom::Surface as S;
+    match surface {
+        S::Plane { .. } | S::Cylinder { .. } | S::Torus { .. } => true,
+        S::Cone { .. }
+        | S::Sphere { .. }
+        | S::Spindle { .. }
+        | S::Nurbs { .. }
+        | S::Approx { .. } => false,
+    }
+}
 
 /// A strut delete, as [`Body::plan_strut_prune`] read it.
 #[derive(Clone, Copy, Debug)]
@@ -50,8 +68,9 @@ pub(crate) struct StrutPrune {
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrutRefusal {
-    /// The face is not a plane, where the lone ring's bridge does not
-    /// lie.
+    /// The face is curved, and either its chart may have a singular point
+    /// at the free end, or both ends are free and the lone ring's bridge
+    /// does not lie in it.
     Curved,
     /// Both ends are free and the strut is the face's outline: the face
     /// would be left with a lone vertex for its outline, which bounds no
@@ -98,7 +117,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// # Errors
     ///
-    /// [`StrutRefusal::Curved`] where `face` is not a plane;
+    /// [`StrutRefusal::Curved`] where `face` is not a plane and its chart
+    /// is not [`regular`] or both ends are free;
     /// [`StrutRefusal::LoneOutline`] where both ends are free and the
     /// strut is `face`'s outline.
     ///
@@ -113,7 +133,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         toward_free: HalfEdgeKey,
     ) -> Result<StrutPrune, StrutRefusal> {
         let view = self.proven_face(face);
-        if !matches!(view.surface(), Ok(geom::Surface::Plane { .. })) {
+        let plane = matches!(view.surface(), Ok(geom::Surface::Plane { .. }));
+        if !plane && (self.strut_tip(toward_free) || !view.surface().is_ok_and(regular)) {
             return Err(StrutRefusal::Curved);
         }
         let toward = proven(&self.half_edges, toward_free, EntityId::HalfEdge);

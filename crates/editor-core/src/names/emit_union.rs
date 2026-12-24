@@ -1814,8 +1814,11 @@ fn cite_member_edges<T: geom_core::Decide>(
             Some((v, e)) => flush.member_vertices(v)?.map(|m| (m, v, e)),
             None => None,
         };
+        // A conventional vertex is no meeting: its closed edge names it.
         let crossing = match (&member_vertex, at) {
-            (None, Some(v)) => flush.meeting(v, lines, pair_senses)?,
+            (None, Some(v)) if !super::emit::is_named_conventional(body, v, Some(&name)) => {
+                flush.meeting(v, lines, pair_senses)?
+            }
             _ => None,
         };
         let cited = match (member_vertex, crossing) {
@@ -1996,7 +1999,8 @@ impl<T: geom_core::Decide> SegRewrite for WholeMemberEdges<'_, '_, T> {
         Ok(s)
     }
 
-    fn name(&mut self, n: &StableName) -> Result<Carry, NamingError> {
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, NamingError> {
+        let n = level.name;
         if n.node != self.union {
             return Ok(Carry::Keep);
         }
@@ -2635,7 +2639,8 @@ impl SegRewrite for CiteParents<'_> {
         Ok(s)
     }
 
-    fn name(&mut self, n: &StableName) -> Result<Carry, NamingError> {
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, NamingError> {
+        let n = level.name;
         if n.node != self.union {
             return Ok(Carry::Keep);
         }
