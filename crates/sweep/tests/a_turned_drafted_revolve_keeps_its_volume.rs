@@ -10,7 +10,7 @@
 //! about the apex, terms of its distance squared cancel down to the
 //! wall's and leave their rounding in both: at `τ = 1e-3` they missed by
 //! up to 5.8e-8 and 7.2e-8 with no pad, and at `1e-5` the turned body was
-//! refused. Read at the face they miss by 2.7e-14 and 6.0e-14, and at
+//! refused. Read at the face they miss by 7.8e-15 and 6.0e-14, and at
 //! `1e-5` by 7.4e-12 and 1.5e-13, within the posed record's rounding
 //! (`work/nearpoint/a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
