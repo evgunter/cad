@@ -667,7 +667,7 @@ pub enum RevolveError {
     /// radius is its start vertex's distance from the axis, which the
     /// vertex's classification read zero (a line the band reads parallel
     /// to the axis through a vertex it reads on it: a band whose
-    /// escalation edge lies within twice its zero).
+    /// escalation edge lies within twice its zero, which no run admits).
     WallRadius {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -970,7 +970,11 @@ impl RevolveError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the revolved body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the revolved body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
             Self::NonFiniteAxis => write!(

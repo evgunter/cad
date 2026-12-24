@@ -314,8 +314,6 @@ A run is admitted at one door (`Tolerance`). Two lengths meet there:
 The floor has to fit the headroom, and ε has to be at least the spacing
 of coordinates at the box's edge. So the least ε follows from K, and a
 smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
-*Not yet:* the door admits any K above 1
-(`work/onecopy/ks-admitted-floor-rises-above-2.md`).
 
 ### Re-posing, never charging
 
@@ -595,7 +593,9 @@ since a bad file can reach every defect ending there. A sound file that
 reaches one is a kernel bug to fix, not a reason to hedge the words. The
 note on an unreadable margin follows the same choice. Endings that are
 constants at their own site name the culprit their door gives, and one
-that the import door renders takes that door's.
+that the import door renders takes that door's. So do the findings of the
+import's at-rest gate: the validator is the same function at the same
+tiers, its finding is typed data, and the import ends it as the file's.
 
 At a build the last two reach these words only from a refusal made by
 hand, since the kernel's own ends as a kernel bug, or is its input's
@@ -609,8 +609,7 @@ itself holds, moved or split at the run's own band, the caller says so
 panics.
 
 *Not yet:* a body at rest ends in words where DESIGN's clause (iv) calls
-for a panic, and the import gate's own verdicts still name the kernel or
-the file. Both wait until adoption checks all that the validator does
+for a panic
 (`work/encl/at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything.md`).
 
 ## A number told to a person
