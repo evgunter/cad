@@ -67,7 +67,7 @@ fn empty_landed(
     pncad::document::Evaluation<f64>,
 ) {
     let doc = Doc::empty_derived(name, Tol::witness());
-    let evaluation = pncad::document::evaluate(
+    let evaluation = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),
@@ -4291,7 +4291,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
                     }),
                 ),
                 resolution: Box::new(Resolution::Indeterminate(ResolveIndeterminate {
-                    standing: NodeStanding::NotEvaluated {
+                    standing: NodeStanding::NotInDocument {
                         node: RecipeNodeId::new(0, tagged(3)),
                     },
                 })),

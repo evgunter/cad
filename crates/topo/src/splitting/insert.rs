@@ -289,19 +289,25 @@ fn tangent_germ<T: Decide>(
     band: Band,
 ) -> Result<Leaned<T>, SplitReduceError> {
     let vertex = hood.vertex;
-    crate::star::germ_line(face, normal, above, hood.star.span(c), band).map_err(
-        |fault| match fault {
-            GermLineFault::Coplanar => SplitReduceError::SectionGermsUnordered {
-                vertex,
-                fault: SectionGermFault::NoLine,
-            },
-            GermLineFault::Undecided(diag) => SplitReduceError::SectionGermsEscalated {
-                vertex,
-                reading: SectionGermReading::Line,
-                diag,
-            },
-        },
+    crate::star::germ_line(
+        crate::star::StarCutRead::Line,
+        face,
+        normal,
+        above,
+        hood.star.span(c),
+        band,
     )
+    .map_err(|fault| match fault {
+        GermLineFault::Coplanar => SplitReduceError::SectionGermsUnordered {
+            vertex,
+            fault: SectionGermFault::NoLine,
+        },
+        GermLineFault::Undecided(why) => SplitReduceError::SectionGermsEscalated {
+            vertex,
+            reading: SectionGermReading::Line,
+            diag: why.erased(),
+        },
+    })
 }
 
 /// **Cut `c`'s germ where its sector is a cone face at its apex**. The sector's

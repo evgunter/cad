@@ -1174,10 +1174,11 @@ impl<T: Decide + crate::props::AtRestPolicy> Sweep<T> {
     /// perimeter contribution is raised from the chord to the
     /// conservative arc-length bound `s_a·|Δt|` (a larger perimeter
     /// only shrinks the mean-width margin — refuses more, never less).
-    /// A loop with a spiric or spline edge is read by its winding instead,
-    /// the same mean width over the edges' own carriers
-    /// ([`Body::planar_loop_winding_decided`]), and refuses an edge that
-    /// reads none ([`JoinError::RunEdgeCarrierUnsupported`]).
+    /// A loop with a spiric or spline edge is read by which way it turns
+    /// instead, over the edges' own carriers ([`Body::planar_loop_winding`]):
+    /// a loop shown to turn bounds area. It refuses a turn it cannot read
+    /// ([`JoinError::LoopTurn`]) and an edge that reads none
+    /// ([`JoinError::RunEdgeCarrierUnsupported`]).
     ///
     /// The join's body is mid-operation, and an edge's curve is a link
     /// there ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one panics,
@@ -1228,15 +1229,17 @@ impl<T: Decide + crate::props::AtRestPolicy> Sweep<T> {
                             .split_root(m.half.edge, |_| false)
                             .map_err(|_| corrupt_edge(m.half.edge))?,
                     };
-                    return match body.planar_loop_winding_decided(
+                    return match body.planar_loop_winding(
                         below_loop,
                         self.plane.normal.get(),
                         self.band,
                     ) {
-                        LoopWinding::Wound(Ok(wound)) if wound.sign != Sign::Zero => Ok(()),
-                        LoopWinding::Wound(Ok(_)) => Err(JoinError::DegenerateSection { face }),
-                        LoopWinding::Wound(Err(diag)) => Err(JoinError::Escalated { face, diag }),
-                        LoopWinding::Empty | LoopWinding::Unsupported(_) => Err(unread),
+                        LoopWinding::Wound(Ok(_)) => Ok(()),
+                        LoopWinding::Wound(Err(unread)) => {
+                            Err(JoinError::LoopTurn { face, unread })
+                        }
+                        LoopWinding::EnclosesNothing => Err(JoinError::DegenerateSection { face }),
+                        LoopWinding::Unsupported(_) => Err(unread),
                     };
                 }
             };
