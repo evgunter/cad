@@ -123,3 +123,5 @@ key Enter
 settle
 dump
 ```
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.

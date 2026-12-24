@@ -23,3 +23,5 @@ corner appears to be read as a junction of the island link
 at the meter for this reason). Measure which vertex and which two links
 `walk_chains` (`crates/sweep/src/blend/chain.rs`) paired before
 assuming a walk defect.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.

@@ -33,3 +33,5 @@ Exact identity is `refine_to_union`'s documented contract (a
 bit-identical common vector), so the fix is not obviously in the
 union. It may be a snap of near-equal section knots before the union,
 owned by the loft's section preparation.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
