@@ -312,17 +312,6 @@ should know why. They live only in an `Indeterminate.predicate`:
     lower and upper bound of a reach or of the lines' gap that the
     census's crossing lane reads off the closed form's rounding
     (`crossing_reading`);
-  - `pm_census_span_rounding`, the lower and upper bound of a charged
-    span comparison (`pm_census_span_order_charged`,
-    `pm_census_ee_overlap_charged`) read apart (`charged_cmp`);
-  - `pm_census_ef_pierce_lever_straddle`,
-    `pm_census_ef_pierce_straddle`, `pm_census_ef_pierce_span_straddle`
-    and `pm_census_ef_pierce_height_straddle`, the lower and upper
-    bound of the lever the census's edge–face pierce is placed by, of
-    the pierce's distance from the face's boundary where its
-    placement's two ends read the face apart, of the placement's
-    half-span, and of its reach to a boundary point under it
-    (`pierce_span`, `pierce_inside`, `span_clear`);
   - `curve_carrier_straddle`, `geom`'s on-carrier reading of a point
     whose lower bound on the distance from a conic and the gap at its
     foot straddle (`curves::on_carrier`);
@@ -850,7 +839,7 @@ which is what actually moves the number.
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
 | ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
 | containment.rs (`ConicArc::read`) | LoopRead::ConicWound / ContainRead::ArcWound / TorusRegionRead::ArcWound / SphereRegionRead::ArcWound / RuledRegionRead::ArcWound / CensusRead::CrossArcWound | the reader door's question (`geom_core::k_stats::ask`), one name for each reader: whether a conic edge winds past a whole turn, Positive no edge and Zero an arc, answered by the turn rule's rows (`ArcSpan` / `ArcStraddle` and their like); no margin, those are the attempt's | — | OK |
-| census.rs (`collinear_overlap`) | CensusRead::EdgesShareRun / CensusRead::RunStart / CensusRead::RunStop | the reader door's question: whether two straight edges lie along each other over a length, Positive over one and Zero over none, and whose end it starts and stops at (Zero the first edge's own, Negative the second's start, Positive its stop); no margin, the spans' order, the shared length and the lines' gap are the attempt's, charged or not (F25) | — | OK |
+| census.rs (`collinear_overlap`) | CensusRead::EdgesShareRun / CensusRead::RunStart / CensusRead::RunStop | the reader door's question: whether two straight edges lie along each other over a length, Positive over one and Zero over none, and whose end it starts and stops at (Zero the first edge's own, Negative the second's start, Positive its stop); no margin, the spans' order, the shared length and the lines' gap are the attempt's | — | OK |
 | census.rs (`shared_interior`, `one_record_overlap`) | CensusRead::SharesInterior | the reader door's question: whether two faces on one carrier share interior, Positive and Zero, answered by the region door in either frame order, the faces' own reading, or the separation reading; no margin, theirs are the attempts' | — | OK |
 | census.rs (`pair_verified`) | CensusRead::RestsOverArea | the reader door's question: whether a recorded pair of faces rests over a positive area, Positive and Zero, answered by the rest verdict and the region door in either frame order; no margin, theirs are the attempts' | — | OK |
 | `geom` curves/on_carrier.rs (`Foot::on_carrier`) | CarrierRead::On / CarrierRead::OnRestarted / CarrierRead::Unwalked | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `CarrierRead::On` Zero on it, Positive off it, `CarrierRead::OnRestarted` where the foot is the one settled from the walk's kept piece, and `CarrierRead::Unwalked` Zero where neither reading answers and no escalation says so (a walk that cannot run); no margin, the readings' own rows are the attempts' | — | OK |
@@ -1585,35 +1574,10 @@ Flagged, NOT fixed here (dispositions):
   populations are the probe lane's count of the read-back's refusals.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F25** (added by NURBS' census-onto-one-line unit, PR 5513)
-  `topo/src/census.rs` `span_charge`, under `pm_census_span_precision`:
-  `((K − 1)·ε − noise) / rounding_charge(1)`, the room the projections'
-  charge (`geom_core::one_line`) leaves below `(K − 1)·ε`, read back in
-  metres of the two spans' summed length through the charge's own rate
-  (the room itself never passes `Kε`, so the band could not read it
-  Positive). A length, so `Margin::of` would fit it dimensionally.
-  What keeps it off the logged doors is WHAT it decides: how precisely
-  the census reads two collinear spans' ends, not anything about the
-  body.
-  - Definitely positive, the ends read uncharged (`pm_census_span_order`,
-    `pm_census_ee_overlap`), sound inside the room.
-  - Anything else, in band included, reads them charged: ends that are
-    one point of the body (one point key) read equal without a
-    coordinate, and every other comparison is decided at its value less
-    and plus the charge (`pm_census_span_order_charged`,
-    `pm_census_ee_overlap_charged`, their straddle
-    `pm_census_span_rounding`), sound at every room, so the threshold
-    may fall either way in its band.
-  - Logged, an in-band threshold would record an escalation beside a
-    reading that went on to decide.
-  - The two ways read under different names, and a box can read charged
-    where a member reads uncharged. Its one caller, `collinear_overlap`, is
-    a question of the reader door (`CensusRead::EdgesShareRun`), so neither
-    name reaches the record.
-
-  **Carried as `k_stats::check_unlogged(.., "F25")`**, the door F18, F20,
-  F21, F23 and F24 use. Not a `decide_flagged` site;
-  `LEDGER_FLAGGED_SITES` does not move.
+- **F25** (added by NURBS' census-onto-one-line unit, PR 5513) is
+  retired: the census reads two collinear spans' ends as they are, each
+  projection read from the span's own start, so no precision threshold
+  is decided (`topo/src/census.rs` `span_cmp`, `projected_overlap`).
 
 - **F26** (added by D46's first slice; retired with its site)
   `bool_sphere_trim_pole_interior`, whether a pole lay strictly inside a
