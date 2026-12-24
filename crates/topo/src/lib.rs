@@ -1654,6 +1654,56 @@ pub mod test_support {
         .ok_or(errors)
     }
 
+    /// [`crate::point_in_solid`] over `body` read as given, asked twice:
+    /// of a selection that reads every face, and of one that reads what is
+    /// near ([`crate::face_boxes::Indexed::faces`]), in that order. The
+    /// first is the second's reference.
+    #[allow(clippy::type_complexity)] // the two answers, side by side
+    pub fn point_in_solid_both_ways<T>(
+        body: &Body<T>,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<[Result<crate::SolidContainment, crate::PointInSolidError>; 2]>
+    where
+        // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads
+        // and reads no bracket of its own
+        T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
+    {
+        let every = crate::solid_contain::operand_faces(body);
+        let near = point_in_solid_near(body, points, band, tol);
+        points
+            .iter()
+            .zip(near)
+            .map(|(&q, near)| {
+                let every = every
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                [every, near]
+            })
+            .collect()
+    }
+
+    /// [`point_in_solid_both_ways`]'s near read alone, over one selection.
+    pub fn point_in_solid_near<T>(
+        body: &Body<T>,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<Result<crate::SolidContainment, crate::PointInSolidError>>
+    where
+        // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads
+        // and reads no bracket of its own
+        T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
+    {
+        let near = crate::face_boxes::Indexed::fresh(body, band);
+        points
+            .iter()
+            .map(|&q| crate::point_in_solid_faces(near.faces()?, q, band, tol))
+            .collect()
+    }
+
     /// Is `p`, on `face`'s plane, inside the face? `point_in_solid`'s
     /// planar in-face test, which the ray sweep reaches only through a
     /// hit it decides to take — named here so a row can ask it about a

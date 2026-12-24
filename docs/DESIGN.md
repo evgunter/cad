@@ -1495,8 +1495,9 @@ body. The means:
 - a finished body carries a spatial index, so that a search starts at
   the change.
 
-*Not yet:* there is no such index, and most stages of an operation still
-walk the whole body
+*Not yet:* the index is made whole for each result, and only the
+boolean's crossing sweep and its point-in-solid questions start at it.
+Most stages of an operation still walk the whole body
 (`work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`
 lists them).
 

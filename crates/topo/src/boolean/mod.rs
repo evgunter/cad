@@ -256,6 +256,7 @@ use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
+use crate::face_boxes::Indexed;
 use crate::line_runs::{FaceUnread, LineRun, line_runs_through_faces, line_through_both_faces};
 use crate::live::Proven;
 use crate::meeting::{CONIC_EDGES_RECOURSE, CONIC_OUTLINE_RECOURSE, meeting_recourse};
@@ -7809,8 +7810,8 @@ where
     let decls = &*glue::decided_glue(a_operand, b_operand, &none, band)?;
     boolean_reduce_declared_strategy(
         op,
-        a_operand,
-        b_operand,
+        &Indexed::finished(a_operand, band),
+        &Indexed::finished(b_operand, band),
         decls,
         SweepStrategy::Realized,
         tol,
@@ -7905,15 +7906,23 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut acc = reduce::ContactAcc::default();
     let mut ab = SweepPairs::default();
     let mut ba = SweepPairs::default();
+    // The boxes production reads, except where a knob states others.
+    let (over_a, over_b) = (
+        Indexed::fresh(a_operand, band),
+        Indexed::fresh(b_operand, band),
+    );
+    let at_rest = pad_override.is_none();
     let ab_knobs = reduce::SweepKnobs {
         plant: plant.map(|p| p.face),
         pad_override,
+        boxes: (at_rest && plant.is_none()).then(|| over_b.boxes().faces()),
     };
     // The plant names a face of `b_operand`, so it applies to the A→B
     // direction only; the pad override applies to both.
     let ba_knobs = reduce::SweepKnobs {
         plant: None,
         pad_override,
+        boxes: at_rest.then(|| over_a.boxes().faces()),
     };
     reduce::sweep_and_settle(
         (&mut a, &mut b),
@@ -8059,11 +8068,12 @@ pub(crate) fn through_the_join(
     b: &Body<f64>,
     tol: Tol,
 ) -> Result<Option<levers::JoinedOperands>, BooleanError> {
+    let band = Band::linear(tol)?;
     Ok(
         match ops::through_the_join(
             op,
-            a,
-            b,
+            &Indexed::fresh(a, band),
+            &Indexed::fresh(b, band),
             &Glue::none(),
             SweepStrategy::Realized,
             &ops::Pass::First,
@@ -8119,6 +8129,7 @@ pub(crate) fn join_refusal(
     let band = Band::linear(tol)?;
     let none = Glue::none();
     let decls = &*glue::decided_glue(a, b, &none, band)?;
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let mut red = boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)?;
     if red.null_pairs.is_empty() {
         return Ok(None);
@@ -8173,13 +8184,14 @@ const NODE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite:
 // through the certified face boxes the driver reads
 pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
-    a_operand: &Body<T>,
-    b_operand: &Body<T>,
+    a_indexed: &Indexed<'_, T>,
+    b_indexed: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanReduction<T>, BooleanError> {
     let band = Band::linear(tol)?;
+    let (a_operand, b_operand) = (a_indexed.body(), b_indexed.body());
     validate_declarations(a_operand, b_operand, decls)?;
     let mut verified = verify_glued_contacts(a_operand, b_operand, decls, band)?;
     // The point touches ([`point_touch`]): decided over the pairs whose
@@ -8259,7 +8271,9 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // Reduction sweep, both directions (A's edges first — D9 order),
     // then the touches deferred for both directions' splits.
     let mut acc = reduce::ContactAcc::default();
-    let knobs = reduce::SweepKnobs::default();
+    // Each direction sweeps one operand's edges over the other's faces.
+    let over_b = reduce::SweepKnobs::over(b_indexed, strategy);
+    let over_a = reduce::SweepKnobs::over(a_indexed, strategy);
     reduce::sweep_and_settle(
         (&mut *a, &mut *b),
         &tips,
@@ -8267,7 +8281,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         &mut acc,
         band,
         strategy,
-        [&knobs, &knobs],
+        [&over_b, &over_a],
         [None, None],
         tol,
     )?;

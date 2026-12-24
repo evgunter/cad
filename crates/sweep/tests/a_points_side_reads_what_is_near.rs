@@ -1,0 +1,307 @@
+//! **Which side of a solid a point is on is read off the faces near it
+//! and near its rays** (`topo::solid_contain`, DESIGN
+//! `[operations.local]`), by a selection that holds its faces' boxes.
+//!
+//! - Wherever the read of every face answers, the read of what is near
+//!   answers the same, over the certification corpus at `f64` and at
+//!   `Interval`: inside, outside, on a face, an edge and a vertex, and in
+//!   band of each. A box short of its face would show here as another
+//!   answer.
+//! - What one question reads, and what a cut's questions read, does not
+//!   grow with holes that are far away.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/topo/src/face_boxes.rs",
+    "crates/topo/src/solid_contain.rs",
+    "crates/topo/src/solid_contain/",
+    "crates/topo/src/side_reader.rs",
+    "crates/topo/src/boxes.rs",
+    "crates/topo/src/cover.rs",
+    "crates/bvh/src/",
+    "crates/sweep/tests/common/",
+];
+
+use geom_core::k_stats::{Bracket, MarkItem};
+use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Tol, Vec3};
+use profile::ProfileLoop;
+use profile::test_support::bulge_loop;
+use sweep::test_support::{at_rest, ball_poled_z_at, extruded, sketch_at};
+use test_utils::fuzz;
+use topo::SolidContainment as C;
+use topo::test_support::{point_in_solid_both_ways, point_in_solid_near};
+use topo::{Body, BooleanResult, PointInSolidError, subtract};
+
+use crate::common::cert_corpus;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn band() -> Band {
+    Band::linear(tol()).unwrap()
+}
+
+/// The corpus, and what it does not hold: a ball (a closed sphere group),
+/// and a plate of many holes.
+fn bodies<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
+    let mut out = cert_corpus::corpus::<T>();
+    let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+    out.push(("ball".into(), ball_poled_z_at(T::one(), zero, tol())));
+    out.push(("plate".into(), plate(3, 3)));
+    out
+}
+
+/// A plate of `nx × ny` holes of radius 0.2 on a unit grid, 0.3 thick.
+fn plate<T: Decide + topo::AtRestPolicy>(nx: u32, ny: u32) -> Body<T> {
+    plate_less(nx, ny, None)
+}
+
+/// [`plate`] without the hole at `skip`.
+fn plate_less<T: Decide + topo::AtRestPolicy>(
+    nx: u32,
+    ny: u32,
+    skip: Option<(u32, u32)>,
+) -> Body<T> {
+    let v = |x: f64, y: f64, b: f64| (Point2::new(x, y).map(T::from_f64), T::from_f64(b));
+    let (w, h) = (f64::from(nx) + 0.5, f64::from(ny) + 0.5);
+    let mut loops = vec![bulge_loop(vec![
+        v(-0.5, -0.5, 0.0),
+        v(w, -0.5, 0.0),
+        v(w, h, 0.0),
+        v(-0.5, h, 0.0),
+    ])];
+    for (i, j) in (0..nx).flat_map(|i| (0..ny).map(move |j| (i, j))) {
+        if skip != Some((i, j)) {
+            loops.push(disc(f64::from(i), f64::from(j)));
+        }
+    }
+    extruded(sketch_at(T::zero()), loops, T::from_f64(0.3), tol())
+}
+
+/// The circle of radius 0.2 about `(x, y)`, two half arcs.
+fn disc<T: Decide>(x: f64, y: f64) -> ProfileLoop<T> {
+    let v = |x: f64| (Point2::new(x, y).map(T::from_f64), T::one());
+    bulge_loop(vec![v(x - 0.2), v(x + 0.2)])
+}
+
+/// Points to ask of `body`: about its vertices' box, and at and beside
+/// its vertices, its edges' middles and the middles of pairs of vertices,
+/// out to past the band.
+fn asked<T: Decide>(
+    body: &Body<T>,
+    at: impl Fn(Point3<T>) -> Point3<f64>,
+    n: usize,
+    rng: &mut fuzz::Rng,
+) -> Vec<Point3<f64>> {
+    let vertices: Vec<Point3<f64>> = body
+        .vertices()
+        .map(|(_, v)| at(*body.get_point(v.point).unwrap()))
+        .collect();
+    let middles: Vec<Point3<f64>> = body
+        .edges()
+        .filter_map(|(e, _)| Some(at(body.stored_curve(e).ok()?.mid_point())))
+        .collect();
+    let reach = vertices.iter().chain(&middles).fold(1.0_f64, |r, p| {
+        r.max(p.x.abs()).max(p.y.abs()).max(p.z.abs())
+    });
+    let e = band().zero();
+    let mut out = Vec::new();
+    for _ in 0..n {
+        out.push(Point3::new(
+            rng.range(-reach, reach) * 1.2,
+            rng.range(-reach, reach) * 1.2,
+            rng.range(-reach, reach) * 1.2,
+        ));
+        let on = match rng.below(3) {
+            0 => vertices[rng.below(vertices.len())],
+            1 => middles[rng.below(middles.len())],
+            _ => {
+                let (a, b) = (rng.below(vertices.len()), rng.below(vertices.len()));
+                vertices[a] + (vertices[b] - vertices[a]) * 0.5
+            }
+        };
+        let off = [0.0, 0.5, 3.0, 30.0, 1e6][rng.below(5)] * e;
+        let dir = Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        );
+        out.push(on + dir * off);
+    }
+    out
+}
+
+/// How many answers of each kind the two reads gave.
+#[derive(Default, Debug)]
+struct Tally {
+    inside: usize,
+    outside: usize,
+    on: usize,
+    /// Refused by both.
+    refused: usize,
+    /// Answered by the near read alone.
+    more: usize,
+}
+
+/// **Asks every point both ways and holds the near read to the other**:
+/// an answer of the full read is the near read's, and the near read
+/// refuses only where the full one does.
+fn holds_to_the_full_read<T: Decide + Bounds + topo::AtRestPolicy>(
+    name: &str,
+    body: &Body<T>,
+    points: &[Point3<T>],
+    tally: &mut Tally,
+) {
+    let read = point_in_solid_both_ways(body, points, band(), tol());
+    for (q, [every, near]) in points.iter().zip(read) {
+        match (&every, &near) {
+            (Ok(a), Ok(b)) if a == b => match a {
+                C::In => tally.inside += 1,
+                C::Out => tally.outside += 1,
+                C::OnBoundary => tally.on += 1,
+            },
+            (Err(_), Err(_)) => tally.refused += 1,
+            (Err(_), Ok(_)) => tally.more += 1,
+            _ => panic!(
+                "{name} at {q:?}: every face reads {every:?}, the near ones {near:?}\n{}",
+                fuzz::replay()
+            ),
+        }
+    }
+}
+
+/// The two reads agree wherever the full one answers, at `f64`.
+#[test]
+fn the_near_read_answers_as_the_full_one() {
+    let mut rng = fuzz::start("near_side_f64");
+    let mut tally = Tally::default();
+    for (name, body) in bodies::<f64>() {
+        let points = asked(&body, |p| p, fuzz::scaled(12), &mut rng);
+        holds_to_the_full_read(&name, &body, &points, &mut tally);
+    }
+    println!("{tally:?}");
+}
+
+/// The two reads agree wherever the full one answers, at `Interval`, for
+/// a point and for a box of points.
+#[test]
+fn the_near_read_answers_as_the_full_one_over_a_box() {
+    let mut rng = fuzz::start("near_side_interval");
+    let mut tally = Tally::default();
+    let middle = |x: Interval| {
+        let (lo, hi) = x.ends().unwrap().pair();
+        lo + (hi - lo) / 2.0
+    };
+    for (name, body) in bodies::<Interval>() {
+        let points: Vec<_> = asked(&body, |p| p.map(middle), fuzz::scaled(4), &mut rng)
+            .into_iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let w = [0.0, 1e-4][i / 2 % 2];
+                p.map(|x| Interval::from_bounds(x - w, x + w))
+            })
+            .collect();
+        holds_to_the_full_read(&name, &body, &points, &mut tally);
+    }
+    println!("{tally:?}");
+}
+
+/// **The answers above are of every kind**, at known points: a ball's
+/// faces are one closed group, read through one face of it wherever the
+/// ray meets another, and a point in band of a face refuses both ways.
+#[test]
+fn each_kind_of_answer_at_a_known_point() {
+    let ask = |body: &Body<f64>, p: [f64; 3]| {
+        let [every, near] = point_in_solid_both_ways(body, &[Point3::from_array(p)], band(), tol())
+            .pop()
+            .unwrap();
+        assert_eq!(every, near, "at {p:?}");
+        near
+    };
+    let zero = Vec3::new(0.0, 0.0, 0.0);
+    let ball = ball_poled_z_at(1.0, zero, tol());
+    for turn in 0..8 {
+        let (s, c) = (f64::from(turn) + 0.3).sin_cos();
+        for z in [-0.6, 0.6] {
+            let at = |r: f64| [0.8 * r * c, 0.8 * r * s, z * r];
+            assert_eq!(ask(&ball, at(0.9)), Ok(C::In));
+            assert_eq!(ask(&ball, at(1.0)), Ok(C::OnBoundary));
+            assert_eq!(ask(&ball, at(1.1)), Ok(C::Out));
+        }
+    }
+    let plate = plate::<f64>(3, 3);
+    let in_band = band().zero() * 3.0;
+    assert_eq!(ask(&plate, [0.5, 0.5, 0.15]), Ok(C::In));
+    assert_eq!(ask(&plate, [1.0, 1.0, 0.15]), Ok(C::Out), "in a hole");
+    assert_eq!(ask(&plate, [0.5, 0.5, 0.3]), Ok(C::OnBoundary));
+    assert!(matches!(
+        ask(&plate, [0.5, 0.5, 0.3 + in_band]),
+        Err(PointInSolidError::Escalated { .. })
+    ));
+}
+
+/// The faces and rings the point queries handed on while `work` ran, and
+/// how many decisions it recorded.
+fn read_by<R>(work: impl FnOnce() -> R) -> (usize, usize, R) {
+    let bracket = Bracket::open();
+    let out = work();
+    let log = bracket.finish();
+    let faces = log
+        .marks
+        .iter()
+        .filter(|m| {
+            m.site.name.starts_with("solid_faces_") || m.site.name.starts_with("face_rings_")
+        })
+        .filter(|m| matches!(m.item, MarkItem::Candidate(_)))
+        .count();
+    (faces, log.verdicts.len(), out)
+}
+
+/// **A cut's questions of the plate read the faces about the new hole**,
+/// however many holes stand far from it: as many faces in a plate of 5
+/// holes as in one of 40.
+#[test]
+fn a_cut_reads_no_far_hole_to_place_its_sides() {
+    let cut = |nx: u32| {
+        let plate = at_rest(&plate_less::<f64>(nx, 1, Some((0, 0))), tol());
+        let drill = extruded(sketch_at(-0.1), vec![disc(0.0, 0.0)], 0.5, tol());
+        let drill = at_rest(&drill, tol());
+        let (faces, _, out) = read_by(|| subtract(&plate, &drill, tol()));
+        let BooleanResult::Body(out) = out.expect("the hole cuts") else {
+            panic!("the plate is left");
+        };
+        assert_eq!(out.body.faces().count(), 6 + 2 * nx as usize);
+        faces
+    };
+    let (few, many) = (cut(6), cut(41));
+    assert!(few > 0, "the questions ask the plate's boxes");
+    assert_eq!(few, many, "faces read, at 5 holes and at 40");
+}
+
+/// **One question reads no far hole**, inside the plate, on its top beside
+/// a hole's rim, and outside it: the faces, the top's rings and the
+/// decisions are as many at 10 holes as at 40.
+#[test]
+fn a_question_reads_no_far_hole() {
+    let asked = |nx: u32| {
+        let plate = plate::<f64>(nx, 1);
+        [[0.5, 0.4, 0.15], [0.25, 0.0, 0.3], [0.0, 0.0, 0.1]].map(|p| {
+            let p = Point3::from_array(p);
+            let (read, decided, side) = read_by(|| {
+                point_in_solid_near(&plate, &[p], band(), tol())
+                    .pop()
+                    .unwrap()
+            });
+            (read, decided, side)
+        })
+    };
+    let (few, many) = (asked(10), asked(40));
+    assert_eq!(
+        few.each_ref().map(|(.., side)| side.clone()),
+        [Ok(C::In), Ok(C::OnBoundary), Ok(C::Out)]
+    );
+    assert!(few.iter().all(|&(read, ..)| read > 0), "each asks: {few:?}");
+    assert_eq!(few, many, "at 10 holes and at 40");
+}

@@ -171,12 +171,36 @@ pub struct PlantedDegradation {
 /// doors that can set anything non-default are `sweep-testing`-gated).
 /// Production entries always pass `SweepKnobs::default()`.
 #[derive(Debug, Default, Clone, Copy)]
-pub(super) struct SweepKnobs {
+pub(super) struct SweepKnobs<'b> {
     /// Pin (iii): plant this face's box empty.
     pub(super) plant: Option<FaceKey>,
     /// Pin 1(b): override [`boxes::sweep_pad`] (a DELIBERATELY
     /// breakable knob — the suite proves a too-small pad is caught).
     pub(super) pad_override: Option<f64>,
+    /// The boxes of the direction's face operand, read on the operand at
+    /// rest ([`crate::face_boxes::Indexed::boxes`]); `None` boxes the
+    /// faces here. The reduction splits edges before and during the
+    /// sweep, and a split puts its vertex on the edge to within the
+    /// band's zero, so each face stays in its box, whose pad is wider.
+    pub(super) boxes: Option<&'b crate::face_boxes::FaceBoxes>,
+}
+
+impl<'b> SweepKnobs<'b> {
+    /// The production knobs of a direction over `operand`'s faces, which
+    /// reads the operand's own boxes; the idealized scan reads none.
+    pub(super) fn over<T: geom_brep::ScalarLanes>(
+        operand: &'b crate::face_boxes::Indexed<'_, T>,
+        strategy: SweepStrategy,
+    ) -> Self {
+        Self {
+            boxes: match strategy {
+                SweepStrategy::Realized => Some(operand.boxes().faces()),
+                #[cfg(feature = "sweep-testing")]
+                SweepStrategy::Idealized => None,
+            },
+            ..Self::default()
+        }
+    }
 }
 
 /// The (deduplicating, order-preserving) contact accumulator.
@@ -1002,7 +1026,7 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
 fn face_tree<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     faces: &[FaceKey],
-    knobs: &SweepKnobs,
+    knobs: &SweepKnobs<'_>,
     pad: f64,
     band: Band,
 ) -> Result<bvh::Bvh, BooleanError> {
@@ -1071,7 +1095,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
     contacts: &mut ContactAcc,
     band: Band,
     strategy: SweepStrategy,
-    knobs: &SweepKnobs,
+    knobs: &SweepKnobs<'_>,
     mut trace: Option<&mut SweepPairs<(EdgeKey, FaceKey)>>,
     deferred: &mut Vec<DeferredTouch>,
     axes: &crate::separating::OperandAxes<T>,
@@ -1083,15 +1107,27 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // reference can decline it. Without the feature there is no
     // `Idealized` variant to decline it with, so the tree is
     // unconditional and the brute-force arm below does not exist.
+    let boxed = || -> Result<std::borrow::Cow<'_, bvh::Bvh>, BooleanError> {
+        let Some(at_rest) = knobs.boxes else {
+            return face_tree(y, &faces, knobs, pad, band).map(std::borrow::Cow::Owned);
+        };
+        // A candidate is an index into `faces`, so the two lists are one.
+        if at_rest.faces() != faces {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "the sweep's faces are not the operand's its boxes were read on",
+            });
+        }
+        Ok(std::borrow::Cow::Borrowed(at_rest.tree()))
+    };
     #[cfg(feature = "sweep-testing")]
-    let tree: Option<bvh::Bvh> = match strategy {
-        SweepStrategy::Realized => Some(face_tree(y, &faces, knobs, pad, band)?),
+    let tree: Option<std::borrow::Cow<'_, bvh::Bvh>> = match strategy {
+        SweepStrategy::Realized => Some(boxed()?),
         SweepStrategy::Idealized => None,
     };
     #[cfg(not(feature = "sweep-testing"))]
-    let tree: bvh::Bvh = {
+    let tree: std::borrow::Cow<'_, bvh::Bvh> = {
         let SweepStrategy::Realized = strategy;
-        face_tree(y, &faces, knobs, pad, band)?
+        boxed()?
     };
     let mut worklist: std::collections::VecDeque<Pending> = x
         .edges()
@@ -1971,7 +2007,7 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
     contacts: &mut ContactAcc,
     band: Band,
     strategy: SweepStrategy,
-    [ab_knobs, ba_knobs]: [&SweepKnobs; 2],
+    [ab_knobs, ba_knobs]: [&SweepKnobs<'_>; 2],
     [mut ab_trace, mut ba_trace]: [Option<&mut SweepPairs<(EdgeKey, FaceKey)>>; 2],
     tol: Tol,
 ) -> Result<(), BooleanError> {

@@ -128,6 +128,7 @@ use super::shell_witness::{
 };
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
+use crate::face_boxes::Indexed;
 
 pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
@@ -1071,7 +1072,17 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
-    let (a, b) = (one_solid(a)?, one_solid(b)?);
+    let band = Band::linear(tol)?;
+    let (one_a, one_b) = (one_solid(a)?, one_solid(b)?);
+    // An operand read as it is brings its own face boxes.
+    let a = match &one_a {
+        std::borrow::Cow::Borrowed(_) => Indexed::finished(a, band),
+        std::borrow::Cow::Owned(flat) => Indexed::fresh(flat, band),
+    };
+    let b = match &one_b {
+        std::borrow::Cow::Borrowed(_) => Indexed::finished(b, band),
+        std::borrow::Cow::Owned(flat) => Indexed::fresh(flat, band),
+    };
     boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
 }
 
@@ -1308,8 +1319,8 @@ fn cuts_in_result<T: crate::props::AtRestPolicy>(
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
     pass: Pass<'_>,
@@ -1850,8 +1861,8 @@ pub(super) enum Joined<T: crate::props::AtRestPolicy> {
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
     pass: &Pass<'_>,
@@ -1907,7 +1918,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             NoCrossings::CutIn { cut_ins, otherwise } => (cut_ins, otherwise),
         };
-        let (mut a2, mut b2) = (a.clone(), b.clone());
+        let (mut a2, mut b2) = (a.body().clone(), b.body().clone());
         // A cut-in the section pass asked for an interior loop
         // ([`interior_cuts`]) that cannot be made answers the section
         // pass's refusal; an escalation answers as itself.
@@ -1947,7 +1958,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
             None => None,
         };
         if let Some(cut_ins) = cut_ins {
-            let (mut a2, mut b2) = (a.clone(), b.clone());
+            let (mut a2, mut b2) = (a.body().clone(), b.body().clone());
             if let Ok(cuts) = cut_in_made(apply_cut_ins(&mut a2, &mut b2, &cut_ins, band, tol))? {
                 // A closing that cannot decide which part of a face bounded
                 // by section curves alone keeps its outline leaves the op
@@ -2053,7 +2064,11 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     #[cfg(any(test, feature = "test-support"))]
     crate::note_cut_ins(cuts.each_ref().map(|m| m.edges.len()));
-    let mut result = boolean_pipeline(op, a2, b2, decls, strategy, Pass::CutIn(cuts), tol)?;
+    let band = Band::linear(tol)?;
+    // The cut operands are other bodies than the caller's, with boxes of
+    // their own.
+    let (a2, b2) = (Indexed::fresh(a2, band), Indexed::fresh(b2, band));
+    let mut result = boolean_pipeline(op, &a2, &b2, decls, strategy, Pass::CutIn(cuts), tol)?;
     if let BooleanResult::Body(out) = &mut result {
         // A row names the cells of the op's inputs, not of the
         // cut operands ([`crate::coincidence`]), through the one
@@ -3265,6 +3280,7 @@ fn reduced_as_the_op_does(
     let band = Band::linear(tol)?;
     let none = Glue::none();
     let glued = super::glue::decided_glue(a, b, &none, band)?.into_owned();
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let red =
         super::boolean_reduce_declared_strategy(op, a, b, &glued, SweepStrategy::Realized, tol)?;
     Ok((red, glued, band))
@@ -9108,7 +9124,7 @@ impl ChartCuts {
 /// component, and the witness names it.
 fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     operand: Operand,
     coincident: &[super::SettledPair],
     band: Band,
@@ -9132,8 +9148,8 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
 fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     red: &mut BooleanReduction<T>,
-    a_pristine: &Body<T>,
-    b_pristine: &Body<T>,
+    a_pristine: &Indexed<'_, T>,
+    b_pristine: &Indexed<'_, T>,
     decls: &Glue<T>,
     deferred: OnDeferred,
     band: Band,
@@ -10984,8 +11000,8 @@ mod tests {
                 let decls = super::Glue::none();
                 let Joined::Connected { red, connected, .. } = through_the_join(
                     op,
-                    &a,
-                    &b,
+                    &crate::face_boxes::Indexed::fresh(&a, band()),
+                    &crate::face_boxes::Indexed::fresh(&b, band()),
                     &decls,
                     SweepStrategy::Realized,
                     &super::Pass::First,
@@ -10994,7 +11010,16 @@ mod tests {
                 .unwrap() else {
                     panic!("{label} {op:?}: the op joins");
                 };
-                let fin = super::setopfinish(op, *red, &connected, &a, &b, band(), tol).unwrap();
+                let fin = super::setopfinish(
+                    op,
+                    *red,
+                    &connected,
+                    &crate::face_boxes::Indexed::fresh(&a, band()),
+                    &crate::face_boxes::Indexed::fresh(&b, band()),
+                    band(),
+                    tol,
+                )
+                .unwrap();
                 let mut body = fin.body;
                 let mut vertex_map = fin.vertex_map.clone();
                 for &(a_face, b_face) in &fin.seams {
@@ -11060,8 +11085,8 @@ mod tests {
             let decls = super::Glue::none();
             let Joined::Connected { red, connected, .. } = through_the_join(
                 BooleanOp::Union,
-                &a,
-                &b,
+                &crate::face_boxes::Indexed::fresh(&a, band()),
+                &crate::face_boxes::Indexed::fresh(&b, band()),
                 &decls,
                 SweepStrategy::Realized,
                 &super::Pass::First,
@@ -11070,8 +11095,16 @@ mod tests {
             .unwrap() else {
                 panic!("{label}: the union joins");
             };
-            let fin = super::setopfinish(BooleanOp::Union, *red, &connected, &a, &b, band(), tol)
-                .unwrap();
+            let fin = super::setopfinish(
+                BooleanOp::Union,
+                *red,
+                &connected,
+                &crate::face_boxes::Indexed::fresh(&a, band()),
+                &crate::face_boxes::Indexed::fresh(&b, band()),
+                band(),
+                tol,
+            )
+            .unwrap();
             let mut body = fin.body;
             let mut vertex_map = fin.vertex_map.clone();
             for &(a_face, b_face) in &fin.seams {
@@ -12981,6 +13014,7 @@ mod join_row_rows {
         use super::{Joined, SweepStrategy, through_the_join};
         let tol = Tol::witness();
         let brick = |x, y, z| crate::test_support::brick::<f64>(x, y, z, tol);
+        let band = geom_core::Band::linear(tol).unwrap();
         let a = brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         let b = brick((0.5, 1.5), (0.2, 0.8), (0.2, 0.8));
         let Joined::Connected {
@@ -12990,8 +13024,8 @@ mod join_row_rows {
             ..
         } = through_the_join(
             crate::boolean::BooleanOp::Union,
-            &a,
-            &b,
+            &crate::face_boxes::Indexed::fresh(&a, band),
+            &crate::face_boxes::Indexed::fresh(&b, band),
             &super::super::Glue::none(),
             SweepStrategy::Realized,
             &super::Pass::First,

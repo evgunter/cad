@@ -665,6 +665,12 @@ pub trait FinishedBody:
     #[doc(hidden)]
     fn kept_verdict(&self, kernel: KernelOnly) -> Option<KeptVerdict<Self::Scalar>>;
 
+    /// **Its face boxes**, for a search to start at
+    /// ([`crate::face_boxes::HeldBoxes`]). **The kernel's alone**
+    /// ([`KernelOnly`]).
+    #[doc(hidden)]
+    fn held_boxes(&self, kernel: KernelOnly) -> &crate::face_boxes::HeldBoxes<Self::Scalar>;
+
     /// **This finished body under an isometry**, finished: its data
     /// mapped, every verdict and certificate carried, and every family
     /// whose fact is not one of the shape up to isometry asked again
@@ -820,6 +826,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<T>> {
         Some(AtRestBody::kept_verdict(self))
+    }
+
+    fn held_boxes(&self, _: KernelOnly) -> &crate::face_boxes::HeldBoxes<T> {
+        AtRestBody::held_boxes(self)
     }
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
