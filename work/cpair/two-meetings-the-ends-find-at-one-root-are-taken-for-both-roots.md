@@ -2,10 +2,12 @@
 id: two-meetings-the-ends-find-at-one-root-are-taken-for-both-roots
 kind: issue
 title: Two meetings the ends find at one root are taken for both roots: a line through an arc's narrow gap crosses the arc again and the crossing goes unsaid
-status: open
+status: review
 opened: 2026-12-23
 priority: P0
 cost: M
+branch: boxfinish/a-found-meeting-accounts-for-one-root
+pr: 10287
 ---
 
 
