@@ -69747,7 +69747,13 @@ mod posed_rows {
                 assert_eq!(along.edges, vec![edge(3)], "the equator is the zero");
                 assert_eq!(axis.to_array(), [0.0, 0.0, 1.0], "the stored chart");
                 assert_eq!(y, (0.0, 0.03), "the side is the parallel 0");
-                assert_eq!(x, at_e1.0, "the rectangle is the cell's");
+                // The circle leaves E1 back over the face, so nothing
+                // bounds the face past E1 ([`present_line_corner`]).
+                let e1 = A.acos();
+                assert!(
+                    x.0 == at_e1.0.0 && x.1 >= e1 && x.1 - e1 < 1e-12,
+                    "the rectangle runs from the cell's end to E1: {x:?}"
+                );
             }
             other => panic!("across the equator at E1: {other:?}"),
         }
