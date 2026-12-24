@@ -25,7 +25,7 @@ use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{extruded, finished, revolved_about_y};
 use topo::boolean::RimDoor;
-use topo::{AtRestBody, BooleanResult};
+use topo::{AtRestBody, BooleanResult, FinishedBody as _};
 
 fn body(what: &str, verts: Vec<(Point2<f64>, f64)>, rev: Revolution<f64>) -> AtRestBody<f64> {
     finished(
@@ -438,6 +438,28 @@ fn no_body_on_the_rods_cap_unions_to_a_wrong_solid() {
         &bell(),
         2.0 / 3.0 * PI + bell_volume(),
     );
+}
+
+/// **A flared body unions with the rod off the origin as at it.** The
+/// flare's torus proves no side of the rod's wall, so the rim, one closed
+/// edge, is read against the wall at each of its ends, which are one
+/// vertex. About the origin the rim's point a whole turn on stands
+/// `2.4e-16` off that vertex, `sin 2π` as it rounds; about an axis 5 off,
+/// that rounds away and the two are one point to the bit. Red where which
+/// end the junction is at is read off the two ends' distances from it:
+/// they tie.
+#[test]
+fn a_flared_body_unions_with_the_rod_off_the_origin() {
+    let off = geom_core::RigidMotion::translation(geom_core::Vec3::new(5.0, 0.0, 5.0)).unwrap();
+    let moved = |body: AtRestBody<f64>| body.moved(&off, Tol::witness()).unwrap();
+    let want = 2.0 * PI + bell_volume();
+    for (i, r) in outcome(&moved(rod()), &moved(bell()))
+        .into_iter()
+        .enumerate()
+    {
+        let v = r.unwrap_or_else(|e| panic!("order {i}: {e}"));
+        assert!((v - want).abs() <= 1e-9 * want, "order {i}: {v} vs {want}");
+    }
 }
 
 /// **Every junction on the rim parts under ∖ and ∩**, in both member
