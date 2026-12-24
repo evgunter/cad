@@ -21,17 +21,18 @@
 use geom_core::Tol;
 use step_import::{ImportOptions, StepImport, import_step};
 
-type P = (f64, f64, f64);
+pub(crate) type P = (f64, f64, f64);
 
-struct W(Vec<String>);
+/// A hand-emitted STEP file's entities.
+pub(crate) struct W(pub(crate) Vec<String>);
 
 impl W {
-    fn emit(&mut self, body: String) -> u64 {
+    pub(crate) fn emit(&mut self, body: String) -> u64 {
         let id = self.0.len() as u64 + 1;
         self.0.push(format!("#{id} = {body}"));
         id
     }
-    fn pt(&mut self, p: P) -> u64 {
+    pub(crate) fn pt(&mut self, p: P) -> u64 {
         self.emit(format!(
             "CARTESIAN_POINT('', ({}, {}, {}));",
             f(p.0),
@@ -39,7 +40,7 @@ impl W {
             f(p.2)
         ))
     }
-    fn dir(&mut self, d: P) -> u64 {
+    pub(crate) fn dir(&mut self, d: P) -> u64 {
         self.emit(format!(
             "DIRECTION('', ({}, {}, {}));",
             f(d.0),
@@ -47,20 +48,26 @@ impl W {
             f(d.2)
         ))
     }
-    fn vert(&mut self, p: P) -> u64 {
+    pub(crate) fn vert(&mut self, p: P) -> u64 {
         let c = self.pt(p);
         self.emit(format!("VERTEX_POINT('', #{c});"))
     }
-    fn edge(&mut self, v1: u64, p1: P, v2: u64, p2: P) -> u64 {
+    pub(crate) fn edge(&mut self, v1: u64, p1: P, v2: u64, p2: P) -> u64 {
+        let line = self.line(p1, p2);
+        self.edge_on(v1, v2, line)
+    }
+    pub(crate) fn edge_on(&mut self, v1: u64, v2: u64, line: u64) -> u64 {
+        self.emit(format!("EDGE_CURVE('', #{v1}, #{v2}, #{line}, .T.);"))
+    }
+    pub(crate) fn line(&mut self, p1: P, p2: P) -> u64 {
         let d = (p2.0 - p1.0, p2.1 - p1.1, p2.2 - p1.2);
         let n = (d.0 * d.0 + d.1 * d.1 + d.2 * d.2).sqrt();
         let c = self.pt(p1);
         let dir = self.dir((d.0 / n, d.1 / n, d.2 / n));
         let vec = self.emit(format!("VECTOR('', #{dir}, 1.0);"));
-        let line = self.emit(format!("LINE('', #{c}, #{vec});"));
-        self.emit(format!("EDGE_CURVE('', #{v1}, #{v2}, #{line}, .T.);"))
+        self.emit(format!("LINE('', #{c}, #{vec});"))
     }
-    fn parabola(&mut self, v1: u64, v2: u64, cps: [P; 3]) -> u64 {
+    pub(crate) fn parabola(&mut self, v1: u64, v2: u64, cps: [P; 3]) -> u64 {
         let ids: Vec<String> = cps.iter().map(|&c| format!("#{}", self.pt(c))).collect();
         let curve = self.emit(format!(
             "B_SPLINE_CURVE_WITH_KNOTS('', 2, ({}), .UNSPECIFIED., .F., .F., (3, 3), (0.0, 1.0), .UNSPECIFIED.);",
@@ -68,7 +75,7 @@ impl W {
         ));
         self.emit(format!("EDGE_CURVE('', #{v1}, #{v2}, #{curve}, .T.);"))
     }
-    fn face(&mut self, surf: u64, sense: &str, uses: &[(u64, bool)]) -> u64 {
+    pub(crate) fn face(&mut self, surf: u64, sense: &str, uses: &[(u64, bool)]) -> u64 {
         let oes: Vec<String> = uses
             .iter()
             .map(|&(ec, fwd)| {
@@ -83,23 +90,62 @@ impl W {
         let b = self.emit(format!("FACE_OUTER_BOUND('', #{lp}, .T.);"));
         self.emit(format!("ADVANCED_FACE('', (#{b}), #{surf}, {sense});"))
     }
-    fn placement(&mut self, at: P, n: P, r: P) -> u64 {
+    pub(crate) fn placement(&mut self, at: P, n: P, r: P) -> u64 {
         let c = self.pt(at);
         let z = self.dir(n);
         let xr = self.dir(r);
         self.emit(format!("AXIS2_PLACEMENT_3D('', #{c}, #{z}, #{xr});"))
     }
-    fn plane(&mut self, at: P, n: P, r: P) -> u64 {
+    pub(crate) fn plane(&mut self, at: P, n: P, r: P) -> u64 {
         let ax = self.placement(at, n, r);
         self.emit(format!("PLANE('', #{ax});"))
     }
+    /// The file of the solid the closed shell of `faces` bounds.
+    pub(crate) fn solid(mut self, faces: &[u64]) -> String {
+        let fl: Vec<String> = faces.iter().map(|k| format!("#{k}")).collect();
+        let shell = self.emit(format!("CLOSED_SHELL('', ({}));", fl.join(", ")));
+        let brep = self.emit(format!("MANIFOLD_SOLID_BREP('tetra', #{shell});"));
+        let ax = self.placement((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0));
+        let lu = self.emit("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($, .METRE.) );".into());
+        let au = self.emit("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($, .RADIAN.) );".into());
+        let su = self.emit("( NAMED_UNIT(*) SI_UNIT($, .STERADIAN.) SOLID_ANGLE_UNIT() );".into());
+        let um = self.emit(format!("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-9), #{lu}, 'distance_accuracy_value', '');"));
+        let ctx = self.emit(format!("( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{um})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{lu}, #{au}, #{su})) REPRESENTATION_CONTEXT('Context #1', '3D') );"));
+        let rep = self.emit(format!(
+            "ADVANCED_BREP_SHAPE_REPRESENTATION('', (#{ax}, #{brep}), #{ctx});"
+        ));
+        let app = self.emit(
+            "APPLICATION_CONTEXT('core data for automotive mechanical design processes');".into(),
+        );
+        self.emit(format!("APPLICATION_PROTOCOL_DEFINITION('international standard', 'automotive_design', 2000, #{app});"));
+        let pc = self.emit(format!("PRODUCT_CONTEXT('', #{app}, 'mechanical');"));
+        let prod = self.emit(format!("PRODUCT('tetra', 'tetra', '', (#{pc}));"));
+        let pdf = self.emit(format!("PRODUCT_DEFINITION_FORMATION('', '', #{prod});"));
+        let pdc = self.emit(format!(
+            "PRODUCT_DEFINITION_CONTEXT('part definition', #{app}, 'design');"
+        ));
+        let pd = self.emit(format!("PRODUCT_DEFINITION('design', '', #{pdf}, #{pdc});"));
+        let pds = self.emit(format!("PRODUCT_DEFINITION_SHAPE('', '', #{pd});"));
+        self.emit(format!("SHAPE_DEFINITION_REPRESENTATION(#{pds}, #{rep});"));
+        format!(
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''), '2;1');\nFILE_NAME('tetra.step', '1970-01-01T00:00:00', (''), (''), 'probe', '', '');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n{}\nENDSEC;\nEND-ISO-10303-21;\n",
+            self.0.join("\n")
+        )
+    }
 }
 
-fn f(x: f64) -> String {
+pub(crate) fn f(x: f64) -> String {
     format!("{x:.17e}")
 }
 
 fn tetra_step() -> String {
+    tetra_step_with(None)
+}
+
+/// [`tetra_step`], its diagonal stated whole, or as two collinear
+/// `EDGE_CURVE`s on the one diagonal `LINE` that meet at `(m, m, 0)`, a
+/// vertex nothing else meets.
+pub(crate) fn tetra_step_with(m: Option<f64>) -> String {
     let mut w = W(Vec::new());
     let (o, x, q, a): (P, P, P, P) = (
         (0.0, 0.0, 0.0),
@@ -109,7 +155,14 @@ fn tetra_step() -> String {
     );
     let (vo, vx, vq, va) = (w.vert(o), w.vert(x), w.vert(q), w.vert(a));
     let c = 0.25;
-    let oq = w.edge(vo, o, vq, q);
+    let oq = match m {
+        None => vec![w.edge(vo, o, vq, q)],
+        Some(m) => {
+            let vm = w.vert((m, m, 0.0));
+            let diagonal = w.line(o, q);
+            vec![w.edge_on(vo, vm, diagonal), w.edge_on(vm, vq, diagonal)]
+        }
+    };
     let xq = w.parabola(vx, vq, [x, (1.0, 0.5, 0.0), q]);
     let ox = w.parabola(vo, vx, [o, (0.5, 0.0, 0.0), x]);
     let xa = w.edge(vx, x, va, a);
@@ -137,41 +190,23 @@ fn tetra_step() -> String {
     let p_y0 = w.plane(o, (0.0, -1.0, 0.0), (1.0, 0.0, 0.0));
     let p_x1 = w.plane(x, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0));
     let p_slant = w.plane(o, (-s3, s3, s3), (s2, s2, 0.0));
+    let along: Vec<_> = oq.iter().map(|&e| (e, true)).collect();
+    let back: Vec<_> = oq.iter().rev().map(|&e| (e, false)).collect();
     let faces = [
-        w.face(wall, ".F.", &[(oq, true), (xq, false), (ox, false)]),
+        w.face(
+            wall,
+            ".F.",
+            &[along, vec![(xq, false), (ox, false)]].concat(),
+        ),
         w.face(p_y0, ".T.", &[(ox, true), (xa, true), (ao, true)]),
         w.face(p_x1, ".T.", &[(xq, true), (qa, true), (xa, false)]),
-        w.face(p_slant, ".T.", &[(ao, false), (qa, false), (oq, false)]),
+        w.face(
+            p_slant,
+            ".T.",
+            &[vec![(ao, false), (qa, false)], back].concat(),
+        ),
     ];
-    let fl: Vec<String> = faces.iter().map(|k| format!("#{k}")).collect();
-    let shell = w.emit(format!("CLOSED_SHELL('', ({}));", fl.join(", ")));
-    let brep = w.emit(format!("MANIFOLD_SOLID_BREP('tetra', #{shell});"));
-    let ax = w.placement((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0));
-    let lu = w.emit("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($, .METRE.) );".into());
-    let au = w.emit("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($, .RADIAN.) );".into());
-    let su = w.emit("( NAMED_UNIT(*) SI_UNIT($, .STERADIAN.) SOLID_ANGLE_UNIT() );".into());
-    let um = w.emit(format!("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-9), #{lu}, 'distance_accuracy_value', '');"));
-    let ctx = w.emit(format!("( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{um})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{lu}, #{au}, #{su})) REPRESENTATION_CONTEXT('Context #1', '3D') );"));
-    let rep = w.emit(format!(
-        "ADVANCED_BREP_SHAPE_REPRESENTATION('', (#{ax}, #{brep}), #{ctx});"
-    ));
-    let app = w.emit(
-        "APPLICATION_CONTEXT('core data for automotive mechanical design processes');".into(),
-    );
-    w.emit(format!("APPLICATION_PROTOCOL_DEFINITION('international standard', 'automotive_design', 2000, #{app});"));
-    let pc = w.emit(format!("PRODUCT_CONTEXT('', #{app}, 'mechanical');"));
-    let prod = w.emit(format!("PRODUCT('tetra', 'tetra', '', (#{pc}));"));
-    let pdf = w.emit(format!("PRODUCT_DEFINITION_FORMATION('', '', #{prod});"));
-    let pdc = w.emit(format!(
-        "PRODUCT_DEFINITION_CONTEXT('part definition', #{app}, 'design');"
-    ));
-    let pd = w.emit(format!("PRODUCT_DEFINITION('design', '', #{pdf}, #{pdc});"));
-    let pds = w.emit(format!("PRODUCT_DEFINITION_SHAPE('', '', #{pd});"));
-    w.emit(format!("SHAPE_DEFINITION_REPRESENTATION(#{pds}, #{rep});"));
-    format!(
-        "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''), '2;1');\nFILE_NAME('tetra.step', '1970-01-01T00:00:00', (''), (''), 'probe', '', '');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n{}\nENDSEC;\nEND-ISO-10303-21;\n",
-        w.0.join("\n")
-    )
+    w.solid(&faces)
 }
 
 #[test]
@@ -247,9 +282,12 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
 /// moves it: 7 degrees about `(1, 2, 3)`.
 fn jog() -> geom_core::RigidMotion<f64> {
     let band = geom_core::Band::linear(Tol::witness()).expect("a band");
-    let axis =
-        geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band)
-            .expect("a unit axis");
+    let axis = geom_core::UnitVec3::new(
+        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .expect("a unit axis");
     geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).expect("a rotation")
 }
 

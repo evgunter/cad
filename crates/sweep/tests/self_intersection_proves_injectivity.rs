@@ -871,7 +871,7 @@ fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turn
     match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::ContactRead::Touch.key()),
+            Some(geom_brep::ContactRead::Touch.erased()),
             "refused under the contact reader's touch"
         ),
         Err(other) => panic!(
@@ -1040,6 +1040,24 @@ fn an_embedded_triangle_loft_holds() {
     holds_at_both("the triangle loft", loft::<f64>(), loft::<Interval>());
 }
 
+/// The lune between the internally tangent circles `(0,1) r 1` and
+/// `(0,2) r 2`, `.cusp()` at the kiss.
+fn lune() -> ProfileLoop<f64> {
+    Open.at(Point2::new(0.0, 4.0))
+        .angle(-core::f64::consts::FRAC_PI_2, tol())
+        .unwrap()
+        .line(2.0, tol())
+        .unwrap()
+        .turn(core::f64::consts::FRAC_PI_2, tol())
+        .unwrap()
+        .tangent_arc_to(Point2::new(0.0, 0.0), tol())
+        .unwrap()
+        .cusp()
+        .tangent_arc_to(Start, tol())
+        .unwrap()
+        .into()
+}
+
 /// **A declared wedge-0 kiss holds by the second-order arm**: the lune
 /// between the internally tangent circles `(0,1) r 1` and `(0,2) r 2`,
 /// `.cusp()` at the kiss, extruded. The two walls meet along the kiss
@@ -1054,21 +1072,6 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
             .body
             .into_body()
     }
-    fn lune() -> ProfileLoop<f64> {
-        Open.at(Point2::new(0.0, 4.0))
-            .angle(-core::f64::consts::FRAC_PI_2, tol())
-            .unwrap()
-            .line(2.0, tol())
-            .unwrap()
-            .turn(core::f64::consts::FRAC_PI_2, tol())
-            .unwrap()
-            .tangent_arc_to(Point2::new(0.0, 0.0), tol())
-            .unwrap()
-            .cusp()
-            .tangent_arc_to(Start, tol())
-            .unwrap()
-            .into()
-    }
     holds_at_both("the kiss", kiss::<f64>(), kiss::<Interval>());
     crate::band_open_mixed_chain::embedded_in_every_pose(
         "the kiss",
@@ -1079,6 +1082,53 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
                 .body,
             tol(),
         ),
+    );
+}
+
+/// **A wedge-0 kiss between two spline walls holds by the quadric midway
+/// between them**: the [`lune`] lofted between two sections, whose walls
+/// are splines, so neither has a carrier to be read off. The two circles
+/// `x² + y² = 2y` and `x² + y² = 4y` meet at the origin alone. In the
+/// program's poses with the sections equal, and as built with the second
+/// moved and turned, whose seam leans and whose walls' common normal turns
+/// along it.
+/// Refused at the root without the quadric.
+///
+/// At `Interval` no such loft is built to ask: an arc's weight is wider
+/// than a point there, which the wall's door refuses. Red the day it
+/// builds, to be asked here as well.
+#[test]
+fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
+    let loft = |top: SketchPlane<f64>| {
+        let sections = [vec![lune()], vec![lune()]];
+        sweep::loft_body::<f64>(&sections, &[SketchPlane::xy(), top], 1, tol())
+            .expect("the lune lofts")
+            .body
+    };
+    let up = SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0));
+    let turned = SketchPlane::from_frame(geom_core::test_support::rigid(
+        &(geom_core::Affine3::translation(geom_core::Vec3::new(0.3, 0.1, 1.0))
+            * geom_core::Affine3::rotation_about_axis(
+                Point3::origin(),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                0.2,
+            )),
+        tol(),
+    ));
+    crate::band_open_mixed_chain::embedded_in_every_pose("the lofted kiss", loft(up));
+    let leaning = loft(turned).into_body();
+    let report = injective(&leaning, None, BUDGET);
+    println!("[selfx] leaning kiss: {:?}", report.receipt);
+    assert_holds("the leaning kiss", &report, &leaning);
+    let interval = sweep::test_support::loft_body_construction::<Interval>(
+        &[lifted(&[lune()]), lifted(&[lune()])],
+        &[SketchPlane::xy(), up].map(|p| plane_at(&p)),
+        1,
+        tol(),
+    );
+    assert!(
+        format!("{:?}", interval.err()).contains("CarrierWeightNotAPoint"),
+        "an arc loft builds at Interval: ask it as the f64 one is asked"
     );
 }
 
@@ -1281,12 +1331,12 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 fn a_revolved_sheet_is_decided_once_at_its_wall() {
     use geom_core::k_stats::{Bracket, margin_watch};
     let ends = [
-        geom::SpindleEnd::Tube.key(),
-        geom::SpindleEnd::Far.key(),
-        geom::SpindleEnd::Sphere.key(),
-        geom::SpindleEnd::Horn.key(),
+        geom::SpindleEnd::Tube.erased(),
+        geom::SpindleEnd::Far.erased(),
+        geom::SpindleEnd::Sphere.erased(),
+        geom::SpindleEnd::Horn.erased(),
     ];
-    let rows = |log: Bracket| -> Vec<&'static str> {
+    let rows = |log: Bracket| -> Vec<geom_core::Predicate> {
         log.finish()
             .verdicts
             .iter()
@@ -1316,7 +1366,11 @@ fn a_revolved_sheet_is_decided_once_at_its_wall() {
         assert_eq!(topo::validate_geometric(&body, tol()), Ok(()), "{what}");
         holds_alone(what, &injective(&body, None, BUDGET), &body);
         let hits = watch.finish();
-        assert_eq!(rows(log), [] as [&str; 0], "{what}: an end decided again");
+        assert_eq!(
+            rows(log),
+            [] as [geom_core::Predicate; 0],
+            "{what}: an end decided again"
+        );
         assert!(
             hits.is_empty(),
             "{what}: the sheet's range decided again: {hits:?}"
@@ -2641,7 +2695,7 @@ const LUNE_TURNS: [([f64; 3], f64); 6] = [
 fn lune_moved(body: &Body<f64>, axis: [f64; 3], angle: f64, by: [f64; 3]) -> Body<f64> {
     let a = geom_core::UnitVec3::new(
         geom_core::Vec3::new(axis[0], axis[1], axis[2]),
-        "the lune's turn",
+        geom_core::test_support::StandIn::Reading,
         band(),
     )
     .expect("a turn axis");
@@ -8658,7 +8712,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
                 ..
             }),
             ..
-        })) if *read == topo::ApexSectorRead::Window.key())
+        })) if *read == topo::ApexSectorRead::Window.erased())
 }
 
 /// **A cone cut through its apex past a graze is embedded where its
@@ -8961,7 +9015,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                         ..
                     },
                     ..
-                }) if *read == topo::ApexSectorRead::Window.key());
+                }) if *read == topo::ApexSectorRead::Window.erased());
             if !at_the_apex_window {
                 failed.push(format!(
                     "the {alpha}° cone, {op}, at Interval: {:?}",
@@ -9399,7 +9453,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     else {
         panic!("the gap refuses by its bracket: {:?}", report.verdict)
     };
-    assert_eq!(predicate, topo::ClearanceRead::SelfGap.key());
+    assert_eq!(predicate, topo::ClearanceRead::SelfGap.erased());
     let band = geom_core::Band::linear(tol()).expect("the witness band");
     assert!(
         band.zero() < lo && lo <= band.escalate(),
@@ -11129,7 +11183,7 @@ fn try_split_cone<T: Scalar>(
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
         normal: geom_core::UnitVec3::new(
             normal.map(T::from_f64),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm,
             band(),
         )
         .expect("a cut normal has a length"),
@@ -12456,7 +12510,7 @@ fn pencil_cut<T: Scalar>(
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
         normal: geom_core::UnitVec3::new(
             normal.map(T::from_f64),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm,
             band(),
         )
         .expect("a cut normal has a length"),
