@@ -126,15 +126,15 @@ pub(super) fn pair_held<T: Decide>(
 }
 
 /// Whether `x` reaches past the run `hold` holds it to, read on
-/// brackets; `false` where nothing holds it or a bracket is poison.
+/// brackets; `false` where nothing holds it or a value does not certify.
 fn outside<T: Decide>(x: T, hold: Hold<T>) -> bool {
     let Some((lo, hi)) = hold else {
         return false;
     };
     match (
-        x.structure_bracket(),
-        lo.min(hi).structure_bracket(),
-        lo.max(hi).structure_bracket(),
+        x.structure_ends().map(geom_core::Ends::pair),
+        lo.min(hi).structure_ends().map(geom_core::Ends::pair),
+        lo.max(hi).structure_ends().map(geom_core::Ends::pair),
     ) {
         (Some((x_lo, x_hi)), Some((lo, _)), Some((_, hi))) => x_lo < lo || x_hi > hi,
         _ => false,
@@ -154,19 +154,16 @@ fn least_norm<T: Decide>(w: Vec3<T>, da: Vec3<T>, db: Vec3<T>) -> (T, T) {
     (ka * k, -kb * k)
 }
 
-/// Whether `x`'s bracket is one point.
+/// Whether `x` is one point.
 fn is_point<T: Decide>(x: T) -> bool {
-    x.structure_bracket().is_some_and(|(lo, hi)| lo == hi)
+    x.point_value().is_some()
 }
 
-/// The middle of `x`'s bracket ([`geom::bracket_mid`]), or `None` where
+/// The middle of `x`'s bracket ([`geom_core::SpanLocate::middle`]), or `None` where
 /// it has no finite one: poison, an end at infinity, or a width that
 /// overflows.
 fn mid<T: Decide>(x: T) -> Option<f64> {
-    x.structure_bracket()
-        .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
-        .map(geom::bracket_mid)
-        .filter(|m| m.is_finite())
+    x.middle()
 }
 
 /// **What a window reads of its polished pair along and across the
@@ -331,8 +328,9 @@ mod tests {
     /// the enclosure of `2π` comes back a point, not the end.
     #[test]
     fn a_parameter_held_at_its_runs_end_is_the_end_itself() {
+        use geom_core::Real;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Real};
+        use geom_core::test_support::RawEnds as _;
         let bits = |x: Interval| (x.lo(), x.hi());
         let (lo, hi) = (Interval::zero(), Interval::tau());
         assert!(hi.hi() > hi.lo(), "the end is an enclosure");

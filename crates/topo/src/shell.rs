@@ -928,7 +928,7 @@ fn cavity_refusal_said(
         }
         R::TangencyUnread { .. } => {
             "an edge of one wall leaves a corner tangent to another wall, and the validity check \
-             does not read how the two part there"
+             did not decide which side of that wall it bends to"
                 .into()
         }
         R::CollapsedChart { .. } => {
@@ -4774,15 +4774,18 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     })?;
     for &solid in solids {
         scope.re_scope(cavity, &[solid]);
-        match embedded_at_rest(
-            &geometric,
-            scope.faces_in_scope(),
-            Asked::Every,
-            band,
-            GATE_BUDGETS,
-        )
-        .verdict
-        {
+        // Every answer but `Embedded` refuses the shell, and the cavity is
+        // built the same whichever way it was reached: a check.
+        let asked = geom_core::scope::checking(|| {
+            embedded_at_rest(
+                &geometric,
+                scope.faces_in_scope(),
+                Asked::Every,
+                band,
+                GATE_BUDGETS,
+            )
+        });
+        match asked.verdict {
             Embedding::Embedded => {}
             Embedding::Crosses(crossing) => {
                 let (face, other) = crossing.faces();
@@ -5399,7 +5402,9 @@ impl<T: Decide> MovedWall<T> {
                 let height = conic.height_along(line.origin, m);
                 let phi = height.crest();
                 // The extreme nearer `L` read through the belly, to its
-                // own digits, so a crossing near it keeps its half-chord's.
+                // own digits, so a crossing near it keeps its half-chord's;
+                // met with the height's own reach as `geom-brep`'s
+                // `nearer_by_belly` meets it, and for its reason.
                 let (lo, hi) = height.extremes();
                 let crest_nearer = hi.abs() - lo.abs();
                 let reach =

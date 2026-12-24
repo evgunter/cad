@@ -584,9 +584,14 @@ pub(crate) fn record_escalation(source: Indeterminate) -> Indeterminate {
 /// row in `docs/predicate-dimension-audit.md` that argues why the
 /// readings are taken outside the log.
 pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
-    let _ = ledger_row;
     let scope = Bracket::keeping(Keep::Nothing);
-    let out = work();
+    #[cfg(feature = "sym-revalue-testing")]
+    let out = crate::sym::revalue::unlogged_as(ledger_row, work);
+    #[cfg(not(feature = "sym-revalue-testing"))]
+    let out = {
+        let _ = ledger_row;
+        work()
+    };
     drop(scope.finish());
     out
 }

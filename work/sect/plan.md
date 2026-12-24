@@ -52,18 +52,18 @@ latency row two levers: closed forms in `section_bounds` (PR 7173) and a
 certificate read by its support, with its decisions replayed (Ev's ruling
 PR 7182, built in PR 7193).
 
-**Left at P1.** Two threads, independent of each other:
-- **the ball × cylinder latency** (target ~0.5 s per operation).
-  `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
-  is parked on every stage over a tenth of the operation that has a row,
-  and was measured again on 2026-12-23: about eight times slower than on
-  11-21, most of it two regressions that SCALAR and EMBEDSMOOTH fix. Here:
-  the chord's locus certificate (`[ev]` PR 10000) and the projected
-  certificate (building). Elsewhere: LATHE's side reading and SSIARITH's
-  one-arc walk and narrow rung;
-- **`apex-reaches-read-a-lever-as-a-window-along-the-axis`**: a lever's
-  length read as a window along an axis, where the consumed region's own
-  window is the honest reading.
+**Left at P1: the ball × cylinder latency** (target ~0.5 s per operation).
+`a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
+is parked on every stage over a tenth of the operation that has a row,
+and was measured again on 2026-12-23: about eight times slower than on
+11-21, most of it two regressions that SCALAR and EMBEDSMOOTH fix. The
+projected certificate is at two fifths of its cost (PR 10138). Here: an
+edge resting on the certificate of the curve it is cut from (the rule is
+PR 10000's, building), and the splines that an operation builds more than
+once
+(`a-boolean-builds-one-spline-again-and-computes-its-meters-again`).
+Elsewhere: LATHE's side reading and SSIARITH's
+one-arc walk and narrow rung.
 
 ## The slate
 

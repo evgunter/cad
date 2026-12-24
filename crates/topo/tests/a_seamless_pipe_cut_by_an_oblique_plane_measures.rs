@@ -31,6 +31,7 @@
 use core::f64::consts::{PI, TAU};
 use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3, Real, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite, Rechart};
@@ -375,7 +376,7 @@ fn measured<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + 
     // The resolution is read over the whole surface, caps included: a
     // mean displacement of `1024·ε` is a volume half-width of `512·ε` per
     // unit of the measured area.
-    let area = Bounds::hi(mp.enclosure.surface_area);
+    let area = geom_core::test_support::RawEnds::hi(mp.enclosure.surface_area);
     let (vpad, apad) = (
         512.0 * eps * area * (1.0 + 1e-6),
         1536.0 * eps * area / pose.r * (1.0 + 1e-6),

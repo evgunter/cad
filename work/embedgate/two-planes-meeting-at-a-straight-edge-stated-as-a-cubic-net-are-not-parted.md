@@ -16,6 +16,8 @@ The operand does not finish, before any boolean runs. It is a triangular prism o
 
 **It is the engine's gap and not the merge's.** Main's own `clearance::embedded`, asked of the same body at `7f0c81b154`, gives the same refusal at the same edge, after 35 s in a debug build beside other tests. Main never asks it, since no gate there does. The same prism with its edges stored as lines (`a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds`) finishes.
 
+**A second test, by the same cause** (2026-12-23, `embedgate/merge-main-3`, default ε): `a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand`, in the same file and new on main. Its operand is refused the same way, at the same edge.
+
 The refusal is the same at 1e-12. At 1e-6 the test gives no answer in 40 minutes.
 
 The body is valid: two planes that meet at a plain angle along one straight edge.

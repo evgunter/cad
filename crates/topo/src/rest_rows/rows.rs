@@ -5,7 +5,8 @@
 //! scalar, under a module that names its `Scalar`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds as _, Point3, Real as _, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Point3, Real as _, Tol, Vec3};
 
 use super::{SCALAR, Scalar as T};
 use crate::clearance::{Read, RestLine, RestsOf as _, Within, head_level};
@@ -36,7 +37,7 @@ fn at(body: &Body<T>, v: VertexKey) -> Point3<f64> {
     use geom_core::spline::SpanLocate as _;
     let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     p.map(|x| {
-        let (a, b) = x.structure_bracket().unwrap();
+        let (a, b) = x.unasked_ends().unwrap();
         geom::mid_param(a, b)
     })
 }
@@ -244,7 +245,7 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
 /// `s = 1e-6` four rests lie in the plane of the wall they are read
 /// against and part from it only through its trim; their projection onto
 /// that plane stands apart from its trim, so one placement clears them
-/// (`part_distance::by_projection`). Red where a rest reads anything but
+/// (`part_distance::by_feet`). Red where a rest reads anything but
 /// clear: undecided at its cuts where the projection is not read. A
 /// half-width under a thousand ε is skipped (no body at the ε sweep's
 /// 1e-6).
@@ -335,7 +336,7 @@ const PROJECTION_WIDTH_LIMIT: f64 = 1e-15;
 /// rests that run along the pinch read inside the band, each with a
 /// distance under the band, and the other forty clear; a hundred bands
 /// clear, all forty-eight clear. Red where a placement is read on the
-/// wrong side of a face (`by_placement`'s station: a rest past the pinch
+/// wrong side of a face (`by_feet`'s station: a rest past the pinch
 /// clears).
 #[test]
 fn the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears() {

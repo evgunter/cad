@@ -328,7 +328,8 @@ mod tests {
     /// normal is the centroid form alone, or the fan crossed at `p₀`.
     #[test]
     fn a_needles_normal_is_read_tight_at_the_interval_lane() {
-        use geom_core::{Bounds as _, Interval, Real as _};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real as _};
         let s = 1e-10;
         let at = |x: f64, y: f64, z: f64| {
             Point3::new(

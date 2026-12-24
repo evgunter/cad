@@ -558,7 +558,8 @@ fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
 /// inside crossing.
 #[test]
 fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let fat = 0.05 * eps();
     let point = |x: f64| Interval::from_bounds(x, x);
     let widened = |x: f64| {
@@ -765,9 +766,11 @@ fn a_run_off_at_either_end_alone_is_off() {
 /// - Five over: in the band's gap, and never past it. `Undecided`, with the
 ///   diagnosis.
 /// - Twenty over, between places five over and well under the plane: the
-///   run's middle reads in the gap, and a later one off. `Leaves`.
+///   far end is decided off. `Leaves`.
 ///
-/// Mutant: a middle in the gap ending the walk, red at the third.
+/// A middle in the gap ending the walk of a run's pieces, which `between`
+/// shares with the end rule, is red at
+/// `slack_end_rows::a_run_reaching_off_past_a_middle_in_the_gap_reads_off`.
 #[test]
 fn a_run_between_two_points_stays_leaves_or_is_undecided() {
     use super::carrier_distance::{Between, between};
@@ -816,8 +819,8 @@ fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
 /// **A cone's bend is charged to a piece's bound** (re-read of PR 9799). A
 /// line touches the cone of half angle `π/4` at slant `√2` and runs round
 /// it, square to the ruling: its middle is on the cone with no slope, and `s`
-/// along it stands some `0.35·s²` off. The run's ends stand ten escalations
-/// off.
+/// along it stands some `0.35·s²` off. The run's ends stand four zero bands
+/// off, in the gap, so no end answers: the run is undecided.
 ///
 /// Mutant: a cone read with no reach, so with no curl in a piece's bound,
 /// red (`Stays`).
@@ -832,7 +835,41 @@ fn a_line_touching_a_cone_is_not_read_as_staying_on_it() {
         Point3::new(1.0, 0.0, 1.0),
         geom::stated_direction(Vec3::unit_y()),
     );
-    let end = (30.0 * band().escalate()).sqrt();
+    let end = (4.0 * 2.0 * core::f64::consts::SQRT_2 * band().zero()).sqrt();
     let got = between(&cone, &line, (-end, end), band());
-    assert!(matches!(got, Between::Leaves), "{got:?}");
+    assert!(matches!(got, Between::Undecided(Some(_))), "{got:?}");
+}
+
+/// **A run whose end is decided off leaves, from whichever end it is
+/// given** (`carrier_distance::between`, delta review 2's m1). At
+/// `Interval`, a plane through the origin turned 0.7 rad about `y`, and a
+/// line through the origin leaving it at a slope of `30ε`: the run from
+/// the root enclosed as `0 ± 10⁻⁵` to the point a metre along, `30ε` off.
+/// Every middle carries a share of the root's width, so none decides; the
+/// far end does. Read with the line as given and turned end for end.
+///
+/// Mutant: the ends not read, red (`Undecided`).
+#[test]
+fn a_run_whose_far_end_is_off_leaves_from_either_end() {
+    use super::carrier_distance::{Between, between};
+    use geom_core::Interval;
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let (n, level) = (Vec3::new(sin, 0.0, cos), Vec3::new(cos, 0.0, -sin));
+    let slope = 30.0 * eps();
+    let dir = level * (1.0 - slope * slope).sqrt() + n * slope;
+    let plane = Surface::Plane {
+        frame: Frame::new(Point3::origin(), n, level),
+    }
+    .fixture_at(geom_core::lift::Stated(&point));
+    let root = Interval::from_bounds(-1e-5, 1e-5);
+    let read = |turn: f64| {
+        let line = Curve3::line(Point3::origin(), UnitVec3::squared(dir * turn))
+            .fixture_at(geom_core::lift::Stated(&point));
+        between(&plane, &line, (root, point(-turn)), band())
+    };
+    for turn in [1.0, -1.0] {
+        let got = read(turn);
+        assert!(matches!(got, Between::Leaves), "turn {turn}: {got:?}");
+    }
 }

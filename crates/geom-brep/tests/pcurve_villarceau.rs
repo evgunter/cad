@@ -15,7 +15,8 @@ use geom_brep::{
     CERT_SAMPLES, EnvelopeStatement, FocalImage, Pcurve, PcurveCache, PcurveCertifyError,
     PcurveCheck, chart_pcurve, chart_pcurve_over,
 };
-use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Tol, Vec3};
 
 const MAJOR: f64 = 2.0;
 const MINOR: f64 = 0.7;

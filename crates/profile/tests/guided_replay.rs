@@ -19,7 +19,7 @@
 //!    Guided at `Interval`, it verifies or it aborts TYPED, naming the
 //!    decision — it never arrives at a pick of its own.
 //! 4. **Canonicalization is absent, not lucky.** A guided validation at
-//!    `Interval` runs no `canonical_order_*` and no `loop_orientation`
+//!    `Interval` runs no `canonical_order_*` and no `profile::Gate::LoopOrientation`
 //!    decide at all, and the verdict log is the receipt.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -322,7 +322,7 @@ fn guided_replay_consumes_the_recorded_pick_rather_than_ranking() {
 /// enclosure lane the other pocket's joint clearance is an enclosure
 /// straddling zero and wider than the band, so the door escalates it —
 /// and so does validation, on the very loop this row used to build
-/// (`carrier_circles_internal`, enclosure ±2.4e-12 against a band of
+/// (`profile::Gate::CarrierCirclesInternal`, enclosure ±2.4e-12 against a band of
 /// (1e-12, 1e-11)). A refusal there is therefore not a lost row: it is
 /// the consumption, stated more sharply than geometry can state it.
 /// The ladder's own answer is the recorded one, which builds; a pass
@@ -342,7 +342,8 @@ fn guided_replay_consumes_the_recorded_pick_rather_than_ranking() {
 /// the ladder is reached, and consumption is observable here.
 #[test]
 fn the_hairline_lens_at_interval_consumes_the_recorded_pick() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     let program = vesica_lens(f64::EPSILON);
     let (_, structure) = replay_recording(&program, tol()).expect("the lens replays at f64");
@@ -401,7 +402,7 @@ fn the_hairline_lens_at_interval_consumes_the_recorded_pick() {
             };
             assert_eq!(
                 source.predicate,
-                Some("carrier_circles_internal"),
+                Some(profile::Gate::CarrierCirclesInternal.key()),
                 "the other pocket's joint is an arc/arc clearance the enclosure lane cannot \
                  certify at this eps; another predicate here is a different finding: \
                  {refused:?}"
@@ -543,14 +544,18 @@ fn a_record_from_another_program_refuses_at_its_shape() {
 // ------------------------------------------------------------------
 
 /// The receipt for the pinned permutation: a guided validation runs
-/// ZERO `canonical_order_x`, `canonical_order_y` and `loop_orientation`
+/// ZERO `profile::Gate::CanonicalOrderX`, `profile::Gate::CanonicalOrderY` and `profile::Gate::LoopOrientation`
 /// decides, at `f64` and at `Interval` alike, while the unguided one it
 /// is compared against runs them. Structurally absent — not agreeing by
 /// luck on inputs that happen to be easy.
 #[test]
 fn guided_validation_runs_no_canonicalization_decide() {
     use geom_core::scope::Bracket;
-    const PINNED: [&str; 3] = ["canonical_order_x", "canonical_order_y", "loop_orientation"];
+    const PINNED: [&str; 3] = [
+        profile::Gate::CanonicalOrderX.key(),
+        profile::Gate::CanonicalOrderY.key(),
+        profile::Gate::LoopOrientation.key(),
+    ];
     // A rectangle, so that the control genuinely reaches all three: two
     // of its vertices share an x, which is the only way the y rung of
     // the lexicographic order is ever asked.
@@ -614,7 +619,11 @@ fn guided_validation_at_interval_certifies_without_the_pinned_decides() {
         .expect("the interval lane certifies the pinned canonical form");
     let recorded = bracket.finish();
     let log = recorded.verdicts;
-    for name in ["canonical_order_x", "canonical_order_y", "loop_orientation"] {
+    for name in [
+        profile::Gate::CanonicalOrderX.key(),
+        profile::Gate::CanonicalOrderY.key(),
+        profile::Gate::LoopOrientation.key(),
+    ] {
         assert!(
             !log.iter().any(|v| v.predicate == name)
                 && !recorded.escalations.iter().any(|e| e.predicate() == name),
@@ -629,13 +638,13 @@ fn guided_validation_at_interval_certifies_without_the_pinned_decides() {
 /// The three consistency checks D1 puts on a stored arc
 /// (`crates/profile/src/seg.rs`, `build_seg`), by the rows they decide:
 /// the sweep's range check reads two, the arc length
-/// (`arc_sweep_length`) and then its gap to a full turn
-/// (`arc_sweep_range`).
+/// (`profile::Gate::ArcSweepLength`) and then its gap to a full turn
+/// (`profile::Gate::ArcSweepRange`).
 const CONSISTENCY: [&str; 4] = [
-    "arc_start_on_carrier",
-    "arc_landing",
-    "arc_sweep_length",
-    "arc_sweep_range",
+    profile::Gate::ArcStartOnCarrier.key(),
+    profile::Gate::ArcLanding.key(),
+    profile::Gate::ArcSweepLength.key(),
+    profile::Gate::ArcSweepRange.key(),
 ];
 
 /// **A table is checked at `Interval`; a replayed loop is not
@@ -689,9 +698,9 @@ fn a_table_decides_the_consistency_checks_at_interval_and_a_replayed_loop_does_n
 }
 
 /// **A `Center` arc's landing is covered at its construction.** The
-/// guided door does not decide `arc_landing`, and what stands in for it
+/// guided door does not decide `profile::Gate::ArcLanding`, and what stands in for it
 /// on a `Center` arc is the path door's own gate: at every scalar it
-/// decides `path_arc_center_equidistant`, |at − c| − |p − c| = 0, before
+/// decides `profile::Gate::PathArcCenterEquidistant`, |at − c| − |p − c| = 0, before
 /// the arc is built. Here the centre is a parameter box that leaves the
 /// perpendicular bisector of the chord — c and p drift apart inside it
 /// — and the guided replay at `Interval` refuses on that gate, so no
@@ -736,7 +745,10 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
         .expect_err("a centre off the bisector cannot land the arc on its end");
     match &err.kind {
         ReplayErrorKind::Path(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, Some("path_arc_center_equidistant"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::PathArcCenterEquidistant.key())
+            );
         }
         other => panic!("expected the Center door's equidistance gate, got {other:?}"),
     }

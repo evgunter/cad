@@ -1353,6 +1353,12 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             .chain(across.filter(move |t| !t.edges().into_iter().all(&own)))
     }
 
+    /// [`Tier3Facts::edges_along`]; none for a vertex the face was not made
+    /// over.
+    pub(crate) fn edges_along(&self, vertex: VertexKey) -> &'a [EdgeAlongFace] {
+        self.edges_along.get(&vertex).copied().unwrap_or_default()
+    }
+
     /// [`Tier3Facts::on_plane`] of the face.
     pub(crate) fn on_plane(&self) -> impl Iterator<Item = (EdgeKey, &'a HeldResidual<T>)> {
         self.on_plane
