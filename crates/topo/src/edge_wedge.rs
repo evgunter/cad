@@ -310,11 +310,11 @@ mod tests {
                     // image is derived on analytic charts alone.
                     description: geom_brep::EdgeDescriptionSpec::Chart {
                         surface: wall,
-                        image: Some(geom_brep::Pcurve::IsoLine {
+                        image: Some(Box::new(geom_brep::Pcurve::IsoLine {
                             line: geom_brep::ChartLine::column(0.0),
                             at0: 0.0,
                             rate: 1.0,
-                        }),
+                        })),
                         wrap: true,
                         declared: None,
                     },
@@ -354,7 +354,7 @@ mod tests {
             matches!(
                 verdict,
                 geom_brep::WedgeVerdict::InBand(refusal)
-                    if refusal.diag().predicate == Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.key())
+                    if refusal.diag().predicate == Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.erased())
             ),
             "the fold reads the wrap edge's corner, over no run: {verdict:?}"
         );

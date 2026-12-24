@@ -180,7 +180,7 @@ pub(crate) fn is_a_wedge_in_the_band(finding: &crate::ValidationError) -> bool {
         | EdgeCertification {
             error: Escalated { cause, .. },
             ..
-        } => cause.predicate == Some(geom_brep::WedgeRead::Wedge.key()),
+        } => cause.predicate == Some(geom_brep::WedgeRead::Wedge.erased()),
         _ => false,
     }
 }

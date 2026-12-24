@@ -557,7 +557,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let corner = self.center + (a * cos + side * sin) * self.radius;
         let end = End {
             place: leg.arc(corner),
-            row: SphereRegionRead::Corner.key(),
+            row: SphereRegionRead::Corner.erased(),
             open: false,
         };
         // The parallel about `a` through the corner, starting along
@@ -769,7 +769,7 @@ mod tests {
                         matches!(
                             region.contains(at(rim + off, az), band),
                             Err(RegionRefusal::Escalated(diag))
-                                if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                                if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                         ),
                         "in the band: forward {forward}, azimuth {az}, {off:e} off"
                     );
@@ -1119,7 +1119,7 @@ mod tests {
                     matches!(
                         region.contains(off_meridian(theta, off), band),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                     ),
                     "in band: theta {theta}, {off:e}"
                 );
@@ -1519,7 +1519,7 @@ mod tests {
                 matches!(
                     &got,
                     Err(crate::contain::ContainError::Escalated { diag, .. })
-                        if diag.predicate == Some(SphereRegionRead::Order.key())
+                        if diag.predicate == Some(SphereRegionRead::Order.erased())
                             && !diag.margin.is_invalid()
                 ),
                 "the {pole} pole is undecided on the order row: {got:?}"
@@ -1539,7 +1539,7 @@ mod tests {
                         reading: Undecided::Side(SideUnread::Banded(diag)),
                     } if *f == zone
                         && *point == pole
-                        && diag.predicate == Some(SphereRegionRead::Order.key())
+                        && diag.predicate == Some(SphereRegionRead::Order.erased())
                         && !diag.margin.is_invalid()
                 )),
                 "tier 3 refuses {pole:?} undecided on the order row: {errors:?}"

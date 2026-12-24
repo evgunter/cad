@@ -56,7 +56,7 @@ fn parts_in_band(verdict: &Result<(), Vec<ValidationError>>, edge: EdgeKey) -> b
     let wedge = |cause: &geom_core::Indeterminate| {
         [DIHEDRAL_WEDGE_ROWS.name, DIHEDRAL_WEDGE_ROWS.straddle]
             .iter()
-            .any(|row| cause.predicate == Some(row.key()))
+            .any(|row| cause.predicate == Some(row.erased()))
     };
     let findings = verdict.as_ref().expect_err("a finding");
     findings.iter().any(|finding| match finding {

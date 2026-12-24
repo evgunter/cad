@@ -991,7 +991,7 @@ fn a_self_loop_off_its_faces_plane_refuses_its_sign_and_its_containment() {
                     predicate: Some(read),
                     ..
                 },
-            } if read == geom_brep::WedgeRead::Sign.key() && edge == circ.edge
+            } if read == geom_brep::WedgeRead::Sign.erased() && edge == circ.edge
         ),
         "the self-loop's sign is undecided where it crosses the crease: {sign:?}"
     );
