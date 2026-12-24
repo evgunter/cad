@@ -174,6 +174,10 @@ const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 /// stretch longer, a window over an end's run, or a lever larger (posed shallow
 /// the sooner). A crossing's own bracket is closed by the residual's
 /// bisection ([`closed`]), which halves to adjacent scalars.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a joined bracket's candidate is the middle it reached, and the span's end
+/// where none read on.
 const BISECTIONS: u32 = 64;
 
 /// The most steps a shallow bracket's undecided end takes outward within
