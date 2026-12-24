@@ -23,7 +23,7 @@ use geom_core::{Interval, Point3, Real, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
-use super::pose::{EdgePairPose, some_apart_bound};
+use super::pose::{EdgePairPose, apart_bounds};
 use super::{MeetFault, Meetings, Span, meet};
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
@@ -227,21 +227,54 @@ fn spans_apart_on_one_curve_are_read_on_one_curve() {
     }
 }
 
-/// Every bound the stage reads of a pair, in the order it reads them.
+/// **A pair whose ends met is not read apart**: a line out of an arc, from
+/// its end and from its middle, and two arcs that touch at an end of each.
+/// The meeting is returned, and every bound the stage would read of the
+/// pair is short of the escalation, so it would not answer if it were
+/// asked.
+#[test]
+fn a_pair_whose_ends_met_is_not_read_apart() {
+    let one = circle([0.0; 3], UP, 1.0);
+    let (sin, cos) = 1.0_f64.sin_cos();
+    let line_out = line([cos, sin, 0.0], [cos, sin, 0.0]);
+    let small = circle([0.5 * cos, 0.5 * sin, 0.0], UP, 0.5);
+    let pairs: [(&str, Side, Side); 3] = [
+        (
+            "a line out of an arc's end",
+            (one.clone(), (1.0, 3.0)),
+            (line_out.clone(), (0.0, 1.0)),
+        ),
+        (
+            "a line out of an arc's middle",
+            (one.clone(), (0.5, 3.0)),
+            (line_out, (0.0, 1.0)),
+        ),
+        (
+            "two arcs that touch at an end of each",
+            (one, (1.0, 3.0)),
+            (small, (0.0, 1.0)),
+        ),
+    ];
+    for (label, a, b) in &pairs {
+        assert!(
+            left_by_the_stage((&a.0, a.1), (&b.0, b.1), band()),
+            "{label}"
+        );
+        for (how, got) in every_way(a, b) {
+            assert!(matches!(got, Ok((1, false))), "{label}, {how}: {got:?}");
+        }
+    }
+}
+
+/// Every bound the stage reads of a pair; it decides on the greatest.
 fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Vec<T> {
     let axis = |c: &Curve3<T>| c.conic().map(Conic::axis);
     let (na, nb) = (axis(a.0), axis(b.0));
-    let mut out = Vec::new();
-    some_apart_bound(
+    apart_bounds(
         (&Span::new(a.0, a.1), na.or(nb).unwrap()),
         (&Span::new(b.0, b.1), nb.or(na).unwrap()),
         band(),
-        |gap| {
-            out.push(gap);
-            false
-        },
-    );
-    out
+    )
 }
 
 /// Whether the stage leaves a pair to the readings after it at `band`:
@@ -252,9 +285,7 @@ pub(super) fn left_by_the_stage(
     b: (&Curve3<f64>, (f64, f64)),
     band: geom_core::Band,
 ) -> bool {
-    bounds(a, b)
-        .into_iter()
-        .all(|gap| gap.is_nan() || gap < band.escalate())
+    bounds(a, b).into_iter().all(|gap| gap < band.escalate())
 }
 
 /// A unit vector, uniform on the sphere.
@@ -373,6 +404,47 @@ fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
         }
     }
     assert!(read > 0 && near > 0, "{near} of {read} bounds near");
+}
+
+/// **No pair that shares a point is read apart**: two carriers drawn
+/// through one point, their tangents there free, alike, or alike in one
+/// plane, each span holding it. [`meet`] returns a meeting or a shared
+/// run, or refuses, and never answers that there is none.
+#[test]
+fn no_pair_that_shares_a_point_is_read_apart() {
+    let mut rng = fuzz::start("pairs that share a point, read by meet");
+    let mut met = 0_usize;
+    for _ in 0..fuzz::scaled(60) {
+        let kinds = [(0, 1), (0, 2), (1, 1), (1, 2), (2, 2)][rng.below(5)];
+        let at = Point3::new(
+            rng.range(-9.0, 9.0),
+            rng.range(-9.0, 9.0),
+            rng.range(-9.0, 9.0),
+        );
+        let t = unit(&mut rng);
+        let n = t.cross(unit(&mut rng)).normalize();
+        let (t2, n2) = match rng.below(3) {
+            0 => {
+                let t2 = unit(&mut rng);
+                (t2, t2.cross(unit(&mut rng)).normalize())
+            }
+            1 => (t, t.cross(unit(&mut rng)).normalize()),
+            _ => (t * -1.0, n),
+        };
+        let a = through(&mut rng, kinds.0, at, t, n);
+        let b = through(&mut rng, kinds.1, at, t2, n2);
+        for (s, o) in [(&a, &b), (&b, &a)] {
+            let got = meet(&Span::new(&s.0, s.1), &Span::new(&o.0, o.1), band());
+            let Ok(m) = got else { continue };
+            met += usize::from(!m.points.is_empty());
+            assert!(
+                !m.points.is_empty() || m.shared.is_some(),
+                "read apart: {a:?} {b:?}\n{}",
+                fuzz::replay()
+            );
+        }
+    }
+    assert!(met > 0, "no pair answered a meeting");
 }
 
 /// A circle whose frame is exactly these numbers.

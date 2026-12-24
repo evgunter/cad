@@ -154,21 +154,27 @@
 //! that is an answer about the pair, spans apart or not, and its readers
 //! ask for it.
 //!
-//! **Each bound is a lower bound on the distance between the two spans**,
-//! read from each span's cover ([`Curve3::cover_over`]), a region that
-//! holds the span:
+//! **The stage is one decision, on the greatest of a few lower bounds on
+//! the distance between the two spans**, each read from the spans' covers
+//! ([`Curve3::cover_over`]), regions that hold them. Each kind is here for
+//! a pose that the others do not part:
 //! - **a span's distance from the other's carrier**, whole
 //!   ([`geom::cover::Cover::range_about`]), both ways: the other span lies
-//!   on that carrier. None is read about an ellipse. *Not yet*:
+//!   on that carrier. It serves a span that stops short of a graze, or
+//!   that hangs inside the other's hull, where no plane parts the two.
+//!   None is read about an ellipse. *Not yet*:
 //!   `work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`;
-//! - **the two spans' parting along a direction** `d`, unit
-//!   ([`geom::cover::Cover::range_along`]): `|p − q| ≥ |(p − q)·d|` for
-//!   every `d`, so a direction is only proposed, and no answer rests on
-//!   how. Two kinds are: the normal, in its own plane, of each span's
-//!   chord, since two disjoint arcs of one circle are parted by one of
-//!   theirs; and from each span's end toward its foot on the other, held
-//!   to that span, since spans that are nearest at an end are parted near
-//!   there along it.
+//! - **the two spans' parting along the normal, in its own plane, of each
+//!   span's chord** ([`geom::cover::Cover::range_along`]). It serves two
+//!   arcs of nearly one circle, each of which lies along the other's
+//!   carrier: two disjoint arcs of one circle are parted by one of theirs;
+//! - **their parting along the line from each span's end to its foot on
+//!   the other**, held to that span. It serves an ellipse's arc whose end
+//!   comes in over the other's bulge.
+//!
+//! **A direction is a proposal and never a decision**: `|p − q| ≥
+//! |(p − q)·d|` for every unit `d`, so a poor one gives a small bound and
+//! none gives a false one, and no answer rests on how one was found.
 //!
 //! **It never reads apart for a pair with a meeting, nor for one in the
 //! band's gap.** A meeting is two points of the spans within the zero `z`,
@@ -2238,23 +2244,23 @@ fn about<T: Decide>(c: &Curve3<T>) -> Option<Around<T>> {
         .or_else(|| crate::extent::circle_core(c).map(Around::Circle))
 }
 
-/// **Whether `holds` of some lower bound on the distance between two spans,
-/// read from where each can lie** (module docs, "Two spans apart"): each
-/// bound holds alone, and they are read in turn until one does. Each span
-/// comes with the normal of its own plane, a line with the other's. No
-/// bound where a span has no cover.
-pub(super) fn some_apart_bound<T: geom::StoresFoot>(
+/// **Lower bounds on the distance between two spans, read from where each
+/// can lie** (module docs, "Two spans apart"), each true alone. Each span
+/// comes with the normal of its own plane, a line with the other's. None
+/// where a span has no cover, and none along a direction that is no
+/// direction (a closed span's chord): that one reads poison, and is left
+/// out rather than taking the others with it.
+pub(super) fn apart_bounds<T: geom::StoresFoot>(
     (a, na): (&Span<'_, T>, Vec3<T>),
     (b, nb): (&Span<'_, T>, Vec3<T>),
     band: Band,
-    mut holds: impl FnMut(T) -> bool,
-) -> bool {
+) -> Vec<T> {
     let cover = |s: &Span<'_, T>| {
         let (t0, t1) = s.params();
         s.carrier().cover_over(ParamWindow::new(t0, t1)).ok()
     };
     let Some((ca, cb)) = cover(a).zip(cover(b)) else {
-        return false;
+        return Vec::new();
     };
     // The carriers' own terms, which the run's admission does not hold: a
     // conic's points are read from its centre, and a line's from its origin.
@@ -2286,19 +2292,24 @@ pub(super) fn some_apart_bound<T: geom::StoresFoot>(
         let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
         (b0 - a1).max(a0 - b1)
     });
-    ranged.chain(parted).any(|gap| holds(gap - charge))
+    ranged
+        .chain(parted)
+        .map(|gap| gap - charge)
+        .filter(|gap| !gap.is_poison())
+        .collect()
 }
 
 /// **Whether two spans are proved apart from where each can lie**
-/// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
-/// bound of [`some_apart_bound`] decided past the band. Any other reading
-/// says nothing, and the carriers' readings answer.
+/// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): one
+/// decision, on the greatest of their [`apart_bounds`]. Any reading but
+/// past the band says nothing, and the carriers' readings answer.
 fn spans_apart<T: geom::StoresFoot>(
     a: (&Span<'_, T>, Vec3<T>),
     b: (&Span<'_, T>, Vec3<T>),
     band: Band,
 ) -> bool {
-    some_apart_bound(a, b, band, |gap| {
+    let greatest = apart_bounds(a, b, band).into_iter().reduce(T::max);
+    greatest.is_some_and(|gap| {
         first_road(Sign::Positive, || {
             decide(EdgePairPose::SpanClear, Margin::of(gap), band)
                 .map_err(geom_core::Escalation::erased)
