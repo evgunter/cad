@@ -963,7 +963,7 @@ fn open_conic_pairs<T: Decide>(
         .iter()
         .enumerate()
         .all(|(k, &i)| crossings[i].down == (k % 2 == 0));
-    if !alternates || order.len() % 2 != 0 {
+    if !alternates || !order.len().is_multiple_of(2) {
         return Err(JoinError::SectionCrossings {
             face,
             case: ConicCrossingsCase::NotAlternating,
