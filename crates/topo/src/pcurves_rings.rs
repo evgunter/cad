@@ -894,6 +894,11 @@ impl<'a, T: Decide> Outer<'a, T> {
             Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("a spline chart's rings are placed by its trim")
             }
+            // `√(a² sin² v + c² cos² v)` is at least the lesser radius.
+            Surface::Spheroid { radii, .. } => (
+                geom_brep::azimuth_lever_inf(self.surface, v_lo, v_hi).get(),
+                radii.equatorial_radius().min(radii.polar_radius()),
+            ),
             _ => (
                 geom_brep::azimuth_lever_inf(self.surface, v_lo, v_hi).get(),
                 polar_arm(self.surface).unwrap_or_else(T::one),

@@ -1333,7 +1333,7 @@ pub(crate) fn joint_arm<T: Real>(
 }
 
 /// A vertex's distance from an azimuth chart's axis — cylinder `r`,
-/// sphere `r·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
+/// sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
 /// the vertex, but computed from the vertex point rather than from a
 /// stored latitude. `None` on a plane or a spline chart, which has no
 /// axis.
@@ -1344,6 +1344,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
         Surface::Sphere { frame, .. }
+        | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
             let (center, axis) = (frame.origin(), frame.axis_unit());

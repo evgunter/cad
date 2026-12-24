@@ -620,7 +620,7 @@ pub(super) struct UnsupportedPair {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spindle face typed (no lane yet). The converse does not hold
+/// a spheroid or a spindle face typed (no lane yet). The converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
 /// refuses may be one no edge of the sweep ever examines.

@@ -60,6 +60,8 @@ pub enum ChartKind<T: Real = f64> {
         /// The radius.
         r: T,
     },
+    /// Spheroid; v = parametric latitude.
+    Spheroid,
     /// Torus; v = minor angle (periodic).
     Torus {
         /// The major radius R.
@@ -89,6 +91,7 @@ impl<T: Real> Chart<T> {
             ChartArm::Cylinder { radius } => ChartKind::Cylinder { r: radius },
             ChartArm::Cone { half_angle } => ChartKind::Cone { half_angle },
             ChartArm::Sphere { radius } => ChartKind::Sphere { r: radius },
+            ChartArm::Spheroid { .. } => ChartKind::Spheroid,
             ChartArm::Torus { major, minor } => ChartKind::Torus { major, minor },
             ChartArm::Spindle { major, minor } => ChartKind::Spindle { major, minor },
         };
@@ -130,19 +133,23 @@ impl<T: Real> Chart<T> {
     /// varies over a cone and a sphere; v's does not, so this takes
     /// none.
     ///
+    /// `None` on a spheroid, whose `|∂S/∂v|` runs between its two radii
+    /// with the latitude, so no one length levers its `v`.
+    ///
     /// Together `(radial(p), v_lever())` convert a UV discrepancy into
     /// metres, which is the only honest unit to compare against ε.
-    pub fn v_lever(&self) -> T {
+    pub fn v_lever(&self) -> Option<T> {
         match self.kind {
-            ChartKind::Cylinder { .. } | ChartKind::Cone { .. } => T::one(),
-            ChartKind::Sphere { r } => r,
-            ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => minor,
+            ChartKind::Cylinder { .. } | ChartKind::Cone { .. } => Some(T::one()),
+            ChartKind::Sphere { r } => Some(r),
+            ChartKind::Spheroid => None,
+            ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => Some(minor),
         }
     }
 
     /// **Whether the chart's domain wraps in `v`**: the torus's minor
     /// angle does; a spindle sheet's is closed between its apexes, and a
-    /// sphere's latitude spans `[−π/2, π/2]` without wrapping. This is
+    /// sphere's or a spheroid's latitude spans `[−π/2, π/2]` without wrapping. This is
     /// not whether `S` is periodic in `v` (`geom::Surface::angle_periods`,
     /// which answers `τ` for a sphere's latitude too, as a lifted copy
     /// reads it): the two questions differ on the sphere and the spindle.
@@ -152,6 +159,7 @@ impl<T: Real> Chart<T> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::Spheroid
             | ChartKind::Spindle { .. } => false,
         }
     }
@@ -193,8 +201,8 @@ impl<T: Decide> Chart<T> {
 
 impl Chart<f64> {
     /// The chart's singular points with their v values: the list
-    /// [`geom_brep::chart_singularity::singular_points`] states (sphere
-    /// poles, cone apex, a spindle sheet's apexes at `v = ±v*`; empty
+    /// [`geom_brep::chart_singularity::singular_points`] states (a sphere's
+    /// or a spheroid's poles, cone apex, a spindle sheet's apexes at `v = ±v*`; empty
     /// otherwise). A horn's apexes are one cusp at `v = ±π`, listed at
     /// both copies: which one a face reaches is its lift's `v` there.
     pub fn poles(&self) -> Vec<(Point3<f64>, f64)> {
@@ -204,6 +212,7 @@ impl Chart<f64> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::Spheroid
             | ChartKind::Torus { .. } => {
                 unreachable!("Chart::poles: only a spindle sheet has sheet apexes")
             }
@@ -378,7 +387,7 @@ mod tests {
             frame: geom::Frame::new(center, axis, u_ref),
             radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         });
-        assert!((sphere.v_lever() - 3.0).abs() < 1e-15);
+        assert!((sphere.v_lever().unwrap() - 3.0).abs() < 1e-15);
         assert!((sphere.radial(Point3::new(3.0, 0.0, 0.0)) - 3.0).abs() < 1e-15);
         assert!(
             sphere.radial(Point3::new(0.0, 0.0, 3.0)).abs() < 1e-15,

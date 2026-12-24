@@ -187,6 +187,7 @@ impl<T: Real> Described<T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_) => Ok(Self(Kind::Plain(surface))),

@@ -6281,6 +6281,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             });
             superset(u, v)
         }
+        Surface::Spheroid { .. } => {
+            return unsupported("a spheroid face, which no clearance reading takes yet");
+        }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
@@ -9932,6 +9935,46 @@ mod buried_rows {
         })
         .unwrap();
         body
+    }
+
+    /// **A face on a spheroid is refused as a kind no reader takes yet**,
+    /// by the clearance window and by the containment door, and not as
+    /// outside or as clear. Red if either answers for the kind.
+    #[test]
+    fn a_spheroid_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 1.0, 1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol()),
+        })
+        .unwrap();
+        let window = super::window_of(&body, face, Which::First, None);
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face && carrier.contains("spheroid") && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
+        let door = crate::solid_contain::uncrossable(&body, face);
+        assert!(
+            matches!(
+                door,
+                Some(crate::PointInSolidError::KindUnsupported {
+                    kind: geom::SurfaceKind::Spheroid,
+                    ..
+                })
+            ),
+            "the containment door: {door:?}"
+        );
     }
 
     /// [`buried`] of `a`'s pieces against `b`'s material and back, both

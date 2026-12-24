@@ -281,6 +281,13 @@ pub(super) fn translated_surface<T: Decide>(
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
             radius,
         },
+        Surface::Spheroid {
+            frame: carrier_frame,
+            radii,
+        } => Surface::Spheroid {
+            frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
+            radii,
+        },
         Surface::Torus {
             frame: carrier_frame,
             ring,

@@ -12618,11 +12618,13 @@ mod tests {
     #[test]
     fn only_tangencies_that_are_a_global_side_certify_one() {
         use geom::SurfaceKind::{
-            self, Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus,
+            self, Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
         };
-        let all = [Plane, Cylinder, Cone, Sphere, Torus, Spindle, Nurbs, Approx];
+        let all = [
+            Plane, Cylinder, Cone, Sphere, Spheroid, Torus, Spindle, Nurbs, Approx,
+        ];
         let visit = |k: SurfaceKind| match k {
-            Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx => k,
+            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx => k,
         };
         let admitted: Vec<(SurfaceKind, SurfaceKind)> = all
             .iter()

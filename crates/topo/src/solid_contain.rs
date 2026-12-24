@@ -1285,10 +1285,12 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
         }
         // Refused in `face_geo` through `uncrossable`: only this
         // dispatch read alone reaches here, and it refuses the same way.
-        s @ Surface::Spindle { .. } => Err(PointInSolidError::KindUnsupported {
-            face,
-            kind: s.kind(),
-        }),
+        s @ (Surface::Spheroid { .. } | Surface::Spindle { .. }) => {
+            Err(PointInSolidError::KindUnsupported {
+                face,
+                kind: s.kind(),
+            })
+        }
     }
 }
 
@@ -1395,7 +1397,7 @@ pub(crate) const fn ray_crosses(kind: geom::SurfaceKind) -> bool {
         | SurfaceKind::Torus
         | SurfaceKind::Nurbs
         | SurfaceKind::Approx => true,
-        SurfaceKind::Spindle => false,
+        SurfaceKind::Spheroid | SurfaceKind::Spindle => false,
     }
 }
 
@@ -5994,6 +5996,10 @@ mod kind_arm_tests {
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),
                         radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+                    },
+                    SurfaceKind::Spheroid => Surface::Spheroid {
+                        frame: geom::Frame::new(o, z, x),
+                        radii: geom::SpheroidRadii::fixture(0.5, 0.3, geom_core::Tol::witness()),
                     },
                     SurfaceKind::Torus => Surface::Torus {
                         frame: geom::Frame::new(o, z, x),

@@ -910,6 +910,7 @@ impl SplitReduceError {
                     geom::SurfaceKind::Approx => "an approximated spline face",
                     geom::SurfaceKind::Cone => "a cone face",
                     geom::SurfaceKind::Sphere => "a sphere face",
+                    geom::SurfaceKind::Spheroid => "a spheroid face",
                     geom::SurfaceKind::Torus => "a torus face",
                     geom::SurfaceKind::Spindle => "a spindle face",
                     geom::SurfaceKind::Plane => "a plane face",

@@ -80,12 +80,16 @@ macro_rules! extent_unread {
 pub(crate) use extent_unread;
 
 /// Whether `surface` is one of the kinds whose sheet is simply connected,
-/// so that no closed curve on it winds: a sphere or a spindle sheet. A
+/// so that no closed curve on it winds: a sphere, a spheroid or a
+/// spindle sheet. A
 /// kind list, not a reading of the surface: a cylinder, a cone, a torus
 /// and every other kind answer no (`work/lathe`'s row on a wall whose
 /// carrier is not simply connected keeps them on the period skip).
 fn simply_connected_kind<T: geom_core::Real>(surface: &Surface<T>) -> bool {
-    matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. })
+    matches!(
+        surface,
+        Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }
+    )
 }
 
 /// One merged run: the surviving face and what was consumed into it.

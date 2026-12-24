@@ -1177,6 +1177,13 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, cut)
         }
+        // No region reader takes a spheroid yet.
+        geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
+            crate::solid_contain::PointInSolidError::KindUnsupported {
+                face,
+                kind: surface.kind(),
+            },
+        )),
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, cut)
