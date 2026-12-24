@@ -881,29 +881,38 @@ pub(super) fn segments_meeting<T: geom::StoresFoot>(
 /// here. Only of two edges on one line that overlap by no definite length do
 /// the ends say whether there is a run, and there the whole meeting is read.
 ///
+/// "No run" over a box is every member's
+/// ([`geom_brep::curve_pair::pose::run_left_open`]): the pose alone can be a
+/// crossing where a member of the box runs.
+///
 /// # Errors
 ///
-/// Why the pose, or that meeting, is undecided.
+/// Why the pose, or that meeting, is undecided, or what leaves a run open to
+/// some member.
 pub(super) fn segments_share_a_run<T: geom::StoresFoot>(
     ea: &super::EdgeGeo<T>,
     eb: &super::EdgeGeo<T>,
     band: Band,
 ) -> Result<bool, MeetFault> {
-    use geom_brep::curve_pair::pose::{Pose, PoseRefusal, pose};
+    use geom_brep::curve_pair::pose::{Pose, PoseRefusal, pose, run_left_open};
     let [ca, cb] = [ea, eb].map(super::EdgeGeo::carrier);
     let (a, b) = joined(
         (Span::new(&ca, (T::zero(), ea.len)), ea.stored_ends()),
         (Span::new(&cb, (T::zero(), eb.len)), eb.stored_ends()),
         band,
     );
-    match pose(&a, &b, band) {
-        Ok(Pose::Run { .. }) => Ok(true),
+    let run = match pose(&a, &b, band) {
+        Ok(Pose::Run { .. }) => true,
         Ok(Pose::Coincident { .. }) => meet_unlogged(&a, &b, MeetingAsked::Whether, band)
-            .map(|met| met.shares_a_run())
-            .map_err(|refusal| refusal.fault),
-        Ok(Pose::Tangent(_) | Pose::Generic(_) | Pose::Apart) => Ok(false),
-        Err(PoseRefusal::Closed(fault)) => Err(fault),
+            .map_err(|refusal| refusal.fault)?
+            .shares_a_run(),
+        Ok(Pose::Tangent(_) | Pose::Generic(_) | Pose::Apart) => false,
+        Err(PoseRefusal::Closed(fault)) => return Err(fault),
         Err(PoseRefusal::Walked { .. }) => unreachable!("two lines have a closed-form pose"),
+    };
+    match run_left_open(&a, &b, band) {
+        Some(open) if !run => Err(MeetFault::Escalated(open)),
+        _ => Ok(run),
     }
 }
 

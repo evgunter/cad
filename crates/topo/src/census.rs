@@ -3264,14 +3264,20 @@ pub(crate) struct CollinearOverlap<T: Real> {
 /// Of a pair on two plane records the curve-pair table answers
 /// ([`curved::segments_share_a_run`]). Where it refuses, the chain's overlap
 /// ([`collinear_overlap`]) can still say that there is none, as it does for
-/// its own parallel screen ([`settle_in_band`]).
+/// its own parallel screen ([`settle_in_band`]); it never says that there is
+/// one. Of a pair on one record the chain alone answers, so the same two lines
+/// can read differently on one record and on two: within the zero of each
+/// other over their whole overlap, the shorter as a whole tilted past the
+/// band, they are a run to the table and none to the chain.
+///
+/// Over a box an answer is every member's.
 ///
 /// # Errors
 ///
 /// The escalation of whether they overlap.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F54): the pose's route parts the lanes' vectors, so its verdicts stay off; where the overlap is undecided its escalations are the node's cue, where it is decided, by the pose or by the chain's definite none, they were superseded by the decision"
+    reason = "reader door, dropped (ledger row F54): the pose's route parts the lanes' vectors, so its verdicts stay off; where the overlap is undecided its escalations are the node's cue, where it is decided, by the pose at every member or by the chain's definite none, they were superseded by the decision"
 )]
 fn edges_overlap<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -3279,8 +3285,8 @@ fn edges_overlap<T: geom::StoresFoot>(
     eb: &EdgeGeo<T>,
     band: Band,
 ) -> Result<Option<(T, T)>, Indeterminate> {
-    let mut errors = Vec::new();
     if on_one_plane_record(body, ea, eb) {
+        let mut errors = Vec::new();
         return parallel_overlap(ea, eb, band, &mut errors)
             .map(|overlap| overlap.map(|(span, _)| span))
             .ok_or_else(|| escalation_pushed(errors));
@@ -3290,15 +3296,18 @@ fn edges_overlap<T: geom::StoresFoot>(
             Ok(run) => return Ok(run.then(|| ee_overlap_span(ea, eb))),
             Err(fault) => fault,
         };
-        let named = format_args!("line edges {:?} and {:?}", ea.key, eb.key);
-        let undecided = meeting_unread(fault, named).err();
-        match collinear_overlap(ea, eb, band, &mut errors) {
-            Some(None) => Ok(None),
-            // Two lines the table reads as one, and settles no meeting of:
-            // nothing there is in band, and their overlap is read here.
-            Some(Some((span, _))) => undecided.map_or(Ok(Some(span)), Err),
-            None => Err(undecided.unwrap_or_else(|| escalation_pushed(errors))),
+        if let Some(None) = collinear_overlap(ea, eb, band, &mut Vec::new()) {
+            return Ok(None);
         }
+        let named = format_args!("line edges {:?} and {:?}", ea.key, eb.key);
+        // A limit of the table's own (a rounding past its room) has no
+        // margin to report: the overlap was not read.
+        Err(meeting_unread(fault, named).err().unwrap_or(Indeterminate {
+            margin: MarginDiag::INVALID,
+            terminal_sliver: false,
+            band,
+            predicate: Some(CensusRead::EdgesShareRun.erased()),
+        }))
     };
     k_stats::unlogged_but_escalations("F54", read, Result::is_err)
 }

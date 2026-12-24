@@ -256,8 +256,11 @@ pub enum BooleanDecision {
     /// between their lines, and the order and overlap of their ends
     /// along it; or, of two edges on different plane records, how far one
     /// stands off the other's line where their overlap ends. Asked of the
-    /// result at the result gate of every op, and of the part ∖ reverts
-    /// with nothing joined afterwards (the solid whole, or a cavity).
+    /// result at the result gate of every op, of the part ∖ reverts
+    /// with nothing joined afterwards (the solid whole, or a cavity), of a
+    /// sliver's line before its two edges are merged
+    /// (`slit::merge_slivers`), and of the dropped faces' edges in the part
+    /// each operand keeps (`fate::border_fates`).
     /// Every definite verdict passes the reading, on
     /// sets that differ by rung, so the lever alone is named; and it
     /// names only the move that builds, the edges clearly apart, since
