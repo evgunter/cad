@@ -1998,6 +1998,14 @@ pub fn construction<P: crate::program::ProfilePayload>(
     walk(doc, read, name, tol, &mut None)
 }
 
+/// PROBE: whether the walk runs as it did before the fix pass.
+pub static OLD_WALK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn old_walk() -> bool {
+    static ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    OLD_WALK.load(std::sync::atomic::Ordering::Relaxed)
+        || *ENV.get_or_init(|| std::env::var_os("PROBE_OLD_WALK").is_some())
+}
+
 /// [`construction`]'s walk, answering in `copied` the entity as the
 /// first copy it passes holds it: that copy's read and its name there.
 fn walk<P: crate::program::ProfilePayload>(
@@ -2013,10 +2021,15 @@ fn walk<P: crate::program::ProfilePayload>(
     let mut maps = Vec::new();
     let (mut read, mut name) = (read, name.clone());
     let mut at = doc.operation_of(read).ok_or(Unwalked::Unread(read))?;
+    // PROBE: the walk as it was at a4bc02b08b asks the two questions at the
+    // top only after a segment, and not after a carrying step.
+    let old = old_walk();
+    let mut inside = false;
     loop {
         // A `⊔`'s name of a member's entity, read in that member, is
         // the member's own name.
-        if matches!(doc.node(name.node), Some(Node::Assemble { .. }))
+        if !inside
+            && matches!(doc.node(name.node), Some(Node::Assemble { .. }))
             && let [RoleSeg::From { read: member, of }] = name.path.as_slice()
             && *member == read
         {
@@ -2024,7 +2037,7 @@ fn walk<P: crate::program::ProfilePayload>(
             continue;
         }
         // A pick is its piece of the copy, placed there.
-        if let Some(pick) = doc.pick(read) {
+        if !inside && let Some(pick) = doc.pick(read) {
             copied.get_or_insert_with(|| (read, name.clone()));
             maps.push(Map::World(at));
             read = *pick.of.last().ok_or(Unwalked::Unread(read))?;
@@ -2077,8 +2090,10 @@ fn walk<P: crate::program::ProfilePayload>(
                 None => return Err(Unwalked::Through(at)),
             };
             at = operation(doc, at, read)?;
+            inside = old;
             continue;
         }
+        inside = false;
         let seg = name.path.first().ok_or(Unwalked::Unclassified(at))?;
         let of = match origin(seg) {
             SegOrigin::Minted => {

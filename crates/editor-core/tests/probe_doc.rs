@@ -4,5 +4,6 @@
 mod a_draft_is_a_document_node;
 mod blocks;
 mod corpus;
+mod datum_carriage;
 mod fixture;
 mod wire;
