@@ -337,7 +337,7 @@ fn run_target(tol: Tol) -> Result<f64, BlendFitError> {
 }
 
 /// The refinement loop, to `tolerance` metres.
-fn fit_to(
+pub(crate) fn fit_to(
     description: &BlendDescription<f64>,
     stretch: &SpineStretch<f64>,
     tolerance: f64,

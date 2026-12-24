@@ -1181,7 +1181,7 @@ fn a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_f
     .expect("the conic torus has an enclosure");
     assert_eq!(
         (run.end, run.rounds),
-        (LaneEnd::Accepted(LaneStop::Refinable), 4),
+        (LaneEnd::Accepted(LaneStop::Refinable), 1),
         "{run:?}"
     );
     assert!(

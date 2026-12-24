@@ -749,16 +749,28 @@ mod tests {
     }
 
     /// The quarter cylinder `x² + y² = 1`, `0 ≤ z ≤ 2` as ONE rational
-    /// Bézier span by one linear span: the exact-v arm, one v span.
+    /// Bézier span by one linear span, its arc raised to degree 5, past the
+    /// high-order rule: the grid rules' exact-v arm, one v span.
     fn one_span_quarter_cylinder() -> (KnotVector, KnotVector, Vec<RVec3>, Vec<f64>) {
-        let kv_u = KnotVector::unit_segment(const { core::num::NonZeroUsize::new(2).unwrap() });
+        let kv_u = KnotVector::unit_segment(const { core::num::NonZeroUsize::new(5).unwrap() });
         let kv_v = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
         let w = core::f64::consts::FRAC_1_SQRT_2;
+        let mut arc = vec![[1.0, 0.0, 1.0], [w, w, w], [0.0, 1.0, 1.0]];
+        while arc.len() < 6 {
+            let n = arc.len();
+            arc = (0..=n)
+                .map(|i| {
+                    let t = i as f64 / n as f64;
+                    let at = |i: usize, k: usize| arc.get(i).map_or(0.0, |c: &[f64; 3]| c[k]);
+                    core::array::from_fn(|k| t * at(i.wrapping_sub(1), k) + (1.0 - t) * at(i, k))
+                })
+                .collect();
+        }
         let mut net = Vec::new();
         let mut weights = Vec::new();
-        for ([x, y], h) in [([1.0, 0.0], 1.0), ([1.0, 1.0], w), ([0.0, 1.0], 1.0)] {
+        for [x, y, h] in arc {
             for z in [0.0, 2.0] {
-                net.push([pt(x), pt(y), pt(z)]);
+                net.push([pt(x / h), pt(y / h), pt(z)]);
                 weights.push(h);
             }
         }

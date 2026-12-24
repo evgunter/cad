@@ -23,7 +23,9 @@
 //!   whole UV rectangle — [`patch_flux_exact`](patch::patch_flux_exact)'s
 //!   per-span Newton–Cotes, with composite rounds behind it;
 //! - [`rational`]: `rational_patch`, the same rectangle through the
-//!   quotient statement;
+//!   quotient statement: each knot-span cell by the high-order rule of
+//!   [`ellipse`], whose remainder is bounded over a complex ellipse, and by
+//!   a grid of midpoints where that declines the cell;
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
 //!   second Green-form boundary integral, on the image's chord polygon,
@@ -67,6 +69,7 @@
 mod area;
 mod cells;
 mod cover;
+mod ellipse;
 mod green;
 mod net;
 mod patch;
