@@ -2245,23 +2245,16 @@ fn meet_refused(fault: geom_brep::curve_pair::MeetFault) -> Result<Option<usize>
 
 impl<T: Decide> ConicArc<T> {
     /// **A lower bound on the distance from `x` to the arc**
-    /// (`ring_path::arc_floor_rows`): a circle's own closed form
-    /// ([`geom::Curve3::distance_within`]), which tells a point past an
-    /// arc's end from one on it however short the arc or its gap, where
-    /// the cover of so short an arc reads zero over a box; and an
-    /// ellipse's its cover's nearest ([`crate::cover::arc_cover`]). An
-    /// arc with no cover has no distance: the reading is not a number,
-    /// and a decision on it refuses.
+    /// (`ring_path::arc_floor_rows`), [`crate::cover::arc_nearest`]'s: a
+    /// circle's own distance, and an ellipse's cover's nearest. The
+    /// ellipse's reads zero past an end of a very short arc of a nearly
+    /// round one, where the arc is that distance away: too low, so a
+    /// segment there is not read apart. An arc with no cover has no
+    /// distance: the reading is not a number, and a decision on it refuses.
     pub(crate) fn distance_floor(&self, x: Point3<T>) -> T {
-        self.carrier
-            .distance_within(x, self.span)
-            .unwrap_or_else(|| {
-                // cover-reader: refuses — the ellipse arc's nearest distance is the floor a segment's miss clears on: a looser cover lowers the floor and reads fewer segments apart, never one that meets the arc
-                crate::cover::arc_cover(&self.carrier, self.span).map_or_else(
-                    |_| T::from_f64(f64::NAN),
-                    |cover| cover.nearest_from(&geom::cover::Site::Point(x)),
-                )
-            })
+        // cover-reader: refuses — the arc's nearest distance, an ellipse's off its cover, is the floor a segment's miss clears on: a looser cover lowers the floor and reads fewer segments apart, never one that meets the arc
+        crate::cover::arc_nearest(&self.carrier, self.span, x)
+            .unwrap_or_else(|| T::from_f64(f64::NAN))
     }
 }
 
@@ -2892,9 +2885,9 @@ mod tests {
     /// **A segment from a point on an arc's plane, off the arc, meets
     /// the arc nowhere.** The unit cylinder about `z` cut by a plane
     /// tilted `atan 2.5` about `y`, in an ellipse, its arc between
-    /// azimuths 0.5 and 1. Every segment here but one is longer than twice
-    /// its midpoint's distance from the arc, so it is not decided apart from
-    /// it by its distance ([`segment_misses`]). From
+    /// azimuths 0.5 and 1. A segment longer than twice its midpoint's
+    /// distance from the arc is not decided apart from it by its distance
+    /// ([`segment_misses`]), and is read by its crossing of the plane. From
     /// the ellipse's points at azimuths 1.2 and 0.3, every path to a
     /// point off the plane on the same side of the arc's span decides,
     /// and crosses the arc an even number of times.
@@ -3763,8 +3756,8 @@ mod tests {
 
     /// **A segment with an end on a conic's plane is read apart from
     /// the arc only where it misses it** ([`segment_misses`]): a circle,
-    /// an ellipse with `a > b` about its major vertex and one with
-    /// `a < b`, in three frames at scales 1 and 1e3, against the
+    /// an ellipse with `a > b` about its major vertex, held at its centre
+    /// and on its arc, and one with `a < b`, in three frames at scales 1 and 1e3, against the
     /// distance oracle.
     /// - Named poses, each read as the oracle says. A segment crossing
     ///   the arc whose midpoint lies 0.4 from it, half its length 0.5,
@@ -3792,6 +3785,21 @@ mod tests {
             let circle = conic(1.0, 1.0, (0.3, 1.4));
             let wide = conic(1.5, 0.5, (-0.5, 0.5));
             let tall = conic(0.5, 1.5, (1.0, 2.2));
+            // The wide arc, on its ellipse held at the point of anomaly 0.4.
+            let phase = 0.4_f64;
+            let (sin, cos) = phase.sin_cos();
+            let held = ConicArc {
+                carrier: geom::Curve3::Ellipse(geom::Ellipse::anchored_at(
+                    geom::Frame::new(f.at(1.5 * cos, 0.5 * sin, 0.0), f.z, f.x),
+                    (
+                        geom_core::Size::fixture(1.5 * f.s),
+                        geom_core::Size::fixture(0.5 * f.s),
+                    ),
+                    (cos, sin),
+                )),
+                span: (-0.5 - phase, 0.5 - phase),
+                own: None,
+            };
             let radial = |c: &ConicArc<f64>, s: f64, k: f64| {
                 let p = c.conic().point_at(s);
                 p + (p - c.conic().frame().origin())
@@ -3835,6 +3843,18 @@ mod tests {
                     true,
                 ),
                 (
+                    "crossing the held ellipse's major vertex",
+                    &held,
+                    (f.at(1.45, 0.0, 0.0), f.at(1.55, 0.0, 0.0)),
+                    false,
+                ),
+                (
+                    "short, beside the held ellipse's centre",
+                    &held,
+                    (f.at(0.0, 0.0, 0.0), f.at(0.1, 0.0, 0.0)),
+                    true,
+                ),
+                (
                     "short, outside the major vertex",
                     &wide,
                     (f.at(1.6, 0.0, 0.0), f.at(1.7, 0.0, 0.0)),
@@ -3869,7 +3889,7 @@ mod tests {
                     })
                 })
                 .collect();
-            for c in [&circle, &wide, &tall] {
+            for c in [&circle, &wide, &tall, &held] {
                 for &(x0, y0) in &grid {
                     let from = f.at(x0, y0, 0.0);
                     for &(x1, y1) in &grid {
@@ -3901,6 +3921,27 @@ mod tests {
             }
         }
         assert!(apart > 20_000, "{apart} segments read apart");
+    }
+
+    /// **A segment against an arc with no cover refuses**: an ellipse whose
+    /// stored point is not a number has no distance, so its miss is
+    /// neither granted nor denied ([`ConicArc::distance_floor`]). Red where
+    /// such an arc reads a distance of zero.
+    #[test]
+    fn a_segment_against_an_arc_with_no_cover_refuses() {
+        let conic = ConicArc::of_frame(
+            geom::Frame::new(
+                Point3::new(f64::NAN, 0.0, 0.0),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+            (1.5, 0.5),
+            (-0.5, 0.5),
+            None,
+        );
+        assert!(crate::cover::arc_cover(&conic.carrier, conic.span).is_err());
+        let segment = (Point3::new(3.0, 0.0, 0.0), Point3::new(3.1, 0.0, 0.0));
+        assert!(segment_misses(segment, &conic, 0.0, band()).is_err());
     }
 
     /// **A kernel fault in the plane crossing fails loud** ([`refused`]):

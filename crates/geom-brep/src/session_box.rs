@@ -387,9 +387,7 @@ impl EdgeUncovered {
                 EdgeUncoveredCause::Carrier {
                     kind,
                     what,
-                    unbounded_only: unknowns
-                        .iter()
-                        .all(|(_, what)| matches!(what, Unknown::Unbounded)),
+                    unbounded_only: why.unbounded_only(),
                 }
             }
             Self::Ends => EdgeUncoveredCause::Ends,

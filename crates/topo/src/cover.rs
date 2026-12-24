@@ -107,6 +107,38 @@ impl FaceUncovered {
         &self.boundary
     }
 
+    /// **This refusal's standing, by its cause**
+    /// ([`geom_core::ladder::Refusal`]), as [`EdgeUncovered::refusal`] is
+    /// an edge's.
+    /// - A face with no surface yet is a body mid-construction (row 1(a)):
+    ///   an abort.
+    /// - A carrier refused for anything but its locus's being unbounded
+    ///   (a net or a datum that is not finite) is a stored-data fault
+    ///   (row 4): an abort.
+    /// - An unbounded carrier (a plane, a cylinder, a cone) refuses only
+    ///   for its boundary: an abort where any entity of it aborts, since a
+    ///   ladder must never read past what may be a fault, and else a
+    ///   limit. With no entity left unread the face has no outline, and
+    ///   stands as [`crate::live::LONE_LOOP_REFUSAL`] says.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`], as above.
+    pub(crate) fn refusal(&self) -> geom_brep::recourse::Standing {
+        use geom_core::ladder::{Aborts, Refusal};
+        match &self.carrier {
+            CarrierUnread::Uncovered(why) if why.unbounded_only() => {}
+            CarrierUnread::Uncovered(_) | CarrierUnread::Pending => return Err(Aborts),
+        }
+        if self.boundary.is_empty() {
+            return Ok(crate::live::LONE_LOOP_REFUSAL);
+        }
+        for unknown in &self.boundary {
+            unknown.refusal()?;
+        }
+        Ok(Refusal::Limit)
+    }
+
     /// The refusal of a face whose carrier refused and whose arm read no
     /// boundary.
     pub fn of_carrier(carrier: Uncovered) -> Self {
@@ -135,65 +167,6 @@ impl FaceUncovered {
     }
 }
 
-impl FaceUncovered {
-    /// **This refusal's standing, by its cause**
-    /// ([`geom_core::ladder::Refusal`]), as [`EdgeUncovered::refusal`] is
-    /// an edge's.
-    /// - A face with no surface yet is a body mid-construction (row 1(a)):
-    ///   an abort.
-    /// - A carrier refused for anything but its locus's being unbounded
-    ///   (a net or a datum that is not finite) is a stored-data fault
-    ///   (row 4): an abort.
-    /// - An unbounded carrier (a plane, a cylinder, a cone) refuses only
-    ///   for its boundary, and stands as each boundary entity does
-    ///   ([`BoundaryUnknown::refusal`]): a limit where every one is, an
-    ///   abort where any is, since a ladder must never read past what may
-    ///   be a fault. With no entity left unread the face has no outline,
-    ///   and stands as [`crate::live::LONE_LOOP_REFUSAL`] says.
-    ///
-    /// # Errors
-    ///
-    /// [`geom_core::ladder::Aborts`], as above.
-    pub(crate) fn refusal(&self) -> geom_brep::recourse::Standing {
-        let CarrierUnread::Uncovered(carrier) = &self.carrier else {
-            return Err(geom_core::ladder::Aborts);
-        };
-        if !unbounded_only(carrier) {
-            return Err(geom_core::ladder::Aborts);
-        }
-        self.boundary
-            .iter()
-            .try_fold(crate::live::LONE_LOOP_REFUSAL, |_, unknown| {
-                unknown.refusal()
-            })
-    }
-
-    /// **This refusal's standing in a body at rest**, which is
-    /// [`Self::refusal`] but for a face with no outline: a finished body
-    /// holds none, so there it is a defect and aborts, as
-    /// [`crate::live::LONE_LOOP_REFUSAL`]'s sentences end.
-    ///
-    /// # Errors
-    ///
-    /// [`geom_core::ladder::Aborts`], as [`Self::refusal`] and for a face
-    /// with no outline.
-    pub(crate) fn at_rest(&self) -> geom_brep::recourse::Standing {
-        if self.boundary.is_empty() {
-            return Err(geom_core::ladder::Aborts);
-        }
-        self.refusal()
-    }
-
-    /// The boundary entity this refusal stands by: the first that aborts,
-    /// or else the first; `None` where the boundary left none unread.
-    pub(crate) fn deciding(&self) -> Option<&BoundaryUnknown> {
-        self.boundary
-            .iter()
-            .find(|unknown| unknown.refusal().is_err())
-            .or_else(|| self.boundary.first())
-    }
-}
-
 impl BoundaryUnknown {
     /// **This entity's standing, by its cause**: an edge's own
     /// ([`EdgeUncovered::refusal`]), and a lone vertex whose point is not
@@ -209,14 +182,6 @@ impl BoundaryUnknown {
             Self::Vertex(_) => Err(geom_core::ladder::Aborts),
         }
     }
-}
-
-/// Whether every unknown of a carrier's refusal is an unbounded locus.
-fn unbounded_only(carrier: &Uncovered) -> bool {
-    carrier
-        .unknowns()
-        .iter()
-        .all(|(_, what)| matches!(what, geom::cover::Unknown::Unbounded))
 }
 
 impl core::fmt::Display for FaceUncovered {
@@ -2622,6 +2587,28 @@ pub(crate) fn arc_cover<T: SpanLocate>(
         .map_err(EdgeUncovered::Carrier)
 }
 
+/// **How near the arc of `carrier` over `span` comes to `q`, from
+/// below**, as one number: a line's and a circle's own closed form
+/// ([`geom::Curve3::distance_within`]), and any other kind's cover's
+/// nearest ([`arc_cover`]). `None` where the arc has no cover.
+///
+/// A circle's cover is as tight but near an end of a very short arc, or
+/// of one a very short gap from a whole turn, where it reads zero past
+/// the end (`work/boxes/a-conic-arcs-cover-loses-a-point-past-the-end-of-a-very-short-arc.md`).
+///
+/// `containment::arc_distance_floor` asks another question, whether every
+/// piece of the arc clears a test, and reads the cover first for all kinds.
+pub(crate) fn arc_nearest<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    q: Point3<T>,
+) -> Option<T> {
+    carrier.distance_within(q, span).or_else(|| {
+        let cover = arc_cover(carrier, span).ok()?;
+        Some(cover.nearest_from(&Site::Point(q)))
+    })
+}
+
 /// [`arc_cover`] of an edge that keeps its own
 /// ([`geom_brep::RunEdge::kept_cover`]).
 pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Option<&Cover<T>> {
@@ -2918,117 +2905,100 @@ mod cover_reach_rows;
 #[cfg(test)]
 mod face_uncovered_standing_rows {
     use super::{BoundaryUnknown, EdgeUncovered, FaceUncovered};
-    use crate::{ChartRegionError, FaceKey, UncoveredCause, ValidationError};
+    use crate::{ChartRegionError, EdgeKey, VertexKey};
     use geom::cover::{Entity, Uncovered, Unknown};
     use geom::{CurveKind, SurfaceKind};
-    use geom_brep::recourse::{Reading, Standing};
+    use geom_brep::recourse::Standing;
     use geom_core::ladder::{Aborts, Refusal};
 
     /// **A face with no cover stands by its cause**
-    /// ([`FaceUncovered::refusal`]), and every reader of it alike: the
-    /// chart region's refusal, and at rest the session box's finding and
-    /// the ending its sentence renders. A reading not built is a limit, a
-    /// stored-data fault an abort, and a boundary that mixes the two an
-    /// abort whichever comes first, its sentence naming the fault. A face
-    /// with no outline is a limit to a ladder and a defect at rest.
+    /// ([`FaceUncovered::refusal`]), and the chart region's refusal as it
+    /// does: a reading not built and a face with no outline are limits, a
+    /// face not described yet and a stored-data fault aborts, and a
+    /// boundary that mixes the two an abort whichever comes first.
     #[test]
-    fn a_face_with_no_cover_stands_by_its_cause_at_every_reader() {
+    fn a_face_with_no_cover_stands_by_its_cause() {
         let surface =
             |kind, what| FaceUncovered::of_carrier(Uncovered::new(Entity::Surface(kind), what));
-        let on_plane = |edges: &[&EdgeUncovered]| {
+        let on_plane = |boundary| {
             FaceUncovered::with_boundary(
                 Uncovered::new(Entity::Surface(SurfaceKind::Plane), Unknown::Unbounded),
-                edges
-                    .iter()
-                    .map(|&why| BoundaryUnknown::Edge(crate::EdgeKey::default(), why.clone()))
-                    .collect(),
+                boundary,
             )
         };
-        let curve = |kind, what| EdgeUncovered::Carrier(Uncovered::new(Entity::Curve(kind), what));
-        let not_built = EdgeUncovered::Scaffold;
-        let unbounded = curve(CurveKind::Line, Unknown::Unbounded);
-        let poisoned = curve(CurveKind::Nurbs, Unknown::PoisonedNet);
+        let edge = |why| BoundaryUnknown::Edge(EdgeKey::default(), why);
+        let scaffold = || edge(EdgeUncovered::Scaffold);
+        let ends = || edge(EdgeUncovered::Ends);
+        let net = edge(EdgeUncovered::Carrier(Uncovered::new(
+            Entity::Curve(CurveKind::Nurbs),
+            Unknown::PoisonedNet,
+        )));
+        let vertex = BoundaryUnknown::Vertex(VertexKey::default());
         let (limit, abort): (Standing, Standing) = (Ok(Refusal::Limit), Err(Aborts));
-        let edge = |why: &EdgeUncovered| UncoveredCause::Edge(why.clone());
-        let plane = SurfaceKind::Plane;
-        for (what, why, cause, standing, at_rest) in [
+        for (what, why, standing) in [
             (
-                "two readings not built",
-                on_plane(&[&not_built, &unbounded]),
-                edge(&not_built),
+                "two edges not built",
+                on_plane(vec![scaffold(), scaffold()]),
                 limit,
-                limit,
-            ),
-            (
-                "a net that is not finite",
-                surface(SurfaceKind::Nurbs, Unknown::PoisonedNet),
-                UncoveredCause::PoisonedNet,
-                abort,
-                abort,
-            ),
-            (
-                "an edge's net that is not finite",
-                on_plane(&[&poisoned]),
-                edge(&poisoned),
-                abort,
-                abort,
-            ),
-            (
-                "a reading not built, then a fault",
-                on_plane(&[&not_built, &EdgeUncovered::Ends]),
-                edge(&EdgeUncovered::Ends),
-                abort,
-                abort,
-            ),
-            (
-                "a fault, then a reading not built",
-                on_plane(&[&EdgeUncovered::Ends, &not_built]),
-                edge(&EdgeUncovered::Ends),
-                abort,
-                abort,
             ),
             (
                 "no outline",
-                surface(plane, Unknown::Unbounded),
-                UncoveredCause::NoLoop(plane),
+                surface(SurfaceKind::Plane, Unknown::Unbounded),
                 limit,
+            ),
+            ("not described", FaceUncovered::pending(), abort),
+            (
+                "a poisoned net",
+                surface(SurfaceKind::Nurbs, Unknown::PoisonedNet),
+                abort,
+            ),
+            (
+                "a datum not finite",
+                surface(SurfaceKind::Torus, Unknown::NonFinite),
+                abort,
+            ),
+            ("an edge's poisoned net", on_plane(vec![net]), abort),
+            ("a lone vertex not finite", on_plane(vec![vertex]), abort),
+            (
+                "not built, then a fault",
+                on_plane(vec![scaffold(), ends()]),
+                abort,
+            ),
+            (
+                "a fault, then not built",
+                on_plane(vec![ends(), scaffold()]),
                 abort,
             ),
         ] {
             assert_eq!(why.refusal(), standing, "{what}");
             assert_eq!(
-                ChartRegionError::FaceUncovered(why.clone()).refusal(),
+                ChartRegionError::FaceUncovered(why).refusal(),
                 standing,
                 "{what}, in the chart region"
             );
-            if let UncoveredCause::Edge(named) = &cause {
-                assert!(
-                    matches!(why.deciding(), Some(BoundaryUnknown::Edge(_, e)) if e == named),
-                    "{what}: the sentence names {:?}",
-                    why.deciding()
-                );
-            }
-            let finding = ValidationError::SessionBoxUncovered {
-                face: FaceKey::default(),
-                why: why.clone(),
-                cause,
-            };
-            let region = ValidationError::CensusUnsupported {
-                subject: crate::CensusSubject::FacePair(FaceKey::default(), FaceKey::default()),
-                cause: crate::CensusUnsupportedCause::ChartRegion(ChartRegionError::FaceUncovered(
-                    why,
-                )),
-            };
-            for finding in [finding, region] {
-                assert_eq!(finding.refusal(), at_rest, "{what}, at rest");
-                let words = finding.render(Reading::AtRest);
-                assert_eq!(
-                    words.contains(geom_core::NOT_YET_ENDING),
-                    at_rest == limit,
-                    "{what}: {words}"
-                );
-            }
         }
+    }
+
+    /// **At rest a face with no cover is a defect whatever its cause**,
+    /// one not built among them, which tier 2 refuses in a finished body:
+    /// the session box's finding aborts on every cause it names, and none
+    /// ends as a reading not built.
+    #[test]
+    fn a_finished_face_with_no_cover_aborts_whatever_its_cause() {
+        let mut read = 0;
+        for (name, finding) in crate::test_support_samples::validation_error_samples() {
+            if !name.starts_with("SessionBoxUncovered(") {
+                continue;
+            }
+            read += 1;
+            assert_eq!(finding.refusal(), Err(Aborts), "{name}");
+            let words = finding.render(geom_brep::recourse::Reading::AtRest);
+            assert!(
+                !words.contains(geom_core::NOT_YET_ENDING),
+                "{name}: {words}"
+            );
+        }
+        assert!(read > 0, "the samples hold the session box's finding");
     }
 }
 

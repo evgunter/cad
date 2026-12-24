@@ -26,28 +26,33 @@ The kind-match gate cannot see it: the method dispatches on no kind.
 ## Closed (2026-12-24, `boxes/cover-leftovers`)
 
 `ConicArc::distance_floor` (`crates/topo/src/ring_path.rs`) has no reading
-of its own left: an ellipse's arc reads its cover's nearest
-(`crate::cover::arc_cover`), and a circle's stays on
-`geom::Curve3::distance_within`, which it read before, as
-`sphere_region`'s `clearance` splits the two. Both are floors under the
-arc's distance, so no segment that meets the arc is read apart from it.
+of its own left. It reads `cover::arc_nearest`, the one home of "an arc's
+nearest distance as a number", which `sphere_region`'s `clearance` spelled
+too and now reads: a line's and a circle's own closed form
+(`geom::Curve3::distance_within`), and any other kind's cover's nearest.
+All are floors under the arc's distance, so no segment that meets the arc is
+read apart from it.
 
-**A circle does not move onto the cover, as this row asked**: over a box, the
-cover of a very short arc, or of one a very short gap from a whole turn,
-reads zero past the arc's end, where `distance_within` reads the distance
+**A circle does not move onto the cover, as this row asked**: past an end of
+a very short arc, or of one a very short gap from a whole turn, the cover
+reads zero where `distance_within` reads the distance
 (`arc_floor_rows::a_very_short_arcs_floor_is_read_to_a_tenth_of_a_zero` goes
 red on the swap). That is the cover's own defect:
-`a-circle-arcs-cover-loses-a-point-past-the-end-of-a-very-short-arc`. When it
-is fixed, the circle arm can go.
+`a-conic-arcs-cover-loses-a-point-past-the-end-of-a-very-short-arc`.
 
-**An ellipse's bound is not tighter everywhere, as this row says.** On one
-held at its centre the cover is never lower than the old floor. On one held
-on its arc (`Cover::arc_of`, later than this row) it is read off four chords
-less their bulges, and over a long arc it can be lower: of 20,000 random
-points and segment half-lengths against each arc, those only the old floor
-cleared were 1 at 0.8 rad, 86 at 3.1 rad and 327 at a whole turn, against
-about 4,300 that only the cover clears. Such a segment is not read apart and
-goes on to the crossing reading: weaker, never wrong.
+**An ellipse's bound is not tighter everywhere, as this row says.**
+
+- On one held at its centre it is, but for that same defect on a nearly
+  round ellipse: with semi-axes 2 and 2 + 1e-12 and an arc of 2e-8 rad, a
+  point 5ε past the end reads 0 where the old floor read 4.999ε.
+- On one held on its arc (`Cover::arc_of`, later than this row) it is read
+  off four chords less their bulges, and over a long arc it can be lower: of
+  20,000 random midpoints and half-lengths against each arc, those only the
+  old floor cleared were 1 at 0.8 rad, 86 at 3.1 rad and 327 at a whole
+  turn, against about 4,300 that only the cover clears.
+
+Such a segment is not read apart and goes on to the crossing reading:
+weaker, never wrong.
 
 **What moved.** Every reading the default-profile sets of `topo` and `sweep`
 take was read both ways (1,243 of them, 18 on ellipses, all at `f64`; the

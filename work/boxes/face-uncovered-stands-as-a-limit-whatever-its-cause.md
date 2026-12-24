@@ -28,22 +28,22 @@ That is a second reading of standing by cause, next to `EdgeUncovered::refusal`.
 ## Closed (2026-12-24, `boxes/cover-leftovers`)
 
 `FaceUncovered::refusal` (`crates/topo/src/cover.rs`) states the standing by
-cause: an abort for a face with no surface yet, a net or a datum that is not
-finite, and any boundary entity that is a stored-data fault; a limit where
-every boundary entity left unread is a reading not built.
-`ChartRegionError::refusal` reads it. A face with no outline is a limit to a
-ladder (`live::LONE_LOOP_REFUSAL`) and a defect at rest, which
-`FaceUncovered::at_rest` states, and both of `validate.rs`'s at-rest readers
-(`SessionBoxUncovered`, and the chart region's finding) stand and end by it.
+cause, and `ChartRegionError::refusal` reads it: an abort for a face with no
+surface yet, a net or a datum that is not finite, and any boundary entity
+that is a stored-data fault; a limit where every boundary entity left unread
+is null scaffolding, and for a face with no outline
+(`live::LONE_LOOP_REFUSAL`).
 
-- **What moved.** The chart region's refusal over a data fault was a limit
-  and is an abort. At rest, the session box over a boundary that mixes a
-  reading not built with a fault stood by whichever came first: it aborts,
-  and its sentence names the fault. At rest, the chart region over an edge
-  not built ended as a defect, where the session box ended "not yet" for the
-  same refusal: it ends "not yet".
-- **No verdict of a body moved.** No ladder reads a chart region's standing
-  apart from a margin's today (`census::chart_region_finding` and
-  `ray_walk::ending_of` treat a limit and an abort alike).
-- `validate.rs`'s `uncovered_face`, named above, is now
-  `UncoveredCause::words` and `uncovered_ending`.
+**At rest every cause is a defect, so `validate.rs` has no standing to read
+by cause**, against what this row asks. Null scaffolding is the one live
+cause of a limit from an edge: an edge's cover is asked over a window, or
+whole on a carrier with a period (`EdgeCurve::cover_span`), so no edge's
+locus is unbounded. Tier 2 refuses it in a finished body
+(`NoCarrierAtRest`), as it does a face with no outline. The session box's
+finding said "not yet" of it, and now ends as a defect and aborts.
+
+**No verdict of a body moved.** Of the readers of these standings,
+`census::chart_region_finding` and `ray_walk::ending_of` treat a limit and an
+abort alike. `NotFinished::refusal` does not, but it reads a finding's
+standing at rest: the chart region's aborted there before and does now, and
+the session box is asked only past tier 2, which has refused the scaffold.
