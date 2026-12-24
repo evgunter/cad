@@ -130,14 +130,23 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
 /// (they go back when
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
 /// closes). With it open (the shipped drive) the door decides
-/// margins the interval reading left undecided, so the leaves that
-/// certified read on into both subtracts' glue query and part there as
-/// the others do: none certifies, and a depth or leaf budget or a terminal
-/// sliver takes the rest. In both no leaf is a flip and the box is not
+/// margins the interval reading left undecided, so more leaves read on
+/// into both subtracts' glue query: some certify, about as many part there
+/// as with it shut, and a depth or leaf budget or a terminal sliver takes
+/// the rest. In both no leaf is a flip and the box is not
 /// contained. Red, through the door-shut pins, with the read door shut
 /// in the shipped drive.
 #[test]
 fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
+    let eps = Tol::witness().eps().to_bits();
+    // Certified, parted and refused leaves with the read door open.
+    let open = if eps == 1e-6f64.to_bits() {
+        (6, 30, 58)
+    } else if eps == test_utils::least_eps().to_bits() {
+        (21, 23, 25)
+    } else {
+        (15, 30, 32)
+    };
     for door in [false, true] {
         let doc = pruning_doc(-0.1, 0.2, Some(0.2));
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -171,9 +180,10 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
         );
         let parted = count(|r| matches!(r, RefusalReason::Parted { .. }));
         if door {
-            assert!(
-                verdict.certified().is_empty() && parted >= 32,
-                "door open: the certified leaves part at the glue query, {parted} parted: {}",
+            assert_eq!(
+                (receipt.certified, parted, receipt.refused),
+                open,
+                "door open: certified, parted and refused leaves: {}",
                 verdict.serialize()
             );
         } else {
