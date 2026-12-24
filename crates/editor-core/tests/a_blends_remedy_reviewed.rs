@@ -5,10 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Failure,
     FailureLever, Formula, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, RecipeNodeId,
-    Speaker, StableName, apply, evaluate,
+    Speaker, StableName, apply,
 };
 use geom_core::{Notation, Tell, Tol};
 

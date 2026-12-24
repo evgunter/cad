@@ -269,6 +269,11 @@ fn scene_error_names_the_counts_it_carries() {
     );
     prose(&mispaired, "MispairedIds");
 
+    let stopped =
+        SceneError::Stopped(pncad::document::Stopped::Exhausted { budget: 7 }).to_string();
+    assert!(stopped.contains("budget of 7"), "{stopped}");
+    prose(&stopped, "Stopped");
+
     let broken = SceneError::BrokenPatchIndex {
         index: 9,
         positions: 4,
@@ -525,11 +530,6 @@ fn a_waiting_pick_names_its_node_and_never_the_evaluation_pairing() {
                 through: cause,
             },
             format!("this face waits on {named}, which failed"),
-        ),
-        (
-            "not evaluated",
-            NodeStanding::NotEvaluated { node: cause },
-            format!("this face waits on {named}, which has not evaluated yet"),
         ),
         (
             "not in the document",

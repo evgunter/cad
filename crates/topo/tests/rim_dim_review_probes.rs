@@ -36,9 +36,7 @@ const FIXED: &[geom_core::Predicate] = &[
     topo::CensusRead::EdgesParallel.erased(),
     topo::LoopRead::PolygonArm.erased(),
     topo::SplitJoinRead::SectionArea.erased(),
-    // The F4 unit's site. `geom_brep::CertifyRead::WitnessAtMid` rides along as a
-    // CONTROL: its own samples are coincident residuals.
-    topo::LoopWindingRead::RingRun.erased(),
+    // A CONTROL: its own samples are coincident residuals.
     geom_brep::CertifyRead::WitnessAtMid.erased(),
 ];
 
@@ -66,9 +64,9 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("census");
     // The F4 fix (see rim_dim_boolean_twins module docs) retired this
-    // configuration's in-band refusal on coarse ε rows: the winding is
-    // metered to its mean width, so the mm pocket subtract computes at
-    // every ε. The signature tolerance this printer carried is gone
+    // configuration's in-band refusal on coarse ε rows: which way a
+    // loop turns is read wherever ε cannot reverse it, so the mm pocket
+    // subtract computes at every ε. The signature tolerance this printer carried is gone
     // with it — a refusal here is now a finding.
     subtract(&a2, &b2, Tol::witness()).expect("pocket subtract");
     let mut counts: BTreeMap<geom_core::Predicate, (usize, usize)> = BTreeMap::new();

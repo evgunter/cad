@@ -109,6 +109,8 @@ mod a_path_node;
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
+#[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
+mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
@@ -1139,6 +1141,8 @@ mod range_over_a_boolean_stack;
 mod review_10254_unread;
 #[path = "review_10323.rs"]
 mod review_10323;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]

@@ -79,6 +79,7 @@ use crate::chord_join::{
     corrupt_he, corrupt_loop, he_face, wall_section,
 };
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
+use crate::live::NoArea;
 use crate::null::{CurveGeom, NullFacePair};
 use crate::unresolved::Unresolved;
 use crate::validate::{decide, decide_nonzero};
@@ -1104,14 +1105,24 @@ impl<T: Decide> Sweep<T> {
     ///
     /// The join's body is mid-operation, and an edge's curve is a link
     /// there ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one panics,
-    /// where null scaffolding is skipped.
+    /// where a null edge is read as its chord. What the loop is
+    /// [`Body::area_cycle`] says: a point loop bounds no area, and one
+    /// that holds a lone site's self-loop, which no lane has given a
+    /// curve, bounds none that can be read. Both are degenerate sections.
     fn certify_section_area(
         &self,
         body: &Body<T>,
         face: FaceKey,
         below_loop: LoopKey,
     ) -> Result<(), JoinError> {
-        let points = loop_points_of(body, below_loop)?;
+        let edges = match body.area_cycle(below_loop) {
+            Ok(area) => area.cycle_loop().edges(),
+            Err(NoArea::Point | NoArea::Undescribed) => {
+                return Err(JoinError::DegenerateSection { face });
+            }
+            Err(NoArea::Torn) => return Err(corrupt_loop(below_loop)),
+        };
+        let points: Vec<_> = edges.iter().map(|m| m.point).collect();
         let origin = points[0];
         let mut twice_area = T::zero();
         let mut perimeter = T::zero();
@@ -1122,34 +1133,11 @@ impl<T: Decide> Sweep<T> {
             perimeter = perimeter + (b - a).norm();
         }
         // The conic excess pass (adds nothing for all-planar loops).
-        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
-        let LoopBoundary::Cycle { first } = body
-            .get_loop(below_loop)
-            .ok_or_else(|| corrupt_loop(below_loop))?
-            .boundary
-        else {
-            // The key RESOLVED; the shape is wrong. A completed section
-            // polygon's below loop is a cycle by construction, so an
-            // `Empty` one is this lane's own invariant, not a dangling
-            // reference — and `Corrupt` is corruption only.
-            return Err(JoinError::SectionInvariant {
-                face,
-                what: "a completed section polygon's below loop holds a lone vertex \
-                       instead of a cycle",
-            });
-        };
-        let hes = body.loop_cycle(first).ok_or_else(|| corrupt_he(first))?;
-        let mut placeholders = 0;
-        for &he in &hes {
-            let he_data = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
-            let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
-            // An edge with no carrier bounds nothing; a loop of such
-            // edges alone is a point.
-            let CurveGeom::Certified(curve) = edge.curve() else {
-                placeholders += 1;
+        for (i, m) in edges.iter().enumerate() {
+            // A null edge is its chord: the shoelace has it whole.
+            let CurveGeom::Certified(curve) = m.edge.curve() else {
                 continue;
             };
-            let end = body.half_edge_end(he).ok_or_else(|| corrupt_he(he))?;
             let conic: &dyn geom::Conic<T> = match curve.carrier() {
                 // A chord: the shoelace is exact.
                 geom::Curve3::Line(_) => continue,
@@ -1161,17 +1149,16 @@ impl<T: Decide> Sweep<T> {
                     return Err(JoinError::RunEdgeCarrierUnsupported {
                         face,
                         edge: body
-                            .split_root(he_data.edge, |_| false)
-                            .map_err(|_| corrupt_edge(he_data.edge))?,
+                            .split_root(m.half.edge, |_| false)
+                            .map_err(|_| corrupt_edge(m.half.edge))?,
                     });
                 }
             };
             let ((sa, sb), reach) = (conic.semi_axes(), conic.speed_hi());
             let (t0, t1) = curve.params();
             let span = t1 - t0;
-            let forward = edge.record().he_plus == he;
-            let a_pt = body.resolve_vertex_point(he_data.start, crate::live::Proven);
-            let b_pt = body.resolve_vertex_point(end, crate::live::Proven);
+            let forward = m.edge.record().he_plus == m.he;
+            let (a_pt, b_pt) = (points[i], points[(i + 1) % points.len()]);
             let dt_signed = if forward { span } else { T::zero() - span };
             let excess = geom_brep::props::arc_segment_term(conic.axis(), sa * sb, dt_signed)
                 .dot(self.plane.normal.get());
@@ -1189,9 +1176,6 @@ impl<T: Decide> Sweep<T> {
         // predicate. `ChartRegionRead::Area` asks the same question two
         // dimensions down through the same door; the accumulators
         // stay separate, for the reasons written at that site.
-        if placeholders == hes.len() {
-            return Err(JoinError::DegenerateSection { face });
-        }
         let margin = Margin::over_lever(twice_area.abs(), perimeter);
         match decide(SplitJoinRead::SectionArea, margin, self.band) {
             Ok(Sign::Positive) => Ok(()),
@@ -1721,10 +1705,11 @@ mod placeholder_rows {
     use super::*;
     use geom_core::Vec3;
 
-    /// **A loop of lone-site self-loops bounds nothing in any plane.**
-    /// The chord sugar at a lone site mints a self-loop with no carrier,
-    /// so whatever the section plane, the area check refuses the loop as
-    /// the point it is.
+    /// **A loop of lone-site self-loops is no section in any plane.** The
+    /// chord sugar at a lone site mints a self-loop whose curve has not
+    /// arrived, so the loop's area is not drawn yet, and whatever the
+    /// section plane the area check refuses it rather than read the
+    /// self-loop as a zero-length chord.
     #[test]
     fn a_loop_of_carrierless_self_loops_is_a_degenerate_section_in_every_plane() {
         let tol = Tol::witness();
@@ -1996,6 +1981,55 @@ mod curved_section_rows {
                 );
             }
         }
+    }
+
+    /// **A section is measured past a null edge and not past a self-loop
+    /// with no curve**: a half disc's loop keeps its area with a null
+    /// strut on it, and with a self-loop on it whose curve has not
+    /// arrived it has no area that can be read, so the section is
+    /// degenerate. Red where the self-loop is stepped over.
+    #[test]
+    fn a_section_is_measured_past_a_null_strut_and_not_past_an_undescribed_self_loop() {
+        let tol = Tol::witness();
+        let sweep = sweep_in_z0(band(), tol);
+        let circle = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let bare = lens(circle, (0.0, core::f64::consts::PI), tol);
+        let (lp, data) = bare.loops().next().unwrap();
+        let face = data.face;
+        assert!(sweep.certify_section_area(&bare, face, lp).is_ok());
+        let he = bare.loop_halves(lp).unwrap()[0];
+
+        let mut strut = bare.clone();
+        strut
+            .mev_null(
+                crate::euler::MevSite::Fan { he1: he, he2: he },
+                crate::construction::NewVertexSide::Above,
+            )
+            .unwrap();
+        assert!(sweep.certify_section_area(&strut, face, lp).is_ok());
+
+        let mut looped = bare;
+        looped
+            .mef_chord(crate::euler::MefSite::Chords { he1: he, he2: he }, tol)
+            .unwrap();
+        let mut read = 0;
+        for (lp, data) in looped.loops() {
+            let undescribed = looped.area_cycle(lp).is_err();
+            let got = sweep.certify_section_area(&looped, data.face, lp);
+            if undescribed {
+                assert!(
+                    matches!(got, Err(JoinError::DegenerateSection { .. })),
+                    "{lp:?}: {got:?}"
+                );
+                read += looped.loop_halves(lp).unwrap().len();
+            }
+        }
+        assert_eq!(read, 4, "the self-loop's loop, and the half disc's with it");
     }
 
     /// A deterministic stream in `[0, 1)` (xorshift): the pose list of

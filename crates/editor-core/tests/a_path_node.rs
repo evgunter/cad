@@ -8,10 +8,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EditError, EvalOptions, LoopProgram, Node, PathFault, ProfileDoc,
     ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply,
-    evaluate,
 };
 use fixture::{ang, insert, len, len2};
 use geom_core::test_support::RawEnds as _;
@@ -68,7 +68,9 @@ fn a_path_evaluates_to_its_chain_at_f64() {
         (end.x - 4.0).abs() < 1e-12 && (end.y - 3.0).abs() < 1e-12,
         "the path ends at (4, 3): {end:?}"
     );
-    let length: f64 = legs.iter().map(|leg| leg.length()).sum();
+    let length: f64 = (legs.iter())
+        .map(|leg| leg.length().expect("a line or an arc"))
+        .sum();
     assert!(
         (length - (3.0 + core::f64::consts::PI)).abs() < 1e-12,
         "two lines and a quarter of a radius-2 circle: {length}"

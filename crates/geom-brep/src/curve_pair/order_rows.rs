@@ -19,6 +19,7 @@ use geom_core::{Band, Point3, Vec3};
 use test_utils::fuzz;
 
 use super::meet_rows::{band, circle, ellipse, line, shallow_circles, touching_circles, u_for};
+use super::spans_apart_rows::left_by_the_stage;
 use super::{Hit, MeetFault, MeetRefusal, Meetings, Pose, Span, meet, pose};
 
 type Read = Result<Meetings<f64>, MeetRefusal<f64>>;
@@ -715,52 +716,77 @@ fn the_needle_spun_about_its_shared_end_reads_one_answer_in_either_order() {
     assert!(bad.is_empty(), "{} poses:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// **A plane root with no meeting found is read through its window**
-/// (`pose`'s module docs, "A crossing of the other's plane"). The
-/// near-circle turned about the long ellipse's far vertex, `3.2·10⁻⁷` off
-/// it, parts the shared end by about `5.5·10⁻⁵` per radian. At three
-/// tilts the parts are past the band's escalation ([`span_gap`]), and the
-/// near-circle's plane root, beside no found meeting, reads off past the
-/// escalation throughout its window: no meeting, in both orders. Red
-/// where a window with no ring is not read, and the root goes to a polish
-/// whose basin the near-parallel tangents leave unproved. Turned about
-/// the normal by `10⁻⁶`, the long ellipse's arc there passes within the
-/// band's gap of the near-circle's carrier past its span ([`span_gap`]
-/// against the whole carrier, `2.5·10⁻¹²`), and reads off only against
-/// the span.
-#[test]
-fn the_needle_tilted_about_its_far_vertex_reads_no_meeting_where_the_window_is_off() {
-    let [(a, sa), (b, sb)] = needle_pair();
+/// The needle with its near-circle turned about the long ellipse's far
+/// vertex, `3.2·10⁻⁷` off the shared end, by `t` about the vertex's
+/// `(tangent, cross, normal)` axis that `about` names: past the band's
+/// escalation apart by the oracle ([`span_gap`]), it reads no meeting in
+/// both orders. `on` has each arc run on for 5 rad from the shared end, so
+/// that neither span's cover parts the two and the pose's window reads
+/// them.
+fn the_tilted_needle_reads_no_meeting(about: usize, t: f64, on: bool) {
+    let [(a, mut sa), (b, mut sb)] = needle_pair();
     let at = needle_band();
     let vertex = a.eval(sa.0);
     let (_, tangent) = a.conic().unwrap().jet_at(sa.0);
     let tangent = tangent.normalize();
     let normal = a.conic().unwrap().frame().axis();
     let cross = tangent.cross(normal).normalize();
-    let mut bad = Vec::new();
-    for (label, k, t) in [
-        ("about the tangent by -1e-4", tangent, -1e-4),
-        ("about the cross by -1e-6", cross, -1e-6),
-        ("about the cross by -1e-5", cross, -1e-5),
-        ("about the normal by 1e-6", normal, 1e-6),
-    ] {
-        let b = spun(&b, vertex, k, t);
-        let gap = span_gap(&a, sa, &b, sb);
-        if gap <= at.escalate() {
-            bad.push(format!(
-                "{label}: the oracle's gap {gap:e} is not past the band"
-            ));
-        }
-        for (order, r) in [
-            ("first first", read((&a, sa), (&b, sb), at)),
-            ("second first", read((&b, sb), (&a, sa), at)),
-        ] {
-            if !matches!(&r, Ok(m) if m.points.is_empty()) {
-                bad.push(format!("{label}, {order}: not apart: {r:?}"));
-            }
-        }
+    let b = spun(&b, vertex, [tangent, cross, normal][about], t);
+    if on {
+        (sa.1, sb.1) = (sa.0 + 5.0, sb.0 + 5.0);
     }
-    assert!(bad.is_empty(), "{} poses:\n{}", bad.len(), bad.join("\n"));
+    assert_eq!(
+        left_by_the_stage((&a, sa), (&b, sb), at),
+        on,
+        "whether the window reads them"
+    );
+    let gap = span_gap(&a, sa, &b, sb);
+    assert!(
+        gap > at.escalate(),
+        "the oracle's gap {gap:e} is not past the band"
+    );
+    for (order, r) in [
+        ("first first", read((&a, sa), (&b, sb), at)),
+        ("second first", read((&b, sb), (&a, sa), at)),
+    ] {
+        assert!(
+            matches!(&r, Ok(m) if m.points.is_empty()),
+            "{order}: not apart: {r:?}"
+        );
+    }
+}
+
+/// **A plane root with no meeting found is read through its window**
+/// (`pose`'s module docs, "A crossing of the other's plane"). The tilted
+/// needle ([`the_tilted_needle_reads_no_meeting`]) parts its shared end by
+/// about `5.5·10⁻⁵` per radian, and the near-circle's plane root, beside
+/// no found meeting, reads off past the escalation throughout its window.
+/// Red where a window with no ring is not read, and the root goes to a
+/// polish whose basin the near-parallel tangents leave unproved.
+#[test]
+fn the_needle_tilted_about_its_tangent_reads_no_meeting_where_the_window_is_off() {
+    the_tilted_needle_reads_no_meeting(0, -1e-4, true);
+}
+
+/// The same, turned about the cross direction by `10⁻⁶`.
+#[test]
+fn the_needle_tilted_about_its_cross_reads_no_meeting_where_the_window_is_off() {
+    the_tilted_needle_reads_no_meeting(1, -1e-6, true);
+}
+
+/// The same, turned about the cross direction by `10⁻⁵`.
+#[test]
+fn the_needle_tilted_further_about_its_cross_reads_no_meeting_where_the_window_is_off() {
+    the_tilted_needle_reads_no_meeting(1, -1e-5, true);
+}
+
+/// **The needle turned about its normal is apart on its spans alone**: by
+/// `10⁻⁶`, the long ellipse's arc passes within the band's gap of the
+/// near-circle's carrier past its span ([`span_gap`] against the whole
+/// carrier, `2.5·10⁻¹²`), and the spans' covers part.
+#[test]
+fn the_needle_turned_about_its_normal_reads_no_meeting_on_its_spans() {
+    the_tilted_needle_reads_no_meeting(2, 1e-6, false);
 }
 
 /// **A near-miss in the band's gap, beside no found meeting, escalates**
@@ -1395,13 +1421,16 @@ fn a_line_beside_a_circle_or_a_line_far_from_the_origin_reads_as_at_it() {
 /// 3 m apart, the line 4 m from the centre) it reads apart; where it
 /// touches in the plane (centres 2 m apart, the line over the rim) the
 /// height is the pair's gap and it escalates; at half a zero width it
-/// meets once. In both orders. Red where a height in the gap escalates on
+/// meets once. Inside an ellipse of `(2, 1)`, where neither span's cover
+/// parts the two, a smaller ellipse and a segment off its rim read apart.
+/// In both orders. Red where a height in the gap escalates on
 /// its own, the swing-zero arm's and the router's level offset.
 #[test]
 fn a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart() {
     let at = needle_band();
     let z = at.zero();
     let c = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0);
+    let thin = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0);
     let axis = Vec3::new(1e-14, 0.0, 1.0).normalize();
     let whole = (-PI, PI);
     let mut bad = Vec::new();
@@ -1419,6 +1448,31 @@ fn a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart() {
         for x in [1.0, 4.0] {
             let l = line([x, 0.0, k * z], [0.0, 1.0, 0.0]);
             pairs.push((format!("line {x} m off"), l, (-2.0, 2.0)));
+        }
+        let small = ellipse(
+            [0.2, 0.0, k * z],
+            [1e-14, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            0.5,
+            0.25,
+        );
+        let short = line([0.3, 0.0, k * z], [0.0, 1.0, 0.0]);
+        for (label, b, sb) in [
+            ("an ellipse", small, whole),
+            ("a segment", short, (-0.3, 0.3)),
+        ] {
+            assert!(
+                left_by_the_stage((&thin, whole), (&b, sb), at),
+                "{label} inside at {k} zero widths is the arms' to read"
+            );
+            for (order, r) in [
+                ("first first", read((&thin, whole), (&b, sb), at)),
+                ("second first", read((&b, sb), (&thin, whole), at)),
+            ] {
+                if !matches!(&r, Ok(m) if m.points.is_empty()) {
+                    bad.push(format!("{label} inside at {k} zero widths, {order}: {r:?}"));
+                }
+            }
         }
         for (label, b, sb) in pairs {
             let touches = label.starts_with("circle 2 ") || label.starts_with("line 1 ");

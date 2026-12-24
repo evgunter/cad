@@ -15,12 +15,13 @@ use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::eval::bound_pose;
 use editor_core::pose::PoseValue;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
     Formula, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
     OperandSlot, PersistError, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramStep,
     ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId, VarDef,
-    VarId, evaluate, load, save,
+    VarId, load, save,
 };
 use geom_core::sym::with_session_rules;
 use geom_core::{Dual64, Interval, Point3, Sym, SymBudget, SymRules, Tol, UnitVec3};
