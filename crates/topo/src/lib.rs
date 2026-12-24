@@ -328,6 +328,7 @@ pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
+mod spline_stops;
 pub(crate) mod spline_trim;
 pub mod split;
 pub mod splitting;
@@ -383,6 +384,15 @@ mod test_support_meeting;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 mod test_support_holdings;
+// The solid whose spline wall runs across its seam, shared with the
+// mesher's rows over the same bodies.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
+mod test_support_closed_wall;
 // One `ValidationError` of every arm, for the rows that render them —
 // this crate's Display-coverage row and a downstream refusal-budget
 // row — so it sits behind the same door, on the same gate.
@@ -570,6 +580,19 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<Vec<Option<bool>>> {
         crate::clearance::posed_extents_holding(body, face, point, band)
+    }
+
+    /// **A face's chart extent as stored and as the embedding question
+    /// reads it** at `band`, `[u, v]` each: apart where a row that ends past
+    /// its neighbour's line in the loop is read up to it. `None` where the
+    /// face has no extent or does not lift.
+    #[must_use]
+    pub fn chart_extents(
+        body: &Body<f64>,
+        face: crate::FaceKey,
+        band: geom_core::Band,
+    ) -> Option<[[(f64, f64); 2]; 2]> {
+        crate::clearance::chart_extents(body, face, band)
     }
 
     /// **An edge's reach from below, for a test that reads the length**:
@@ -765,6 +788,9 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    pub use crate::test_support_closed_wall::{
+        barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+    };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::{
@@ -806,10 +832,12 @@ pub mod test_support {
         match e {
             V::RingMeetsOuter { face, .. }
             | V::RingContactEscalated { face, .. }
+            | V::RingContactUnread { face, .. }
             | V::RingOutsideOuter { face, .. }
             | V::RingNestingUndecided { face, .. }
             | V::RingMeetsRing { face, .. }
             | V::RingPairContactEscalated { face, .. }
+            | V::RingPairContactUnread { face, .. }
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
@@ -855,6 +883,8 @@ pub mod test_support {
     ///
     /// As [`crate::mass_properties`].
     pub use crate::props::raw_door::measure_body as measure_unvalidated;
+
+    pub use crate::props::raw_door::question_work;
 
     /// **The raw classification door**: [`crate::classify_shells`] over a
     /// body that has not passed tier 3, as [`measure_unvalidated`] is to
@@ -1983,3 +2013,5 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+#[cfg(test)]
+mod stand_rows;

@@ -815,6 +815,7 @@ pub fn range_refusal_tag(refusal: &RangeRefusal) -> &'static str {
     match refusal {
         RangeRefusal::SeedNotABracket { .. } => "seed_not_a_bracket",
         RangeRefusal::NotAContinuousParam { .. } => "not_a_continuous_param",
+        RangeRefusal::ParamIsDefined { .. } => "param_is_defined",
         RangeRefusal::UnknownNode { .. } => "unknown_node",
         RangeRefusal::UnknownSlot { .. } => "unknown_slot",
         RangeRefusal::CountSlot { .. } => "count_slot",
@@ -2106,14 +2107,11 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
 /// The stable tag for why a program is not a path's — the payload of
 /// [`program_refusal_tag`]'s `not_a_path` arm, published on
 /// `EditError.path_fault`: a count of loops other than one, a
-/// complete-loop form, a chain that closes, a lattice refusal spoken
-/// as a path's, a program drawn on a frame, or a block.
+/// complete-loop form, a program drawn on a frame, or a block.
 pub fn path_fault_tag(fault: &PathFault) -> &'static str {
     match fault {
         PathFault::LoopCount { .. } => "loop_count",
         PathFault::CompleteLoop => "complete_loop",
-        PathFault::Closes => "closes",
-        PathFault::Lattice { .. } => "lattice",
         PathFault::DrawnOn => "drawn_on",
         PathFault::Block => "block",
     }
@@ -3447,9 +3445,11 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::Pcurve { .. } => "pcurve",
         ValidationError::RingMeetsOuter { .. } => "ring_meets_outer",
         ValidationError::RingContactEscalated { .. } => "ring_contact_escalated",
+        ValidationError::RingContactUnread { .. } => "ring_contact_unread",
         ValidationError::RingOutsideOuter { .. } => "ring_outside_outer",
         ValidationError::RingMeetsRing { .. } => "ring_meets_ring",
         ValidationError::RingPairContactEscalated { .. } => "ring_pair_contact_escalated",
+        ValidationError::RingPairContactUnread { .. } => "ring_pair_contact_unread",
         ValidationError::RingInsideRing { .. } => "ring_inside_ring",
         ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
@@ -3726,6 +3726,7 @@ pub fn section_id_fault_tag(fault: &SectionIdFault) -> &'static str {
 pub fn product_read_fault_tag(fault: &ProductReadFault) -> &'static str {
     match fault {
         ProductReadFault::Unresolved => "unresolved",
+        ProductReadFault::SourceBodyGone { .. } => "source_body_gone",
         ProductReadFault::Kind { .. } => "kind",
         ProductReadFault::Space { .. } => "space",
         ProductReadFault::Member => "member_at_product",

@@ -191,7 +191,8 @@ pub(crate) type LitPoint = (pncad::profile::SketchPlane<f64>, [f64; 2], [f64; 2]
 /// names.
 #[derive(Debug, Default)]
 pub(crate) struct CommittedLanes {
-    /// The validated profiles' loops, and the datums' origins.
+    /// The validated and the unfinished profiles' loops, and the datums'
+    /// origins.
     pub(crate) profiles: marks::LegLane,
     /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
     pub(crate) stand_ins: marks::LegLane,
@@ -202,6 +203,9 @@ pub(crate) struct CommittedLanes {
     /// on the plane it is drawn on: marked by a cross once the camera is
     /// settled, at [`sketch::TIP_MARK_PX`] on screen ([`LitPoint`]).
     pub(crate) lit_points: Vec<LitPoint>,
+    /// Where the loops of the profiles that are only unfinished stop,
+    /// marked as [`Self::lit_points`] are, in the profiles' lane.
+    pub(crate) tips: Vec<LitPoint>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -227,6 +231,9 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
     pub(crate) fit: bool,
+    /// The corners of what was just added, which the frame shows whole;
+    /// empty on every other frame.
+    pub(crate) added: &'a [pncad::geom_core::Point3<f64>],
     /// The bindings the events fold through.
     pub(crate) input: &'a input::InputMap,
     /// The pane, in physical pixels.
@@ -241,7 +248,11 @@ pub(crate) struct CameraFrame<'a> {
 pub(crate) struct FramedCamera {
     /// The fit's fold, when one was owed.
     pub(crate) fit: Option<camera::Folded>,
-    /// The events' fold, started from the fit's camera.
+    /// The camera the events' fold starts from: the fit's, or the
+    /// frame's own, drawn back to show what was just added
+    /// ([`Camera::drawn_back_to_show`]).
+    pub(crate) start: Camera,
+    /// The events' fold, started from [`Self::start`].
     pub(crate) events: camera::Folded,
     /// The committed profiles' segments.
     pub(crate) profiles: Vec<[f32; 3]>,
@@ -279,6 +290,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         edit_in_place,
         constructions,
         fit,
+        added,
         input: map,
         viewport,
         events,
@@ -293,6 +305,12 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         camera::fold_recorded(camera, std::slice::from_ref(&op))
     });
     let start = fit.as_ref().map_or(*camera, |fit| fit.camera);
+    // A camera that cannot show what was added stays: the picture is
+    // still drawn, and a fit frames it.
+    let start = viewport
+        .aspect()
+        .and_then(|aspect| start.drawn_back_to_show(added, aspect).ok())
+        .unwrap_or(start);
     let events = input::fold_events(map, &start, viewport, events);
     // In pixels, read at each vertex's own depth
     // ([`screen::View::screen_metres_at`]). A window this camera has no
@@ -302,7 +320,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     let mut steps = marks::LegLane::default();
     // A refused tip a failed profile's lit point already marks is marked
     // once, by the lit cross: the preview's gives way to it.
-    let lit: Vec<_> = (profiles.lit_points.iter())
+    let lit: Vec<_> = (profiles.lit_points.iter().chain(&profiles.tips))
         .map(|(plane, at, _)| plane.to_world(pncad::geom_core::Point2::from_array(*at)))
         .collect();
     push_previews_marks(&mut steps, previews, view, &lit);
@@ -313,8 +331,10 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     push_constructions(&mut construction, constructions, view);
     push_datums(&mut profiles.profiles, datums, view);
     push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
+    push_lit_points(&mut profiles.profiles, &profiles.tips, view);
     FramedCamera {
         fit,
+        start,
         events,
         profiles: profiles.profiles.into_segments(),
         stand_ins: profiles.stand_ins.into_segments(),
@@ -456,7 +476,9 @@ pub(crate) fn push_committed(
                 continue;
             }
             sketch::OutlineDrawing::Profile => None,
-            sketch::OutlineDrawing::StandIn(mark) => Some(mark),
+            sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
+                Some(mark)
+            }
         };
         let polylines: Vec<_> = profile
             .loops
@@ -473,6 +495,9 @@ pub(crate) fn push_committed(
                     profile.plane,
                     display.outline_map(profile.frame, profile.copy),
                 );
+                // An outline only unfinished is drawn as any profile is,
+                // and where it stops is marked as no failure.
+                let failed = matches!(profile.kind, sketch::OutlineDrawing::StandIn(_));
                 for polyline in &mark.lit {
                     match polyline[..] {
                         // A place with no leg is marked once the
@@ -480,9 +505,12 @@ pub(crate) fn push_committed(
                         [at] => {
                             // A point the fit frames now; its cross is
                             // sized once the camera is settled.
-                            lanes
-                                .stand_ins
-                                .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
+                            (if failed {
+                                &mut lanes.stand_ins
+                            } else {
+                                &mut lanes.profiles
+                            })
+                            .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
                             // Turned to the chain's heading at the tip it
                             // marks, as the preview's cross there is.
                             let heading = (profile.loops.iter())
@@ -492,7 +520,12 @@ pub(crate) fn push_committed(
                                         .then(|| heading(&lp.points, tip, lp.end.closes()))?
                                 })
                                 .unwrap_or([1.0, 0.0]);
-                            lanes.lit_points.push((plane, at, heading));
+                            let points = if failed {
+                                &mut lanes.lit_points
+                            } else {
+                                &mut lanes.tips
+                            };
+                            points.push((plane, at, heading));
                         }
                         _ => {
                             let world: Vec<_> = (polyline.iter())
@@ -502,7 +535,11 @@ pub(crate) fn push_committed(
                         }
                     }
                 }
-                &mut lanes.stand_ins
+                if failed {
+                    &mut lanes.stand_ins
+                } else {
+                    &mut lanes.profiles
+                }
             }
             None => &mut lanes.profiles,
         };
@@ -2459,6 +2496,7 @@ impl ViewerBehavior<'_> {
             edit_in_place: self.unseen_display.previewed_node().is_some(),
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
+            added: &std::mem::take(self.pending_added),
             input: &self.input,
             viewport,
             events: &events,
@@ -2466,6 +2504,7 @@ impl ViewerBehavior<'_> {
         if let Some(fit) = &framed.fit {
             land(self.camera, self.notices, self.status, fit);
         }
+        *self.camera = framed.start;
         // ONE fold, the same one `map_stream` gives the tests.
         //
         // Landed only when the fold is a camera event — it applied a
@@ -2559,7 +2598,7 @@ impl ViewerBehavior<'_> {
                 // reads a pick of a profile, to open the step clicked
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
-                    && let Some(node) = selection.node()
+                    && let Some(node) = selection.node(self.session.doc())
                     && let Some((drawn, _)) = self.edited_drawing(node)
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
@@ -5094,6 +5133,7 @@ mod tests {
             edit_in_place: true,
             constructions: &super::Constructions::default(),
             fit: true,
+            added: &[],
             input: &map,
             viewport,
             events: &[],
@@ -5519,6 +5559,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: false,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,
@@ -5571,6 +5612,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: true,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,
@@ -6062,10 +6104,11 @@ mod tests {
         let said = crate::pane::headless::painted_text(|ui| {
             crate::pane::profile::preview_verdict(
                 ui,
-                crate::theme::Theme::DEFAULT,
-                crate::props::Notation::DEFAULT,
-                Some(&preview),
-                &|_| false,
+                (
+                    crate::theme::Theme::DEFAULT,
+                    crate::props::Notation::DEFAULT,
+                ),
+                &preview,
             );
         });
         assert!(

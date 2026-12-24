@@ -59,7 +59,7 @@
 # hand is the read this gate exists to send to `Conic::azimuth` /
 # `Curve3::azimuth` (and `Frame::azimuth`, filed), and no `.atan2(`
 # shows it. The sites are listed in
-# `work/onecopy/frame-azimuth-waits-on-the-frame-module.md`.
+# `work/kindstructs/frame-azimuth-waits-on-the-frame-module.md`.
 #
 # WHAT IS READ: `.atan2(`, `Real::atan2(` and `libm::atan2(` (the
 # spellings of `atan2` on a concrete `f64`, clippy.toml's system-libm

@@ -19,10 +19,10 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Site, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -2646,6 +2646,29 @@ pub(crate) fn arc_cover<T: SpanLocate>(
         .map_err(EdgeUncovered::Carrier)
 }
 
+/// [`arc_cover`] of an edge that keeps its own
+/// ([`geom_brep::RunEdge::kept_cover`]).
+pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Option<&Cover<T>> {
+    edge.kept_cover()
+}
+
+/// **How near the edge comes to `q`, from below, for a reader that asks it
+/// of many points**: the near end of its cover's distance range, off the
+/// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
+/// its carrier keeps where it keeps what it reads
+/// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
+/// same value and costs less ([`geom::Curve3::nearest_over`]).
+pub(crate) fn run_edge_nearest(
+    edge: &geom_brep::RunEdge<Interval>,
+    q: Point3<Interval>,
+) -> Option<Interval> {
+    let (carrier, &(t0, t1)) = edge.parts();
+    if matches!(carrier, geom::Curve3::Nurbs(_)) {
+        return carrier.nearest_over(ParamWindow::new(t0, t1), q);
+    }
+    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
+}
+
 /// **How far `e` reaches from `pivot`, bounded from both sides**
 /// ([`geom_brep::edge_reach_bounds`]), its bound from above the far
 /// distance of the edge's cover ([`edge_cover_linked`]) from `pivot`,
@@ -3678,7 +3701,9 @@ pub(crate) mod face_support_rows {
     /// may stand past a face cut short of the apex.
     #[test]
     fn every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it() {
-        let unit = |v| geom_core::UnitVec3::new(v, "a row's axis", band()).unwrap();
+        let unit = |v| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
+        };
         let pose = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
             geom_core::RigidMotion::translation(by)
                 .unwrap()

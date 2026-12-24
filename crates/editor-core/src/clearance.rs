@@ -693,13 +693,24 @@ pub struct GeometryWitness {
 
 impl PartialEq for GeometryWitness {
     fn eq(&self, other: &Self) -> bool {
-        self.a == other.a
-            && self.b == other.b
-            && self.a_uv == other.a_uv
-            && self.b_uv == other.b_uv
-            && self.distance == other.distance
-            && self.a_point.equals_exactly(other.a_point)
-            && self.b_point.equals_exactly(other.b_point)
+        // Destructured, so a field added here has to say how it
+        // compares.
+        let Self {
+            a,
+            a_uv,
+            a_point,
+            b,
+            b_uv,
+            b_point,
+            distance,
+        } = self;
+        *a == other.a
+            && *b == other.b
+            && *a_uv == other.a_uv
+            && *b_uv == other.b_uv
+            && *distance == other.distance
+            && a_point.equals_exactly(other.a_point)
+            && b_point.equals_exactly(other.b_point)
     }
 }
 
@@ -1038,11 +1049,11 @@ impl crate::spoken::Say for SelectionRefusal {
             Self::Unresolved { name } => say!(
                 f,
                 "nothing in the selected node's name table answers to ",
-                by.name(name)
+                by.here().name(name)
             ),
             Self::NotAFace { name, found } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " denotes {} {}, and a clearance is measured between faces",
                     found.article(),
@@ -1053,7 +1064,7 @@ impl crate::spoken::Say for SelectionRefusal {
                 say!(
                     f,
                     format_args!("{} faces answer to ", candidates.len()),
-                    by.name(name),
+                    by.here().name(name),
                     " equally well ("
                 )?;
                 for (n, c) in candidates.iter().enumerate() {
@@ -1071,12 +1082,12 @@ impl crate::spoken::Say for SelectionRefusal {
             }
             Self::OtherBody { name, body } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(" denotes a face of body {body}, not of the selected body")
             ),
             Self::KeyOfAnotherKind { name, found } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " names a face, and its row in the name table holds {} {} — the table seated a \
                  row against its name's kind. {}",

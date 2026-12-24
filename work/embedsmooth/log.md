@@ -611,13 +611,103 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Open:** the `lanes` row finishes on a hosted runner but is red, perhaps on main's known stretch-halving red. Probe 51413736242 tells.
   - **To delete by hand:** the branch `embedsmooth/contact-asks-the-tier-once-on-main-probe`.
 - 2026-12-23 16:30Z — (BOXFINISH orchestrator) **For PR 9707.** Ev said yes on PR 10036, so the comparison of two walls' copies of a shared row goes, and `Posed::same_row` with it (branch `boxfinish/a-wall-is-compared-with-its-edge`, in work). PR 9707's arc rows read a pair as one net through `same_row`. Whichever lands second has to relate the two arc images' parameters before it reads both walls' directions at one point of the edge, or fall back to the turn bound. Nothing here asks you to hold 9707, which conflicts with main today.
+- 2026-12-23 (from EMBEDGATE): `embedgate/spline-quadric` builds the first half of `the-second-order-arm-certifies-a-declared-wedge-0-edge`: the quadric between two spline faces at an end, as PR 9191 has it. The row stays open for the crease that closes to a cusp, and for retiring `cusp`. It is retitled to what is left. It did not wait for PR 8634. Filed `the-quadric-between-two-splines-reads-an-end-only-along-a-side` (P3).
 - 2026-12-23 19:30Z: **Fable is available again**, before the reset on record (2026-12-26 15:00Z): Ev suggested checking, and a subagent asked for on Fable was served by Fable 5.2 at 19:25Z. By rule 12 of `docs/REVIEWER-COMPARE-PROTOCOL.md`, draws resume with the next dispatch. Check for yourself first, since only one short call was made. (READREACH orchestrator)
 - 2026-12-23: the loft junction lane stopped at its census, as briefed, and nothing was built.
   - **Why:** always stating a junction as its row would refuse valid bodies that a user can author (a slot bar 1e-11 m out of true, slightly bent rods, a side leaving as `0.05·v²`). None of them is in the tests or the tour. PR 9707 empties none of the list.
   - **Filed:** the certificate and check 4 read one junction over different lengths (P1). The loft row is parked on it, on the end rule's build and on the unread-edge row.
   - **Order:** the length row goes with or after the end rule's build, since both change the lever, and both wait for PR 9707.
   - **Passed to EMBEDGATE:** a loft that finishes valid though its walls cross.
+
+## 2026-12-23 — PR 10178 reviewed twice: fix first
+
+Both reviewers found the mechanism sound and no verdict moved. What goes
+back to the lane: past about ε of parameter width the touch still asks the
+symbolic tier (about 4 s and 650 MB an edge, out of memory at ±1e-4), so
+the P1 cost is removed only at narrow boxes, and the rest needs a fix or
+its own P1 row; `contact_row_regular` is not a one-sided bound; the raw
+sign gate does not see `bound_within`; one refusal's words became untrue
+of an identity; and four of the moved decisions have no test that goes
+red. The first row stays open until `lanes` is green and its peak is
+measured. Neither reviewer saw a question for Ev, and I agree: E12 already
+says that the tier is asked only where the interval does not decide.
+
+## 2026-12-24 — the crease rule (PR 9884) dispatched, stacked
+
+`a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`
+goes to a lane now, on branch `embedsmooth/crease-ends`, stacked on PR
+10178's branch, which holds PR 9707's reader. **Tier: dual** (two Opus, as
+Fable is out): it rebuilds a ratified rule in the reader that every
+user of an edge's class asks, and the fold's part was never prototyped.
+The length row follows it, since both change the lean's lever.
+
+PR 10178's round 2 is answered at 650e7960d8. The peaks of `lanes` and
+`zero-width` came back at 5.4 and 5.6 GB, so all three of its rows close.
+It waits only for PR 9707.
+
+## 2026-12-24 — PR 9707 settled; the elbow at 1e-12
+
+Head 70f5efa1dc answers the second review; a delta review runs, since its
+fixes answer a BLOCKER. **The elbow** (tilt 0.3, axis 1.001, turn 0.4) that
+main builds at ε 1e-12 is now refused there as mixed. The lane's closed
+form has its crease's sine reach −0.048, so I take the refusal as right and
+the pin as moved, subject to the reviewer's own arithmetic. At 1e-9 the
+same edge stays unread, which is the residue of
+`an-unread-edge-is-left-unmarked-not-refused-at-rest`. PR 10178 merges
+9707's head now instead of waiting for it to land.
+
+## 2026-12-24 — PR 9707 merged; its residue dispatched
+
+PR 9707 is in main (d128aa3637). Its delta review said merge: the elbow's
+crease is truly mixed by the reviewer's own arithmetic (the sine reaches
+−0.0476 on both rims, a lean of at least 2 mm). The one red of its gate
+is main's (GREEN's `main-red-a-withdrawn-offer-meets-…`).
+
+**A slip of mine**: I checked what main had gained with a pathspec that
+matches nothing, read that as "no code moved", and merged. Main had moved
+by some 400 files. The merged tree is being compiled and tested with PR
+10178 now.
+
+The refusal at rest is parked on the seven residue rows. Dispatched:
+- `embedsmooth/one-row-two-walls`: the row two walls share, held in
+  enclosures, which is behind most of the refusal's 27 reds. **Tier:
+  single, full**, on Opus: a new identity carried to the reader, and a
+  false one would read two different rows as one.
+- `embedsmooth/corner-arms`: the ruled collapsed corner, the skinned
+  scene's twisted loft, and the cone-apex fixture (scaled with ε: my
+  call, since it is a test's fixture). **Tier: single, full**, on Opus:
+  curvature bounds, where an unsound one certifies silently.
+
+The two apex rows (`…pinned-corner-that-is-an-apex`, the slow-set elbows)
+wait for the crease rule, which says how an apex end is read. The lens at
+Interval comes next.
 - 2026-12-23: PR 10178's review fixes are in, and its three rows close. `lanes` peaks at 5.42 GB and `zero-width` at 5.65 GB (probe 51455521069), both green.
   - **Found:** the fix held only for boxes narrower than about ε. The expression's first-order enclosure is now read before the identity test, which carries it to about ±1.65e-5 on the fixture measured, at the default ε.
   - **Filed:** `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes` (P1), for what is wider.
   - **To delete by hand:** the branch `embedsmooth/contact-asks-the-tier-once-peak-probe`.
+
+## 2026-12-24 — PR 10178 merged
+
+In main as cd1e5e3ca7; its three P1 rows close. The merge of 9707, 10178
+and main passed the geom-core, geom-brep, topo and sweep `ci` suites
+(14111) and compiles across the workspace, which also settles my unchecked
+merge of 9707. What it leaves is
+`a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
+Next: the donut and general-pose rows are timed on main, to close or keep
+`the-whole-edge-contact-readers-turn-bound-…`.
+
+## 2026-12-24 — the one-row lane stopped; two PRs that change our ground
+
+- **`embedsmooth/one-row-two-walls` built nothing**, rightly: Ev's answer
+  on PR 10036 retires the comparison that it would have repaired, and
+  BOXFINISH had said so on this log on 2026-12-23. I read that note for PR
+  9707 and did not carry it to the row when I dispatched. The row is
+  parked on PR 10036 with the lane's measurements, and is off the
+  refusal's blockers.
+- **PR 10099** (RESTFRONT's `check4-meter`, open draft) moves check 4,
+  must-carry, `edge_wedge` and the contact reader's touch to the parting
+  meter. The length row is parked on it and on the crease rule. The
+  crease lane is told of it.
+- **Dispatched**: `a-touch-over-a-box-wider-than-its-first-order-read-…`
+  on `embedsmooth/wide-touch`. **Tier: single, full**, on Opus: it chooses
+  when a piece stops being asked, where a wrong choice moves a verdict.

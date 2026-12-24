@@ -72,7 +72,12 @@
 //! them at a right angle, so an arc whose great circle runs near `p` —
 //! the sides of a slim lune whose end is `p`'s antipode, which every ray
 //! runs within the band of or meets only at that vertex — is crossed
-//! head-on by the second leg. The first leg leaves `p` square to the
+//! head-on by the second leg. An arc is read across the ray's plane on the
+//! first leg, and on the second across the sphere square to the face along
+//! it: the parallel's own plane is square to the sphere only on a great
+//! circle, and an arc off the sphere is met where its foot meets the
+//! parallel ([`region::meetings`]). By a great circle that plane stands for
+//! the sphere, and the reach of a crossing holds what it leaves. The first leg leaves `p` square to the
 //! target's direction and ends at its corner, short of the antipode, and
 //! it is read over its run to the corner alone, so a vertex at the
 //! antipode is no meeting of it.
@@ -129,10 +134,12 @@
 //!   leg against its corner.
 //! - `SphereRegionRead::Cross`: the sine between the ray and the arc's
 //!   face side at the closest crossing, at the sphere's radius.
-//! - `SphereRegionRead::Component`: an arc's offset from a leg's plane
-//!   it is parallel to: on the leg's circle, or apart from it.
+//! - `SphereRegionRead::Component`: which curve of what an arc is read
+//!   across along a leg a root lies on, and an arc's offset from a ray's
+//!   plane it is parallel to: on the leg's circle, or apart from it.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
-//!   a leg's plane, the curve × face pose's and crossing's rows.
+//!   a ray's plane or the surface square to the sphere along a parallel,
+//!   the curve × face pose's and crossing's rows.
 //! - `SphereRegionRead::ArcSpan`: an arc's gap to a period. Where `p`
 //!   sits against the arc is [`ConicArc::hit`](crate::containment::ConicArc::hit), the on-carrier and span
 //!   readings' rows (`curve_carrier_*`, `curve_pair_span_*`). `SphereRegionRead::ArcStraddle`
@@ -140,8 +147,8 @@
 //! - `SphereRegionRead::SplineEnd`, `_clear`, `_on`, `_leaf`: a spline
 //!   arc's boundary reading
 //!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
-//! - Where a spline arc crosses a leg's plane, and whether an end of it
-//!   is near the plane, is the ring composite's (`spline_composite_*`,
+//! - Where a spline arc crosses either, and whether an end of it is near
+//!   it, is the ring composite's (`spline_composite_*`,
 //!   [`region::meetings`]).
 
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
@@ -154,8 +161,8 @@ use crate::entity::FaceKey;
 use crate::pieced_arc::ArcRows;
 use crate::ray_walk::{self, RayFault};
 use crate::region::{
-    self, End, Fault, Leg, Legs, Path, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
-    circle_edge_hit, spline_edge_hit, targets,
+    self, End, Fault, Leg, LegFamily, Legs, Path, Paths, QueryFoot, Region, RegionEdge,
+    RegionRefusal, Round, circle_edge_hit, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
 use crate::stands::Strict;
@@ -243,8 +250,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// nothing and is left out ([`region::boundary`]). A spline is read on
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
-/// edge of the face, and crossed with a leg's plane by the curve × face
-/// table's ring composite at the region's scalar ([`region::meetings`]).
+/// edge of the face, and crossed by the curve × face table's ring
+/// composite at the region's scalar ([`region::meetings`]).
 ///
 /// # Errors
 ///
@@ -337,7 +344,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                 move |(first_forward, then_forward)| {
                     Probe::Path(Path::Aimed {
                         target,
-                        parallel_first: false,
+                        first: LegFamily::Crossing,
                         first_forward,
                         then_forward,
                     })
@@ -488,7 +495,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
     fn single(
         &self,
         _: QueryFoot<T>,
-        _: bool,
+        _: LegFamily,
         _: bool,
         _: Band,
     ) -> Result<Leg<T, Round<T>>, Fault> {
@@ -510,7 +517,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         &self,
         p: QueryFoot<T>,
         target: Point3<T>,
-        parallel_first: bool,
+        first: LegFamily,
         first_forward: bool,
         then_forward: bool,
         band: Band,
@@ -522,7 +529,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         ),
         Fault,
     > {
-        if parallel_first {
+        if first == LegFamily::Parallels {
             return Err(RayFault::Unread);
         }
         let unit = |y: Point3<T>| {
@@ -546,11 +553,11 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         }
         let side = if first_forward { side } else { -side };
         let cos = a.dot(b);
-        let first = self.ray(p, side)?.course;
+        let leg = self.ray(p, side)?.course;
         let corner = self.center + (a * cos + side * sin) * self.radius;
         let end = End {
-            place: first.arc(corner),
-            row: SphereRegionRead::Corner.key(),
+            place: leg.arc(corner),
+            row: SphereRegionRead::Corner.erased(),
             open: false,
         };
         // The parallel about `a` through the corner, starting along
@@ -559,7 +566,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let curve = SurfaceCurve::about(&self.charted, p.uv(), corner.uv(), then_forward)
             .and_then(|c| c.starting_at(corner.at()));
         let then = move || Ok(Leg::whole(Round::on(region::built(curve)?)));
-        Ok((first, end, then))
+        Ok((leg, end, then))
     }
 }
 
@@ -762,7 +769,7 @@ mod tests {
                         matches!(
                             region.contains(at(rim + off, az), band),
                             Err(RegionRefusal::Escalated(diag))
-                                if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                                if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                         ),
                         "in the band: forward {forward}, azimuth {az}, {off:e} off"
                     );
@@ -1112,7 +1119,7 @@ mod tests {
                     matches!(
                         region.contains(off_meridian(theta, off), band),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                     ),
                     "in band: theta {theta}, {off:e}"
                 );
@@ -1512,7 +1519,7 @@ mod tests {
                 matches!(
                     &got,
                     Err(crate::contain::ContainError::Escalated { diag, .. })
-                        if diag.predicate == Some(SphereRegionRead::Order.key())
+                        if diag.predicate == Some(SphereRegionRead::Order.erased())
                             && !diag.margin.is_invalid()
                 ),
                 "the {pole} pole is undecided on the order row: {got:?}"
@@ -1532,7 +1539,7 @@ mod tests {
                         reading: Undecided::Side(SideUnread::Banded(diag)),
                     } if *f == zone
                         && *point == pole
-                        && diag.predicate == Some(SphereRegionRead::Order.key())
+                        && diag.predicate == Some(SphereRegionRead::Order.erased())
                         && !diag.margin.is_invalid()
                 )),
                 "tier 3 refuses {pole:?} undecided on the order row: {errors:?}"
@@ -1996,7 +2003,7 @@ mod tests {
                             {
                                 let path = Path::Aimed {
                                     target,
-                                    parallel_first: false,
+                                    first: LegFamily::Crossing,
                                     first_forward,
                                     then_forward,
                                 };
@@ -2299,3 +2306,8 @@ mod tests {
 #[cfg(test)]
 #[path = "sphere_region_spline_rows.rs"]
 mod sphere_region_spline_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "sphere_stand_rows.rs"]
+mod sphere_stand_rows;

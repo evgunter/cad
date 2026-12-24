@@ -136,16 +136,10 @@ fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
             let count = world_places(&after).len();
             assert!(session.perform(SessionOp::Undo).refusal.is_none());
             session.pump();
-            assert!(
-                common::same_document(session.committed_doc(), &before),
-                "{label}: undo"
-            );
+            assert!(session.committed_doc().bit_eq(&before), "{label}: undo");
             assert!(session.perform(SessionOp::Redo).refusal.is_none());
             session.pump();
-            assert!(
-                common::same_document(session.committed_doc(), &after),
-                "{label}: redo"
-            );
+            assert!(session.committed_doc().bit_eq(&after), "{label}: redo");
             assert!(session.product_fault().is_none(), "{label}: redo's fault");
             assert!(session.perform(SessionOp::Undo).refusal.is_none());
             session.pump();
@@ -394,15 +388,9 @@ fn untouched(before: &Doc<ProfileProgram>, after: &Doc<ProfileProgram>, but: &[R
 fn one_undo(session: &mut DocSession, before: &Doc<ProfileProgram>) {
     let after = session.committed_doc().clone();
     did(session, SessionOp::Undo);
-    assert!(
-        common::same_document(session.committed_doc(), before),
-        "one undo"
-    );
+    assert!(session.committed_doc().bit_eq(before), "one undo");
     did(session, SessionOp::Redo);
-    assert!(
-        common::same_document(session.committed_doc(), &after),
-        "and its redo"
-    );
+    assert!(session.committed_doc().bit_eq(&after), "and its redo");
 }
 
 /// **Two bodies mated outside the world are added by one press on
@@ -643,7 +631,7 @@ fn members_the_world_holds_apart_are_not_added_together() {
         "{:?}",
         out.refusal
     );
-    assert!(common::same_document(session.committed_doc(), &before));
+    assert!(session.committed_doc().bit_eq(&before));
 }
 
 fn filleted(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
@@ -878,10 +866,7 @@ fn a_family_with_a_member_united_stays_the_plates_group() {
         want.sort();
         assert_eq!(listed, want, "from {clicked:?}");
         did(&mut session, SessionOp::Undo);
-        assert!(
-            common::same_document(session.committed_doc(), &made),
-            "one undo"
-        );
+        assert!(session.committed_doc().bit_eq(&made), "one undo");
     }
 }
 
@@ -1799,7 +1784,7 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
     let mated = leave_of(&mut session, c2)
         .answer
         .expect("its mate reads the world");
-    assert!(mated.contains("strike"), "{mated}");
+    assert!(mated.contains("remove"), "{mated}");
     let rested_on = leave_of(&mut session, c1)
         .answer
         .expect("copy 2 rests on it");

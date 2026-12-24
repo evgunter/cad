@@ -676,7 +676,9 @@ impl PlaneSeat {
             Selection::Variable(var) => self.pick_defined(doc, *var),
             Selection::Node(node) => crate::tools::datum_frame(doc, *node)
                 .and_then(|frame| self.pick_defined(doc, frame)),
-            Selection::None | Selection::Edge(_) | Selection::Vertex(_) => None,
+            Selection::None | Selection::Body(_) | Selection::Edge(_) | Selection::Vertex(_) => {
+                None
+            }
         }
     }
 
@@ -1321,7 +1323,8 @@ impl Repicking {
             O::Target => seat(Seat::SplitTarget),
             O::Body => seat(Seat::MirrorBody),
             O::From => seat(Seat::SubtractFrom),
-            O::Profile | O::Section(_) | O::Path => seat(Seat::Profile),
+            O::Profile | O::Section(_) => seat(Seat::Profile),
+            O::Path => seat(Seat::Path),
             O::Tool => Some(Self::Plane(PlaneSeat::new(PlaneRole::Split))),
             O::Plane => Some(Self::Plane(PlaneSeat::new(PlaneRole::Mirror))),
             O::Frame => Some(Self::Frame(None)),
@@ -1648,7 +1651,9 @@ impl RepickTool {
     pub fn pick_kinds(&self) -> crate::pickindex::PickKinds {
         use crate::pickindex::PickKinds;
         match &self.held {
-            Repicking::Seat(seats) if seats.role(0) == Seat::Profile => PickKinds::Any,
+            Repicking::Seat(seats) if matches!(seats.role(0), Seat::Profile | Seat::Path) => {
+                PickKinds::Any
+            }
             Repicking::Seat(_) => PickKinds::FacesAndEdges,
             Repicking::Frame(_) => PickKinds::FacesAndDatums,
             // A face: a datum's plane is its frame's `xy`, which the
@@ -1759,7 +1764,10 @@ impl RepickTool {
                         }
                         (*var, HeldFrame::Defined(doc.spoken_var(*var)))
                     }
-                    Selection::None | Selection::Edge(_) | Selection::Vertex(_) => return None,
+                    Selection::None
+                    | Selection::Body(_)
+                    | Selection::Edge(_)
+                    | Selection::Vertex(_) => return None,
                 };
                 // A frame defined is read with no evaluation, so its
                 // write is dry-run through the door here, and a pick the
@@ -1783,7 +1791,8 @@ impl RepickTool {
             Repicking::Faces(tool) => match selection {
                 Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Shell),
                 Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Shell),
-                Selection::Edge(_)
+                Selection::Body(_)
+                | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::None
                 | Selection::Variable(_) => None,
@@ -2808,7 +2817,7 @@ impl PairRead {
         let read = |measure| {
             let read = pair_measured(eval, measure, [&pair[0], &pair[1]], tol)?;
             Some(read.map_err(|kind| {
-                let said = pncad::document::Said(&kind, Speaker::of(doc)).sentence();
+                let said = pncad::document::Said(&kind, Speaker::of(doc).within(eval)).sentence();
                 crate::nodes::said_in(doc, &said)
             }))
         };
@@ -2988,7 +2997,7 @@ impl From<AssertedClaim> for Asserting {
 /// variable as `by` reads it.
 fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> Sentence {
     match reference.name() {
-        Some(name) => pncad::document::sentence!(by.name(name)),
+        Some(name) => pncad::document::sentence!(by.through(reference.read()).name(name)),
         None => by.read(reference.read()),
     }
 }
@@ -3821,9 +3830,7 @@ pub(crate) fn operand_said(
     let half = port
         .filter(|_| matches!(doc.node(node), Some(Node::Split { .. })))
         .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)))
-        .map_or_else(String::new, |half| {
-            format!("the {} half of ", crate::nodes::split_half_label(half))
-        });
+        .map_or_else(String::new, |half| format!("the {} half of ", half.name()));
     pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
 }
 

@@ -581,11 +581,11 @@ pub(crate) enum Section<T: Real> {
     /// A classification margin is `Zero` or undecided: R-tan, naming the
     /// predicate ([`geom_core::UNNAMED_PREDICATE`] for an escalation that
     /// named none).
-    Tangent(&'static str),
+    Tangent(geom_core::Predicate),
     /// A crossing of the carriers the classification cannot place on
     /// either side of a line it reads the section by: R-order, naming the
     /// predicate.
-    Unordered(&'static str),
+    Unordered(geom_core::Predicate),
     /// A classification margin decided `Zero` where the carriers touch
     /// at one point and the arm claims the near band about it one piece
     /// (module docs, "A touch").
@@ -606,7 +606,7 @@ pub(crate) enum Section<T: Real> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Touch<T: Real> {
     /// The margin decided `Zero`.
-    pub name: &'static str,
+    pub name: geom_core::Predicate,
     /// The touch: the actual pose's deepest point, on both carriers
     /// within the margin. Each arm says which point it reads.
     pub at: Point3<T>,
@@ -646,9 +646,9 @@ pub(crate) enum Refusal {
     /// R-reach: no arm.
     Reach,
     /// R-tan, with the margin's predicate.
-    Tangent(&'static str),
+    Tangent(geom_core::Predicate),
     /// R-order, with the margin's predicate.
-    Unordered(&'static str),
+    Unordered(geom_core::Predicate),
     /// R-loop: a component certified inside both faces, no event.
     Loop,
     /// R-undec: no witness cleared a component and none proved it
@@ -762,12 +762,8 @@ impl<T: Real> Section<T> {
     /// **A touch**, the one way the arms build one: the margin decided
     /// `Zero` that names it, its point, and whether it is two cones'
     /// common apex ([`Touch`]).
-    fn touch<N: geom_core::decision::Names>(name: N, at: Point3<T>, apex: bool) -> Self {
-        Section::Touch(Touch {
-            name: name.predicate().name(),
-            at,
-            apex,
-        })
+    fn touch(name: geom_core::Predicate, at: Point3<T>, apex: bool) -> Self {
+        Section::Touch(Touch { name, at, apex })
     }
 }
 
@@ -1033,13 +1029,13 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     match signs_across(
         [
             (
-                SectionCertRead::TorusConeOpening.key(),
-                SectionCertRead::TorusConeOpeningFloor.key(),
+                SectionCertRead::TorusConeOpening,
+                SectionCertRead::TorusConeOpeningFloor,
                 r - (big_r * co - z * s).abs(),
             ),
             (
-                SectionCertRead::TorusConeMirror.key(),
-                SectionCertRead::TorusConeMirrorFloor.key(),
+                SectionCertRead::TorusConeMirror,
+                SectionCertRead::TorusConeMirrorFloor,
                 r - (big_r * co + z * s).abs(),
             ),
         ],
@@ -1100,7 +1096,7 @@ fn torus_plane<T: Decide>(
             row, near: None, ..
         }) => Section::Tangent(row),
         Err(geom_brep::PtPinch::Undecided(diag)) => {
-            Section::Tangent(diag.predicate.unwrap_or("pt_tube_rows"))
+            Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
         }
     }
 }
@@ -1222,8 +1218,8 @@ fn cone_pair<T: Decide>(
                 // glue door's). Undecided, it stays R-tan.
                 AxisPose::Coaxial { slack, .. } => match signs_across(
                     [(
-                        SectionCertRead::ConeApexes.key(),
-                        SectionCertRead::ConeApexesFloor.key(),
+                        SectionCertRead::ConeApexes,
+                        SectionCertRead::ConeApexesFloor,
                         (apex2 - apex).dot(cone.a.get()).abs(),
                     )],
                     slack,
@@ -1232,7 +1228,7 @@ fn cone_pair<T: Decide>(
                     Ok(_) => essential_pair(true, true),
                     Err(tan)
                         if tan.undecided.is_none()
-                            && tan.name == SectionCertRead::ConeApexes.key() =>
+                            && tan.name == SectionCertRead::ConeApexes.erased() =>
                     {
                         Section::touch(tan.name, apex, true)
                     }
@@ -1331,14 +1327,14 @@ fn cone_cone<T: Decide>(
         // The pairings divide by the axes' sine: posed first, coaxial or
         // undecided is a pose no closed form here claims.
         let axes = match geom_brep::ApartAxes::posed(
-            SectionCertRead::ConePairAxes.key(),
+            SectionCertRead::ConePairAxes,
             (one.a.get(), two.a.get()),
             lever,
             band,
         ) {
             Ok(geom_brep::AxesPose::Apart(axes)) => axes,
             Ok(geom_brep::AxesPose::Coaxial(_)) | Err(_) => {
-                return Section::Tangent(SectionCertRead::ConePairAxes.key());
+                return Section::Tangent(SectionCertRead::ConePairAxes.erased());
             }
         };
         let mut lines = 0;
@@ -1352,12 +1348,12 @@ fn cone_cone<T: Decide>(
                 Some(Sign::Positive) => lines += 2,
                 Some(Sign::Negative) => {}
                 Some(Sign::Zero) | None => {
-                    return Section::Tangent(SectionCertRead::ConePairCommonRulings.key());
+                    return Section::Tangent(SectionCertRead::ConePairCommonRulings.erased());
                 }
             }
         }
         if lines == 0 {
-            return Section::touch(FanRead::ShareApex, one.apex, true);
+            return Section::touch(FanRead::ShareApex.erased(), one.apex, true);
         }
         let c = Component::closed_form(true, [false, false], None);
         return Section::Components {
@@ -1367,8 +1363,8 @@ fn cone_cone<T: Decide>(
     }
     if let Err(tan) = signs_as(
         [
-            (SectionCertRead::ConePairApex.key(), two.elevation(one.apex)),
-            (SectionCertRead::ConePairApex.key(), one.elevation(two.apex)),
+            (SectionCertRead::ConePairApex, two.elevation(one.apex)),
+            (SectionCertRead::ConePairApex, one.elevation(two.apex)),
         ],
         band,
     ) {
@@ -1387,12 +1383,12 @@ fn cone_cone<T: Decide>(
         ) {
             Some(Sign::Zero) => return cone_plane_pair(one, two, reach, band),
             Some(Sign::Positive | Sign::Negative) => {}
-            None => return Section::Tangent(SectionCertRead::ConePairAperture.key()),
+            None => return Section::Tangent(SectionCertRead::ConePairAperture.erased()),
         }
     }
     // The value reads every other pose itself; one it read elsewhere that
     // no closed form here claims is a pose the two readings place apart.
-    Section::Tangent(SectionCertRead::ConePairElsewhere.key())
+    Section::Tangent(SectionCertRead::ConePairElsewhere.erased())
 }
 
 /// **Two cones of one aperture on parallel axes.** With `M = ââᵀ −
@@ -1471,7 +1467,7 @@ fn cone_plane<T: Decide>(
             parts: vec![Component::closed_form(false, [true, false], None)],
             single: false,
         },
-        None => Section::Tangent(SectionCertRead::ConePlaneAperture.key()),
+        None => Section::Tangent(SectionCertRead::ConePlaneAperture.erased()),
         Some(Sign::Positive) => {
             // The witness is the vertex nearer the apex: the generator in
             // the meridian plane of `n` that leans toward it, which the
@@ -1488,7 +1484,7 @@ fn cone_plane<T: Decide>(
             ) {
                 Some(Sign::Positive) => n,
                 Some(Sign::Negative) => -n,
-                _ => return Section::Tangent(SectionCertRead::ConePlaneFacing.key()),
+                _ => return Section::Tangent(SectionCertRead::ConePlaneFacing.erased()),
             };
             let (across, width) = perp_to(facing, cone.a.get());
             let r = match sign_as(
@@ -1498,7 +1494,7 @@ fn cone_plane<T: Decide>(
             ) {
                 Some(Sign::Positive) => across / width,
                 Some(Sign::Zero) => cone.u_ref,
-                _ => return Section::Tangent(SectionCertRead::ConePlaneMeridian.key()),
+                _ => return Section::Tangent(SectionCertRead::ConePlaneMeridian.erased()),
             };
             let g = cone.generator(r);
             let t = (p0 - cone.apex).dot(facing) / g.dot(facing);
@@ -1537,7 +1533,7 @@ fn cone_plane<T: Decide>(
 fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> Section<T> {
     let delta = cone.apex - cs;
     let apex_out = match signs_as(
-        [(SectionCertRead::ConeSphereApex.key(), delta.norm() - rho)],
+        [(SectionCertRead::ConeSphereApex, delta.norm() - rho)],
         band,
     ) {
         Ok([out]) => out,
@@ -1547,7 +1543,7 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
     let r = match sign_as(SectionCertRead::ConeSphereAxis, Margin::of(offset), band) {
         Some(Sign::Positive) => across / offset,
         Some(Sign::Zero) => cone.u_ref,
-        _ => return Section::Tangent(SectionCertRead::ConeSphereAxis.key()),
+        _ => return Section::Tangent(SectionCertRead::ConeSphereAxis.erased()),
     };
     let (hi, lo) = (cone.generator(r), cone.generator(-r));
     // The line `w`'s `b`, and its roots `−b ± √(ρ² − d²)` with `d` the
@@ -1595,7 +1591,7 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
         }
         (false, true) => parts.push(part(lo, t_lo[1], false)),
         (false, false) => {}
-        (true, false) => return Section::Tangent(SectionCertRead::ConeSphereGenerator.key()),
+        (true, false) => return Section::Tangent(SectionCertRead::ConeSphereGenerator.erased()),
     }
     // Nappe `−`: `w₋`'s line meets it (roots negative) only if every
     // generator line does; `w₊`'s alone, an arc.
@@ -1605,7 +1601,7 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
         }
         (false, true) => parts.push(part(hi, t_hi[0], false)),
         (false, false) => {}
-        (true, false) => return Section::Tangent(SectionCertRead::ConeSphereGenerator.key()),
+        (true, false) => return Section::Tangent(SectionCertRead::ConeSphereGenerator.erased()),
     }
     let single = parts.len() == 1;
     Section::Components { parts, single }
@@ -1653,15 +1649,15 @@ pub(super) fn of_pair_section<T: Decide>(
         Err(e) if let Some(predicate) = e.crossing_side_undecided() => {
             return Section::Unordered(predicate);
         }
-        Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
+        &Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
-        Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
+        &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
         // A cone's aperture or seam guard decided `Zero` over the region:
         // a margin in the band's zero, which a tighter band may part.
         Err(SectionError::ConeAtTheBand { .. }) => {
-            return Section::Tangent(SectionCertRead::ConeAtTheBand.key());
+            return Section::Tangent(SectionCertRead::ConeAtTheBand.erased());
         }
         // Two surfaces decided one share a carrier: no component count
         // is certified, as at a tangency. Two tori (`TorusCoincidenceRead::Coincident`), two
@@ -1670,7 +1666,7 @@ pub(super) fn of_pair_section<T: Decide>(
         // sphere or torus (`geom_brep::CurvedPartnerRead::Coincident`) are decided one; the
         // refusal carries no pose, so it is named by the value.
         Err(SectionError::CoincidentSurfaces) => {
-            return Section::Tangent(SectionCertRead::PairCoincident.key());
+            return Section::Tangent(SectionCertRead::PairCoincident.erased());
         }
         // A kind pair the value serves refuses these on no arm of its
         // own: an operand's size (decided or not), and the refusals of
@@ -1936,8 +1932,8 @@ pub(crate) fn certify_section_pair<T: Decide>(
 ) -> Result<Vec<Cleared>, Refusal> {
     let (parts, single) = match section {
         Section::Components { parts, single } => (parts, *single),
-        Section::Tangent(name) => return Err(Refusal::Tangent(name)),
-        Section::Unordered(name) => return Err(Refusal::Unordered(name)),
+        &Section::Tangent(name) => return Err(Refusal::Tangent(name)),
+        &Section::Unordered(name) => return Err(Refusal::Unordered(name)),
         // Two cones' touch at their common apex, a vertex both faces hold,
         // is that vertex pair's, whose contact is the pair's event there:
         // the vertex lanes read the touch's neighbourhood with their fan

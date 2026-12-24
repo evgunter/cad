@@ -117,13 +117,13 @@ use pncad::document::say;
 use pncad::document::{
     AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
     Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeStanding,
-    ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode, Stand,
-    ValuePayload, held_by, node_kind_noun,
+    ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, SiteSpeaker, Speaker, SplitSide,
+    SpokenNode, Stand, ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, leaf_role, resolve,
-    role_leaf,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, Spelled, SplitHalf, leaf_role,
+    resolve,
 };
 
 use crate::frame::Tone;
@@ -176,6 +176,13 @@ pub enum RowStatus {
         /// entity.
         site: Vec<SiteSaid>,
     },
+    /// **An outline that is only unfinished, and that nothing reads**
+    /// (`Evaluation::unfinished`): `line` says what it still needs.
+    Unfinished {
+        /// What it still needs, in the profile editor's words
+        /// ([`crate::sketch::replay_refusal`]).
+        line: Sentence,
+    },
     /// The failure this row shows is not its own: it is downstream of
     /// a failure at `through`.
     ///
@@ -199,7 +206,7 @@ pub enum RowStatus {
     /// completed prefix, or not in the document the run evaluated.
     Unevaluated,
     /// **The node has no result to wear**: a `new_space()`
-    /// ([`crate::graph::is_new_space`]), which defines a space, holds
+    /// ([`Node::is_new_space`]), which defines a space, holds
     /// nothing and is never evaluated, under a run or before one.
     NoResult,
 }
@@ -211,6 +218,7 @@ impl RowStatus {
         match self {
             Self::Ok => "ok",
             Self::Failed { .. } => "FAILED",
+            Self::Unfinished { .. } => "unfinished",
             Self::Poisoned { .. } => "POISONED",
             Self::Unevaluated => "—",
             Self::NoResult => "no result",
@@ -223,7 +231,7 @@ impl RowStatus {
     ///
     /// Only a node whose OWN operation refused is
     /// [`Tone::Actionable`]. A row that was never run has nothing to
-    /// act on yet, and a poisoned row shows someone else's failure and
+    /// act on yet, an unfinished outline is no fault, and a poisoned row shows someone else's failure and
     /// points at the row that owns it, so both stay
     /// [`Tone::Advisory`] and the eye goes to the one row a reader can
     /// do something about — a document with six rows downstream of one
@@ -237,7 +245,11 @@ impl RowStatus {
     /// every row's badge including `ok`.
     pub fn tone(&self) -> Tone {
         match self {
-            Self::Ok | Self::Unevaluated | Self::NoResult | Self::Poisoned { .. } => Tone::Advisory,
+            Self::Ok
+            | Self::Unfinished { .. }
+            | Self::Unevaluated
+            | Self::NoResult
+            | Self::Poisoned { .. } => Tone::Advisory,
             Self::Failed { .. } => Tone::Actionable,
         }
     }
@@ -289,8 +301,9 @@ pub struct NodeRow {
     pub offers: Vec<crate::recourse::Offer>,
     /// **An instance row's standing** in the session's read of its
     /// folder ([`crate::parts::StoreRead::standing`]): `None` on every
-    /// other row, and on an instance whose part the read holds no head
-    /// for.
+    /// other row, on an instance whose part the read did not reach, and
+    /// on one that failed for want of its part's file, whose failure says
+    /// so.
     pub standing: Option<crate::parts::Standing>,
 }
 
@@ -631,26 +644,6 @@ impl std::fmt::Display for Emptiness {
                 write!(f, "{}: {why}", self.short())
             }
         }
-    }
-}
-
-/// The word for a half of the KERNEL's [`SplitHalf`]: a body seat
-/// holding a split draws one button per entry of `SplitHalf::ALL` with
-/// it, and an empty half's readout ([`Emptiness`]) names the half with
-/// it.
-///
-/// **A match, not a table**, for the reason `forms::boolean_op_label`
-/// is: the enum is declared in `topo`, so no list written here can be
-/// projected from its declaration. A third half would arrive with no
-/// membership edit here and could not arrive silently, because it has
-/// no word until this match gives it one.
-///
-/// The words are the kernel's own sides — the plane's normal decides
-/// which is which, and neither surface paraphrases that.
-pub(crate) fn split_half_label(half: SplitHalf) -> &'static str {
-    match half {
-        SplitHalf::Above => "above",
-        SplitHalf::Below => "below",
     }
 }
 
@@ -1002,14 +995,15 @@ impl Cleared {
     }
 }
 
-/// **A clearance claim's row**, its answer the run's own: `answer`.
+/// **A clearance claim's row**, its answer the run's own: `answer`,
+/// its seats said by `by`, the speaker for the run's names.
 fn cleared(
     doc: &Doc<ProfileProgram>,
+    by: Speaker<'_>,
     [a, b]: [pncad::document::VarId; 2],
     bounds: &pncad::document::ClearanceBounds<pncad::document::VarId>,
     answer: pncad::analysis::ClearanceOutcome,
 ) -> Cleared {
-    let by = Speaker::of(doc);
     let bound = |var: pncad::document::VarId| match crate::props::variable_value(doc, var) {
         Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value {
             value: Computed {
@@ -1024,9 +1018,10 @@ fn cleared(
     // as the body it places ([`crate::world::copy_source`]), the
     // part the author picked.
     let seat = |var: pncad::document::VarId| match doc.selection(var) {
-        Some(selection) if !selection.names.is_empty() => {
-            said_in(doc, &entities_said(&selection.names, None, by))
-        }
+        Some(selection) if !selection.names.is_empty() => said_in(
+            doc,
+            &entities_said(&selection.names, None, by.through(selection.body.read)),
+        ),
         _ => said_in(
             doc,
             &pncad::document::sentence!(
@@ -1241,9 +1236,9 @@ fn the_copy(
 }
 
 /// `half` of the split named `split`, in the Place tool's own words for
-/// the two ([`split_half_label`]).
+/// the two ([`SplitHalf::name`]).
 fn half_of(half: SplitHalf, split: &str) -> String {
-    format!("the {} half of {split}", split_half_label(half))
+    format!("the {} half of {split}", half.name())
 }
 
 /// **Several things said as one list**: "a, b and c".
@@ -1527,6 +1522,7 @@ impl DrawnBody {
     /// whether the node draws only one, or says what it wants.
     pub fn of_selection(selection: &Selection) -> Option<Self> {
         match selection {
+            Selection::Body(body) => Some(*body),
             Selection::Edge(EdgeSelection { node, body, .. })
             | Selection::Face(FaceSelection { node, body, .. })
             | Selection::Vertex(crate::session::VertexSelection { node, body, .. }) => {
@@ -1562,27 +1558,36 @@ impl core::fmt::Display for DrawnBody {
     }
 }
 
-/// **The feature an entity is**: the node its name's words say made it
-/// ([`role_leaf`]). The one rule for it — what the graph highlights for a
+/// **The feature an entity is**: the node of `doc` its name's words say
+/// made it, read at the drawn node `on`
+/// ([`pncad::select::LeafRole::feature`]). An entity of a part is the
+/// instance's that brought it in, whatever this document holds at the
+/// ids the part spelled it with, and an entity nothing places is `None`.
+/// The one rule for it — what the graph
+/// highlights for a
 /// pick ([`FaceSelection::feature`]), what the viewport focuses
 /// (`crate::marks::focus`) and what the property header's Delete deletes
 /// — so each is the node the pick's sentence names, a name the
 /// attribution walk cannot classify included (said as its own node's).
-pub fn feature_of(name: &StableName) -> RecipeNodeId {
-    role_leaf(name).node
+pub fn feature_of(
+    name: &StableName,
+    on: RecipeNodeId,
+    doc: &Doc<ProfileProgram>,
+) -> Option<RecipeNodeId> {
+    leaf_role(name).feature(Speaker::of(doc).at(on))
 }
 
 /// **The entities of a selection, said**: each as a pick of it on `on`
 /// is said ([`PickedName`]) where the body it reads is known, else by its
-/// name alone; several joined with `and`.
+/// name alone, read where `by` is; several joined with `and`.
 pub fn entities_said(
     names: &[StableName],
     on: Option<DrawnBody>,
-    by: Speaker<'_>,
+    by: SiteSpeaker<'_>,
 ) -> pncad::document::Sentence {
     pncad::document::Sentence::joined(
         names.iter().map(|name| match on {
-            Some(on) => pncad::document::Said(&PickedName::new(name, on), by).sentence(),
+            Some(on) => pncad::document::Said(&PickedName::new(name, on), *by).sentence(),
             None => pncad::document::sentence!(by.name(name)),
         }),
         " and ",
@@ -1590,7 +1595,7 @@ pub fn entities_said(
 }
 
 /// **A picked entity in a sentence**: its name in the leaf role's words
-/// ([`Speaker::name`]), which say the feature that minted it and each
+/// ([`pncad::document::SiteSpeaker::name`]), which say the feature that minted it and each
 /// node a join carried it in at, then the drawn body it was picked on
 /// ([`DrawnBody`]) where the words have not already said that node
 /// ([`pncad::select::LeafRole::nodes`]), or it is not the node's first
@@ -1635,17 +1640,18 @@ impl<'a> PickedName<'a> {
         Self::new(name, DrawnBody::new(*node, *body))
     }
 
-    /// The feature this pick is of ([`feature_of`]).
-    pub fn feature(&self) -> RecipeNodeId {
-        feature_of(self.name)
+    /// The feature this pick is of, as `by` says it ([`feature_of`]).
+    pub fn feature(&self, by: Speaker<'_>) -> Option<RecipeNodeId> {
+        leaf_role(self.name).feature(by.at(self.on.node()))
     }
 }
 
 impl Say for PickedName<'_> {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         let Self { name, on } = *self;
-        say!(f, by.name(name))?;
-        if on.body != 0 || !leaf_role(name).nodes(by).contains(&on.node) {
+        let read = by.at(on.node());
+        say!(f, read.name(name))?;
+        if on.body != 0 || !leaf_role(name).nodes(read).contains(&on.node) {
             say!(f, ", on ", pncad::document::Said(&on, by))?;
         }
         Ok(())
@@ -1898,7 +1904,10 @@ pub(crate) fn row(
             None,
             evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
         ),
-        RowStatus::Poisoned { .. } | RowStatus::Unevaluated | RowStatus::NoResult => (None, None),
+        RowStatus::Poisoned { .. }
+        | RowStatus::Unfinished { .. }
+        | RowStatus::Unevaluated
+        | RowStatus::NoResult => (None, None),
     };
     NodeRow {
         id,
@@ -1928,7 +1937,7 @@ fn readout_of(
 ) -> Option<Readout> {
     let stand = evaluation.stand(id).ok()?;
     if let Node::Assertion(claim) = node {
-        return requirement_readout(doc, id, claim, stand);
+        return requirement_readout(doc, evaluation, id, claim, stand);
     }
     let value = match stand {
         Stand::Value(value) => value,
@@ -1968,6 +1977,7 @@ fn readout_of(
 /// it reads. `None` only where a pattern has no member to ask it of.
 fn requirement_readout(
     doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
     id: RecipeNodeId,
     claim: &editor_core::Claim<pncad::document::VarId>,
     stand: Stand<'_, f64>,
@@ -1977,12 +1987,13 @@ fn requirement_readout(
         ValuePayload::Assertion(verdict) => verdict.clone(),
         other => unreachable!("an assertion evaluated to {}", other.kind_name()),
     };
+    let by = Speaker::of(doc).within(evaluation);
     match (claim, stand) {
         (Claim::Clearance { a, b, bounds }, stand) => {
             let answer = match stand {
                 Stand::Value(value) => match verdict(value) {
                     AssertionVerdict::Clearance(report) => {
-                        pncad::analysis::ClearanceOutcome::of(report.verdict(), Speaker::of(doc))
+                        pncad::analysis::ClearanceOutcome::of(report.verdict(), by)
                     }
                     AssertionVerdict::Holds { .. }
                     | AssertionVerdict::Violated { .. }
@@ -1994,7 +2005,13 @@ fn requirement_readout(
                 // none of them, in the certifying door's words.
                 Stand::Family(_) => pncad::analysis::ClearanceOutcome::over_members(doc, id),
             };
-            Some(Readout::Clearance(cleared(doc, [*a, *b], bounds, answer)))
+            Some(Readout::Clearance(cleared(
+                doc,
+                by,
+                [*a, *b],
+                bounds,
+                answer,
+            )))
         }
         (
             Claim::Value {
@@ -2296,26 +2313,22 @@ pub fn part_file(node: &Node<ProfileProgram>, files: &PartFiles) -> Option<Strin
 /// the last is the failing node's own refusal.
 ///
 /// Each line is that node's refusal exactly as its own document says it,
-/// a node of `doc` spoken from it and a part's node as the pinned part
+/// a node of the document on screen by `by` and a part's node as the pinned part
 /// holds it ([`pncad::document::CarriedLevel::line_in`]); the document
 /// it is in is its label ([`CarriedLine::document`]).
-pub fn carried_lines(
-    doc: &Doc<ProfileProgram>,
-    kind: &NodeErrorKind,
-    files: &PartFiles,
-) -> Vec<CarriedLine> {
+pub fn carried_lines(by: Speaker<'_>, kind: &NodeErrorKind, files: &PartFiles) -> Vec<CarriedLine> {
     kind.carried_chain()
         .map(|level| CarriedLine {
             document: match level.document {
                 CarriedIn::ThisDocument => THIS_DOCUMENT.to_owned(),
                 CarriedIn::Part { doc_ref, .. } => files.name(doc_ref.id).to_owned(),
             },
-            line: level.line_in(doc),
+            line: level.line_in(by),
         })
         .collect()
 }
 
-/// **A failure's site in words** (`NodeErrorKind::site`): one sentence
+/// **The site of `node`'s failure in words** (`NodeErrorKind::site`): one sentence
 /// per entry, in citing order. A named entity is said by its name and
 /// the read it lies in; one with no name says why it has none and where
 /// it lies, so the reader is told of every entry whether or not the
@@ -2323,6 +2336,7 @@ pub fn carried_lines(
 pub fn site_lines(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
+    node: RecipeNodeId,
     kind: &NodeErrorKind,
 ) -> Vec<Sentence> {
     kind.site()
@@ -2332,7 +2346,13 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read) == Some(name.node)
+                    doc.operation_of(at.read).is_some_and(|on| {
+                        match doc.spelled_at(on, name.node) {
+                            Some(Spelled::Part(instance)) => instance == on,
+                            Some(Spelled::Here) => name.node == on,
+                            None => false,
+                        }
+                    })
                 }
                 _ => false,
             };
@@ -2340,7 +2360,7 @@ pub fn site_lines(
             // it apart from the minter's other names, not its full address.
             pncad::document::Said(
                 &SiteLine(entry, said_by_its_name),
-                Speaker::of(doc).within(evaluation),
+                Speaker::of(doc).within(evaluation).at(node).nested(),
             )
             .sentence()
         })
@@ -2369,7 +2389,14 @@ impl Say for SiteLine<'_> {
         use pncad::document::{NotNamed, SiteName, SiteOn};
         let entry = self.0;
         match &entry.cited {
-            SiteName::Named(name) => say!(f, "at ", by.name(name))?,
+            SiteName::Named(name) => {
+                let by = match entry.on {
+                    SiteOn::Operand(at) => by.through(at.read),
+                    // A body the failed operation was making.
+                    SiteOn::Accumulated { .. } | SiteOn::Built => by.here(),
+                };
+                say!(f, "at ", by.name(name))?;
+            }
             SiteName::NotNamed { key, why } => {
                 let why = match why {
                     NotNamed::Minted => "the operation made, which its input does not hold",
@@ -2424,6 +2451,10 @@ enum Standing<'e> {
     Unevaluated,
     /// A usable value.
     Ok,
+    /// An outline that is only unfinished, and that nothing reads: why
+    /// it has no value, or `None` for a profile with no loops, whose
+    /// value is the empty region.
+    Unfinished(Option<&'e NodeError>),
     /// The row's own failure, and the evaluation that raised it.
     Failed(&'e NodeError, &'e Evaluation<f64>),
     /// Drawn downstream of `through`; `cause_known` is whether the
@@ -2439,6 +2470,11 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     let Some(ev) = evaluation else {
         return Standing::Unevaluated;
     };
+    if ev.unfinished(id) {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
+        return Standing::Unfinished(ev.node_error(id));
+    }
     // standing-read: admitted — the reading itself: the row's status is drawn from the standing
     // this reads, which every row of the tree wears
     match ev.usable(id) {
@@ -2466,12 +2502,21 @@ fn status_of(
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
 ) -> RowStatus {
-    if doc.node(id).is_some_and(crate::graph::is_new_space) {
+    if doc
+        .node(id)
+        .is_some_and(pncad::document::Node::is_new_space)
+    {
         return RowStatus::NoResult;
     }
     match standing(id, evaluation) {
         Standing::Unevaluated => RowStatus::Unevaluated,
         Standing::Ok => RowStatus::Ok,
+        Standing::Unfinished(None) => RowStatus::Unfinished {
+            line: Sentence::from(crate::sketch::NO_LOOPS.to_owned()),
+        },
+        Standing::Unfinished(Some(error)) => RowStatus::Unfinished {
+            line: error.failure(doc, Speaker::of(doc)).headline,
+        },
         Standing::Downstream {
             through,
             cause_known,
@@ -2483,8 +2528,8 @@ fn status_of(
         // asks which node a failure is
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
-            carried: carried_lines(doc, &error.kind, files),
-            site: site_lines(doc, evaluation, &error.kind)
+            carried: carried_lines(Speaker::of(doc).within(evaluation), &error.kind, files),
+            site: site_lines(doc, evaluation, error.node, &error.kind)
                 .into_iter()
                 .map(|line| SiteSaid { line, unlit: None })
                 .collect(),
@@ -2569,6 +2614,7 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
             cause_known: false, ..
         }
         | Standing::Ok
+        | Standing::Unfinished(_)
         | Standing::Unevaluated => None,
     }
 }
@@ -2582,7 +2628,10 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
 pub fn own_error(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<&NodeError> {
     match standing(id, Some(evaluation)) {
         Standing::Failed(error, _) => Some(error),
-        Standing::Ok | Standing::Unevaluated | Standing::Downstream { .. } => None,
+        Standing::Ok
+        | Standing::Unfinished(_)
+        | Standing::Unevaluated
+        | Standing::Downstream { .. } => None,
     }
 }
 
@@ -2959,6 +3008,8 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 ///   is as old as the crate and its history settles nothing;
 ///   `review_gui3_r2::a_document_with_no_result_yet_reads_unevaluated_and_reports_no_faults`
 ///   is the reading held executably.
+/// - [`RowStatus::Unfinished`] is not a fault: nothing is wrong with an
+///   outline still being written.
 /// - [`RowStatus::NoResult`] is not a fault: a `new_space()` has no
 ///   result to be bad.
 /// - [`RowStatus::Ok`] is not a fault, and needs no reason beyond
@@ -2977,7 +3028,7 @@ pub fn has_faults(rows: &[NodeRow]) -> bool {
         // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
         RowStatus::Unevaluated | RowStatus::NoResult => false,
-        RowStatus::Ok => false,
+        RowStatus::Ok | RowStatus::Unfinished { .. } => false,
     })
 }
 

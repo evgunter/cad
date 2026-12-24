@@ -291,7 +291,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
                             topo::ValidationError::Pcurve { finding }
                                 if crate::common::frame_cost::pcurve_escalates(
                                     finding,
-                                    geom_brep::EnvelopeRead::Envelope.key(),
+                                    geom_brep::EnvelopeRead::Envelope.erased(),
                                     PLAIN_ENVELOPE,
                                 )
                         ))
