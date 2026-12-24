@@ -11166,7 +11166,8 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     let bad = |operand, what| BooleanError::InvalidInput { operand, what };
     // THE C8 boundary, stated once: a declared face must sit on a
     // carrier the classification's certified ladder describes, its
-    // `INVENTORY`. Kinds outside it refuse typed at this door; undeclared touching
+    // `INVENTORY`, or be one of two spline faces glued one carrier, which
+    // the face-pair door reads on their nets. Kinds outside it refuse typed at this door; undeclared touching
     // refuses forever at the classification frontiers — the door only
     // widens what a VERIFIED declaration can unlock. Per-class
     // geometric admission (the `Tangent` witness lane) is
@@ -11179,12 +11180,13 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     // can never be covered there either.
     // A declared face key is the caller's input, so a stale one refuses
     // typed; every later read of it is proven.
-    let inventory_face = |body: &Body<T>, f: FaceKey, operand| -> Result<(), BooleanError> {
-        let surface = body
-            .face(f)
-            .map(|f| f.expect_described())
-            .ok_or_else(|| bad(operand, "declared face key does not resolve"))?;
-        if geom_brep::carrier_eq::in_inventory(surface.kind()) {
+    let kind_of = |body: &Body<T>, f: FaceKey, operand| {
+        body.face(f)
+            .map(|f| f.expect_described().kind())
+            .ok_or_else(|| bad(operand, "declared face key does not resolve"))
+    };
+    let inventory_face = |kind, operand, glued_splines| -> Result<(), BooleanError> {
+        if geom_brep::carrier_eq::in_inventory(kind) || glued_splines {
             Ok(())
         } else {
             Err(bad(operand, geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY))
@@ -11206,8 +11208,11 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
                 "one face pair is declared twice under different contact classes",
             ));
         }
-        inventory_face(a, fa, Operand::A)?;
-        inventory_face(b, fb, Operand::B)?;
+        let kinds = (kind_of(a, fa, Operand::A)?, kind_of(b, fb, Operand::B)?);
+        let glued_splines =
+            class.is_one_carrier() && kinds == (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Nurbs);
+        inventory_face(kinds.0, Operand::A, glued_splines)?;
+        inventory_face(kinds.1, Operand::B, glued_splines)?;
     }
     validate_carried(a, &decls.records_a, Operand::A)?;
     validate_carried(b, &decls.records_b, Operand::B)
