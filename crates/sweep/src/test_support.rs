@@ -1393,7 +1393,7 @@ pub fn square_to_round_volume(r: f64, h: f64) -> f64 {
         let arc = [on(deg(from), r), on(mid, r), on(deg(to), r)];
         let weights = [1.0, half.cos(), 1.0];
         quadrature(|u| {
-            let b2 = [(1.0 - u).powi(2), 2.0 * u * (1.0 - u), u * u];
+            let b2 = [(1.0 - u).powi(2), 2.0 * u * (1.0 - u), u.powi(2)];
             let d2 = [-2.0 * (1.0 - u), 2.0 - 4.0 * u, 2.0 * u];
             let sum = |basis: [f64; 3]| {
                 let mut q = [0.0; 4];
@@ -1421,7 +1421,7 @@ pub fn square_to_round_volume(r: f64, h: f64) -> f64 {
             })
         })
     };
-    let cap = h * core::f64::consts::PI * r * r;
+    let cap = h * core::f64::consts::PI * r.powi(2);
     (walls.into_iter().map(wall).sum::<f64>() + cap) / 3.0
 }
 
