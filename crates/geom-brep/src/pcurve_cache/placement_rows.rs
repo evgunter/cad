@@ -1170,3 +1170,47 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
         );
     }
 }
+
+/// **The chart's own bounds read a round spheroid as its sphere**, at
+/// equal radii and at a difference of 5ε of either sign: the frame's
+/// rounding and the latitude's lever. At 10:1 the lever reads the greater
+/// radius, whichever it is.
+#[test]
+fn a_round_spheroids_bounds_are_its_spheres() {
+    use super::{Placement, frame_defect};
+    let tol = Tol::witness();
+    let near = 5.0 * tol.eps();
+    // An axis off the coordinate directions, so the frame rounds.
+    let frame = geom::Frame::new(
+        Point3::new(0.2, -0.1, 0.3),
+        Vec3::new(0.3, 0.4, 0.7),
+        Vec3::new(0.4, -0.3, 0.0),
+    );
+    let spheroid = |a: f64, c: f64| Surface::Spheroid {
+        frame,
+        radii: geom::SpheroidRadii::fixture(a, c, tol),
+    };
+    let r = 1.3;
+    let carrier = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+    let levers = |s: &Surface<f64>| Placement::over((0.0, 2.0), &carrier, s).levers;
+    let ball = Surface::Sphere {
+        frame,
+        radius: geom::Radius::fixture(r, tol),
+    };
+    for (a, c) in [(r, r), (r + near, r), (r, r + near)] {
+        let slack = 4.0 * (a - c).abs() + 1e-14;
+        let s = spheroid(a, c);
+        let (mine, its) = (frame_defect(&s, 0.0), frame_defect(&ball, 0.0));
+        assert!(its > 0.0, "the frame rounds");
+        assert!(
+            (mine / its - 1.0).abs() <= slack,
+            "({a}, {c}): {mine}, {its}"
+        );
+        let (mine, its) = (levers(&s), levers(&ball));
+        assert!((mine.latitude - its.latitude).abs() <= slack);
+        assert_eq!((mine.azimuth, mine.tube), (its.azimuth, its.tube));
+    }
+    for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+        assert_eq!(levers(&spheroid(a, c)).latitude, 1.0);
+    }
+}

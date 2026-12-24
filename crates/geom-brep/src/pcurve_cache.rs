@@ -13143,17 +13143,14 @@ fn farthest_at<T: Real>(
         Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
             (frame.origin(), radius.get())
         }
-        Surface::Spheroid { frame, radii } => (
-            frame.origin(),
-            radii.equatorial_radius().max(radii.polar_radius()),
-        ),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let center = frame.origin();
             (center, major_radius.abs() + minor_radius)
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("farthest_at: the incidence test reads an analytic chart")
+        // As [`chart_distance`]'s.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            unreachable!("farthest_at: the incidence test reads a chart with a distance")
         }
     };
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
