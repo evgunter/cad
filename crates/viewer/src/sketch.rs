@@ -197,6 +197,7 @@ pub fn fresh_arc(mode: ArcMode) -> ArcData<f64> {
             side: ArcSide::Left,
             len: 0.01,
         },
+        ArcMode::End => ArcData::End { target },
     }
 }
 
@@ -759,7 +760,8 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         match spec {
             ProgramArcData::Bulge { target, .. }
             | ProgramArcData::Via { target, .. }
-            | ProgramArcData::Center { target, .. } => Some(target),
+            | ProgramArcData::Center { target, .. }
+            | ProgramArcData::End { target } => Some(target),
             ProgramArcData::Radius { .. }
             | ProgramArcData::Sweep { .. }
             | ProgramArcData::ArcLen { .. } => None,
@@ -3382,7 +3384,7 @@ impl Leg {
     /// The way it turns, where its form writes that.
     fn turns(self) -> Option<ArcSide> {
         let left = match self {
-            Self::To(_) | Self::Arc(ArcData::Via { .. }) => return None,
+            Self::To(_) | Self::Arc(ArcData::Via { .. } | ArcData::End { .. }) => return None,
             Self::Arc(
                 ArcData::Radius { side, .. }
                 | ArcData::Sweep { side, .. }
@@ -3406,7 +3408,8 @@ fn winding_to(side: ArcSide) -> ArcSweep {
 }
 
 /// `spec` turned to `side`, in the way its form writes it; an arc through
-/// a point turns as the point says.
+/// a point turns as the point says, and one known by its end as its end
+/// does.
 fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
     let left = side == ArcSide::Left;
     match spec {
@@ -3415,7 +3418,7 @@ fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
         | ArcData::ArcLen { side: at, .. } => *at = side,
         ArcData::Bulge { b, .. } => *b = if left { b.abs() } else { -b.abs() },
         ArcData::Center { winding, .. } => *winding = winding_to(side),
-        ArcData::Via { .. } => {}
+        ArcData::Via { .. } | ArcData::End { .. } => {}
     }
 }
 
@@ -4112,6 +4115,9 @@ impl Site {
             } => {
                 *c = self.landing(grid, middle(point(nth, at)));
                 *winding = around;
+            }
+            ArcData::End { target: at } => {
+                point(nth, at);
             }
         };
         let corner = grid.size(placing.share * self.corner());
