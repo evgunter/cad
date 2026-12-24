@@ -214,3 +214,10 @@ none of the carve's commits, the same cap refuses. Filed on TESSLANE
 (`a-filleted-rods-flat-cap-holds-its-closing-point-twice-and-does-not-mesh`,
 on canal/carve). Its cure is a small unit that CANAL offers to take, since
 the tee needs it and TESSLANE has no orchestrator in session.
+
+State at 10:15Z. The coaxial PR's first hosted run found three source
+gates, two test files that a merge with main broke, and a count of the
+tolerance study that moved (215 leaves certify where 211 did); its author
+is on them and has to defend the count. The tee's cap has a cloud lane of
+its own waiting for a machine (canal/rod-cap). All else is in fix passes,
+except the growth's second review.
