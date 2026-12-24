@@ -2347,3 +2347,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:30Z **PR 10636 (four P1 rows, tracker only) is being merged** at cc112b7958. The P0 fix's code starts now, beside the count of slow rows (118 of 2,491 read, touch-named first; no spline-edge reading yet).
 
 2026-12-24 15:31Z **Two drafts from the torus line lane, not frozen yet:** PR 10686 (a torus corner between a meridian and a spiric; M, stacked on 10586; seed 1's rod still waits for 10438) and PR 10687 (thin bores, by the tube's chord; M, main): bores at 1.01, 1.04 and 1.07 bands are `Embedded`. TORUS-CUT-SMALL is traced next.
+
+2026-12-24 15:33Z **SLOW-EXACT is not the gate's.** The time is the test's contradiction checker over two predicates of the smooth-contact reader; main had it too (1,253 s and 1,011 s on 23 December) until PR 10178, which comes with merge 5. The gate's own question adds nothing to it; the builds take 5 s. Four of the other five were as slow on main then; `e6_split_reads…` is still open. COLLAPSED is one loft of eleven (spline 3v1/5v1, pair budget), being traced.
