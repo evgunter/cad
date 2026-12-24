@@ -4488,7 +4488,7 @@ fn ring_order<T: Decide>(
 /// for a stored loop. `normal` is the face's OUTWARD normal, read by
 /// [`choose_roles`] through [`face_outward_normal`] with the sense folded
 /// in; the run's stored traversal carries the other sign. A run whose turn
-/// is not read refuses, naming two of its edges
+/// is not read refuses and says why
 /// ([`super::loop_turn_refused`]). On a curved face a run whose chart area
 /// reads Zero is a loud desync.
 ///
@@ -7282,8 +7282,8 @@ mod folded_run_rows {
     }
 
     /// Whether `r` is the refusal of a planar run whose turn is not read
-    /// and whose corners do not all stand on its chord: naming two edges,
-    /// or, where `crosses`, the kernel's own.
+    /// and whose corners do not all stand on its chord, and says why: two
+    /// edges near each other, or, where `crosses`, the kernel's own defect.
     fn unread(r: &Result<Halves, BooleanError>, crosses: bool) -> bool {
         match r {
             Err(BooleanError::Escalated {
