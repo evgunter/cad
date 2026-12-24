@@ -475,20 +475,6 @@ geom_core::decisions! {
         OverlapCornerBend,
         /// That side read at its arm's two bounds disagrees.
         OverlapCornerBendStraddle,
-        /// The direction leaves the first bound inward.
-        WedgeAfterLeaving,
-        /// The direction is short of the second bound.
-        WedgeBeforeArriving,
-        /// The corner turns under or over a half turn.
-        WedgeTurn,
-        /// A corner of no turn is straight, or a spike.
-        WedgeStraight,
-        /// A side read at its arm's two bounds disagrees.
-        WedgeStraddle,
-        /// A direction along a bound leaves it to one side.
-        WedgeBend,
-        /// That side read at its arm's two bounds disagrees.
-        WedgeBendStraddle,
         /// Two spans' ends are in order past their rounding charge.
         ///
         /// The census's own rows for two spans' ends read past
@@ -527,7 +513,8 @@ struct EdgeGeo<T: Real> {
     /// The point keys `v0` and `v1` sit on; `None` for a segment no
     /// body holds.
     points: [Option<PointKey>; 2],
-    /// The unit direction from `p0` to `p1`.
+    /// The unit direction from `p0` to `p1`, read off the edge's planes as
+    /// well where a body holds it ([`crate::straight_edge`]).
     dir: UnitVec3<T>,
     /// The length from `p0` to `p1` (positive on tier-2 bodies).
     len: T,
@@ -2089,7 +2076,9 @@ impl<T: Decide> Corner<T> {
         {
             Ok(holds) => Some(holds),
             Err(cause) => {
-                errors.push(ValidationError::CensusEscalated { cause });
+                errors.push(ValidationError::CensusEscalated {
+                    cause: cause.erased(),
+                });
                 None
             }
         }
@@ -2172,32 +2161,30 @@ pub(crate) type EdgeHalves<T> = (
     (geom_brep::PlacedReach<T>, geom_brep::PlacedReach<T>),
 );
 
-/// **Edge `e`'s two halves at `q`, a point on it at the carrier's
-/// parameter `t`**: each read from `q`'s foot on the carrier
-/// ([`crate::cover::halves_reach`]) and placed at `q`, the gap between
-/// the two carried ([`geom_brep::EdgeReach::placed_at`]); toward `t1`
-/// first. `None` where the edge, its carrier or its ends do not resolve.
+/// **Edge `e`'s two halves at `q`, a point on it at the parameter `t` of
+/// `carrier`**, which is the edge's over `span` as
+/// [`crate::straight_edge::carrier_read`] hands the two: each read from
+/// `q`'s foot on the carrier ([`crate::cover::halves_reach`]) and placed at
+/// `q`, the gap between the two carried
+/// ([`geom_brep::EdgeReach::placed_at`]); toward the span's end first.
+/// `None` where the edge or its ends do not resolve.
 fn edge_halves<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
+    (carrier, span): (&geom::Curve3<T>, (T, T)),
     t: T,
     q: Point3<T>,
 ) -> Option<(geom_brep::PlacedReach<T>, geom_brep::PlacedReach<T>)> {
-    let curve = body.edge(e)?.certified()?;
     let (v0, v1) = body.edge_vertices(e)?;
     let point = |v| {
         body.get_vertex(v)
             .and_then(|d| body.get_point(d.point))
             .copied()
     };
-    let foot = curve.carrier().eval(t);
+    let foot = carrier.eval(t);
     // cover-reader: refuses — an edge's two halves at a contact point, each half's reach read from the point's foot on the edge and placed at the point with the gap carried: the wedge decides at both bounds and acts only where they agree, so a bigger cover only turns agreement into a straddle, which leaves the pair unread
-    let (to_t1, to_t0) = crate::cover::halves_reach(
-        curve.carrier(),
-        (t, curve.params()),
-        foot,
-        (point(v0)?, point(v1)?),
-    );
+    let (to_t1, to_t0) =
+        crate::cover::halves_reach(carrier, (t, span), foot, (point(v0)?, point(v1)?));
     Some((to_t1.placed_at(q), to_t0.placed_at(q)))
 }
 
@@ -2219,7 +2206,7 @@ fn face_cone<T: geom::StoresFoot>(
                 return Ok(Cone::Full);
             };
             // A straight edge's departure from the point is the edge's
-            // own direction, the snapshot's chord, not a unit tangent
+            // own direction, the snapshot's, not a unit tangent
             // ([`curved::edge_tangent_at`]); each half levered at its own
             // reach from the point ([`edge_halves`]).
             let (dir, (to_t1, to_t0)) = match geo.line_edge(e) {
@@ -2228,12 +2215,12 @@ fn face_cone<T: geom::StoresFoot>(
                         .edge(e)
                         .and_then(|edge| edge.certified())
                         .ok_or(Unread::Unbuilt)?;
-                    let (t0, t1) = curve.params();
-                    let t = curve
-                        .carrier()
-                        .param_near(q, geom::mid_param(t0, t1))
+                    let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+                    let t = carrier
+                        .param_near(q, geom::mid_param(span.0, span.1))
                         .ok_or(Unread::Unbuilt)?;
-                    (g.dir, edge_halves(body, e, t, q).ok_or(Unread::Unbuilt)?)
+                    let halves = edge_halves(body, e, (&carrier, span), t, q);
+                    (g.dir, halves.ok_or(Unread::Unbuilt)?)
                 }
                 None => {
                     let mut refused = Vec::new();
@@ -2971,7 +2958,7 @@ fn edge_geo<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
     let p1 = *body.points.get(k1)?;
     let sides = crate::readback::edge_sides(body, key).ok()?;
     let (f_plus, f_minus) = sides.faces();
-    let chord = p1 - p0;
+    let read = crate::straight_edge::course(body, key)?;
     Some(EdgeGeo {
         key,
         v0,
@@ -2979,8 +2966,8 @@ fn edge_geo<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
         p0,
         p1,
         points: [Some(k0), Some(k1)],
-        dir: UnitVec3::squared(chord),
-        len: chord.norm(),
+        dir: read.line.dir,
+        len: read.length,
         f_plus,
         f_minus,
     })
@@ -3134,16 +3121,82 @@ pub(crate) fn shared_segments<T: Real>(body: &Body<T>) -> Vec<CollinearOverlap<T
     found
 }
 
+geom_core::decisions! {
+    /// Which side of a line's material wedge a direction leaves to
+    /// ([`strictly_inside`]).
+    pub enum LineWedgeRead {
+        /// The direction leaves the first bound inward.
+        AfterLeaving,
+        /// The direction is short of the second bound.
+        BeforeArriving,
+        /// The corner turns under or over a half turn.
+        Turn,
+        /// A corner of no turn is straight, or a spike.
+        Straight,
+        /// A side read at its arm's two bounds disagrees.
+        Straddle,
+        /// A direction along a bound leaves it to one side.
+        Bend,
+        /// That side read at its arm's two bounds disagrees.
+        BendStraddle,
+    }
+}
+
+/// **The margin a lower door refused a line's wedge by**: the face's
+/// normal where the line is, the wedge's turn, or a run's end on one of
+/// its edges. Those doors serve other questions elsewhere, so what fixes
+/// this one's is where it was asked. Its field is this module's, filled
+/// only from one of their refusals.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WedgeMargin {
+    diag: Indeterminate,
+}
+
+impl WedgeMargin {
+    /// The reading.
+    pub(crate) fn reading(self) -> Indeterminate {
+        self.diag
+    }
+
+    /// The margin a face's normal was refused by, `None` where it was
+    /// refused by none.
+    fn of_normal(why: &crate::face_normal::NormalAtError) -> Option<Self> {
+        match *why {
+            crate::face_normal::NormalAtError::Escalated { diag, .. } => Some(Self { diag }),
+            _ => None,
+        }
+    }
+
+    /// The margin a wedge's shape was refused by, `None` where a sheet's
+    /// length scales nothing.
+    fn of_shape(fault: geom_brep::sector_shape::SectorFault) -> Option<Self> {
+        use geom_brep::sector_shape::SectorFault;
+        match fault {
+            SectorFault::Rung { diag, .. } => Some(Self { diag }),
+            SectorFault::NonFiniteChord | SectorFault::UnderflowedChord => None,
+        }
+    }
+
+    /// The margin a run's end was refused on a span by, `None` where the
+    /// refusal is no escalation.
+    fn of_contact(why: &geom_brep::curve_pair::SpanRefusal) -> Option<Self> {
+        why.escalation().ok().map(|diag| Self { diag })
+    }
+}
+
 /// Why [`line_wedges`] could not answer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum WedgeRefusal {
-    /// A decision landed in band, or a wedge has no reading at this
-    /// tolerance (a spike, an arm too short to meter). Every reading is
-    /// of the surfaces of the faces meeting on the line, which a
-    /// Boolean's result carries unchanged from its operands, so moving
-    /// the parts reaches it: the Boolean types it as an escalation of
-    /// its input ([`crate::boolean::BooleanDecision::LineWedges`]).
-    Undecided(Indeterminate),
+    /// Which side of a wedge a direction leaves to landed in band. This
+    /// and [`Self::Undecided`] read the surfaces of the faces meeting on
+    /// the line, which a Boolean's result carries unchanged from its
+    /// operands, so moving the parts reaches them: the Boolean types both
+    /// as an escalation of its input
+    /// ([`crate::boolean::BooleanDecision::LineWedges`]).
+    Inside(Escalation<LineWedgeRead>),
+    /// A lower door's decision landed in band, or a wedge has no reading
+    /// at this tolerance (a spike, an arm too short to meter).
+    Undecided(WedgeMargin),
     /// This edge's wedge has no reading, for one of three reasons:
     /// a face of it with no tangent plane where it meets the line, so
     /// no sheet there ([`crate::CurvedUnread::Unreadable`]); its two sheets
@@ -3164,7 +3217,8 @@ impl WedgeRefusal {
     /// [`Aborts`] where the reason refuses the whole query.
     fn refusal(&self) -> Result<Refusal, Aborts> {
         match self {
-            Self::Undecided(diag) => Ok(Refusal::Margin(*diag)),
+            Self::Inside(why) => Ok(Refusal::Margin(why.erased())),
+            Self::Undecided(margin) => Ok(Refusal::Margin(margin.reading())),
             Self::Unread(_, why) => why.refusal(),
         }
     }
@@ -3387,20 +3441,20 @@ fn wedge<T: Decide>(
                 Err(WedgeRefusal::Unread(e.key, TouchUnread::PendingFace))
             }
             Ok(Some(n)) => Ok(n),
-            Err(crate::face_normal::NormalAtError::Escalated { diag, .. }) => {
-                Err(WedgeRefusal::Undecided(diag))
-            }
             Ok(None) => Err(WedgeRefusal::Unread(
                 e.key,
                 TouchUnread::Curved(CurvedUnread::Unreadable),
             )),
-            Err(why) => Err(WedgeRefusal::Unread(
-                e.key,
-                match why.standing() {
-                    Err(row) => TouchUnread::NormalFault(row),
-                    Ok(_) => TouchUnread::Curved(CurvedUnread::Unreadable),
-                },
-            )),
+            Err(why) => Err(match WedgeMargin::of_normal(&why) {
+                Some(margin) => WedgeRefusal::Undecided(margin),
+                None => WedgeRefusal::Unread(
+                    e.key,
+                    match why.standing() {
+                        Err(row) => TouchUnread::NormalFault(row),
+                        Ok(_) => TouchUnread::Curved(CurvedUnread::Unreadable),
+                    },
+                ),
+            }),
         };
     // The plus half runs along `e.dir` on `f_plus`, the minus half back
     // on `f_minus`; each sheet is the face's normal crossed with its
@@ -3425,13 +3479,10 @@ fn wedge<T: Decide>(
             } if diag.margin.rejected_sign().is_some() => {
                 WedgeRefusal::Unread(e.key, TouchUnread::Degenerate)
             }
-            geom_brep::sector_shape::SectorFault::Rung { diag, .. } => {
-                WedgeRefusal::Undecided(diag)
-            }
-            geom_brep::sector_shape::SectorFault::NonFiniteChord
-            | geom_brep::sector_shape::SectorFault::UnderflowedChord => {
-                WedgeRefusal::Unread(e.key, TouchUnread::ChordScale)
-            }
+            fault => WedgeMargin::of_shape(fault).map_or(
+                WedgeRefusal::Unread(e.key, TouchUnread::ChordScale),
+                WedgeRefusal::Undecided,
+            ),
         },
     )?;
     let (own, next) = (shape.unit_own.get(), shape.unit_next.get());
@@ -3465,13 +3516,13 @@ fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bo
         sheet(v),
         band,
     )
-    .map_err(WedgeRefusal::Undecided)
+    .map_err(WedgeRefusal::Inside)
 }
 
 /// [`strictly_inside`]'s predicate names: tier 3's pinch-corner
 /// reading, asked of a line's wedges under names of its own, so the K
 /// stream keeps the two questions apart.
-const LINE_WEDGE: crate::validate::WedgeNames<CensusRead> = crate::rows::LINE_WEDGE;
+const LINE_WEDGE: crate::validate::WedgeNames<LineWedgeRead> = crate::rows::LINE_WEDGE;
 
 fn snapshot<T: Decide>(body: &Body<T>) -> Geo<T> {
     let resolved: Vec<(VertexKey, PointKey, Point3<T>)> = body
@@ -5207,7 +5258,7 @@ pub(crate) fn line_on_quadric_carrier<N: geom_core::decision::Names, T: Decide>(
     p1: Point3<T>,
     name: N,
     band: Band,
-) -> Option<Result<bool, Indeterminate>> {
+) -> Option<Result<bool, N::Escalation>> {
     use geom_brep::variety::{Piece, Variety};
     let variety = Variety::ruled(surface)?;
     Some(
@@ -5376,7 +5427,9 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                 Some(Ok(true)) => {}
                 None | Some(Ok(false)) => continue,
                 Some(Err(cause)) => {
-                    errors.push(ValidationError::CensusEscalated { cause });
+                    errors.push(ValidationError::CensusEscalated {
+                        cause: cause.erased(),
+                    });
                     continue;
                 }
             }
@@ -5630,7 +5683,7 @@ fn floor_and_wedge<T: Decide>(
     };
     match wedge(body, &EdgeAt::line(e), p, band) {
         Ok(w) => Ok((floor, w)),
-        Err(WedgeRefusal::Undecided(_)) => Err(TouchUnread::InBand),
+        Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => Err(TouchUnread::InBand),
         Err(WedgeRefusal::Unread(_, why)) => Err(why),
     }
 }
@@ -6089,7 +6142,7 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
     };
     for e in edges {
         let w = wedge(body, &EdgeAt::line(e), at, band).map_err(|why| match why {
-            WedgeRefusal::Undecided(_) => TouchUnread::InBand,
+            WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_) => TouchUnread::InBand,
             WedgeRefusal::Unread(_, why) => why,
         })?;
         if !(reaches(planar_face(geo, e.f_plus), w.own)?
@@ -6932,7 +6985,7 @@ fn edge_crossings<T: geom::StoresFoot>(
     // Two straight segments from one point meet nowhere else unless they
     // run together, and a shared run is no cut either.
     let straight = stored.is_none_or(|c| !c.carrier().is_curved());
-    if matches!(edge, LoopEdge::Chord) && straight && shares_an_end(body, e, side.key) {
+    if matches!(edge, LoopEdge::Straight(_)) && straight && shares_an_end(body, e, side.key) {
         return Some(Vec::new());
     }
     let meets = |errors: &mut Vec<ValidationError>| {
@@ -6940,7 +6993,7 @@ fn edge_crossings<T: geom::StoresFoot>(
             .map_err(|r| refuse_crossing(face, r, errors))
             .ok()
     };
-    if !matches!(edge, LoopEdge::Chord) {
+    if !matches!(edge, LoopEdge::Straight(_)) {
         return meets(errors);
     }
     // A chord of no length is null scaffolding, a coincident copy of its
@@ -6985,19 +7038,21 @@ fn meetings<T: geom::StoresFoot>(
     // A straight edge with no certified curve of its own is the segment
     // between its loop ends.
     let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
-    let (boundary, at) = match (edge, stored) {
-        (LoopEdge::Chord, Some(curve)) => (
-            CarrierSpan::new(curve.carrier(), curve.params()),
-            CutAt::Crossing(side.key),
-        ),
-        (LoopEdge::Chord, None) => (
+    let own = stored.map(|curve| crate::straight_edge::carrier_read(body, side.key, curve));
+    let (boundary, at) = match (edge, &own) {
+        (LoopEdge::Straight(_), Some((carrier, span))) => {
+            (CarrierSpan::new(carrier, *span), CutAt::Crossing(side.key))
+        }
+        (LoopEdge::Straight(_), None) => (
             CarrierSpan::new(&chord, (T::zero(), (b - a).norm())),
             CutAt::Crossing(side.key),
         ),
-        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some(curve)) => (
-            CarrierSpan::new(curve.carrier(), curve.params()),
-            CutAt::CurvedCrossing(side.key),
-        ),
+        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some((carrier, span))) => {
+            (
+                CarrierSpan::new(carrier, *span),
+                CutAt::CurvedCrossing(side.key),
+            )
+        }
         (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), None) => {
             return Err(CrossRefusal::Unsupported(ContainError::LoopUnreadable(
                 side.r#loop,
@@ -8487,7 +8542,8 @@ fn side_points<T: geom::StoresFoot>(
         .collect()
 }
 
-/// **Curved edge `edge` as [`wedge`] reads it at its parameter `t`**:
+/// **Curved edge `edge` as [`wedge`] reads it at the parameter `t`** of what
+/// [`crate::straight_edge::carrier_read`] hands (`curved::read` takes the same):
 /// its faces, its carrier's unit tangent there, which its plus half runs
 /// along (the carrier's parameters run `he_plus` forward), and its
 /// extent from below as the arm. An edge with no certified curve, or a
@@ -8509,17 +8565,17 @@ fn curved_edge_at<T: Decide>(
         return Err(unread);
     };
     let (f_plus, f_minus) = sides.faces();
-    let Ok((dir, _)) = curve.carrier().deriv(t).checked_direction() else {
+    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, edge, curve);
+    let Ok((dir, _)) = carrier.deriv(t).checked_direction() else {
         return Err(unread);
     };
-    let (t0, t1) = curve.params();
     Ok(EdgeAt {
         key: edge,
         f_plus,
         f_minus,
         dir,
-        from: curve.carrier().eval(t0),
-        arm: geom_brep::edge_extent_inf(curve.carrier(), t0, t1).length(),
+        from: carrier.eval(t0),
+        arm: geom_brep::edge_extent_inf(&carrier, t0, t1).length(),
     })
 }
 
@@ -11564,7 +11620,9 @@ fn wedge_sides(read: WedgeTest) -> (TouchSides, Option<EdgeKey>) {
     match read {
         Ok(None) => (TouchSides::Rest(rest_read::RestRead::wedges_apart()), None),
         Ok(Some(_)) => (TouchSides::Crossing, None),
-        Err((_, WedgeRefusal::Undecided(_))) => (TouchSides::Unread(TouchUnread::InBand), None),
+        Err((_, WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_))) => {
+            (TouchSides::Unread(TouchUnread::InBand), None)
+        }
         Err((_, WedgeRefusal::Unread(edge, why))) => (TouchSides::Unread(why), Some(edge)),
     }
 }
@@ -15014,11 +15072,15 @@ fn span_along<T: Real>(p0: Point3<T>, dir: UnitVec3<T>, len: T) -> EdgeGeo<T> {
 
 /// **A line edge as its stored line holds it**: the span from the
 /// line's point at the start of the edge's interval, along the line's
-/// direction, to the interval's end, with `edge`'s keys and faces. A
-/// vertex is the body's cache of where an edge ends and the line is what
-/// the edge is (`[intent.stored]`), so a direction read off two vertices
-/// that share a boxed coordinate carries that box where the line holds
-/// none.
+/// direction, to the interval's end, with `edge`'s keys and faces.
+///
+/// The edge itself runs from vertex to vertex ([`crate::straight_edge`]),
+/// and its stored line passes both within the band's zero, which
+/// certification's endpoint check decided. [`line_passes`] asks how far a ray
+/// stands from the line and how far along it they come closest, and takes
+/// neither end for the vertex, so it may read this one. Over a box a line
+/// stored with a narrow direction then keeps it, where two vertices that
+/// share a boxed coordinate give their chord a wide one.
 fn on_its_line<T: Real>(
     edge: &EdgeGeo<T>,
     (line, (t0, t1)): (geom::Line<T>, (T, T)),
@@ -19943,7 +20005,15 @@ mod tests {
     ) -> (Option<Vec<(f64, CutAt)>>, Vec<ValidationError>) {
         use crate::containment::LoopEdge;
         let mut errors = Vec::new();
-        let cuts = edge_crossings(body, e, face, &LoopEdge::Chord, side, band, &mut errors);
+        let cuts = edge_crossings(
+            body,
+            e,
+            face,
+            &LoopEdge::Straight(None),
+            side,
+            band,
+            &mut errors,
+        );
         (cuts, errors)
     }
 
@@ -27723,17 +27793,16 @@ mod arc_interiors {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod line_wedges_ranking {
-    use geom_core::{Band, Indeterminate, MarginDiag};
+    use geom_core::{Band, Margin};
 
-    use super::{EdgeKey, TouchUnread, WedgeRefusal, wedges_overlap};
+    use super::{EdgeKey, LineWedgeRead, TouchUnread, WedgeRefusal, wedges_overlap};
 
     fn in_band() -> WedgeRefusal {
-        WedgeRefusal::Undecided(Indeterminate {
-            margin: MarginDiag::value(5e-9),
-            band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
-            terminal_sliver: false,
-        })
+        let band = Band::new(1e-9, 1e-8).expect("a valid band");
+        WedgeRefusal::Inside(
+            crate::validate::decide(LineWedgeRead::Turn, Margin::of(5e-9), band)
+                .expect_err("a margin inside the band"),
+        )
     }
 
     fn unread() -> WedgeRefusal {
@@ -27784,7 +27853,7 @@ mod line_wedges_ranking {
         assert!(
             matches!(
                 read(1, |_, k| if k == 0 { Err(in_band()) } else { Ok(false) }),
-                Err((0, WedgeRefusal::Undecided(_)))
+                Err((0, WedgeRefusal::Inside(_)))
             ),
             "with no probe inside, the probe in band refuses"
         );
@@ -28917,13 +28986,10 @@ mod edge_halves_rows {
             })
             .expect("a box has a line edge");
         let curve = body.edge(e).unwrap().certified().unwrap();
-        let (t0, t1) = curve.params();
+        let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, e, curve);
         let q = a + (b - a) * 0.25;
-        let t = curve
-            .carrier()
-            .param_near(q, geom::mid_param(t0, t1))
-            .unwrap();
-        let (to_t1, to_t0) = super::edge_halves(&body, e, t, q).unwrap();
+        let t = carrier.param_near(q, geom::mid_param(t0, t1)).unwrap();
+        let (to_t1, to_t0) = super::edge_halves(&body, e, (&carrier, (t0, t1)), t, q).unwrap();
         // A sine whose product with a quarter of the edge is inside the
         // band's zero, and with three quarters past it: each half reads it
         // at its own reach (a placed half gives no bounds out, so the row
