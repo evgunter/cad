@@ -65,6 +65,7 @@ mod spout_union_runs {
     use demo_tour::teapot::*;
     use pncad::geom::Curve3;
     use pncad::geom_core::{Point3, Tol};
+    use pncad::topo::{WedgeReach, edge_faces};
 
     /// The farthest of `stations` from the points of `carrier` at 4001
     /// even steps over `(t0, t1)`: never under the stations' distance
@@ -84,7 +85,7 @@ mod spout_union_runs {
             .fold(0.0, f64::max)
     }
 
-    /// Each run tier 3 keeps from a seam whose span is not its carrier's
+    /// Each wall's run from a seam whose span is not its carrier's
     /// domain is never past the run its stations show sampled against
     /// the whole carrier, and not under 98 hundredths of it. The
     /// population is asserted whole: 32 such runs, 8 of them where the
@@ -97,26 +98,38 @@ mod spout_union_runs {
         let body = spout_union_body(tol).expect("the spout's union builds at the default eps");
         let geometric = pncad::topo::geometric(&body, tol).expect("tier 3 holds the spout's union");
         let (mut short, mut over) = (0, 0);
-        for run in geometric.edge_runs_beside_their_stations() {
-            let Curve3::Nurbs(spline) = &run.carrier else {
+        let body = geometric.body();
+        let wedges = WedgeReach::for_runs(body);
+        for (edge, record) in body.edges() {
+            let curve = body.get_curve_geom(record.curve).expect("the edge's curve");
+            let curve = curve.certified().expect("no null edge at rest");
+            let (carrier, span) = (curve.carrier(), curve.params());
+            let Curve3::Nurbs(spline) = carrier else {
                 continue;
             };
             let domain = spline.domain();
-            if run.span == domain {
+            if span == domain {
                 continue;
             }
-            short += 1;
-            let whole = sampled_run(&run.carrier, domain, &run.stations);
-            let arc = sampled_run(&run.carrier, run.span, &run.stations);
-            if arc > 1.05 * whole {
-                over += 1;
+            let faces = edge_faces(body, edge);
+            for (face, run) in faces
+                .into_iter()
+                .zip(wedges.runs_from_edge(faces, carrier, span))
+            {
+                short += 1;
+                let stations = wedges.stations_of(face);
+                let whole = sampled_run(carrier, domain, &stations);
+                let arc = sampled_run(carrier, span, &stations);
+                if arc > 1.05 * whole {
+                    over += 1;
+                }
+                let run = run.length();
+                assert!(
+                    (0.98 * whole..=whole).contains(&run),
+                    "a seam over {span:?} of {domain:?}: run {run}, sampled {whole}, the arc \
+                     alone {arc}"
+                );
             }
-            let kept = run.kept.length();
-            assert!(
-                (0.98 * whole..=whole).contains(&kept),
-                "a seam over {:?} of {domain:?}: kept {kept}, sampled {whole}, the arc alone {arc}",
-                run.span
-            );
         }
         assert_eq!(
             (short, over),

@@ -51,8 +51,8 @@ it.
   minted ids), and a permuted arena.
 - **NS2, one grammar.** Every entity takes one of four forms, read off
   the finished body:
-  - **Carried**: one input entity whole, `From { read, of }` or a
-    pass-through.
+  - **Carried**: one input entity, by its own name, under a copy's or a
+    piece's mark where the operation makes one.
   - **Merged**: it covers several, `Merged(flat set)`.
   - **Met**: it arises where input entities meet and lies in none of its
     own dimension (`Seam`, `Crossing`, `EdgeCrossing`), spelled as the
@@ -91,49 +91,67 @@ holds no float and no arena key, and belongs to its document.
 **N1, the scope.** There is one table per output variable, and a name
 tells apart only what that variable holds.
 
-- **An operation with several outputs never says in a name which one
-  holds the entity.** The variable says it. So a split's roles carry no
-  half.
-- **A family's names carry `Member { at, of }`**, keyed by the ids of
-  its index variables, because a family is one variable holding a body
-  per index.
-- **What only passes an entity on adds no segment.** That is a
-  placement's copy, a mirror's image, a drafted body, an instance, a
-  source, a split's uncut entity, and what an operation that continues a
-  body keeps of it: a cut of its `from`, a fillet, a chamfer and a shell
-  of theirs. How a body came here is the recipe's to state
-  (`[one-way]`), and an operation that keeps an entity did not make it.
-  - What an operation makes or merges is named at it. A piece that it
-    cuts is its parent's name with the piece's qualifier (N2).
+- **A name says what made an entity, which copy it is on, and which piece
+  of an assembly it is in. It never says which operations the entity
+  passed through.** How a body came here is the recipe's to state
+  (`[one-way]`), and an operation that keeps an entity did not make it. So
+  a cut, a blend, a shell, a draft, a split, a union and an intersect pass
+  on the names of what they keep, of every body that they read.
+  - What an operation makes or merges is named at it. A piece that it cuts
+    is its parent's name with the piece's qualifier (N2).
   - **It re-points nothing and rebinds nothing** (REFERENCES DM6, N5). A
     selection is a read and a name, and an edit upstream changes neither.
     A name passed on denotes the same entity, or what is left of it in
-    one piece: a face trimmed, or an edge shortened (N4). Where it is
-    divided, merged into something larger, or gone, the name does not
-    resolve, and says so.
+    one piece: a face trimmed, or an edge shortened. Where it is divided,
+    merged into something larger, or gone, the name does not resolve, and
+    says so. The current means, for an edge: a piece states its ends (N2),
+    and the table keeps what is left of an edge that was shortened (N4).
   - **It never asks whether operations commute.** Each states what it did
-    to its own inputs, in the recipe's order.
-  - Paint stays on the body that it was put on, and on that body's
-    copies. A paint key states its read, so paint stops at an operation
-    that continues the body, although the name goes on.
-  - A member of a family that such an operation reads is passed on as the
-    family names it, `Member { at, of }`.
-  - A placed part's names are in the part's own ids, which this document
-    can have minted too. The first operation that continues the copy marks
-    each with the instance, `Copy(of)` at the instance's node
-    (`names::PlacedPart`), and never with itself. So an operation put
-    in just after the part, or taken out, renames nothing above it. The
-    copy itself, and what only passes it on, hold the names bare (ASSEMBLY
-    A3), and a selection moves between the two spellings with the edit
-    that moves it: a delete, an inline, a split, a takeover.
-- **An operation that gathers bodies says which one an entity is of**, by
-  `From { read, of }`, keyed by the variable it read: a union, an
-  intersect, a `⊔`, and a cut for its tools. So copies of one body are told
-  apart by the variable each is in. A cut has both seats, and the seat
-  decides, never the read: `xs[1] − xs[0]` reads one variable in both.
-- **A cut of a `⊔` keeps its pieces apart.** It passes on the names that
-  the `⊔` gives them, and keys what it mints by the piece's read, since one
-  wall of one tool can stand on several pieces.
+    to its own inputs, in the recipe's order. So a reorder that changes
+    the body changes what the names that it reaches denote only through
+    those statements, and needs no comparison of one order with the other.
+  - Paint stays on the body that it was put on, and on that body's copies.
+    A paint key states its read, so paint stops at an operation that makes
+    a new body, although the name goes on.
+- **What makes a second one of something says which one it is**, and does so
+  itself, not the first operation that reads it.
+  - A placement, a mirror and an instance mark every name of the copy with
+    the id of their own node. So the mark holds when the source is
+    re-pointed. Within an instance's mark the ids are the part's.
+  - A family's names carry `Member { at, of }`, keyed by the ids of its
+    index variables, where the family is read whole or an operation carries
+    an entity on from a member (REFERENCES DM3).
+  - An assemble (`⊔`) keeps its members apart, so which piece an entity is
+    in is a fact about the result. It marks a piece by an id that the member
+    gets when it is listed. Re-pointing the member keeps the id.
+- **One name on two cells is told apart by what the cells are. What that
+  leaves is a tie, and says so** (NS4). One made thing can reach a body twice with no copy made: a
+  plate cut in two ways, and the two united.
+  - Where the two glue, they are one entity with one name. A cell that covers
+    a face and a piece of that same face is the face, as at a union. A cell
+    that lies in both is the piece, as at an intersection.
+  - Where they lie apart, they are pieces of it, told by the walls on their
+    rims (N2). What a split makes or divides says which half it is in. A body
+    that holds an entity both as a draft moved it and as it was says which.
+
+  *Not yet:*
+  - A union, an intersect, an assemble and a cut's tools wrap what they
+    keep in `From { read, of }`, keyed by the variable that each read, so a
+    name tells the entity's way through them. In a cut the seat decides who
+    is wrapped, never the read: `xs[1] − xs[0]` reads one variable in both.
+    A cut of a `⊔` keys what it mints by the piece's read, since one wall of
+    one tool can stand on several pieces. The work is
+    `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`.
+  - An instance's own table holds its part's names bare, and a placement
+    and a mirror mark nothing. The first cut, blend or shell of an
+    instance's copy writes the instance's mark, `Copy(of)`
+    (`names::PlacedPart`), so an operation put in after the part renames
+    nothing above that one. A selection read at the instance itself breaks,
+    and an edit that moves a selection between the two spellings respells it
+    (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  - A member read alone answers without `Member`, so an operation put
+    between it and its reader renames what the reader selected
+    (`work/refs/a-selection-on-a-member-read-alone-breaks-when-a-cut-goes-in-before-its-reader.md`).
 
 **N1, the profile pieces: authored things are named by minted ids.**
 What the author made is named by the id it was minted with. A position

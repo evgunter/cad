@@ -1,0 +1,38 @@
+---
+id: an-instance-marks-the-names-of-its-own-copy
+kind: issue
+title: an instance marks the names of its own copy, and not the first operation that continues it
+status: open
+opened: 2026-12-24
+priority: P1
+---
+
+**The rule** is N1's (`crates/editor-core/src/names/README.md`) and A3's
+(`crates/editor-core/ASSEMBLY.md`), decided by Ev on PR 10510: an instance
+marks every name of its copy with its own node id, so a selection on a
+placed part names the mark. The segment is there, `RoleSeg::Copy`. Today
+the instance's own table, and that of a placement, a mirror, a draft or a
+split of it, holds the part's names bare, and the first cut, blend or shell
+writes the mark (`crates/editor-core/src/names/placed.rs`).
+
+**What that leaves wrong:**
+
+- A selection read at the instance breaks when an operation goes in between
+  the instance and what reads the selection. It is loud.
+- `Doc::spelled_at` (`crates/editor-core/src/doc.rs`) infers whose ids a
+  name is in from where it is read. It cannot tell a name of the part from
+  one of this document where both minted one id before the instance, as a
+  split that both made (`PassedOn::spelled` answers `None`).
+- A split of an instance's copy names what it divides over the part's bare
+  name, so an operation put in between the instance and the split renames
+  the split's pieces.
+
+**The work.** The instance's naming (`eval::wire::wire_instantiate_part`,
+`names::name_copy`) writes the mark, and so do the tables of the pieces of
+its product. Then what is in place for the interim goes: `names::Bare`,
+`names::continued_table`, `Doc::placed_part`, `Doc::spelled_below`,
+`ReadIn::unmarked_without`. What reads a name at an instance follows:
+selections, mate sides, interface crossings, picks, paint keys, split,
+inline, a part's update, `ReadIn` and `spelled_at`, and the words. A
+placement and a mirror can write the same segment later, which is the next
+unit's (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).

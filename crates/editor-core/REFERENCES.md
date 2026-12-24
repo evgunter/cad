@@ -76,8 +76,10 @@ face.
 ## DM3 — A member is read by index; a split's halves are ports
 
 - **A split defines two `Body` outputs**, `above` and `below`, each a
-  variable with its own table of names. A name is scoped by the variable
-  that holds its body (N1), so a half's names do not spell the half.
+  variable with its own table of names. What the split only passes on
+  keeps its name, and the variable says which half it is read in. What
+  the split makes or divides says its half (N1), since the halves can
+  meet again in one body.
   Reading the split as a whole names no one output, and refuses.
 - **A member of a family is read as `xs[i]`**, one `Count` expression
   per index, inside a binder or outside one, and that is the only way to
@@ -134,15 +136,12 @@ record how deep its body joined, and removing one body would rename all
 that joined before it. In the die, whose 21 pips are fused into one
 tool, one deletion would break up to twenty fillets.
 
-- **A name records the read, not the depth.** An operation that gathers
-  bodies wraps the name of what it carries in `From { read, of }`, where
-  `read` is the variable the body came through and `of` its name there.
-  One segment serves every such operation. The body that a cut, a blend or
-  a shell continues is not gathered, and its names pass on (names README,
-  N1).
-  - The key is the read, not the node that minted the inner name, since
-    two placements of one body carry identical tables; nor the operation
-    read, since two outputs of one operation are two variables.
+- **A name records neither the depth nor the read.** An operation that
+  gathers bodies passes on their names (names README, N1), since in a run
+  of operations the read is the depth. What has to be told apart is told by
+  what made it several: two placements of one body by the placements' marks,
+  and an assemble's pieces by the ids that its members got when they were
+  listed.
   - No position is recorded, so removing a member leaves the others'
     names alone.
 - **`SetMembers` is the one edit to a list**, and it states the whole
