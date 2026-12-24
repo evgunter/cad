@@ -277,6 +277,8 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// ([`geom_core::tolerance::ADMISSION_FLOOR`]), which allows for a length as
 /// long as the box's diagonal and comes near the whole band at the least `ε`:
 /// a station held that far off its trim is placed nowhere beside it.
+// bare-rounding: re-pose — the door reads the trim's cuts at the body's scalar; read at Interval
+// they need no allowance (work/embed/a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64.md).
 pub(crate) const CHART_ROUNDING: f64 =
     16.0 * geom_core::running::UNIT_ROUNDOFF * geom_core::tolerance::SESSION_BOX_EXTENT;
 
