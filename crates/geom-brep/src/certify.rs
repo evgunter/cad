@@ -4986,7 +4986,9 @@ fn anchored<T: Real>(line: &geom::Line<T>, ends: (Point3<T>, Point3<T>)) -> Edge
     let foot = ends.0 - d.cross((ends.0 - line.origin).cross(d));
     EdgeLine {
         line: geom::Line { origin: foot, dir },
-        length: across.dot(d),
+        // From the foot, as the end's reading takes it ([`read_end`]): one
+        // expression, so that nothing is left along the line.
+        length: (ends.1 - foot).dot(d),
     }
 }
 
