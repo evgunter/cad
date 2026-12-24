@@ -126,6 +126,9 @@ struct Found {
     /// The decisions on no node's record ([`Decision::off_record`]),
     /// paired and re-valued question by question ([`steps`]).
     off_record: usize,
+    /// The `p0` build's decisions off the record that nothing read: past
+    /// the first of a stretch that differs, or past the builds' parting.
+    unread: usize,
     /// The escalations the `p0` build's nodes hold on their records: a
     /// scope whose verdicts are unlogged hands its escalations to the
     /// node where it refused, and this is where the row sees them.
@@ -258,8 +261,9 @@ type Steps = (Option<&'static str>, Vec<Decision>);
 /// choice to the next, and in it one for each stretch from a check to the
 /// next. The route a question walks differs from build to build, and what
 /// it steers that matters shows in a decision that is on the record. So
-/// two builds' steps pair within one stretch, up to their first difference
-/// there, and a route that parted in one hides nothing of the next.
+/// two builds' steps pair within one stretch, up to the first there that
+/// differs in name or in sign (past a step that turned, one name can be two
+/// margins), and a route that parted in one hides nothing of the next.
 fn steps(decisions: &[Decision]) -> Vec<Vec<Steps>> {
     let mut choices: Vec<Vec<Steps>> = vec![vec![(None, Vec::new())]];
     for d in decisions {
@@ -340,10 +344,15 @@ fn compare_decisions(
     for (q0, q1) in s0.iter().zip(&s1).take(shared) {
         let checked = q0.iter().zip(q1).take_while(|((a, _), (b, _))| a == b);
         for ((_, a), (_, b)) in checked {
-            tally(&mut off, a, b, in_step(a, b), env0, env);
+            let paired = in_step(a, b);
+            let turned = (a.iter().zip(b).take(paired)).position(|(a, b)| a.sign != b.sign);
+            let read = turned.map_or(paired, |k| k + 1);
+            tally(&mut off, a, b, read, env0, env);
         }
     }
     found.off_record = off.compared;
+    let taken = p0.iter().filter(|d| d.off_record).count();
+    found.unread = taken - off.compared;
     found.drifted += off.drifted;
     found.laundered.extend(off.laundered);
     Some(found)
@@ -936,12 +945,13 @@ fn revalue_census() {
             parted,
             checks,
             off_record,
+            unread,
             on_record,
         } = &found;
         eprintln!(
             "{} ({:.1?}) {mode:?}: compared {compared}, moved {moved}, drifted {drifted}, opaque {opaque}, escalated {escalated}, \
              laundered {laundered:?}, after_flip {after_flip:?}, flips {flips:?}, parted {parted:?}, \
-             checks {checks}, off_record {off_record}, on_record {on_record}",
+             checks {checks}, off_record {off_record}, unread {unread}, on_record {on_record}",
             cd.name,
             t.elapsed()
         );
@@ -1153,7 +1163,7 @@ fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
     let build = |d: f64| {
         let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
         let ask = |name: &'static str, steps: &dyn Fn()| {
-            let read = read_in_turn(name, [()], |(), _| {
+            let read = read_in_turn(name, [()], |()| {
                 steps();
                 Ok::<_, core::convert::Infallible>(Ok::<Sign, Ended<()>>(Sign::Positive))
             });
