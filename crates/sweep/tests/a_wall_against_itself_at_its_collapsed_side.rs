@@ -11,6 +11,9 @@
 //! chart points as two points at distance zero, a crossing. So each body
 //! is embedded.
 //!
+//! The last body puts such a wall beside another face: a lune over a slab,
+//! whose curved wall meets the slab's flat one at the lune's two tips alone.
+//!
 //! Each body in the program's five poses, at `f64` and `Interval`; the
 //! lune at `Interval` is refused at the loft door, its arc's rational
 //! weight an enclosure wider than a point (`CarrierWeightNotAPoint`).
