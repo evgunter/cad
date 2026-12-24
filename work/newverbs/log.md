@@ -422,3 +422,10 @@ Nothing dispatched.
   turns past its neighbour's plane and the edge goes from convex to
   concave): the words are fixed in the PR, and serving it is a row. The
   `shell` fault is reproduced and stays P0.
+- 2026-12-24 — **The draft's document node is approved with one fix** (PR
+  10322 at `4c2d5b8707`). The walk now reads 17,991 corpus cells as it did
+  before. The fix is for a false proof that main has already: a pick
+  through nested copies records one placement and not each one between, so
+  two walls that line up only at a variable's value are proven to be one.
+  It is fixed in this PR if it is small, since the PR carries it to a draft
+  and a split; if it is not, it is a P0 row on COINCIDE.
