@@ -13,3 +13,5 @@ cost: M
 Found by the unit `doors/one-member-of-a-listed-family` (PR 10573), which reads the same 35 digests with its change and without it, each built in a target directory of its own.
 
 Not bisected. Whoever's merge moved the text judges whether the new text is right, and re-pins. `main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd` is the same row, moved earlier.
+
+**A lead, not checked:** PR 10323 (merge `40ab61d245`, in `fdd109429f`) writes a revolve's axis as a line of its profile, and `work/ux/main-red-kitchen-sinks-seat-digest-moved-again-on-2026-12-24.md` shows that it moved `kitchen_sink`'s seat digest. A profile that holds one more line is saved as other text.
