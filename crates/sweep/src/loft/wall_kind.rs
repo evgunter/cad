@@ -9,9 +9,12 @@
 //! **The verdict chooses a form, never the locus** (`[verdicts.consumers]`):
 //! only a decided yes takes the closed form. A reading in the band, like a
 //! decided no, keeps the net, which is the wall whichever way the reading
-//! would have gone, so nothing here refuses.
+//! would have gone, so nothing here refuses. The readings are taken in turn
+//! ([`read_in_turn`]), the net's last, which needs none: the record holds
+//! which form the wall took ([`LoftRead::WallKind`]) and no reading that
+//! led there.
 //!
-//! **The plane** ([`plane`]) is the kind of a wall whose every piece is a
+//! **The plane** ([`is_plane`]) is the kind of a wall whose every piece is a
 //! line. Its normal is the direction of the wall's area vector, half the
 //! cross product of a slab's diagonals, so the two readings that follow
 //! are lengths:
@@ -35,7 +38,8 @@
 use super::LoftRead;
 use crate::swept::{SweptSeg, Unit3, decide};
 use geom::{NurbsSurface, Surface};
-use geom_core::linalg::UnitVec3;
+use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
+use geom_core::linalg::{UnitVec3, UnitVec3Error};
 use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3};
 
 /// **One section's piece of a wall**, as [`wall_kind`] reads it.
@@ -58,7 +62,50 @@ pub(super) fn wall_kind<T: Decide>(
     band: Band,
 ) -> Option<Surface<T>> {
     let lines: Option<Vec<Line<T>>> = pieces.iter().map(Line::of).collect();
-    plane(&lines?, net, band)
+    plane_or_net(&lines?, net, band)
+}
+
+/// The plane the wall over `lines` is, `None` for the net, the form chosen
+/// at the reader door.
+fn plane_or_net<T: Decide>(
+    lines: &[Line<T>],
+    net: &NurbsSurface<T>,
+    band: Band,
+) -> Option<Surface<T>> {
+    let forms = [Form::Plane, Form::Net];
+    let read: Result<_, core::convert::Infallible> =
+        read_in_turn(LoftRead::WallKind, forms, |form| {
+            let read = match form {
+                Form::Plane => is_plane(lines, net, band),
+                Form::Net => Ok(false),
+            };
+            Ok(read
+                .map(|plane| {
+                    if plane {
+                        Sign::Positive
+                    } else {
+                        Sign::Negative
+                    }
+                })
+                .map_err(|ending| Ended { ending, report: () }))
+        });
+    let Ok(read) = read;
+    if read != Ok(Sign::Positive) {
+        return None;
+    }
+    match the_plane(lines, band) {
+        Ok(plane) => Some(Surface::Plane {
+            frame: geom::Frame::of_motion(&plane),
+        }),
+        Err(e) => unreachable!("the reading that answered minted this plane: {e:?}"),
+    }
+}
+
+/// The forms a wall of lines can take, in the order they are read.
+#[derive(Clone, Copy)]
+enum Form {
+    Plane,
+    Net,
 }
 
 /// A section's line piece: its ends, direction and length.
@@ -81,19 +128,10 @@ impl<T: Decide> Line<T> {
     }
 }
 
-/// Whether `margin` is decided and `admits` its sign.
-fn holds<T: Decide>(
-    read: LoftRead,
-    margin: Margin<T>,
-    band: Band,
-    admits: impl Fn(Sign) -> bool,
-) -> bool {
-    decide(read, margin, band).is_ok_and(admits)
-}
-
-/// The plane the wall over `lines` is (module docs).
-fn plane<T: Decide>(lines: &[Line<T>], net: &NurbsSurface<T>, band: Band) -> Option<Surface<T>> {
-    let first = lines.first()?;
+/// **The plane through the wall over `lines`**, whatever stands off it: the
+/// wall's area vector its normal, the corners' mean its origin, the first
+/// piece its chart's `u`.
+fn the_plane<T: Decide>(lines: &[Line<T>], band: Band) -> Result<RigidMotion<T>, UnitVec3Error> {
     // Twice the slabs' area vectors over the diagonals that lever them,
     // so the vector normalized is a height.
     let (mut area, mut lever) = (Vec3::zero(), T::zero());
@@ -104,8 +142,7 @@ fn plane<T: Decide>(lines: &[Line<T>], net: &NurbsSurface<T>, band: Band) -> Opt
         area = area + rising.cross(falling);
         lever = lever + rising.norm() + falling.norm();
     }
-    let normal = UnitVec3::new(area / lever, LoftRead::WallNormal, band).ok()?;
-    let n = normal.get();
+    let normal = UnitVec3::new(area / lever, LoftRead::WallNormal, band)?;
 
     let corners: Vec<Point3<T>> = lines.iter().flat_map(|l| l.ends).collect();
     let from = corners[0];
@@ -113,9 +150,27 @@ fn plane<T: Decide>(lines: &[Line<T>], net: &NurbsSurface<T>, band: Band) -> Opt
         .iter()
         .fold(Vec3::zero(), |sum, &p| sum + (p - from))
         / T::integer(corners.len());
-    let origin = from + mean;
+    let along = lines[0].ends[1] - lines[0].ends[0];
+    RigidMotion::from_aim_and_reference(from + mean, normal, along, LoftRead::WallFrame, band)
+        .map_err(|e| e.error)
+}
 
-    let flat = |margin| holds(LoftRead::WallFlat, margin, band, |s| s == Sign::Zero);
+/// Whether the wall over `lines` is the plane through it (module docs), or
+/// how the reading ended undecided.
+fn is_plane<T: Decide>(
+    lines: &[Line<T>],
+    net: &NurbsSurface<T>,
+    band: Band,
+) -> Result<bool, AttemptEnd> {
+    let motion = match the_plane(lines, band) {
+        Ok(motion) => motion,
+        Err(UnitVec3Error::Escalated(margin)) => return Err(margin.into()),
+        // A wall too thin to have a normal, or past what `T` measures.
+        Err(_) => return Ok(false),
+    };
+    let (origin, n) = (motion.origin(), motion.w().get());
+
+    let flat = |margin| decide(LoftRead::WallFlat, margin, band).map(|s| s == Sign::Zero);
     // The control rows the wall's two sides run on, each side's points in
     // stacking order: through two sections, the sections' own ends.
     let sides: [Vec<Point3<T>>; 2] = match lines {
@@ -124,18 +179,16 @@ fn plane<T: Decide>(lines: &[Line<T>], net: &NurbsSurface<T>, band: Band) -> Opt
             // what the other rises, `h = L₀·d₀·n = −L₁·d₁·n`, and the fourth
             // corner stands `2h` off the plane of the rest.
             let area = (near.run - far.run).dot(n) * near.length * far.length * T::integer(2);
-            if !flat(Margin::over_lever(area, near.length + far.length)) {
-                return None;
+            if !flat(Margin::over_lever(area, near.length + far.length))? {
+                return Ok(false);
             }
             [0, 1].map(|side| vec![near.ends[side], far.ends[side]])
         }
         _ => {
-            if !net
-                .control()
-                .iter()
-                .all(|&p| flat(Margin::of((p - origin).dot(n))))
-            {
-                return None;
+            for &p in net.control() {
+                if !flat(Margin::of((p - origin).dot(n)))? {
+                    return Ok(false);
+                }
             }
             let (nu, nv) = net.control_counts();
             [0, nu - 1].map(|row| net.control()[row * nv..(row + 1) * nv].to_vec())
@@ -149,38 +202,22 @@ fn plane<T: Decide>(lines: &[Line<T>], net: &NurbsSurface<T>, band: Band) -> Opt
     // side, whose function is of degree `p − 1` on knots
     // `j + 1 ..= j + p + 1`. A pair that shares no knot span has none.
     let p = net.knot_values_v().degree();
-    let unfolded = sides[0]
-        .iter()
-        .zip(&sides[1])
-        .enumerate()
-        .all(|(i, (&a, &b))| {
-            let across = b - a;
-            let width = across.norm();
-            sides.iter().all(|side| {
-                let meeting = |&(j, _): &(usize, _)| j < i + p && i <= j + p;
-                side.windows(2)
-                    .enumerate()
-                    .filter(meeting)
-                    .all(|(_, step)| {
-                        let height =
-                            Margin::over_lever(across.cross(step[1] - step[0]).dot(n), width);
-                        holds(LoftRead::WallUnfolded, height, band, |s| {
-                            s != Sign::Negative
-                        })
-                    })
-            })
-        });
-    if !unfolded {
-        return None;
+    for (i, (&a, &b)) in sides[0].iter().zip(&sides[1]).enumerate() {
+        let across = b - a;
+        let width = across.norm();
+        for side in &sides {
+            for (j, step) in side.windows(2).enumerate() {
+                if !(j < i + p && i <= j + p) {
+                    continue;
+                }
+                let height = Margin::over_lever(across.cross(step[1] - step[0]).dot(n), width);
+                if decide(LoftRead::WallUnfolded, height, band)? == Sign::Negative {
+                    return Ok(false);
+                }
+            }
+        }
     }
-
-    let along = first.ends[1] - first.ends[0];
-    let motion =
-        RigidMotion::from_aim_and_reference(origin, normal, along, LoftRead::WallFrame, band)
-            .ok()?;
-    Some(Surface::Plane {
-        frame: geom::Frame::of_motion(&motion),
-    })
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -206,7 +243,7 @@ mod tests {
                 }
             })
             .collect();
-        plane(
+        plane_or_net(
             &lines,
             &net(sections),
             Band::linear(Tol::witness()).unwrap(),
@@ -372,6 +409,6 @@ mod tests {
         ])
         .fixture_at(at);
         let band = Band::linear(Tol::witness()).unwrap();
-        assert!(plane(&[line(0.0), line(1.0)], &flat, band).is_some());
+        assert!(plane_or_net(&[line(0.0), line(1.0)], &flat, band).is_some());
     }
 }

@@ -1426,8 +1426,9 @@ pub fn loft_prism_at(zs: &[f64], tol: Tol) -> Body<f64> {
 }
 
 /// **The loft prism**: [`loft_prism_sections`] stacked at [`PRISM_Z`]
-/// and skinned at [`PRISM_V_DEGREE`] — 4 described non-rational NURBS
-/// walls, 2 planar caps, NURBS seam carriers on the 4 wall–wall edges,
+/// and skinned at [`PRISM_V_DEGREE`] — 2 described non-rational NURBS
+/// walls, 2 plane walls (the sides whose corners keep to one plane), 2
+/// planar caps, NURBS seam carriers on the 4 wall–wall edges,
 /// V = 9 m³ exactly (derived in `sweep/tests/m6_loft_body.rs`).
 ///
 /// The corpus's first NURBS-walled body, and the one every downstream

@@ -373,6 +373,9 @@ geom_core::decisions! {
         /// The step from a section to the next runs forward along a
         /// section's normal.
         Stacking,
+        /// A wall is stored as a kind of its own and not as its net
+        /// (`loft/wall_kind.rs`).
+        WallKind,
         /// A wall of line pieces has an area vector, so a plane through
         /// it has a normal (`loft/wall_kind.rs`).
         WallNormal,

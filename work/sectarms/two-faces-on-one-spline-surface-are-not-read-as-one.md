@@ -33,6 +33,5 @@ Owed, by `crates/topo/README.md` ("What else tier 3 asks",
 
 This alone does not make the union build. The cut loft meets other refusals
 before and after this one, which PR 10300 lists and the lanes behind it take.
-Two walls of a degree-1 loft that lie in one plane are the
-other row, `a-lofts-flat-wall-is-stored-as-a-spline`: neither wall's net
-reaches over the other wall.
+Two walls of a degree-1 loft that lie in one plane are not
+this row's: the loft stores each as that plane, and the merge joins them.
