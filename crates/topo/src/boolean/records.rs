@@ -918,6 +918,28 @@ pub(in crate::boolean) fn minted_read(
         .collect()
 }
 
+/// **The face pairs of a body that `rows`' face–face rows name**, `cells`
+/// giving the body's cells of a record cell: what each edge–face row is
+/// confirmed beside ([`crate::census::RecordConfirm::meets`]), since a rim
+/// that ends a tangent line's touch is read off the line its wall and the
+/// face touch along.
+fn faces_beside(
+    rows: &[[Cell; 2]],
+    cells: impl Fn(Cell) -> Vec<Cell>,
+) -> crate::census::TouchingFaces {
+    let faces = |c: Cell| {
+        cells(c).into_iter().filter_map(|c| match c {
+            Cell::Face(f) => Some(f),
+            Cell::Vertex(_) | Cell::Edge(_) => None,
+        })
+    };
+    rows.iter()
+        .filter(|row| matches!(row, [Cell::Face(_), Cell::Face(_)]))
+        .flat_map(|&[a, b]| faces(a).flat_map(move |a| faces(b).map(move |b| (a, b))))
+        .flat_map(|(a, b)| [(a, b), (b, a)])
+        .collect()
+}
+
 /// **The one carry's placement** (D1): each of `rows`, a record's two
 /// input cells, put on the pairs drawn from its cells' images under
 /// `lineage` that a side holds. Where the lineage held both cells
@@ -982,6 +1004,21 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     region: Option<T::RegionLane>,
 ) -> Result<Vec<Landing<T>>, CarryRefusal> {
     let mut out = Vec::new();
+    // The face pairs the rows name in each side, and in the body the
+    // removed members are read in.
+    let beside: Vec<_> = sides
+        .iter()
+        .map(|body| {
+            faces_beside(rows, |c| {
+                let mut held = lineage.images(c);
+                held.retain(|c| c.held_by(body));
+                held
+            })
+        })
+        .collect();
+    let beside_removed = removed.map_or_else(crate::census::TouchingFaces::new, |r| {
+        faces_beside(rows, |c| r.of(c))
+    });
     for (k, &cells) in rows.iter().enumerate() {
         let record = super::reduce::index(k);
         let fates = cells.map(|c| lineage.fate(c));
@@ -1109,7 +1146,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                 }
                             }
                             _ => {
-                                if !confirm.meets(pair).map_err(|_| unread_pair())? {
+                                if !confirm.meets(pair, &beside[s]).map_err(|_| unread_pair())? {
                                     continue;
                                 }
                             }
@@ -1169,7 +1206,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     // touch is read for its presence alone.
                     let touch = match pair.cells() {
                         [Cell::Face(a), Cell::Face(b)] => confirm.faces_touch(a, b),
-                        _ => confirm.meets(pair),
+                        _ => confirm.meets(pair, &beside_removed),
                     };
                     if touch.map_err(|_| CarryRefusal::Unread {
                         record,

@@ -200,6 +200,13 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **An edge that ends a line touch** is read off that line. Where a
+    face–face record says that a face the edge bounds touches the other
+    face, and the two surfaces are tangent along a line, the point is
+    where the edge meets the line, and `κ_rel` is the two faces'. The
+    edge leaves the other face there to second order or slower, so read
+    against the surface it would be in band. With no such record beside
+    it, it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
   straight lines in the chart, as on a plane, or on a cylinder cut

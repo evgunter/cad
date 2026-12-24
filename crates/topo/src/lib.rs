@@ -487,6 +487,32 @@ pub mod test_support {
         }
     }
 
+    /// **Whether the census confirms a record of `edge` touching `face`,
+    /// asked alone** ([`crate::census::RecordConfirm::meets`]), beside
+    /// records that each pair of `faces` touches: `Ok(false)` where it
+    /// reads the record stale. A row asks it where the gate would refuse
+    /// on another record too.
+    ///
+    /// # Errors
+    ///
+    /// The first finding that is not staleness.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
+    pub fn edge_face_record_confirms(
+        body: &Body<f64>,
+        (edge, face): (crate::EdgeKey, crate::FaceKey),
+        faces: &[(crate::FaceKey, crate::FaceKey)],
+        tol: geom_core::Tol,
+    ) -> Result<bool, crate::ValidationError> {
+        use crate::props::AtRestPolicy;
+        let band = geom_core::Band::linear(tol).unwrap_or_else(|e| panic!("{e:?}"));
+        let pair = crate::Contact::new(body, crate::Cell::Edge(edge), crate::Cell::Face(face))
+            .unwrap_or_else(|e| panic!("the edge and the face are no pair: {e:?}"));
+        let faces = faces.iter().flat_map(|&(a, b)| [(a, b), (b, a)]).collect();
+        crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane())
+            .meets(pair, &faces)
+    }
+
     /// **How many approximating slots' certificates the finish read, and
     /// how many it derived, since the last call** (O5,
     /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted on

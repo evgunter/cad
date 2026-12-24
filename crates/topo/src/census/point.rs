@@ -532,7 +532,8 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 ///
 /// Met where a meeting strictly inside the edge is strictly inside `face`;
 /// stale where the edge has such meetings and `face`'s trim leaves out
-/// every one. `None` where this reading says nothing: the two derive no
+/// every one, which is all it can be where the two faces reach no one
+/// stretch of the line, as two pieces of a cut touch may. `None` where this reading says nothing: the two derive no
 /// tangent line, or the edge meets it nowhere inside itself, runs along
 /// it, or does not read against it. An edge that passes the line within
 /// the band's strip about it is among these, and is not met here.
@@ -545,7 +546,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
 ) -> Option<Read> {
     use crate::boolean::RestTangent;
     use crate::boolean::reduce::{LocusMeetings, span_on_locus};
-    let Ok(RestTangent::Locus { carrier: line, .. }) =
+    let Ok(RestTangent::Locus { carrier: line, .. } | RestTangent::Apart { carrier: line }) =
         crate::boolean::tangent_pair_at_rest(body, wall, face, band)
     else {
         return None;

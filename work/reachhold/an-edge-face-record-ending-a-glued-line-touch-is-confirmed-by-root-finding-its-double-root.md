@@ -2,10 +2,11 @@
 id: an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root
 kind: issue
 title: An edge–face record where a rim ends a glued line touch is confirmed by root-finding the rim's double root, which escalates at tier 3′
-status: dispatched
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
+closed: 2026-12-24
 branch: reachhold/line-touch-end-confirm
 ---
 
@@ -65,6 +66,34 @@ admission of the escalation.
   `Carried` only. So the citation cannot confirm the record, and how a
   record names the glue's decision is the open design question of
   `work/heldrecords/a-touch-along-a-glued-tangency-cites-no-tangency-decision.md`.
-  Stopped there for a ruling. The branch holds a candidate that reads the
-  decision off the face–face record beside it (`confirm_edge_face`,
-  `point::edge_on_tangent_line`), with no test of its own yet.
+  `crates/topo/README.md` C3 settles it without that question: the curve
+  of a curve touch comes from the two surfaces, and a record at each end
+  bounds it. So the end's record is read beside the face–face record.
+
+## Closed (`reachhold/line-touch-end-confirm`, 2026-12-24)
+
+Where a face–face record beside an edge–face one says that a face the
+edge bounds touches the other face, the census derives the line the two
+are tangent along on this body, and reads the record where the edge meets
+that line (`census/point.rs` `edge_on_tangent_line`). The meetings are
+the crossing layer's reading (`boolean/reduce.rs` `span_on_locus`). With
+no such face–face record, no such line, or no meeting inside the edge,
+the record is read as before, by the edge against the surface.
+
+- The carry reads a divided edge or face the same way, beside the
+  face–face records it carries (`boolean/records.rs` `faces_beside`).
+  Before, a split or a subtract that divided such a touch refused
+  `Unread`.
+- The rows are
+  `sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`,
+  and the two pins that admitted the escalation no longer do.
+
+What stays:
+
+- How a record names the glue's decision, on the HELDRECORDS row above.
+  This confirm reads no citation, so a record that cites the wrong
+  decision is not refused for it. That holds of every kind of record.
+- An edge that passes the line within the band's strip, and does not meet
+  it, is still left in band.
+- A face–face record with an end that no record bounds is confirmed
+  (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).

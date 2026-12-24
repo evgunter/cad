@@ -9627,7 +9627,10 @@ pub(crate) enum RestTangent<T: Real> {
     /// disjoint or meet at one point, as the glue door reads them
     /// ([`locus_through_both_faces`]): no span of the line is in both,
     /// so their interiors do not meet along it.
-    Apart,
+    Apart {
+        /// The tangent line.
+        carrier: geom::Curve3<T>,
+    },
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
     /// circle ([`geom_brep::coaxial_tangent`]), and no reading decided
@@ -9717,7 +9720,11 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     let (t0, t1) = line.overlap;
     match tangent_extents_meet((t0, t1), band) {
         Ok(true) => {}
-        Ok(false) => return Ok(RestTangent::Apart),
+        Ok(false) => {
+            return Ok(RestTangent::Apart {
+                carrier: line.carrier,
+            });
+        }
         Err(diag) => return Err(ContactRefusal::Escalated { diag }),
     }
     Ok(RestTangent::Locus {
