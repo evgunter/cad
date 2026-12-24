@@ -514,7 +514,7 @@ fn plane_wedge(na: Vec3<f64>, nb: Vec3<f64>) -> geom_brep::WedgeVerdict {
 /// **Predicate 5's trio**: the fold reads a definite corner by its sign,
 /// coplanar faces by their material, and a wedge too small to call
 /// escalates. A cube's edge resolves a convex link whose margin is the
-/// fold's `dihedral_sign`, read as a choice; the in-band corner refuses as the unsettled
+/// fold's `geom_brep::WedgeRead::Sign`, read as a choice; the in-band corner refuses as the unsettled
 /// wedge, with the tangential sentence.
 #[test]
 fn trio_convexity_sign() {
@@ -533,7 +533,10 @@ fn trio_convexity_sign() {
     let recorded = bracket.finish();
     let link = verdict.chains[0].first();
     assert_eq!(link.convexity, Convexity::Convex);
-    assert_eq!(link.convexity_margin.predicate, geom_brep::DIHEDRAL_SIGN);
+    assert_eq!(
+        link.convexity_margin.predicate,
+        geom_brep::WedgeRead::Sign.key()
+    );
     assert_eq!(link.convexity_margin.sign, Sign::Positive);
     // The sign decides which body the blend builds, so the blend records
     // it as a choice, which the flip lane reads, and none of it as a
@@ -542,7 +545,7 @@ fn trio_convexity_sign() {
         recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == geom_brep::DIHEDRAL_SIGN && v.role == role)
+            .filter(|v| v.predicate == geom_brep::WedgeRead::Sign.key() && v.role == role)
             .count()
     };
     assert!(

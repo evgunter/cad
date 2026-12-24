@@ -648,7 +648,9 @@ fn the_drive_answers_each_certified_leaf_through_the_assertion() {
 /// is no verdict over the box — it refuses `box_dependent`, naming the
 /// pair's reach. Over the sub-box `[0.04, 0.05]` it is exceeded, over
 /// `[-0.05, -0.04]` proved, and over no box (the nominal, 0.4 apart)
-/// proved.
+/// proved. `≤ 0.45`, the box's true maximum, and `≤ 0.45 + 5e-10` are
+/// proved too (DESIGN `[verdicts.bound]`): the pair's reach runs from
+/// within the bound up to it, never past it by more than ε.
 #[test]
 fn an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all() {
     // Through the drive's own door: the box replays on its lane.
@@ -680,6 +682,16 @@ fn an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all() {
         "{}",
         wide.render()
     );
+    for c in [0.45, 0.45 + 5e-10] {
+        let at_max = over(-SPREAD, SPREAD, ClearanceBounds::AtMost(c));
+        let ClearanceVerdict::Within(w) = at_max.verdict() else {
+            panic!(
+                "0.45 at most is within {c} at every point: {}",
+                at_max.render()
+            );
+        };
+        assert!(crate::fixture::pair(w).distance <= c, "{}", at_max.render());
+    }
     let pointwise = over(-SPREAD, SPREAD, ClearanceBounds::AtMost(0.42));
     let ClearanceVerdict::Refused(ClearanceRefusal::Engine {
         refusal: EngineRefusal::BoxDependent { separation, .. },
