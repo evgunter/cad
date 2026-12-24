@@ -167,12 +167,9 @@ fn cuts_nothing(what: &str, puck: &topo::AtRestBody<f64>, rod: &topo::AtRestBody
 /// **The inner touch is never dropped in silence**, the puck's arc
 /// starting or ending on the ruling, the rod at the top or half a zero
 /// band off it, in both operand orders. ∖ is its first operand and ∩ is
-/// empty. With the rod's seam on the ruling ∪ builds, both touches on
-/// record. With it elsewhere ∪ carries the touch as a record, and the
-/// result gate's confirm of that record is what answers today: it
-/// root-finds the rim's double root on the wall and escalates
-/// (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
-/// so the row takes that refusal too.
+/// empty. ∪ builds with both touches on record, the rod's seam on the
+/// ruling or off it. Off it, the result gate confirms the inner touch's
+/// record where the arc meets the ruling.
 ///
 /// Mutant: the covered arc placed by its ends alone, red: ∪ builds with
 /// no record at `(−1, 0, 0)`.
@@ -189,8 +186,7 @@ fn a_rim_arc_touching_a_rod_at_an_end_and_inside_is_not_dropped() {
             for (pose, from) in [("starts", 0.0), ("ends", FRAC_PI_2)] {
                 let puck = puck(from, 1.5 * PI);
                 let what = format!("the arc {pose} on the ruling, {gap:e} off, seam at {seam}");
-                let builds = unions(&what, &puck, &rod, &touches);
-                assert!(builds || seam != ON_THE_RULING, "{what}: ∪ escalates");
+                assert!(unions(&what, &puck, &rod, &touches), "{what}: ∪ escalates");
                 cuts_nothing(&what, &puck, &rod);
             }
         }

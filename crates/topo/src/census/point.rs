@@ -532,11 +532,13 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 ///
 /// Met where a meeting strictly inside the edge is strictly inside `face`;
 /// stale where the edge has such meetings and `face`'s trim leaves out
-/// every one, which is all it can be where the two faces reach no one
-/// stretch of the line, as two pieces of a cut touch may. `None` where this reading says nothing: the two derive no
-/// tangent line, or the edge meets it nowhere inside itself, runs along
-/// it, or does not read against it. An edge that passes the line within
-/// the band's strip about it is among these, and is not met here.
+/// every one. The line is read where the two faces share no stretch of it
+/// too: two pieces of a cut touch may not, and the trim answers for them.
+///
+/// `None` where this reading says nothing: the two derive no tangent
+/// line, or the edge meets it nowhere inside itself, runs along it, or
+/// does not read against it. An edge that passes the line within the
+/// band's strip about it is among these, and is not met here.
 pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
