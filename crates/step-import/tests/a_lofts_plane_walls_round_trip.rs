@@ -1,6 +1,7 @@
 //! **A loft's plane walls leave and come back as planes.** A lofted box,
-//! a loft of three planes and an arc wall, and the loft prism (two of its
-//! walls planes, two nets) each written by the export and read back: the
+//! a loft of three planes and an arc wall, a barrel whose two plane walls
+//! have parabolas for seams, and the loft prism (two of its walls planes,
+//! two nets) each written by the export and read back: the
 //! same faces, edges and vertices, the same surface kinds, the same
 //! volume. A plane beside a net shares the net's column with it, so the
 //! seam is one curve on both in the file too.
@@ -51,10 +52,21 @@ fn bulged() -> Section {
     ])]
 }
 
+/// The rectangle of half width `w` and half depth 1.
+fn across(w: f64) -> Section {
+    let corners = [(-w, -1.0), (w, -1.0), (w, 1.0), (-w, 1.0)];
+    vec![profile::test_support::bulge_loop(
+        corners
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+    )]
+}
+
 #[test]
 fn a_lofts_plane_walls_come_back_as_planes() {
     let tol = Tol::witness();
-    let rows: [(&str, Vec<Section>, &[f64], usize, (usize, usize, usize)); 3] = [
+    let rows: [(&str, Vec<Section>, &[f64], usize, (usize, usize, usize)); 4] = [
         (
             "box",
             vec![pinned_square(); 3],
@@ -63,6 +75,13 @@ fn a_lofts_plane_walls_come_back_as_planes() {
             (6, 0, 0),
         ),
         ("one arc wall", vec![bulged(); 2], &[0.0, 2.0], 1, (5, 1, 0)),
+        (
+            "barrel",
+            vec![across(1.0), across(1.3), across(1.0)],
+            &[0.0, 1.0, 2.0],
+            2,
+            (4, 2, 0),
+        ),
         (
             "loft prism",
             loft_prism_sections(),

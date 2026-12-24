@@ -58,8 +58,23 @@ pub const SOLID_FIXTURES: &[&str] = &[
     "voided",
 ];
 
-/// A fixture file's text.
+/// The lofts whose files state a flat wall as a spline surface, as a
+/// foreign file may and as this kernel's export did while a loft stored
+/// one: what the import promotes to a plane. The export's own corpus
+/// states each such wall as a plane.
+pub const SPLINE_PLANE_WALLS: [&str; 3] = [
+    "spline-plane-walls/loft_prism",
+    "spline-plane-walls/nonuniform_loft",
+    "spline-plane-walls/swept_elbow",
+];
+
+/// A fixture file's text: the export's corpus, or this crate's own for a
+/// name of [`SPLINE_PLANE_WALLS`].
 pub fn fixture(name: &str, ext: &str) -> String {
+    if SPLINE_PLANE_WALLS.contains(&name) {
+        let path = format!("{}/tests/fixtures/{name}.{ext}", env!("CARGO_MANIFEST_DIR"));
+        return std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {path}: {e}"));
+    }
     let path: PathBuf = [
         env!("CARGO_MANIFEST_DIR"),
         "..",

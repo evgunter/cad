@@ -586,6 +586,12 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// one real number either way; `cut_cylinder`'s
 /// `ELLIPSE` reference `#74` moves by one ulp in `x`. Every other fixture
 /// is byte for byte what it was.
+/// **Regenerated when a loft's flat wall became a plane** (SECTARMS):
+/// three fixtures, `loft_prism`, `nonuniform_loft` and `swept_elbow`, two
+/// walls of each written `PLANE` where they were
+/// `B_SPLINE_SURFACE_WITH_KNOTS`. The files as they were are the import
+/// suite's `spline-plane-walls`. Every other fixture is byte for byte
+/// what it was.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {

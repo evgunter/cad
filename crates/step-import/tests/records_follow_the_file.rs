@@ -556,7 +556,7 @@ fn a_pinch_is_refused_at_tier_3_on_one_record_or_two() {
 fn split_loft_wall() -> String {
     let text = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../step-export/tests/fixtures/loft_prism.step"
+        "/tests/fixtures/spline-plane-walls/loft_prism.step"
     ))
     .unwrap();
     let quadratic = |id: u64, [a, b, c]: [&str; 3]| {

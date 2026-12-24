@@ -72,11 +72,15 @@ fn probe_refit_seam_refuses_typed() {
     /// The plant's displacement, in metres.
     const PLANT: f64 = 1e-7;
     let eps = geom_core::Tol::witness().get().eps;
-    let text = fixture("loft_prism", "step").replace(
+    let text = fixture("spline-plane-walls/loft_prism", "step").replace(
         "#90 = CARTESIAN_POINT('', (-1.75, -1.0, 1.0));",
         "#90 = CARTESIAN_POINT('', (-1.7499999, -1.0, 1.0));",
     );
-    assert_ne!(text, fixture("loft_prism", "step"), "mutation applied");
+    assert_ne!(
+        text,
+        fixture("spline-plane-walls/loft_prism", "step"),
+        "mutation applied"
+    );
     match import(&text) {
         Err(e) => {
             let msg = e.render();
@@ -135,7 +139,7 @@ fn probe_refit_seam_refuses_typed() {
 /// must land in the identical body state (t3 green, V in bracket).
 #[test]
 fn probe_all_unit_weight_rational_instance_imports_identically() {
-    let orig = fixture("loft_prism", "step");
+    let orig = fixture("spline-plane-walls/loft_prism", "step");
     let simple = "#87 = B_SPLINE_SURFACE_WITH_KNOTS('', 1, 2, ((#81, #82, #83), (#84, #85, #86)), .UNSPECIFIED., .U., .U., .U., (2, 2), (3, 3), (0.0, 1.0), (0.0, 1.0), .UNSPECIFIED.);";
     let complexed = "#87 = ( BOUNDED_SURFACE() B_SPLINE_SURFACE(1, 2, ((#81, #82, #83), (#84, #85, #86)), .UNSPECIFIED., .U., .U., .U.) B_SPLINE_SURFACE_WITH_KNOTS((2, 2), (3, 3), (0.0, 1.0), (0.0, 1.0), .UNSPECIFIED.) GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_SURFACE(((1.0, 1.0, 1.0), (1.0, 1.0, 1.0))) REPRESENTATION_ITEM('') SURFACE() );";
     let text = orig.replace(simple, complexed);
@@ -369,7 +373,10 @@ fn probe_arm_b_rim_off_wall_arc() {
 #[test]
 fn probe_descriptions_native_vs_imported_bitwise() {
     let native = native_loft_prism();
-    let imported = solid(&fixture("loft_prism", "step"), "loft_prism");
+    let imported = solid(
+        &fixture("spline-plane-walls/loft_prism", "step"),
+        "loft_prism",
+    );
     let dump = |body: &topo::Body<f64>| -> Vec<String> {
         let mut rows: Vec<String> = body
             .edges()
@@ -416,7 +423,7 @@ fn probe_descriptions_native_vs_imported_bitwise() {
 /// near-unit-determinant frame, which is what the assert now pins.
 #[test]
 fn probe_subunit_x_direction_rim_frame_rigidity() {
-    let orig = fixture("loft_prism", "step");
+    let orig = fixture("spline-plane-walls/loft_prism", "step");
     let text = orig.replace(
         "#19 = DIRECTION('', (1.0, 0.0, 0.0));",
         "#19 = DIRECTION('', (0.99999999999999989, 0.0, 0.0));",
@@ -456,7 +463,7 @@ fn probe_subunit_x_direction_rim_frame_rigidity() {
 /// a different body.
 #[test]
 fn probe_rim_same_sense_flip_is_honest() {
-    let orig = fixture("loft_prism", "step");
+    let orig = fixture("spline-plane-walls/loft_prism", "step");
     let text = orig.replace(
         "#22 = EDGE_CURVE('', #9, #17, #21, .T.);",
         "#22 = EDGE_CURVE('', #9, #17, #21, .F.);",
@@ -508,7 +515,7 @@ fn probe_rim_same_sense_flip_is_honest() {
 ///   "volumes equal across the promotion", executed).
 #[test]
 fn probe_reexport_promotion_divergence() {
-    let orig = fixture("loft_prism", "step");
+    let orig = fixture("spline-plane-walls/loft_prism", "step");
     let StepImport::Solid {
         body,
         normalizations,
@@ -606,7 +613,7 @@ fn probe_reexport_promotion_divergence() {
 /// IsoCurve payloads (adopted wall key and u arm).
 #[test]
 fn probe_iso_adoption_deterministic() {
-    let orig = fixture("loft_prism", "step");
+    let orig = fixture("spline-plane-walls/loft_prism", "step");
     let dump = |body: &topo::Body<f64>| -> Vec<String> {
         let mut rows: Vec<String> = body
             .edges()

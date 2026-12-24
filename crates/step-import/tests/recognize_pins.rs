@@ -61,28 +61,35 @@ fn solid(text: &str, who: &str) -> (topo::Body<f64>, Vec<(u64, PromotedKind, f64
     }
 }
 
-/// **The corpus-wide enumeration.** Exactly six promotions across the
-/// whole committed corpus — the six exactly-planar loft/sweep walls —
-/// and none anywhere else: the analytic-surface fixtures carry no
-/// NURBS at all, and the curved NURBS walls (loft bulges, the
+/// **The corpus-wide enumeration.** Exactly six promotions, the
+/// exactly-planar walls of the three files that state them as splines
+/// ([`common::SPLINE_PLANE_WALLS`]), and none across the export's own
+/// corpus: it states those walls as planes, the other analytic-surface
+/// fixtures carry no NURBS at all, and the curved NURBS walls (loft bulges, the
 /// nonuniform barrel) certify as no implemented kind and stay NURBS.
 /// Residuals: exactly 0.0 where the builder's arithmetic is exact
 /// (loft_prism), ≤ 1e-15 for the walls that carry rounding.
 #[test]
 fn own_corpus_promotions_are_exactly_the_enumerated_planar_walls() {
-    for &name in SOLID_FIXTURES {
+    for &name in SOLID_FIXTURES.iter().chain(&common::SPLINE_PLANE_WALLS) {
         let (_, promos) = solid(&fixture(name, "step"), name);
         let want: &[(u64, PromotedKind)] = match name {
-            "loft_prism" | "nonuniform_loft" => {
+            "spline-plane-walls/loft_prism" | "spline-plane-walls/nonuniform_loft" => {
                 &[(104, PromotedKind::Plane), (142, PromotedKind::Plane)]
             }
-            "swept_elbow" => &[(165, PromotedKind::Plane), (228, PromotedKind::Plane)],
+            "spline-plane-walls/swept_elbow" => {
+                &[(165, PromotedKind::Plane), (228, PromotedKind::Plane)]
+            }
             _ => &[],
         };
         let got: Vec<(u64, PromotedKind)> = promos.iter().map(|&(f, k, _)| (f, k)).collect();
         assert_eq!(got, want, "{name}: the promotion enumeration");
         for (face, _, residual) in &promos {
-            let ceiling = if name == "loft_prism" { 0.0 } else { 1e-15 };
+            let ceiling = if name == "spline-plane-walls/loft_prism" {
+                0.0
+            } else {
+                1e-15
+            };
             assert!(
                 *residual <= ceiling,
                 "{name} face #{face}: residual {residual:e} above {ceiling:e}"
@@ -102,7 +109,7 @@ fn own_corpus_promotions_are_exactly_the_enumerated_planar_walls() {
 /// would fail loudly here.
 #[test]
 fn quasi_uniform_vocabulary_reads_the_same_surface() {
-    let orig = fixture("loft_prism", "step");
+    let orig = fixture("spline-plane-walls/loft_prism", "step");
     let mutated = orig
         .replace(
             "#87 = B_SPLINE_SURFACE_WITH_KNOTS('', 1, 2, ((#81, #82, #83), (#84, #85, #86)), \
@@ -165,7 +172,7 @@ fn straight_arc_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
         .expect("the straight arc prism builds")
         .body
         .into_body()
@@ -192,7 +199,7 @@ fn offset_arc_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
         .expect("the offset arc prism builds")
         .body
         .into_body()
@@ -226,7 +233,7 @@ fn offset_square_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
         .expect("the offset square prism builds")
         .body
         .into_body()
