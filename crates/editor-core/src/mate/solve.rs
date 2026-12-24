@@ -164,7 +164,7 @@ pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
             _ => window.start::<T>().enclosure_hull(window.end()) + (y + x) * T::zero(),
         };
     }
-    geom_core::k_stats::unlogged("F31", || {
+    geom_core::scope::unlogged("F31", || {
         azimuth.principal_as(MateRead::SpinCutSide, geom_core::predicate::Band::least())
     })
 }

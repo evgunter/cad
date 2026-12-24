@@ -31,6 +31,20 @@ Each fails its pin of where the ball × cylinder booleans stop (line
 The test's message cuts the refusal off before its arm, so which reading
 declines is not known.
 
+## Read again with PR 9827 and main `fdb854f90f` (2026-12-23)
+
+All four are still red on PR 10038's branch (`e719374bb8`), and so is every op of each pose, 20 in all. Each is `Uncertified` at a shared edge. The message still cuts the refusal off before its arm.
+
+| pose | union | intersection | ball less rod | rod less ball |
+|---|---|---|---|---|
+| `unit rod` | `2v1`/`3v3` at `9v1` | `2v3`/`3v1` at `11v1` | `2v1`/`5v3` at `10v1` | `3v1`/`5v3` at `11v3` |
+| `unit stub` | `2v1`/`5v5` at `4v3` | `2v3`/`4v1` at `5v3` | `2v1`/`5v5` at `4v3` | `3v3`/`5v3` at `12v5` |
+| `unit rodx` | `2v1`/`4v3` at `7v1` | `2v3`/`3v1` at `9v1` | `2v1`/`4v3` at `8v1` | `6v3`/`10v1` at `20v1` |
+| `tilt rodx` | `2v1`/`3v3` at `3v5` | `2v3`/`3v1` at `9v1` | `2v1`/`4v3` at `8v1` | `4v1`/`6v3` at `11v3` |
+| `tilt stub` | `1v7`/`2v1` at `6v1` | `1v5`/`2v3` at `10v1` | `1v7`/`2v1` at `3v3` | `5v3`/`6v1` at `12v1` |
+
+Wall times, up to seven tests at once on four cores, so upper bounds: the rod 595 s, the stub 831 s, the turned rod with the tilted ball 928 s and with the unit ball 808 s.
+
 ## A lead, not traced
 
 `two-curved-faces-stuck-together-at-a-junction-…` (EMBED, closed by PR

@@ -5,7 +5,7 @@
 //! both orientations of the plane's normal.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::{Bracket, Verdict};
+use geom_core::scope::{Bracket, Verdict};
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, extrude};

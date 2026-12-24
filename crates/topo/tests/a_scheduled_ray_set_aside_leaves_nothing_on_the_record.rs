@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::scope::{Bracket, Recorded};
 use geom_core::{Band, Interval, Point3, Sign, Tol};
 use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
 use topo::{AtRestPolicy, Body, SolidContainment};
@@ -75,7 +75,7 @@ fn a_wall_tilting_across_a_rays_band_leaves_one_record() {
                 .1
                 .verdicts
                 .iter()
-                .any(|v| v.predicate == topo::SolidPointRead::Read.key()),
+                .any(|v| v.predicate == topo::SolidPointRead::Read.erased()),
             "{q:?}: a ray read the side"
         );
         for part in [16.0, 12.0] {
@@ -100,7 +100,7 @@ fn a_side_that_turns_turns_its_row() {
     let side = |log: &Recorded| {
         log.verdicts
             .iter()
-            .filter(|v| v.predicate == topo::SolidPointRead::Read.key())
+            .filter(|v| v.predicate == topo::SolidPointRead::Read.erased())
             .map(|v| v.sign)
             .collect::<Vec<_>>()
     };

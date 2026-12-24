@@ -317,6 +317,16 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         }))
     }
 
+    /// **The document of the part `part` as this run read it**, at any
+    /// depth; `None` where this run built none of it.
+    #[must_use]
+    pub fn part_read(
+        &self,
+        part: &crate::ident::DocRef,
+    ) -> Option<&std::sync::Arc<crate::ProfileDoc>> {
+        self.parts.document(part)
+    }
+
     /// **The name table of the variable `var`** (NAMES N1, the scope):
     /// the names of the bodies that variable holds, a split's half its
     /// own. The one door to a table: a name is scoped by the variable
@@ -664,7 +674,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             measure::ObservedRefusal::Measure(standing) => {
                 self.node_error(standing.node()).map_or_else(
                     || (Some(standing.node()), standing.spoken(doc)),
-                    |e| (Some(e.node), e.kind_spoken(doc)),
+                    |e| (Some(e.node), e.kind_spoken(doc, self)),
                 )
             }
             measure::ObservedRefusal::Expr(source) => (
@@ -1484,7 +1494,7 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     pub verdicts: Arc<VerdictLog>,
     /// The node's escalation log: every INDETERMINATE predicate outcome
     /// met evaluating the node, in decision order, recorded in the same
-    /// `k_stats` frame as the verdicts. Non-empty on a value only when
+    /// `scope` frame as the verdicts. Non-empty on a value only when
     /// the node absorbed an escalation and built anyway — a leaf the
     /// subdivision driver must not certify (E6: every predicate
     /// definite), which is what it reads this for. Rides the value with
@@ -1501,7 +1511,7 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// like the verdicts. **Not persisted.**
     pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The candidates the node's pruning queries handed on, placed among
-    /// its verdicts ([`geom_core::k_stats::Mark`]): what the comparison
+    /// its verdicts ([`geom_core::scope::Mark`]): what the comparison
     /// of two runs ([`crate::resolve::compare`]) reads to tell two runs on
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
@@ -1729,16 +1739,16 @@ impl Evaluation<f64> {
 }
 
 /// One evaluation's per-node verdict vector (the [`NodeValue::verdicts`]
-/// payload): [`geom_core::k_stats::Verdict`]s in decision order.
-pub type VerdictLog = Vec<geom_core::k_stats::Verdict>;
+/// payload): [`geom_core::scope::Verdict`]s in decision order.
+pub type VerdictLog = Vec<geom_core::scope::Verdict>;
 
 /// One node's candidate marks ([`NodeValue::marks`]).
-pub type MarkLog = Vec<geom_core::k_stats::Mark>;
+pub type MarkLog = Vec<geom_core::scope::Mark>;
 
 /// One node's escalations (the [`NodeValue::escalations`] and
 /// [`NodeError::escalations`] payload):
-/// [`geom_core::k_stats::Escalation`]s in decision order.
-pub type EscalationLog = Vec<geom_core::k_stats::Escalation>;
+/// [`geom_core::scope::Escalation`]s in decision order.
+pub type EscalationLog = Vec<geom_core::scope::Escalation>;
 
 /// The sketch solver's solved-assignment slot, as a type stub (spec
 /// D2): no solver is in the tree, and `docs/DESIGN.md`
@@ -2999,7 +3009,7 @@ pub enum NodeErrorKind {
         /// The second operand's carrier class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// The measured expression has no closed form for the carrier pair
     /// it was asked about (E3's honest v1 scope).
@@ -3135,7 +3145,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 format_args!(
                     "the expression at slot {} failed to evaluate: ",
-                    slot.label()
+                    by.slot_here(*slot)
                 ),
                 Said(source, by)
             ),
@@ -3219,11 +3229,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 by.node_as(*instance, "instance"),
                 "'s seam declaration crosses at ",
-                by.name(outer),
+                by.minted().name(outer),
                 sentence!(
                     " on the remainder and claims ", // The part's own nodes and steps are another document's
                     // ids, so its name is said by tag.
-                    crate::spoken::Speaker::TAG.name(name),
+                    crate::spoken::Speaker::TAG.unread().name(name),
                     format_args!(
                         " in \
                  the part, which this version of the part does not name. {}",
@@ -3279,7 +3289,7 @@ impl crate::spoken::Say for NodeErrorKind {
                     Some(name) => say!(
                         f,
                         format_args!("the {verb} op refused at "),
-                        by.name(name),
+                        by.here().name(name),
                         ": ",
                         told
                     ),
@@ -3861,15 +3871,15 @@ pub struct CarriedLevel<'a> {
 
 impl CarriedLevel<'_> {
     /// The level as its node's own tree draws it
-    /// ([`NodeRefusal::line_at`]), its nodes spoken from `here`, the
-    /// document the outermost refusal was raised in, when the level is
-    /// in it. A level in a part says its nodes as the part's fault holds
+    /// ([`NodeRefusal::line_at`]), its nodes said by `here`, the speaker
+    /// for the document the outermost refusal was raised in, when the
+    /// level is in it. A level in a part says its nodes as the part's fault holds
     /// them, never from `here`: ids are not document-scoped, so `here`
     /// may hold the same id as another node.
     #[must_use]
-    pub fn line_in<P: crate::program::ProfilePayload>(&self, here: &Doc<P>) -> crate::Sentence {
+    pub fn line_in(&self, here: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::of(here),
+            CarriedIn::ThisDocument => here,
             CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
         };
         self.refusal.line_at(self.node, by)
@@ -3879,11 +3889,7 @@ impl CarriedLevel<'_> {
     /// document by its tag, a part's as its fault holds it.
     #[must_use]
     pub fn line(&self) -> crate::Sentence {
-        let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::TAG,
-            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
-        };
-        self.refusal.line_at(self.node, by)
+        self.line_in(crate::spoken::Speaker::TAG)
     }
 }
 
@@ -3964,14 +3970,20 @@ impl NodeError {
     }
 
     /// **The kind's prose alone, spoken from `doc`**: each node and
-    /// each formula's reader as `doc` holds them now, and the failing
+    /// each formula's reader as `doc` holds them now, each name within
+    /// its table in `evaluation`, the one that raised it, and the failing
     /// node as `this <noun>` where the prose names one of its seats.
     /// What a consumer that names the node itself quotes as the cause,
     /// in place of the kind's documentless `Display`, which writes a
     /// reader `#<ordinal>:<hex>`.
     #[must_use]
-    pub fn kind_spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
-        crate::spoken::Said(&self.kind, crate::spoken::Speaker::of(doc).about(self.node)).sentence()
+    pub fn kind_spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+        evaluation: &dyn crate::NameTables,
+    ) -> crate::Sentence {
+        let by = crate::spoken::Speaker::of(doc).within(evaluation);
+        crate::spoken::Said(&self.kind, by.about(self.node)).sentence()
     }
 }
 
@@ -4276,7 +4288,7 @@ pub struct EvalOptions {
     /// compare both schedules in one test run; results land by node
     /// id either way — order is data, not schedule.
     ///
-    /// The `k_stats` recordings (verdicts, escalations, `probe`
+    /// The `scope` recordings (verdicts, escalations, `probe`
     /// samples) are the serial walk's at any thread count, in the
     /// serial walk's order.
     ///
@@ -4569,8 +4581,12 @@ impl ComputingTwist {
             check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
-        let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)
-            .map_err(|_| not_unit)?;
+        let axis = geom_core::UnitVec3::new(
+            lift(self.axis),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .map_err(|_| not_unit)?;
         geom_core::RigidMotion::rotation_then_translation(axis, number(self.angle), lift(self.by))
     }
 }
@@ -5833,6 +5849,12 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         })
     }
 
+    /// The run of the nodes asked for, for the name tables a speaker
+    /// reads: no door may take it for a whole document's.
+    pub(crate) fn evaluated(&self) -> &Evaluation<T> {
+        &self.0
+    }
+
     /// [`Evaluation::node_error`].
     pub fn node_error(&self, id: RecipeNodeId) -> Option<&NodeError> {
         self.0.node_error(id)
@@ -6141,7 +6163,7 @@ where
             pin: false,
             ..opts.clone()
         };
-        geom_core::k_stats::detached(|| {
+        geom_core::scope::detached(|| {
             evaluate_at_descent::<f64>(
                 doc,
                 scope,
@@ -6171,7 +6193,7 @@ where
                 pin: false,
                 ..opts.clone()
             };
-            let ev = geom_core::k_stats::detached(|| {
+            let ev = geom_core::scope::detached(|| {
                 evaluate_at_descent::<f64>(
                     doc,
                     scope,
@@ -6324,7 +6346,7 @@ where
         // (a later level's node can precede an earlier level's in it),
         // so splicing level by level would give the same population in
         // a schedule-shaped sequence.
-        let mut recordings: BTreeMap<RecipeNodeId, geom_core::k_stats::Detached> = BTreeMap::new();
+        let mut recordings: BTreeMap<RecipeNodeId, geom_core::scope::Detached> = BTreeMap::new();
         for level in &sched.levels {
             if outcome == EvalOutcome::Canceled || cancel.is_canceled() {
                 outcome = EvalOutcome::Canceled;
@@ -6349,7 +6371,7 @@ where
             // never arithmetic, so the schedule cannot leak into bits.
             // Each node runs under a K-funnel frame of its own; its
             // bracket in `eval_node` nests inside that frame.
-            let results = geom_core::k_stats::map_detached(level, |&id| {
+            let results = geom_core::scope::map_detached(level, |&id| {
                 match record.and_then(|r| r.refusal(id)) {
                     Some(refused) => Ok(refused),
                     None => eval_any(
@@ -6379,7 +6401,7 @@ where
         }
         for id in &sched.order {
             if let Some(recording) = recordings.remove(id) {
-                geom_core::k_stats::splice(recording);
+                geom_core::scope::splice(recording);
             }
         }
     } else {
@@ -7347,10 +7369,10 @@ where
     // another document (an instantiated part) has that document's
     // nodes open and close their own frames ABOVE this one, so theirs
     // land on their own nodes and this frame receives only this node's.
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     // A failure carries what the frame recorded on the way to it,
     // whether or not the op ran.
-    let failed = |bracket: geom_core::k_stats::Bracket,
+    let failed = |bracket: geom_core::scope::Bracket,
                   kind: NodeErrorKind,
                   written: Option<Arc<WrittenLoops>>| {
         let recorded = bracket.finish();
@@ -7369,7 +7391,7 @@ where
         }
     };
     let fail =
-        |bracket: geom_core::k_stats::Bracket, kind: NodeErrorKind| failed(bracket, kind, None);
+        |bracket: geom_core::scope::Bracket, kind: NodeErrorKind| failed(bracket, kind, None);
     let Some(node) = doc.node(id) else {
         // Unreachable: the schedule only lists live nodes.
         return fail(bracket, NodeErrorKind::MissingInput { input: id });
@@ -7526,7 +7548,7 @@ where
                                 // Made aside, as the replays of them are: a
                                 // trace step's pen walk decides, and the
                                 // refusal decided none of these.
-                                let (loops, _aside) = geom_core::k_stats::detached(|| {
+                                let (loops, _aside) = geom_core::scope::detached(|| {
                                     program.resolve_each_loop_with(
                                         op_env.lane.nominal,
                                         nominal_traces.as_ref(),

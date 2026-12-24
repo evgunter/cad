@@ -808,7 +808,7 @@ mod kernel {
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished,
+            StackingEscalated, NotFinished, SelfIntersecting,
         ];
     }
 
@@ -4064,6 +4064,37 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 ]),
             },
         ),
+        (
+            "SelfIntersecting",
+            E::SelfIntersecting {
+                meeting: Box::new([
+                    sweep::LoftedMeeting {
+                        face: sweep::LoftedFace::Top,
+                        sections: 8..=8,
+                        station: (0.0, 0.0),
+                    },
+                    sweep::LoftedMeeting {
+                        face: sweep::LoftedFace::Wall {
+                            loop_index: 0,
+                            segment: 3,
+                            sub_arc: 0,
+                            slab: 0,
+                        },
+                        sections: 0..=8,
+                        station: (0.5, 0.25),
+                    },
+                ]),
+                witness: "(3.0, 0.0, 0.0) and (3.0, 0.0, 0.0), at most 0 m apart".to_owned(),
+                findings: topo::NotFinished::for_tests(vec![
+                    topo::ValidationError::BoundaryMeetsItself {
+                        faces: [topo::FaceKey::default(); 2],
+                        stations: [(0.0, 0.0), (0.5, 0.25)],
+                        witness: "(3.0, 0.0, 0.0) and (3.0, 0.0, 0.0), at most 0 m apart"
+                            .to_owned(),
+                    },
+                ]),
+            },
+        ),
     ]
     .into_iter()
     .map(|(n, e)| row(&format!("Loft/{n}"), NodeErrorKind::Loft(e)))
@@ -5849,7 +5880,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "Vanished(Parted)",
                 vanished(Diagnosis::Parted {
                     node: at,
-                    site: geom_core::k_stats::QuerySite::new(
+                    site: geom_core::scope::QuerySite::new(
                         "refusal_rows_query",
                         "the faces whose boxes meet a face's",
                     )

@@ -14,7 +14,6 @@ use std::time::Instant;
 
 use editor_core::{SplitSide, ValuePayload};
 use mesh::validate::{check_mesh, signed_volume, triangle_count};
-use topo::Body;
 
 use corpus::{body_of, documents, eval, failures};
 use geom_core::Tol;
@@ -23,14 +22,10 @@ const DELTA: f64 = 1e-2;
 
 /// Tessellate + watertight + volume sanity for one body; returns the
 /// (tessellation wall-clock, triangle count) column.
-fn tess_column(label: &str, body: &Body<f64>) -> (f64, usize) {
+fn tess_column(label: &str, body: &topo::AtRestBody<f64>) -> (f64, usize) {
     let t0 = Instant::now();
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        DELTA,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| panic!("{label}: tessellates at delta {DELTA}: {e:?}"));
+    let mesh = mesh::tessellate(body, DELTA, Tol::witness())
+        .unwrap_or_else(|e| panic!("{label}: tessellates at delta {DELTA}: {e:?}"));
     let dt = t0.elapsed().as_secs_f64() * 1e3;
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: watertight: {e:?}"));
     assert!(signed_volume(&mesh) > 0.0, "{label}: outward orientation");
@@ -70,16 +65,12 @@ fn cut_cylinder_gains_tessellation_and_props_columns() {
     // exactly πr²H/2.
     let half = core::f64::consts::PI * 0.5f64.powi(2) * 1.0 / 2.0;
     for (label, body) in [
-        ("cut_cylinder/above", above.body()),
-        ("cut_cylinder/below", below.body()),
+        ("cut_cylinder/above", above.holding().at_f64()),
+        ("cut_cylinder/below", below.holding().at_f64()),
     ] {
         let (ms, tris) = tess_column(label, body);
         let m = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body),
-                Tol::witness(),
-            ),
+            body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )

@@ -553,6 +553,7 @@ fn a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused() {
             let budgets = Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             };
             let verdict = embedded(&of, faces, band, budgets).verdict;
             assert!(

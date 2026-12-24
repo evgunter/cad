@@ -568,6 +568,7 @@ fn named<K: core::fmt::Debug>(keys: impl Iterator<Item = K>, name: &str) -> Opti
 const BUDGETS: topo::clearance::Budgets = topo::clearance::Budgets {
     max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
     max_cell_pairs: 65_536,
+    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
 };
 
 /// **The box corner leaning square reads its straight-angle corner at

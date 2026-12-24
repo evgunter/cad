@@ -272,7 +272,7 @@ fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
 
 /// [`bore_rim_halves`] with the plane through the rim at azimuth `az`
 /// (`0` the bore's seam), its normal turned by `s`.
-fn bore_rim_halves_at(az: f64, s: f64) -> (Vec<AtRestBody<f64>>, Point3<f64>) {
+pub(crate) fn bore_rim_halves_at(az: f64, s: f64) -> (Vec<AtRestBody<f64>>, Point3<f64>) {
     let lp = bulge_loop(
         [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
             .iter()
@@ -330,6 +330,7 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         println!(
@@ -374,6 +375,7 @@ fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embe
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 16,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
     .verdict

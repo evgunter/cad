@@ -6,7 +6,7 @@
 //! its predicates into a frame nobody reads: a `Bracket` around
 //! `mesh::tessellate` would come back empty from a pass that decided
 //! dozens of them. The lanes run under
-//! `geom_core::k_stats::detached` and the arena-order fold splices each
+//! `geom_core::scope::detached` and the arena-order fold splices each
 //! recording back, which is `topo::props`' shape one crate down.
 //!
 //! What this row asserts is the composition, not merely that something
@@ -21,7 +21,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::scope::{Bracket, Recorded};
 
 use crate::common;
 use common::*;
@@ -109,7 +109,7 @@ fn the_k_funnel_records_the_same_sequence_at_every_thread_count() {
 }
 
 /// The `probe` sink is the funnel's second channel, and
-/// `k_stats::detached` swaps it per lane the same way it swaps the
+/// `scope::detached` swaps it per lane the same way it swaps the
 /// frame. **This crate cannot fill it**, and the row says so by
 /// measuring rather than by arguing: samples are pushed by
 /// `k_stats::Probe`'s `Real` impl alone, `mesh` takes `&Body<f64>` and

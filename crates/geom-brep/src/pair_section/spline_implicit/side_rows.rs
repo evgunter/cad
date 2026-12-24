@@ -332,7 +332,7 @@ fn the_sides_are_decided_on_the_log_and_cut_off_it() {
         };
         let boxes = crate::ssi::enclose::NurbsBoxes::new(&net);
         let (got, log) =
-            geom_core::k_stats::detached(|| super::sides::past_the_band(&boxes, &form, b));
+            geom_core::scope::detached(|| super::sides::past_the_band(&boxes, &form, b));
         let log = log.recorded();
         (got, log.verdicts.len(), log.escalations.len())
     };

@@ -107,7 +107,7 @@
 //!   the check of the enclosing body against one member's `f64` loft:
 //!   a check of a body, so beside [`orient`];
 //! - [`crossing`] — which recorded predicates are the Boolean's
-//!   crossing pipeline: what a suite checks of a `k_stats` bracket, so
+//!   crossing pipeline: what a suite checks of a `scope` bracket, so
 //!   beside [`census`];
 //! - `revolve_common` — the revolve suites' own, and the place `eps`
 //!   presently lives despite belonging to no verb.
@@ -374,6 +374,52 @@ use topo::Body;
 /// the map is not rigid.
 pub fn plane_of(map: &Affine3<f64>) -> SketchPlane<f64> {
     SketchPlane::from_frame(geom_core::test_support::rigid(map, Tol::witness()))
+}
+
+/// **A loft whose spine curls past a full turn refuses where it
+/// revisits itself.** `out` is refused `LoftError::SelfIntersecting`,
+/// both meetings on a wall, a whole number of the spine's turns apart
+/// along the wall (any `k ≥ 1` turns): `Δv · curl` within `0.05` rad
+/// of `k · 2π`, where `v` runs over the sections from 0 to 1. The
+/// `0.05` is the arc-spine fixture's half-width (0.05) over its unit
+/// radius, a safe bound on how far the loft's interpolation moves the
+/// meetings off an exact turn; the rows read at most 0.0006 rad off.
+/// A spine at constant radius returns through
+/// its own body a turn on, so the section's material overlaps itself
+/// there. The sheets cross; they do not just touch, and the at-rest
+/// gate's question refuses that ([`topo::ValidationError::BoundaryMeetsItself`]).
+///
+/// # Panics
+///
+/// On any other outcome, naming `what`.
+pub fn refused_a_turn_apart(
+    what: &str,
+    out: Result<sweep::Lofted<f64>, sweep::LoftError>,
+    curl: f64,
+) {
+    match out {
+        Err(sweep::LoftError::SelfIntersecting { meeting, .. }) => {
+            let [a, b] = &*meeting;
+            assert!(
+                matches!(a.face, sweep::LoftedFace::Wall { .. })
+                    && matches!(b.face, sweep::LoftedFace::Wall { .. }),
+                "{what}: both meetings are on a wall: {meeting:?}"
+            );
+            let turn = (a.station.1 - b.station.1).abs() * curl;
+            assert!(
+                {
+                    let turns = (turn / (2.0 * core::f64::consts::PI)).round();
+                    turns >= 1.0 && (turn - turns * 2.0 * core::f64::consts::PI).abs() < 0.05
+                },
+                "{what}: the meetings are a whole number of the spine's turns apart, {turn} rad: {meeting:?}"
+            );
+        }
+        other => panic!(
+            "{what}: a spine past a full turn refuses SelfIntersecting where it revisits \
+             itself, got {:?}",
+            other.map(|_| ())
+        ),
+    }
 }
 
 /// `stations` sections placed along a planar circular arc of UNIT
@@ -859,7 +905,7 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 /// (readable) and the order-sensitive hash (complete). What a
 /// thread-count golden compares, for any walk that composes a
 /// worker's K-funnel recording back into the caller's frame.
-pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
+pub fn channels(r: &geom_core::scope::Recorded) -> String {
     let mut v = Vec::new();
     for verdict in &r.verdicts {
         v.extend_from_slice(verdict.predicate.as_bytes());

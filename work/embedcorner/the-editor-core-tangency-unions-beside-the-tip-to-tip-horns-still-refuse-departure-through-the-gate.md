@@ -43,3 +43,22 @@ Trace the two rows' refusals on the gate measure (which pair, which
 shared cell, which reading refuses) and say whether either is the
 tip-to-tip shape or another. Both block the at-rest gate's landing as
 the unit's witness did.
+
+## On the gate, after main's merge (2026-12-20, EMBEDGATE)
+
+Measured on EMBEDGATE's merge of main into the gate (PR 9689), dev
+profile, the default ε, every `intent_s6_c`, `_d` and `_e` row with
+`--ignore-default-filter`, at `9b4696de52` (before the gate's PR 9562
+came in): 46 of 48 pass, and the two red are this row's two. A probe
+that was measurement only read each union's finding at `747993f5b9`
+(after it):
+- `intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves`:
+  `Uncertified { a: 7v3, b: 8v3, shared: Edge(14v3), arm: Departure }`,
+  width `Cell`. It is the first reading the closed
+  `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`
+  listed (`7v3 × 8v3` across `14v3`, near `11v1`).
+- `intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves`:
+  `Uncertified { a: 1v1, b: 12v9, shared: Vertex(21v1), arm: Departure }`,
+  width `Cell`, a pair that shares a vertex alone.
+
+The faces' kinds were not read.

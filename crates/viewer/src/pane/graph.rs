@@ -23,7 +23,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{RecipeNodeId, VarId};
+use pncad::document::{Doc, ProfileProgram, RecipeNodeId};
 
 use crate::app::{GLYPH_WORLD, ViewerBehavior, chrome, toned};
 use crate::frame::Tone;
@@ -338,17 +338,22 @@ fn find_box(graph: &RecipeGraph, query: &str, after: Option<RecipeNodeId>) -> Op
 }
 
 /// **The neighbourhood `selection` marks on `graph`**: a node's cones,
-/// or the boxes reading a variable, which `var_readers` answers.
+/// or the boxes reading a variable, as `doc`, which `graph` is drawn
+/// from, holds them.
 pub(crate) fn around(
     graph: &RecipeGraph,
     selection: &Selection,
-    var_readers: impl FnOnce(VarId) -> Vec<RecipeNodeId>,
+    doc: &Doc<ProfileProgram>,
 ) -> Around {
     match selection {
-        Selection::Variable(var) => graph.around_readers(var_readers(*var)),
-        _ => selection
-            .node()
-            .map_or_else(Around::default, |id| graph.around_node(id)),
+        Selection::Variable(var) => graph.around_readers(doc.var_readers(*var)),
+        _ => {
+            let selected = selection.node(doc);
+            Around {
+                selected,
+                ..selected.map_or_else(Around::default, |id| graph.around_node(id))
+            }
+        }
     }
 }
 
@@ -368,9 +373,7 @@ pub(crate) fn graph_around_sharing(
     built: &[(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
 ) -> (RecipeGraph, Around) {
     let graph = session.recipe_graph_sharing(built);
-    let around = around(&graph, session.selection(), |var| {
-        session.graph_doc().var_readers(var)
-    });
+    let around = around(&graph, session.selection(), session.graph_doc());
     (graph, around)
 }
 
@@ -657,7 +660,7 @@ pub(crate) fn draw_graph(
         let inside = saw
             .as_ref()
             .is_some_and(|(_, asked)| asked.as_ref() == Some(selection));
-        *owed = selection.node().filter(|_| !inside);
+        *owed = around.selected.filter(|_| !inside);
     }
     let boxed = |id: RecipeNodeId| graph.boxes().iter().any(|held| held.id() == id);
     // So no box moves from under the pointer.
@@ -669,7 +672,7 @@ pub(crate) fn draw_graph(
     let named =
         || egui::WidgetInfo::labeled(egui::WidgetType::Other, true, crate::app::GRAPH_TAB_TITLE);
     response.widget_info(named);
-    let selected = selection.node();
+    let selected = around.selected;
     let position = |id: RecipeNodeId| graph.boxes().iter().position(|held| held.id() == id);
     let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();
     let size = canvas.size();
@@ -933,8 +936,8 @@ fn draw_box(
     if let Some(badge) = placed_badge(row.placements.len()) {
         badges.push_str(&badge);
     }
-    let behind = row.standing.and_then(crate::parts::Standing::badge);
-    if behind.is_some() {
+    let standing = row.standing.and_then(crate::parts::Standing::badge);
+    if row.standing == Some(crate::parts::Standing::Behind) {
         if !badges.is_empty() {
             badges.push(' ');
         }
@@ -965,7 +968,7 @@ fn draw_box(
             egui::Sense::click(),
         )
     });
-    let response = match behind {
+    let response = match standing {
         Some(words) => response.on_hover_text(words),
         None => response,
     };
@@ -1060,6 +1063,24 @@ mod tests {
         }
     }
 
+    /// A document for a selection no document need be asked of: a node,
+    /// or none.
+    fn no_doc() -> pncad::document::Doc<pncad::document::ProfileProgram> {
+        pncad::document::Doc::empty_derived("no doc", pncad::geom_core::Tol::witness())
+    }
+
+    /// [`super::around`], a selected variable read by `readers`.
+    fn around_reading(
+        graph: &RecipeGraph,
+        selection: &Selection,
+        readers: &[RecipeNodeId],
+    ) -> super::Around {
+        match selection {
+            Selection::Variable(_) => graph.around_readers(readers.iter().copied()),
+            _ => super::around(graph, selection, &no_doc()),
+        }
+    }
+
     /// The graph drawn for `frames` frames on one context, every one
     /// with `selection` the session's; what the last painted.
     fn painted(graph: &RecipeGraph, frames: usize, selection: &Selection) -> Vec<Landed> {
@@ -1070,7 +1091,7 @@ mod tests {
                 graph,
                 &mut view,
                 selection,
-                &super::around(graph, selection, |_| Vec::new()),
+                &super::around(graph, selection, &no_doc()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -1339,7 +1360,7 @@ mod tests {
                 &graph,
                 &mut view,
                 &Selection::None,
-                &super::around(&graph, &Selection::None, |_| Vec::new()),
+                &super::around(&graph, &Selection::None, &no_doc()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -1362,7 +1383,7 @@ mod tests {
                 &graph,
                 &mut view,
                 &Selection::None,
-                &super::around(&graph, &Selection::None, |_| Vec::new()),
+                &super::around(&graph, &Selection::None, &no_doc()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -1427,7 +1448,7 @@ mod tests {
                 &graph,
                 &mut view,
                 &Selection::None,
-                &super::around(&graph, &Selection::None, |_| Vec::new()),
+                &super::around(&graph, &Selection::None, &no_doc()),
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
                 RATE,
@@ -1504,7 +1525,7 @@ mod tests {
             events,
             ..Default::default()
         };
-        let around = super::around(graph, selection, |_| Vec::new());
+        let around = super::around(graph, selection, &no_doc());
         let mut clicks = GraphClicks::default();
         let mut output = ctx.run_ui(input, |ui| {
             clicks = draw_graph(
@@ -1632,7 +1653,7 @@ mod tests {
         let shown = super::Shown::of(
             &graph,
             &graph.layout_input(),
-            &super::around(&graph, &Selection::None, |_| Vec::new()),
+            &super::around(&graph, &Selection::None, &no_doc()),
             false,
         );
         assert_ne!(view.camera, Some(tall), "the resize refitted");
@@ -1797,7 +1818,7 @@ mod tests {
                     &graph,
                     &mut view,
                     &Selection::None,
-                    &super::around(&graph, &Selection::None, |_| Vec::new()),
+                    &super::around(&graph, &Selection::None, &no_doc()),
                     &Theme::DEFAULT,
                     Notation::DEFAULT,
                     RATE,
@@ -1895,7 +1916,7 @@ mod tests {
                     &graph,
                     &mut GraphView::default(),
                     &Selection::None,
-                    &super::around(&graph, &Selection::None, |_| Vec::new()),
+                    &super::around(&graph, &Selection::None, &no_doc()),
                     theme,
                     Notation::DEFAULT,
                     RATE,
@@ -2070,9 +2091,7 @@ mod tests {
             events,
             ..Default::default()
         };
-        let around = super::around(graph, selection, |_| {
-            readers.map(<[RecipeNodeId]>::to_vec).unwrap_or_default()
-        });
+        let around = around_reading(graph, selection, readers.unwrap_or_default());
         let mut clicks = GraphClicks::default();
         let mut output = ctx.run_ui(input, |ui| {
             clicks = draw_graph(
@@ -2445,7 +2464,7 @@ mod tests {
             unmarked.sort();
             assert_eq!(plain, unmarked, "{selection:?}: the arrows drawn unmarked");
 
-            let around = super::around(&graph, &selection, |_| readers.clone());
+            let around = around_reading(&graph, &selection, &readers);
             let (input, layout) = view.laid.as_ref().expect("laid out");
             let shown = super::Shown::of(&graph, input, &around, true);
             let fitted = super::Camera::fit(layout, &shown, canvas_of(&drawn, &ctx).size());

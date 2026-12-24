@@ -4,7 +4,8 @@
 use std::collections::{HashMap, HashSet};
 
 use geom::Surface;
-use geom_core::k_stats::{self, Detached};
+use geom_core::scope;
+use geom_core::scope::Detached;
 use geom_core::{Band, Point3, Tol};
 use topo::{AtRestBody, Body, EdgeKey, FaceKey};
 
@@ -273,7 +274,7 @@ pub(crate) fn route_of(
     match *surface {
         Surface::Plane { .. } => (Ok(Route::Planar), None),
         _ => {
-            let (lift, read) = k_stats::detached(|| crate::trimmed::face_domain(body, fk, band));
+            let (lift, read) = scope::detached(|| crate::trimmed::face_domain(body, fk, band));
             (lift.map(Route::Chart), Some(read))
         }
     }
@@ -415,7 +416,7 @@ struct FaceWork<'m> {
     meter: budget::FaceRecording,
     /// What the K-funnel recorded while it ran — the verdicts, the
     /// escalations and (under `probe`) the margin samples, taken under
-    /// a frame of the lane's own (`geom_core::k_stats::detached`) and
+    /// a frame of the lane's own (`geom_core::scope::detached`) and
     /// spliced into the caller's in the fold.
     decided: Detached,
     /// The memo's work for this face, absent on the memo-free path.
@@ -499,7 +500,7 @@ fn mesh_faces<'m>(
         positions: shared,
         bounds,
     } = *shared;
-    k_stats::par_map(faces, |(fk, route)| {
+    scope::par_map(faces, |(fk, route)| {
         let fk = *fk;
         if !mesh(fk) {
             return None;
@@ -510,7 +511,7 @@ fn mesh_faces<'m>(
         // The budget meter's per-face rows
         // (`budget::record`) and the K-funnel's verdicts,
         // escalations and `probe` samples
-        // (`k_stats::detached`) are both recorded into
+        // (`scope::detached`) are both recorded into
         // thread-locals by the lane, both travel back in this
         // face's slot, and the fold hands both on in arena
         // order — so an armed meter and a `Bracket` around
@@ -527,9 +528,9 @@ fn mesh_faces<'m>(
         // session (the decision itself and its receipt) and the
         // shape report (a row per decision, session or not) —
         // so neither can arise here.
-        let (((memo_work, answer), meter), decided) = k_stats::detached(|| {
+        let (((memo_work, answer), meter), decided) = scope::detached(|| {
             budget::record(arming, || {
-                let surface = match face_surface(body, fk) {
+                let surface = match bounds.surface(body, fk) {
                     Ok(surface) => surface,
                     Err(error) => return (None, Answer::Placed(Err(error))),
                 };
@@ -779,6 +780,9 @@ fn read_once(
             _ => None,
         })
         .collect();
+    for (fk, lift) in &lifts {
+        bounds.lay(body, *fk, lift, band)?;
+    }
     let vertices = positions.len();
     // Chord pass: per-edge polylines, computed once (crate docs), with
     // each run's one division of the turn laid into its rims
@@ -1024,9 +1028,9 @@ fn read_once(
         // domain is read by the route before its lane runs, so it is
         // spliced first, on every run (`tessellate_with`).
         if let Some(read) = read {
-            k_stats::splice(read);
+            scope::splice(read);
         }
-        k_stats::splice(face.decided);
+        scope::splice(face.decided);
         budget::absorb(face.meter);
         pending.push(face.memo);
         let Answer::Placed(place) = face.answer else {

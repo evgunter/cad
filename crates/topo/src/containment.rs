@@ -1025,7 +1025,7 @@ impl<T: Decide> ConicArc<T> {
         // speed anywhere on it and tight as it shrinks, so a certified
         // window (its ends pinned within the band of its vertex) is never
         // read as over-wound.
-        let (turn, recording) = geom_core::k_stats::detached(|| match carrier {
+        let (turn, recording) = geom_core::scope::detached(|| match carrier {
             geom::Curve3::Circle(_) => one_turn.turn(
                 TurnRows::exact(rows.rows().turn()),
                 extent,
@@ -1038,12 +1038,12 @@ impl<T: Decide> ConicArc<T> {
             }
         });
         // An arc kept on an unsettled turn rests on no escalation: its
-        // readings are superseded by the arc (`k_stats::splice_superseded`).
+        // readings are superseded by the arc (`scope::splice_superseded`).
         match turn {
             Err(undecided) if undecided.not_over_at_sup() => {
-                geom_core::k_stats::splice_superseded(recording);
+                geom_core::scope::splice_superseded(recording);
             }
-            _ => geom_core::k_stats::splice(recording),
+            _ => geom_core::scope::splice(recording),
         }
         let span_turn = match turn {
             Ok(Turn::Over(_)) => return Err(ConicArcError::WoundPastPeriod),
@@ -1122,7 +1122,7 @@ impl<T: Decide> ConicArc<T> {
             Err(geom::CarrierRefusal::Unwalked(geom::PieceWalkRefusal::Exhausted)) => {
                 ConicHit::Unsettled
             }
-            // The walk's speed bound is the carrier's greatest speed, at
+            // The walk's guard reads the carrier's greatest speed, at
             // least its speed floor, which certification decided positive
             // (`IntervalNotForward` refuses one that is not), and the
             // conic's lengths are finite (`geom`'s `conic` module): this
@@ -1487,33 +1487,28 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     Some(arc_floor(carrier, (t0, t1), q, near))
 }
 
-/// **[`arc_distance_floor`] for an arc asked from many points**: the same
-/// reading, off the cover the carrier keeps where it keeps what it reads
-/// ([`geom::Curve3::with_span_memo`]).
+/// **[`arc_distance_floor`] for an edge asked from many points**: the same
+/// reading, off a cover that is kept ([`crate::cover::run_edge_nearest`]).
 pub(crate) fn held_arc_floor(
-    carrier: &geom::Curve3<Interval>,
-    span: (Interval, Interval),
+    edge: &geom_brep::RunEdge<Interval>,
     q: Point3<Interval>,
 ) -> Option<ArcFloor<'_, Interval>> {
+    let (carrier, &span) = edge.parts();
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door clears on: a looser cover lowers the floor and clears less, never a wrong clear
-    let near = carrier.nearest_over(geom::cover::ParamWindow::new(span.0, span.1), q)?;
+    let near = crate::cover::run_edge_nearest(edge, q)?;
     Some(arc_floor(carrier, span, q, near))
 }
 
 /// The floor whose cover's nearest distance is `near`.
 fn arc_floor<T: Decide>(
     carrier: &geom::Curve3<T>,
-    (t0, t1): (T, T),
+    span: (T, T),
     q: Point3<T>,
     near: T,
 ) -> ArcFloor<'_, T> {
     let pieces =
         (!geom_brep::extent::cover_is_exact(carrier, geom_brep::extent::CoverRead::Distance))
-            .then_some(ArcPieces {
-                carrier,
-                span: (t0, t1),
-                q,
-            });
+            .then_some(ArcPieces { carrier, span, q });
     let reading = match carrier {
         geom::Curve3::Line(_) => FloorReading::Segment,
         geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => FloorReading::Conic,
@@ -1577,7 +1572,7 @@ impl<T: Decide> ArcFloor<'_, T> {
 
 /// **An arc read piece by piece against a point `q`.** A piece `(a, b)`
 /// lies within [`geom_core::bisect::reach`] `ℓ` of its middle point `m`
-/// at the carrier's speed bound ([`geom::carrier_speed::speed_range`]),
+/// at the piece's own speed bound ([`geom::Curve3::point_walk`]),
 /// so `|q − m| − ℓ` is a floor on its distance from `q`. A piece whose
 /// floor is not clear is halved; one whose middle point is not clear
 /// answers that the arc is not, since no piece holding that point
@@ -1609,8 +1604,7 @@ impl<T: Decide> ArcPieces<'_, T> {
     /// settled, `Ok(Some(()))` at a middle point `clear` does not clear,
     /// `Err` where the budget ran out.
     fn walk(self, clear: impl Fn(T) -> bool) -> Result<Option<()>, geom_core::bisect::Exhausted> {
-        let hi = geom::carrier_speed::speed_range(self.carrier).1;
-        self.carrier.point_walk(self.q, self.span, hi, |p| {
+        self.carrier.point_walk(self.q, self.span, |p| {
             if !clear(p.gap) {
                 return geom::PieceStep::Stop(());
             }
@@ -1935,7 +1929,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
     for (i, edge) in edges.iter().enumerate() {
         let off = match boundary {
             Boundary::Decided(off) => off[i],
-            // question-mark: hand-rolled — work/onecopy/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+            // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
             Boundary::Verdict => match edge
                 .contact((verts[i], verts[(i + 1) % n]), q, WALK_ROWS, band)
                 .map_err(on_boundary)?
@@ -2365,9 +2359,11 @@ mod tests {
             Point3::new(qi.x + Interval::from_f64(r), qi.y, qi.z),
         );
         assert!(
-            !ball.clear_of_arc_as(
-                &ei,
-                (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+            !ball.clear_of_edge(
+                &geom_brep::RunEdge::new(
+                    ei,
+                    (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+                ),
                 band
             ),
             "the cell's ball is cleared of an arc that enters it"
@@ -2489,7 +2485,7 @@ mod tests {
             let Ok(Some(k)) = conic_of(&carrier, (o, x), WALK_ROWS.conic(), band) else {
                 panic!("a circle arc under a period");
             };
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let got = k.hit(q, band).expect("decided");
             let log = bracket.finish();
             assert!(log.escalations.is_empty(), "{:?}", log.escalations);
@@ -2939,7 +2935,7 @@ mod tests {
             let h = (k * eps).sqrt();
             let carrier = ellipse(1.0, eps / (2.0 * h));
             let span = over(0.0, h);
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let got = conic_of(&carrier, span, WALK_ROWS.conic(), band);
             let recorded = bracket.finish();
             let Err(ConicArcError::Escalated(got)) = got else {
@@ -2976,7 +2972,7 @@ mod tests {
     /// straddle's own arm gives it, whatever the margin.
     fn assert_straddle(
         got: ReadEscalation,
-        recorded: &geom_core::k_stats::Recorded,
+        recorded: &geom_core::scope::Recorded,
         (decision, row, on_frame): (LoopDecision, &str, &'static str),
         bounds: (f64, f64),
         label: &str,
@@ -3085,7 +3081,7 @@ mod tests {
     /// ([`assert_straddle`]). Never `On`.
     fn assert_straddle_or_walked_off(
         got: Result<ConicHit, ReadEscalation>,
-        recorded: &geom_core::k_stats::Recorded,
+        recorded: &geom_core::scope::Recorded,
         (bounds, distance, band): ((f64, f64), f64, Band),
         label: &str,
     ) {
@@ -3169,7 +3165,7 @@ mod tests {
                 panic!("a {a}: the full ellipse is read");
             };
             for out in [15.0, 20.0, 40.0] {
-                let bracket = geom_core::k_stats::Bracket::open();
+                let bracket = geom_core::scope::Bracket::open();
                 let q = Point3::new(a + out * eps, 0.0, 0.0);
                 let got = k.hit(q, band);
                 let recorded = bracket.finish();
@@ -3220,7 +3216,7 @@ mod tests {
         ) else {
             panic!("the full ellipse is read");
         };
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let q = Point3::new(a + 20.0 * eps, 0.0, 0.0);
         let got = k.hit(q, band);
         let recorded = bracket.finish();

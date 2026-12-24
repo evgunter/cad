@@ -1321,8 +1321,7 @@ pub struct SideLength<T: Real> {
 
 impl<T: Real> SideLength<T> {
     /// A side stated by its length alone, its ray out of the point it is
-    /// read at: a row's side.
-    #[cfg(any(test, feature = "test-support"))]
+    /// read at: an edge's side at its own vertex.
     #[must_use]
     pub fn of_bounds(bounds: LeverBounds<T>) -> Self {
         Self {
@@ -2562,7 +2561,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
 mod near_run;
 #[cfg(any(test, feature = "test-support"))]
 pub use near_run::with_near_run_start;
-pub use near_run::{NearRun, RunFrom, RunPart};
+pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square

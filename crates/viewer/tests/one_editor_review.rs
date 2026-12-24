@@ -45,7 +45,7 @@ mod driven {
     /// The node the selection stands on: itself, or the body of a face or
     /// an edge.
     fn selected(d: &Driver) -> Option<RecipeNodeId> {
-        d.session().selection().node()
+        d.session().selection().node(d.session().doc())
     }
 
     fn noun(d: &Driver) -> Option<&'static str> {

@@ -613,7 +613,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
         let geo = snapshot(&body);
         let face = |key| planar_face(&geo, key).expect("a prism's top is planar");
         let lane = lane_of(&body).expect("a region door");
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let read = same_side_overlap(
             &body,
             &geo,

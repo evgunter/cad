@@ -245,7 +245,7 @@ fn a_gather_of_finished_members_logs_one_vector_at_every_lane() {
                 .value(gather)
                 .map(|v| v.verdicts.to_vec())
                 .expect("the gather builds");
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             held(&ev, gather).finished(tol).expect("its body is taken");
             log.extend(bracket.finish().verdicts);
             log

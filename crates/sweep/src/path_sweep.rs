@@ -77,12 +77,10 @@
 //! axis is not parallel to the first turn's leaves the plane a path
 //! lies in ([`PathSweepError::NotPlanar`]).
 //!
-//! **A body whose distant legs meet builds.** No tier of the finish
-//! reads one solid's walls crossing each other, so a chain that comes
-//! back through itself returns a body that overlaps itself, as a loft
-//! along a spine past a full turn does
-//! (`work/lathe/self-overlapping-spines-build-and-validate.md` owns the
-//! gap); the suite's row of such a chain is pinned at that.
+//! **A body whose distant legs meet is refused at its finish**
+//! ([`PathSweepError::NotFinished`]): the at-rest gate asks whether a
+//! solid's walls cross each other, so a chain that comes back through
+//! itself does not finish.
 
 use geom_brep::WedgeRefusal;
 use geom_core::{Band, BandError, Decide, Indeterminate, Point3, Real, RigidMotion, Tol};
@@ -583,21 +581,25 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
                         }
                     }
                 }
-                match slabs.last_mut() {
+                let continues = match slabs.last_mut() {
                     Some(Slab {
                         legs,
                         sweep: SlabSweep::Turn(run),
                         ..
-                    }) if run
+                    }) => run
                         .coaxial(&own, band)
-                        .map_err(|source| PathSweepError::CoaxialUndecided { leg, source })? =>
-                    {
+                        .map_err(|source| PathSweepError::CoaxialUndecided { leg, source })?
+                        .map(|coaxial| (legs, run, coaxial)),
+                    _ => None,
+                };
+                match continues {
+                    Some((legs, run, coaxial)) => {
                         *run = run
-                            .continued(&own, profile, band)
+                            .continued(&own, coaxial, profile, band)
                             .map_err(|source| PathSweepError::Turn { leg, source })?;
                         legs.push(leg);
                     }
-                    _ => slabs.push(Slab {
+                    None => slabs.push(Slab {
                         legs: vec![leg],
                         station,
                         sweep: SlabSweep::Turn(own),

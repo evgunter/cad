@@ -8,10 +8,9 @@
 //! order alone, which this loop reads as near, so it has its own
 //! (`crate::injective`'s `SphereChain::winding`, whose docs say why).
 
-use geom_core::k_stats::{
-    AttemptEnd, Detached, Ended, Unanswered, detached, read_in_turn, splice, splice_superseded,
-};
+use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, read_in_turn};
 use geom_core::predicate::Band;
+use geom_core::scope::{Detached, detached, splice, splice_superseded};
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
 
 use crate::validate::decide;
@@ -509,7 +508,7 @@ mod tests {
             .collect();
         let read = |visits: usize| {
             let arm = InfSpeed::new(1.0);
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let side = ray_parity_as("test_ray_parity_clear", &chain, q, (arm, arm), visits, band);
             let raised = bracket.finish().escalations.len();
             let word = match side {
@@ -534,7 +533,7 @@ mod tests {
     fn a_step_dropped_in_silence_stays_on_the_frame() {
         let band = Band::linear(Tol::witness()).unwrap();
         let raised = |end: fn(Pending)| {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let mut pending = Pending::default();
             for _ in 0..2 {
                 let margin = Margin::of(0.5 * (band.zero() + band.escalate()));

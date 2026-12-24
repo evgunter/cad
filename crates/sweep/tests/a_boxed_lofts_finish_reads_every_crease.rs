@@ -8,7 +8,7 @@
 //! witness's over a box.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Interval, ParamSymbol, Point2, Point3, Real as _, Sym, SymBudget, Tol};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};

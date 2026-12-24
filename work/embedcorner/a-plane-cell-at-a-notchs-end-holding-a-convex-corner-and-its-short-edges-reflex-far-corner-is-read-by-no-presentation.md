@@ -92,3 +92,25 @@ reads. A cell at `V7` holds no shared cell.
   EMBEDWALK's in-band class (the referring row's `## Traced
   (2026-12-10)`). A body whose notch's end has no grazing neighbour is
   still owed for a measurement of what this reading buys.
+
+## 2026-12-23: another pair refuses now, and the body is valid (EMBEDGATE)
+
+Measured on `embedgate/gate-with-smooth-corners` (`04b48b49c`: the gate
+with an earlier head of PR 10100, `97eea442b8`), default ε. The witness
+refuses once at each of the five poses, always for *inside the lying
+pyramid*, `y − x`: `Uncertified { Departure }` at `Edge(24v1)`, faces
+`9v1`/`15v1` (the groove's end wall). `9v1`/`13v3` no longer refuses.
+
+- **The body is valid.** The two planes stand 89.8° apart and share
+  `24v1`, `1.34e-6` long. The one thing that keeps them close is `15v1`'s
+  edge `21v7`, which leaves `9v1`'s plane at 0.65° from the shared edge's
+  end `16v1`: its distance to `9v1` is `0.0113 · t` at `t` from there, in
+  band to `8.8e-7`. No corner of either face off the shared edge is nearer
+  the other face than `6.8e-7`.
+- **The cells that refuse** are about `4e-7` across, beside `16v1` and
+  not holding it. `9v1`'s cell holds no edge and `15v1`'s holds `21v7`
+  alone, so both are presented (`Ok`), and nothing names what they leave:
+  the gap there is in band, and a smaller cell only repeats it.
+- **Not tried**: `embedgate/grown-to-vertex`, which asks a pair beside a
+  vertex the faces share alone on cells grown to that vertex. Here they
+  share an edge at it too.

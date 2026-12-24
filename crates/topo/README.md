@@ -111,8 +111,8 @@ made, with no record, is `UnrecordedContact`. Two copies or two imported
 parts had no operation to decide between them, so there the census
 decides, and writes the record that its next run confirms. Inside one
 solid, two cells that meet are the embedding question's to refuse
-([topology.tiers]). *Not yet*: until the gate asks it, the census looks
-there for a few kinds only (`census.rs`, "Discovered within one solid").
+([topology.tiers]), and the census reads only the pairs that a record
+names (`census.rs`, "Discovered within one solid").
 
 **C1 — How two boundaries can touch at a point.** Take a point inside a
 face of each. Write each boundary as a height over its tangent plane,
@@ -147,11 +147,12 @@ escalates. One surface may have two charts. C3 says how those are
 matched.
 
 *Two solids of one body* are to be read by the embedding question, round
-the ties between them ([topology.tiers]). *Not yet*: the gate does not
-ask it (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+the ties between them ([topology.tiers]). *Not yet*: the gate asks it of
+each solid alone (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 Between two solids, the census asks of each pair of faces in reach:
 
-- whether a direction or a depth separates them (`separating.rs`,
+- unless a touch it found already says that they meet, whether a
+  direction or a depth separates them (`separating.rs`,
   `census::depth_gap`), or, for two planar faces, a reading in the plane
   of one of them (`census::in_plane`);
 - and where they do meet, which side of the meeting each solid is on.
@@ -237,7 +238,9 @@ four.
 **A pair is decided once, where it is glued**, on both faces and every
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
-nothing. Two faces that no glue decided are never read as one surface. A
+nothing. So an edge that bounds a face glued to F as one surface lies on
+F's surface, at every later step. Where it lies in F is still read. Two
+faces that no glue decided are never read as one surface. A
 corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its
 record.
@@ -436,8 +439,9 @@ what they rest on and how they are met today.
   A ring of one vertex is a point on its face's boundary, and bounds
   nothing. An outer loop of one vertex is a face with no outline yet,
   and every question about that face's region refuses.
-- **Solids only.** Sheets and wires would need an edge with more than
-  two faces, and are added only if something demands them.
+- **Solids only.** A sheet would need an edge with one face, and sheets
+  joined three to an edge an edge with more than two. A set of a solid's
+  own faces is named as that, and needs neither (DESIGN `[topology]`).
 - **Only the Euler operators build a body.** Each keeps the
   Euler–Poincaré count true, so a body is well-formed by construction.
   In debug builds this is checked: what an operator says it added, at
@@ -547,14 +551,27 @@ promises. Here is how each is checked.
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two splines are never decided equal from
-  their values.
+  merge records as skipped. Two faces on splines are asked what any two
+  are: whether one record that one of them wears holds both
+  ([coincidence.door]). *Today's means*: one does where the two control
+  nets, on one basis up to reversing, swapping or rescaling the
+  parameters, are decided to lie within ε of each other at every control
+  point; none does where each face has a point decided to be past the
+  band from the other's whole patch. Any other pair is undecided. *Not
+  yet*, nor nets that a knot must be inserted in, or a degree raised, to
+  compare
+  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 - **A pole or an apex in a face is a vertex of it**, so that a reader in
   the chart meets a singular point only at a vertex. One function reads
   whether a vertex is there
   (`geom_brep::chart_singularity::vertex_at_singular_point`), and STEP
   import goes through it too.
-- **A face is one region** (`one_region.rs`).
+- **A face is one region** (`one_region.rs`), and its cycles do not
+  meet. *Not yet*: two cycles that meet where neither has a vertex pass
+  on a spiric, spline or periodic edge
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
+  and on any edge off the plane
+  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read
@@ -572,8 +589,9 @@ yet*, against that:
 - a record of a kind that the census has no reading for is held on its
   citation alone, a false one included
   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`);
-- no gate looks for a touch that no record names, so a body handed no
-  record is finished at tier 3
+- between two solids no gate looks for a touch that no record names, so a
+  body of several solids handed no record is finished at tier 3. Inside
+  one solid the embedding question refuses such a touch
   (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
   It waits on the census, which cannot yet read shapes that the
   operations build
@@ -681,11 +699,82 @@ records. The certificate is in `src/injective.rs`, and
 `src/clearance.rs` walks the pairs of faces. This section is the
 argument.
 
-*Not yet*: the certificate is built, and no gate asks it
-(`work/embedgate/the-at-rest-gate-certifies-embedding.md`). A finish
-does not carry its facts over
-(`work/embedgate/a-finish-carries-the-embedding-facts-of-unchanged-face-pairs.md`).
-Nor is a solid placed outside another (C2).
+The at-rest gate asks it of each solid, and a finish asks only the pairs
+that it cannot carry (`src/carry.rs`). *Not yet*: a solid is not placed
+outside another (C2).
+
+**What the gate names as shared at a tie.** Inside one solid a record
+that the census confirmed and a shared point key are ties. The gate reads
+the sides at every tie, and keeps beside tier 3's facts what the question
+reads there: each face's run from a tied vertex, and the ties between the
+edges that leave two vertices a record makes one. A point whose
+sides cross or do not read refuses (`BoundaryCrossesItself`). The
+question then reads the tied cells as one, and examines everything else
+of both faces:
+
+- **Two vertices** on one point key, or tied by a record, are one vertex.
+  Two edges that leave the two along one ray and part one order down are a
+  tie of it, as at one vertex. Two recorded vertices stand up to ε apart, so
+  one edge may start that far on the wrong side of the other and cross it.
+  That distance is the shared point's own error: it is decided within ε, and
+  held separately from the depth an order-two reading concedes.
+- **A vertex inside an edge** is one vertex with the point that it rests
+  on. The edge's rim is cut there for the question alone, and the body
+  keeps the edge whole. The edge has to be one that the question can cut:
+  a line or a circle, between planes or cylinders on which it is a
+  coordinate line.
+- **A vertex inside a plane or cylinder face** is a puncture of the face:
+  a vertex of its boundary that is on no rim. The face lies on its own
+  carrier, and what rests on it has to leave that carrier at first order.
+  This reading rests on tier 3′'s sides. A cone that meets the face at the
+  vertex alone may stand in the face's own material, and the question, which
+  asks where surfaces meet and not what they bound, reads it embedded. The
+  sides at the vertex refuse it. The gate reads them first, does not ask a
+  solid they refuse, and is the only door that hands the question such a
+  tie. One that asks with tier 3's facts alone, as the shell does of a
+  cavity, has the vertex untied, and the question refuses.
+- **Two line edges between planar faces** are one edge over the span that
+  they share. Each is cut where the other ends inside it.
+- **A line edge along a planar face's interior** is a slit of that face:
+  a rim on no loop, used once each way. An edge that lies in the face
+  over more than one cell refuses. Each end is a vertex inside the face, a
+  corner of the face, a vertex resting inside an edge of its rim, or the
+  recorded point where the edge crosses one, and it has to be where the
+  edge enters the face. A point where the edge only touches the rim ends no
+  slit, and is read by its own tie. A crossing elsewhere on the edge, inside
+  a slit of it or away from every slit, refuses. An edge may be a
+  slit along one part and tied to another edge along the next, since each
+  piece is named by one tie. A piece in both refuses, whether or not the
+  other edge has a record of its own on the face, where it would lie too. A
+  missing record is named.
+- **Two edges that meet at one point inside both** are one vertex there.
+  The record names the tie and the gate's own reading places it, so a
+  record whose edges no longer meet names none. The edges cross at first
+  order, or are tangent and part one order down.
+  - *Tangent*, the faces part only at second order, and the question reads
+    that only held to tier 3's fact of how the edges part. Tier 3 keeps
+    that at a vertex, and here there is none. So the tie brings it: how the
+    two part each way along their tangent, read as a tied vertex's edges
+    are. Each way has its own arm: the lesser of the two edges' extents
+    that way, each read from below. The distance between the two edges'
+    points there counts against it.
+  - A meeting that is neither shown to cross nor decided apart both ways
+    refuses (`EdgeMeetingTangent`), so no tie is made with a tangency
+    unread.
+  - The tie says which side one edge goes to at the point, and nothing of
+    the faces. That their materials lie on opposite sides is the gate's
+    reading, and that they stay apart is the question's.
+  - *Two rims of one plane* that are tangent tie too. The question then
+    refuses them, though the body is valid: no separator that it tries
+    parts two faces of one plane that touch at a point
+    (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
+
+A record or a key names each end of a shared span, and never where it
+lies. Edges tied in pairs are one edge only where every pair has a record
+of its own. Across a tie no edge's class holds, since the faces of two
+tied edges are not two sides of one wedge. A tie of any other kind
+refuses, and so does a record that is held on its citation
+(`SelfContactUnread`).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
 is decided again.** An edge's class, a tied vertex, a pole: the question
@@ -755,14 +844,23 @@ it.
 - **The body's**: the two cells leave along a common direction, so every
   separator is tangent there. This happens at a cusp edge, where two
   edges leave a vertex along one ray, where an edge leaves inside a
-  face's corner, and where two faces' corners overlap in one plane. Tier
-  3 decided that they part. The question reads how deep they could still
-  cross. If tier 3 has no such fact, it refuses.
+  face's corner, where two faces' corners overlap in one plane, and at a
+  surface's cusp (below). Tier 3 decided that they part. The question
+  reads how deep they could still cross. If tier 3 has no such fact, it
+  refuses.
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
-  body is fine either way. So the proof reads the cell another way, as
-  one curve through the vertex, and a failure is never reported as a
-  tangent contact.
+  body is fine either way. So the proof reads the cell another way, in
+  pieces, or as one curve through the vertex, and a failure is never
+  reported as a tangent contact.
+
+**At a surface's cusp no derivative is needed.** That is the point where
+a horn's revolved arc closes on its axis. A face has no tangent plane
+there and leaves along the axis, as a part-way horn's flat cap does. The
+sheet's distance off a plane through the axis is its radius times a
+factor that depends on the turn alone, and the radius is positive
+everywhere but the cusp. So the factor's sign is the side, and the depth
+is how far the axis stands off the plane, decided within ε.
 
 **Two solids are each outside the other.** The question goes shell by
 shell.
@@ -781,7 +879,9 @@ there is no outside to be placed in, so the sides are read at every tie.
 
 **A finish asks only of what changed.** The certificate is a fact of two
 faces and what they share. A pair that is bit for bit an operand's keeps
-its fact, and costs nothing.
+its fact, and costs nothing. There is one exception: two faces that wore
+one surface record there and wear two here are asked again, since the
+fact may rest on their being one surface.
 
 ### At-rest census identity (CENSUS-REST-CLOSURE)
 
@@ -882,7 +982,10 @@ comes from structure is one record already.
   each face's own description over the face's region. The cells are read
   with the readings of the write gate, so what passes here passes there.
   The reading mints a token (`one_record::mint`), and there is no other
-  way to get one. Where no bound exists, as for a spline, it refuses.
+  way to get one. Where no bound is found, it refuses. *Today's means*
+  for a spline record is the distance between the control nets, for a
+  face on a net of the same basis. *Not yet*
+  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a

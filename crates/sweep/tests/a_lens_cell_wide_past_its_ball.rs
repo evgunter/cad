@@ -170,6 +170,7 @@ fn every_pose_is_embedded<T: Scalar>(scalar: &str) {
             let budgets = Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             };
             let verdict = topo::clearance::embedded(&of, faces, band, budgets).verdict;
             assert!(

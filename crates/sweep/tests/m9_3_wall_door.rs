@@ -15,7 +15,7 @@
 
 use crate::common::operands::{slab as plate, three_arc_cylinder};
 use crate::common::three_arc;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Point3, Sign, Tol};
 use profile::SketchPlane;
 use sweep::test_support::{extruded, finished};
@@ -61,7 +61,7 @@ fn rest_two_peg_reaches_downstream_of_classification() {
     // escalates.
     let reach: Vec<_> = v
         .iter()
-        .filter(|x| x.predicate == geom_brep::CarrierEqRead::CylReach.key())
+        .filter(|x| x.predicate == geom_brep::CarrierEqRead::CylReach.erased())
         .collect();
     assert!(
         !reach.is_empty(),
@@ -74,7 +74,7 @@ fn rest_two_peg_reaches_downstream_of_classification() {
     assert!(
         !log.escalations
             .iter()
-            .any(|e| e.source.predicate == Some(geom_brep::CarrierEqRead::CylReach.key())),
+            .any(|e| e.source.predicate == Some(geom_brep::CarrierEqRead::CylReach.erased())),
         "no glued wall pair's reach escalates: {:?}",
         log.escalations
     );
@@ -160,7 +160,7 @@ fn tangent_door_escalates_and_verifies() {
     // in the bracket satisfies this, the witness lane's among them.
     assert!(
         v.iter().any(
-            |x| x.predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.key()
+            |x| x.predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.erased()
                 && x.sign == Sign::Zero
         ),
         "the witness lane must have derived the ruling from the section's tangent gap"

@@ -85,6 +85,15 @@ impl<T: Real> Recorded<T> {
         Self { value, by }
     }
 
+    /// Whether `other` is this record: its value by [`Real::same_value`],
+    /// and how it was decided, which a composed read counts it by
+    /// ([`Self::count`]).
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let Self { value, by } = *self;
+        value.same_value(other.value) && by == other.by
+    }
+
     /// How the residual was decided.
     #[must_use]
     pub fn by(&self) -> DecidedBy {

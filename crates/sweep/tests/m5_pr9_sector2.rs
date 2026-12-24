@@ -55,7 +55,7 @@ fn the_tangent_graze_resolves_past_first_order() {
     // no ConsecutiveOnSectors (the arcs' in-plane departures resolve
     // at second order — conic_bend_side), no SliverSector on
     // those predicates.
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     let body = cylinder_body();
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     let plane = topo::test_support::split_plane(
@@ -68,9 +68,9 @@ fn the_tangent_graze_resolves_past_first_order() {
     let v = bracket.finish().verdicts;
     // The second-order lane ran, by name (telemetry from birth).
     for name in [
-        geom_brep::ConicBendRead::Bend.key(),
-        geom_brep::ConicBendRead::Side.key(),
-        topo::SplitRuleRead::Osculation.key(),
+        geom_brep::ConicBendRead::Bend.erased(),
+        geom_brep::ConicBendRead::Side.erased(),
+        topo::SplitRuleRead::Osculation.erased(),
     ] {
         assert!(
             v.iter().any(|x| x.predicate == name),
@@ -85,7 +85,7 @@ fn the_tangent_graze_resolves_past_first_order() {
     // whole cylinder lands Below.
     assert!(
         v.iter()
-            .any(|x| x.predicate == geom_brep::EntersRead::WallBend.key()),
+            .any(|x| x.predicate == geom_brep::EntersRead::WallBend.erased()),
         "the wall's convexity was never read"
     );
     let r = out.expect("a tangent plane lands a convex body whole on its material's side");

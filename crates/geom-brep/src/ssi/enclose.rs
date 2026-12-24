@@ -96,7 +96,7 @@ use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
     AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellPointNet, CellSecondNet, IntervalPieces,
     KnotVector, Knots, ParamRange, QuotientPiece, RingRefinement, Span, TensorNet,
-    basis::basis_funs_in, cell_first_quotients, cell_point_net, cell_second_net,
+    basis::basis_funs_in, cell_first_quotients, cell_point_net, cell_second_net, cell_third_net,
 };
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Ends, Interval, Point3, SupSpeed, Vec3};
 
@@ -144,6 +144,15 @@ impl Box3 {
             x: Interval::from_certified(c.x) + g,
             y: Interval::from_certified(c.y) + g,
             z: Interval::from_certified(c.z) + g,
+        }
+    }
+
+    /// The box a point's coordinates are certified in.
+    pub(crate) fn point_of<T: CertifiedBounds>(p: Point3<T>) -> Self {
+        Self {
+            x: Interval::from_certified(p.x),
+            y: Interval::from_certified(p.y),
+            z: Interval::from_certified(p.z),
         }
     }
 
@@ -1054,14 +1063,36 @@ pub(crate) struct Seated<'b, 'a, T: CertifiedBounds> {
 impl ChartPhi<'_> {
     /// The partner and the wall in the frame `φ` is read in over the
     /// window `w`: against a curved partner the pair's there ([`Seat`]),
-    /// where the partner is its canonical form; a plane's readings, and
-    /// those of no region, take the world's.
+    /// where the partner is its canonical form; a plane's readings, one at
+    /// a point ([`ImplicitForm::seated_over`](super::residual::ImplicitForm::seated_over)),
+    /// and those of no region take the world's.
     pub(crate) fn seat<'b, 'a, T: CertifiedBounds>(
         &'b self,
         boxes: &'b NurbsBoxes<'a, T>,
         w: Option<UvWindow>,
     ) -> Seated<'b, 'a, T> {
-        match self.0.turns_with().zip(w) {
+        self.seated(boxes, w.and_then(|w| Some((self.0.seated_over(w)?, w))))
+    }
+
+    /// The partner and the wall in the frame found about `place`, for a
+    /// reading over a box that `place` is a part of: seated even where
+    /// `place` is a point, since the reading is not at one.
+    fn seat_about<'b, 'a, T: CertifiedBounds>(
+        &'b self,
+        boxes: &'b NurbsBoxes<'a, T>,
+        place: Option<UvWindow>,
+    ) -> Seated<'b, 'a, T> {
+        self.seated(boxes, self.0.turns_with().zip(place))
+    }
+
+    /// The partner and the wall in the seat of `at`, or in the world's
+    /// frame where there is none.
+    fn seated<'b, 'a, T: CertifiedBounds>(
+        &'b self,
+        boxes: &'b NurbsBoxes<'a, T>,
+        at: Option<(super::residual::Turns, UvWindow)>,
+    ) -> Seated<'b, 'a, T> {
+        match at {
             Some((turns, w)) => {
                 let (seat, boxes) = boxes.seated_at(turns, w);
                 Seated {
@@ -1380,6 +1411,9 @@ std::thread_local! {
     /// How many windows' margins this thread has read
     /// ([`chart_transverse_margin`]).
     pub(crate) static CHART_MARGINS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// How many arcs traced from a seed this thread has asked their
+    /// certificate, proved or refused (`Banked::traced`).
+    pub(crate) static ARCS_CERTIFIED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// The chart probe's transversality margin over one chart window
@@ -1520,7 +1554,7 @@ fn along_at_corners<T: CertifiedBounds>(
         if tight(met) {
             break;
         }
-        let seated = phi.seat(boxes, UvWindow::new(u, u, v, v));
+        let seated = phi.seat_about(boxes, UvWindow::new(u, u, v, v));
         let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(w));
         let read = seated.boxes.transverse_readings(w, n, e[0], e[1]).along;
         met = met.meet_sound(read);
@@ -2326,18 +2360,64 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// here clamps it) or a refused cell; a refused restriction or ratio
     /// leaves its channel uncertified.
     pub(crate) fn jet(&self, w: UvWindow, order: JetOrder) -> Option<geom::SurfaceJet<Interval>> {
+        self.jet_over(w, None, order)
+    }
+
+    /// **[`Self::jet`] read from inside `cell`**, a rectangle holding `w`:
+    /// only the spans `cell` meets in more than their ends are read. On a
+    /// knot at a side of `cell` each partial is then the limit from inside,
+    /// where [`Self::jet`] reads the upper span's at a point or a line on
+    /// it, and both spans' at a rectangle ending there. `None` also where
+    /// `w` is not inside `cell`.
+    pub(crate) fn jet_within(
+        &self,
+        w: UvWindow,
+        cell: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
+        let inside = |r: ParamRange, of: ParamRange| of.start() <= r.start() && r.end() <= of.end();
+        (self.clamped(cell) == cell && inside(w.u, cell.u) && inside(w.v, cell.v))
+            .then(|| self.jet_over(w, Some(cell), order))
+            .flatten()
+    }
+
+    /// [`Self::jet`], or [`Self::jet_within`] a cell.
+    fn jet_over(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         if self.clamped(w) != w {
             return None;
         }
-        let (ku, kv) = self.cell_knots();
-        let range = self.cells(w);
-        let cut = |k: &KnotVector, span: usize, r: ParamRange| {
-            let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
-            let (a, b) = (r.start().max(ta), r.end().min(tb));
-            // A side met in no point keeps the cell out; the whole span is
-            // read uncut.
-            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
-        };
+        self.jet_of_cells(w, cell, order)
+    }
+
+    /// **The jet of the wall carried past its sides**, over any closed
+    /// rectangle: [`Self::jet`] on the part of it on the wall, and past a
+    /// side the jet of the polynomials of the cells at that side, read off
+    /// their nets over the rectangle ([`CellPointNet::carried`]). Across
+    /// an interior knot the carried cells join as smoothly as the wall
+    /// does, the join being an identity along the knot's line. No point
+    /// past a side is a point of the wall.
+    pub(crate) fn jet_carried(
+        &self,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
+        self.jet_of_cells(w, None, order)
+    }
+
+    /// The jet over `w` of every cell that it meets, or of those alone
+    /// that `cell` meets in more than their ends: what [`Self::jet`],
+    /// [`Self::jet_within`] and [`Self::jet_carried`] each read.
+    fn jet_of_cells(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         let refused = || {
             Vec3::new(
                 Interval::refused(),
@@ -2345,16 +2425,17 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 Interval::refused(),
             )
         };
-        let mut out: Option<geom::SurfaceJet<Interval>> = None;
-        for su in range.u.0..=range.u.1 {
-            for sv in range.v.0..=range.v.1 {
-                if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
-                    continue;
-                }
-                let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
-                    continue;
-                };
-                let cuts = (cu, cv);
+        self.hull_cells(
+            w,
+            cell,
+            |su, sv, ends| {
+                // A cell read past its span is its polynomials' own net
+                // there, read whole.
+                let past = <[_; 2]>::from(ends)
+                    .into_iter()
+                    .flatten()
+                    .any(|((ta, tb), (a, b))| a < ta || b > tb);
+                let cuts = if past { (None, None) } else { ends };
                 let at = self.held.points.get((su, sv), || {
                     let block = self.block(su, sv)?;
                     Some(CellPointAt {
@@ -2362,7 +2443,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                         net: block.read(cell_point_net)?,
                     })
                 })?;
-                let p = ratio_hull(&at.net.cut(cuts)?)?;
+                let carried = past.then(|| at.net.carried(ends));
+                let net = carried.as_ref().unwrap_or(&at.net);
+                let p = ratio_hull(&net.cut(cuts)?)?;
                 let c = |k: usize, x: Interval| Interval::point(at.frame[k]) + x;
                 let mut piece = geom::SurfaceJet {
                     point: Point3::new(c(0, p.x), c(1, p.y), c(2, p.z)),
@@ -2373,10 +2456,15 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                     dvv: refused(),
                 };
                 if order != JetOrder::Point {
-                    let [du, dv] = if at.net.polynomial() {
-                        at.net.cut_first(cuts)?
+                    let [du, dv] = if net.polynomial() {
+                        net.cut_first(cuts)?
                     } else {
-                        self.cell(su, sv)?.0.raised.as_ref()?.cut(cuts)?
+                        let raised = self.cell(su, sv)?.0.raised.as_ref()?;
+                        if past {
+                            raised.carried(ends).cut(cuts)?
+                        } else {
+                            raised.cut(cuts)?
+                        }
                     };
                     piece.du = ratio_hull(&du)?;
                     piece.dv = ratio_hull(&dv)?;
@@ -2386,18 +2474,108 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                         .held
                         .seconds
                         .get((su, sv), || self.block(su, sv)?.read(cell_second_net))?;
-                    let [uu, uv, vv] = net.cut(cuts)?;
+                    let [uu, uv, vv] = if past {
+                        net.carried(ends).cut(cuts)?
+                    } else {
+                        net.cut(cuts)?
+                    };
                     piece.duu = ratio_hull(&uu)?;
                     piece.duv = ratio_hull(&uv)?;
                     piece.dvv = ratio_hull(&vv)?;
                 }
+                Some(piece)
+            },
+            |acc, piece| hull_jet(&acc, &piece),
+        )
+    }
+
+    /// **Each knot cell `w` meets, read and hulled**: `read` on every
+    /// nonempty cell, or on those alone that `cell` meets in more than
+    /// their ends, with the cut that keeps `w`'s part of it, and the
+    /// readings folded by `merge`. The one cut rule of [`Self::jet_of_cells`]
+    /// and [`Self::third_mixed`]; [`Self::fold_cells_where`] and `geom`'s
+    /// `NurbsSurface::rect_jet` and `rect_enclosure` (`clip_to_span`) still
+    /// cut by rules of their own.
+    ///
+    /// **The cell at a side of the wall is cut past it** where `w` is, so a
+    /// caller whose reading is of the wall alone refuses a `w` not inside
+    /// the knot rectangle before it asks. `None` where `read` refuses a
+    /// cell, or where no cell is met.
+    fn hull_cells<R>(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
+        mut read: impl FnMut(usize, usize, (Option<AxisCut>, Option<AxisCut>)) -> Option<R>,
+        merge: impl Fn(R, R) -> R,
+    ) -> Option<R> {
+        let (ku, kv) = self.cell_knots();
+        let range = self.cells(cell.unwrap_or(w));
+        let met = |k: &KnotVector, span: usize, of: Option<ParamRange>| {
+            of.is_none_or(|of| {
+                of.start() == of.end()
+                    || k.knots()
+                        .get(span)
+                        .zip(k.knots().get(span + 1))
+                        .is_some_and(|(&a, &b)| of.start().max(a) < of.end().min(b))
+            })
+        };
+        let cut = |k: &KnotVector, span: usize, r: ParamRange| {
+            let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
+            // The cell at a side reads on past it.
+            let (first, last) = k.domain();
+            let (a, b) = (
+                if ta > first {
+                    r.start().max(ta)
+                } else {
+                    r.start()
+                },
+                if tb < last { r.end().min(tb) } else { r.end() },
+            );
+            // A side met in no point keeps the cell out; the whole span is
+            // read uncut.
+            Some((a <= b).then_some((a != ta || b != tb).then_some(((ta, tb), (a, b)))))
+        };
+        let mut out: Option<R> = None;
+        for su in range.u.0..=range.u.1 {
+            for sv in range.v.0..=range.v.1 {
+                if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
+                    continue;
+                }
+                if !(met(ku, su, cell.map(|c| c.u)) && met(kv, sv, cell.map(|c| c.v))) {
+                    continue;
+                }
+                let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
+                    continue;
+                };
+                let piece = read(su, sv, (cu, cv))?;
                 out = Some(match out {
                     None => piece,
-                    Some(acc) => hull_jet(&acc, &piece),
+                    Some(acc) => merge(acc, piece),
                 });
             }
         }
         out
+    }
+
+    /// **The wall's third-order mixed partials over the closed
+    /// rectangle** ([`rect_third_mixed`]): each touched cell's
+    /// [`geom_core::spline::CellThirdNet`] cut to it, as [`Self::jet`]
+    /// cuts the second order, and hulled. Built per call, uncached. `None`
+    /// also for a rectangle not inside the knot rectangle.
+    pub(crate) fn third_mixed(&self, w: UvWindow) -> Option<[Vec3<Interval>; 2]> {
+        if self.clamped(w) != w {
+            return None;
+        }
+        self.hull_cells(
+            w,
+            None,
+            |su, sv, cuts| {
+                let net = self.block(su, sv)?.read(cell_third_net)?;
+                let [uuv, uvv] = net.cut(cuts)?;
+                Some([ratio_hull(&uuv)?, ratio_hull(&uvv)?])
+            },
+            |[a, b], [c, d]| [hull_vec3(a, c), hull_vec3(b, d)],
+        )
     }
 
     /// **The wall's points over the closed rectangle**, enclosed per
@@ -3109,6 +3287,46 @@ struct CellPointAt {
     net: CellPointNet<Interval>,
 }
 
+/// **A spline wall's third-order mixed partials over a closed chart
+/// rectangle**, enclosed: `(S_uuv, S_uvv)`, each touched knot cell's
+/// third-order net ([`geom_core::spline::cell_third_net`]) restricted to
+/// the rectangle and hulled, the partials each span's own, as
+/// [`rect_second_jet`] reads the second order. A rectangle of no width on
+/// an axis reads that axis's line. `None` as [`rect_second_jet`], or
+/// where a cell's net does not form (a rational cell past the degree
+/// ceiling).
+pub fn rect_third_mixed<T: CertifiedBounds>(
+    surface: &NurbsSurface<T>,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<[Vec3<Interval>; 2]> {
+    NurbsBoxes::new(surface).third_mixed(UvWindow::new(u.0, u.1, v.0, v.1)?)
+}
+
+/// **A spline wall's jet to second order over a closed chart rectangle**,
+/// enclosed: [`NurbsBoxes::jet`] at [`JetOrder::Second`], each touched
+/// knot cell's restricted nets read once and hulled, the partials each
+/// span's own. A rectangle of no width on an axis reads that axis's line.
+///
+/// **Which door reads what.** [`NurbsSurface::rect_jet`] is the canonical
+/// reading of `S_u`, `S_v` and `S_uv` over a rectangle of positive width
+/// on both axes (its first partials meet the quotient-slope bound, so they
+/// are the tighter there); it reads no `S_uu` or `S_vv`, and no rectangle
+/// of no width. This door is the canonical reading of `S_uu` and `S_vv`,
+/// and of every partial on a line (a rectangle of no width on an axis),
+/// which `rect_jet` does not read. Both narrow with the rectangle, where
+/// the interval evaluation [`NurbsSurface::ders`] at the rectangle's
+/// intervals does not. `None`
+/// as [`NurbsBoxes::jet`]: a rectangle not inside the knot rectangle, an
+/// inverted one, or a refused cell.
+pub fn rect_second_jet<T: CertifiedBounds>(
+    surface: &NurbsSurface<T>,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<geom::SurfaceJet<Interval>> {
+    NurbsBoxes::new(surface).jet(UvWindow::new(u.0, u.1, v.0, v.1)?, JetOrder::Second)
+}
+
 /// How far [`NurbsBoxes::jet`] reads: the point, then the first
 /// partials, then the second. A reader names the least it takes, and
 /// each order restricts only its own nets.
@@ -3130,6 +3348,15 @@ fn ratio_hull(piece: &QuotientPiece<Interval, 3>) -> Option<Vec3<Interval>> {
         .into_iter()
         .reduce(|a, b| core::array::from_fn(|c| Interval::hull(a[c], b[c])))
         .map(|[x, y, z]| Vec3::new(x, y, z))
+}
+
+/// Two vectors hulled channel by channel.
+fn hull_vec3(a: Vec3<Interval>, b: Vec3<Interval>) -> Vec3<Interval> {
+    Vec3::new(
+        Interval::hull(a.x, b.x),
+        Interval::hull(a.y, b.y),
+        Interval::hull(a.z, b.z),
+    )
 }
 
 /// Two jets hulled channel by channel.
@@ -6703,6 +6930,18 @@ pub(super) mod tests {
         (0.52, 0.52, 0.61, 0.61),
     ];
 
+    /// Windows of no width on one axis, at the domain's edges and on the
+    /// patches' interior knot `0.5`: the lines the readings at a collapsed
+    /// side read (a side line, a cell's reach along it).
+    const LINE_WINDOWS: [(f64, f64, f64, f64); 6] = [
+        (0.0, 0.0, 0.1, 0.9),
+        (1.0, 1.0, 0.1, 0.9),
+        (0.1, 0.9, 0.0, 0.0),
+        (0.1, 0.9, 1.0, 1.0),
+        (0.5, 0.5, 0.1, 0.9),
+        (0.1, 0.9, 0.5, 0.5),
+    ];
+
     /// **The jet over a closed rectangle holds the wall's jet at every
     /// point of it** ([`NurbsBoxes::jet`]), on the varied and wide-weight
     /// nets, the rational wall, the two-span patch, and a patch whose
@@ -6755,6 +6994,85 @@ pub(super) mod tests {
                     "{name}: a channel past the order asked reads"
                 );
             }
+        }
+    }
+
+    /// **The third-order mixed partials over a closed rectangle hold the
+    /// wall's at every point of it** ([`rect_third_mixed`]), on the first
+    /// varied net, the rational wall, the two-span patch and the
+    /// equal-then-unequal patch (rational and polynomial cells both), over
+    /// each of [`JET_WINDOWS`] and [`LINE_WINDOWS`] (lines on the domain's
+    /// edges and on an interior knot): `S_uuv` and `S_uvv` from `ders3`'s
+    /// `f64` jet at a 5 × 5 grid of samples lie in the enclosure within 64
+    /// ulps of their size. An inverted window reads
+    /// nothing. Red if a channel reads the other's net, if the quotient
+    /// rule drops a term on a rational cell, or if a cut keeps the wrong
+    /// part.
+    #[test]
+    fn the_third_mixed_partials_hold_the_sampled_ones() {
+        let mut nets = varied_nets();
+        nets.truncate(1);
+        nets.push(("rational wall", rational_wall(0.0)));
+        nets.push(("two-span patch", multiplicity_2_patch()));
+        nets.push(("equal then unequal weights", mixed_weight_patch()));
+        for (name, s) in &nets {
+            for w in JET_WINDOWS.into_iter().chain(LINE_WINDOWS) {
+                let got = rect_third_mixed(s, (w.0, w.1), (w.2, w.3)).expect("the door reads");
+                let n = 4;
+                for i in 0..=n {
+                    for j in 0..=n {
+                        let u = w.0 + (w.1 - w.0) * f64::from(i) / f64::from(n);
+                        let v = w.2 + (w.3 - w.2) * f64::from(j) / f64::from(n);
+                        let j3 = s.ders3(u, v);
+                        for (k, (g, x)) in got.iter().zip([j3.duuv, j3.duvv]).enumerate() {
+                            for (c, x) in [g.x, g.y, g.z].iter().zip([x.x, x.y, x.z]) {
+                                let slack = 64.0 * f64::EPSILON * x.abs().max(1.0);
+                                assert!(
+                                    c.is_certified() && c.lo() - slack <= x && x <= c.hi() + slack,
+                                    "{name}: channel {k} {x} at ({u}, {v}) outside [{}, {}] over {w:?}",
+                                    c.lo(),
+                                    c.hi()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(rect_third_mixed(s, (0.6, 0.4), (0.0, 1.0)).is_none());
+        }
+    }
+
+    /// **The public door is the boxes' second-order jet and holds the
+    /// wall's jet** ([`rect_second_jet`]): on the rational wall, the
+    /// two-span patch and the equal-then-unequal patch, over each of
+    /// [`JET_WINDOWS`] and [`LINE_WINDOWS`], windows of no width on an axis
+    /// among them, the door
+    /// reads [`NurbsBoxes::jet`] at [`JetOrder::Second`] bit for bit, and
+    /// holds `ders`' jet at every sample. An inverted window reads nothing.
+    /// Red if the door reads another order, or a window other than the one
+    /// it is given.
+    #[test]
+    fn the_second_jet_door_is_the_boxes_jet() {
+        for (name, s) in [
+            ("rational wall", rational_wall(0.0)),
+            ("two-span patch", multiplicity_2_patch()),
+            ("equal then unequal weights", mixed_weight_patch()),
+        ] {
+            let boxes = NurbsBoxes::new(&s);
+            for w in JET_WINDOWS.into_iter().chain(LINE_WINDOWS) {
+                let door = rect_second_jet(&s, (w.0, w.1), (w.2, w.3)).expect("the door reads");
+                let jet = boxes.jet(win(w), JetOrder::Second).expect("the jet reads");
+                let bits = |j: &geom::SurfaceJet<Interval>| {
+                    channels(j)
+                        .iter()
+                        .flatten()
+                        .map(|c| (c.lo().to_bits(), c.hi().to_bits()))
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(bits(&door), bits(&jet), "{name}: the door at {w:?}");
+                holds_samples(name, &s, &door, w);
+            }
+            assert!(rect_second_jet(&s, (0.6, 0.4), (0.0, 1.0)).is_none());
         }
     }
 

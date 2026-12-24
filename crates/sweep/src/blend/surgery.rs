@@ -221,8 +221,8 @@ use geom::{Conic as _, Curve3};
 use geom_brep::{
     EdgeCurveSpec, EdgeDescriptionSpec, SmoothJoin, SurfacePair, must_carry_description,
 };
-use geom_core::k_stats::TestSite;
 use geom_core::period::Within;
+use geom_core::scope::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
 use topo::construction::{FaceSurface, MefSite, MekrSite};
 use topo::{
@@ -1162,8 +1162,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 refusal => BlendError::Carry { refusal },
             }
         })?;
-    let body = T::finish(topo::Built::of(body).recording(carried), tol)
-        .map_err(|findings| BlendError::NotFinished { findings })?;
+    let body = T::finish(
+        topo::Built::of(body)
+            .recording(carried)
+            .built_from([operand]),
+        tol,
+    )
+    .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
         body,
         shells,

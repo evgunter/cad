@@ -134,15 +134,15 @@ mod verbs_gate_r1_probes {
             .expect_err("the bottle's pieces still cannot be joined");
         println!("klein wall 3: {joined:?}");
         assert!(
-            wall3_pinned(&joined),
-            "wall 3 must refuse to describe the neck's rim against the loop's wall: {joined:?}"
+            wall3_pinned(&joined, tol),
+            "wall 3 must refuse at its pinned stop: {joined:?}"
         );
 
         let trimmed = pncad::topo::subtract(&bulb_body, &top, tol)
             .expect_err("the self-intersection still cannot be trimmed");
         println!("klein wall 4: {trimmed:?}");
         assert!(
-            wall4_pinned(&trimmed, tol),
+            wall4_pinned(&trimmed),
             "wall 4 must refuse at its pinned stop: {trimmed:?}"
         );
     }
@@ -240,7 +240,6 @@ mod wall_gap_support {
     use std::collections::BTreeSet;
 
     use demo_tour::klein::bottle;
-    use pncad::analysis::DEFAULT_MAX_LEAVES;
     use pncad::geom_core::{Band, Tol};
     use pncad::topo::clearance::{
         BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
@@ -314,9 +313,8 @@ mod wall_gap_support {
             band: Band::linear(tol).expect("the run's tolerance forms a band"),
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                // The clearance door's pair budget is the drive's leaf
-                // budget (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
-                max_cell_pairs: DEFAULT_MAX_LEAVES,
+                max_cell_pairs: pncad::topo::clearance::GATE_MAX_CELL_PAIRS,
+                max_decisions: pncad::topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         for (a, b) in apart {

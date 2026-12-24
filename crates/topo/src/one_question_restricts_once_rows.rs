@@ -33,6 +33,7 @@ fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
     };
     let (taken, report) =
         restrictions::taken_by(|| uncompared(|| embedded(&of, faces, band, budgets)));

@@ -53,7 +53,13 @@ LOGGED_DOORS = (
 )
 # The funnel's own home and the ladder's: the door and the ladders are
 # where these shapes are meant to live.
-HOMES = ("crates/geom-core/src/k_stats.rs", "crates/geom-core/src/ladder.rs")
+HOMES = (
+    "crates/geom-core/src/k_stats.rs",
+    # The frames' home: it calls no logged door, so a catch added there
+    # is the reviewer's to read.
+    "crates/geom-core/src/scope.rs",
+    "crates/geom-core/src/ladder.rs",
+)
 
 COMBINATOR = re.compile(
     r"\s*\.\s*(ok|is_ok|is_err|is_ok_and|is_err_and|unwrap_or|unwrap_or_else|"

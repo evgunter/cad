@@ -2446,7 +2446,7 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     macro_rules! finished {
         ($t:ty, $opts:expr) => {{
             let ev = run_at::<$t>(&b.doc, $opts, None);
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             ev.value(gather)
                 .and_then(|v| v.payload.one_body().flatten())
                 .expect("the gather holds one body")

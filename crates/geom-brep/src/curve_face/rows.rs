@@ -205,7 +205,7 @@ fn a_corner_in_the_gap_escalates() {
     let grazing = line([-off, 1.0 + off, 0.0], [1.0, 1.0, 0.0]);
     match read(&grazing, (-1.0, 1.0)) {
         Err(BoundaryRefusal::Met(crate::curve_pair::MeetKind::Escalated(diag))) => {
-            assert_eq!(diag.predicate, Some(geom::CarrierRead::Gap.key()));
+            assert_eq!(diag.predicate, Some(geom::CarrierRead::Gap.erased()));
         }
         other => panic!("a corner in the gap: {other:?}"),
     }
@@ -512,11 +512,11 @@ fn a_joint_between_two_runs_meets_the_span() {
 /// symbolic layer's log. The same points asked on the record leave both, an
 /// undecided one among them.
 ///
-/// Mutant: the search run under `k_stats::detached` alone, red on the
+/// Mutant: the search run under `scope::detached` alone, red on the
 /// symbolic log.
 #[test]
 fn choosing_a_crossings_part_leaves_no_record() {
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     use geom_core::sym::{revalue::record, with_session};
     use geom_core::{Real, Sym, SymBudget, Tol};
     type S = Sym<f64>;

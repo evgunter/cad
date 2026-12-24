@@ -145,6 +145,36 @@ same message with and without PR 9186's `injective.rs`. Seen by reviewer B
 of 9186 (`~/.local/share/cad-work/banded-meridian-scratch/review-B.md`), not
 bisected. Noted here, not filed again.
 
+## The kernel and closure reds this row holds (2026-12-17, EMBEDGATE's census)
+
+CI's `test (kernel)` job on PR 9553 (run 50141295039, job 154615775132, head `dd8728c2c3`, default ε, `--profile ci`), and its closure job (job 154614330041), red these rows, each with
+`CollapsedChart` at the loft's finish ("a face's chart collapses a chart
+side to its vertex near a touching pair"). They are this row's:
+- `sweep::all pinned_corners_build`, six rows, each at
+  `crates/sweep/tests/pinned_corners_build.rs:63`:
+  - `the_two_section_wedge_builds_as_its_prism`;
+  - `one_corner_pinned_in_a_wedge_builds`;
+  - `a_corner_pinned_through_a_cubic_solve_stays_one_point`;
+  - `a_corner_pinned_through_three_sections_builds`;
+  - `a_foreign_joint_on_a_hinge_builds_pinned_with_it`;
+  - `a_hinge_in_its_first_middle_or_last_slab_builds`.
+- `sweep::all pinned_corners_at_the_loft_door`, two rows:
+  - `a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` (`:218`);
+  - `a_sweep_turning_about_a_profile_edge_builds_its_wedge` (`:736`).
+- `editor-core names::emit_sweep::tests::a_loft_with_pinned_corners_is_named_whole`
+  (`crates/editor-core/src/names/emit_sweep.rs:1226`, "wedge: the loft
+  builds"), in the closure job.
+
+On EMBEDGATE's merge of main into the gate (PR 9689, 2026-12-20), which
+takes this row's certificate (PR 9654), at the default ε and dev profile,
+eight of the nine pass: the six `pinned_corners_build` rows,
+`a_sweep_turning_about_a_profile_edge_builds_its_wedge`, and
+`a_loft_with_pinned_corners_is_named_whole`.
+`a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one`
+was still running after 1,020 s, and was stopped. It moved to EMBEDGATE's
+`a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge`.
+The 1e-6 and 1e-12 legs were not re-run.
+
 ## Re-measured (2026-12-20, EMBED measurement lane)
 
 On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,

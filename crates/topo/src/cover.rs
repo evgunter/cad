@@ -19,10 +19,10 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Site, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -178,14 +178,14 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::k_stats::detached(read);
+    let (read, log) = geom_core::scope::detached(read);
     match read {
         Ok(x) => {
-            geom_core::k_stats::splice(log);
+            geom_core::scope::splice(log);
             Some(x)
         }
         Err(_) => {
-            geom_core::k_stats::splice_superseded(log);
+            geom_core::scope::splice_superseded(log);
             None
         }
     }
@@ -2584,7 +2584,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
 /// That reading decides nothing, so its escalation is not logged
-/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+/// ([`geom_core::scope::splice_superseded`]); its verdicts are.
 ///
 /// For a cover read off a surface alone against a face's stored
 /// vertices, where a vertex off its face's surface is input a body can
@@ -2600,7 +2600,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::k_stats::detached(|| {
+        let (read, log) = geom_core::scope::detached(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
@@ -2609,7 +2609,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         });
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        geom_core::scope::splice_superseded(log);
         !matches!(
             read,
             Ok(geom_core::Decided {
@@ -2644,6 +2644,29 @@ pub(crate) fn arc_cover<T: SpanLocate>(
     carrier
         .cover_over(ParamWindow::new(t0, t1))
         .map_err(EdgeUncovered::Carrier)
+}
+
+/// [`arc_cover`] of an edge that keeps its own
+/// ([`geom_brep::RunEdge::kept_cover`]).
+pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Option<&Cover<T>> {
+    edge.kept_cover()
+}
+
+/// **How near the edge comes to `q`, from below, for a reader that asks it
+/// of many points**: the near end of its cover's distance range, off the
+/// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
+/// its carrier keeps where it keeps what it reads
+/// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
+/// same value and costs less ([`geom::Curve3::nearest_over`]).
+pub(crate) fn run_edge_nearest(
+    edge: &geom_brep::RunEdge<Interval>,
+    q: Point3<Interval>,
+) -> Option<Interval> {
+    let (carrier, &(t0, t1)) = edge.parts();
+    if matches!(carrier, geom::Curve3::Nurbs(_)) {
+        return carrier.nearest_over(ParamWindow::new(t0, t1), q);
+    }
+    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
 }
 
 /// **How far `e` reaches from `pivot`, bounded from both sides**

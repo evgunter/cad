@@ -18,7 +18,7 @@
 use core::f64::consts::PI;
 
 use geom_core::decision::Decision as _;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point2, Point3, Sign, UnitVec3, Vec3};
 use geom_core::{RigidMotion, Turns};

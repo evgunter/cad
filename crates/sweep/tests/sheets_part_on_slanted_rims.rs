@@ -11,7 +11,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Affine3, Arc2, Point2, Point3, Sign, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -269,6 +269,7 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                     Budgets {
                         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                         max_cell_pairs: 1 << 16,
+                        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                     },
                 )
                 .verdict;

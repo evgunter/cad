@@ -656,7 +656,7 @@ mod tests {
                 "the member ({a}, {b}, {c}, {e}) at depth {member} lies in {depth:?}"
             );
         }
-        let (unit, record) = geom_core::k_stats::detached(|| {
+        let (unit, record) = geom_core::scope::detached(|| {
             geom_core::UnitVec3::new(offset, DepthGapRead::Toward.key(), band())
         });
         assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");

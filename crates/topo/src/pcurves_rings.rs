@@ -561,7 +561,7 @@ const REFERENCE_SAMPLES: usize = 8;
     reason = "reader door, F59: a choice of which point of a ring to ask, which no answer rests on"
 )]
 fn reference_point<T: Decide>(lift: &Lift<T>, reader: &Outer<'_, T>, band: Band) -> Point2<T> {
-    geom_core::k_stats::unlogged("F59", || {
+    geom_core::scope::unlogged("F59", || {
         pick_reference(
             lift.rows().iter().map(|row| (&row.image, row.entry_exit())),
             |q| reader.lever(q, band),
@@ -1504,7 +1504,7 @@ mod tests {
     /// What a reading answers and what it leaves on the log: the side,
     /// and how many escalations.
     fn read_at<T: geom_core::Decide>(outer: &Outer<'_, T>, q: Point2<T>) -> (&'static str, usize) {
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let side = outer.side(q, Band::linear(Tol::witness()).unwrap());
         (word(side), bracket.finish().escalations.len())
     }
@@ -1803,7 +1803,7 @@ mod tests {
     #[test]
     fn an_undecided_ring_is_on_the_record_at_every_scalar() {
         fn row<T: geom_core::Decide>(what: &str, zero: T) {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             assert_eq!(
                 ring_shifts(zero, &[(4.5 - PI, PI - 0.3)]),
                 [Err("undecided")],
@@ -1839,7 +1839,7 @@ mod tests {
             ];
             let outer = segments(&plane, &corners, None);
             let band = Band::linear(Tol::witness()).unwrap();
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let placed = outer
                 .place(at(q), [None, None], band)
                 .map(|shift| [shift.deck.u, shift.deck.v]);
@@ -1892,7 +1892,7 @@ mod tests {
             matches!(outer.arms(v - room, v + room, band), Err(Some(_))),
             "the first window's arm is in band"
         );
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let side = super::read_side(super::RingPlaceRead::Side, || {
             outer.side(Point2::new(1.5, v), band)
         });
@@ -1920,7 +1920,7 @@ mod tests {
         let winding = crate::joint::Winding::of([]);
         let lift = crate::pcurves::Lift::stated_for_tests(vec![row], Some(winding));
         let reader = Outer::from_pieces(Vec::new(), &sphere, Some(Period::new(TAU)));
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         assert!(
             reader
                 .arms(FRAC_PI_2 - 0.5 * band.escalate(), FRAC_PI_2, band)
@@ -1929,7 +1929,7 @@ mod tests {
         );
         let direct = bracket.finish();
         assert!(!direct.escalations.is_empty() || !direct.verdicts.is_empty());
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let _ = super::reference_point(&lift, &reader, band);
         let log = bracket.finish();
         assert_eq!((log.verdicts.len(), log.escalations.len()), (0, 0));

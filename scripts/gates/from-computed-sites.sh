@@ -284,6 +284,7 @@ FROM_COMPUTED_FOUND_STEPS=(
   crates/geom-brep/src/dihedral_side.rs:at_place
   crates/topo/src/spline_trim.rs:refined
   crates/topo/src/ring_path/spline_wall.rs:at_place
+  crates/topo/src/contain.rs:station_step
 )
 
 # The net entry's callers, `path:fn`, and its certificates, `path:Type`.

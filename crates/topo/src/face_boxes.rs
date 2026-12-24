@@ -78,7 +78,7 @@ impl FaceBoxes {
     #[must_use]
     pub fn meeting(
         &self,
-        site: geom_core::k_stats::QuerySite,
+        site: geom_core::scope::QuerySite,
         lo: [f64; 3],
         hi: [f64; 3],
     ) -> Vec<(FaceKey, FaceBox)> {
@@ -108,8 +108,8 @@ impl FaceBoxes {
 mod tests {
     use super::*;
 
-    const SITE: geom_core::k_stats::QuerySite =
-        geom_core::k_stats::QuerySite::new("face_boxes_test", "the test's query");
+    const SITE: geom_core::scope::QuerySite =
+        geom_core::scope::QuerySite::new("face_boxes_test", "the test's query");
     use geom_core::Tol;
 
     /// A query near one face of a brick meets that face and the four

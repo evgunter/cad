@@ -1155,12 +1155,12 @@ mod placed_rows {
         let (source, motion) = placed_source(tol);
         let finished = crate::finish(crate::Built::of(source.clone()), tol).unwrap();
         let mut today = crate::Assembled::<f64>::new();
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let moved = finished.moved(&motion, tol).unwrap();
         let today_keys = today.graft_finished(&moved, None, tol).unwrap();
         let today_log = scope.finish();
         let mut placed = crate::Assembled::<f64>::new();
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let placed_keys = placed.graft_finished(&finished, Some(motion), tol).unwrap();
         let placed_log = scope.finish();
         assert_eq!(
@@ -1184,11 +1184,11 @@ mod placed_rows {
         let (source, motion) = placed_source(tol);
         let leaf = <f64 as crate::AtRestPolicy>::leaf(crate::Built::of(source), tol).unwrap();
         let mut placed = crate::Assembled::<f64>::new();
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         placed.graft_leaf(&leaf, Some(motion), tol).unwrap();
-        assert_eq!(scope.finish(), geom_core::k_stats::Recorded::default());
+        assert_eq!(scope.finish(), geom_core::scope::Recorded::default());
         let far = geom_core::RigidMotion::translation(geom_core::Vec3::new(2e3, 0.0, 0.0)).unwrap();
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let refused = placed.graft_leaf(&leaf, Some(far), tol);
         assert!(
             matches!(

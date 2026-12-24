@@ -783,7 +783,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
 /// at its floor or its budget, where no cell decided a tangency.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, whole: the cells' recording is spliced whole where the sweep refuses; an answer is recorded once (k_stats::answered)"
+    reason = "reader door, whole: the cells' recording is spliced whole where the sweep refuses; an answer is recorded once (scope::answered)"
 )]
 pub(crate) fn critical_gap<N: Names, T: Decide>(
     core: Core<T>,
@@ -800,16 +800,16 @@ pub(crate) fn critical_gap<N: Names, T: Decide>(
         rows,
         band,
     };
-    let (answer, recorded) = geom_core::k_stats::detached(|| sweep.run());
+    let (answer, recorded) = geom_core::scope::detached(|| sweep.run());
     match answer {
-        Ok(gap) => geom_core::k_stats::answered(
+        Ok(gap) => geom_core::scope::answered(
             rows.gap(),
             match gap {
                 Gap::Tangent { .. } => Sign::Zero,
                 Gap::Transverse => Sign::Positive,
             },
         ),
-        Err(_) => geom_core::k_stats::splice(recorded),
+        Err(_) => geom_core::scope::splice(recorded),
     }
     answer
 }

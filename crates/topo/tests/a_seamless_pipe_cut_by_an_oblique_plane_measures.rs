@@ -301,7 +301,7 @@ fn pipe_at_interval(
                     ),
             }),
             Some(band),
-        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.key())
+        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.erased())
             && within(cause.margin, band) =>
         {
             None
@@ -464,9 +464,8 @@ fn a_seamless_pipe_cut_by_an_oblique_plane_encloses_its_closed_form_at_interval(
     }
 }
 
-/// The document door's default whole-query budget
-/// (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
-const BUDGET: usize = 65_536;
+/// The at-rest gate's whole-query budget.
+const BUDGET: usize = topo::clearance::GATE_MAX_CELL_PAIRS;
 
 /// A witness: the distance of the closest pair of on-face stations.
 #[derive(Clone, Copy, Debug)]
@@ -549,6 +548,7 @@ fn injectivity_on<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let surface = |f: topo::FaceKey| body.face_surface(f).unwrap().clone();

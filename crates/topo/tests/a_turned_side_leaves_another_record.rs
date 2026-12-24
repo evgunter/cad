@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::scope::{Bracket, Recorded};
 use geom_core::{Band, Interval, Point3, Sign, Tol};
 use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
 use topo::{AtRestPolicy, Body, PointInSolidError, SolidContainment};
@@ -94,7 +94,7 @@ fn members_that_answer_differently_hold_different_records() {
             let rows: Vec<_> = log
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == topo::SolidPointRead::Read.key())
+                .filter(|v| v.predicate == topo::SolidPointRead::Read.erased())
                 .map(|v| v.sign)
                 .collect();
             match side {
@@ -106,11 +106,11 @@ fn members_that_answer_differently_hold_different_records() {
             assert!(
                 log.verdicts.iter().all(|v| {
                     [
-                        topo::SolidPointRead::OnPlane.key(),
-                        topo::SolidPointRead::Read.key(),
-                        topo::LoopRead::PolygonSegment.key(),
-                        topo::LoopRead::PolygonBoundary.key(),
-                        topo::LoopRead::PolygonRead.key(),
+                        topo::SolidPointRead::OnPlane.erased(),
+                        topo::SolidPointRead::Read.erased(),
+                        topo::LoopRead::PolygonSegment.erased(),
+                        topo::LoopRead::PolygonBoundary.erased(),
+                        topo::LoopRead::PolygonRead.erased(),
                     ]
                     .contains(&v.predicate)
                 }),

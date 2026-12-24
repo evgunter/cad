@@ -506,18 +506,21 @@ impl<T: Real> PeriodicNurbs3<T> {
     /// **Whether `other` is this curve by value**: the cyclic data
     /// and the sense, every value one by `same`.
     pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-        self.flipped == other.flipped
-            && self.knots.len() == other.knots.len()
-            && same(self.period, other.period)
-            && self
-                .knots
-                .iter()
-                .zip(&other.knots)
-                .all(|(&a, &b)| same(a, b))
-            && self
-                .control
-                .iter()
-                .zip(&other.control)
+        let Self {
+            knots,
+            control,
+            period,
+            base: _, // two clamped views of the three above
+            two_turns: _,
+            flipped,
+            scale: _, // memos of the fields above
+            projection: _,
+        } = self;
+        *flipped == other.flipped
+            && knots.len() == other.knots.len()
+            && same(*period, other.period)
+            && knots.iter().zip(&other.knots).all(|(&a, &b)| same(a, b))
+            && (control.iter().zip(&other.control))
                 .all(|(p, q)| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z))
     }
 

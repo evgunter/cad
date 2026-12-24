@@ -361,8 +361,8 @@ impl<T: Real> SpindleSheet<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
-    use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
+    use geom_core::scope::Bracket;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Dual64, Interval, Real, Sign, SizeRefusal, Tol};
 
@@ -494,7 +494,7 @@ mod tests {
     #[test]
     fn the_mint_decides_its_four_ends_in_order() {
         let b = band();
-        let rows = |log: Bracket| -> Vec<&'static str> {
+        let rows = |log: Bracket| -> Vec<geom_core::Predicate> {
             log.finish().verdicts.iter().map(|v| v.predicate).collect()
         };
         let log = Bracket::open();
@@ -502,10 +502,10 @@ mod tests {
         assert_eq!(
             rows(log),
             [
-                SpindleEnd::Tube.key(),
-                SpindleEnd::Far.key(),
-                SpindleEnd::Sphere.key(),
-                SpindleEnd::Horn.key()
+                SpindleEnd::Tube.erased(),
+                SpindleEnd::Far.erased(),
+                SpindleEnd::Sphere.erased(),
+                SpindleEnd::Horn.erased()
             ]
         );
         let log = Bracket::open();
@@ -513,9 +513,9 @@ mod tests {
         assert_eq!(
             rows(log),
             [
-                SpindleEnd::Tube.key(),
-                SpindleEnd::Far.key(),
-                SpindleEnd::Sphere.key()
+                SpindleEnd::Tube.erased(),
+                SpindleEnd::Far.erased(),
+                SpindleEnd::Sphere.erased()
             ]
         );
         let log = Bracket::open();

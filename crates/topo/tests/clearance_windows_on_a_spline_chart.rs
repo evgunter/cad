@@ -239,6 +239,7 @@ fn budgets() -> Budgets {
     Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1 << 16,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     }
 }
 
@@ -274,6 +275,7 @@ fn the_separation_of_two_trimmed_spline_faces_reads_their_faces_alone() {
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 9,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
     .unwrap();

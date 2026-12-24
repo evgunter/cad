@@ -469,7 +469,7 @@ enum Claim {
 /// samples ([`Unsettled::Sag`]) is read again on a schedule twice as
 /// fine, its drift half as large, up to [`REFINE_HALVINGS`] times; the
 /// passes it supersedes keep their verdicts and drop their escalations
-/// (`k_stats::splice_superseded`). Every sample decided, the witness
+/// (`scope::splice_superseded`). Every sample decided, the witness
 /// between samples is C2's limb 2 against each surface and the touch the
 /// pair's signed separation ([`span_witness`]), read once over the
 /// locus. Then the drift refuses where it has no argument
@@ -526,13 +526,13 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     // The run is an enclosure: the table is read at both its ends, and
     // answers only where the two agree. The near end's reading is
     // superseded where they do; a refusal rests on both.
-    let (near, near_log) = geom_core::k_stats::detached(|| at(second));
+    let (near, near_log) = geom_core::scope::detached(|| at(second));
     let far = at(far);
     if same_answer(&near, &far) {
-        geom_core::k_stats::splice_superseded(near_log);
+        geom_core::scope::splice_superseded(near_log);
         far
     } else {
-        geom_core::k_stats::splice(near_log);
+        geom_core::scope::splice(near_log);
         TangentVerdict::NotCertifiable(Uncertified::RunStraddles)
     }
 }
@@ -585,7 +585,7 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
         };
         let argued = *argued.get_or_insert_with(|| bounds.argued_drift(band));
         let mut sag_logs = Vec::new();
-        let (pass, log) = geom_core::k_stats::detached(|| {
+        let (pass, log) = geom_core::scope::detached(|| {
             tangent_pass(
                 (s1, sense1),
                 (s2, sense2),
@@ -603,17 +603,17 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
         // nothing a refusal or a finer pass does.
         for sag_log in sag_logs {
             if refine || !matches!(pass, Err(Unsettled::Sag(..))) {
-                geom_core::k_stats::splice_superseded(sag_log);
+                geom_core::scope::splice_superseded(sag_log);
             } else {
-                geom_core::k_stats::splice(sag_log);
+                geom_core::scope::splice(sag_log);
             }
         }
         if refine {
-            geom_core::k_stats::splice_superseded(log);
+            geom_core::scope::splice_superseded(log);
             halvings += 1;
             continue;
         }
-        geom_core::k_stats::splice(log);
+        geom_core::scope::splice(log);
         match pass {
             Err(Unsettled::Ruled(ruling)) => return TangentVerdict::Ruled(ruling),
             Err(Unsettled::InBand(diag)) => return TangentVerdict::InBand(diag),
@@ -743,7 +743,7 @@ fn tangent_pass<T: Decide>(
     (extent, second): (geom_core::Lever<T>, SecondArm<T>),
     claim: Claim,
     band: Band,
-    sag_logs: &mut Vec<geom_core::k_stats::Detached>,
+    sag_logs: &mut Vec<geom_core::scope::Detached>,
 ) -> Result<bool, Unsettled> {
     // The first tangent sample's senses: whether its outward normals
     // agree, and the reading that decided it.
@@ -821,10 +821,10 @@ fn tangent_pass<T: Decide>(
         // first-order test (which can rule the pair out) has spoken.
         // Both readings run detached so the second-order one's
         // escalation reaches the frame's log only where the outcome
-        // rests on it (`k_stats::splice_superseded`, below). A run in the
+        // rests on it (`scope::splice_superseded`, below). A run in the
         // band is the second order in band; a pair meeting only on the
         // locus reads none.
-        let (second_order, second_order_log) = geom_core::k_stats::detached(|| match second {
+        let (second_order, second_order_log) = geom_core::scope::detached(|| match second {
             SecondArm::Sliver(diag) => Some(Err(diag)),
             SecondArm::LocusOnly => None,
             SecondArm::Beside(_) => sag_arm.map(|sag_arm| {
@@ -854,7 +854,7 @@ fn tangent_pass<T: Decide>(
         } else {
             geom_brep::folded_parallelism(jet.sin_theta, arm)
         };
-        let (first_order, first_order_log) = geom_core::k_stats::detached(|| {
+        let (first_order, first_order_log) = geom_core::scope::detached(|| {
             crate::validate::decide_reported(ContactVerifyRead::Parallel, parallel, band)
         });
         let first_zero = matches!(
@@ -876,7 +876,7 @@ fn tangent_pass<T: Decide>(
             && first_zero
             && second_order.is_some()
             && sag_arm.is_some_and(|sag_arm| {
-                let (at, log) = geom_core::k_stats::detached(|| {
+                let (at, log) = geom_core::scope::detached(|| {
                     crate::validate::decide(
                         ContactVerifyRead::SecondOrderAt,
                         Margin::sagitta(jet.kappa_rel.abs(), sag_arm),
@@ -885,17 +885,17 @@ fn tangent_pass<T: Decide>(
                 });
                 // This verdict is the answer's only record: a splice that dropped
                 // it would let two runs answer differently unseen.
-                geom_core::k_stats::splice_superseded(log);
+                geom_core::scope::splice_superseded(log);
                 matches!(at, Ok(Sign::Positive))
             });
         if deferred {
             sag_logs.push(second_order_log);
         } else if matches!(second_order, Some(Err(_))) && !first_zero {
-            geom_core::k_stats::splice_superseded(second_order_log);
+            geom_core::scope::splice_superseded(second_order_log);
         } else {
-            geom_core::k_stats::splice(second_order_log);
+            geom_core::scope::splice(second_order_log);
         }
-        geom_core::k_stats::splice(first_order_log);
+        geom_core::scope::splice(first_order_log);
         match first_order {
             Ok(
                 by @ Decided {
@@ -1318,7 +1318,7 @@ mod tests {
             ),
             "a line on two tori is outside the lane"
         );
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let whole = read(0.0, tau);
         let log = bracket.finish();
         match whole {
@@ -1537,7 +1537,7 @@ mod tests {
                 so > b.zero() && so < b.escalate(),
                 "phi = {phi:e}: the second-order sagitta {so:e} is in band"
             );
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let out = tangent_locus_relation(&pin, true, &bore, false, &along, -1.0, 1.0, b);
             let log = bracket.finish();
             let escalations: Vec<_> = log.escalations.iter().map(|e| e.source).collect();

@@ -247,7 +247,7 @@ fn the_target_row_re_targets_a_placement_in_one_step() {
 /// struck**: copy 2 rests on copy 1 in the bolt's space; its target set
 /// to the world, its mate still reads the bolt's space, so the copy
 /// would not stand and the door holds the change
-/// (`Refusal::PlacementFails`), the row marked. "Strike the 1 that read
+/// (`Refusal::PlacementFails`), the row marked. "Remove the 1 that reads
 /// <old space>" is one change, its freed values measured where the copy
 /// stood, and the whole lands as one step.
 #[test]
@@ -394,7 +394,7 @@ fn held_in_editor(
 }
 
 /// **The held change in the editor a door opened**: offered, it holds
-/// `PlacementFails` with the mate reading `old` marked; "strike the 1
+/// `PlacementFails` with the mate reading `old` marked; "remove the 1
 /// that read <old>" lands it as one step. Answers the step's outcome.
 fn struck_and_landed(
     session: &mut DocSession,
@@ -854,7 +854,7 @@ fn valued_off_the_bolts_space(seed: &str, tol: Tol) -> (DocSession, RecipeNodeId
 /// **A value read off the old space is marked and struck like a mate**:
 /// a copy placed by a slide along another body's edge direction in the
 /// bolt's space, re-targeted into the world. The value reads the bolt's
-/// space, so the change is held with that value marked; "strike the 1
+/// space, so the change is held with that value marked; "remove the 1
 /// that read <old>" measures its freedom afresh, and the change lands.
 #[test]
 fn a_value_read_off_the_old_space_is_marked_and_struck() {

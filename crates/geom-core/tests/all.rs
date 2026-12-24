@@ -61,6 +61,8 @@ mod a_drives_table_and_what_is_outside_it;
 mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
 #[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]
 mod a_plane_direction_crosses_a_records_map_as_lifted_does;
+#[path = "a_point_reads_its_foot_on_an_axis_to_its_own_digits.rs"]
+mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]
@@ -109,8 +111,6 @@ mod interval_exact_fuzz;
 mod interval_type_default_build;
 #[path = "k_stats_doors.rs"]
 mod k_stats_doors;
-#[path = "k_stats_roles.rs"]
-mod k_stats_roles;
 #[path = "knot_queries_differential.rs"]
 mod knot_queries_differential;
 #[path = "less_sin_rows.rs"]
@@ -157,6 +157,8 @@ mod review_two_doors_2;
 mod ring0_review_probes;
 #[path = "ring2_r2_probes.rs"]
 mod ring2_r2_probes;
+#[path = "scope_roles.rs"]
+mod scope_roles;
 #[path = "span_basis_identity.rs"]
 mod span_basis_identity;
 #[path = "span_hull_window.rs"]
@@ -179,6 +181,8 @@ mod sym_contradiction_instrument_rows;
 mod sym_deferred_rows;
 #[path = "sym_drive_memo.rs"]
 mod sym_drive_memo;
+#[path = "sym_resting_rows.rs"]
+mod sym_resting_rows;
 #[path = "sym_root_rows.rs"]
 mod sym_root_rows;
 #[path = "sym_rule_e_rows.rs"]

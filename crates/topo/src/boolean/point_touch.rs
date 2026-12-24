@@ -82,7 +82,7 @@ pub(in crate::boolean) enum Where {
     AtVertex(Operand, VertexKey),
 }
 
-pub(super) const PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+pub(super) const PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_point_touch_pairs",
     "the sphere and plane face pairs whose boxes meet, read for a point touch",
 );
@@ -291,7 +291,7 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     };
     // Each reading that does not decide leaves the pair to the stage
     // that meets it, so what it asked is not the outcome's.
-    let (margin, asked) = geom_core::k_stats::detached(|| {
+    let (margin, asked) = geom_core::scope::detached(|| {
         if let Form::OnPlane { height, .. } = &read.form
             && !matches!(
                 decide(PairTouchRead::Side, Margin::of(*height), band),
@@ -317,10 +317,10 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
         .then_some(gap.margin)
     });
     let Some(margin) = margin else {
-        geom_core::k_stats::splice_superseded(asked);
+        geom_core::scope::splice_superseded(asked);
         return Ok(None);
     };
-    geom_core::k_stats::splice(asked);
+    geom_core::scope::splice(asked);
     let point = (read.form.at(), read.form.sphere_on_plane());
     let at = placed(
         (a, fa),

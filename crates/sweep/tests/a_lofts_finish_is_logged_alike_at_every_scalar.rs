@@ -29,7 +29,7 @@ fn finish_record<T: geom_core::Decide + topo::AtRestPolicy>() -> Vec<String> {
         sweep::test_support::loft_body_construction::<T>(&[section(), section()], &places, 1, tol)
             .expect("the loft builds")
             .body;
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let _finished = topo::test_support::finished("the loft", body, tol);
     let log = bracket.finish();
     assert!(log.escalations.is_empty(), "{:?}", log.escalations);

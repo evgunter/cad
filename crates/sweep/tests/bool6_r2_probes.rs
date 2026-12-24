@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::arc_spine_places;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Tol};
 use profile::RawLoop;
 use sweep::ProfileLoop;
@@ -284,22 +284,20 @@ fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
     );
 }
 
-/// **What the fold newly admits.** A unit-radius circular spine past a
-/// full turn returns through its own start: the suite's own
-/// `2.2π / 17 stations` row lofts a tube that passes through itself.
-/// This row records what the tiers say about that body — the fold is
-/// local by ruling, so this is not the fold's to refuse, but the PR
-/// presents 9.0 and 13.0 rad as plain wins and nothing downstream
-/// says otherwise.
+/// **What the fold newly admits, and what refuses it.** A unit-radius
+/// circular spine past a full turn returns through its own start: at
+/// `2.2π / 17 stations` the tube passes through itself. The fold is
+/// local by ruling, so this is not the fold's to refuse. The loft's
+/// at-rest finish refuses it `SelfIntersecting`, on the wall a turn of
+/// the spine apart ([`common::refused_a_turn_apart`]).
 #[test]
-fn r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body() {
+fn r2_a_spine_past_a_full_turn_refuses_its_self_overlap() {
     let sections = vec![quad([(-0.05, -0.05), (0.05, -0.05), (0.05, 0.05), (-0.05, 0.05)]); 17];
     let tol = Tol::witness();
     let curl = 2.2 * core::f64::consts::PI;
-    let built = loft_body::<f64>(&sections, &arc_spine_places(curl, 17), 3, tol)
-        .expect("the suite's own row says this builds");
-    let g = topo::validate_geometric(&built.body, tol);
-    println!("R2 self-overlap: tier-3 says {g:?}");
-    assert!(topo::validate(&built.body).is_ok());
-    assert!(topo::validate_closed(&built.body).is_ok());
+    common::refused_a_turn_apart(
+        "2.2π over 17 stations",
+        loft_body::<f64>(&sections, &arc_spine_places(curl, 17), 3, tol),
+        curl,
+    );
 }

@@ -67,7 +67,7 @@ fn arc_spine_loft(curl: f64, stations: usize) -> Result<(), LoftError> {
 /// the way through and the loft builds. Every curl here stays well
 /// inside the spine's own closure at `2π`, so none of these bodies
 /// revisits itself; the family past that point is
-/// [`a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`].
+/// [`a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself`].
 #[test]
 fn a_planar_arc_spine_lofts_past_pi() {
     for curl in [0.45, 1.0, 2.0, 2.5, 2.8, 3.0, 3.5, 4.0] {
@@ -105,38 +105,24 @@ fn the_remaining_wall_is_per_slab_turn_pi() {
     );
 }
 
-/// **Past a full turn the spine revisits itself — and nothing refuses
-/// it.** The fold is local by ruling, so a body that passes through
-/// itself is not the fold's to see, and no other gate in the kernel
-/// looks either: this row exists so that "curl 9.0 builds" is on
-/// record as what it is rather than as a win.
+/// **Past a full turn the spine revisits itself, and the loft refuses
+/// it there.** The fold is local by ruling, so a body that passes
+/// through itself is not the fold's to see. The at-rest gate is: a loft
+/// finishes its body, and the finish asks whether the boundary meets
+/// itself.
 ///
 /// What the row measures: two stations three or more apart come closer
 /// together than the section is wide, so the tube passes through its
-/// own wall. What the kernel says about that body: tiers 1, 2 and 3
-/// are all `Ok`. What an index that can see it says,
-/// `LevelIndex::contains` REFUSES to answer — "2 level rings claim
-/// Point3 { x: 0.4529…, y: -0.025, z: 0.0625… } — the body overlaps
-/// itself there and containment is not a function of position" — which
-/// is why this row does not ask it for a verdict.
+/// own wall. What the kernel says about that body: `SelfIntersecting`,
+/// both meetings on the wall a turn of the spine apart
+/// ([`common::refused_a_turn_apart`]). Tiers 1, 2 and 3 alone, which
+/// once were all the kernel asked, are silent on it.
 ///
 /// Adopted from the BOOL-6 R1 review probes.
 #[test]
-fn a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself() {
-    let tol = Tol::witness();
+fn a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself() {
     let places = arc_spine_places(9.0, 17);
-    let lofted = arc_spine_lofted(9.0, 17).expect("curl 9.0 over 17 stations builds");
-    assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1 is silent");
-    assert_eq!(
-        topo::validate_closed(&lofted.body),
-        Ok(()),
-        "tier 2 is silent"
-    );
-    assert_eq!(
-        topo::validate_geometric(&lofted.body, tol),
-        Ok(()),
-        "tier 3 is silent too"
-    );
+    common::refused_a_turn_apart("curl 9.0 over 17 stations", arc_spine_lofted(9.0, 17), 9.0);
     let mut closest = f64::INFINITY;
     for i in 0..places.len() {
         for j in i + 3..places.len() {
@@ -148,7 +134,7 @@ fn a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself() {
         closest < 0.1,
         "stations three or more apart come within {closest} — the section is 0.1 \
          wide, so a spine curled to 9.0 rad at unit radius passes through its own \
-         body, and every tier above said Ok"
+         body"
     );
 }
 
@@ -423,7 +409,9 @@ fn a_far_section_edge_on_refuses_and_one_in_band_escalates() {
 /// normal, against section 1's. The body this lofts is embedded but
 /// inside out — its cross-section winds clockwise about the stack.
 /// Refusing it at the far decide is the stacking fold's deliberate
-/// behaviour until the loft door certifies embedding.
+/// behaviour. Whether the fold retires, now that the at-rest gate
+/// certifies embedding, is open
+/// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`, item 6).
 #[test]
 fn the_inside_out_y_prism_refuses_at_the_far_check() {
     let (s, c) = (-core::f64::consts::FRAC_PI_3).sin_cos();

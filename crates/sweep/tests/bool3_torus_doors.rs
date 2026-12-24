@@ -667,6 +667,20 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 ///   spells it (`geom_core::k_stats::margin_watch`). A ring's decision decides the
 ///   tube and then this half, so a restored one classifies it.
 ///
+/// Readings of the half's value as the inner equator's parallel are
+/// named, per run. Tier 3 reads one, where the brick cuts the tube: the
+/// inner equator's belly past the cut (`EdgeFacePose::BellyGraze`). The
+/// boolean reads that and more, from the at-rest ask's walk of the torus
+/// face from a station on the inner equator: its leg's frame
+/// (`OnSurfaceRead::CircleFrame`), its reach past a profile meridian's plane
+/// (`EdgeFacePose::BellyGraze`), its nearer extreme's distance from an
+/// edge's plane (`OnSurfaceRead::LegClear`) and its swing across the
+/// brick side's oval plane (`EdgeFacePose::PlaneParallel`). Each count is
+/// pinned exactly ([`READINGS`]), so a new reading of the value, or one
+/// moved to another row, is red. The station itself is off the axis by
+/// the ring's decision and read at its own coordinates, so the region's
+/// axis guard and chart read-back are not named.
+///
 /// Its limits. The watch matches bit for bit, so a re-decision spelled
 /// otherwise (`r − R`, or `R − r` with a term added), or read at
 /// `Interval`, escapes it; each retired reader's door has its own row
@@ -717,7 +731,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
     // enclosure whose bounds may sit a rounding off it, and the readers
     // at `Interval` have rows at their own doors.
     let watched = [ring.major_radius() - ring.minor_radius()];
-    let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<&'static str> {
+    let ring_rows = |log: geom_core::scope::Bracket| -> Vec<&'static str> {
         log.finish()
             .verdicts
             .iter()
@@ -740,7 +754,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         ),
     ] {
         let b = turned(what, b);
-        let log = geom_core::k_stats::Bracket::open();
+        let log = geom_core::scope::Bracket::open();
         let watch = margin_watch::watch(&watched);
         let out = if crossing {
             topo::subtract(&a, &b, Tol::witness())
@@ -753,7 +767,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         let result = out.body().expect("the boolean is not empty");
         // Tier 3 over the result alone, check 1 with it, asks nothing of
         // the ring.
-        let log = geom_core::k_stats::Bracket::open();
+        let log = geom_core::scope::Bracket::open();
         let watch = margin_watch::watch(&watched);
         assert_eq!(
             topo::validate_geometric(&result.body, Tol::witness()),
@@ -766,44 +780,100 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             (vec![], vec![]),
             "{what}: a reader re-decided the ring, by name (the boolean, tier 3)"
         );
-        // The one reading that classifies the ring half's value: the seam
-        // length of a parallel on the inner equator, a circle of radius
-        // `R − r` (`geom_brep::OnSurfaceRead::CircleFrame`, a frame's decision, not the
-        // ring's). Any other is a reader of the ring, but for two. Where
-        // the brick cuts the tube, the inner equator's belly past a
-        // section plane through its centre is its radius, read as the
-        // circle's own (`geom_brep::EdgeFacePose::BellyGraze`, a plane–circle
-        // pose), bit-equal to the half since the frames' seams are
-        // squared to a few units. The watch matches by value, so every hit
-        // carries the half and a value cannot narrow it further; the
-        // allowance is that predicate on the crossing brick, read at most
-        // twice (the circle's belly against the plane, once per side of
-        // the cut), and a third read is a reader of the ring.
-        let named = [geom_brep::OnSurfaceRead::CircleFrame.key()];
-        let is_belly = |h: &&margin_watch::Hit| {
-            crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.key()
+        // The readings that classify the ring half's value as a parallel's,
+        // not the ring's. Any other is a reader of the ring, the region's
+        // axis guard (`topo::TorusRegionRead::FrameRadius`) and its chart's read-back
+        // (`geom::ChartPointRead::OnAxis`) among them: a station of the torus's own
+        // chart is off its axis by the ring's decision and read at its own
+        // coordinates (`TorusFaceRegion::contains_at_chart`).
+        //
+        // Tier 3 reads one, where the brick cuts the tube: the inner
+        // equator's belly past a section plane through its centre, which is
+        // its radius, read as the circle's own
+        // (`geom_brep::EdgeFacePose::BellyGraze`, a plane–circle pose).
+        let count = |hits: &[margin_watch::Hit], predicate: &str| {
+            hits.iter().filter(|h| h.predicate == predicate).count()
         };
-        for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
-            let bellies = hits.iter().filter(is_belly).count();
-            assert!(
-                bellies <= 2,
-                "{what}: {run} read the inner equator's belly {bellies} times"
-            );
-            let others: Vec<_> = hits
-                .iter()
-                .filter(|h| !named.contains(&h.predicate) && !is_belly(h))
-                .collect();
-            assert!(
-                others.is_empty(),
-                "{what}: {run} decided the ring half again: {others:?}"
-            );
-        }
+        let tier3_others: Vec<_> = tier3_values
+            .iter()
+            .filter(|h| !(crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.key()))
+            .collect();
+        assert!(
+            tier3_others.is_empty(),
+            "{what}: tier 3 decided the ring half again: {tier3_others:?}"
+        );
+        // The boolean reads more: its finish asks the at-rest embedding
+        // question, whose region walk reads the torus face from stations
+        // of its chart, the inner equator's among them (`cell_region`).
+        // Its legs from there run round the inner equator's parallel, and
+        // three readings of that leg against an edge's plane are its radius
+        // `R − r` exactly:
+        // - `geom_brep::EdgeFacePose::BellyGraze`: the leg's reach past the plane
+        //   of a profile meridian (`R − r − |d₀|`, the plane holding the
+        //   axis, so `d₀` rounds away next to the radius);
+        // - `geom_brep::EdgeFacePose::PlaneParallel`: the leg's swing across the
+        //   brick side's spiric's plane (`(R − r)·|sin θ|`, the plane
+        //   parallel to the axis, so the sine is one);
+        // - `geom_brep::OnSurfaceRead::LegClear`: how far the leg's nearer
+        //   extreme stands from the plane of an edge that holds the axis;
+        // and a fourth is its frame's (`geom_brep::OnSurfaceRead::CircleFrame`): the seam
+        // length of the parallel, a circle of radius `R − r`, minted where
+        // its point door walks (`root_held`). Each of the three
+        // reads the leg against an edge's plane: in band it sets that path
+        // aside as a graze, and the walk reads another, where the axis
+        // guard refused the query. Their counts beyond tier 3's are exact,
+        // so a new reading, or a reading moved to another row or another
+        // station, is red.
+        let walked = [
+            geom_brep::OnSurfaceRead::CircleFrame.key(),
+            geom_brep::EdgeFacePose::BellyGraze.key(),
+            geom_brep::EdgeFacePose::PlaneParallel.key(),
+            geom_brep::OnSurfaceRead::LegClear.key(),
+        ];
+        let others: Vec<_> = during_values
+            .iter()
+            .filter(|h| !walked.contains(&h.predicate))
+            .collect();
+        assert!(
+            others.is_empty(),
+            "{what}: the boolean decided the ring half again: {others:?}"
+        );
+        let counts: Vec<(&str, usize, usize)> = walked
+            .iter()
+            .map(|&p| (p, count(&during_values, p), count(&tier3_values, p)))
+            .collect();
+        let pinned = READINGS[usize::from(crossing)];
         assert_eq!(
-            during_values, tier3_values,
-            "{what}: a reader decided the ring half again"
+            counts,
+            walked
+                .iter()
+                .zip(pinned)
+                .map(|(&p, (during, tier3))| (p, during, tier3))
+                .collect::<Vec<_>>(),
+            "{what}: the readings of the inner equator's parallel, (the boolean, tier 3)"
         );
     }
 }
+
+/// The readings of the inner equator's parallel in
+/// [`a_boolean_on_a_torus_decides_no_ring`], (the boolean, tier 3), per
+/// brick (clear of the donut, then through its tube), in the order
+/// `OnSurfaceRead::CircleFrame`, `EdgeFacePose::BellyGraze`,
+/// `EdgeFacePose::PlaneParallel`, `OnSurfaceRead::LegClear`: what the
+/// boolean reads beyond tier 3 is its at-rest walk's. Re-pinned on each
+/// merge of main into the gate that moves the walk's readings: `(53, 0), (41, 1), (4, 0)` until main
+/// `2c4601fa37`, whose merge reads four more legs of each of the first two
+/// at every ε and leaves tier 3's alone; `(57, 0), (45, 1), (4, 0)` until
+/// main `1f6c5958fc`, whose merge (PR 9689) reads two fewer frames and ten
+/// fewer grazes and two more parallels at every ε, tier 3's again alone.
+/// The fourth was `TorusRegionRead::Component`, `(44, 1)`, until main
+/// `49b271874d`, which reads the leg's nearer extreme from the plane instead.
+/// `(55, 0), (35, 1), (6, 0), (29, 0)` until main `84130734a7` (PR 10051),
+/// which reads a part beside a face it is clear of by its feet, a run at a
+/// time, where the walk placed a station of the torus face for each of its
+/// cells: six fewer frames, eight fewer grazes, two fewer parallels and
+/// seven fewer extremes at every ε, tier 3's again alone.
+const READINGS: [[(usize, usize); 4]; 2] = [[(0, 0); 4], [(49, 0), (27, 1), (4, 0), (22, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
@@ -951,6 +1021,7 @@ fn the_spindle_profiles_two_bands_are_embedded_within_a_small_budget() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 256,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
@@ -1053,6 +1124,7 @@ fn a_spindle_copy_crossing_beside_the_rim_reads_its_crossing() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")

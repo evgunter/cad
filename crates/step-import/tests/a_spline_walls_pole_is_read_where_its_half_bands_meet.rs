@@ -93,7 +93,12 @@ fn a_spline_dome_turned_off_its_quadrants_parts_at_its_pole() {
 fn a_moved_spline_dome_parts_at_its_pole() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("a band");
-    let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "the dome's turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 0.7)
         .unwrap()
         .translated(Vec3::new(3.0, -1.25, 0.5))
@@ -111,7 +116,7 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
     let StepImport::Solid { body, .. } = imported else {
         panic!("{path} is a solid");
     };
-    let b = &*body;
+    let b = &body;
     topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("{path} tier 3: {e:?}"));
     let walls: Vec<FaceKey> = b
         .faces()
@@ -123,13 +128,11 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
         4,
         "{path}: the wall imports as four spline quarters"
     );
-    let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
-        .unwrap_or_else(|e| panic!("{path} finishes: {e:?}"));
     let at_rest = match &motion {
-        Some(m) => at_rest
+        Some(m) => b
             .moved_by(m, tol)
             .unwrap_or_else(|e| panic!("{path} moves: {e:?}")),
-        None => at_rest,
+        None => b.clone(),
     };
     let geometric = at_rest.geometric();
     let window = |f, which| Side::windows_of(&geometric, vec![f], which).expect("a window");
@@ -139,6 +142,7 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 4_096,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let (mut pole_only, mut edge_sharing) = (0, 0);
@@ -195,6 +199,7 @@ fn a_spline_dome_is_embedded_whole() {
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         )
         .verdict;

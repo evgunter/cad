@@ -7,7 +7,8 @@
 //! an edge where the edge's span reads it off ([`Span::contact`], `None`),
 //! and off a vertex where its chord to the vertex is decided past the band
 //! (`StretchRead::Chord`). From the meeting each way, the span is
-//! probed one step along it (at its greatest speed), a step under
+//! probed one step along it (at its greatest speed over the run to the end
+//! it is probed toward), a step under
 //! `escalate/4` ([`STEP`]), and at each doubling of that, toward the end
 //! it runs to, and at that end itself, until a probe reads off; then the
 //! last probe read on and that one are bisected until they stand no more
@@ -145,9 +146,13 @@ fn reach_toward<T: Decide>(
 ) -> (T, T) {
     let carrier = span.carrier();
     let delta = to - from;
-    // The run in metres at the span's greatest speed, and how far along it
-    // the next doubling stands.
-    let run = span.speeds().1.get() * delta.abs();
+    // The run in metres at the carrier's greatest speed over the run itself
+    // (`geom::carrier_speed::speed_between`), not over the whole carrier,
+    // and how far along it the next doubling stands.
+    let speed = geom::carrier_speed::speed_between(carrier, from, to)
+        .1
+        .get();
+    let run = speed * delta.abs();
     let mut reach = band.escalate_width().at::<T>() * T::from_f64(STEP);
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));
@@ -191,7 +196,7 @@ fn reach_toward<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use geom::Curve3;
-    use geom_core::k_stats::{Bracket, Verdict};
+    use geom_core::scope::{Bracket, Verdict};
     use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};
@@ -321,7 +326,7 @@ mod rows {
     fn asked<T: geom::StoresFoot>(
         (sin, cos): (f64, f64),
         to: f64,
-    ) -> (Vec<Verdict>, Vec<Option<&'static str>>) {
+    ) -> (Vec<Verdict>, Vec<Option<geom_core::Predicate>>) {
         let line = |dir| {
             Curve3::line(Point3::origin(), geom::stated_direction(dir))
                 .fixture_at::<T>(geom_core::lift::Embed)
@@ -362,7 +367,7 @@ mod rows {
                     plain
                         .0
                         .iter()
-                        .any(|v| v.predicate == StretchRead::Chord.key()),
+                        .any(|v| v.predicate == StretchRead::Chord.erased()),
                     "slope {slope:?} to {to:e}: a probe reads the chord"
                 );
                 assert_eq!(
@@ -398,7 +403,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == Some(StretchRead::Chord.key())),
+                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

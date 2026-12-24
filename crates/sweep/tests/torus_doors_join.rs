@@ -195,6 +195,7 @@ fn a_rod_across_the_tubes_faces_are_parted_beside_their_corner() {
     let budgets = Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let verdict = embedded(&at.geometric(), pair, band, budgets).verdict;
     assert!(

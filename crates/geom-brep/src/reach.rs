@@ -223,7 +223,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         // An undecided reading reads the cover, and the nearer of the two
         // bounds from above stands: it decides nothing, so its escalation
         // is not logged as a cause; its verdicts are.
-        let (binds, log) = geom_core::k_stats::detached(|| {
+        let (binds, log) = geom_core::scope::detached(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
                 Margin::of(self.points.length() - cap.length()),
@@ -232,7 +232,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         });
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        geom_core::scope::splice_superseded(log);
         if matches!(
             binds,
             Ok(Decided {
@@ -416,7 +416,7 @@ pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
         lower.sign,
         Sign::Zero,
         "{}: a Zero to decide further",
-        rows.name.predicate().name()
+        rows.name.predicate()
     );
     if reach.is_exact() {
         return Ok(A::answer(lower));
@@ -669,7 +669,7 @@ mod reach_rows {
         );
         assert_eq!(
             read.unwrap_err().diag().predicate,
-            Some(crate::ENTERS_MATERIAL_ROWS.straddle.key()),
+            Some(crate::ENTERS_MATERIAL_ROWS.straddle.erased()),
             "refused on the straddle row"
         );
     }

@@ -2993,7 +2993,7 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
                     surface: plane,
-                    image: Some(bezier_arc_image(mx, h)),
+                    image: Some(Box::new(bezier_arc_image(mx, h))),
                     wrap: false,
                     declared: None,
                 },
@@ -3179,6 +3179,28 @@ fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
 
 /// The unit cube with its top on `top`, a net whose boundary rows lie on
 /// the cube's top edges, minted, and the top face.
+/// The face pairs of a solid of `n` faces, a face against itself one: what
+/// a finish that carries nothing asks of it.
+#[must_use]
+pub const fn pairs(n: usize) -> usize {
+    n * (n + 1) / 2
+}
+
+/// What `f` returns, and the face pairs the finishes it ran asked
+/// ([`crate::pairs_asked_on_this_thread`]).
+///
+/// # Panics
+///
+/// Where the count does not fit a `usize`.
+#[cfg(debug_assertions)]
+#[allow(clippy::expect_used)] // a fixture's failure mechanism
+pub fn asking<R>(f: impl FnOnce() -> R) -> (R, usize) {
+    let before = crate::pairs_asked_on_this_thread();
+    let r = f();
+    let asked = crate::pairs_asked_on_this_thread() - before;
+    (r, usize::try_from(asked).expect("a count"))
+}
+
 #[cfg(test)]
 pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(

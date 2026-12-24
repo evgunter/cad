@@ -376,6 +376,7 @@ fn every_door_s_slit_reads_crossing_its_floor() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1 << 16,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     for row in &ROWS {
         for pose in poses() {
@@ -408,6 +409,7 @@ fn the_slit_reads_crossing_its_floor_at_interval() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1 << 16,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let prism = |pose: &Pose,
                  what: &str,
@@ -1273,7 +1275,7 @@ fn a_face_closed_across_part_of_the_slit_refuses_typed() {
 /// their sections run along the line from there, two cones touching
 /// along a ray in the face. Where a join closes the corner of no angle
 /// between the two, it winds as the ring's order places them apart
-/// (`join::tie_winding`). Beside the steep wedge, with the partner above,
+/// (`join::ccw_by_tie`). Beside the steep wedge, with the partner above,
 /// both of that run's arcs capture cleanly, so no capture rank orders it
 /// either (`join::best_arc`'s order refuses there). Where the result
 /// keeps the sliver between the two cones' sections as a face beside the

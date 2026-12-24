@@ -1406,3 +1406,266 @@ fn a_football_revolved_half_a_turn_finishes_at_both_scalars() {
     rows::<f64>("f64");
     rows::<geom_core::Interval>("Interval");
 }
+
+/// **The needle's own disc moved into its sheet is never `Embedded`**: the
+/// needle tip's disc ([`a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip`]),
+/// which meets the sheet tangent along their rim, read moved down by `h`,
+/// its rim with it, and the rim's key and `End` class kept
+/// (`topo::test_support::embedded_with_a_face_moved`; no body holds such a
+/// pair). The two then cross at the radius `1 − √(2h)`, inside the disc.
+/// The disc is presented at its rim and the sheet is stuck at its cusp,
+/// off the rim, so the end arm splits the pair, and this is the crossing
+/// its split must not certify. At a hundred ε the walk spends its budget,
+/// and at `0.01` it is told it crosses. As built (`h = 0`) the body is
+/// embedded, the control. Red if the end branch certifies where it should
+/// split.
+#[test]
+fn the_needles_disc_moved_into_its_sheet_is_never_embedded() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let body = revolve(
+        &validated(vec![crate::revolve_common::needle_tip(PI / 2.0)]),
+        y_axis(),
+        Revolution::Full,
+        tol,
+    )
+    .unwrap()
+    .body
+    .into_body();
+    let of = topo::geometric(&body, tol).expect("tier 3 passes the needle");
+    let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    let planes: Vec<_> = faces
+        .iter()
+        .copied()
+        .filter(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. })))
+        .collect();
+    let &[disc] = planes.as_slice() else {
+        panic!("the needle has one disc: {planes:?}");
+    };
+    for h in [0.0, 100.0 * tol.eps(), 1e-2] {
+        let verdict = topo::test_support::embedded_with_a_face_moved(
+            &of,
+            faces.clone(),
+            (
+                disc,
+                geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, -h, 0.0)).unwrap(),
+            ),
+            band,
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 4096,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+            },
+        )
+        .expect("the disc moves")
+        .verdict;
+        println!("the needle's disc moved by {h:e}: {verdict:?}");
+        assert_eq!(
+            matches!(verdict, topo::clearance::Embedding::Embedded),
+            h == 0.0,
+            "moved by {h:e}: {verdict:?}"
+        );
+    }
+}
+
+/// **A disc of another solid crossing the needle's sheet is never
+/// `Embedded`**: the needle tip with a disc `1.8` across and `0.05` thick
+/// grafted in as a solid of its own, at `0.9 ≤ y ≤ 0.95`, where the
+/// sheet's radius is `0.56` to `0.69`. The two solids share no edge, so
+/// this asks nothing of the needle's rim
+/// ([`the_needles_disc_moved_into_its_sheet_is_never_embedded`] does): it
+/// is the crossing of a plane and a horn's sheet between two solids. Red
+/// if it reads `Embedded`.
+#[test]
+fn a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let solid = |lp| {
+        revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol)
+            .unwrap()
+            .body
+            .into_body()
+    };
+    let mut body = solid(crate::revolve_common::needle_tip(PI / 2.0));
+    let disc = solid(bulge_loop(vec![
+        (Point2::new(0.0, 0.9), 0.0),
+        (Point2::new(0.9, 0.9), 0.0),
+        (Point2::new(0.9, 0.95), 0.0),
+        (Point2::new(0.0, 0.95), 0.0),
+    ]));
+    topo::graft_disjoint(&mut body, &disc).expect("the disc grafts");
+    let verdict = match topo::geometric(&body, tol) {
+        Ok(of) => {
+            topo::clearance::embedded(
+                &of,
+                body.faces().map(|(k, _)| k).collect(),
+                band,
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+                },
+            )
+            .verdict
+        }
+        Err(findings) => panic!("tier 3 refuses the body, so the gate is not asked: {findings:?}"),
+    };
+    println!("the disc across the needle's sheet: {verdict:?}");
+    assert!(
+        !matches!(verdict, topo::clearance::Embedding::Embedded),
+        "the disc across the needle's sheet is never embedded: {verdict:?}"
+    );
+}
+
+/// A profile `lp`'s part-way construction, turned by `theta`, its rows
+/// completed: what tier 3 and the embedding question are asked of below.
+fn part_way(lp: profile::ProfileLoop<f64>, theta: f64, tol: Tol) -> topo::Body<f64> {
+    let built = sweep::test_support::revolve_construction(
+        &validated(vec![lp]),
+        y_axis(),
+        Revolution::Partial(theta),
+        tol,
+    )
+    .expect("the part-way construction");
+    topo::test_support::completed(built.body, tol).expect("the rows complete")
+}
+
+/// The embedding question of the face pairs `pairs` alone, at 4096 cell
+/// pairs.
+fn asked_alone(
+    body: &topo::Body<f64>,
+    pairs: impl IntoIterator<Item = (topo::FaceKey, topo::FaceKey)>,
+    tol: Tol,
+) -> topo::clearance::Embedding {
+    let of = topo::geometric(body, tol).expect("tier 3 passes the body");
+    topo::clearance::embedded_asking(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        topo::clearance::Asked::These(pairs.into_iter().collect()),
+        geom_core::Band::linear(tol).unwrap(),
+        small_budget(),
+    )
+    .verdict
+}
+
+fn small_budget() -> topo::clearance::Budgets {
+    topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 4096,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+    }
+}
+
+/// The two caps of a part-way horn and its sheet: the planes through the
+/// `y` axis, and the spindle face.
+fn caps_and_sheet(body: &topo::Body<f64>) -> ([topo::FaceKey; 2], topo::FaceKey) {
+    let mut caps = Vec::new();
+    let mut sheets = Vec::new();
+    for (f, _) in body.faces() {
+        match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame }) if frame.axis().y.abs() < 0.5 => caps.push(f),
+            Ok(geom::Surface::Spindle { .. }) => sheets.push(f),
+            _ => {}
+        }
+    }
+    let (&[a, b], &[sheet]) = (caps.as_slice(), sheets.as_slice()) else {
+        panic!("two caps and one sheet: {caps:?}, {sheets:?}");
+    };
+    ([a, b], sheet)
+}
+
+/// The horn's circle in quarters: its one sheet comes to the cusp from each
+/// side.
+fn horns_circle() -> profile::ProfileLoop<f64> {
+    let quarter = -(PI / 8.0).tan();
+    bulge_loop(vec![
+        (Point2::new(0.0, 0.0), quarter),
+        (Point2::new(1.0, 1.0), quarter),
+        (Point2::new(2.0, 0.0), quarter),
+        (Point2::new(1.0, -1.0), quarter),
+    ])
+}
+
+/// The horn's part-way profiles that reach its cusp: two needle tips, the
+/// lower needle, and the horn's circle.
+fn cusp_profiles() -> [(&'static str, profile::ProfileLoop<f64>); 4] {
+    let quarter = -(PI / 8.0).tan();
+    [
+        ("the needle", crate::revolve_common::needle_tip(PI / 2.0)),
+        (
+            "the needle through 1.2",
+            crate::revolve_common::needle_tip(1.2),
+        ),
+        (
+            "the lower needle",
+            bulge_loop(vec![
+                (Point2::new(0.0, -1.0), 0.0),
+                (Point2::new(1.0, -1.0), quarter),
+                (Point2::new(0.0, 0.0), 0.0),
+            ]),
+        ),
+        ("the horn's circle", horns_circle()),
+    ]
+}
+
+/// **A part-way horn's cap is parted from its sheet at the cusp, short of
+/// half a turn**: each cap against the sheet asked alone, on the needles
+/// from above and below, the needle through 1.2 and the horn's circle,
+/// whose one sheet face comes to the cusp from each side. The cap's plane
+/// holds the axis, and the sheet stands off it by `ρ(v)·sin(u − u₀)`, which
+/// is one sign short of `u₀ + π` and zero only on their meridian and at the
+/// cusp. The needles' rim at `v = π/2` is where the sheet's window halves,
+/// so a cell there overlaps the face by a rounding. Red if the sheet is not
+/// presented at its cusp, if its side there is read by a derivative that
+/// vanishes at the cusp, or if that cell reads the meridian as reaching it.
+#[test]
+fn a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn() {
+    let tol = Tol::witness();
+    for theta in [0.5, 2.0, 3.0] {
+        for (what, lp) in cusp_profiles() {
+            let body = part_way(lp, theta, tol);
+            let (caps, sheet) = caps_and_sheet(&body);
+            for cap in caps {
+                let verdict = asked_alone(&body, [(cap.min(sheet), cap.max(sheet))], tol);
+                assert!(
+                    matches!(verdict, topo::clearance::Embedding::Embedded),
+                    "{what} turned by {theta}, cap {cap:?}: {verdict:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Past half a turn the sheet is not parted from a cap**: it comes round
+/// to the far side of the axis from the cap, `u₀ ± π`, where the cap's
+/// plane has it on both sides, and near the cusp the two are within ε of
+/// each other. The bodies are valid, so a refusal is the most they may
+/// read until another plane through the axis is
+/// (`work/embed/past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them.md`).
+/// Asked of the needle through 1.2 and the horn's circle, turned by 3.6.
+/// Refused for the pair budget: the sheet's other meridian is behind the
+/// plane, so tier 3's tie holds no cell at the cusp to the side the sheet
+/// starts on, and each is split. Red if one is told it crosses, is refused
+/// otherwise, or is embedded (then that row is stale).
+#[test]
+fn a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp() {
+    let tol = Tol::witness();
+    for (what, lp) in [
+        ("the needle", crate::revolve_common::needle_tip(1.2)),
+        ("the horn's circle", horns_circle()),
+    ] {
+        let body = part_way(lp, 3.6, tol);
+        let ([cap, _], sheet) = caps_and_sheet(&body);
+        let verdict = asked_alone(&body, [(cap.min(sheet), cap.max(sheet))], tol);
+        assert!(
+            matches!(
+                verdict,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
+                    stop: topo::clearance::CellBudget::Pairs { .. },
+                    ..
+                })
+            ),
+            "{what} turned by 3.6: {verdict:?}"
+        );
+    }
+}

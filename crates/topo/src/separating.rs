@@ -33,7 +33,8 @@
 //! keeps the caller's conservative verdict.
 
 use geom::cover::{Cover, CoverSpan};
-use geom_core::k_stats::{check_unlogged, unlogged};
+use geom_core::k_stats::check_unlogged;
+use geom_core::scope::unlogged;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;

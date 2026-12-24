@@ -247,6 +247,9 @@ where
             arrivals: crate::finish::Arrivals {
                 by_solid: arrivals.by_solid,
                 kept: None,
+                // No arrival is read whole at the copy: the base's gate
+                // asks every pair, as it derives every arrival.
+                whole: std::collections::BTreeSet::new(),
             },
         },
     ))
@@ -366,7 +369,7 @@ where
     S: AtRestPolicy,
     S::Value: AtRestPolicy,
 {
-    geom_core::k_stats::checking(|| crate::copy_out::copied_out(body, tol))
+    geom_core::scope::checking(|| crate::copy_out::copied_out(body, tol))
         .map_err(|error| NotFinished::new(vec![error.finding(body, <S::Value as Real>::NAME)]))
 }
 
@@ -436,11 +439,11 @@ fn placed_dual<S: AtRestPolicy, B>(
     tol: Tol,
     base_asked: impl FnOnce(&B, &RigidMotion<S::Value>) -> Result<(), MoveError>,
 ) -> Result<Body<S>, MoveError> {
-    let scope = geom_core::k_stats::Bracket::open();
+    let scope = geom_core::scope::Bracket::open();
     let asked = base_asked(&pair.base, &base_motion(motion));
     let record = scope.finish();
     if asked.is_err() || logged {
-        geom_core::k_stats::relog(&record);
+        geom_core::scope::relog(&record);
     }
     asked?;
     moved_dual(&pair.dual, &crate::Isometry::Proper(*motion), tol)
@@ -473,6 +476,13 @@ where
     }
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<S>> {
+        None
+    }
+
+    /// None at the pair: the base's embedding facts are at the base
+    /// scalar, so the gate over a dual asks every pair of its solids, as
+    /// it keeps no verdict of the pair.
+    fn operand(&self) -> Option<crate::FinishedOperand<S>> {
         None
     }
 
@@ -513,6 +523,11 @@ where
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
+    }
+
+    /// None at the pair, as [`FinishedBody::operand`] is there.
+    fn operand(&self) -> Option<crate::FinishedOperand<S>> {
+        None
     }
 
     fn moved_by(&self, iso: &crate::Isometry<S>, tol: Tol) -> Result<Self, MoveError> {

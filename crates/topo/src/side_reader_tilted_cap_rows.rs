@@ -351,7 +351,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
         over_tilted(half, tilt, false, |body, band| {
             let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
                 .expect("the solid's faces select");
-            let scope = geom_core::k_stats::Bracket::open();
+            let scope = geom_core::scope::Bracket::open();
             let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
             (format!("{read:?}"), scope.finish())
         })
@@ -384,7 +384,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
     assert_eq!(
         log.escalations
             .iter()
-            .map(geom_core::k_stats::Escalation::predicate)
+            .map(geom_core::scope::Escalation::predicate)
             .collect::<Vec<_>>(),
         [crate::side_reader::SideAtInfinityRead::Side.key()],
         "one escalation, the reader's: {log:?}"
@@ -471,11 +471,11 @@ fn a_side_read_on_another_aim_is_every_members_side() {
 fn side_route_and_record<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
-) -> (Option<Strict>, Option<usize>, geom_core::k_stats::Recorded) {
+) -> (Option<Strict>, Option<usize>, geom_core::scope::Recorded) {
     let watch = geom_core::k_stats::door_watch::watch();
     let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
         .expect("the solid's faces select");
-    let scope = geom_core::k_stats::Bracket::open();
+    let scope = geom_core::scope::Bracket::open();
     let read = side_at_infinity(body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
     let log = scope.finish();
     let at = watch.finish().first().map(|a| a.at);

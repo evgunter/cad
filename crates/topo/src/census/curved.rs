@@ -375,7 +375,7 @@ fn on_interior_at<T: geom::StoresFoot>(
 /// reading that did not run to an answer, or `Err` with the cause of one
 /// in band. A kernel fault is the census's ([`super::meet_fault`],
 /// reported `on` the pair).
-fn meeting_unread(
+pub(crate) fn meeting_unread(
     fault: MeetFault,
     on: core::fmt::Arguments<'_>,
 ) -> Result<MeetUnread, geom_core::Indeterminate> {
@@ -618,7 +618,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
-/// **Two spans' meetings as the census reads them**, the census's one
+/// **Two spans' meetings as the census and check 9 read them**, topo's one
 /// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
 /// node's verdict log and its escalations forwarded to it (ledger row
 /// F54 in `docs/predicate-dimension-audit.md`). The meeting's walk and
@@ -631,12 +631,12 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
 )]
-pub(super) fn meet_unlogged<T: geom::StoresFoot>(
+pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    geom_core::k_stats::unlogged_but_escalations(
+    geom_core::scope::unlogged_but_escalations(
         "F54",
         || geom_brep::curve_pair::meet(a, b, band),
         Result::is_err,
@@ -1830,7 +1830,7 @@ mod tests {
     /// take one route, so a logged route would not part them here.
     #[test]
     fn the_census_reads_a_curved_meeting_off_the_log() {
-        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
+        fn curve_pair(log: &geom_core::scope::Detached) -> Vec<&'static str> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
             verdicts
                 .filter(|p| geom_brep::curve_pair::decided_by_curve_pair(p))
@@ -1839,7 +1839,7 @@ mod tests {
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
             let (body, a, b) = two_quarters::<T>(tol);
             let mut errors = Vec::new();
-            let (met, log) = geom_core::k_stats::detached(|| {
+            let (met, log) = geom_core::scope::detached(|| {
                 super::interiors_meeting(&body, a, b, band(), &mut errors)
             });
             assert!(errors.is_empty(), "no reading escalates: {errors:?}");
@@ -1852,7 +1852,7 @@ mod tests {
                 super::read(&body, a, band(), &mut errors).unwrap(),
                 super::read(&body, b, band(), &mut errors).unwrap(),
             );
-            let (_, raw) = geom_core::k_stats::detached(|| {
+            let (_, raw) = geom_core::scope::detached(|| {
                 geom_brep::curve_pair::meet(
                     &super::span(&body, &ra),
                     &super::span(&body, &rb),
@@ -1882,7 +1882,7 @@ mod tests {
     /// stand on the enclosing log though the route's verdicts do not.
     ///
     /// Red where [`super::meet_unlogged`] drops its escalations with its
-    /// verdicts (`k_stats::unlogged`).
+    /// verdicts (`scope::unlogged`).
     #[test]
     fn an_undecided_meeting_reaches_the_log_as_an_escalation() {
         use core::f64::consts::{FRAC_PI_4, PI};
@@ -1913,7 +1913,7 @@ mod tests {
         };
         let ellipse_arc = held(e, (theta, theta + 1.75 * PI), 2);
         let circle_arc = held(osculating, (0.0, 1.9 * PI), 3);
-        let (met, log) = geom_core::k_stats::detached(|| {
+        let (met, log) = geom_core::scope::detached(|| {
             interior_meeting(
                 &Body::new(),
                 &ellipse_arc,

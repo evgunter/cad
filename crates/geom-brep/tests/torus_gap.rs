@@ -1179,7 +1179,7 @@ fn logged<T: geom_brep::ScalarLanes>(
     by: T,
 ) -> Vec<(&'static str, geom_core::Sign)> {
     let [torus, pipe] = clear_pipe(pose, radius, by);
-    let (read, run) = geom_core::k_stats::detached(|| {
+    let (read, run) = geom_core::scope::detached(|| {
         CylinderTorusPose::decide(&pipe, &torus, band()).expect("a cylinder and a torus")
     });
     let read = read.expect("a pipe clear of tangency is decided");

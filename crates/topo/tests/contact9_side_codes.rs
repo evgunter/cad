@@ -396,6 +396,7 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
         topo::clearance::Budgets {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert!(
@@ -512,6 +513,7 @@ where
         topo::clearance::Budgets {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     ))
 }
@@ -784,7 +786,7 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            }) if diag.predicate == Some(topo::FanRead::Parallel.key())
+            }) if diag.predicate == Some(topo::FanRead::Parallel.erased())
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(

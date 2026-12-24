@@ -287,22 +287,22 @@ append_logged() {
 
 plant_detached_unreasoned() {
   mkdir -p "$1/crates/planted/src"
-  printf 'pub fn quiet() -> u8 {\n    let (v, _) = k_stats::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
+  printf 'pub fn quiet() -> u8 {\n    let (v, _) = scope::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
 plant_detached_reasoned() {
   mkdir -p "$1/crates/planted/src"
-  printf '#[expect(\n    clippy::disallowed_methods,\n    reason = "reader door, dropped: a planted reading"\n)]\npub fn quiet() -> u8 {\n    let (v, _) = k_stats::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
+  printf '#[expect(\n    clippy::disallowed_methods,\n    reason = "reader door, dropped: a planted reading"\n)]\npub fn quiet() -> u8 {\n    let (v, _) = scope::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
 plant_detached_aliased() {
   mkdir -p "$1/crates/planted/src"
-  printf 'use geom_core::k_stats::detached as held_run;\npub fn quiet() -> u8 { 1 }\n' > "$1/crates/planted/src/lib.rs"
+  printf 'use geom_core::scope::detached as held_run;\npub fn quiet() -> u8 { 1 }\n' > "$1/crates/planted/src/lib.rs"
 }
 
 plant_detached_as_a_value() {
   mkdir -p "$1/crates/planted/src"
-  printf 'pub fn quiet() -> u8 {\n    let f = k_stats::unlogged::<u8>;\n    1\n}\n' > "$1/crates/planted/src/lib.rs"
+  printf 'pub fn quiet() -> u8 {\n    let f = scope::unlogged::<u8>;\n    1\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
 plant_in_a_test_module() {

@@ -24,12 +24,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use geom_core::k_stats;
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Decide, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, SymRules, Tol,
     UnitVec3,
 };
+use geom_core::{k_stats, scope};
 use profile::{Profile, RawLoop, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, TubeWindow, extrude, tube_along_arc, tube_along_arc_hollow};
 
@@ -37,7 +37,7 @@ type Boxed = Sym<Interval>;
 
 /// The undecided readings of `work`, by predicate.
 fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<&'static str, usize>) {
-    let (out, record) = k_stats::detached(work);
+    let (out, record) = scope::detached(work);
     let mut by_name = BTreeMap::new();
     for escalation in &record.recorded().escalations {
         *by_name.entry(escalation.predicate()).or_default() += 1;

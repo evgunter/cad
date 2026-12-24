@@ -487,7 +487,7 @@ mod tests {
                 let Taken::Pending(Pending::Claim(claim)) = key() else {
                     panic!("the first leaf claims the key")
                 };
-                let reached = geom_core::k_stats::par_map(vec![false, true], |looks| {
+                let reached = geom_core::scope::par_map(vec![false, true], |looks| {
                     looks && matches!(key(), Taken::Pending(Pending::Duplicate(_)))
                 });
                 let other = reached[1];

@@ -216,8 +216,14 @@ macro_rules! case {
             .sum::<f64>()
             / TURN;
         let along = body.proven_face(face).sense().same_sense();
-        let w = window_of(&body, face, Which::First, None)
-            .unwrap_or_else(|e| panic!("{what}: a window: {e:?}"));
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap_or_else(|e| panic!("{what}: a window: {e:?}"));
         let Ok(geom::Surface::Cylinder { frame: c, .. }) = body.proven_face(face).surface() else {
             panic!("{what}: a cylinder face");
         };

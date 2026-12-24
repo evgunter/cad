@@ -1466,6 +1466,7 @@ where
 {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
     let records = crate::FinishedBody::records(operand);
+    let source = crate::FinishedBody::operand(operand);
     // The pipeline reads the operand as one solid; its pieces are kept
     // apart by the solid each shell lies in.
     let solids = OperandSolids::of(operand);
@@ -1560,7 +1561,10 @@ where
     drop(sides);
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
-            crate::Built::of(body).recording(records).recording(minted),
+            crate::Built::of(body)
+                .recording(records)
+                .recording(minted)
+                .handed(source.clone()),
             tol,
         )
         .map(finish::SplitPart::Body)

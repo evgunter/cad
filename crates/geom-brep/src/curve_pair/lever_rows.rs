@@ -9,7 +9,7 @@
 
 use crate::curve_pair::pose::EdgePairPose;
 use geom::Curve3;
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point3, Sign};
 
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};
@@ -27,7 +27,7 @@ fn meet_and_tilts<'a>(
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == EdgePairPose::Tilt.key())
+        .filter(|v| v.predicate == EdgePairPose::Tilt.erased())
         .map(|v| v.sign)
         .collect();
     (got, tilts)
@@ -155,7 +155,7 @@ fn a_line_on_a_short_arc_levers_its_tilt_by_the_spans() {
     ] {
         match got {
             Err(r) => assert!(
-                matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.key())),
+                matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased())),
                 "{what}: the tilt escalates: {r:?}"
             ),
             Ok(m) => panic!("{what}: a tilt in band over both spans decided: {m:?}"),
@@ -245,7 +245,7 @@ fn a_crossing_reads_the_farther_span_from_below() {
         band(),
     );
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.key()))),
+        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased()))),
         "the tilt escalates over the arc: {got:?}"
     );
 }
@@ -286,7 +286,7 @@ fn the_reaches_are_read_from_the_overlaps_middle() {
             "{order}: the tilt reads a crossing over the long span's reach from the origin: {tilts:?}, {got:?}"
         );
         assert!(
-            !matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.key()))),
+            !matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased()))),
             "{order}: the tilt does not escalate: {got:?}"
         );
     }

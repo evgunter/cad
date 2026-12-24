@@ -25,7 +25,7 @@ use geom::Surface;
 use geom_brep::{
     OutwardNormal, ReferenceNormal, classify_dihedral, enters_material, enters_material_order2,
 };
-use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::scope::{Bracket, Recorded};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Band, ErrorTextReading, Point3, Sign, Tol, Vec3};
 

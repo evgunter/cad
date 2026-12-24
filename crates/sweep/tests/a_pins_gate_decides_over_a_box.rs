@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use geom_core::k_stats::{Bracket, Escalation};
+use geom_core::scope::{Bracket, Escalation};
 use geom_core::{
     Arc2, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, Tol, Vec3,
 };

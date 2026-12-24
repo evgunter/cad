@@ -49,7 +49,7 @@ use crate::common::{
     arc_section, bulged_extrusion, channels, on_pool, quintic_prism, stacked, strip_section,
     tilted_cut_upper,
 };
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::sym::{SymBudget, SymCounts, with_session};
 use geom_core::{Sym, Tol};
 use sweep::loft_body;
@@ -458,11 +458,11 @@ fn the_roster_records_the_props_lanes_own_verdicts() {
         "the described-spline body carries no quadrature pad — the roster no longer reaches \
          the quadrature lane: {measured:?}"
     );
-    let props: Vec<&str> = log
+    let props: Vec<geom_core::Predicate> = log
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom_brep::props::decided_by_props(p))
+        .filter(|&p| geom_brep::props::decided_by_props(p))
         .collect();
     assert!(
         !props.is_empty(),

@@ -120,6 +120,7 @@ fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
     };
     let (report, tally) = taken_by(|| embedded(&of, faces, band, budgets));
     assert_eq!(report.verdict, Embedding::Embedded);

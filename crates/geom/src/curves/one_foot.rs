@@ -47,7 +47,8 @@
 //! with `g′ = C″·(q − C) − |C′|²`, refusing where `g′` is not decided
 //! nonzero (`FootRead::LiftSlope`). No tangent is set to zero.
 
-use geom_core::k_stats::{detached, prove, splice, splice_superseded};
+use geom_core::k_stats::prove;
+use geom_core::scope::{detached, splice, splice_superseded};
 use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -412,7 +413,7 @@ pub fn search<V: Decide<Value = V>>(
     // node's log and only the admission's reach it. Where no foot is shown
     // an escalation the route left live would reach it; today none is left,
     // a guard for a future route (ledger row F55).
-    geom_core::k_stats::unlogged_but_escalations(
+    geom_core::scope::unlogged_but_escalations(
         "F55",
         || match V::WITNESS {
             geom_core::Witness::Exact => proved(reads, q, t, hold),
@@ -888,6 +889,23 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         base: Jet<'_, Self::Value>,
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal>;
+
+    /// **`found` with the tangents of the equations it solves**, each value
+    /// bit for bit: `step` reads a step to the solution from `found` held
+    /// fixed, whose own value is dropped and whose tangent is `found`'s. A
+    /// scalar that carries no tangent gives `found` back and never calls
+    /// `step`.
+    ///
+    /// Nothing refuses: a step with no bound, over a divisor that is zero or
+    /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
+    #[must_use]
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let _ = step;
+        found
+    }
 }
 
 /// **The admitting door at a scalar that certifies** (module docs): the
@@ -1015,6 +1033,14 @@ where
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
             Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
+    }
+
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let steps = step(found.map(|x| Self::still(x.value)));
+        core::array::from_fn(|k| Self::new(found[k].value, steps[k].deriv))
     }
 }
 

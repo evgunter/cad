@@ -74,7 +74,9 @@ pub fn census_finding_solids<T: Real>(
         // (s, s) as census `Named::of` reads it: inside an arrival a
         // door already censused, it is that door's.
         E::BoundaryCrossesItself { solid, .. }
-        | E::BoundaryCrossesItselfUndecided { solid, .. } => (*solid, *solid),
+        | E::BoundaryCrossesItselfUndecided { solid, .. }
+        | E::SelfContactUnread { solid, .. } => (*solid, *solid),
+        E::BoundaryMeetsItself { faces: [a, b], .. } => (face(*a)?, face(*b)?),
         E::ContactContradicted { record, .. } => (face(record.a)?, face(record.b)?),
         E::CensusUnsupported { subject, .. } | E::CensusLaneUnsupported { subject } => {
             match subject {
@@ -89,7 +91,8 @@ pub fn census_finding_solids<T: Real>(
         // an arc end off its corner names one face.
         E::StaleContactDeclaration { .. }
         | E::CensusEscalated { .. }
-        | E::ArcEndOffCorner { .. } => {
+        | E::ArcEndOffCorner { .. }
+        | E::EmbeddingUncertified { .. } => {
             return None;
         }
         // Every other finding is about one body's own topology or
@@ -143,6 +146,7 @@ pub fn census_finding_solids<T: Real>(
         | E::Pcurve { .. }
         | E::RingMeetsOuter { .. }
         | E::RingContactEscalated { .. }
+        | E::RingContactUnread { .. }
         | E::RingOutsideOuter { .. }
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
@@ -150,11 +154,13 @@ pub fn census_finding_solids<T: Real>(
         | E::EssentialCyclesUnpaired { .. }
         | E::RingMeetsRing { .. }
         | E::RingPairContactEscalated { .. }
+        | E::RingPairContactUnread { .. }
         | E::RingInsideRing { .. }
         | E::RingPairNestingUndecided { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
         | E::TiedVertexUnread { .. }
+        | E::EdgeAlongFaceUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }

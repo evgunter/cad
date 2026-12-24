@@ -35,12 +35,12 @@
 //! it reads again and asserts the two agree. A release build (the
 //! viewer's, debug assertions and all) carries no pin, so a read costs
 //! the comparison and the replay of its record there. The pin's derivation runs detached from
-//! the decision record (`k_stats::detached`, `sym::aside`), so a run
+//! the decision record (`scope::detached`, `sym::aside`), so a run
 //! with it and one without record the same decisions.
 //!
 //! **A read records what deriving would.** A certificate keeps the
 //! decisions its derivation recorded, and a read replays them
-//! ([`k_stats::relog`]), so every lane's verdict and escalation logs
+//! ([`scope::relog`]), so every lane's verdict and escalation logs
 //! are the same whether a door read or derived: the subdivision driver
 //! certifies a leaf on that equality.
 
@@ -48,8 +48,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, Surface};
 use geom_core::Real;
-use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
+use geom_core::scope;
+use geom_core::scope::Replayable;
 
 /// C2's limbs 2–3 over one support (module docs). Cheap to clone: the
 /// support is shared.
@@ -110,20 +111,24 @@ impl<T: Real> LocusCertificate<T> {
         }))
     }
 
-    /// **The zero limb 2 decided the carrier within, against each surface
-    /// of the support**: limb 2 passed each operand only where its reading
-    /// over the whole interval was decided coincident with zero at the
-    /// band it was derived at, so it is that band's zero. On a sphere, a
-    /// cylinder or a torus that reading can be of the surface's residual,
-    /// which understates the distance on the inner side: a reader that
-    /// needs metres takes [`crate::distance_within`] of it. A fact about
-    /// this support: the carrier over these parameters, and these two
-    /// surfaces, by their values; a reader applies it only where they are
-    /// the support's ([`Self::reads`]). At `f64` the reading it was decided
-    /// on is the computation's rounded value, as every `f64` decision is.
+    /// **The band this was decided at, where `carrier` over `params` and
+    /// `surface` are its support** ([`Self::reads`], the pair's other
+    /// surface its own), `None` where they are not: a moved edge or face,
+    /// a surface that is neither of the pair, a scalar whose values are
+    /// never the same.
     #[must_use]
-    pub fn decided_miss(&self) -> f64 {
-        self.0.band.zero()
+    pub fn band_beside(
+        &self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        surface: &Surface<T>,
+    ) -> Option<Band> {
+        let band = self.0.band;
+        let [s1, s2] = self.pair();
+        [[surface, s2], [s1, surface]]
+            .into_iter()
+            .any(|pair| self.reads(carrier, params, pair, band))
+            .then_some(band)
     }
 
     /// The two surfaces of its support, in its order.
@@ -231,11 +236,11 @@ impl<R> Got<R> {
 /// **A certificate read by its support, or derived** (module docs).
 ///
 /// Where nothing is `held`, `derive` runs under its own decision frame
-/// ([`k_stats::run_replayable`]), whose record is spliced where the caller's
+/// ([`scope::run_replayable`]), whose record is spliced where the caller's
 /// decisions go and handed back with the certificate. Where a reader's
 /// comparison found one, the held certificate is returned and its
 /// derivation's record replayed in the derivation's place
-/// ([`k_stats::relog`]) as this scope would record it
+/// ([`scope::relog`]) as this scope would record it
 /// ([`Replayable::here`]), so the frame holds exactly what deriving it
 /// would have left (Ev's ruling on PR 7182: a read returns what deriving
 /// would, and the decisions a derivation records are part of that).
@@ -276,12 +281,12 @@ pub(crate) fn read_or_derive<R, E>(
     #[cfg(any(test, feature = "read-pins-testing"))]
     counts::tally(kind, held.is_some());
     let Some((held, recorded)) = held else {
-        let (out, record) = k_stats::run_replayable(derive);
+        let (out, record) = scope::run_replayable(derive);
         return out.map(|derived| Got::Derived(derived, record));
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
-        let ((again, recording), decisions) = geom_core::sym::aside(|| k_stats::detached(derive));
+        let ((again, recording), decisions) = geom_core::sym::aside(|| scope::detached(derive));
         decisions.discard();
         let again_record = recording.recorded();
         assert!(
@@ -303,7 +308,7 @@ pub(crate) fn read_or_derive<R, E>(
             "a certificate read by its support differs from the one derived again"
         );
     }
-    k_stats::relog(&recorded);
+    scope::relog(&recorded);
     Ok(Got::Read(held))
 }
 

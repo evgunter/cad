@@ -2017,7 +2017,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
 /// does.
 #[test]
 fn a_parting_says_where_and_claims_no_cause() {
-    use geom_core::k_stats::{QuerySite, TestSite};
+    use geom_core::scope::{QuerySite, TestSite};
     let node = RecipeNodeId::new(0, tagged(8));
     let rows = [
         (
@@ -2080,9 +2080,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(9)),
                 param: SlotId::VDegree,
             },
-            format!(
-                "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
-            ),
+            format!("a count changed on the derivation path: slot {count} of node 000000000009"),
         ),
         (
             Diagnosis::IndexCount {
@@ -2128,7 +2126,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(10)),
                 param: SlotId::VDegree,
             }),
-            format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
+            format!("a count changed: slot {count} of node 00000000000a{tail}"),
         ),
         (
             upstream(UpstreamCause::IndexCount {

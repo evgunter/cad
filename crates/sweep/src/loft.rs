@@ -67,9 +67,9 @@
 //! embedding certificate's. The
 //! displacement check is a conservative orientation check, not an
 //! embedding one: it refuses some embedded lofts whose far section
-//! leans back across the stack, and nothing at this door yet certifies
-//! that the walls do not cross each other or the caps away from the
-//! sections.
+//! leans back across the stack. That the walls do not cross each other
+//! or the caps away from the sections is no reading of this door's: the
+//! at-rest gate asks it, where the body is finished.
 //!
 //! The caps then orient exactly as extrude's (bottom reversed, top
 //! forward) and every wall's chart normal `S_u × S_v` points out of
@@ -163,9 +163,10 @@ use crate::swept::{
 pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// The closed body, the door's leaf ([`topo::AtRestPolicy::leaf`]:
     /// finished, tiers 1–3, at `f64` and `Probe`; tier 2 alone at the box
-    /// scalars, where the consumer finishes it); construction state (`Body<T>`) inside the builder. Tier 3
-    /// does not test embedding, and neither does this door, so a body
-    /// whose walls cross each other or a cap is not refused here.
+    /// scalars, where the consumer finishes it); construction state (`Body<T>`) inside the builder. A body
+    /// whose walls cross each other or a cap is refused where it is
+    /// finished, by the at-rest gate's embedding question
+    /// ([`LoftError::NotFinished`] where this door finishes it).
     pub body: B,
     /// The solid.
     pub solid: SolidKey,
@@ -265,9 +266,39 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             one_wall_junctions,
             section_params,
         } = self;
+        let sections = section_params.len();
+        let meeting = |face, station| LoftedMeeting {
+            face: role_of(face, top, bottom, &side_faces)
+                .unwrap_or_else(|| unreachable!("the finish names faces of the loft it finished")),
+            sections: match role_of(face, top, bottom, &side_faces) {
+                Some(LoftedFace::Top) => sections - 1..=sections - 1,
+                Some(LoftedFace::Bottom) => 0..=0,
+                Some(LoftedFace::Wall { slab, .. }) if side_faces_per_slab(&side_faces) => {
+                    slab..=slab + 1
+                }
+                _ => 0..=sections - 1,
+            },
+            station,
+        };
+        let finished = T::leaf(topo::Built::of(body), tol).map_err(|findings| {
+            match findings.as_slice().iter().find_map(|f| match f {
+                topo::ValidationError::BoundaryMeetsItself {
+                    faces: [a, b],
+                    stations: [sa, sb],
+                    witness,
+                } => Some(([*a, *b], [*sa, *sb], witness.clone())),
+                _ => None,
+            }) {
+                Some(([a, b], [sa, sb], witness)) => LoftError::SelfIntersecting {
+                    meeting: Box::new([meeting(a, sa), meeting(b, sb)]),
+                    witness,
+                    findings,
+                },
+                None => LoftError::NotFinished { findings },
+            }
+        })?;
         Ok(Lofted {
-            body: T::leaf(topo::Built::of(body), tol)
-                .map_err(|findings| LoftError::NotFinished { findings })?,
+            body: finished,
             solid,
             shell,
             top,
@@ -278,6 +309,122 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             one_wall_junctions,
             section_params,
         })
+    }
+}
+
+/// **A face of a loft, by its role** ([`Lofted`]'s fields).
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung, and its
+/// disposition table cites this paragraph). A Rust caller names and
+/// matches it through `pncad::sweep`; what the prelude would add is the
+/// CUR3 matchability row over a new payload and a Python word for the
+/// face's role, both the façade crate's to write. The falsifier is a
+/// Python caller that must tell a cap from a wall in a
+/// self-intersecting loft's meeting, rather than read it off the
+/// sentence; when the façade carries it, delete this paragraph and the
+/// disposition row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoftedFace {
+    /// The top cap, [`Lofted::top`].
+    Top,
+    /// The bottom cap, [`Lofted::bottom`].
+    Bottom,
+    /// A wall, `side_faces[loop_index][segment][sub_arc][slab]`.
+    Wall {
+        /// The section loop, outer first.
+        loop_index: usize,
+        /// The segment of the loop.
+        segment: usize,
+        /// The sub-arc of the segment, along it.
+        sub_arc: usize,
+        /// The slab, in stacking order.
+        slab: usize,
+    },
+}
+
+/// **One of the two faces a self-intersecting loft meets on**
+/// ([`LoftError::SelfIntersecting`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoftedMeeting {
+    /// The face, by role.
+    pub face: LoftedFace,
+    /// The sections the face spans, first to last.
+    pub sections: core::ops::RangeInclusive<usize>,
+    /// The point, as a `(u, v)` of the face's stored chart.
+    pub station: (f64, f64),
+}
+
+/// `face`'s role in a loft whose caps are `top` and `bottom` and whose
+/// walls are `side_faces`.
+fn role_of(
+    face: FaceKey,
+    top: FaceKey,
+    bottom: FaceKey,
+    side_faces: &[Vec<Vec<Vec<Option<FaceKey>>>>],
+) -> Option<LoftedFace> {
+    if face == top {
+        return Some(LoftedFace::Top);
+    }
+    if face == bottom {
+        return Some(LoftedFace::Bottom);
+    }
+    side_faces
+        .iter()
+        .enumerate()
+        .find_map(|(loop_index, segments)| {
+            segments.iter().enumerate().find_map(|(segment, sub_arcs)| {
+                sub_arcs.iter().enumerate().find_map(|(sub_arc, slabs)| {
+                    slabs
+                        .iter()
+                        .position(|&f| f == Some(face))
+                        .map(|slab| LoftedFace::Wall {
+                            loop_index,
+                            segment,
+                            sub_arc,
+                            slab,
+                        })
+                })
+            })
+        })
+}
+
+/// Whether each wall spans one slab (v-degree 1 through three or more
+/// sections) rather than every section.
+fn side_faces_per_slab(side_faces: &[Vec<Vec<Vec<Option<FaceKey>>>>]) -> bool {
+    side_faces
+        .iter()
+        .flatten()
+        .flatten()
+        .any(|slabs| slabs.len() > 1)
+}
+
+impl fmt::Display for LoftedFace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Top => f.write_str("top cap"),
+            Self::Bottom => f.write_str("bottom cap"),
+            Self::Wall {
+                loop_index,
+                segment,
+                sub_arc,
+                slab,
+            } => write!(
+                f,
+                "wall {segment}.{sub_arc} of loop {loop_index}, slab {slab}"
+            ),
+        }
+    }
+}
+
+impl fmt::Display for LoftedMeeting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (first, last) = (self.sections.start(), self.sections.end());
+        if first == last {
+            write!(f, "{} (section {first})", self.face)
+        } else {
+            write!(f, "{} (sections {first} to {last})", self.face)
+        }
     }
 }
 
@@ -338,6 +485,18 @@ pub enum LoftError {
     /// each read through its family.
     NotFinished {
         /// The finish's findings.
+        findings: topo::NotFinished,
+    },
+    /// **The lofted body's boundary meets itself**: the at-rest gate
+    /// found two of its faces meeting off every edge they share
+    /// ([`topo::ValidationError::BoundaryMeetsItself`]), named here by
+    /// their roles and the sections each spans.
+    SelfIntersecting {
+        /// The two faces, each with its role, its sections and its point.
+        meeting: Box<[LoftedMeeting; 2]>,
+        /// The two points, as coordinates.
+        witness: String,
+        /// The finish's findings, the crossing among them.
         findings: topo::NotFinished,
     },
     /// The §10.3/§10.4 geometry construction refused (compatibility,
@@ -521,9 +680,10 @@ pub enum LoftError {
     /// whose rings fold between sections facing opposite ways along
     /// the stack, and it also refuses some embedded, correctly
     /// oriented lofts: a 10×10 square base under a 4×4 top turned 100°
-    /// about `y` (its normal leaning back across the stack) is one. It
-    /// retires when the loft door certifies embedding
-    /// (`work/lathe/self-overlapping-spines-build-and-validate.md`).
+    /// about `y` (its normal leaning back across the stack) is one. The
+    /// at-rest gate now certifies embedding, so whether this check
+    /// retires is open
+    /// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`, item 6).
     FarSectionNotForward {
         /// The slab — the pair [`SlabPair`] names; the far section is
         /// its second.
@@ -641,6 +801,15 @@ impl LoftError {
             Self::NotFinished { findings } => {
                 write!(f, "the lofted body is not a finished body: {findings}")
             }
+            Self::SelfIntersecting {
+                meeting, witness, ..
+            } => write!(
+                f,
+                "the loft's {} meets its {} at {witness}, off every edge they share, so the \
+                 lofted body crosses itself. Recourse: space or turn the sections so its \
+                 faces stay apart",
+                meeting[0], meeting[1]
+            ),
             Self::Skin(e) => write!(f, "{e}"),
             Self::Euler(e) => write!(
                 f,

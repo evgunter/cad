@@ -51,7 +51,7 @@ fn edge_one(delta: f64, lift: f64) -> Rim {
     let (s, c) = theta.sin_cos();
     Rim {
         key: edge(1),
-        arc: Some((
+        arc: Some(RunEdge::new(
             Curve3::line(
                 Point3::new(iv0(0.0), iv0(0.0), iv0(lift)),
                 geom_core::UnitVec3::checked(Vec3::new(c, s, iv0(0.0))),
@@ -60,6 +60,7 @@ fn edge_one(delta: f64, lift: f64) -> Rim {
         )),
         stated: None,
         ends: [vertex(2), vertex(1)],
+        tied_ends: false,
         uses: Vec::new(),
         pair_chart: Default::default(),
         plane_image: super::super::PlaneImage::default(),
@@ -95,7 +96,7 @@ fn leaned(rim: &Rim, m: Vec3<Interval>) -> (anchored::Anchored, On) {
 /// read into the face's facts as the question does ([`Facts::of`]).
 fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
     let mut kept = crate::Tier3Facts::<Interval>::default();
-    let (carrier, (t0, t1)) = rim.arc.as_ref().expect("a carrier");
+    let (carrier, (t0, t1)) = rim.over().expect("a carrier");
     let finding = crate::validate::edge_on_plane(
         &mut kept,
         (face(1), rim.key),
@@ -104,7 +105,18 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
         surface,
         band(),
     );
-    let facts = Facts::of(&kept, face(1), std::slice::from_ref(rim), &BTreeMap::new());
+    let facts = Facts::of(
+        &crate::rest_facts::FaceFacts::of(&kept, face(1), [rim.key], []),
+        std::slice::from_ref(rim),
+        &BTreeMap::new(),
+        (
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+        ),
+    );
     let held = facts.on_plane.get(&rim.key);
     assert_eq!(
         held.is_some(),
@@ -116,6 +128,8 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
         on_plane: held.is_some(),
         held: held.copied().flatten(),
         pin: None,
+        // These rows place the origin by hand: the round trip reads them.
+        end: None,
     }
 }
 
@@ -151,7 +165,7 @@ fn corner_piece<'a>(
 
 /// Edge 1's end, its corner's point.
 fn end_of(rim: &Rim) -> Point3<Interval> {
-    let (line, _) = rim.arc.as_ref().unwrap();
+    let (line, _) = rim.over().unwrap();
     line.eval(iv0(1.0))
 }
 
@@ -262,7 +276,7 @@ fn a_corner_read_off_the_other_edge_is_read_by_its_value() {
         let point = end_of(&rim) + across().map(iv0) * iv0(2.0 * eps());
         let other = Rim {
             key: edge(2),
-            arc: Some(chord_segment(point, point + across().map(iv0))),
+            arc: Some(run_edge(chord_segment(point, point + across().map(iv0)))),
             ends: [vertex(1), vertex(3)],
             ..edge_one(0.0, 0.0)
         };
@@ -413,7 +427,7 @@ fn every_members_corner_lies_within_what_the_read_concedes() {
         for k in 0..=40 {
             let theta = THETA - 1e-3 + 2e-3 * f64::from(k) / 40.0;
             let member = Rim {
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(
                         Point3::new(iv0(0.0), iv0(0.0), iv0(lift)),
                         geom_core::UnitVec3::checked(
@@ -492,12 +506,12 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
     let up = Vec3::new(iv0(0.0), iv0(gap), iv0(lift));
     let d = heading(170.0);
     let far = Vec3::new(iv0(4.0 * d[0]), iv0(4.0 * d[1]), iv0(lift));
-    boundary.edges[0].arc = Some(chord_segment(origin() + up, origin() + far));
+    boundary.edges[0].arc = Some(run_edge(chord_segment(origin() + up, origin() + far)));
     let lifted = Vec3::new(iv0(0.0), iv0(0.0), iv0(lift));
-    boundary.edges[1].arc = Some(chord_segment(
+    boundary.edges[1].arc = Some(run_edge(chord_segment(
         origin() + lifted,
         origin() + Vec3::new(iv0(4.0), iv0(0.0), iv0(lift)),
-    ));
+    )));
     let on_plane = boundary
         .edges
         .iter()
@@ -510,17 +524,31 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
     for (&v, &p) in &boundary.vertices {
         crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &surface, band());
     }
-    let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
+    let read = Facts::of(
+        &crate::rest_facts::FaceFacts::of(&kept, face(1), [], []),
+        &[],
+        &BTreeMap::new(),
+        (
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+        ),
+    );
     // Each rim's end pins, stated: its ends' distances from the vertices
     // they end at, read off the fixture's points.
     let pins = boundary
         .edges
         .iter()
         .map(|r| {
-            let (line, (t0, t1)) = r.arc.as_ref().expect("a carrier");
+            let (line, (t0, t1)) = r.over().expect("a carrier");
             let pin = |t: Interval, v: VertexKey| {
                 let gap = (line.eval(t) - boundary.vertices[&v]).norm();
-                geom_brep::Recorded::stated(gap, geom_brep::DecidedBy::Value)
+                Some(geom_brep::Recorded::stated(
+                    gap,
+                    geom_brep::DecidedBy::Value,
+                ))
             };
             (r.key, [pin(*t0, r.ends[0]), pin(*t1, r.ends[1])])
         })
@@ -702,6 +730,7 @@ fn spelled_from_the_edge<'a>(
         on_plane: true,
         held: Some(held),
         pin: Some((vertex(1), pin)),
+        end: None,
     };
     corner_piece(surface, end_of(rim), from)
 }
@@ -902,6 +931,7 @@ fn the_slot_is_embedded(pose: usize) -> crate::clearance::Embedding {
         let budgets = Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
         };
         let faces = body.faces().map(|(k, _)| k).collect();
         embedded(&g, faces, band(), budgets).verdict
@@ -1087,7 +1117,18 @@ fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict(
             for (&v, &p) in &f.1.vertices {
                 crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &f.0, band());
             }
-            let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
+            let read = Facts::of(
+                &crate::rest_facts::FaceFacts::of(&kept, face(1), [], []),
+                &[],
+                &BTreeMap::new(),
+                (
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                ),
+            );
             f.1.facts
                 .as_mut()
                 .expect("the floor's facts")

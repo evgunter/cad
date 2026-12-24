@@ -330,7 +330,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         &[(VarId, i64)],
     ) -> NodeStep<T>,
 ) -> Result<NodeStep<T>, super::Canceled> {
-    let refuse = |kind, record: geom_core::k_stats::Recorded| NodeStep {
+    let refuse = |kind, record: geom_core::scope::Recorded| NodeStep {
         result: NodeResult::Failed(NodeError {
             node: id,
             kind,
@@ -343,7 +343,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         reused: false,
         written: None,
     };
-    let fail = |kind| refuse(kind, geom_core::k_stats::Recorded::default());
+    let fail = |kind| refuse(kind, geom_core::scope::Recorded::default());
     let listed = members(
         doc,
         (env.clone(), op_env.lane.nominal.clone()),
@@ -417,13 +417,13 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             // it and the refusing member's, up to where it refused. The
             // escalations stay the family's own, as before.
             NodeResult::Failed(e) => {
-                let mut log = geom_core::k_stats::Recorded::default();
+                let mut log = geom_core::scope::Recorded::default();
                 for (verdicts, marks) in members
                     .iter()
                     .map(|(_, v)| (&v.verdicts, &v.marks))
                     .chain(std::iter::once((&e.verdicts, &e.marks)))
                 {
-                    log.extend(&geom_core::k_stats::Recorded {
+                    log.extend(&geom_core::scope::Recorded {
                         verdicts: verdicts.to_vec(),
                         escalations: Vec::new(),
                         marks: marks.to_vec(),
@@ -540,9 +540,9 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
         .iter()
         .flat_map(|(_, value)| value.coincidences.iter().cloned())
         .collect();
-    let mut log = geom_core::k_stats::Recorded::default();
+    let mut log = geom_core::scope::Recorded::default();
     for (_, value) in &members.members {
-        log.extend(&geom_core::k_stats::Recorded {
+        log.extend(&geom_core::scope::Recorded {
             verdicts: value.verdicts.to_vec(),
             escalations: value.escalations.to_vec(),
             marks: value.marks.to_vec(),

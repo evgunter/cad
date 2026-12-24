@@ -21,7 +21,7 @@ use editor_core::{
     names::FragmentGroups, names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, minted};
-use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, Site, TestSite, Verdict};
+use geom_core::scope::{Mark, MarkItem, QuerySite, Role, Site, TestSite, Verdict};
 use geom_core::{Sign, Tol};
 
 // ---------------------------------------------------------------
@@ -759,7 +759,7 @@ fn a_recorded_turn_outranks_the_group_size_rung() {
     let turn = |sign| Verdict {
         predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
-        role: geom_core::k_stats::Role::Choice,
+        role: geom_core::scope::Role::Choice,
     };
     let f = logged_group_diagnosis(
         &h,

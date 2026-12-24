@@ -431,6 +431,7 @@ fn report<
         let budgets = crate::clearance::Budgets {
             max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 16,
+            max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
         };
         let start = std::time::Instant::now();
         let tally = crate::clearance::ask_times::armed(|| {

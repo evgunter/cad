@@ -158,8 +158,8 @@ pub use extrude::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
 };
 pub use loft::{
-    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles,
-    sweep_body,
+    LoftError, LoftRead, Lofted, LoftedFace, LoftedMeeting, LoopSegment, OneWall, PinnedSite,
+    loft_body, loft_profiles, sweep_body,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{

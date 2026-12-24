@@ -73,8 +73,9 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
-use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
+use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
 use geom_core::ladder::{Aborts, Answering, Evidence, Ranked, Refusal, Rung, climb};
+use geom_core::scope::checking;
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
 };
@@ -707,7 +708,7 @@ where
     // distance) ⇒ strictly off this segment.
     let decided =
         geom_core::k_stats::decide_reported(rows.boundary(), gap, band).map_err(N::erase)?;
-    Ok((decided.sign == Sign::Zero).then_some(decided.margin))
+    Ok(decided.at_zero())
 }
 
 /// One schedule member's parity walk, in the in-plane orthonormal
@@ -855,7 +856,7 @@ mod tests {
         Vec<(&'static str, Sign)>,
         Vec<&'static str>,
     ) {
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = walk(
             READ,
             rays.iter().copied(),
@@ -902,7 +903,7 @@ mod tests {
     /// outside a check scope.
     #[test]
     fn a_rays_decisions_are_checks_and_its_answer_a_choice() {
-        use geom_core::k_stats::{Bracket, Role};
+        use geom_core::scope::{Bracket, Role};
         let mut inner = Vec::new();
         let outer = Bracket::open();
         let got: Result<Strict, ()> = walk(
@@ -932,7 +933,7 @@ mod tests {
     fn an_unsettled_ray_leaves_the_escalation_refinable() {
         use crate::PointInSolidError::{RayExhausted, VolumeUncertified};
         let terminal = |slivers: &[bool]| {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let got = walk(
                 READ,
                 slivers.iter().copied(),
@@ -1191,7 +1192,7 @@ mod tests {
             }
         }
         let terminal = |other: fn() -> RayFault<Sliver>| {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let _ = walk(
                 READ,
                 [true, false],

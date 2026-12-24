@@ -137,7 +137,7 @@ fn verdict_of<T: Decide>(
     read: &EdgeRead<'_, T>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-    side: geom_core::k_stats::Role,
+    side: geom_core::scope::Role,
 ) -> geom_brep::WedgeVerdict {
     one_surface_seam(body, read.sides).unwrap_or_else(|| fold_of(read, reach, band, side))
 }
@@ -148,7 +148,7 @@ fn fold_of<T: Decide>(
     read: &EdgeRead<'_, T>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-    side: geom_core::k_stats::Role,
+    side: geom_core::scope::Role,
 ) -> geom_brep::WedgeVerdict {
     geom_brep::edge_wedge_over_as(&read.walk, reach, band, side)
 }
@@ -180,7 +180,7 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
     levered(body, edge, band, |read, reach| {
-        verdict_of(body, read, reach, band, geom_core::k_stats::Role::Choice)
+        verdict_of(body, read, reach, band, geom_core::scope::Role::Choice)
     })
     .map(|(_, verdict)| verdict)
 }
@@ -199,7 +199,7 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
         &read,
         reach,
         band,
-        geom_core::k_stats::Role::Choice,
+        geom_core::scope::Role::Choice,
     ))
 }
 
@@ -214,7 +214,7 @@ pub(crate) fn edge_wedge_fold_class<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<geom_brep::WedgeClass> {
     levered(body, edge, band, |read, reach| {
-        geom_brep::WedgeClass::from(fold_of(read, reach, band, geom_core::k_stats::Role::Check))
+        geom_brep::WedgeClass::from(fold_of(read, reach, band, geom_core::scope::Role::Check))
     })
     .map(|(_, class)| class)
 }
@@ -247,7 +247,7 @@ pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
     let (read, verdict) = levered(body, edge, band, |read, reach| {
-        verdict_of(body, read, reach, band, geom_core::k_stats::Role::Check)
+        verdict_of(body, read, reach, band, geom_core::scope::Role::Check)
     })?;
     let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
     let class = geom_brep::WedgeClass::from(verdict);
@@ -307,11 +307,11 @@ mod tests {
                     // image is derived on analytic charts alone.
                     description: geom_brep::EdgeDescriptionSpec::Chart {
                         surface: wall,
-                        image: Some(geom_brep::Pcurve::IsoLine {
+                        image: Some(Box::new(geom_brep::Pcurve::IsoLine {
                             line: geom_brep::ChartLine::column(0.0),
                             at0: 0.0,
                             rate: 1.0,
-                        }),
+                        })),
                         wrap: true,
                         declared: None,
                     },

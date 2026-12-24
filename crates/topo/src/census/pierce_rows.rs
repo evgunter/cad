@@ -896,13 +896,13 @@ fn a_crossing_over_a_box_on_the_edges_lean_is_decided() {
             };
             let prism =
                 crate::test_support_fixtures::prism_z::<Boxed>(&square, 0.0, 1.0, Tol::witness());
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let errors = Pair::new(&prism.body, prism.top_face, leaning(foot, half)).read(band);
             let undecided: Vec<_> = bracket
                 .finish()
                 .escalations
                 .iter()
-                .map(geom_core::k_stats::Escalation::predicate)
+                .map(geom_core::scope::Escalation::predicate)
                 .collect();
             (found(&errors), undecided)
         })
@@ -942,7 +942,7 @@ fn a_rounding_long_spans_clearance_over_a_box_is_decided() {
             let ends = leaning(boxed("pierce_foot", 0.3, half).sin_cos().0, half);
             let pair = Pair::new(&prism.body, prism.top_face, ends);
             let span = pair.span(band).expect("a placed crossing");
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let mut errors = Vec::new();
             let read = span_clear_as(
                 pair.body,
@@ -957,7 +957,7 @@ fn a_rounding_long_spans_clearance_over_a_box_is_decided() {
                 .finish()
                 .escalations
                 .iter()
-                .map(geom_core::k_stats::Escalation::predicate)
+                .map(geom_core::scope::Escalation::predicate)
                 .collect();
             (read, undecided)
         });

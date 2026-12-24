@@ -172,6 +172,18 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                 "declaration in crates/sweep/src/blend/arms.rs; the carry "
                 "is the facade crate's row and owes the CUR3 property "
                 "row plus a Python word"),
+    "BlockingWidth": ("argued", "non-carriage with its falsifier, beside the "
+                   "declaration in crates/topo/src/clearance.rs; the carry "
+                   "is the facade crate's row and owes the CUR3 property "
+                   "row plus a Python word"),
+    "LoftedFace": ("argued", "non-carriage with its falsifier, beside the "
+                   "declaration in crates/sweep/src/loft.rs; the carry "
+                   "is the facade crate's row and owes the CUR3 property "
+                   "row plus a Python word"),
+    "UnreadTie": ("argued", "non-carriage with its falsifier, beside the "
+                   "declaration in crates/topo/src/validate.rs; the carry "
+                   "is the facade crate's row and owes the CUR3 property "
+                   "row plus a Python word"),
     "PinnedSite": ("argued", "non-carriage with its falsifier, beside the "
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "
@@ -315,6 +327,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "TangentRuling": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "of ContactVerdict in crates/topo/src/contact.rs; the carry is "
                       "work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md"),
+    "AlongRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
+                     "in crates/topo/src/edge_in_corner.rs; the carry is "
+                     "work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md"),
     "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/tied_vertex.rs; the carry is "
                    "work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md"),

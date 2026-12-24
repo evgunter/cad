@@ -158,6 +158,7 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
+mod carry;
 pub(crate) mod carve;
 mod cell;
 pub mod cell_region;
@@ -185,6 +186,7 @@ mod over_base_delta_rows;
 mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
+mod edge_in_corner;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -219,9 +221,10 @@ pub mod solid_contain;
 pub(crate) mod source_walk;
 #[cfg(test)]
 mod surface_stratum_rows;
-pub(crate) mod tied_vertex;
+mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub use edge_in_corner::AlongRefused;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -276,12 +279,16 @@ pub(crate) mod pieced_arc;
 pub mod pieces;
 #[cfg(test)]
 mod pieces_dual_rows;
+#[cfg(test)]
+mod point_key_ties;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_walk;
 pub mod readback;
+#[cfg(test)]
+mod record_ties;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -328,6 +335,7 @@ pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
+mod spline_stops;
 pub(crate) mod spline_trim;
 pub mod split;
 pub mod splitting;
@@ -383,6 +391,15 @@ mod test_support_meeting;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 mod test_support_holdings;
+// The solid whose spline wall runs across its seam, shared with the
+// mesher's rows over the same bodies.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
+mod test_support_closed_wall;
 // One `ValidationError` of every arm, for the rows that render them —
 // this crate's Display-coverage row and a downstream refusal-budget
 // row — so it sits behind the same door, on the same gate.
@@ -572,6 +589,21 @@ pub mod test_support {
         crate::clearance::posed_extents_holding(body, face, point, band)
     }
 
+    /// **The embedding question of `faces` with one face read moved off
+    /// the body** (`clearance::embedded_with_a_face_moved`): `None` where
+    /// the windows do not read or `faces` does not hold it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn embedded_with_a_face_moved(
+        of: &crate::Geometric<'_, f64>,
+        faces: Vec<crate::FaceKey>,
+        moved: (crate::FaceKey, geom_core::RigidMotion<f64>),
+        band: geom_core::Band,
+        budgets: crate::clearance::Budgets,
+    ) -> Option<crate::clearance::EmbeddingReport> {
+        crate::clearance::embedded_with_a_face_moved(of, faces, moved, band, budgets)
+    }
+
     /// **An edge's reach from below, for a test that reads the length**:
     /// [`crate::edge_wedge_reach`]'s bound from below. A production reader
     /// hands the reach to `geom_brep::decide_at_reach` or a gate instead
@@ -584,6 +616,68 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Lever<T>> {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
+    }
+
+    /// **Each face pair of a finished body asked alone agrees with the
+    /// whole ask** (`[topology.tiers]`'s per-pair certificate): for each
+    /// solid, the at-rest gate's question over all its faces, then over
+    /// each pair of them (a face against itself too) alone. Every lone
+    /// verdict holds where the whole holds, and the lone receipts sum to
+    /// the whole's. `Ok` is how many pairs were asked.
+    ///
+    /// # Errors
+    ///
+    /// The first solid whose whole ask does not hold, a lone verdict that
+    /// does not hold, or receipts that do not sum, in words.
+    pub fn lone_pairs_agree(
+        finished: &crate::AtRestBody<f64>,
+        tol: geom_core::Tol,
+    ) -> Result<usize, String> {
+        use crate::clearance::{
+            Asked, CellReceipt, Embedding, GATE_BUDGETS, embedded, embedded_asking,
+        };
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        let geometric = finished.geometric();
+        let body: &Body<f64> = finished;
+        let mut asked = 0;
+        for (solid, _) in body.solids() {
+            let faces = body.faces_of_solid(solid).unwrap_or_default();
+            let whole = embedded(&geometric, faces.clone(), band, GATE_BUDGETS);
+            if !matches!(whole.verdict, Embedding::Embedded) {
+                return Err(format!(
+                    "solid {solid:?} does not hold whole: {:?}",
+                    whole.verdict
+                ));
+            }
+            let mut sum = CellReceipt::default();
+            for (i, &a) in faces.iter().enumerate() {
+                for &b in &faces[i..] {
+                    let lone = embedded_asking(
+                        &geometric,
+                        faces.clone(),
+                        Asked::These([(a, b)].into_iter().collect()),
+                        band,
+                        GATE_BUDGETS,
+                    );
+                    if !matches!(lone.verdict, Embedding::Embedded) {
+                        return Err(format!(
+                            "solid {solid:?}: the pair {a:?}, {b:?} holds in the whole ask and \
+                             alone reads {:?}",
+                            lone.verdict
+                        ));
+                    }
+                    sum = sum.plus(lone.receipt);
+                    asked += 1;
+                }
+            }
+            if sum != whole.receipt {
+                return Err(format!(
+                    "solid {solid:?}: the lone receipts sum to {sum:?}, the whole is {:?}",
+                    whole.receipt
+                ));
+            }
+        }
+        Ok(asked)
     }
 
     /// **Every pair of line edges of `body` on one segment by structure
@@ -765,6 +859,11 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    pub use crate::test_support_closed_wall::{
+        barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+    };
+    #[cfg(debug_assertions)]
+    pub use crate::test_support_fixtures::asking;
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::{
@@ -774,8 +873,8 @@ pub mod test_support {
         cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
-        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
+        mapped_cube, mef_unit_circle, pairs, plane, plane_every_face, plant_disc_face,
+        plant_ring_face, prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
         tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
@@ -806,10 +905,12 @@ pub mod test_support {
         match e {
             V::RingMeetsOuter { face, .. }
             | V::RingContactEscalated { face, .. }
+            | V::RingContactUnread { face, .. }
             | V::RingOutsideOuter { face, .. }
             | V::RingNestingUndecided { face, .. }
             | V::RingMeetsRing { face, .. }
             | V::RingPairContactEscalated { face, .. }
+            | V::RingPairContactUnread { face, .. }
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
@@ -855,6 +956,8 @@ pub mod test_support {
     ///
     /// As [`crate::mass_properties`].
     pub use crate::props::raw_door::measure_body as measure_unvalidated;
+
+    pub use crate::props::raw_door::question_work;
 
     /// **The raw classification door**: [`crate::classify_shells`] over a
     /// body that has not passed tier 3, as [`measure_unvalidated`] is to
@@ -1289,9 +1392,9 @@ pub mod test_support {
     /// ([`crate::geometric`]'s, on construction state): `body`'s battery
     /// refuses it for check 12 at exactly the edges the merge kills
     /// ([`glued_edges`]) and for nothing else, and the facts it kept are
-    /// handed back ([`crate::validate::ConstructionFacts`]). For a row
-    /// that asks the embedding question of a body split by hand across
-    /// one surface.
+    /// handed back ([`geometric_but`]). Check 12 runs last and reads no
+    /// entity's fact, so the facts are whole. For a row that asks the
+    /// embedding question of a body split by hand across one surface.
     ///
     /// # Errors
     ///
@@ -1300,7 +1403,89 @@ pub mod test_support {
         body: &Body<T>,
         tol: geom_core::Tol,
     ) -> Result<crate::Geometric<'_, T>, Vec<crate::ValidationError>> {
-        T::geometric_but_mergeable(body, tol)
+        geometric_but(body, tol, |findings| {
+            let mut at: Vec<crate::EdgeKey> = findings
+                .iter()
+                .filter_map(|e| match e {
+                    crate::ValidationError::MergeableFacesAtRest { edge, .. } => Some(*edge),
+                    _ => None,
+                })
+                .collect();
+            let mut want = glued_edges(body, tol);
+            at.sort();
+            want.sort();
+            at.len() == findings.len() && at == want
+        })
+    }
+
+    /// **Whether `findings` are exactly these edges flat along a face at a
+    /// vertex** ([`crate::AlongRefused::Flat`]), each by the slots of its
+    /// vertex, edge and face, in any order: for a row whose body tier 3
+    /// refuses for nothing else.
+    #[cfg(test)]
+    pub(crate) fn flat_along(findings: &[crate::ValidationError], at: &[[u64; 3]]) -> bool {
+        use slotmap::Key;
+        fn slot(k: impl Key) -> u64 {
+            k.data().as_ffi() & u64::from(u32::MAX)
+        }
+        let mut found: Vec<[u64; 3]> = findings
+            .iter()
+            .filter_map(|e| match e {
+                crate::ValidationError::EdgeAlongFaceUnread {
+                    vertex,
+                    edge,
+                    face,
+                    cause: crate::AlongRefused::Flat,
+                } => Some([slot(*vertex), slot(*edge), slot(*face)]),
+                _ => None,
+            })
+            .collect();
+        let mut want = at.to_vec();
+        found.sort_unstable();
+        want.sort_unstable();
+        found.len() == findings.len() && found == want
+    }
+
+    /// **Tier 3's facts on a body it refuses for `expected` findings**:
+    /// for a row that asks the embedding question of a body tier 3 refuses
+    /// at rest ([`crate::validate::ConstructionFacts`]). The facts are the
+    /// battery's as it left them: a finding that stands for a fact it could
+    /// not keep (a tie or an edge along a face not decided) leaves that fact
+    /// out, and the question answers without it. `expected` is where the row
+    /// says which findings it means, by entity and cause.
+    ///
+    /// # Errors
+    ///
+    /// The battery's findings, where they are not `expected`.
+    pub fn geometric_but<T: crate::validate::ConstructionFacts>(
+        body: &Body<T>,
+        tol: geom_core::Tol,
+        expected: impl FnOnce(&[crate::ValidationError]) -> bool,
+    ) -> Result<crate::Geometric<'_, T>, Vec<crate::ValidationError>> {
+        let (facts, findings) = T::geometric_and_findings(body, tol)?;
+        if expected(&findings) {
+            Ok(facts)
+        } else {
+            Err(findings)
+        }
+    }
+
+    /// **The body `op` builds, its finish not asking the embedding
+    /// question** and every other check of the finish standing: for a row
+    /// that asks the question itself of a body the at-rest gate refuses, so
+    /// that no boolean returns it. It hands back a bare [`Body`]: nothing
+    /// here is a finished body, since its embedding was not read.
+    ///
+    /// # Errors
+    ///
+    /// `op`'s own.
+    pub fn built_unasked<T, E>(
+        op: impl FnOnce() -> Result<crate::AtRestBody<T>, E>,
+    ) -> Result<Body<T>, E>
+    where
+        T: crate::AtRestPolicy,
+    {
+        crate::validate::unasked::during(op).map(crate::AtRestBody::into_body)
     }
 
     /// **`body` with its rows completed**, the finish's first act
@@ -1680,7 +1865,7 @@ pub use loop_joints::{
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
-pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeAlongFace, EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
@@ -1863,6 +2048,7 @@ pub use boolean::{
     SectorPairRead, SplineKnownRead, StretchReadingRead, TraceRead, VertexGlueRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
+pub use carry::FinishedOperand;
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, PointTouchRead};
@@ -1880,6 +2066,7 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use cover::CoverRead;
+pub use edge_in_corner::EdgeAlongFaceRead;
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
@@ -1890,7 +2077,7 @@ pub use finish::{
     Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
 #[cfg(debug_assertions)]
-pub use finish::{finishes_on_this_thread, gates_on_this_thread};
+pub use finish::{finishes_on_this_thread, gates_on_this_thread, pairs_asked_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use held::HeldRead;
@@ -1965,7 +2152,7 @@ pub use validate::{
     AtRestBody, Bar, CensusContact, CensusSubject, CensusUnsupportedCause, ContactMark,
     CrossingSideVerdict, INSIDE_OUT_REFUSAL, OrientationUnread, RingContact, RingPairContact,
     SCAFFOLDING_RECOURSE, SingularityLies, StaleDeclaration, UncoveredCause, Undecidable,
-    ValidationError, WedgeCheck, contact_marks, contact_marks_structural, validate,
+    UnreadTie, ValidationError, WedgeCheck, contact_marks, contact_marks_structural, validate,
     validate_closed, validate_geometric, validate_geometric_certificate,
     validate_geometric_certificate_structural, validate_geometric_structural,
     validate_pseudomanifold, validate_pseudomanifold_certificate,
@@ -1983,3 +2170,5 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+#[cfg(test)]
+mod stand_rows;

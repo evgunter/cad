@@ -2098,22 +2098,22 @@ fn wrap_band<T: Decide>(
     let fwd = ChartRegionRead::CylinderWrapForward;
     let mut span = None;
     for (t0, t1) in [(from.x, to.x), (to.x, from.x)] {
-        let (read, recording) = geom_core::k_stats::detached(|| {
+        let (read, recording) = geom_core::scope::detached(|| {
             Extent::forward(fwd, t0, t1, InfSpeed::new(radius), band)
         });
         match read {
             Ok(read) => {
-                geom_core::k_stats::splice(recording);
+                geom_core::scope::splice(recording);
                 span = Some(read);
                 break;
             }
-            Err(NotForward::Reversed(_)) => geom_core::k_stats::splice(recording),
+            Err(NotForward::Reversed(_)) => geom_core::scope::splice(recording),
             Err(NotForward::Zero(_)) => {
-                geom_core::k_stats::splice(recording);
+                geom_core::scope::splice(recording);
                 return Ok(None);
             }
             Err(NotForward::Undecided(_)) => {
-                geom_core::k_stats::splice_superseded(recording);
+                geom_core::scope::splice_superseded(recording);
                 return Ok(None);
             }
         }
@@ -3487,13 +3487,13 @@ fn matched_area<T: Decide>(
     let mut unsettled = None;
     for i in 0..n {
         let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
-        let (read, recording) = geom_core::k_stats::detached(|| {
+        let (read, recording) = geom_core::scope::detached(|| {
             decide_magnitude(ChartRegionRead::Match, Margin::of(apart), band)
         });
         if read.is_ok() {
-            geom_core::k_stats::splice(recording);
+            geom_core::scope::splice(recording);
         } else {
-            geom_core::k_stats::splice_superseded(recording);
+            geom_core::scope::splice_superseded(recording);
         }
         match read {
             Ok(Magnitude::Zero) => gap = gap.max(apart),
@@ -6540,7 +6540,7 @@ mod inf_arms {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             sheet: geom::SpindleSheet::fixture(-0.5, 1.25, geom_core::Tol::witness()),
         };
-        let log = geom_core::k_stats::Bracket::open();
+        let log = geom_core::scope::Bracket::open();
         let watch = geom_core::k_stats::margin_watch::watch(&[1.25]);
         let (arm_u, arm_v) = arm_values(certified_arms(&lemon, -0.5, 0.5, band())).unwrap();
         assert_eq!(watch.finish(), [], "the tube decided again");
@@ -7385,7 +7385,7 @@ mod period_fold_rows {
 mod lane_rows {
     use super::*;
     use crate::test_support_fixtures::{CylFrame, FaceGeometry, cyl_wall_sheet, prism_ops};
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     use geom_core::sym::{ParamSymbol, SymBudget, with_session};
     use geom_core::{Interval, Point3, Sym, Tol};
 
@@ -7406,7 +7406,7 @@ mod lane_rows {
         let bracket = Bracket::open();
         let got = glued_pair_overlap(a, *fa, b, *fb, premise, band);
         let log = bracket.finish();
-        let said = |v: &geom_core::k_stats::Verdict| format!("{}:{:?}", v.predicate, v.sign);
+        let said = |v: &geom_core::scope::Verdict| format!("{}:{:?}", v.predicate, v.sign);
         (
             got,
             log.verdicts.iter().map(said).collect(),

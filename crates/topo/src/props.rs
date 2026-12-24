@@ -48,7 +48,7 @@ use geom_brep::props::{
 };
 use geom_brep::recourse::{Classified, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 use geom_core::interval::{self, Interval, certified_hi, certified_lo};
-use geom_core::k_stats::Detached;
+use geom_core::scope::Detached;
 use geom_core::{
     Band, BandError, Bounds, Decide, Decided, Ends, Indeterminate, Margin, Point3, Real, Sign, Tol,
 };
@@ -568,6 +568,27 @@ pub(crate) mod raw_door {
         certificate.answer(deciding, stop)
     }
 
+    /// **What `question` spends on `body`**: the work of reading its
+    /// surface once, and the work of refining past that reading
+    /// (`topo::test_support::question_work`), in
+    /// `geom_brep::props::quad::KERNEL_QUESTION_WORK`'s unit.
+    ///
+    /// # Errors
+    ///
+    /// As [`mass_properties`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn question_work(
+        body: &Body<f64>,
+        tol: Tol,
+        question: Question<f64>,
+    ) -> Result<(usize, usize), MassPropsError> {
+        let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
+        let faces = crate::query::all_faces(body);
+        let (_, certificate) = measure_to(body, &faces, band, tol, question)?;
+        let reading = certificate.reading();
+        Ok((reading, certificate.spend.spent - reading))
+    }
+
     /// [`mass_properties_structural`]'s closed-form walk over any body
     /// (`topo::test_support::measure_unvalidated_structural`).
     ///
@@ -825,8 +846,8 @@ fn round_hook<T: AtRestPolicy>(
 /// **The measurement door** (`[tolerance.measure]`): `faces` measured
 /// through the scalar's own lane until the question's predicate resolves over their
 /// enclosure, until refinement stops paying on every face it could
-/// refine, or until its budget runs out. It reads every face's round 0
-/// (the reading its budget is a multiple of, and counts), then refines
+/// refine, or until its budget runs out. It reads every face's round 0,
+/// whatever that costs ([`Budget`]), then refines
 /// widest first across the faces ([`walk_set`]), and answers the
 /// narrowest enclosure each face reached, why the measurement stopped,
 /// and the certificate the walk holds.
@@ -1095,8 +1116,8 @@ pub struct CellWalk {
 /// **The resolution walk over faces given as their rectangle lanes'
 /// cell readers** (each `faces[i]` reads its knot-span cells at the
 /// rounds asked, [`geom_brep::props::quad::nurbs_patch_face_cells`]),
-/// read about the origin, to a resolution of `len` within `budget`:
-/// the reading, then [`refine_batch`] until the surface as a whole meets
+/// read about the origin, to a resolution of `len` within `budget` past
+/// the reading: the reading, then [`refine_batch`] until the surface as a whole meets
 /// `len` or no batch fits. The walk [`resolution_walk`] runs, on faces a
 /// finished body cannot hold (a multi-span C⁰ face).
 ///
@@ -1125,10 +1146,11 @@ pub fn walk_cell_faces(
         .iter()
         .map(|face| face(CellRounds::Every(0)).map(run_of))
         .collect::<Result<_, _>>()?;
-    let mut spend = Spend {
-        budget,
-        spent: runs.iter().map(FaceRun::reading).sum(),
-    };
+    let mut spend = Spend::reading(
+        Budget::work(budget),
+        runs.iter().map(FaceRun::reading).sum(),
+    )
+    .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
     let met = loop {
         if whole_width_len(&runs).is_ok_and(|width| width <= len) {
             break true;
@@ -1167,13 +1189,24 @@ pub fn walk_cell_faces(
 /// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Spend {
-    /// What the question may spend, its reading included.
+    /// What the question may spend, its reading included where it reads
+    /// the surface itself.
     budget: usize,
-    /// What it has spent.
+    /// What it has spent, that reading included.
     spent: usize,
 }
 
 impl Spend {
+    /// **A question that has read the surface itself**, for `reading`,
+    /// under `budget` ([`Budget::with_reading`]), or the multiple the
+    /// door refuses.
+    fn reading(budget: Budget, reading: usize) -> Result<Self, f64> {
+        Ok(Self {
+            budget: budget.with_reading(reading)?,
+            spent: reading,
+        })
+    }
+
     /// What is left of the budget.
     fn left(self) -> usize {
         self.budget.saturating_sub(self.spent)
@@ -1368,8 +1401,9 @@ pub struct SignCertificate<'b, T: AtRestPolicy> {
 impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// `faces` at round 0, in the caller's order: the reading of a
     /// question that may spend `budget`, its faces decided as `walk`
-    /// says. The reading is spent; the budget is a multiple of it, or the
-    /// kernel's own constant. The faces' seam regions are read here,
+    /// says. The reading runs whatever it costs: the budget is a multiple
+    /// of it, or the kernel's own constant past it ([`Budget`]). The
+    /// faces' seam regions are read here,
     /// once.
     ///
     /// # Errors
@@ -1408,8 +1442,8 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             FaceWalk::Serial => decide_faces_serially(faces, run),
         }?;
         let mut certificate = Self::of_runs(body, band, tol, quad, runs);
-        certificate.ask(budget)?;
-        certificate.spend.spent = certificate.reading();
+        certificate.spend = Spend::reading(budget, certificate.reading())
+            .map_err(|readings| MassPropsError::Budget { readings })?;
         Ok(certificate)
     }
 
@@ -2171,7 +2205,7 @@ fn lifted_closed_form<T: geom_core::Certifies>(
     lane: QuadLane<T>,
     run: &FaceRun<T>,
 ) -> Result<((Interval, Interval), bool), MassPropsError> {
-    geom_core::k_stats::unlogged("F48", || {
+    geom_core::scope::unlogged("F48", || {
         let face = body.proven_face(run.face);
         let (c, moved) = closed_form_or_carried(
             |surface, loops, points, same_sense, band, about, cap| {
@@ -2626,7 +2660,7 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// **Its refusal is the door's too** — [`SignCertificate`]'s refusal
     /// rule: each batch is resumed by an indexed parallel map into one
     /// slot per face in arena order (D9's addendum idiom 1, through
-    /// [`geom_core::k_stats::map_detached`], each resumption under a
+    /// [`geom_core::scope::map_detached`], each resumption under a
     /// K-funnel frame of its own) and the walk over those slots is
     /// sequential in that order (idiom 2), so the verdict log, the
     /// escalation log and the `probe` sample population are the serial
@@ -2898,7 +2932,7 @@ enum LaneReading {
 /// The recording rides WITH the answer because the funnel is
 /// thread-local: a face decided on a rayon worker records into that
 /// worker's frame and sink, and only a value handed back to the fold
-/// can reach the caller's (`geom_core::k_stats::detached`). The serial
+/// can reach the caller's (`geom_core::scope::detached`). The serial
 /// arm of [`decide_faces`] never builds one — its decisions land in the
 /// caller's own frame and sink, because they are taken there.
 type FaceDecision<T> = (Result<FaceRun<T>, MassPropsError>, Detached);
@@ -2932,7 +2966,7 @@ fn decide_faces<I: Sync, T: Decide>(
     run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
 ) -> Result<Vec<FaceRun<T>>, MassPropsError> {
     if geom_core::sym::decisions_are_thread_portable() {
-        splice_in_arena_order(geom_core::k_stats::map_detached(items, run))
+        splice_in_arena_order(geom_core::scope::map_detached(items, run))
     } else {
         decide_faces_serially(items, run)
     }
@@ -2984,10 +3018,10 @@ fn decide_faces_serially<I, T: Decide>(
 )]
 fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
-        geom_core::k_stats::map_detached(items, run)
+        geom_core::scope::map_detached(items, run)
             .into_iter()
             .map(|(run, recording)| {
-                geom_core::k_stats::splice(recording);
+                geom_core::scope::splice(recording);
                 run
             })
             .collect()
@@ -3019,7 +3053,7 @@ fn splice_in_arena_order<T: Decide>(
 ) -> Result<Vec<FaceRun<T>>, MassPropsError> {
     let mut runs = Vec::with_capacity(decided.len());
     for (run, recording) in decided {
-        geom_core::k_stats::splice(recording);
+        geom_core::scope::splice(recording);
         runs.push(run?);
     }
     Ok(runs)
@@ -3041,7 +3075,7 @@ mod face_walk_composition_tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use geom_core::k_stats::{Bracket, detached};
+    use geom_core::scope::{Bracket, detached};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness band builds")
@@ -9044,8 +9078,8 @@ pub trait AtRestPolicy:
     /// [`crate::NotFinished`]: every finding, none folded into another;
     /// completion's refusal as [`ValidationError::Pcurve`].
     fn finish(built: crate::Built<Self>, tol: Tol) -> Result<Self::Finished, crate::NotFinished> {
-        let (body, records) = built.into_parts();
-        let mut completed = crate::finish::complete(body, tol)?;
+        let (body, records, operands) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?.handed(operands);
         let refused = completed.take_refused();
         crate::finish::with_refusals(Self::finish_completed(completed, records, tol), refused)
     }
@@ -9171,8 +9205,8 @@ pub trait AtRestPolicy:
     /// [`crate::NotFinished`]: the finish's findings, or tier 2's at
     /// the box scalars; completion's refusal as [`ValidationError::Pcurve`].
     fn leaf(built: crate::Built<Self>, tol: Tol) -> Result<Self::Leaf, crate::NotFinished> {
-        let (body, records) = built.into_parts();
-        let mut completed = crate::finish::complete(body, tol)?;
+        let (body, records, operands) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?.handed(operands);
         let refused = completed.take_refused();
         crate::finish::with_refusals(Self::leaf_completed(completed, records, tol), refused)
     }
@@ -11489,11 +11523,10 @@ mod exact_enclosure_rows {
     /// through their records, and decides its sign**, on turned needles `10.5ε` and `30ε` across in
     /// four poses, at the origin, at `(37, −21, 13)` and at
     /// `(734.5, −587.25, 933)`, either way out: every one of the 48
-    /// readings is taken at ε 1e-9 and 1e-6, and 12 at 1e-12, where the
-    /// fixture cannot build most needles that thin planar. The far centre stands inside the session box,
-    /// which refuses an edge past it at its certification; it stood at
-    /// `(1234.5, −987.25, 3333)` before, whose needles that refusal left
-    /// unbuilt.
+    /// readings is taken at every ε. The far centre stands inside the
+    /// session box, which refuses an edge past it at its certification;
+    /// it stood at `(1234.5, −987.25, 3333)` before, whose needles that
+    /// refusal left unbuilt.
     #[test]
     fn the_enclosure_holds_the_exact_volume_read_through_the_records() {
         let tol = Tol::witness();
@@ -11573,16 +11606,11 @@ mod exact_enclosure_rows {
                 }
             }
         }
-        // At ε 1e-12 a needle `10.5ε` across is not planar once its
-        // corners round, at most poses and centres (`NotPlanar`, the
-        // fixture's own refusal, which the box does not reach): 12 of the
-        // 48 readings are taken there, measured. At the coarser rows every
-        // one of the 48 is.
-        let owed = if e <= 1e-12 { 12 } else { 48 };
-        assert!(
-            read >= owed,
-            "{read} of 48 readings taken, {owed} owed at ε {e:e}"
-        );
+        // Every needle is built planar at every ε: its long faces' normals
+        // are read crossed at each fan triangle's vertex opposite its
+        // longest edge (`geom_brep::newell_plane`), where a cross of two
+        // long sides would round past the band.
+        assert_eq!(read, 48, "{read} of 48 readings taken at ε {e:e}");
     }
 }
 
@@ -12029,7 +12057,7 @@ mod lifted_pass_rows {
         let tol = Tol::witness();
         let (body, band, lane, runs) = drum_runs(tol);
         let (read, log) =
-            geom_core::k_stats::detached(|| rederive(&body, band, tol, lane, &runs, true));
+            geom_core::scope::detached(|| rederive(&body, band, tol, lane, &runs, true));
         let recorded = log.recorded();
         assert!(
             recorded.verdicts.is_empty() && recorded.escalations.is_empty(),

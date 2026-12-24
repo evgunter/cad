@@ -21,6 +21,7 @@ use crate::census::CensusRead;
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
+use crate::edge_in_corner::EdgeAlongFaceRead;
 use crate::ruled_region::RuledRegionRead;
 use crate::side_reader::SideAtInfinityRead;
 use crate::solid_contain::SolidPointRead;
@@ -664,6 +665,18 @@ pub(crate) const PINCH_CORNER: WedgeNames<AtRestRead> = WedgeNames {
     straddle: AtRestRead::PinchCornerStraddle,
     bend: AtRestRead::PinchCornerBend,
     bend_straddle: AtRestRead::PinchCornerBendStraddle,
+};
+
+/// Whether an edge leaving a vertex along a face is inside the face's
+/// corner there (`validate::corner_holds_side`).
+pub(crate) const EDGE_IN_CORNER: WedgeNames<EdgeAlongFaceRead> = WedgeNames {
+    after_leaving: EdgeAlongFaceRead::InCornerAfterLeaving,
+    before_arriving: EdgeAlongFaceRead::InCornerBeforeArriving,
+    turn: EdgeAlongFaceRead::InCornerTurn,
+    straight: EdgeAlongFaceRead::InCornerStraight,
+    straddle: EdgeAlongFaceRead::InCornerStraddle,
+    bend: EdgeAlongFaceRead::InCornerBend,
+    bend_straddle: EdgeAlongFaceRead::InCornerBendStraddle,
 };
 
 // ------------------------------------------------- rays through a solid

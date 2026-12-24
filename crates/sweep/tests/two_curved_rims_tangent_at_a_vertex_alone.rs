@@ -146,6 +146,7 @@ fn asked(body: &AtRestBody<f64>, pairs: usize) -> Embedding {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: pairs,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     embedded(&of, faces, band, budgets).verdict
 }

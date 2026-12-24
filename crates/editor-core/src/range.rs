@@ -683,14 +683,14 @@ impl crate::Say for RangeRefusal {
             }
             Self::CountSlot { node, slot } => say!(
                 f,
-                format_args!("the {} slot of ", slot.label()),
+                format_args!("the {} slot of ", by.slot(node.id(), *slot)),
                 by.mention(node),
                 " holds a count, which steps between whole numbers and has \
                  no interval to certify over"
             ),
             Self::SlotIsDefined { node, slot } => say!(
                 f,
-                format_args!("the {} slot of ", slot.label()),
+                format_args!("the {} slot of ", by.slot(node.id(), *slot)),
                 by.mention(node),
                 format_args!(
                     " reads a variable defined by a formula, which has no \
@@ -1532,7 +1532,7 @@ mod tests {
     use crate::drive::Turn;
     use crate::resolve::{RunStatus, VerdictFlip};
     use geom_core::Sign;
-    use geom_core::k_stats::Role;
+    use geom_core::scope::Role;
     use std::collections::BTreeMap;
 
     fn node(n: u64) -> RecipeNodeId {
@@ -1568,7 +1568,7 @@ mod tests {
                 node: node(7),
                 role: Role::Choice,
                 flip: VerdictFlip {
-                    predicate: profile::Gate::SegmentGap.key(),
+                    predicate: profile::Gate::SegmentGap.erased(),
                     from: Sign::Negative,
                     to: Sign::Positive,
                 },

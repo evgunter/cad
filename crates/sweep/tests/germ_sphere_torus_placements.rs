@@ -333,6 +333,7 @@ fn the_rings_solid_is_embedded_through_its_sections_join() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     for (solid, _) in at.solids() {
         let faces = at.faces_of_solid(solid).expect("its faces");
@@ -363,6 +364,7 @@ fn a_loop_cut_in_two_is_embedded(
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
     let of = |f, kind| topo::query::face_surface_kind(at, f) == Some(kind);

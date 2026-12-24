@@ -596,7 +596,7 @@ fn a_ring_undecided_by_its_boxs_width_is_no_sliver() {
             .collect();
         let outer = Outer::from_pieces(pieces, chart, v_turn);
         let place = |v: Interval| {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let read = outer.place(Point2::new(i(4.5, 4.5), v), [Some(turn), v_turn], band());
             let read = super::placed::<Interval>(read, crate::entity::LoopKey::default(), band());
             (read, bracket.finish().escalations)

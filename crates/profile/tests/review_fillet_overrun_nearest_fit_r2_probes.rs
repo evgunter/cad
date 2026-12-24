@@ -31,7 +31,7 @@ use crate::common::{
     anchor_fit_at, anchor_fit_entries, arc_arc, close, grid_a, line_arc_grid, past_the_corner,
     past_the_corner_pin,
 };
-use geom_core::{Sign, k_stats};
+use geom_core::{Sign, scope};
 use profile::{FilletLeg, PathError, ProfileLoop};
 
 /// The corner's anchor fit is satisfied at this radius: the loop builds,
@@ -50,7 +50,7 @@ fn anchor_fit_satisfied(res: &Result<ProfileLoop<f64>, PathError<f64>>, what: &s
 
 /// Whether `e` is the leg fit escalating in band.
 fn fit_in_band(e: &PathError<f64>) -> bool {
-    matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletLegFit.key()))
+    matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletLegFit.erased()))
 }
 
 // ------------------------------------------------------------ fixtures
@@ -130,16 +130,17 @@ fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
 /// nothing, and its fit is not read. Nothing escalates.
 #[test]
 fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
-    let ((), rec) = k_stats::detached(|| {
+    let ((), rec) = scope::detached(|| {
         let _ = arc_arc(OFF_LATTICE_PICK_CHANGES, OFF_LATTICE_PICK_CHANGES_R);
     });
     let r = rec.recorded();
-    let count = |name: &str| r.verdicts.iter().filter(|v| v.predicate == name).count();
+    let count =
+        |name: geom_core::Predicate| r.verdicts.iter().filter(|v| v.predicate == name).count();
     assert_eq!(r.escalations.len(), 0);
     let reach: Vec<Sign> = r
         .verdicts
         .iter()
-        .filter(|v| v.predicate == profile::Gate::FilletLegReach.key())
+        .filter(|v| v.predicate == profile::Gate::FilletLegReach.erased())
         .map(|v| v.sign)
         .collect();
     assert_eq!(reach.len(), 8, "two candidates at each of two crossings");
@@ -152,7 +153,7 @@ fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
         "the corner has a candidate past it, or the row reads nothing"
     );
     assert_eq!(
-        count(profile::Gate::FilletLegFit.key()),
+        count(profile::Gate::FilletLegFit.erased()),
         2 * corner_side,
         "fit on both legs of each corner-side candidate only"
     );

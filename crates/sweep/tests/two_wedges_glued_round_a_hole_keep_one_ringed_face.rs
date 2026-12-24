@@ -55,7 +55,7 @@ macro_rules! row {
                 cut.body().expect("a body").body.clone()
             });
             for (order, p, q) in [("a ∪ b", &a, &b), ("b ∪ a", &b, &a)] {
-                let bracket = geom_core::k_stats::Bracket::open();
+                let bracket = geom_core::scope::Bracket::open();
                 let out = topo::union(p, q, tol)
                     .unwrap_or_else(|e| panic!("{what}, {order}: builds: {e:?}"));
                 let log = bracket.finish();

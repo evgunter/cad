@@ -5,16 +5,19 @@
 //! bounded as a distance and decided within ε, a crossing the proof
 //! concedes).
 //!
-//! A function vanishes on what is shared and its first derivative's
-//! enclosure holds zero there. With `s` the distance from the shared point
+//! A function vanishes on what is shared, where its first derivative is zero
+//! but for the stored data's rounding. With `s` the distance from the shared point
 //! along the piece and `b` the least magnitude of its second derivative over
 //! the piece, whose sign the caller reads, Taylor's theorem puts the function
 //! at `s` at least `r·s + b·s²/2` past its value at the point, on the second
 //! derivative's side, for a first derivative `r` there, whose least over
 //! `s ≥ 0` is `−r²/(2b)`. The depth is that, `r` taken at the first
-//! derivative's larger magnitude, in metres through `metres_per_unit`. It
-//! knows nothing of what the piece and the function are.
+//! derivative's larger magnitude, in metres through `metres_per_unit`. That
+//! bound holds for any first derivative, whichever way it points; one that is
+//! no rounding reads a depth past ε. It knows nothing of what the piece and
+//! the function are.
 
+use geom_core::interval::certified_lo;
 use geom_core::{Band, Bounds, Interval, Margin, Real, Sign};
 
 use crate::validate::decide;
@@ -24,9 +27,13 @@ use crate::validate::decide;
 /// input is not finite and positive.
 ///
 /// What the caller supplies, and this function does not check:
-/// - `first` encloses the first derivative at the shared point itself (a
-///   point read there), already found to hold zero there, so the first
-///   order does not sign the piece;
+/// - `first` encloses the first derivative at what is shared itself, read by
+///   its size: it need not hold zero, since at a point scalar the rounding of
+///   a zero has a sign. It is a point read at a shared point, or, where the shared point
+///   is a chart's collapsed side blown up into a line
+///   (`crate::injective`'s `parted_at_collapse_two`), its hull over the
+///   piece's reach along that line, every point of which is the shared
+///   point;
 /// - `least_second` is the least magnitude of the second derivative over the
 ///   whole piece from that point, its sign decided by the caller;
 /// - `metres_per_unit` is an upper bound on the metres one unit of the
@@ -40,8 +47,19 @@ pub(crate) fn depth_within<N: geom_core::decision::Names>(
     metres_per_unit: f64,
     band: Band,
 ) -> Option<Interval> {
-    let first = first.ends()?;
-    if !(least_second.is_finite()
+    let depth = depth(first.ends()?.mag(), least_second, metres_per_unit)?;
+    matches!(decide(site, Margin::of(depth), band), Ok(Sign::Zero)).then_some(depth)
+}
+
+/// **How far a function falls short of zero past what is shared, at most**:
+/// `r²/(2b)` in metres, the greatest `s ≥ 0` can make `r·s − b·s²/2`, for a
+/// rate against the bend of size `r`, read and not decided. Zero for a rate
+/// of zero. `None` where an input is not finite, `r` is negative, or
+/// `least_second` or `metres_per_unit` ([`depth_within`]) is not positive.
+pub(crate) fn depth(rate: f64, least_second: f64, metres_per_unit: f64) -> Option<Interval> {
+    if !(rate.is_finite()
+        && rate >= 0.0
+        && least_second.is_finite()
         && least_second > 0.0
         && metres_per_unit.is_finite()
         && metres_per_unit > 0.0)
@@ -49,9 +67,29 @@ pub(crate) fn depth_within<N: geom_core::decision::Names>(
         return None;
     }
     let point = |x: f64| Interval::from_bounds(x, x);
-    let r = point(first.mag());
-    let depth = r.powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit);
-    matches!(decide(site, Margin::of(depth), band), Ok(Sign::Zero)).then_some(depth)
+    Some(point(rate).powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit))
+}
+
+/// **Whether a function tangent to zero at what is shared bends to its
+/// positive side**: its second derivative `bend` over the piece decided
+/// positive off its enclosure, at the first of `sites`, and the depth its
+/// first derivative `first` there could carry it past zero decided within ε,
+/// at the second ([`depth_within`], whose contract the rest is).
+///
+/// The first derivative is read by its size, whichever way it points, so no
+/// caller asks first whether it holds zero. One decided to the positive side
+/// is conceded its depth here too, which it does not need: a caller that
+/// signs it at order one asks this only where that fails.
+pub(crate) fn bends_past<N: geom_core::decision::Names>(
+    sites: (N, N),
+    first: Interval,
+    bend: Interval,
+    metres_per_unit: f64,
+    band: Band,
+) -> bool {
+    let up = decide(sites.0, Margin::sign_of(bend), Band::enclosure_sign());
+    matches!(up, Ok(Sign::Positive))
+        && depth_within(sites.1, first, certified_lo(bend), metres_per_unit, band).is_some()
 }
 
 #[cfg(test)]

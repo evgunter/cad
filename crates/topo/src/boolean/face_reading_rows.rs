@@ -2118,7 +2118,7 @@ fn an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first() {
         let mut answer = geom_brep::curve_face::cross(&span, &surface, band()).expect("crosses");
         assert_eq!(answer.meetings.len(), 2, "two crossings");
         answer.meetings.truncate(1);
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = face_crossings(
             (&y, Operand::B),
             face,
@@ -2190,7 +2190,7 @@ fn a_box_whose_members_part_on_the_way_to_the_trim_refuses_on_the_record() {
             ),
             geom_core::Size::fixture(Interval::one()),
         ));
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = first_side((&y, face), &circle, run);
         let undecided = bracket.finish().escalations;
         assert_eq!(
@@ -2238,7 +2238,7 @@ fn a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided() {
         dir: geom::stated_direction(Vec3::new(0.8, 0.6, 0.0)).fixture_at(about),
     });
     let half = Interval::from_f64(0.5);
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let side = one_side((&y, face), &carrier, (-half, half), |_| ());
     let undecided = bracket.finish().escalations;
     assert_eq!(side, "in");

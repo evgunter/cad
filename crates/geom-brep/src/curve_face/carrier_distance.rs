@@ -16,8 +16,10 @@
 //! has a convex distance from is read in closed form ([`ConvexLine`]), and
 //! any other on its pieces ([`walk_pieces`]).
 
+use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
+use geom_core::scope;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -121,22 +123,17 @@ pub fn distance<T: Real>(
             let w = q - frame.origin();
             read(w, w.norm() - radius.get())
         }
-        geom::Surface::Cylinder { frame, radius, .. } => {
-            let (e, n) = (q - frame.origin(), frame.axis_unit().get());
-            let across = e.cross(n);
-            read(n.cross(across), across.norm() - radius.get())
-        }
-        geom::Surface::Torus { frame, ring } => {
-            let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
+        geom::Surface::Cylinder { frame, .. } | geom::Surface::Torus { frame, .. } => {
+            let meridian = Meridian::of(surface)?;
             let (e, n) = (q - frame.origin(), frame.axis_unit().get());
             let (h, across) = (e.dot(n), e.cross(n));
-            let rho = across.norm();
-            let dist = ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius;
-            // Along `(ρ − R)·ô + h·n`, `ô` the axis offset's direction.
-            read(
-                n.cross(across).normalize() * (rho - major_radius) + n * h,
-                dist,
-            )
+            let (rho, out) = (across.norm(), n.cross(across));
+            let along = match meridian {
+                // Along `(ρ − R)·ô + h·n`, `ô` the axis offset's direction.
+                Meridian::Circle { major, .. } => out.normalize() * (rho - major) + n * h,
+                Meridian::Wall { .. } | Meridian::Lines { .. } => out,
+            };
+            read(along, meridian.signed(rho, h).0)
         }
         geom::Surface::Plane { frame, .. } => {
             let n = frame.axis_unit().get();
@@ -494,7 +491,7 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
         circle_centre(circle),
         circle.axis_unit(),
         circle.u_ref(),
-        WallRead::Frame.key(),
+        WallRead::Frame,
         band,
     )
     .ok()?;
@@ -518,7 +515,7 @@ fn plane_through<T: Decide>(
         origin,
         normal,
         reference,
-        WallRead::Frame.key(),
+        WallRead::Frame,
         band,
     )
     .ok()?;
@@ -868,11 +865,11 @@ fn walk_pieces<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
 fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    let (read, record) = k_stats::detached(walk);
+    let (read, record) = scope::detached(walk);
     if rests(&read) {
-        k_stats::splice(record);
+        scope::splice(record);
     } else {
-        k_stats::splice_superseded(record);
+        scope::splice_superseded(record);
     }
     read
 }

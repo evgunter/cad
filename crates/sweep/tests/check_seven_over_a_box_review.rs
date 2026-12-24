@@ -255,10 +255,10 @@ fn a_box_holding_a_member_of_no_volume_certifies_no_role() {
 /// leaves the sign open records an escalation, the round that decides
 /// it a verdict.
 fn certified_reads<T: CertifiedPolicy + CertifiedBounds>(body: &Body<T>) -> (usize, bool) {
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let gated = topo::validate_geometric_certificate(body, Tol::witness());
     let recorded = bracket.finish();
-    let name = topo::AtRestRead::VolumeExact.key();
+    let name = topo::AtRestRead::VolumeExact.erased();
     (
         recorded
             .verdicts
