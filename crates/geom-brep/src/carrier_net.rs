@@ -112,7 +112,7 @@ impl Harmonic {
                 let m = Interval::from_f64(geom::mid_param(a, b));
                 // At `Interval` each value encloses the jet of the curve
                 // the frame means, the polar factor of its stored axes
-                // (`Frame::rounding`); the first-order `error` beside it
+                // (its inclusion, `geom_core::scalar_map::Included`); the first-order `error` beside it
                 // carries the stored axes' skew from it, which a frame
                 // does not mean, so it is read nowhere here.
                 let jets = coords.map(|c| c.jet_at(m));
@@ -1674,16 +1674,17 @@ mod stored_curve_rows {
                             }
                         };
                         // The stored axes, `v_ref = axis × u_ref` formed
-                        // exactly. The frame means their polar factor `R`
-                        // (`Frame::rounding`), which stands within
-                        // `(axis, seam)` of them: the curve it means is
+                        // exactly. The frame means their polar factor `R`,
+                        // which stands within `(axis, seam)` of them
+                        // (`polar_distance`, read exactly): the curve it means is
                         // within `a·|κ|·seam + b·|σ|·(axis + seam)` of this one.
-                        // That bound is first-order (`Frame::rounding`); twice it
+                        // That bound is first-order; twice it
                         // holds the second-order rest and the allowance's own `f64`
                         // reading, and the row also passes at once it.
                         let u = d3(frame.u_ref());
                         let v = cross(&d3(frame.axis()), &u);
-                        let (axis_off, seam_off) = frame.rounding();
+                        let (axis_off, seam_off) =
+                            geom_core::test_support::polar_distance(&frame.motion());
                         let skew = |t: f64| {
                             let (sn, cs) = t.sin_cos();
                             let ph = if held == "arc" { 1.0 } else { 0.0 };
