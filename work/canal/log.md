@@ -255,3 +255,7 @@ MINOR, no false clear found; fix pass out. Taken as a fix and not a row: a
 The reviewer also met three turned bodies whose void the coaxial reach of
 that branch reads CLEAR; that reach is older than PR 10369's, so PR 10369's
 reviewer puts them to its head before it merges.
+
+PR 10442 (the band's fit) is frozen at cb28e7d467a after its fix pass, with
+main merged; its hosted gate runs while both reviewers confirm. Eight terms
+of the certificate are argued and held by no row, and the PR says which.
