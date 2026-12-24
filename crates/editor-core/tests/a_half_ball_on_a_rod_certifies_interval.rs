@@ -8,20 +8,27 @@ use crate::fixture::{ang, insert, len, len2, scl, step};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::{
-    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, Pose2Def, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SketchAxis, UnitSym,
-    VarName,
+    BodyRead, Dimension, Distribution, DocEdit, DrawnOn, Formula, FreeVar, LoopProgram, Node,
+    Operand, Pose2Def, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, SketchAxis, UnitSym, VarId, VarName,
 };
 use geom_core::Tol;
 
-/// The profile `steps` draw, turned a whole turn about its y axis.
-fn turned(doc: ProfileDoc, steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+/// The profile `steps` draw on `frame`, turned a whole turn about its y axis.
+fn turned(
+    doc: ProfileDoc,
+    frame: VarId,
+    steps: Vec<ProgramStep<Formula>>,
+) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(steps)],
             ids: Vec::new(),
-            on: None,
+            on: Some(DrawnOn {
+                frame: Operand::Var(frame),
+                faces: Vec::new(),
+            }),
         }),
     );
     let still = [len(0.0), len(0.0)];
@@ -56,10 +63,14 @@ fn joined(half: f64) -> ProfileDoc {
             }),
         },
     );
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let frame = doc.output(datum, 0).expect("a datum defines its frame");
     let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to));
     let far = || Formula::named(name.clone(), Dimension::Length);
     let (doc, rod) = turned(
         doc,
+        frame,
         vec![
             ProgramStep::At([len(0.0), far()]),
             line([len(1.0), far()]),
@@ -70,6 +81,7 @@ fn joined(half: f64) -> ProfileDoc {
     );
     let (doc, ball) = turned(
         doc,
+        frame,
         vec![
             ProgramStep::At(len2([0.0, 0.0])),
             line(len2([1.0, 0.0])),
@@ -80,7 +92,8 @@ fn joined(half: f64) -> ProfileDoc {
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
     );
-    let members = editor_core::Bodies::spelled(vec![rod.into(), ball.into()]);
+    let body = |node| BodyRead::plain(Operand::output(node, 0));
+    let members = editor_core::Bodies::spelled([rod, ball].map(body).into());
     insert(doc, Node::Union { members }).0
 }
 
