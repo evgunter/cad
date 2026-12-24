@@ -1408,23 +1408,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     if past_its_seam(&lift, payload) {
         return Ok(None);
     }
-    let collapsed: Vec<(geom_brep::ChartSide, f64)> =
-        geom_brep::chart_singularity::collapsed_sides(payload)
-            .into_iter()
-            .filter_map(|(side, _)| {
-                let domain = match side.fixed {
-                    geom_brep::ChartAxis::U => payload.knot_values_u().domain(),
-                    geom_brep::ChartAxis::V => payload.knot_values_v().domain(),
-                };
-                let end = match side.end {
-                    geom_brep::ChartEnd::Low => domain.0,
-                    geom_brep::ChartEnd::High => domain.1,
-                };
-                exact_value(Interval::from_certified(end), false)
-                    .ok()
-                    .map(|value| (side, value))
-            })
-            .collect();
+    let collapsed = collapsed_sides(payload);
     let Some(TrimRectangle { rect, turn, jumps }) = trim_rectangle(&lift, &collapsed)? else {
         return Ok(None);
     };
@@ -1458,6 +1442,29 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         perimeter,
         boundary_defect,
     }))
+}
+
+/// The sides of `payload`'s chart that are one point of the surface, each
+/// held at its domain end's exact value.
+fn collapsed_sides<T: Decide + geom_core::CertifiedBounds>(
+    payload: &geom::NurbsSurface<T>,
+) -> Vec<(geom_brep::ChartSide, f64)> {
+    geom_brep::chart_singularity::collapsed_sides(payload)
+        .into_iter()
+        .filter_map(|(side, _)| {
+            let domain = match side.fixed {
+                geom_brep::ChartAxis::U => payload.knot_values_u().domain(),
+                geom_brep::ChartAxis::V => payload.knot_values_v().domain(),
+            };
+            let end = match side.end {
+                geom_brep::ChartEnd::Low => domain.0,
+                geom_brep::ChartEnd::High => domain.1,
+            };
+            exact_value(Interval::from_certified(end), false)
+                .ok()
+                .map(|value| (side, value))
+        })
+        .collect()
 }
 
 /// Whether `lift` moved a row by a period to a corner wholly outside the
@@ -1984,7 +1991,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     let mut chords = Vec::new();
     let mut ends = Vec::with_capacity(loops.len());
     for (walk, placed) in loops.iter().zip(&lifts) {
-        chords.extend(loop_chords(body, walk, placed)?);
+        chords.extend(loop_chords(body, payload, walk, placed, band)?);
         ends.push(chords.len());
     }
     // A boundary past the seam of its closed chart is read on the chart's
@@ -2099,7 +2106,9 @@ const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache 
                             before mass properties";
 
 /// **One loop of a trimmed face as the trimmed lane reads it**: a chord per
-/// half-edge, in the traversal's order, each beside its image in `lift`.
+/// half-edge, in the traversal's order, each beside its image in `lift`,
+/// and one along each collapsed side the loop walks between two of them
+/// ([`along_a_collapsed_side`]).
 ///
 /// # Errors
 ///
@@ -2109,8 +2118,10 @@ const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache 
 // only through QuadLane::certified and never formed at a dual
 fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
     (edges, hes): &super::FlatLoop<T>,
     lift: &crate::pcurves::Lift<T>,
+    band: Band,
 ) -> Result<Vec<TrimChord>, PropsError> {
     let ring = |x: T| Interval::from_certified(x);
     let mut chords: Vec<TrimChord> = Vec::with_capacity(edges.len());
@@ -2241,8 +2252,15 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
     // and hands the door the honest bracket for the vertex; the
     // door's own closure check then guards a CALLER, not this
     // assembler's rounding.
+    let collapsed = collapsed_sides(payload);
+    let mut along = Vec::new();
     for i in 0..chords.len() {
         let j = (i + 1) % chords.len();
+        let step = (chords[i].b, chords[j].a);
+        if let Some(side) = along_a_collapsed_side(payload, &collapsed, step, band) {
+            along.push((i + 1, side));
+            continue;
+        }
         let merged = (
             Interval::hull(chords[i].b.0, chords[j].a.0),
             Interval::hull(chords[i].b.1, chords[j].a.1),
@@ -2250,7 +2268,55 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
         chords[i].b = merged;
         chords[j].a = merged;
     }
+    // From the last, so that each place still counts the edges' chords.
+    for (at, side) in along.into_iter().rev() {
+        chords.insert(at, side);
+    }
     Ok(chords)
+}
+
+/// **The chord a loop walks along a collapsed side of its chart**: where
+/// one image ends and the next begins at two places of one side that is a
+/// single point of the surface (`collapsed`, [`collapsed_sides`]), the
+/// boundary of the region runs along the side between them, and no edge
+/// lies there. `None` at every other joint, whose two readings are one
+/// chart point.
+///
+/// The chord runs between the two images' own ends, and is charged how far
+/// they stand off the side, as an edge's is its envelope. Which joints are
+/// read so is a choice between two enclosures and records no decision: a
+/// joint read as one point is given the hull of its two readings, which
+/// holds the side's whole stretch as rounding.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn along_a_collapsed_side<T: Decide + Bounds + CertifiedEnclosure>(
+    payload: &geom::NurbsSurface<T>,
+    collapsed: &[(geom_brep::ChartSide, f64)],
+    (from, to): ((Interval, Interval), (Interval, Interval)),
+    band: Band,
+) -> Option<TrimChord> {
+    let (sup_u, sup_v) = payload.stretch_sup();
+    collapsed.iter().find_map(|&(side, value)| {
+        let (off, run) = match side.fixed {
+            geom_brep::ChartAxis::U => ([from.0, to.0], [from.1, to.1]),
+            geom_brep::ChartAxis::V => ([from.1, to.1], [from.0, to.0]),
+        };
+        let metres = Interval::from_certified(match side.fixed {
+            geom_brep::ChartAxis::U => sup_u.get(),
+            geom_brep::ChartAxis::V => sup_v.get(),
+        });
+        let parted = certified_lo(run[0] - run[1]) > 0.0 || certified_hi(run[0] - run[1]) < 0.0;
+        let off = (off.iter())
+            .map(|&x| ((x - Interval::point(value)) * metres).mag())
+            .fold(0.0, geom_core::interval::max_bound);
+        (parted && off <= band.zero()).then(|| TrimChord {
+            a: from,
+            b: to,
+            piece: None,
+            forward: true,
+            env: Interval::point(off),
+        })
+    })
 }
 
 /// A patch's lifted control net carried by `−centre`, when the flux is
