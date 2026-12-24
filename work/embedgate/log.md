@@ -1524,3 +1524,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 01:43Z PR 10151: main in locally (`RunEdge`), pushes when clean, merges after 10210. PR 10207 point 3 answered: the dropped points stand within 2 ε (piece to vertex, plus the row envelope), inside the joint's stated 4 ε; check in the delta that nothing else spends the same.
 
 2026-12-24 01:46Z **PR 10274 frozen at 77c48cfcc3** (the 16 ε floor, 2,048 splits; main in). M, one full review, waits for a place after PRs 10218 and 10294. PR 10208 pushed c3e11ea3fe (main in, one test line); its review reads 1b2635f8e2.
+
+2026-12-24 01:47Z **Edge ends, the trial works:** order two read for each piece, only the ends on its own side asked for a fact; 8 of the 14 tests pass and no pose refuses for an end outside the corner. Go, H, with four checks first. Four review sessions wait for places: PR 10218 twice, 10274, 10294.
