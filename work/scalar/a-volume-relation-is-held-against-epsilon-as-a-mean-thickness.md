@@ -2,10 +2,12 @@
 id: a-volume-relation-is-held-against-epsilon-as-a-mean-thickness
 kind: issue
 title: A volume is held against its limit as a mean thickness against ε, and the claim cannot state a tolerance
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-24
+pr: 10159
 ---
 
 `topo::props::settle::relation_step` decides `V ≤ b`, `V ≥ b`, and
@@ -109,3 +111,17 @@ not read, since its integral runs to infinity toward a degenerate corner:
 the chart is cut into parts whose normals each stand within an angle θ of
 one axis, which charge `ε·a/cos θ` and a tube round their borders, and a
 part that touches a pole is held in a ball grown by ε.
+
+## Closed by PR 10159 (2026-12-24)
+
+`Settle::AtMost` and `AtLeast` take a tolerance, a volume, and `Contains` states its room as its two ends. A
+claim is asked of every body that a move of the boundary's points by less than ε makes: the certified volume,
+widened by a bound δ on what such a move changes (`geom_brep::boundary_move`), is read against the bound for
+its sign alone. One that no narrower enclosure could decide is refused `Undetermined`, with δ, the least
+tolerance that it would hold with to within an eighth of δ, and an ε that decides it, where one is found.
+
+Left: at a dual a claim is its base's, and a predicate that is no claim still settles on the walk's own
+enclosure (`work/oneround/a-volume-predicate-at-a-dual-settles-on-the-walks-own-enclosure.md`). On a spline face δ
+is loose by up to some 15%, and by far more where neighbouring weights stand ten times apart
+(`a-spline-with-weights-ten-times-apart-has-a-useless-volume-change.md`). That can turn an answer into
+`Undetermined`, and never into a wrong one.
