@@ -651,7 +651,7 @@ impl<T: Decide> SurfaceCurve<T> {
         start: Point3<T>,
         section: Section<T>,
     ) -> Result<Self, FamilyRefusal> {
-        let name = name.predicate().name();
+        let name = name.predicate();
         let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
             geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
             refusal => FamilyRefusal::Size {
@@ -874,6 +874,12 @@ impl<T: Decide> SurfaceCurve<T> {
     /// and the half-angle. It is not read as a point of the ruling less the
     /// apex: near the apex that difference is short, and the point's
     /// rounding turns it out of the ruling's plane.
+    ///
+    /// `u` itself is noise there, read off the same short difference, and
+    /// harmless: the point's rounding over its distance `ρ` from the axis,
+    /// so the ruling at `u` still passes the point within `ρ` times that,
+    /// a rounding. It is a ruling of the cone all the same, in its own
+    /// plane, and any ruling by the point is a path from it.
     fn slope(f: &Frame<T>, half_angle: T, u: T, opening: bool) -> UnitVec3<T> {
         let (sin, cos) = half_angle.sin_cos();
         let out = UnitVec3::squared(f.axis() * cos + f.radial(u) * sin);

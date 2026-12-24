@@ -4375,9 +4375,8 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
 /// - A meeting strictly inside the edge is a meeting on the face's
 ///   boundary: a [`CurvedEvent::Pierce`] the sweep splits both edges at,
 ///   placed on the boundary entity it lands on by the boundary pre-pass,
-///   each parameter with the tangent of the equation it solves
-///   ([`super::carrier_cross::stored_meeting`]), or refused where the two
-///   curves are parallel there at a dual.
+///   each parameter as the meeting hands it out, with its tangent, where
+///   the two curves touch as well ([`geom_brep::curve_pair::Meeting`]).
 /// - An edge along a boundary edge is a coincidence the curve-pair
 ///   reading decided: its ends are placed on the boundary and recorded
 ///   against the vertices there (a boundary edge an end lands inside is
@@ -4404,7 +4403,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
-    use super::carrier_cross::{HeldBoundary, boundary_refusal, read_boundary, stored_meeting};
+    use super::carrier_cross::{HeldBoundary, boundary_refusal, held_on, read_boundary};
     use geom_brep::curve_pair::Span;
     let unbuilt = || BooleanError::CurvedBooleanUnsupported {
         operand: x_is.other(),
@@ -4418,21 +4417,16 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             match crate::contain::curved_boundary_containment(y, face, p, band)
                 .map_err(|e| esc(e, x_is.other(), face))?
             {
-                Some((at, margin)) => match stored_meeting(y, &swept, (t, at), met)? {
-                    Ok((t, on_edge)) => Ok(CurvedEvent::Pierce {
-                        t,
-                        p: curve.carrier().eval(t),
-                        at,
-                        on: Some(margin),
-                        plane: None,
-                        chart: None,
-                        on_edge,
-                        node: None,
-                    }),
-                    Err(why) => crossing_unstored(why, (x_is.other(), face), &|decision, diag| {
-                        Err(BooleanError::Escalated { decision, diag })
-                    }),
-                },
+                Some((at, margin)) => Ok(CurvedEvent::Pierce {
+                    t,
+                    p: curve.carrier().eval(t),
+                    at,
+                    on: Some(margin),
+                    plane: None,
+                    chart: None,
+                    on_edge: held_on(at, met),
+                    node: None,
+                }),
                 None => Err(disagree()),
             }
         }
@@ -8277,6 +8271,9 @@ mod planar_lane_carrier_rows;
 #[cfg(test)]
 #[path = "planar_lane_rows.rs"]
 mod planar_lane_rows;
+#[cfg(test)]
+#[path = "stored_meeting_rows.rs"]
+mod stored_meeting_rows;
 
 /// **A curved face's escalations read no declaration ahead of them, and
 /// offer none**, on the review's executed raises (its

@@ -1399,7 +1399,6 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod margin_rows {
     use geom::Surface;
-    use geom_brep::RunEdge;
     use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Tol, Vec3};
 
     use super::{
@@ -2214,7 +2213,8 @@ pub(crate) mod margin_rows {
         let arc = super::lift_arc(curve);
         let zero = Interval::from_bounds(0.0, 0.0);
         let off = Vec3::new(zero, Interval::from_bounds(0.0, off), zero);
-        let ends = [arc.span().0, arc.span().1].map(|t| Some(arc.carrier().eval(t) + off));
+        let (t0, t1) = arc.span();
+        let ends = [t0, t1].map(|t| Some(arc.carrier().eval(t) + off));
         super::EdgeErrors::of(curve, &arc, face, ends, band())
     }
 
@@ -3029,13 +3029,9 @@ pub(crate) mod margin_rows {
         ] {
             let curve = body.edge(edge).and_then(|e| e.certified()).unwrap();
             let surface = body.face(face).unwrap().surface().unwrap();
-            let (t0, t1) = curve.params();
-            let at = |t: f64| Interval::from_bounds(t, t);
-            let arc = RunEdge::new(
-                geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
-                (at(t0), at(t1)),
-            );
-            let ends = [t0, t1].map(|t| Some(arc.carrier().eval(at(t))));
+            let arc = super::lift_arc(curve);
+            let (t0, t1) = arc.span();
+            let ends = [t0, t1].map(|t| Some(arc.carrier().eval(t)));
             for (ends, held) in [
                 (ends, true),
                 ([None, ends[1]], false),

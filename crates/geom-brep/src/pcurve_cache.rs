@@ -16664,6 +16664,9 @@ fn channels_of<T: Real>(image: &Pcurve<T>) -> (Channel<T>, Channel<T>) {
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod across_seam_rows;
 mod allowance;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
