@@ -88,9 +88,13 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
+use crate::carrier_image::WallFoot;
+use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
+use crate::ssi::certify::SectionLimbRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::decision::Escalation;
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -105,6 +109,26 @@ use crate::ssi::enclose::CellGrid;
 use crate::ssi::{
     ChartSpeedRefusal, OneArcRefusal, PointLever, SsiError, SsiLimb, SsiOperand, SsiTube,
 };
+
+geom_core::decisions! {
+    /// Whether an edge's two surfaces cross at an angle along it, one of
+    /// them a spline.
+    pub enum NurbsTransversality {
+        /// A plane and a spline, by the angle a caller measured.
+        PlaneReported,
+        /// A curved analytic surface and a spline, by the angle a
+        /// caller measured.
+        CurvedReported,
+        /// A plane and a spline.
+        Plane,
+        /// A curved analytic surface and a spline.
+        Curved,
+        /// Two splines, by the angle a caller measured.
+        PairReported,
+        /// Two splines.
+        Pair,
+    }
+}
 
 /// What the plane × NURBS lane proved, in metres unless noted.
 #[derive(Clone, Copy, Debug)]
@@ -646,7 +670,7 @@ impl PlaneNurbsRefusal {
                 Decision::Check(limb.check(), RefusedArm::SignCertain(Some(*margin)))
             }
             // The tube's margin is a lower bound on the lane's
-            // transversality over the chain (`ssi_tube_transversality`),
+            // transversality over the chain (`SectionLimbRead::TubeTransversality`),
             // and this refusal is its decided verdict.
             Self::TubeStraddles { verdict, .. } => {
                 Decision::Check(CertCheck::TransversalityTube, verdict.arm())
@@ -1010,13 +1034,11 @@ impl<'a, T: Real> Partner<'a, T> {
     /// refused where poisoned.
     fn reported(self, min_sin: T, band: Band) -> Result<T, Indeterminate> {
         match self {
-            Self::Plane(_) => geom_core::k_stats::gate_measured(
-                "plane_nurbs_transversality_reported",
-                min_sin,
-                band,
-            ),
+            Self::Plane(_) => {
+                geom_core::k_stats::gate_measured(NurbsTransversality::PlaneReported, min_sin, band)
+            }
             Self::Curved(_) => geom_core::k_stats::gate_measured(
-                "curved_nurbs_transversality_reported",
+                NurbsTransversality::CurvedReported,
                 min_sin,
                 band,
             ),
@@ -1034,10 +1056,12 @@ impl<T: Decide> Partner<'_, T> {
     ) -> Result<Decided, Indeterminate> {
         match self {
             Self::Plane(_) => {
-                crate::dihedral::decide_reported("plane_nurbs_transversality", margin, band)
+                crate::dihedral::decide_reported(NurbsTransversality::Plane, margin, band)
+                    .map_err(Escalation::erased)
             }
             Self::Curved(_) => {
-                crate::dihedral::decide_reported("curved_nurbs_transversality", margin, band)
+                crate::dihedral::decide_reported(NurbsTransversality::Curved, margin, band)
+                    .map_err(Escalation::erased)
             }
         }
     }
@@ -1354,7 +1378,7 @@ pub fn arc_rim_measured<T: Decide>(
         let middle = t0 + (span - angle) * T::from_f64(0.5);
         let k = turn
             .decide(
-                "pcurve_iso_arc_branch",
+                IsoImageRead::ArcBranch,
                 middle - read,
                 geom_core::Margin::of,
                 band,
@@ -1570,7 +1594,7 @@ pub fn pick_arc_rim<T: Decide>(
     };
     let pick = |candidates| {
         probe_pick(
-            "pcurve_iso_arc_row_direction",
+            IsoImageRead::ArcRowDirection.key(),
             carrier,
             (t0, span),
             wall,
@@ -1649,8 +1673,8 @@ pub fn probe_pick<T: Decide>(
 ///
 /// The ladder's ranked [`Indeterminate`] (an unreadable margin, else the
 /// first in band), where none decides Zero.
-pub fn first_within<C, T: Decide>(
-    name: &'static str,
+pub fn first_within<N: geom_core::decision::Names, C, T: Decide>(
+    name: N,
     candidates: impl IntoIterator<Item = C>,
     band: Band,
     margin: impl Fn(&C) -> geom_core::Margin<T>,
@@ -1933,7 +1957,7 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         min_sin = min_sin.min(sin_theta);
     }
     let min_sin =
-        geom_core::k_stats::gate_measured("nurbs_pair_transversality_reported", min_sin, band)
+        geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)
             .map_err(PlaneNurbsRefusal::ReportedTransversalityPoisoned)?;
     // The two fitted images, admitted together by the limbs below.
     let pair = (pcurve_a, pcurve_b);
@@ -2078,7 +2102,7 @@ fn feet_transversality<T: Decide>(
         .max(crate::shape_operator::max_principal_curvature(&jb));
     let (arm, reach) = crate::ssi::point_arm(kappa, extent);
     let margin = geom_core::Margin::levered(sin_theta, arm);
-    match crate::dihedral::decide_reported("nurbs_pair_transversality", margin, band) {
+    match crate::dihedral::decide_reported(NurbsTransversality::Pair, margin, band) {
         Ok(decided) => match Refused::of(decided, band) {
             Some(verdict) => Err(FeetRefusal::NotTransverse {
                 sample: i,
@@ -2087,7 +2111,10 @@ fn feet_transversality<T: Decide>(
             }),
             None => Ok(sin_theta),
         },
-        Err(cause) => Err(FeetRefusal::Escalated { sample: i, cause }),
+        Err(cause) => Err(FeetRefusal::Escalated {
+            sample: i,
+            cause: cause.erased(),
+        }),
     }
 }
 
@@ -2112,7 +2139,7 @@ pub(crate) fn row_transversality<T: Decide>(
         let sin_theta = feet_transversality((a, (fa.x, fa.y)), (b, (fb.x, fb.y)), extent, i, band)?;
         min_sin = min_sin.min(sin_theta);
     }
-    geom_core::k_stats::gate_measured("nurbs_pair_transversality_reported", min_sin, band)
+    geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)
         .map_err(FeetRefusal::Poisoned)
 }
 
@@ -2467,11 +2494,11 @@ impl<T: Decide> TouchMargin<T> {
     /// # Errors
     ///
     /// The funnel's [`geom_core::Indeterminate`].
-    pub fn decide(
+    pub fn decide<N: geom_core::decision::Names>(
         self,
-        name: &'static str,
+        name: N,
         band: Band,
-    ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    ) -> Result<geom_core::Decided, N::Escalation> {
         match self {
             Self::Enclosure(i) => {
                 geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
@@ -2583,9 +2610,9 @@ fn limb2_enclosure_as<T: Decide>(
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
-        ("ssi_hull_value", Rung3Limb::HullValue)
+        (SectionLimbRead::HullValue.key(), Rung3Limb::HullValue)
     } else {
-        ("ssi_hull_sup", Rung3Limb::HullSup)
+        (SectionLimbRead::HullSup.key(), Rung3Limb::HullSup)
     };
     let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
@@ -2733,11 +2760,11 @@ fn measured_ends(
         let end = geom_core::Margin::over_lever(distance, lever);
         (
             distance,
-            crate::dihedral::decide_reported("ssi_hull_value", end, band),
+            crate::dihedral::decide_reported(SectionLimbRead::HullValue, end, band),
         )
     };
     // An end decided off the plane, and its miss.
-    let off = |decided: &Result<Decided, Indeterminate>| match decided {
+    let off = |decided: &Result<Decided, Escalation<SectionLimbRead>>| match decided {
         Ok(Decided { sign, margin }) if *sign != Sign::Zero => Some(*margin),
         _ => None,
     };
@@ -2752,14 +2779,15 @@ fn measured_ends(
         }
         match decided {
             Ok(_) => Rung::Passes,
-            Err(cause) if distance.ends().is_some_and(|d| d.lo() > 0.0) => Rung::kept(cause)
-                .map_kept(|cause| {
+            Err(cause) if distance.ends().is_some_and(|d| d.lo() > 0.0) => {
+                Rung::kept(cause.erased()).map_kept(|cause| {
                     Some(AnalyticRung3Refusal::Escalated {
                         operand: Some(operand),
                         limb: Rung3Limb::HullValue,
                         cause,
                     })
-                }),
+                })
+            }
             Err(_) => Rung::Unsettled(None),
         }
     });
@@ -2834,7 +2862,7 @@ fn measured_miss<T: Decide>(
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
     match crate::dihedral::decide_reported(
-        "ssi_hull_value",
+        SectionLimbRead::HullValue,
         geom_core::Margin::<T>::bound(floor),
         band,
     ) {
@@ -2845,7 +2873,7 @@ fn measured_miss<T: Decide>(
         Err(cause) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
-            cause,
+            cause: cause.erased(),
         }),
     }
 }
@@ -2871,7 +2899,7 @@ fn upper_bound<T: Decide>(
         extent: size.extent,
     };
     match crate::dihedral::decide_reported(
-        "ssi_hull_sup",
+        SectionLimbRead::HullSup,
         geom_core::Margin::<T>::bound(bound),
         band,
     ) {
@@ -2880,7 +2908,7 @@ fn upper_bound<T: Decide>(
             margin,
         }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(limit(margin)),
-        Err(cause) => Err(limit(cause.margin)),
+        Err(cause) => Err(limit(cause.source().margin)),
     }
 }
 
@@ -3580,7 +3608,7 @@ where
         geom_core::scalar_map::Reads::bracket_middles(wall),
         Point3::new(mid(point.x), mid(point.y), mid(point.z)),
     );
-    let reads = crate::carrier_image::wall_foot(band, "chart_foot");
+    let reads = crate::carrier_image::wall_foot(band, WallFoot::Chart);
     let Ok(found) = wall.invert_within(point, band.escalate(), reads) else {
         return Err(unsettled);
     };
@@ -4022,7 +4050,7 @@ mod tests {
         use crate::ssi::OneArcRefusal;
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let undecided = geom_core::k_stats::decide_positive(
-            "ssi_tube_one_arc",
+            SectionLimbRead::TubeOneArc,
             geom_core::Margin::of(f64::NAN),
             band,
         )
@@ -4032,10 +4060,10 @@ mod tests {
             OneArcRefusal::Count { solutions: 4 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
-            OneArcRefusal::Undecided(undecided),
+            OneArcRefusal::Undecided(undecided.erased()),
             OneArcRefusal::EndUndecided {
                 end: 0,
-                cause: undecided,
+                cause: undecided.erased(),
             },
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
@@ -4077,7 +4105,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some("ssi_tube_one_arc"),
+                predicate: Some(SectionLimbRead::TubeOneArc.key()),
                 terminal_sliver: false,
             }),
         };
@@ -4654,7 +4682,7 @@ mod tests {
         let verdicts = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == "ssi_hull_value")
+            .filter(|v| v.predicate == SectionLimbRead::HullValue.key())
             .count();
         assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
@@ -4834,7 +4862,7 @@ mod tests {
     /// 204). Each row reads [`analytic_edge_limbs`] at `Sym<Interval>`
     /// over the box `a ∈ [0.5, 1.5]`, the parameter bracketed in the
     /// session as a drive mints it, and returns the limb's result with
-    /// limb 2's decisions (`ssi_hull_sup` and `ssi_hull_value`) as the
+    /// limb 2's decisions (`SectionLimbRead::HullSup` and `SectionLimbRead::HullValue`) as the
     /// recorder saw them.
     fn over_the_box(
         edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
@@ -4860,7 +4888,13 @@ mod tests {
         });
         let limb2 = decisions
             .into_iter()
-            .filter(|d| matches!(d.predicate, "ssi_hull_sup" | "ssi_hull_value"))
+            .filter(|d| {
+                [
+                    SectionLimbRead::HullSup.key(),
+                    SectionLimbRead::HullValue.key(),
+                ]
+                .contains(&d.predicate)
+            })
             .collect();
         (result, limb2)
     }
@@ -4926,8 +4960,8 @@ mod tests {
                 .map(|d| (d.predicate, d.sign, d.proven))
                 .collect::<Vec<_>>(),
             vec![
-                ("ssi_hull_sup", Some(Sign::Zero), true),
-                ("ssi_hull_sup", Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
             ],
             "one decision per operand, each a theorem"
         );
@@ -4968,7 +5002,7 @@ mod tests {
         assert!(
             limb2
                 .iter()
-                .any(|d| d.predicate == "ssi_hull_sup" && d.proven),
+                .any(|d| d.predicate == SectionLimbRead::HullSup.key() && d.proven),
             "the cylinder's decision is a theorem: {limb2:?}"
         );
     }

@@ -962,7 +962,7 @@ pub(super) const DECIDED_SLACK: f64 = 64.0;
 /// A chart's precision floor: the representation, not the band, cannot
 /// resolve the pose, and any pose may refuse it.
 fn precision_floor(row: &str) -> bool {
-    row.ends_with("_precision")
+    row.ends_with("Precision")
 }
 
 /// A partner's ruling chart, read off its carrier.

@@ -233,7 +233,7 @@ mod certified {
     /// mint arcs whose volume enclosure contains the closed form.
     ///
     /// **Scoped to ε ≥ [`RECUT_DECIDES_FROM`]** (#921). Below it
-    /// the chain escalates on `carrier_matches_mapped_source`, and that
+    /// the chain escalates on `geom_brep::CertifyRead::MappedSource`, and that
     /// escalation is honest rather than a defect, so the row asserts it
     /// instead of asserting a decision the scalar cannot make. The
     /// enclosure it escalates on is `[0, hi]`: its low end is exactly
@@ -269,7 +269,10 @@ mod certified {
                 panic!("the refusal must be a certification escalation, got {source:?}");
             };
             assert_eq!(check, geom_brep::CertCheck::MappedSource);
-            assert_eq!(cause.predicate, Some("carrier_matches_mapped_source"));
+            assert_eq!(
+                cause.predicate,
+                Some(geom_brep::CertifyRead::MappedSource.key())
+            );
             let geom_core::ErrorTextReading::Enclosure { lo, hi } =
                 cause.margin.diagnostic_f64_for_error_text()
             else {
