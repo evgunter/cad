@@ -40,6 +40,12 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# Two square lofts stacked on a straight rim, every op in both orders (this box,
+# opt 1, beside each other):
+#   10.6 s  sweep::all straight_lofts_stacked_on_a_shared_rim::a_square_loft_turned_over_unites_with_the_one_below
+#   10.9 s  sweep::all straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_almost_smoothly_unite
+#   10.1 s  sweep::all straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_at_a_crease_unite
+#   0.46 s  sweep::all straight_lofts_stacked_on_a_shared_rim::square_lofts_whose_rims_are_apart_refuse
 # A lofted barrel cut in two and its halves united in both orders, and a half
 # against bricks flush with its cut (this box, opt 0, alone):
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
@@ -3180,6 +3186,8 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all review_10323::every_state_the_doors_reach_opens_again
 #   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
+# A rod cut on a slant and its halves united (this box, opt 0, alone):
+#   0.25 s  editor-core::all a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided
 # A loft turned short of a full turn, its heads beside a collapsed side (this box, opt-level 1, four at a time):
 #    1.8 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded
 #    1.6 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded
@@ -3199,6 +3207,7 @@ failure-output = "immediate-final"
 #    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided)) |
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
@@ -3241,6 +3250,7 @@ not (
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_over_the_face_is_read_to_its_end_at_one_price)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(topo) & (test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand) | test(=boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness))) |
+  (binary_id(sweep::all) & (test(=straight_lofts_stacked_on_a_shared_rim::a_square_loft_turned_over_unites_with_the_one_below) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_almost_smoothly_unite) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_at_a_crease_unite) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_whose_rims_are_apart_refuse))) |
   (binary_id(topo) & test(=boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal)) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut))) |
   (binary_id(sweep::all) & (test(=contact_edge_must_carry::a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor) | test(=reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers))) |
