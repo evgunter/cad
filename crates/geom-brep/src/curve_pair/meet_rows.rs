@@ -182,7 +182,7 @@ fn two_lines_cross_miss_or_are_one() {
         &Span::new(&beside, (0.0, 1.0)),
         band(),
     );
-    assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
+    assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
     let back = line([3.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     let m = meets((&x, (0.0, 2.0)), (&back, (0.0, 2.0))).unwrap();
     assert_eq!(m.shared, Some(Sense::Opposite));
@@ -210,7 +210,7 @@ fn a_line_meets_a_circle_through_its_plane_or_in_it() {
         &Span::new(&c, whole),
         band(),
     );
-    assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
+    assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
     let chord = line([-2.0, 0.5, 0.0], [1.0, 0.0, 0.0]);
     let m = meets((&chord, (0.0, 4.0)), (&c, whole)).unwrap();
     assert_eq!(m.points.len(), 2, "a chord crosses twice: {m:?}");
@@ -1267,8 +1267,8 @@ fn two_lines_read_whole_or_in_pieces_meet_alike() {
             band(),
         );
         assert!(
-            matches!(got, Ok(Pose::Parallel)),
-            "{span:?}: one verdict, parallel: {got:?}"
+            matches!(got, Ok(Pose::Apart)),
+            "{span:?}: one verdict, apart: {got:?}"
         );
         let m = meets((&x, span), (&beside, (1.0, 5.0))).unwrap();
         assert!(m.points.is_empty(), "{span:?}: {m:?}");
@@ -1299,7 +1299,7 @@ fn two_lines_read_whole_or_in_pieces_meet_alike() {
                     band(),
                 );
                 assert!(
-                    matches!(got, Ok(Pose::Parallel)),
+                    matches!(got, Ok(Pose::Apart)),
                     "tilt {s:e}, {k} pieces, {span:?}: {got:?}"
                 );
             }
@@ -1325,7 +1325,7 @@ fn a_line_and_a_circle_read_whole_or_in_pieces_meet_alike() {
                 let span = (at(i), at(i + 1));
                 let got = pose(&Span::new(&up, span), &Span::new(&c, (0.0, TAU)), band());
                 assert!(
-                    matches!(got, Ok(Pose::Parallel)),
+                    matches!(got, Ok(Pose::Apart)),
                     "tilt {s:e}, {k} pieces, {span:?}: {got:?}"
                 );
             }
@@ -1336,9 +1336,8 @@ fn a_line_and_a_circle_read_whole_or_in_pieces_meet_alike() {
 /// **Two lines end to end at a shallow corner are no one curve.** Two
 /// segments a metre long meeting at the origin at `0.5°`–`2.8°`: their
 /// projections overlap at one point, where their distance is zero, but
-/// each one's far end lies centimetres off the other. `Coincident` claims
-/// one curve over both spans, so the pair is the crossing at the corner,
-/// met at both ends.
+/// each one's far end lies centimetres off the other. The two share no run,
+/// and meet at the corner alone, at both ends.
 #[test]
 fn a_shallow_corner_is_no_one_curve() {
     let x = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
@@ -1370,7 +1369,7 @@ fn a_shallow_corner_is_no_one_curve() {
 /// the gap moves `10⁻¹⁰`: parallel, no meeting. Levered by the second
 /// span, the tilt read `10⁻⁸` and escalated. Set `5ε` beside instead, the
 /// gap at the overlap is in the band's gap and the pose escalates; set
-/// `ε/2` beside, it is one line.
+/// `ε/2` beside, the two share a run.
 #[test]
 fn a_near_parallel_pair_is_read_over_its_overlap() {
     let s = 1e-10;
@@ -1384,23 +1383,26 @@ fn a_near_parallel_pair_is_read_over_its_overlap() {
         )
     };
     assert!(
-        matches!(read(20.0 * ZERO), Ok(Pose::Parallel)),
+        matches!(read(20.0 * ZERO), Ok(Pose::Apart)),
         "{:?}",
         read(20.0 * ZERO)
     );
     assert!(read(5.0 * ZERO).is_err(), "{:?}", read(5.0 * ZERO));
     // `ε/2` beside at the first span, the second's far end lies
-    // `9.5·10⁻⁹` off the first line, in the band's gap: one curve over
-    // the overlap is no one curve over both spans, and the pose
-    // escalates. Over `(0, 5)` its far end stays within `ε` of the first
-    // line, and the pair is one curve.
-    assert!(read(0.5 * ZERO).is_err(), "{:?}", read(0.5 * ZERO));
+    // `9.5·10⁻⁹` off the first line, in the band's gap: that is past the
+    // overlap, and the two share a run over it, as they do where the
+    // second ends at 5, still within `ε` of the first line.
+    assert!(
+        matches!(read(0.5 * ZERO), Ok(Pose::Run { .. })),
+        "{:?}",
+        read(0.5 * ZERO)
+    );
     let short = pose(
         &Span::new(&x, (0.0, 1.0)),
         &Span::new(&line([0.0, 0.5 * ZERO, 0.0], [1.0, -s, 0.0]), (0.0, 5.0)),
         band(),
     );
-    assert!(matches!(short, Ok(Pose::Coincident { .. })), "{short:?}");
+    assert!(matches!(short, Ok(Pose::Run { .. })), "{short:?}");
 }
 
 /// **Two segments on one line, two metres apart, meet nowhere**, read
@@ -1488,14 +1490,14 @@ fn a_gap_along_one_line_past_the_band_meets_nowhere() {
         for (which, c) in [("leaning", &leaning), ("within", &within)] {
             let got = read(c, (0.0, 1.0), tb);
             assert!(
-                !matches!(got, Ok(Pose::Apart | Pose::Parallel)),
+                !matches!(got, Ok(Pose::Apart)),
                 "{which} {label}: read apart: {got:?}"
             );
         }
     }
     let one = read(&within, (0.0, 1.0), (0.5, 1.5));
     assert!(
-        matches!(one, Ok(Pose::Coincident { .. })),
+        matches!(one, Ok(Pose::Run { .. })),
         "overlapping within: {one:?}"
     );
     let m = meets((&x, (0.0, 1.0)), (&within, (0.5, 1.5))).unwrap();
@@ -2291,7 +2293,7 @@ fn the_gap_is_read_from_the_ends_far_from_the_origin() {
         )
     };
     assert!(
-        !matches!(read(5e-12), Ok(Pose::Apart | Pose::Parallel)),
+        !matches!(read(5e-12), Ok(Pose::Apart)),
         "5e-12: {:?}",
         read(5e-12)
     );
@@ -2309,7 +2311,7 @@ fn the_gap_is_read_from_the_ends_far_from_the_origin() {
         band,
     );
     assert!(
-        !matches!(got, Ok(Pose::Apart | Pose::Parallel)),
+        !matches!(got, Ok(Pose::Apart)),
         "far by the parameter: {got:?}"
     );
 }
