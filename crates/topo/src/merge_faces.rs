@@ -5345,6 +5345,15 @@ mod tests {
                 .collect();
             for &rep in &run {
                 let rest: Vec<FaceKey> = run.iter().copied().filter(|&f| f != rep).collect();
+                let first = body.adjacent_pairs().find(|(_, plus, minus)| {
+                    let across = |a, b| a == rep && rest.contains(&b);
+                    across(plus.face, minus.face) || across(minus.face, plus.face)
+                });
+                assert_eq!(
+                    body.absorption(rep, &rest, false, &order).kills.first(),
+                    first.map(|(edge, ..)| edge).as_ref(),
+                    "{rep:?} takes in the first of {rest:?} in arena order"
+                );
                 let mut trial = body.clone();
                 let surgery = trial.merge_group(rep, &rest, MergeKind::Curved, tol);
                 // Two opposite faces are no run: nothing joins them.
