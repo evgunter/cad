@@ -2044,19 +2044,22 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// cut-in, or `Ok(Err(_))` where it cannot be made, which leaves the
 /// caller's refusal standing (the section pass's on the no-crossings
 /// path, the interior-loop guard's on the crossings path). A decision
-/// of the cut-in's own in band escalates as itself, and a kernel fault
-/// ([`BooleanError::ClassificationInvariant`]) is raised as itself: a
-/// refusal standing in for either would hide it.
+/// of the cut-in's own in band escalates as itself, a cap that ran out
+/// reading the loop's section refuses as itself ([`spent_section`]), and
+/// a kernel fault ([`BooleanError::ClassificationInvariant`]) is raised as
+/// itself: a refusal standing in for any of them would hide it.
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] and
+/// [`BooleanError::Escalated`], [`spent_section`]'s refusal and
 /// [`BooleanError::ClassificationInvariant`], as the cut-in raised them.
 fn cut_in_made<C>(made: Result<C, BooleanError>) -> Result<Result<C, BooleanError>, BooleanError> {
     match made {
         Ok(cut) => Ok(Ok(cut)),
         Err(
-            e @ (BooleanError::Escalated { .. } | BooleanError::ClassificationInvariant { .. }),
+            e @ (BooleanError::Escalated { .. }
+            | BooleanError::ClassificationInvariant { .. }
+            | BooleanError::GermSectionUnbuilt { .. }),
         ) => Err(e),
         Err(e) => Ok(Err(e)),
     }
@@ -2132,7 +2135,13 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// so every refusal the join and the build meet first stands verbatim.
 /// It is raised after `gate`, whose tiers hold for a correct surgery
 /// whatever the classification.
+///
+/// A pair whose section's reading ran out of a cap is no pair with no
+/// arm: it refuses as its section does ([`spent_section`]).
 fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
+    if let Err(SectionRefusal::Spent(cap)) = p.verdict {
+        return spent_section((p.a_face, p.a_kind), (p.b_face, p.b_kind), cap);
+    }
     let (operand, face, kind, other_face, other_kind) = p.named();
     BooleanError::CurvedPairUnsupported {
         op: Some(op),
@@ -2142,6 +2151,24 @@ fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
         kind,
         other_face,
         other_kind,
+    }
+}
+
+/// **A face pair whose section's reading ran out of the cap `cap`**, A's
+/// face then B's with their kinds: the refusal the join gives a germ pair
+/// whose held section refused so, standing and told by the cap
+/// ([`BooleanError::GermSectionUnbuilt`]).
+pub(super) fn spent_section(
+    (a_face, a_kind): (FaceKey, geom::SurfaceKind),
+    (b_face, b_kind): (FaceKey, geom::SurfaceKind),
+    cap: geom_core::work::RanOut,
+) -> BooleanError {
+    BooleanError::GermSectionUnbuilt {
+        a_face,
+        a_kind,
+        b_face,
+        b_kind,
+        why: super::SectionUnbuilt::Refused(geom_brep::SectionError::Spent(cap)),
     }
 }
 
@@ -3138,7 +3165,8 @@ impl Evidence<'static> {
 /// interior ([`super::section_cert`]'s W4 says why). A refusal is
 /// typed as the fallback's extent refusal
 /// ([`BooleanError::FallbackExtentUnsupported`]) naming the pair's
-/// curved face. A verified `Rest` pair is answered without its section,
+/// curved face, or as the pair's section's where a cap ran out reading it
+/// ([`spent_section`]). A verified `Rest` pair is answered without its section,
 /// and a refusing pair the reduction settled one carrier is held
 /// ([`OnDeferred::hold`]).
 fn section_extent_pass(
@@ -3154,14 +3182,35 @@ fn section_extent_pass(
         deferred.hold(
             settled,
             (p.a_face, p.b_face),
-            BooleanError::FallbackExtentUnsupported {
-                operand,
-                face,
-                what: refusal.what(),
-            },
+            extent_refusal(
+                refusal,
+                (operand, face),
+                (p.a_face, p.a_kind),
+                (p.b_face, p.b_kind),
+            ),
         )?;
     }
     Ok(deferred)
+}
+
+/// **The fallback's refusal of a pair the certificate refused**, `refusal`,
+/// naming `named`'s face: the extent refusal with the certificate's
+/// sentence, or the pair's section's own where a cap ran out reading it
+/// ([`spent_section`]).
+fn extent_refusal(
+    refusal: SectionRefusal,
+    (operand, face): (Operand, FaceKey),
+    of_a: (FaceKey, geom::SurfaceKind),
+    of_b: (FaceKey, geom::SurfaceKind),
+) -> BooleanError {
+    match refusal.what() {
+        Ok(what) => BooleanError::FallbackExtentUnsupported {
+            operand,
+            face,
+            what,
+        },
+        Err(cap) => spent_section(of_a, of_b, cap),
+    }
 }
 
 /// **The no-crossings path's section pairs, every one**, as
@@ -7907,6 +7956,15 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         &axes,
                     )
                 };
+                let sphere_refusal = |holder, refusal| {
+                    let ours = (holder, x_surface.kind());
+                    let theirs = (yf, y_row.surface.kind());
+                    let (of_a, of_b) = match x_is {
+                        Operand::A => (ours, theirs),
+                        Operand::B => (theirs, ours),
+                    };
+                    extent_refusal(refusal, (x_is, face), of_a, of_b)
+                };
                 match &y_row.surface {
                     &geom::Surface::Plane { frame } => {
                         let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -7990,12 +8048,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                                 (normal, u_ref),
                                             ));
                                         }
-                                        (_, refusal) => {
-                                            return Err(BooleanError::FallbackExtentUnsupported {
-                                                operand: x_is,
-                                                face,
-                                                what: refusal.what(),
-                                            });
+                                        (holder, refusal) => {
+                                            return Err(sphere_refusal(holder, refusal));
                                         }
                                     },
                                     // Boxes cleared yet the witness is
@@ -8110,28 +8164,23 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                         }
                                         continue;
                                     }
-                                    Some(Refused::Negative { .. }) => match faces()?
-                                        .first()
-                                        .copied()
-                                    {
-                                        None => {}
-                                        Some((holder, SectionRefusal::Loop)) => {
-                                            let cut = sphere_pair_cut(
-                                                (x_is, holder),
-                                                x_surface,
-                                                &y_row.surface,
-                                                band,
-                                            )?;
-                                            cut_ins.push(cut);
+                                    Some(Refused::Negative { .. }) => {
+                                        match faces()?.first().copied() {
+                                            None => {}
+                                            Some((holder, SectionRefusal::Loop)) => {
+                                                let cut = sphere_pair_cut(
+                                                    (x_is, holder),
+                                                    x_surface,
+                                                    &y_row.surface,
+                                                    band,
+                                                )?;
+                                                cut_ins.push(cut);
+                                            }
+                                            Some((holder, refusal)) => {
+                                                return Err(sphere_refusal(holder, refusal));
+                                            }
                                         }
-                                        Some((_, refusal)) => {
-                                            return Err(BooleanError::FallbackExtentUnsupported {
-                                                operand: x_is,
-                                                face,
-                                                what: refusal.what(),
-                                            });
-                                        }
-                                    },
+                                    }
                                 }
                             }
                         }
@@ -10022,6 +10071,60 @@ mod tests {
             ),
             "∖ whole: {said:?}"
         );
+    }
+
+    /// **A pair whose section ran out of a cap refuses as its section at
+    /// every door that reads the certificate**: the interior-loop guard,
+    /// the no-crossings fallback, and a cut-in made, which a refusal of the
+    /// construction alone turns into no cut.
+    #[test]
+    fn a_pair_whose_section_ran_out_refuses_so_at_every_door() {
+        use geom_core::work::{Allowed, Cap, Counted};
+        const CAP: Cap = Cap::new(
+            &Counted {
+                name: "a_rows_cells",
+                unit: "cells",
+            },
+            8,
+        );
+        let out = Allowed::fixed(CAP).ran_out(8);
+        let a = (crate::FaceKey::default(), geom::SurfaceKind::Sphere);
+        let b = (crate::FaceKey::default(), geom::SurfaceKind::Cone);
+        let is_the_sections = |e: &BooleanError| {
+            matches!(
+                e,
+                BooleanError::GermSectionUnbuilt {
+                    a_kind: geom::SurfaceKind::Sphere,
+                    b_kind: geom::SurfaceKind::Cone,
+                    why: super::super::SectionUnbuilt::Refused(geom_brep::SectionError::Spent(cap)),
+                    ..
+                } if *cap == out
+            )
+        };
+        let pair = |refusal| super::PairVerdict {
+            a_face: a.0,
+            a_kind: a.1,
+            b_face: b.0,
+            b_kind: b.1,
+            a_named: false,
+            verdict: Err(refusal),
+        };
+        let spent = super::SectionRefusal::Spent(out);
+        let guard = |refusal| super::guard_refusal(super::BooleanOp::Union, &pair(refusal));
+        let fallback = |refusal| super::extent_refusal(refusal, (super::Operand::B, b.0), a, b);
+        assert!(is_the_sections(&guard(spent)));
+        assert!(is_the_sections(&fallback(spent)));
+        let made = super::cut_in_made::<()>(Err(fallback(spent)));
+        assert!(matches!(&made, Err(e) if is_the_sections(e)), "{made:?}");
+        let reach = super::SectionRefusal::Reach;
+        assert!(matches!(
+            guard(reach),
+            BooleanError::CurvedPairUnsupported { .. }
+        ));
+        assert!(matches!(
+            super::cut_in_made::<()>(Err(fallback(reach))),
+            Ok(Err(BooleanError::FallbackExtentUnsupported { .. }))
+        ));
     }
 
     /// **The loop walk reads a carrier decided off its chart as torn, and

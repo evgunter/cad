@@ -66,15 +66,17 @@
 //! decides. On a cylinder the loop stands its radius off the axis; on a
 //! cone off the apex, so the pieces settle once they are small beside
 //! that. **A read that still does not settle** — a piece at the floor or
-//! past the budget, a branch cell `Δ` decides at no cut, a sum in band of
-//! half a turn — claims nothing: the loop's partner winding is unclaimed,
-//! which every reader takes as weaker, never wrong, and the sweep records
-//! the margin that failed (`Sweep::unclaimed`). It never refuses the
-//! section.
+//! past the read's own bound on cells ([`WINDING_CELLS`]), a branch cell
+//! `Δ` decides at no cut, a sum in band of half a turn — claims nothing:
+//! the loop's partner winding is unclaimed, which every reader takes as
+//! weaker, never wrong, and the sweep records what stopped it
+//! (`Sweep::unclaimed`). It never refuses the section.
 //!
 //! Every cell is decided at the band through `k_stats` (D4). A cell no
-//! test settles is split, down to a floor; a cell at the floor, or the
-//! cell that spends the budget, escalates on its own reading.
+//! test settles is split, down to a floor, where it escalates on its own
+//! reading. A sweep that has read all the cells it may ([`CELLS`]) splits
+//! no cell above the floor, and refuses by that cap: the reading of a cell
+//! it could still have split says nothing about the band.
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo};
@@ -83,16 +85,36 @@ use geom_core::{
     Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, rounding_charge,
 };
 
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
+
 use crate::ExtentBall;
 
 /// The cells the first cut makes of the turn: an eighth of a radian
 /// each, fine enough that a branch point's cell is cut in a few halvings
 /// on the poses measured, coarse enough to cost nothing beside them.
 const START: usize = 32;
-/// The most cells one sweep reads before it escalates: the deepest
-/// sweep of the cylinder rows read under a thousand, so the budget is
-/// thirty-fold headroom and bounds an in-band pose's cost.
-const BUDGET: usize = 1 << 15;
+/// The most cells one sweep reads before it refuses a cell it could
+/// still split. Every cell read is charged and the cap is asked only at a
+/// split, so a sweep that reaches it with cells still to read has read
+/// more. The deepest sweep of the cylinder rows read under a
+/// thousand, so the cap is thirty-fold headroom and bounds an in-band
+/// pose's cost.
+pub(crate) const CELLS: Cap = Cap::new(
+    &Counted {
+        name: "ruling_cells",
+        unit: "cells of the ruling's turn",
+    },
+    (1 << 15) + 1,
+);
+/// The most cells a sweep has read, the winding read's among them, when
+/// that read splits another piece ([`Sweeper::split_piece`]).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md`
+/// `[failure]`): past it the loop's winding is unclaimed and the section
+/// is answered, so the count picks the claim. It stands apart from
+/// [`CELLS`], which decides whether there is an answer: that cap raised
+/// moves no claim.
+const WINDING_CELLS: usize = 1 << 15;
 /// The narrowest cell the sweep splits, in radians: `2π / 2⁴⁰`, where a
 /// cell's ends still differ by thousands of ulps of the angle, so its
 /// cosine and sine are read on two distinct points.
@@ -1504,9 +1526,12 @@ pub(crate) struct Sweep<T: Real> {
 /// **Why a sweep refused.**
 #[derive(Clone, Debug)]
 pub(crate) enum SweepRefusal {
-    /// A cell at the floor, or the cell that spent the budget, on its
-    /// own reading.
+    /// A cell at the floor, or one no further cut may place, on its own
+    /// reading: a margin in the band.
     Escalated(Indeterminate),
+    /// A cell no test settled, above the floor, when the sweep had read
+    /// all the cells it may ([`CELLS`]).
+    Spent(RanOut),
     /// Two of the sweep's readings disagree about the side of the ball
     /// one stretch of a sheet lies on. A winding about the partner's axis
     /// never refuses: one that does not settle claims nothing
@@ -1515,12 +1540,14 @@ pub(crate) enum SweepRefusal {
 }
 
 /// **A sweep's refusal as the section value's**, for every ruled pair: an
-/// escalation is the value's escalation, and readings that disagree are
-/// an unaccounted section, carrying their cause.
+/// escalation is the value's escalation, a spent cap its spent cap, and
+/// readings that disagree are an unaccounted section, carrying their
+/// cause.
 impl From<SweepRefusal> for crate::intersect::SectionError {
     fn from(e: SweepRefusal) -> Self {
         match e {
             SweepRefusal::Escalated(diag) => Self::undecided_on(diag),
+            SweepRefusal::Spent(cap) => Self::Spent(cap),
             SweepRefusal::Inconsistent(cause) => Self::Unaccounted {
                 cause: cause.to_owned(),
             },
@@ -1563,13 +1590,15 @@ struct Arc<T: Real> {
 }
 
 /// Why a partner winding read claims nothing: a piece's box, with its
-/// joints, at the floor or past the budget and not decided clear of the
-/// partner's axis.
+/// joints, at the floor and not decided clear of the partner's axis.
 const UNCLEARED: &str = "a piece of the loop's walk stood undecided or short of clear of the partner's axis at the floor";
 /// A chord's turn about the axis not decided within
-/// [`super::winds::TRUSTED_TURN`] at the floor or past the budget.
+/// [`super::winds::TRUSTED_TURN`] at the floor.
 const UNTRUSTED: &str =
     "a chord of the loop's walk turned past the trusted turn about the partner's axis at the floor";
+/// A piece above the floor when the sweep had read [`WINDING_CELLS`].
+const UNREAD: &str =
+    "the loop's walk was still being cut when its winding read had all the cells it may take";
 /// A branch cell whose `Δ` decides at no cut the split offers.
 const UNCUT: &str = "a branch cell of the loop's walk read `Δ` undecided at every cut";
 /// The walk's summed turns in band of half a turn.
@@ -1698,7 +1727,7 @@ pub(crate) fn sweep<T: Decide, R: Ruled<T>>(
 /// # Errors
 ///
 /// [`SweepRefusal`]; a winding no piece of the loop's walk settles
-/// escalates on its own reading.
+/// claims nothing ([`Sweep::unclaimed`]).
 pub(crate) fn sweep_about<T: Decide, R: Ruled<T>>(
     ruled: &R,
     ball: ExtentBall<T>,
@@ -1870,11 +1899,26 @@ fn cut_noded<T: Real>(
     Ok(arcs)
 }
 
+/// Whether `cell` is as narrow as the sweep reads ([`FLOOR`]).
+fn at_floor<T: Decide>(cell: &Cell<T>) -> bool {
+    cell.width() <= FLOOR
+}
+
+/// **What stops a cell no test settled from being split.**
+#[derive(Clone, Copy, Debug)]
+enum Stuck {
+    /// It is as narrow as the sweep reads ([`FLOOR`]).
+    Floor,
+    /// The sweep has read all the cells it may ([`CELLS`]).
+    Spent(RanOut),
+}
+
 struct Sweeper<'a, T: Real, R> {
     ruled: &'a R,
     ball: ExtentBall<T>,
     band: Band,
-    spent: usize,
+    /// The cells read, under [`CELLS`].
+    work: Counter,
     touches: Vec<Touch<T>>,
     /// The angles of the crossing tangencies the ball holds, each a node
     /// every walk through it passes.
@@ -1892,7 +1936,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             ruled,
             ball,
             band,
-            spent: 0,
+            work: Counter::new(Allowed::fixed(CELLS)),
             touches: Vec::new(),
             crossings: Vec::new(),
             about,
@@ -1991,15 +2035,31 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         Ok(cells)
     }
 
-    /// Counts a cell against the budget.
+    /// Counts a cell read.
     fn spend(&mut self) {
-        self.spent += 1;
+        self.work.spend(1);
     }
 
-    /// Whether an unsettled `cell` may not be split again: at the floor,
-    /// or past the budget.
-    fn spent_on(&self, cell: &Cell<T>) -> bool {
-        cell.width() <= FLOOR || self.spent > BUDGET
+    /// **What stops an unsettled `cell` from being split again**, `None`
+    /// where nothing does. The floor is asked first: no cap cuts a cell
+    /// that stands there.
+    fn stuck(&self, cell: &Cell<T>) -> Option<Stuck> {
+        if at_floor(cell) {
+            Some(Stuck::Floor)
+        } else if self.work.admits(1) {
+            None
+        } else {
+            Some(Stuck::Spent(self.work.ran_out()))
+        }
+    }
+
+    /// **The refusal of a cell that is `stuck`** on `reading`: at the
+    /// floor its reading is in the band, and escalates.
+    fn refused(&self, stuck: Stuck, row: RulingRead, reading: Iv<T>) -> SweepRefusal {
+        match stuck {
+            Stuck::Floor => self.escalate(row, reading),
+            Stuck::Spent(cap) => SweepRefusal::Spent(cap),
+        }
     }
 
     /// **Which side of zero `reading` is decided on**: its lower end
@@ -2154,8 +2214,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             out.push((cell, kind));
             return Ok(());
         }
-        if self.spent_on(&cell) {
-            return Err(self.escalate(RulingRead::Discriminant, m));
+        if let Some(stuck) = self.stuck(&cell) {
+            return Err(self.refused(stuck, RulingRead::Discriminant, m));
         }
         let at = self
             .cut_at(cell.mid(), cell.width())
@@ -2304,7 +2364,9 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             if self.reads(RulingRead::Slope, self.ruled.discriminant_slope(&cell)) == Some(want) {
                 continue;
             }
-            if self.spent_on(&cell) {
+            // Either stop leaves the slope unread here, so the cell is no
+            // tangency's; what refuses is the cell that is split for it.
+            if self.stuck(&cell).is_some() {
                 return false;
             }
             let mid = cell.mid();
@@ -2440,13 +2502,12 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             if let (Some(inside), false) = (side, smooth.is_empty()) {
                 return Ok(inside);
             }
-            if self.spent_on(&cell) {
-                return Err(match side {
-                    None => self.escalate(RulingRead::Branch, both),
-                    Some(_) => {
-                        self.escalate(RulingRead::Discriminant, self.ruled.discriminant(&cell))
-                    }
-                });
+            if let Some(stuck) = self.stuck(&cell) {
+                let (row, reading) = match side {
+                    None => (RulingRead::Branch, both),
+                    Some(_) => (RulingRead::Discriminant, self.ruled.discriminant(&cell)),
+                };
+                return Err(self.refused(stuck, row, reading));
             }
             // Cut where `Δ`'s side decides, off the middle where the zero
             // stands within the band of it.
@@ -2517,8 +2578,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             if self.positive(RulingRead::Branch, Margin::of(h.lo)) {
                 break Event::Side(false, None);
             }
-            if self.spent_on(&cell) {
-                return Err(self.escalate(RulingRead::Branch, h));
+            if let Some(stuck) = self.stuck(&cell) {
+                return Err(self.refused(stuck, RulingRead::Branch, h));
             }
             let cut = self.cut_at(cell.mid(), cell.width()).and_then(|at| {
                 self.reads(
@@ -2583,8 +2644,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             out.push(leaf);
             return Ok(());
         }
-        if self.spent_on(&cell) {
-            return Err(self.escalate(RulingRead::Cut, h));
+        if let Some(stuck) = self.stuck(&cell) {
+            return Err(self.refused(stuck, RulingRead::Cut, h));
         }
         let (l, r) = self.split(&cell, |phi| {
             self.reads(RulingRead::Cut, self.side(&Cell::at(phi), sheet))
@@ -2719,9 +2780,9 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     ///
     /// # Errors
     ///
-    /// The margin that did not settle, named: a piece at the floor or
-    /// past the budget, a branch cell `Δ` decides at no cut, or a sum in
-    /// band of half a turn. The caller claims nothing for it.
+    /// What did not settle, named: the margin of a piece at the floor,
+    /// the read's bound on cells, a branch cell `Δ` decides at no cut, or
+    /// a sum in band of half a turn. The caller claims nothing for it.
     fn winds_about(
         &mut self,
         frame: &geom::Frame<T>,
@@ -2801,8 +2862,12 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// a sheet's cell in two, in the walk's order; a branch cell where
     /// `Δ` decides, the zero's half staying the branch, the positive half
     /// a cell of both sheets either side of it, the negative half dropped
-    /// (no meeting lies over it). At the floor or past the budget, the
-    /// margin `why` names did not settle.
+    /// (no meeting lies over it).
+    ///
+    /// # Errors
+    ///
+    /// At the floor, `why`, the margin that did not settle; above it, past
+    /// the read's bound on cells, [`UNREAD`]; [`UNCUT`].
     fn split_piece(
         &mut self,
         walk: &mut Vec<Piece<T>>,
@@ -2812,8 +2877,12 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let piece = walk[i];
         let cell = piece.cell();
         self.spend();
-        if self.spent_on(&cell) {
+        // The floor first, as [`Self::stuck`].
+        if at_floor(&cell) {
             return Err(why);
+        }
+        if self.work.spent() > WINDING_CELLS {
+            return Err(UNREAD);
         }
         match piece {
             Piece::Sheet {
@@ -3312,6 +3381,7 @@ mod tests {
     use crate::pair_section::{CcStance, CylinderCylinderPose, CylinderSpherePose};
     use crate::{ExtentBall, Reach};
     use geom::Surface;
+    use geom_core::work::{Allowed, Cap, Counted, Counter};
     use geom_core::{Band, Point3, Tol, Vec3};
 
     fn band() -> Band {
@@ -3415,6 +3485,44 @@ mod tests {
         }
     }
 
+    /// A side whose discriminant is zero at every angle, so no cell of its
+    /// turn ever settles.
+    struct Flat;
+
+    impl Ruled<f64> for Flat {
+        fn lever(&self) -> geom_core::Lever<f64> {
+            geom_core::Lever::curvature_radius(1.0)
+        }
+        fn discriminant(&self, _: &Cell<f64>) -> Iv<f64> {
+            Iv::point(0.0)
+        }
+        fn discriminant_slope(&self, _: &Cell<f64>) -> Iv<f64> {
+            Iv::point(0.0)
+        }
+        fn meeting(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
+            V3::at(Point3::origin())
+        }
+        fn velocity(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
+            V3::at(Point3::origin())
+        }
+    }
+
+    /// [`Flat`] swept with `cells` allowed: what it refused, and the cells
+    /// it had read.
+    fn flat_within(cells: usize) -> (SweepRefusal, usize) {
+        let ball = ExtentBall::fixture(Point3::origin(), 1.0);
+        let mut sweeper = super::Sweeper::new(&Flat, ball, band(), None);
+        sweeper.work = Counter::new(Allowed::fixed(Cap::new(
+            &Counted {
+                name: "a_rows_cells",
+                unit: "cells",
+            },
+            cells,
+        )));
+        let refused = sweeper.run().expect_err("no cell of the turn settles");
+        (refused, sweeper.work.spent())
+    }
+
     /// **A ball whose boundary passes through a meeting at a first cut is
     /// swept**: a rod of radius 0.1 across a pipe of radius 2, the ball
     /// about a point of their loop with its boundary through the loop's
@@ -3461,32 +3569,46 @@ mod tests {
 
     /// **A discriminant in the band over the whole turn escalates**: no
     /// first cut decides, and the first is kept anyway, so the turn is read
-    /// as one cell, split to the budget. A sweep that dropped every first
+    /// as one cell, split to the floor. A sweep that dropped every first
     /// cut would read the turn over no cell.
     #[test]
     fn a_discriminant_in_the_band_over_the_whole_turn_escalates() {
-        struct Flat;
-        impl Ruled<f64> for Flat {
-            fn lever(&self) -> geom_core::Lever<f64> {
-                geom_core::Lever::curvature_radius(1.0)
-            }
-            fn discriminant(&self, _: &Cell<f64>) -> Iv<f64> {
-                Iv::point(0.0)
-            }
-            fn discriminant_slope(&self, _: &Cell<f64>) -> Iv<f64> {
-                Iv::point(0.0)
-            }
-            fn meeting(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
-                V3::at(Point3::origin())
-            }
-            fn velocity(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
-                V3::at(Point3::origin())
-            }
-        }
         let got = sweep(&Flat, ExtentBall::fixture(Point3::origin(), 1.0), band());
         assert!(
             matches!(got, Err(SweepRefusal::Escalated(_))),
             "a turn in the band escalates: {got:?}"
+        );
+    }
+
+    /// **A sweep out of cells says so, and one at the floor says the
+    /// floor, asked first** ([`super::Sweeper::stuck`]): the cells that
+    /// just reach the floor leave none to split it with, and the sweep
+    /// escalates; one fewer stops it above the floor, and it names its cap
+    /// and no margin, as the section value does after it. Red where the
+    /// cap is asked first, or a spent cap escalates.
+    #[test]
+    fn a_sweep_out_of_cells_is_told_apart_from_one_at_the_floor() {
+        let (_, to_the_floor) = flat_within(super::CELLS.size());
+        let (at_both, read) = flat_within(to_the_floor);
+        assert_eq!(read, to_the_floor);
+        assert!(
+            matches!(at_both, SweepRefusal::Escalated(_)),
+            "at the floor with the cap spent: {at_both:?}"
+        );
+        let (above, _) = flat_within(to_the_floor - 1);
+        let SweepRefusal::Spent(cap) = above else {
+            panic!("above the floor with the cap spent: {above:?}")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent(), cap.factor()),
+            ("a_rows_cells", to_the_floor - 1, None)
+        );
+        let said = crate::SectionError::from(above);
+        assert_eq!(said.refusal(), Ok(geom_core::ladder::Refusal::Unsettled));
+        assert!(
+            said.to_string().ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
+                && !said.to_string().contains("tolerance:"),
+            "{said}"
         );
     }
 
@@ -3847,6 +3969,28 @@ mod tests {
                 Ok(true),
                 "round the rod"
             );
+            // No size of the sweep's cap moves the claim.
+            let sweeps = sweeper.work;
+            sweeper.work = Counter::new(Allowed::fixed(Cap::new(
+                &Counted {
+                    name: "a_rows_cells",
+                    unit: "cells",
+                },
+                0,
+            )));
+            assert_eq!(
+                sweeper.winds_about(&about, whole.clone()),
+                Ok(true),
+                "round the rod with the sweep's cap spent"
+            );
+            // Past its own bound the read claims nothing, and says it was
+            // the bound; at the floor it says the margin.
+            sweeper.work.spend(super::WINDING_CELLS);
+            let piece = |lo: f64, hi: f64| Piece::sheet(Cell::new(lo, hi), Sheet::Plus, false);
+            let mut split = |lo, hi| sweeper.split_piece(&mut vec![piece(lo, hi)], 0, "a margin");
+            assert_eq!(split(0.0, 1.0), Err(super::UNREAD));
+            assert_eq!(split(0.0, super::FLOOR), Err("a margin"));
+            sweeper.work = sweeps;
             // The rise, at the walk's start.
             let mut walk = whole.clone();
             let n = walk.len();
