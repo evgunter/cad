@@ -95,6 +95,10 @@ Measured locally on main `289bf39827` (test profile at opt-level 1), each crown 
 
 where the row wants the refusal at the shared vertex (`Uncertified`, `Departure`). The two faces share the rods' crossing alone, so this is this row's cost class on its own witness. It passes at the default ε and at 1e-12. It is pinned at this stop at 1e-6 (GREEN), so it goes red the day the pair refuses at the vertex there or stops otherwise.
 
+**That pair is certified** once a corner of a rim's arc and a flat rim is read from the arc at its tie (`embedgate/rim-corner-at-a-tie`), and the row's pin at 1e-6 is on the next stop, the same cost class on `B ∖ A`:
+
+    tilts (0, 0.3) B−A: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(4v1), b: FaceKey(6v7) })
+
 ## Merged from `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (2026-12-24)
 
 **The typed refusal beside the vertex.** Two walls whose rims are tangent at

@@ -207,15 +207,26 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
 /// a face of the other, and beside it the two are within the band of
 /// each other out to about `√(4·K·ε)`, where they are apart. Beside what
 /// two faces share distance does not decide, so a pair of cells there is
-/// the certificate's: today each such body is refused at that vertex
-/// (`Uncertified`, `Departure`), and `A ∖ B` and `A ∩ B` are `Embedded`.
+/// the certificate's. `A ∖ B` and `A ∩ B` are `Embedded`, and so is `A ∪ B`
+/// where `A` is cut flat; every other such body is refused at that
+/// vertex (`Uncertified`, `Departure`).
+///
+/// `A ∪ B` is valid at every tilt, apart from the question: `A`'s wall ends
+/// on the lower of the two cuts, so it lies nowhere over `B`'s, and `B`'s
+/// wall lies nowhere under it. The two meet on that plane alone, where the
+/// rods' sections are tangent at the crossing, one inside the other. `A`'s
+/// wall has a corner there, of its section by `B`'s cut and of its own rim.
+/// A rim cut flat is straight in the wall's chart, and the corner is read
+/// from the section, an ellipse (`topo::injective`'s `tied_rims`); where both
+/// are ellipses no reading takes it.
+///
 /// Red where distance reads a pair of cells beside the vertex: the
 /// verifier finds two stations within the band about `3e-5` from it and
 /// answers `Crosses(Coincidence)` on `B ∖ A`, a valid body, at every
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
-    // Pinned red at ε 1e-6: `A ∪ B` at tilts (0, 0.3) spends the pair
+    // Pinned red at ε 1e-6: `B ∖ A` at tilts (0, 0.3) spends the pair
     // budget beside the shared vertex rather than refusing there
     // (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
     test_utils::pinned_red::row(
@@ -223,8 +234,8 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses() {
         &[1e-6],
         "the crossing rims at ε 1e-6",
         &[
-            "tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
-            "a: FaceKey(5v1), b: FaceKey(8v7)",
+            "tilts (0, 0.3) B−A: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
+            "a: FaceKey(4v1), b: FaceKey(6v7)",
         ],
         no_body_at_the_crossing_rims_is_told_it_crosses_as_written,
     );
@@ -289,6 +300,10 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                 );
                 match name {
                     "A−B" | "A∩B" => assert!(
+                        matches!(verdict, Embedding::Embedded),
+                        "{what}: {verdict:?}"
+                    ),
+                    "A∪B" if t_a == 0.0 => assert!(
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
