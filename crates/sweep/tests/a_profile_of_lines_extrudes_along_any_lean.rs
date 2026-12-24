@@ -239,7 +239,8 @@ fn a_leaning_box_shells_to_its_closed_form() {
             tol(),
         )
         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        let hollow = topo::shell(&built.body, wall, tol()).expect("the box hollows");
+        let hollow = topo::shell(&built.body, wall, tol(), geom_core::WorkAllowance::ONE)
+            .expect("the box hollows");
         let height: f64 = rise.abs();
         let apart = |lean: f64| side * height / f64::hypot(lean, height);
         let inner = [apart(a), apart(b), height]
