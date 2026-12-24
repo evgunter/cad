@@ -391,9 +391,9 @@ impl<T: Decide> Dir<T> {
     /// **This direction's side of the plane through the cone's point of
     /// unit normal `n`**, at its own extent: `Σ wᵢ(ûᵢ·n) / Σ(wᵢ / lᵢ)`,
     /// with no division by the sum's norm.
-    pub(crate) fn side(
+    pub(crate) fn side<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         n: Vec3<T>,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
@@ -406,9 +406,9 @@ impl<T: Decide> Dir<T> {
     /// **`x` against the line of `self`, in the direction of the unit
     /// `across`** (`m × û` for a turn, `û` for a lead): `x`'s offset along
     /// `across` at the lesser of the two extents, the stretch both run.
-    pub(super) fn against(
+    pub(super) fn against<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         across: Vec3<T>,
         x: Self,
         rd: Reading<T>,
@@ -422,9 +422,9 @@ impl<T: Decide> Dir<T> {
     /// **`x`'s side of the ray along `self`**, in the plane of unit
     /// normal `m`: Positive to its left about `m`, at the lesser of the
     /// two extents.
-    pub(crate) fn turn(
+    pub(crate) fn turn<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         m: Vec3<T>,
         x: Self,
         rd: Reading<T>,
@@ -434,9 +434,9 @@ impl<T: Decide> Dir<T> {
 
     /// **Whether `x` leads ahead along `self` or behind**, at the lesser of
     /// the two extents.
-    pub(crate) fn ahead(
+    pub(crate) fn ahead<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: Self,
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
