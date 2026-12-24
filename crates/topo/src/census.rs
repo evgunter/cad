@@ -8314,7 +8314,8 @@ fn side_points<T: geom::StoresFoot>(
 /// along (the carrier's parameters run `he_plus` forward), and its
 /// extent from below as the arm. An edge with no certified curve, or a
 /// tangent with no direction (a zero or out-of-format speed), has no
-/// wedge here.
+/// wedge here. Nor has a spline: its slope is no evidence of its
+/// direction ([`ground`]), and the wedge's readings charge no error.
 fn curved_edge_at<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -8330,6 +8331,12 @@ fn curved_edge_at<T: Decide>(
     ) else {
         return Err(unread);
     };
+    if matches!(
+        curve.carrier(),
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
+    ) {
+        return Err(unread);
+    }
     let (f_plus, f_minus) = sides.faces();
     let Ok((dir, _)) = curve.carrier().deriv(t).checked_direction() else {
         return Err(unread);
@@ -10479,6 +10486,7 @@ mod face_pair;
 pub(crate) use face_pair::faces_apart;
 #[cfg(test)]
 mod depth_gap_fuzz;
+mod ground;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
@@ -12322,7 +12330,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             if !held_edge(half.edge) || corner(half.start) || corner(end) {
                 continue;
             }
-            let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
+            let (along, error, line, bend) = half_edge_tangent(body, he, p, band)?;
             let at = |v| geo.vmap.get(&v).copied().ok_or(TouchUnread::Corrupt);
             let ends = if line {
                 Some(LineEnds {
@@ -12334,6 +12342,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             };
             let fan = TangentFan::Edge {
                 along: geom_core::UnitVec3::squared(along),
+                error,
                 reach: reach()?,
                 edge: Bound {
                     edge: half.edge,
@@ -12463,7 +12472,9 @@ fn foot_normal<T: Decide>(
 /// directions holds it**: the departure record's unit direction at its
 /// edge's reach from the vertex, from below and from above
 /// ([`crate::link::Dir::of_departure`]), whether the edge is a line, and
-/// its curvature vector there (nothing on a line).
+/// its curvature vector there (nothing on a line). A spline's direction is
+/// its two faces' and carries its error ([`ground::spline_direction`]),
+/// and it has no bend.
 fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
@@ -12472,15 +12483,47 @@ fn departure<T: Decide>(
     let departure = crate::star::Departure::of(body, v, he)
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
     let dir = crate::link::Dir::of_departure(&departure);
+    let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
+    let edge = body.edge(half.edge).ok_or(TouchUnread::Corrupt)?;
+    if let Some(curve) = edge.certified() {
+        let (t0, t1) = curve.params();
+        let forward = he == edge.record().he_plus;
+        let toward = if forward { (t0, t1) } else { (t1, t0) };
+        let p = *body
+            .get_vertex(v)
+            .and_then(|v| body.get_point(v.point))
+            .ok_or(TouchUnread::Corrupt)?;
+        if let Some(own) = ground::spline_direction(body, half.edge, p, toward)? {
+            let dir = crate::link::Dir::carried_to(own.dir, dir.arm()).astray(Some(own.error));
+            return Ok((dir, false, no_bend()));
+        }
+    }
     Ok(match departure.behind() {
         crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
         crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
     })
 }
 
+/// What [`half_edge_tangent`] reads: the direction, its error, whether the
+/// edge is a line, and its bend.
+type HalfTangent<T> = (Vec3<T>, Option<T>, bool, Vec3<T>);
+
+/// **The bend of an edge that has none to give**: poison, which no reading
+/// one order down decides on. None reads it: each refuses a direction
+/// that carries an error first (`link::second_order`).
+fn no_bend<T: Real>() -> Vec3<T> {
+    Vec3::new(
+        geom_core::poison(),
+        geom_core::poison(),
+        geom_core::poison(),
+    )
+}
+
 /// **Half-edge `he`'s unit direction at `p`**, a point inside its edge,
-/// whether the edge is a line, and its curvature vector there: the
-/// edge's tangent ([`curved::edge_tangent_at`]), turned to the half.
+/// how far that can stand from the true one (`None` where it is taken as
+/// it is), whether the edge is a line, and its curvature vector there: the
+/// edge's tangent ([`curved::edge_tangent_at`]), turned to the half, or a
+/// spline's as [`departure`] reads it.
 /// Where it does not read it refuses as [`curved::edge_tangent_refusal`]
 /// says: a sign in band, or [`TouchUnread::EdgeTangent`] with its reason.
 /// Neither is a tangency a second-order reading would part.
@@ -12489,7 +12532,7 @@ fn half_edge_tangent<T: geom::StoresFoot>(
     he: HalfEdgeKey,
     p: Point3<T>,
     band: Band,
-) -> Result<(Vec3<T>, bool, Vec3<T>), TouchUnread> {
+) -> Result<HalfTangent<T>, TouchUnread> {
     let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
     let edge = body.get_edge(half.edge).ok_or(TouchUnread::Corrupt)?;
     let mut refused = Vec::new();
@@ -12501,12 +12544,24 @@ fn half_edge_tangent<T: geom::StoresFoot>(
         None => return Err(curved::edge_tangent_refusal(&refused)),
     };
     let line = matches!(tangent, curved::EdgeTangent::Straight(_));
-    let d = tangent.dir();
-    Ok((
-        if he == edge.he_plus { d } else { -d },
-        line,
-        tangent.bend(),
-    ))
+    let turned = |d: Vec3<T>| if he == edge.he_plus { d } else { -d };
+    if let curved::EdgeTangent::Curved { t, .. } = tangent {
+        let certified = body
+            .edge(half.edge)
+            .and_then(crate::live::EdgeView::certified);
+        let (t0, t1) = certified.ok_or(TouchUnread::Corrupt)?.params();
+        // Read toward the plus half's end, or, where that is too near to
+        // tell, away from its start.
+        let own = match ground::spline_direction(body, half.edge, p, (t, t1)) {
+            Err(_) => ground::spline_direction(body, half.edge, p, (t, t0))?
+                .map(|own| (-own.dir.get(), own.error)),
+            Ok(own) => own.map(|own| (own.dir.get(), own.error)),
+        };
+        if let Some((d, error)) = own {
+            return Ok((turned(d), Some(error), false, no_bend()));
+        }
+    }
+    Ok((turned(tangent.dir()), None, line, tangent.bend()))
 }
 
 impl<T: geom_brep::ScalarLanes> Link<T> {
@@ -12570,7 +12625,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         let (mut planar, mut into, mut chords) = (Vec::new(), Vec::new(), Vec::new());
         for he in [halves.he_plus, halves.he_minus] {
             let f = body.face_of_half_edge(he).ok_or(TouchUnread::Corrupt)?;
-            let (along, _, _) = half_edge_tangent(body, he, p, band)?;
+            let (along, ..) = half_edge_tangent(body, he, p, band)?;
             if planar_face(geo, f).is_some() {
                 into.push(outward(f)?.cross(along).normalize());
                 if !planar.contains(&f) {

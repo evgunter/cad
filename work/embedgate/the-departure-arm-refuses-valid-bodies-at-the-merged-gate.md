@@ -138,3 +138,13 @@ family. The row is moved with its id and body unchanged. The
 re-measure is owed on `embedgate/gate`'s current tip, together with the
 landing census. Fixes in a curved face's presentation stay inside
 EMBEDCHART's territory in `crates/topo/src/injective.rs`.
+
+## One more body: an arching keel on a flat face (2026-12-24)
+
+A block with a blind pocket whose V-shaped floor has one keel, which arches
+2e-6 rad off the block's bottom and touches it at its two ends alone
+(`pocket` in `crates/topo/src/census/fitted_slope_rows.rs`). At 1e-9 the gate's
+`finish` refuses it, `Uncertified { a: 2v1, b: 9v1, shared: Vertex(9v1), arm:
+Departure }`: `2v1` is the block's bottom and `9v1` one pocket floor. The body
+is valid, whether its keel's spline has its true end slope or one 4.4e-6 off.
+Not traced to an exit.

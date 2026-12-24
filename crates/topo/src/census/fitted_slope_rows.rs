@@ -285,47 +285,49 @@ fn poses() -> [(&'static str, Affine3<f64>); 2] {
     ]
 }
 
-/// **A pocket that breaks out through its block never passes tier 3′**,
-/// whatever its keel's spline says of its end slope: true, or fitted off
-/// the true one by more than the keel's own angle, either way.
+/// **A pocket that breaks out through its block is a crossing**, whatever
+/// its keel's spline says of its end slope: true, or fitted off the true
+/// one by more than the keel's own angle, either way.
 ///
 /// Red where the reading at the tied ends takes the spline's slope for the
 /// keel's direction: the slope lifts the keel off the bottom, the two read
 /// as a touch, and the body passes.
 #[test]
-fn a_pocket_that_sags_through_its_block_never_passes() {
+fn a_pocket_that_sags_through_its_block_crosses_itself() {
     let k = keel();
-    let mut passed = Vec::new();
+    let mut wrong = Vec::new();
     for (pose, motion) in poses() {
         for slope in [0.0, k.slope, -k.slope] {
             let (body, records) = block(k, true, slope, &motion);
-            if validate_pseudomanifold(&body, &records, tol()).is_ok() {
-                passed.push((pose, slope));
+            let read = validate_pseudomanifold(&body, &records, tol());
+            let crosses = |found: &Vec<ValidationError>| {
+                found
+                    .iter()
+                    .any(|e| matches!(e, ValidationError::BoundaryCrossesItself { .. }))
+            };
+            if !read.as_ref().is_err_and(crosses) {
+                wrong.push((pose, slope, read.map(|_| "passes")));
             }
         }
     }
     let deep = HALF * k.angle / 2.0;
     assert!(
-        passed.is_empty(),
-        "{k:?}: a body that breaks out {deep:e} deep passes: {passed:?}"
+        wrong.is_empty(),
+        "{k:?}: a body that breaks out {deep:e} deep is no crossing: {wrong:?}"
     );
 }
 
-/// **A pocket whose keel arches inside its block is never called a
-/// crossing**: it touches the bottom at the keel's two ends alone. With its
-/// true slope it passes.
+/// **A pocket whose keel arches inside its block passes**, whatever its
+/// spline says of its end slope: it touches the bottom at the keel's two
+/// ends alone.
 #[test]
-fn a_pocket_that_arches_inside_its_block_is_no_crossing() {
+fn a_pocket_that_arches_inside_its_block_passes() {
     let k = keel();
     let mut wrong = Vec::new();
     for (pose, motion) in poses() {
         for slope in [0.0, k.slope, -k.slope] {
             let (body, records) = block(k, false, slope, &motion);
-            let crosses =
-                |e: &ValidationError| matches!(e, ValidationError::BoundaryCrossesItself { .. });
-            if let Err(found) = validate_pseudomanifold(&body, &records, tol())
-                && (slope == 0.0 || found.iter().any(crosses))
-            {
+            if let Err(found) = validate_pseudomanifold(&body, &records, tol()) {
                 wrong.push((pose, slope, found));
             }
         }

@@ -646,7 +646,7 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
         let on = rim.eval(t);
         let want = rim.deriv(t).normalize();
         for (he, sign) in [(edge.he_plus, T::one()), (edge.he_minus, -T::one())] {
-            let (d, line, _) = half_edge_tangent(&body, he, on, band())
+            let (d, _, line, _) = half_edge_tangent(&body, he, on, band())
                 .unwrap_or_else(|why| panic!("{scalar}: on the rim, {why:?}"));
             assert!(!line, "{scalar}: the rim is no line");
             let gap = upper((d - want * sign).norm());

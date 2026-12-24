@@ -671,3 +671,153 @@ fn a_frame_direction_opposite_the_normal_turns_no_fan() {
         TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable))
     );
 }
+
+/// **A direction known within an error decides nothing that the error could
+/// change** ([`Dir::astray`]). A corner stands with its apex on a floor, one
+/// of its edges leaving at a small angle to the floor; the link is given
+/// that edge off its true angle by its error, either way. An edge above
+/// the floor is a touch and is never called a crossing, and one below it
+/// is a crossing and never rests. An error of a tenth of the band leaves a
+/// clear angle read.
+///
+/// Red where a sign, or a Zero, is taken without the error.
+#[test]
+fn a_reading_the_error_could_change_is_undecided() {
+    let (k, eps) = (edges(3), Tol::witness().eps());
+    let read_off = |angle: f64, error: Option<f64>| {
+        let ray = v(angle.cos(), 0.0, angle.sin());
+        let ring = [ray, v(-0.2, 0.3, 1.0), v(-0.1, -0.4, 1.0)];
+        let mut s = corner(&ring, true, &k, &[0]);
+        for (a, b) in s.iter_mut().flat_map(|f| f.sector.wedges.iter_mut()) {
+            for d in [a, b] {
+                if (d.unit().get() - ray).norm() < 1e-14 {
+                    *d = d.astray(error);
+                }
+            }
+        }
+        s.push(whole(plane(v(0.0, 0.0, 1.0)), true));
+        read(s)
+    };
+    let mut undecided = 0;
+    for error in [0.1 * eps, 0.9 * eps, 3.0 * eps, 40.0 * eps, 4.4e-6] {
+        for angle in [0.3, 1.2, 4.0, 9.0, 11.0, 30.0, 1e3, 1e5].map(|a: f64| a * eps) {
+            for (below, given) in [
+                (false, angle - error),
+                (false, angle + error),
+                (true, -angle - error),
+                (true, -angle + error),
+            ] {
+                let got = read_off(given, Some(error));
+                match got {
+                    TouchVerdict::Crossing => assert!(
+                        below,
+                        "a touch {angle:e} above, given {given:e} within {error:e}, crosses"
+                    ),
+                    // An edge below by no more than the band is a touch as
+                    // the band reads one.
+                    TouchVerdict::Rest(_) => assert!(
+                        !below || angle <= eps,
+                        "a crossing {angle:e} deep, given {given:e} within {error:e}, rests"
+                    ),
+                    TouchVerdict::Unread(_) => {
+                        undecided += 1;
+                        assert!(
+                            error > 0.2 * eps || angle < 30.0 * eps,
+                            "{angle:e}, given {given:e} within {error:e}: {got:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(undecided > 0, "no error reached the band");
+    // Taken as exact, the same directions call a touch a crossing and rest
+    // a crossing.
+    assert_eq!(
+        read_off(1e3 * eps - 4e3 * eps, None),
+        TouchVerdict::Crossing
+    );
+    assert!(matches!(
+        read_off(-1e3 * eps + 4e3 * eps, None),
+        TouchVerdict::Rest(_)
+    ));
+}
+
+/// **Two sheets that share an edge and cross never rest, however well the
+/// edge is known.** Two faces past half a turn leave one edge along `x` in
+/// two square planes, so both run on through `−x`, where they cross; a
+/// third closes the corner. With the shared edge known exactly, or well
+/// within the band, the link is a crossing. With an error past the band it
+/// is undecided, since what lies on what along the edge is the error's.
+///
+/// Red where a shared edge excuses the two faces along it.
+#[test]
+fn two_sheets_that_share_an_edge_and_cross_never_rest() {
+    let (k, eps) = (edges(3), Tol::witness().eps());
+    let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+    let read_with = |error: Option<f64>| {
+        let shared = Dir::row(x).astray(error);
+        let (c, d) = (Dir::row(-y), Dir::row(-z));
+        let face = |m: Vec3<f64>, (d0, i): (Dir<f64>, usize), (d1, j): (Dir<f64>, usize)| {
+            let fan = TangentFan::Corner {
+                d0,
+                d1,
+                bounds: [tag(k[i], false), tag(k[j], false)],
+                spur: false,
+            };
+            let along = geom_brep::FaceSense::ALONG;
+            sector(plane(m), along, m, Point3::origin(), fan, band())
+        };
+        let sectors = [
+            face(z, (shared, 0), (c, 1)),
+            face(y, (d, 2), (shared, 0)),
+            face(x, (c, 1), (d, 2)),
+        ];
+        match sectors.into_iter().collect::<Result<Vec<_>, _>>() {
+            Ok(sectors) => read(sectors),
+            Err(why) => TouchVerdict::Unread(why),
+        }
+    };
+    assert_eq!(read_with(None), TouchVerdict::Crossing, "known exactly");
+    let well = read_with(Some(0.1 * eps));
+    assert_eq!(well, TouchVerdict::Crossing, "within a tenth of the band");
+    for error in [3.0 * eps, 1e3 * eps, 4.4e-6] {
+        let got = read_with(Some(error));
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{error:e}: {got:?}");
+    }
+}
+
+/// **No reading one order down takes a spline edge** (`second_order`): a
+/// corner's edge along a ball's tangent plane parts from the ball by its
+/// bend, and a cusp's two edges by theirs. Each reads where the edge is
+/// known exactly; known within a hundredth of the band, it is a spline's,
+/// whose bend is no evidence, and nothing is read.
+#[test]
+fn no_reading_one_order_down_takes_a_spline_edge() {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    let small = Some(0.01 * Tol::witness().eps());
+    let x = v(1.0, 0.0, 0.0);
+    let ring = [x, v(-0.2, 0.3, 1.0), v(-0.1, -0.4, 1.0)];
+    let on_ball = |error: Option<f64>| {
+        let mut s = corner(&ring, true, &edges(3), &[0]);
+        for (a, b) in s.iter_mut().flat_map(|f| f.sector.wedges.iter_mut()) {
+            for d in [a, b] {
+                if (d.unit().get() - x).norm() < 1e-14 {
+                    *d = d.astray(error);
+                }
+            }
+        }
+        s.push(whole(sphere(-1.0), true));
+        read(s)
+    };
+    assert!(matches!(on_ball(None), TouchVerdict::Rest(_)));
+    assert_eq!(on_ball(small), TouchVerdict::Unread(unread));
+    let cusp = |error: Option<f64>| {
+        let (d0, d1) = (Dir::row(x), Dir::row(x).astray(error));
+        let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)];
+        let z = v(0.0, 0.0, 1.0);
+        corner_fan(Point3::origin(), z, (d0, d1), bends, false, band()).map(|t| t.fan().is_some())
+    };
+    assert_eq!(cusp(None), Ok(false), "a horn");
+    assert_eq!(cusp(small), Err(unread), "a spline's cusp");
+}
