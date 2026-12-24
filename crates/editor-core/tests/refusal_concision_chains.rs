@@ -3840,14 +3840,6 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             }),
         ),
         (
-            "SectionShapeMismatch(ellipse)",
-            mismatched(Vertices {
-                loop_index: 1,
-                first: outline(4, F::Rectangle, Some(1)),
-                this: outline(1, F::Ellipse, Some(2)),
-            }),
-        ),
-        (
             "SectionShapeMismatch(rectangle)",
             mismatched(Vertices {
                 loop_index: 1,

@@ -460,7 +460,8 @@ pub enum LoopProgram<S = crate::VarId> {
     Ellipse {
         /// The ellipse's centre.
         centre: [S; 2],
-        /// The direction `a` lies along (ratio only).
+        /// The direction `a` lies along (ratio only, but one whose length
+        /// is within the tolerance of zero refuses).
         along: [S; 2],
         /// The semi-axis along `along`.
         a: S,

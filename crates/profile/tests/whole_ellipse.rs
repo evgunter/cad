@@ -269,29 +269,37 @@ fn table(angle: f64, from: UnitVec2<f64>, sweep: f64) -> ProfileLoop<f64> {
     RawLoop::new([(ellipse.on_phase(from), Segment::Ellipse(ellipse))])
 }
 
-/// **The loop `ellipse` draws lifts back bit for bit**, and so do its
-/// centre and both semi-axes. The loop holds the direction normalized, so
-/// a direction written as a unit vector comes back to its rounding, and
-/// one of another length comes back as the unit vector along it.
+/// **The loop `ellipse` draws lifts back**: its centre and both semi-axes
+/// bit for bit, and its direction as the unit vector along the one
+/// written, which is all the loop holds of it. The step normalizes that
+/// unit vector again, so the loop it redraws can differ in its last bits
+/// ([`Fidelity::ValueEqual`]), and does for some of these.
 #[test]
-fn its_loop_lifts_back_bit_for_bit() {
-    for k in 0..40 {
-        let angle = 0.37 * f64::from(k);
-        let unit = UnitVec2::<f64>::of_angle(angle).get();
+fn its_loop_lifts_back_to_the_last_bits_of_its_direction() {
+    let unit = (0..40).map(|k| {
+        let u = UnitVec2::<f64>::of_angle(0.37 * f64::from(k)).get();
+        (u.x, u.y)
+    });
+    let any = (1..40).map(|k| (f64::from(k) * 0.3 - 5.0, 7.0 - f64::from(k)));
+    let mut moved = 0;
+    for along in unit.chain([(3.0, 4.0), (-1e3, 1.0)]).chain(any) {
         for (a, b) in [(2.0, 0.7), (0.1, 0.3)] {
-            let written = draw((unit.x, unit.y), a, b).unwrap();
-            let drawn = written.loop_.clone().into_loop();
+            let drawn = draw(along, a, b).unwrap().loop_.into_loop();
             let LiftOutcome::Lifted {
-                program, fidelity, ..
+                program,
+                fidelity,
+                worst_abs,
+                ..
             } = lift_checked(&drawn, tol())
             else {
-                panic!("angle {angle}: the loop lifts");
+                panic!("{along:?}: the loop lifts");
             };
-            assert_eq!(fidelity, Fidelity::BitIdentical, "angle {angle}");
+            moved += usize::from(fidelity == Fidelity::ValueEqual);
+            assert!(worst_abs < 1e-15, "{along:?}: off by {worst_abs}");
             let [
                 Step::Ellipse {
                     centre,
-                    along,
+                    along: lifted,
                     a: la,
                     b: lb,
                 },
@@ -302,12 +310,77 @@ fn its_loop_lifts_back_bit_for_bit() {
             assert_eq!(
                 [centre.x, centre.y, la, lb].map(f64::to_bits),
                 [C.x, C.y, a, b].map(f64::to_bits),
-                "angle {angle}"
+                "{along:?}"
             );
-            let near = (along - unit).norm();
-            assert!(near < 1e-15, "angle {angle}: {along:?} for {unit:?}");
+            let written = Vec2::new(along.0, along.1);
+            let near = (lifted - written * (1.0 / written.norm())).norm();
+            assert!(near < 1e-15, "{along:?}: {lifted:?}");
         }
     }
+    assert!(moved > 0, "some direction moves a last bit");
+}
+
+/// **What keeps a stored whole ellipse from lifting is said as it is**: a
+/// large slender one from any axis end lifts, since its vertex is rounded
+/// at its size; one whose vertex is off the end by less than the
+/// tolerance is a mismatch, with how far; one that `ellipse` refuses says
+/// why.
+#[test]
+fn a_stored_one_says_what_keeps_it() {
+    let at = |a: f64, b: f64, angle: f64, phase: UnitVec2<f64>| {
+        let ellipse = Ellipse2 {
+            centre: C,
+            principal: UnitVec2::of_angle(angle),
+            semi_u: a,
+            semi_v: b,
+            sweep: TAU,
+        };
+        RawLoop::new([(ellipse.on_phase(phase), Segment::Ellipse(ellipse))])
+    };
+    // Each end's phase as an angle's cosine and sine, which are not
+    // exactly 0 and 1.
+    let mut rounded = 0;
+    for k in 0..60 {
+        let turn = 0.11 * f64::from(k);
+        for end in 0..4 {
+            let phase = UnitVec2::of_angle(f64::from(end) * FRAC_PI_2);
+            let got = lift_checked(&at(90.0, 0.09, turn, phase), tol());
+            let LiftOutcome::Lifted { worst_abs, .. } = got else {
+                panic!("turned {turn}, end {end}: {got:?}");
+            };
+            rounded += usize::from(worst_abs > 1e-14);
+        }
+    }
+    assert!(rounded > 0, "some vertex is rounded past its own last bits");
+
+    let half_eps = UnitVec2::of_angle(0.5 * tol().eps());
+    let got = lift_checked(&at(2.0, 1.0, 0.3, half_eps), tol());
+    match got {
+        LiftOutcome::Mismatch { worst_abs, .. } => {
+            assert!((worst_abs / tol().eps() - 0.5).abs() < 0.1, "{worst_abs}");
+        }
+        // Half of 1e-12 is a rounding of its own.
+        LiftOutcome::Lifted { .. } if tol().eps() < 1e-11 => {}
+        _ => panic!("a vertex half the tolerance off the end: {got:?}"),
+    }
+
+    // Ten kilometres at 1e-12 is past what some scenes resolve, and the
+    // step's own refusal says so.
+    let mut refused = 0;
+    for k in 0..200 {
+        let drawn = at(1e4, 330.0, 0.031 * f64::from(k), UnitVec2::exact_x());
+        match lift_checked(&drawn, tol()) {
+            LiftOutcome::Lifted { .. } => {}
+            LiftOutcome::ReplayRefused { .. }
+            | LiftOutcome::Refused(LiftRefusal::Unclassified(_))
+                if tol().eps() < 1e-11 =>
+            {
+                refused += 1;
+            }
+            got => panic!("turn {k}: {got:?}"),
+        }
+    }
+    assert_eq!(refused > 0, tol().eps() < 1e-11);
 }
 
 /// **A stored whole ellipse lifts to `ellipse` from the end of either

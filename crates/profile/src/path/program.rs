@@ -2183,7 +2183,9 @@ transition_table! {
     verb Ellipse {
         #[doc = " The ellipse's centre."]
         centre: Point2<T>,
-        #[doc = " The direction the semi-axis `a` lies along. Only its ratio is read."]
+        #[doc = " The direction the semi-axis `a` lies along. Only its ratio is read,"]
+        #[doc = " but its length is checked as a length is: one within the tolerance"]
+        #[doc = " of zero refuses, so write it near 1."]
         along: geom_core::Vec2<T>,
         #[doc = " The semi-axis along `along` (definitely positive)."]
         a: T,

@@ -1815,8 +1815,9 @@ never used again.
 
 In Python the edit is `DocEdit.define_var(VarName(…),
 FreeVar.length(…))`. `circle`, `circle_split`, `ellipse` and `rectangle`
-take a `Var` or a `Formula` wherever they take a value, so both
-holes can read `hole_r`:
+take a `Var` or a `Formula` for a length, an angle or a component of
+`ellipse`'s direction (`circle_split`'s count is a plain integer), so
+both holes can read `hole_r`:
 
 ```python
 from pncad import Doc, DocEdit, FreeVar, Node, VarName, circle, m, rectangle

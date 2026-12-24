@@ -1927,12 +1927,13 @@ def ellipse(
     b: _LengthArg,
 ) -> ClosedLoop:
     """The whole ellipse as one step: its semi-axis `a` lies along
-    `along`, of which only the ratio is read, and `b` across it, either
-    the longer. It is one turn counterclockwise from the end of `a`, its
+    `along`, and `b` across it, either the longer. Only the ratio of
+    `along` is read, but its length is checked as a length in metres is:
+    one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
     `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
     refuse, naming `circle`. Its arguments are read as `circle`'s are.
-    Not yet: a profile of an ellipse and another loop refuses, and an
-    `extrude` or `revolve` of one does."""
+    Not yet: a profile of an ellipse and another loop refuses, and so
+    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,

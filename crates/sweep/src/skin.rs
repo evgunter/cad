@@ -520,9 +520,6 @@ pub enum LoopForm {
     Circle,
     /// A `circle_split`: as many arcs as it is given, from its phase.
     SplitCircle,
-    /// An `ellipse`: one vertex, at the end of its first semi-axis. Its
-    /// author gives it more by drawing it as a path of ellipse arcs.
-    Ellipse,
     /// A `rectangle`: one step, which takes no point and starts at one
     /// corner.
     Rectangle,
@@ -532,8 +529,7 @@ pub enum LoopForm {
 
 impl LoopOutline {
     /// Whether it takes any count of vertices by being split: a circle,
-    /// a split circle, and the one-vertex loop, which is a full turn (an
-    /// ellipse's, or one whose form does not say).
+    /// a split circle, and the one-vertex loop, which is a full turn.
     fn splits(self) -> bool {
         matches!(self.form, LoopForm::Circle | LoopForm::SplitCircle) || self.vertices == 1
     }
@@ -663,11 +659,6 @@ impl SectionMismatch {
                         out.write_str("split ")?;
                         loop_of(out, first_changes)?;
                         write!(out, " into {} arcs, turned to start", to.vertices)?;
-                    }
-                    LoopForm::Ellipse => {
-                        out.write_str("draw ")?;
-                        loop_of(out, first_changes)?;
-                        write!(out, " as {} ellipse arcs, starting", to.vertices)?;
                     }
                     _ if from.splits() => {
                         out.write_str("write ")?;
@@ -1976,17 +1967,35 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
     Ok(())
 }
 
-/// Every canonical section has a loop, section 0's loop count and then,
-/// loop by loop, its vertex count: the shape a by-index pairing needs.
+/// Every canonical section has a loop and no ellipse arc, section 0's
+/// loop count and then, loop by loop, its vertex count: the shape a
+/// by-index pairing needs.
+///
+/// An ellipse arc comes before the counts, because no count of vertices
+/// gives a section that has one a wall, and a refusal of the count would
+/// ask for a change that cannot help.
 ///
 /// # Errors
 ///
 /// [`SkinError::Section`] naming the first section with no loops, then
+/// the first with an ellipse arc ([`SegmentError::EllipseUnbuilt`]), then
 /// [`SkinError::SectionShapeMismatch`] naming the disagreeing section
 /// and what differs.
 pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result<(), SkinError> {
     if let Some(section) = validated.iter().position(|s| s.loops().is_empty()) {
         return Err(section_refusal(section, ProfileRefusal::Empty));
+    }
+    let is_ellipse =
+        |s: &profile::ValidatedSegment<T>| matches!(s.kind, profile::SegmentKind::Ellipse { .. });
+    if let Some(section) = validated.iter().position(|s| {
+        s.loops()
+            .iter()
+            .any(|l| l.segments().iter().any(is_ellipse))
+    }) {
+        return Err(section_refusal(
+            section,
+            ProfileRefusal::Segment(SegmentError::EllipseUnbuilt),
+        ));
     }
     let loops = validated[0].loops().len();
     for (i, s) in validated.iter().enumerate().skip(1) {

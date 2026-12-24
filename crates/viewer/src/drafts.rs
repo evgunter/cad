@@ -2996,7 +2996,7 @@ pub(crate) fn template_steps(
                     width: sketch::NOTHING_DRAWN,
                     height: sketch::NOTHING_DRAWN,
                 }],
-                ShapeKind::Path => Vec::new(),
+                ShapeKind::Path => unreachable!("a path has returned"),
             },
             false,
         ));
@@ -3012,13 +3012,21 @@ pub(crate) fn template_steps(
     let spot = Point2::new(counted(spot.x), counted(spot.y));
     // What fits at the spot, a round number of `step` where one does.
     let within = |room_for: f64| round_within(room_for, step, metres).map(counted);
+    // The reach of a round loop at the spot, and whether it is `wanted`:
+    // that where there is half as much room again, else what fits so.
+    let reach = |wanted: f64| {
+        if clear >= 1.5 * wanted {
+            Some((wanted, true))
+        } else {
+            within(clear / 1.5).map(|less| (less, false))
+        }
+    };
     match kind {
         ShapeKind::Circle => {
             let wanted = room
                 .like
                 .unwrap_or_else(|| counted(round_down(0.25 * w.min(h), step)));
-            let fits = clear >= 1.5 * wanted;
-            let radius = if fits { wanted } else { within(clear / 1.5)? };
+            let (radius, fits) = reach(wanted)?;
             Some((
                 vec![Step::Circle {
                     centre: spot,
@@ -3029,11 +3037,7 @@ pub(crate) fn template_steps(
         }
         ShapeKind::Ellipse => {
             let wanted = counted(round_down(0.25 * w.min(h), step));
-            let a = if clear >= 1.5 * wanted {
-                wanted
-            } else {
-                within(clear / 1.5)?
-            };
+            let (a, _) = reach(wanted)?;
             Some((
                 vec![Step::Ellipse {
                     centre: spot,
@@ -3044,7 +3048,7 @@ pub(crate) fn template_steps(
                 false,
             ))
         }
-        ShapeKind::Path => Some((Vec::new(), false)),
+        ShapeKind::Path => unreachable!("a path has returned"),
         ShapeKind::Rectangle => {
             let (width, height) = (round_down(0.5 * w, step), round_down(0.5 * h, step));
             let half_diagonal = 0.5 * length_of(width, height);
