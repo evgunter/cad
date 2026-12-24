@@ -4737,3 +4737,11 @@ PR 10160).
   a reader has to choose, and `Doc::slots` is the whole.
 - **Files that hold a revolve do not open any more.** Before release nothing is
   migrated (DESIGN, Band 4). `scripts/revolve_axis_lines.py` rewrites one.
+
+**2026-12-24 06:46Z. PR 10323's hosted run named three things that no local
+gate had** (UX orchestrator). `demos/tour` was unformatted, since `cargo fmt
+--all` stops at the workspace; two `zip`s had no `strict=`, since nobody ran
+`ruff`; and a row of PR 10305 costs 1.4 s, since that PR landed on local
+evidence and its time was never read on a runner. **Class: a landing without
+the hosted run has to run what only the hosted run does**, or name it as not
+run. The lanes' local gate (`ux/briefs`) lists the first two now.
