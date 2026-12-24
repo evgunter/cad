@@ -314,8 +314,6 @@ fn greatest(x: Interval) -> f64 {
 /// # Errors
 ///
 /// [`GrowthRefusal`].
-// bounds: growth — PR 10289 (2026-12-23), a blend is the one that its edge grows into: crosses the
-// supports into certification arithmetic, where every reading is taken
 pub fn grow<T: CertifiedBounds>(
     supports: [&Surface<T>; 2],
     sides: [SurfaceSide; 2],
