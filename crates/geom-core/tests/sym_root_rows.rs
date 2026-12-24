@@ -642,7 +642,7 @@ fn z(x: Sym<Interval>) -> Sym<Interval> {
 }
 
 /// **A zero through the read's arm is a zero**, in a product and under
-/// a `copysign` as at the node itself. `dihedral_wedge`'s margin is
+/// a `copysign` as at the node itself. `geom_brep::WedgeRead::Wedge`'s margin is
 /// `sin θ · arm`; at a tangent join `sin θ` is the zero form under the
 /// early walk's rules, and the lever arm is a `min` the read settles.
 /// With the read shut a zero that rests on the arm is not reached.

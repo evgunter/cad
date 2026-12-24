@@ -28,8 +28,8 @@
 //! **Through the Euler doors the shape is a rim-only cap**: a sphere
 //! face whose one loop is two rim arcs and no meridian. With the gap
 //! inside the band, the shape door and the flux lane answer on the same
-//! undecidable gap (the shape door on `props_rim_side`, the flux lane
-//! on its loop's closure, `props_loop_closed`); at `Δv = 0` the
+//! undecidable gap (the shape door on `geom_brep::RimRead::Side`, the flux lane
+//! on its loop's closure, `geom_brep::SphereFaceRead::LoopClosed`); at `Δv = 0` the
 //! door admits the face and the flux lane measures it under its bit —
 //! the two caps sum to the sphere's closed forms. `mesh::tessellate`
 //! refuses it typed either way, at the lift's door: as built the body
@@ -262,8 +262,8 @@ fn the_remint_admits_every_gap_the_certifying_doors_build() {
 ///   gap apart, so whether they meet is exactly what cannot be decided.
 ///   **Both** the shape door and the flux lane say so: the door's
 ///   rim-side unanimity asks which extreme each rim sits at and
-///   escalates `props_rim_side` typed, and the flux lane escalates its
-///   closure decide `props_loop_closed` typed.
+///   escalates `geom_brep::RimRead::Side` typed, and the flux lane escalates its
+///   closure decide `geom_brep::SphereFaceRead::LoopClosed` typed.
 ///
 /// What `mesh::tessellate` answers for the same two bodies is the next
 /// row.
@@ -288,7 +288,7 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
                     matches!(
                         &door,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some("props_rim_side")
+                            if cause.predicate == Some(geom_brep::RimRead::Side.key())
                     ),
                     "the gap is undecidable at the door too: {door:?}"
                 );
@@ -296,7 +296,7 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
                     matches!(
                         &flux,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some("props_loop_closed")
+                            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopClosed.key())
                     ),
                     "{flux:?}"
                 );

@@ -18,7 +18,7 @@
 //!    torus's normal there, which lies in that point's meridian plane, so
 //!    the plane touches the torus only at the tube circle about `k±`,
 //!    where that circle's distance from it is `r`: the rows `r − |h ∓
-//!    s·R|` (`pt_near_tube`, `pt_far_tube`), distances the band reads
+//!    s·R|` (`PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`), distances the band reads
 //!    as they stand. `Zero` on either is a tangency.
 //!
 //! # The section
@@ -32,13 +32,13 @@
 //! circles about its axis. A plane square to the axis on the tube's top
 //! or bottom is tangent along the circle there, which the component
 //! carries as the tangency's locus ([`ClassCarrier::Tangent`]), the cap
-//! row `pt_cap_gap` its decided tangency; past it the plane misses.
+//! row `SectionPoseRead::PlaneTorusCap` its decided tangency; past it the plane misses.
 //!
 //! **A tilted pose**: the rows count the loops (the section certificate's `PlaneCut`, read
 //! on this pose): a plane cutting both tube circles of the meridian
 //! plane through `n` crosses every meridian, two loops round the axis; a
 //! plane passing between them (`s·R − r − |h|` positive,
-//! `pt_between_tubes`) cuts two loops round the tube; one cutting a
+//! `PlaneTorusRead::BetweenTubes`) cuts two loops round the tube; one cutting a
 //! single tube circle cuts one null loop; any other misses the torus.
 //! Each loop is the general rung's carrier ([`ClassCarrier::General`]),
 //! marched over the torus's ball and matched to the count by its
@@ -48,6 +48,7 @@
 //! touches the tube's outer half, an extreme of the height, and a loop,
 //! classification only, at a saddle on the inner half.
 
+use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
@@ -59,15 +60,19 @@ use super::{
 use crate::ExtentBall;
 use crate::intersect::{PlaneTorusSection, SectionError};
 
-/// The near-tube row: the plane against the tube circle about `k₊`.
-const NEAR: &str = "pt_near_tube";
-/// The far-tube row: the plane against the tube circle about `k₋`.
-const FAR: &str = "pt_far_tube";
-/// The between row: the plane passes between the two tube circles.
-const BETWEEN: &str = "pt_between_tubes";
-/// The cap row: a plane square to the axis against the tube's top or
-/// bottom ([`crate::plane_torus_section`]).
-const CAP: &str = "pt_cap_gap";
+geom_core::decisions! {
+    /// How a plane stands to a torus's tube circles.
+    pub enum PlaneTorusRead {
+        /// The plane cuts the near tube circle.
+        NearTube,
+        /// The plane cuts the far tube circle.
+        FarTube,
+        /// The plane passes between the two tube circles.
+        BetweenTubes,
+        /// A touch is an extreme of the torus, not a saddle.
+        TouchExtreme,
+    }
+}
 
 /// **How the plane cuts the torus**, decided over a transverse gap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,7 +169,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                 Ok((_, Some(margin))) => (
                     PtStance::Closed,
                     TorusGap::Tangent {
-                        row: CAP,
+                        row: SectionPoseRead::PlaneTorusCap.key(),
                         margin: *margin,
                         at: None,
                     },
@@ -357,7 +362,7 @@ impl<T: Decide> PlaneTorusMeridian<T> {
     }
 
     /// **The count, or where it pinches** (module docs, the section):
-    /// `pt_near_tube`, `pt_far_tube`, then `pt_between_tubes` where the
+    /// `PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`, then `PlaneTorusRead::BetweenTubes` where the
     /// plane cuts neither tube circle.
     ///
     /// # Errors
@@ -365,29 +370,39 @@ impl<T: Decide> PlaneTorusMeridian<T> {
     /// [`PtPinch`]: a row decided `Zero`, or one in the band.
     pub fn cut(&self, band: Band) -> Result<PtCut, PtPinch> {
         let ([big_r, r], h, s) = (self.radii, self.h, self.s);
-        let read = |row: &'static str, datum: T, near: Option<bool>| match decide_reported(
+        let read = |row: PlaneTorusRead, datum: T, near: Option<bool>| match decide_reported(
             row,
             Margin::of(datum),
             band,
         ) {
             Ok(d) if d.sign == Sign::Zero => Err(PtPinch::Zero {
-                row,
+                row: row.key(),
                 margin: d.margin,
                 near,
             }),
             Ok(d) => Ok(d.sign == Sign::Positive),
-            Err(diag) => Err(PtPinch::Undecided(diag)),
+            Err(diag) => Err(PtPinch::Undecided(diag.erased())),
         };
-        let near = read(NEAR, r - (h - s * big_r).abs(), Some(true))?;
-        let far = read(FAR, r - (h + s * big_r).abs(), Some(false))?;
+        let near = read(
+            PlaneTorusRead::NearTube,
+            r - (h - s * big_r).abs(),
+            Some(true),
+        )?;
+        let far = read(
+            PlaneTorusRead::FarTube,
+            r - (h + s * big_r).abs(),
+            Some(false),
+        )?;
         Ok(match (near, far) {
             (true, true) => PtCut::AroundAxis,
             (true, false) => PtCut::Null { near: true },
             (false, true) => PtCut::Null { near: false },
-            (false, false) => match read(BETWEEN, s * big_r - r - h.abs(), None)? {
-                true => PtCut::AroundTube,
-                false => PtCut::Empty,
-            },
+            (false, false) => {
+                match read(PlaneTorusRead::BetweenTubes, s * big_r - r - h.abs(), None)? {
+                    true => PtCut::AroundTube,
+                    false => PtCut::Empty,
+                }
+            }
         })
     }
 
@@ -422,7 +437,7 @@ impl<T: Decide> PlaneTorusMeridian<T> {
     /// plane normal to the axis that height has the forced critical
     /// points alone, `±(sR + r)`, its extremes, and `±(sR − r)`, its
     /// saddles; at the tangency `|d_σ| = r`, so the foot is an extreme
-    /// where `σ·d_σ` is positive (`pt_touch_extreme`). At a saddle the
+    /// where `σ·d_σ` is positive (`PlaneTorusRead::TouchExtreme`). At a saddle the
     /// section is a node, which no point stands for: `None`, as where the
     /// reading is in band or not finite. A plane normal to the axis is
     /// tangent along a parallel, which the caller reads first.
@@ -431,7 +446,7 @@ impl<T: Decide> PlaneTorusMeridian<T> {
         let ([big_r, _], sigma) = (self.radii, Self::sigma(near));
         let d = self.h - sigma * self.s * big_r;
         let extreme = matches!(
-            geom_core::k_stats::decide("pt_touch_extreme", Margin::of(sigma * d), band),
+            geom_core::k_stats::decide(PlaneTorusRead::TouchExtreme, Margin::of(sigma * d), band),
             Ok(Sign::Positive)
         );
         if !extreme {

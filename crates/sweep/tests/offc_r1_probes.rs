@@ -461,6 +461,53 @@ fn a_boolean_against_the_twisted_approx_body_refuses_typed() {
     );
 }
 
+/// **The split reads a finished body's `Approx` walls whole**: a plane
+/// over the body clears every wall's box and returns the body, its
+/// volume unchanged, on its side; one through it refuses at the gate,
+/// naming an `Approx` wall.
+#[test]
+fn a_split_clears_or_refuses_a_finished_approx_walled_body() {
+    let Some((body, _)) = twisted_approx() else {
+        return;
+    };
+    let volume = |body: &topo::AtRestBody<f64>| {
+        topo::test_support::pinned_volume("the clear split", body, Tol::witness()).volume
+    };
+    let body = finished("the twisted Approx body", body, Tol::witness());
+    let level = |z: f64| topo::SplitPlane {
+        origin: Point3::new(0.0, 0.0, z),
+        normal: geom_core::UnitVec3::new(Vec3::unit_z(), "the cut's normal", band()).expect("ẑ"),
+    };
+    let top = body
+        .points()
+        .map(|(_, p)| p.z)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let bottom = body
+        .points()
+        .map(|(_, p)| p.z)
+        .fold(f64::INFINITY, f64::min);
+
+    let over = topo::split(&body, &level(top + 1.0), Tol::witness()).expect("a clear plane");
+    let (topo::SplitPart::Empty, topo::SplitPart::Body(below)) = (&over.above, &over.below) else {
+        panic!("the plane over the body leaves it all below");
+    };
+    assert_eq!(topo::validate_geometric(below, Tol::witness()), Ok(()));
+    assert_eq!(volume(below), volume(&body), "nothing was cut");
+
+    let through = topo::split(&body, &level((top + bottom) / 2.0), Tol::witness())
+        .expect_err("the split has no Approx section");
+    assert!(
+        matches!(
+            through,
+            topo::SplitError::Reduce(topo::SplitReduceError::CurvedBooleanUnsupported {
+                kind: geom::SurfaceKind::Approx,
+                ..
+            })
+        ),
+        "expected the gate's refusal on an Approx wall, got {through:?}"
+    );
+}
+
 /// **A genuinely skinned base's offset on a box cap**: a doubly-curved
 /// bicubic base's certified offset surface set on a box cap (`Line`
 /// carriers, so the FACE rule would decide) re-certifies at rest, and the
@@ -492,9 +539,9 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     .expect("the attach-layer door accepts a live face");
     // The cap's edges keep the box's line descriptions under the
     // offset surface, so the box is not a finished body and no boolean
-    // takes it: the germ-pair refusal naming `Approx` against `Plane` is
-    // reached by no row through the public door
-    // (`work/gauge/an-approx-face-on-line-edges-has-no-finished-fixture.md`).
+    // takes it: the refusal naming `Approx` against `Plane` is pinned on a
+    // finished body
+    // (`a_boolean_against_the_twisted_approx_body_refuses_typed`).
     let errors = topo::finish(topo::Built::of(a), Tol::witness())
         .expect_err("the stranded cap is not a finished body");
     assert_eq!(

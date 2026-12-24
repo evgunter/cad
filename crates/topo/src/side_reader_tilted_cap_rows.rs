@@ -386,7 +386,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
             .iter()
             .map(geom_core::k_stats::Escalation::predicate)
             .collect::<Vec<_>>(),
-        [crate::side_reader::SIDE],
+        [crate::side_reader::SideAtInfinityRead::Side.key()],
         "one escalation, the reader's: {log:?}"
     );
     let here: Vec<_> = (0..4).map(|_| read(half, tilt).1).collect();

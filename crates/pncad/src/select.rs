@@ -132,7 +132,7 @@ pub use topo::GlueClass;
 /// re-exported from the kernel's read-back module so a façade user
 /// names one crate, not two. [`ReadbackError::Dangling`]'s payload is
 /// an [`EntityId`](topo::EntityId), carried with the keys.
-pub use topo::readback::{Pose, ReadbackError};
+pub use topo::readback::{CarrierKind, Pose, ReadbackError};
 
 // **Picking: the fourth door onto a name.** The three above answer
 // "which entities match this shape" (`select`), "where is this named

@@ -78,7 +78,7 @@ fn control() -> Vec<LoopEdge<f64>> {
 /// `[0.7, V1]`, tags chained as if adjacent) folding to `[V0, V1]`,
 /// the door admitting and the flux lane answering the control's
 /// numbers bitwise. Inverted: the pieces must meet exactly, and a gap
-/// or an overlap refuses `props_meridian_pieces_meet` at the door, and
+/// or an overlap refuses `geom_brep::MeridianRead::PiecesMeet` at the door, and
 /// the flux lane — a Green form over the pieces' geometry — refuses the
 /// loop that does not close.
 #[test]
@@ -99,7 +99,7 @@ fn m10r2_a_gap_between_same_id_pieces_refuses_at_the_contiguity_test() {
         ctl.flux, ctl.area
     );
     let meet = PropsError::SpanUncertified {
-        what: "props_meridian_pieces_meet",
+        what: geom_brep::MeridianRead::PiecesMeet.key(),
     };
     assert_eq!(door, Err(meet.clone()));
     assert_eq!(flux.map(|_| ()), Err(PropsError::ChartLoopOpen));

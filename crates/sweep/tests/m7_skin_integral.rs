@@ -6,7 +6,7 @@
 //! with a non-unit weight is bitwise RATIONAL, and when this suite was
 //! written `speed_lower_bound` poisoned for ANY rational carrier (the
 //! derivative of a rational B-spline is not a convex combination of any
-//! control net), so the `nurbs_span_meter` margin came back `Invalid`
+//! control net), so the `geom_brep::CertifyRead::NurbsSpanMeter` margin came back `Invalid`
 //! and the body refused at assembly. The measured blast radius was
 //! everything the uniform lane hid: `sweep_body` with ANY curved path
 //! had zero successful callers in the tree, and `loft_body` refused ANY
@@ -21,7 +21,7 @@
 //!
 //! **M7 (rational span meter): Pin 4 has flipped.** The meter grew a
 //! rational arm — a quotient-rule assembly over the homogeneous control
-//! net — so a rational wall no longer refuses at `nurbs_span_meter` on
+//! net — so a rational wall no longer refuses at `geom_brep::CertifyRead::NurbsSpanMeter` on
 //! account of being rational. Pin 4 below now asserts the positive
 //! statement its own retirement condition specified. The drift fix the
 //! first three pins hold is untouched and still the right fix: a
@@ -525,7 +525,7 @@ fn curved_path_sweep_body_builds_validates_and_brackets_pappus() {
 /// The seam carriers of that swept body are the thing that used to
 /// poison: NURBS iso-curves off the wall. Pinned directly — every one
 /// of them yields a POSITIVE speed lower bound, which is exactly the
-/// `nurbs_span_meter` input that came back `Invalid` before.
+/// `geom_brep::CertifyRead::NurbsSpanMeter` input that came back `Invalid` before.
 #[test]
 fn the_swept_bodys_seam_carriers_meter_positively() {
     let swept = sweep_body::<f64>(
@@ -583,7 +583,7 @@ fn circle_section(r: f64) -> Section {
 /// on its own merits — an arc's weights are not an artifact to be
 /// removed, they *are* the arc — skinned to a genuinely rational wall,
 /// whose seam carrier's `speed_lower_bound` returned the documented
-/// poison, so `nurbs_span_meter` had no metre-per-parameter and
+/// poison, so `geom_brep::CertifyRead::NurbsSpanMeter` had no metre-per-parameter and
 /// escalated at `CertCheck::ParamSpan`.
 ///
 /// The span meter carries a rational arm (a quotient-rule assembly

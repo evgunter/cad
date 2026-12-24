@@ -47,7 +47,7 @@ pub(super) fn straight_run(
 /// [`super::runs`] cuts it, spans no whole turn ([`whole_turn`]). `false`
 /// where the edge has no one chart curve or its range is not bounded.
 fn reaches_under_a_turn(s: &Surface<Interval>, r: &Rim, band: Band) -> bool {
-    let ([u], Some((_, (t0, t1)))) = (r.uses.as_slice(), r.arc.as_ref()) else {
+    let ([u], Some((_, (t0, t1)))) = (r.uses.as_slice(), r.over()) else {
         return false;
     };
     let Some(curve) = chart_curve(s, r, u, band) else {

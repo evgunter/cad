@@ -929,7 +929,7 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
         let dented_void_g = dd(G::All, dented_g.clone());
         // The probes 0.8 rad round from the dent, under the face beyond
         // it, and 1.0 rad round, over it. Others at 0.6 to 1.2 rad
-        // refuse `bool_sector_within` in band in every op (the sector
+        // refuse `topo::ApexSectorRead::Within` in band in every op (the sector
         // pair search, as on head), so they are left out.
         let dented_probe = |a: f64, s: f64| {
             pyr([

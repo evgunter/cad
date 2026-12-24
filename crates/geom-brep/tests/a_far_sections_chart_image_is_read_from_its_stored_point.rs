@@ -9,7 +9,7 @@
 //! ellipse below lies in its own plane to 1e-16 m over the span, and
 //! every cone section lies on its cone to 1.3e-16 m over the edge's span.
 //! So a refusal on the own plane or the own cone, or
-//! `props_cone_ellipse_on_cone` read off or in band, is a false refusal;
+//! `geom_brep::ConeFaceRead::EllipseOnCone` read off or in band, is a false refusal;
 //! a certificate `30 ε` off would be a wrong one.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -209,9 +209,8 @@ fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
                 matches!(
                     against_moved_cone(delta, k),
                     Some(Err(PropsError::OffSurface {
-                        what: "props_cone_ellipse_on_cone"
-                    }))
-                ),
+                        what
+                    })) if what == geom_brep::ConeFaceRead::EllipseOnCone.key()),
                 "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
                 against_moved_cone(delta, k)
             );

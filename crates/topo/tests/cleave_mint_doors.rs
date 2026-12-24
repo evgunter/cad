@@ -69,7 +69,7 @@ fn set_edge_curve_re_describes_every_m7_8_edge_at_f64() {
 /// passing). The two children are one transverse locus of the plane and
 /// the NURBS wall, so whether the split vertex is a regular point is
 /// read through the wedge between them, whose lever arm on a NURBS
-/// surface is not implemented (`dihedral_arm`, an unreadable margin):
+/// surface is not implemented (`geom_brep::WedgeRead::Arm`, an unreadable margin):
 /// the reading is undecided at every ε, and the gate refuses it with the
 /// join's own words. Beside it, the minted body's one other verdict is
 /// check 7's on the wall's sub-range trim image, which the quadrature
@@ -104,7 +104,11 @@ fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     let topo::JoinReading::Regularity(diag) = &reading.reading else {
         panic!("the regularity reading: {reading:?}");
     };
-    assert_eq!(diag.predicate, Some("dihedral_arm"), "{diag:?}");
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::WedgeRead::Arm.key()),
+        "{diag:?}"
+    );
     let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
     assert_eq!(
         undecided.render(geom_brep::recourse::Reading::AtRest),

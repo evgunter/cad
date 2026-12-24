@@ -676,7 +676,9 @@ impl PlaneSeat {
             Selection::Variable(var) => self.pick_defined(doc, *var),
             Selection::Node(node) => crate::tools::datum_frame(doc, *node)
                 .and_then(|frame| self.pick_defined(doc, frame)),
-            Selection::None | Selection::Edge(_) | Selection::Vertex(_) => None,
+            Selection::None | Selection::Body(_) | Selection::Edge(_) | Selection::Vertex(_) => {
+                None
+            }
         }
     }
 
@@ -1321,7 +1323,8 @@ impl Repicking {
             O::Target => seat(Seat::SplitTarget),
             O::Body => seat(Seat::MirrorBody),
             O::From => seat(Seat::SubtractFrom),
-            O::Profile | O::Section(_) | O::Path => seat(Seat::Profile),
+            O::Profile | O::Section(_) => seat(Seat::Profile),
+            O::Path => seat(Seat::Path),
             O::Tool => Some(Self::Plane(PlaneSeat::new(PlaneRole::Split))),
             O::Plane => Some(Self::Plane(PlaneSeat::new(PlaneRole::Mirror))),
             O::Frame => Some(Self::Frame(None)),
@@ -1648,7 +1651,9 @@ impl RepickTool {
     pub fn pick_kinds(&self) -> crate::pickindex::PickKinds {
         use crate::pickindex::PickKinds;
         match &self.held {
-            Repicking::Seat(seats) if seats.role(0) == Seat::Profile => PickKinds::Any,
+            Repicking::Seat(seats) if matches!(seats.role(0), Seat::Profile | Seat::Path) => {
+                PickKinds::Any
+            }
             Repicking::Seat(_) => PickKinds::FacesAndEdges,
             Repicking::Frame(_) => PickKinds::FacesAndDatums,
             // A face: a datum's plane is its frame's `xy`, which the
@@ -1759,7 +1764,10 @@ impl RepickTool {
                         }
                         (*var, HeldFrame::Defined(doc.spoken_var(*var)))
                     }
-                    Selection::None | Selection::Edge(_) | Selection::Vertex(_) => return None,
+                    Selection::None
+                    | Selection::Body(_)
+                    | Selection::Edge(_)
+                    | Selection::Vertex(_) => return None,
                 };
                 // A frame defined is read with no evaluation, so its
                 // write is dry-run through the door here, and a pick the
@@ -1783,7 +1791,8 @@ impl RepickTool {
             Repicking::Faces(tool) => match selection {
                 Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Shell),
                 Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Shell),
-                Selection::Edge(_)
+                Selection::Body(_)
+                | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::None
                 | Selection::Variable(_) => None,

@@ -191,7 +191,7 @@ fn the_branch_refusal_begins_when_the_pole_clears_the_band() {
 
 /// **A rim is never measured against a pole.** An equatorial rim is a
 /// great circle too — same centre, same radius — and the whole point
-/// of splitting on `props_circle_axis_class` is that the pole-
+/// of splitting on `geom_brep::FaceRead::CircleAxisClass` is that the pole-
 /// membership arithmetic is a MERIDIAN's. A full equatorial rim
 /// (span 2π, which contains every direction) must be admitted.
 #[test]
@@ -334,7 +334,7 @@ fn an_apex_the_band_cannot_place_escalates_at_the_branch_door() {
         matches!(
             &undecided,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some("props_cone_apex")
+                if cause.predicate == Some(geom_brep::ConeFaceRead::Apex.key())
         ),
         "{undecided:?}"
     );
@@ -576,12 +576,12 @@ fn the_cone_branch_floor_brackets_escalate_from_both_sides() {
 
 /// **A `Line` that lies on no cone is not read as a generator** (the
 /// arm's own rim/meridian guard). The sphere arm filters circles on
-/// `props_circle_axis_class` before measuring a pole against them; the
-/// cone arm now filters lines on `props_meridian_apex` the same way,
+/// `geom_brep::FaceRead::CircleAxisClass` before measuring a pole against them; the
+/// cone arm now filters lines on `geom_brep::MeridianRead::Apex` the same way,
 /// so a line that misses the apex is skipped rather than refused with
 /// a sentence about a singularity it never approaches. Without the
 /// guard this row answers `NotOneChartBranch` where the shape door
-/// answers `props_meridian_generator`.
+/// answers `geom_brep::MeridianRead::Generator`.
 #[test]
 fn a_line_that_misses_the_apex_is_not_read_as_a_generator() {
     let s = core::f64::consts::FRAC_1_SQRT_2;

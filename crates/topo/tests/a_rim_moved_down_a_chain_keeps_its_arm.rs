@@ -1,5 +1,5 @@
 //! **A bar's rim moved down a chain of joints over the whole study
-//! keeps its arm** — the dihedral's arm gate (`"dihedral_arm"`,
+//! keeps its arm** — the dihedral's arm gate (`geom_brep::WedgeRead::Arm`,
 //! `geom_brep::classify_dihedral`) on the image of a bar's cap-to-side
 //! rim under a chain of three and of four joints, each spun about `z`
 //! anywhere in `±3σ`, `σ = 0.01` rad: the chain demo's study

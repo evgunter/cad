@@ -634,7 +634,7 @@ mod crossing_rows {
     /// zero band: the end, read first, is a meeting, and the crossing
     /// `16·z` in, past the escalation from it, is a second in the same
     /// stretch, so whether the two are two crossings or one run is
-    /// undecided and it escalates (`curve_pair_meet_stretch`).
+    /// undecided and it escalates (`geom_brep::MeetRead::Stretch`).
     #[test]
     fn a_swept_spans_end_is_read_by_its_chord_to_the_meeting() {
         let tol = Tol::witness();
@@ -685,7 +685,7 @@ mod crossing_rows {
                     decision: BooleanDecision::CurveMeeting,
                     ref diag,
                     ..
-                }) if diag.predicate == Some("curve_pair_meet_stretch")
+                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.key())
             ),
             "the end 0.8·z off the ruling and the crossing 16·z in, one stretch: {:?}",
             attempt(0.8)

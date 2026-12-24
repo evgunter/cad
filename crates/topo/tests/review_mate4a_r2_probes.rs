@@ -30,7 +30,7 @@
 //!    binary was run at `CAD_TOLERANCE_EPS` = unset (1e-9), 1e-12 and
 //!    1e-6 (the three gated rows) with the same answers at all three,
 //!    and at 1e-3 (outside the gate) where the answers survive but
-//!    four honest `CensusEscalated`s from `pm_census_ee_parallel`
+//!    four honest `CensusEscalated`s from `topo::CensusRead::EdgesParallel`
 //!    (margin 8.94e-3 in band [1e-3, 1e-2]) join the list. Re-measured
 //!    at all four after the schedule completion: the declared seat's
 //!    answer lost its one `CensusUnsupported` at every band, leaving an
@@ -256,7 +256,7 @@ fn r2_the_touching_boundary_residue_is_not_the_new_arms_doing() {
 /// the completed schedule lands sits ~1.9e-2 m from the nearest trim
 /// boundary, three orders clear of the widest band swept. What this row
 /// asserts is the answer at the three GATED bands; at 1e-3 the four
-/// `pm_census_ee_parallel` escalations above are all that is left of
+/// `topo::CensusRead::EdgesParallel` escalations above are all that is left of
 /// the list, and this row was red there before this change as well.
 #[test]
 fn r2_the_new_rows_hold_at_the_default_band() {

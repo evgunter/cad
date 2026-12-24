@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
 use super::{Hit, MeetFault, MeetRefusal, Span, SpanEnd, meet};
 
@@ -103,5 +103,458 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
 fn a_joined_root_past_the_escalation_is_the_ends() {
     for got in read(5.0 * k(), 0.1 / k(), 0.0) {
         assert_eq!(got, Ok(vec![Hit::End(SpanEnd::Start)]), "{got:?}");
+    }
+}
+
+/// **A run between the other span's two ends is on that span, or over its
+/// gap.** A line ends at a point of a circle and runs back from it along the
+/// tangent, in the zero of the circle for microns. Against an arc that starts
+/// there and comes round to a gap short of it, the line meets the arc's stop
+/// too, over the gap: two meetings, and a refusal where the gap's middle is
+/// undecided. Against the short arc that lies where the gap was, the same
+/// two ends bound one stretch, and it is one meeting, however short. A line
+/// that goes on into the arc meets its start and its stop alike. The line's
+/// stop is the end at the arc's start throughout, and it is long. Either
+/// order. Red where a run on the carrier is joined without asking whether the
+/// span is there, and where that is asked of the run's middle, which on a
+/// sliver is in the gap of the sliver's ends.
+#[test]
+fn a_run_over_the_other_spans_gap_joins_nothing() {
+    let r = 0.875;
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    );
+    let l = Curve3::line(
+        Point3::new(r, 0.0, 0.0),
+        UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    let read = |arc: (f64, f64), past: f64| {
+        let back = Span::new(&l, (-0.5, past * eps()));
+        let arc = Span::new(&c, arc);
+        [meet(&arc, &back, band()), meet(&back, &arc, band())]
+            .map(|met| met.ok().map(|m| m.points.len()))
+    };
+    let count = |arc| read(arc, 0.0);
+    let turn = core::f64::consts::TAU;
+    for gap in [3.0 * k(), 9.0 * k(), 30.0 * k()] {
+        let gap = gap * eps() / r;
+        assert_eq!(count((0.0, turn - gap)), [Some(2); 2], "over a gap");
+        for past in [1.5 * k(), 100.0 * k()] {
+            let met = read((0.0, turn - gap), past);
+            assert_eq!(met, [Some(2); 2], "over a gap, from {past} inside the arc");
+        }
+        assert_eq!(count((-gap, 0.0)), [Some(1); 2], "along an arc");
+    }
+    let narrow = 1.5 * k() * eps() / r;
+    assert_eq!(count((0.0, turn - narrow)), [None; 2], "a narrow gap");
+    assert_eq!(count((-narrow, 0.0)), [Some(1); 2], "along a sliver");
+}
+
+/// **Two arcs that nearly close, each over the other's gap, meet three
+/// times.** Two circles touch from inside where one arc starts. The other
+/// starts `into` inside it, runs back over its gap, and comes round to stop
+/// `stop` inside it: a stretch about the first arc's start, its stop, and the
+/// second's stop. Red where one end's joins are read over a list that another
+/// end's have been taken from.
+#[test]
+fn two_arcs_over_each_others_gaps_meet_three_times() {
+    let turn = core::f64::consts::TAU;
+    let about = |x: f64, axis: Vec3<f64>, r: f64| {
+        let size = geom_core::Size::fixture(r);
+        Curve3::circle(Point3::new(x, 0.0, 0.0), axis, size, Vec3::unit_x())
+    };
+    let one = about(0.0, Vec3::unit_z(), 1.0);
+    let k = k() * eps();
+    for (into, stop, gap) in [(3.0, 80.0, 30.0), (10.0, 100.0, 100.0), (30.0, 40.0, 30.0)] {
+        for r in [2.0, 0.5] {
+            let two = about(1.0 - r, -Vec3::unit_z(), r);
+            let a = Span::new(&one, (0.0, turn - gap * k));
+            let b = Span::new(&two, (-into * k / r, turn - stop * k / r));
+            for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+                let read = met.unwrap().points.len();
+                assert_eq!(read, 3, "from {into}, to {stop}, gap {gap}, radius {r}");
+            }
+        }
+    }
+}
+
+/// **A segment over an arc's gap with an end on the arc either side meets it
+/// twice**, in either order. Red where the point halfway between two meetings
+/// is asked between the ends that stand for their stretches, and not between
+/// the stretches' own edges: on a long segment that point is on the arc.
+#[test]
+fn a_segment_with_an_end_either_side_of_a_gap_meets_twice() {
+    let r = 0.875;
+    let size = geom_core::Size::fixture(r);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let up = UnitVec3::squared(Vec3::unit_y());
+    let l = Curve3::line(Point3::new(r, 0.0, 0.0), up);
+    for (gap, long) in [
+        (3.0, 5.0),
+        (3.0, 100.0),
+        (10.0, 12.0),
+        (10.0, 30.0),
+        (10.0, 100.0),
+    ] {
+        let [gap, long] = [gap, long].map(|x: f64| x * k() * eps());
+        let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap / r));
+        let back = Span::new(&l, (-long, 0.0));
+        for met in [meet(&arc, &back, band()), meet(&back, &arc, band())] {
+            assert_eq!(met.unwrap().points.len(), 2, "gap {gap:e}, {long:e} long");
+        }
+    }
+}
+
+/// **The question is asked from either end of the runner**: a line whose start
+/// is at the arc, where the row above has its stop. Red where it is asked from
+/// the stop alone.
+#[test]
+fn a_run_from_the_runners_start_over_a_gap_joins_nothing() {
+    let r = 0.875;
+    let size = geom_core::Size::fixture(r);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let l = Curve3::line(
+        Point3::new(r, 0.0, 0.0),
+        UnitVec3::squared(Vec3::new(0.0, -1.0, 0.0)),
+    );
+    let gap = 30.0 * k() * eps() / r;
+    let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap));
+    for past in [0.0, 100.0 * k()] {
+        let back = Span::new(&l, (-past * eps(), 0.5));
+        for met in [meet(&arc, &back, band()), meet(&back, &arc, band())] {
+            assert_eq!(met.unwrap().points.len(), 2, "from {past} inside the arc");
+        }
+    }
+}
+
+/// **At `K` under 2 two ends in one meeting's zero can read apart, and that is
+/// the band's and no kernel fault.** The run admits such a `K`
+/// (`work/onecopy/ks-admitted-floor-rises-above-2.md`). A closed circle's seam
+/// stands inside a short arc of it, `0.9 ε` from each end. Red where two ends
+/// both in the zero are held to be one point.
+#[test]
+fn two_ends_in_one_zero_are_no_contradiction_at_a_low_k() {
+    let size = geom_core::Size::fixture(0.5);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let half = 0.9 * eps() / 0.5;
+    let whole = Span::new(&c, (0.0, core::f64::consts::TAU));
+    let short = Span::new(&c, (-half, half));
+    for low in [1.2, 1.5, 1.7] {
+        let low = Band::new(eps(), low * eps()).unwrap();
+        for met in [meet(&whole, &short, low), meet(&short, &whole, low)] {
+            let fault = met.unwrap_err().fault;
+            assert!(matches!(fault, MeetFault::Escalated(_)), "{fault:?}");
+        }
+    }
+}
+
+/// **Two ends apart in one ring are refused**, whichever of them reads in the
+/// gap and whichever in the zero. The seam of a closed circle inside a short
+/// arc of it, `0.98 K·ε` from one end and `0.9 ε` from the other. Red where a
+/// meeting is let stand for two ends that read apart.
+#[test]
+fn two_ends_apart_in_one_ring_refuse_on_the_one_in_the_gap() {
+    let size = geom_core::Size::fixture(0.5);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let whole = Span::new(&c, (0.0, core::f64::consts::TAU));
+    let (near, far) = (0.9 * eps() / 0.5, 0.98 * k() * eps() / 0.5);
+    for short in [(-far, near), (-near, far)] {
+        let short = Span::new(&c, short);
+        for met in [meet(&whole, &short, band()), meet(&short, &whole, band())] {
+            let fault = met.unwrap_err().fault;
+            assert!(matches!(fault, MeetFault::Escalated(_)), "{fault:?}");
+        }
+    }
+}
+
+/// **Over a box the gap is read where every member reads alike, and a
+/// comparison left open joins nothing.** A line ends at an arc's end, in the
+/// tangent there: the arc comes round to a gap boxed over `(lo, hi)`
+/// escalations, or lies where the gap is. Boxed from just past the escalation
+/// to ten times that, the arc's middle may lie farther from the line's than
+/// the two ends are apart, as far as the enclosures tell. Red where that is
+/// read as a run along the arc.
+#[test]
+fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
+    let f = <Interval as geom_core::Real>::from_f64;
+    let r = f(0.875);
+    let c = Curve3::circle(
+        Point3::new(f(0.0), f(0.0), f(0.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    );
+    let l = Curve3::line(
+        Point3::new(r, f(0.0), f(0.0)),
+        UnitVec3::squared(Vec3::unit_y()),
+    );
+    let back = Span::new(&l, (f(-0.5), f(0.0)));
+    let read = |(lo, hi): (f64, f64), round: bool| {
+        let gap = Interval::from_bounds(lo * k() * eps(), hi * k() * eps());
+        let arc = if round {
+            (f(0.0), f(core::f64::consts::TAU) - gap / r)
+        } else {
+            (f(0.0) - gap / r, f(0.0))
+        };
+        let (near, far) = if round {
+            (arc.0, arc.1)
+        } else {
+            (arc.1, arc.0)
+        };
+        let arc = Span::new(&c, arc);
+        let met = [meet(&arc, &back, band()), meet(&back, &arc, band())];
+        let run = [(f(0.0), near), (f(0.0) - gap, far)];
+        let joins = super::run_joins(&back, &arc, run, band());
+        (met.map(|met| met.ok().map(|m| m.points.len())), joins)
+    };
+    for (lo, hi) in [(3.0, 3.05), (30.0, 30.05)] {
+        assert_eq!(read((lo, hi), true), ([Some(2); 2], false), "from {lo}");
+        assert_eq!(read((lo, hi), false), ([Some(1); 2], true), "from {lo}");
+    }
+    assert_eq!(read((1.2, 12.0), false), ([None; 2], false), "left open");
+}
+
+/// A circle or a line that touches the circle of radius `R` about the origin
+/// at `(R, 0)`, along `-y` from there, by the metres along it.
+struct Runner {
+    /// The circle's signed curvature, `0` a line: positive on `R`'s own side.
+    bend: f64,
+    /// Its span, in metres from the touch.
+    span: (f64, f64),
+}
+
+/// The radius of the arc that has a gap.
+const R: f64 = 0.875;
+
+impl Runner {
+    fn carrier(&self) -> Curve3<f64> {
+        if self.bend == 0.0 {
+            let down = UnitVec3::squared(-Vec3::unit_y());
+            return Curve3::line(Point3::new(R, 0.0, 0.0), down);
+        }
+        let r = 1.0 / self.bend.abs();
+        let side = self.bend.signum();
+        Curve3::circle(
+            Point3::new(R - side * r, 0.0, 0.0),
+            Vec3::unit_z() * -side,
+            geom_core::Size::fixture(r),
+            Vec3::unit_x() * side,
+        )
+    }
+
+    /// The parameter `s` metres along.
+    fn param(&self, s: f64) -> f64 {
+        if self.bend == 0.0 {
+            s
+        } else {
+            s * self.bend.abs()
+        }
+    }
+
+    fn at(&self, s: f64) -> Point3<f64> {
+        self.carrier().eval(self.param(s))
+    }
+
+    /// **The stretches in which it is near the arc** that comes round to `gap`
+    /// metres short of `(R, 0)`: within the escalation of it, each its first and
+    /// its last metre and the least distance between. Read by a point's distance
+    /// from the arc, taken densely about every end of either.
+    fn stretches(&self, gap: f64) -> Vec<((f64, f64), f64)> {
+        let c = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(R),
+            Vec3::unit_x(),
+        );
+        let round = core::f64::consts::TAU - gap / R;
+        let ends = [0.0, round].map(|t| c.eval(t));
+        let off = |q: Point3<f64>| {
+            let turn = q.y.atan2(q.x).rem_euclid(core::f64::consts::TAU);
+            if turn <= round {
+                (q.x.hypot(q.y) - R).abs()
+            } else {
+                (q - ends[0]).norm().min((q - ends[1]).norm())
+            }
+        };
+        let once = |at: f64| {
+            if self.bend == 0.0 {
+                at
+            } else {
+                at + core::f64::consts::TAU / self.bend.abs()
+            }
+        };
+        let mut metres = Vec::new();
+        for end in [0.0, gap, once(0.0), once(gap), self.span.0, self.span.1] {
+            metres.push(end);
+            for i in 0..=400 {
+                let step = eps() * 10_f64.powf(-0.5 + f64::from(i) / 50.0);
+                metres.extend([end - step, end + step]);
+            }
+        }
+        metres.retain(|s| (self.span.0..=self.span.1).contains(s));
+        metres.sort_by(f64::total_cmp);
+        let mut out: Vec<((f64, f64), f64)> = Vec::new();
+        let mut near = false;
+        for s in metres {
+            let d = off(self.at(s));
+            let is_near = d < k() * eps();
+            match out.last_mut() {
+                Some((run, least)) if near && is_near => {
+                    run.1 = s;
+                    *least = least.min(d);
+                }
+                _ if is_near => out.push(((s, s), d)),
+                _ => {}
+            }
+            near = is_near;
+        }
+        out
+    }
+}
+
+/// **Every stretch of two spans has its meeting, whichever has the gap and in
+/// whichever order**: a line or a circle in the tangent of an arc at its start,
+/// over the arc's gap, or two arcs each over the other's, against a dense
+/// reading of the distance between them. A count alone does not say so: two
+/// lists of two can name different meetings of three.
+#[test]
+fn each_stretch_about_a_gap_has_its_meeting() {
+    let mut r = test_utils::fuzz::Rng::from_seed(10191);
+    let (mut answered, mut asked) = (0, 0);
+    for draw in 0..300 {
+        // No farther than the two stay in each other's zero.
+        let mut far = |past: f64| r.log_uniform(past * k() * eps(), 0.5 * eps().sqrt());
+        let gap = far(2.5);
+        let into = [0.0, far(1.5)][draw % 2];
+        let short = far(1.5);
+        let bend = [0.0, r.range(0.1, 1.0) / R, r.range(1.2, 5.0) / R, -1.0][draw % 4];
+        // Round again to stop inside itself or the arc, or a segment.
+        let stop = match draw % 3 {
+            0 if bend != 0.0 => core::f64::consts::TAU / bend.abs() - into - short,
+            1 => gap + short,
+            _ => 0.3,
+        };
+        let run = Runner {
+            bend,
+            span: (-into, stop),
+        };
+        let stretches = run.stretches(gap);
+        let (c, l) = (
+            Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(R),
+                Vec3::unit_x(),
+            ),
+            run.carrier(),
+        );
+        let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap / R));
+        let own = Span::new(&l, (run.param(-into), run.param(stop)));
+        let label = format!("draw {draw}: {bend} over {gap:e}, from {into:e} to {stop:e}");
+        for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+            asked += 1;
+            let Ok(met) = met else { continue };
+            answered += 1;
+            let well = stretches.iter().filter(|(_, least)| *least < 0.85 * eps());
+            for &((lo, hi), _) in well {
+                let near = |s: f64, m: Point3<f64>| (run.at(s) - m).norm() < 1.2 * k() * eps();
+                let holds = |m: Point3<f64>| {
+                    let mid = run.at(0.5 * (lo + hi));
+                    let half = (run.at(lo) - mid).norm().max((run.at(hi) - mid).norm());
+                    near(lo, m) || near(hi, m) || (m - mid).norm() < half
+                };
+                assert!(
+                    met.points.iter().any(|m| holds(m.point)),
+                    "{label}: none at {lo:e} to {hi:e}, of {:?}",
+                    met.points
+                );
+            }
+            assert!(
+                met.points.len()
+                    <= stretches
+                        .iter()
+                        .filter(|(_, least)| *least < 1.1 * eps())
+                        .count(),
+                "{label}: {:?} of {stretches:?}",
+                met.points
+            );
+        }
+    }
+    assert!(answered * 10 >= asked * 9, "{answered} of {asked} answer");
+}
+
+/// **A gap that the band cannot tell from none parts nothing.** An arc comes
+/// round to `0.3` and `0.7` of the escalation short of its start, and a line in
+/// the tangent there lies along it on both sides: one meeting, in either order.
+/// Red where every step past an arc's two ends is read as over a gap.
+#[test]
+fn a_run_over_a_gap_short_of_the_escalation_is_one_meeting() {
+    let size = geom_core::Size::fixture(R);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let up = UnitVec3::squared(Vec3::unit_y());
+    let l = Curve3::line(Point3::new(R, 0.0, 0.0), up);
+    for gap in [0.3, 0.7].map(|gap| gap * k() * eps()) {
+        let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap / R));
+        for (from, to) in [(-0.1, 0.0), (-0.3 * eps().sqrt(), 3.0 * k() * eps())] {
+            let line = Span::new(&l, (from, to));
+            for met in [meet(&arc, &line, band()), meet(&line, &arc, band())] {
+                assert_eq!(met.unwrap().points.len(), 1, "{gap:e} from {from:e}");
+            }
+        }
+    }
+}
+
+/// **A stretch over a closed curve's seam is one**: a line `0.4 ε` inside a
+/// whole circle, along the tangent at its seam or a little to either side, that
+/// ends past where it crosses out. The line's end and its other crossing are
+/// one meeting, all between them in the zero, and next to each other over the
+/// seam. Red where two meetings that one stands for are asked for the point
+/// between them there.
+#[test]
+fn a_joined_stretch_over_a_seam_is_one_meeting() {
+    let size = geom_core::Size::fixture(R);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let whole = Span::new(&c, (0.0, core::f64::consts::TAU)).endless();
+    // Half the chord of the line, and how far on its end is still in the zero.
+    let half = (0.8 * eps() * R).sqrt();
+    for turn in [-0.5, 0.0, 0.5].map(|x| x * half / R) {
+        let along = UnitVec3::squared(Vec3::new(-turn.sin(), turn.cos(), 0.0));
+        let inward = Point3::origin() - c.eval(turn);
+        let l = Curve3::line(c.eval(turn) + inward * (0.4 * eps() / R), along);
+        let line = Span::new(&l, (-0.5, 1.3 * half));
+        for met in [meet(&whole, &line, band()), meet(&line, &whole, band())] {
+            assert_eq!(met.unwrap().points.len(), 1, "turned {turn:e}");
+        }
+    }
+}
+
+/// **The first span's end stands for a stretch that holds one.** A line starts
+/// where an ellipse touches it, and the ellipse's arc stops a little past the
+/// touch. A run is certified on a circle or a line only, so the arc's run to the
+/// line's start makes the join and the line's own makes none. Still the line's
+/// start is listed where the line comes first, and the arc's stop where the arc
+/// does. Red where the end whose run made the join stands for it.
+#[test]
+fn the_first_spans_end_stands_for_its_stretch() {
+    let l = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+    let [a, b] = [1.0, 0.8].map(geom_core::Size::fixture);
+    let centre = Point3::new(0.0, 0.8, 0.0);
+    let e = Curve3::ellipse(centre, Vec3::unit_z(), a, b, Vec3::unit_x()).unwrap();
+    let foot = -core::f64::consts::FRAC_PI_2;
+    let line = Span::new(&l, (0.0, 0.5));
+    // The last as far as leaves the two well in each other's zero.
+    for past in [2.0 * k() * eps(), 20.0 * k() * eps(), 0.5 * eps().sqrt()] {
+        let arc = Span::new(&e, (foot - 2.0, foot + past));
+        let ends = [(&line, &arc, SpanEnd::Start), (&arc, &line, SpanEnd::Stop)];
+        for (first, second, end) in ends {
+            let points = meet(first, second, band()).unwrap().points;
+            let [m] = &*points else {
+                panic!("one stretch, {past:e} past: {points:?}")
+            };
+            assert_eq!(m.on_a, Hit::End(end), "{past:e} past");
+        }
     }
 }

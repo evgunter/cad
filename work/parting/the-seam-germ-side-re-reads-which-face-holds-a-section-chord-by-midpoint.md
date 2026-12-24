@@ -20,7 +20,7 @@ chord's midpoint strictly inside (`contain::face_placement` against
 every face), and reads that face's normal. Which face of the other
 operand a section chord lies in is the question the reduction sweep now
 answers and records for an operand's own line edges
-(`reduce::settle_in_plane`, an edge-face record per piece), and the
+(`reduce::settle_in_face`, an edge-face record per piece), and the
 section that minted the chord was built from a named face pair; here it
 is re-derived from values by midpoint containment, outside
 `[coincidence.door]`, and a midpoint no face holds strictly (a chord on

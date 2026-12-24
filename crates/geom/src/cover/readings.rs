@@ -493,11 +493,15 @@ fn piece_nets<T: SpanLocate>(
                 [c.x * w, c.y * w, c.z * w, w]
             })
             .collect();
-        let channel = |c: usize| {
-            let line: Vec<T> = homogeneous.iter().map(|h| h[c]).collect();
-            T::restrict_window(&line, span, held, ends, held_ends)
-        };
-        let [x, y, z, w] = [0, 1, 2, 3].map(channel);
+        let lines: [Vec<T>; 4] =
+            core::array::from_fn(|c| homogeneous.iter().map(|h| h[c]).collect());
+        let [x, y, z, w] = T::restrict_windows(
+            lines.each_ref().map(Vec::as_slice),
+            span,
+            held,
+            ends,
+            held_ends,
+        );
         if !w.iter().all(|&w| w.structure_positive()) {
             return None;
         }

@@ -41,7 +41,6 @@ pub(crate) fn plane_of<T: Decide>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> 
 #[allow(clippy::expect_used)] // a fixture that will not build is a failure, not a value
 mod tests {
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
-    use topo::POSE_UNIT_NORM;
 
     use super::*;
 
@@ -53,8 +52,12 @@ mod tests {
     #[test]
     fn the_tool_reading_takes_a_plane_only() {
         let band = Band::linear(Tol::witness()).expect("the witnessed band");
-        let up = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), POSE_UNIT_NORM, band)
-            .expect("a unit direction");
+        let up = UnitVec3::new(
+            Vec3::new(0.0, 0.0, 1.0),
+            topo::PoseQueryRead::UnitNorm.key(),
+            band,
+        )
+        .expect("a unit direction");
         let origin = Point3::new(0.0, 0.0, 0.5);
         let plane = plane_of::<f64>(&PoseValue::plane_through(origin, up))
             .expect("a plane pose is a parting plane");

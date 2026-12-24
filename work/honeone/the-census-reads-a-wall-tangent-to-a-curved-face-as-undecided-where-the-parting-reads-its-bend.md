@@ -57,3 +57,12 @@ still refuses in band, so this row's question stands as written. The
 parting's own first-order side, `slit.rs` `walls_inside`
 (`bool_rider_wall_side`), is the same sign spelled a second time: the
 one shared function this row owes would carry both orders.
+
+## 2026-12-23: the census reads the second order (REACHHOLD, `reachhold/line-in-a-curved-wall`)
+
+`census::wall_beside` reads how a wall and the curved face part square to
+the line: a leaning wall by its lean and the two bends, a tangent one by
+the carrier identity or the `Tangent` table along the line. So a wall
+bending away along a ruling rests at both doors. What this row still owes
+is the one shared function: `slit.rs` `walls_inside` spells its own first
+and second order (`bool_rider_wall_side`, `bool_rider_wall_bend_across`).

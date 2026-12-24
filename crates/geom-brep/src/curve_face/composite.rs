@@ -36,6 +36,8 @@
 //! metred residual's sign change ([`Bracket`]): a body stores it through
 //! the storing door ([`super::StoresCrossing`]), inside that bracket.
 
+pub use walk::CompositeRead;
+
 use geom::Surface;
 use geom_core::spline::compose::CanonicalSurface;
 use geom_core::{Indeterminate, Interval, Point3, Vec3};

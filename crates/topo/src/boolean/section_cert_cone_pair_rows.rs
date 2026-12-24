@@ -18,6 +18,8 @@
 use super::search_kit::band;
 use super::section_cert_rows::{LEVER, cylinder, p, tangent, unit_cone, v};
 use super::*;
+use crate::boolean::fan::FanRead;
+use crate::boolean::section_cert::SectionCertRead;
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, PI};
 use geom::Surface;
 use geom_core::{Point3, Vec3};
@@ -176,12 +178,12 @@ fn the_degenerate_cylinder_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cylinder(p(0.0, 0.0, 0.2), Vec3::unit_x(), 0.2),
-        "kc_apex_on_partner",
+        geom_brep::ConeDecision::ApexOnPartner.key(),
     );
     refuses(
         &cone,
         &cylinder(p(0.5, 0.0, 0.0), v(1.0, 0.0, 1.0), 0.3),
-        "kc_generator_along_axis",
+        geom_brep::ConeDecision::GeneratorAlongAxis.key(),
     );
     let rod = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     for graze in [classify(&cone, &rod), classify(&rod, &cone)] {
@@ -288,7 +290,7 @@ fn two_cones_through_one_apex_meet_in_their_common_rulings() {
     let Section::Touch(t) = s else {
         panic!("not a touch: {s:?}")
     };
-    assert_eq!(t.name, "bool_cones_share_apex");
+    assert_eq!(t.name, FanRead::ShareApex.key());
     assert_eq!((t.at - Point3::origin()).norm(), 0.0);
     // Tilted 0.5 off the unit cone's axis, half-angle 0.4: the nappes
     // facing one way cross, `|π/4 − 0.4| < 0.5 < π/4 + 0.4`; the axes
@@ -353,7 +355,7 @@ fn the_degenerate_cone_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), alpha),
-        "ruling_discriminant",
+        geom_brep::RulingRead::Discriminant.key(),
     );
 }
 
@@ -503,8 +505,8 @@ fn coaxial_cones_a_hair_apart_refuse_on_the_sweep() {
     // sweep answers the parallels, each witness on both cones.
     for s in [read(&first, &second), read(&second, &first)] {
         match &s {
-            Section::Tangent("ruling_discriminant") => {}
-            Section::Touch(t) if t.name == "section_cone_coaxial_apexes" => {}
+            Section::Tangent(what) if *what == geom_brep::RulingRead::Discriminant.key() => {}
+            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.key() => {}
             Section::Components { parts, .. } if !parts.is_empty() => {
                 for w in parts.iter().filter_map(|c| c.witness) {
                     for surf in [&first, &second] {
@@ -550,7 +552,7 @@ fn coaxial_cones_a_hair_apart_over_a_hair_wide_region_refuse_on_the_aperture() {
     };
     for s in [read(&narrow, &partner), read(&partner, &narrow)] {
         assert!(
-            matches!(s, Section::Tangent("section_cone_at_the_band")),
+            matches!(s, Section::Tangent(read) if read == SectionCertRead::ConeAtTheBand.key()),
             "a cone on its convention's edge over the region: {s:?}"
         );
     }

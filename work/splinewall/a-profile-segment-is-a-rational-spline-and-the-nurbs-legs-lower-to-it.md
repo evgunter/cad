@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-profile-segment-is-an-ellipse-arc, profile-validation-reads-its-pairs-through-the-plane-instance]
+blocked_on: [a-profile-holds-a-spline-segment-and-validates-it, a-profile-segment-is-an-ellipse-arc, profile-validation-reads-its-pairs-through-the-plane-instance]
 ---
 
 
@@ -71,3 +71,8 @@ them to; this unit is that layer and the legs.
   channel (persist).
 - Review: **dual**: a new carrier kind in a ratified format and four
   ruled verbs. Difficulty **L**.
+
+## Split, 2026-12-24
+
+The segment and its validation are `a-profile-holds-a-spline-segment-and-validates-it` (NEWVERBS, P0), since a letter
+needs that part alone. This row keeps the rest.

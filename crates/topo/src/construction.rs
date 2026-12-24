@@ -1629,7 +1629,7 @@ pub trait Construct<T: geom_core::Real> {
     /// FLOOR is not read here: a carrier whose speed collapses (a spline
     /// that stops, whose `speed_lower_bound` is not positive) passes on
     /// its chord and is refused by its children's certification, check 2's
-    /// `nurbs_span_meter` ([`EulerOpError::DescriptionUncertified`]).
+    /// `geom_brep::CertifyRead::NurbsSpanMeter` ([`EulerOpError::DescriptionUncertified`]).
     ///
     /// **Surgery** (derived from the interior-left rule, replacing the
     /// book's `lmev(e->he1, e->he2->nxt, p)`): with parent halves

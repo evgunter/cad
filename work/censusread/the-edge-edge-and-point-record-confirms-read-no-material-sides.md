@@ -1,7 +1,7 @@
 ---
 id: the-edge-edge-and-point-record-confirms-read-no-material-sides
 kind: issue
-title: The point, edge–face and vertex record confirms, and an edge–edge crossing's, read only that the cells meet, never which sides their materials lie on
+title: The point and vertex record confirms, and an edge–edge crossing's, read only that the cells meet, never which sides their materials lie on
 status: open
 opened: 2026-10-19
 priority: P1
@@ -25,8 +25,6 @@ These record confirms still read only that the cells meet:
   `confirm_face_pair`) confirms a sphere–plane or sphere–sphere touch
   as a point coincidence, with no reading of which side either
   material lies on.
-- the edge–face lane (`census::confirm_edge_face`): the seam on the
-  plate's face below (Measured, 2026-10-19).
 - `census::confirm_edge_edge` on two edges **crossing at a point**: it
   confirms the crossing (`ee_meeting`'s `Cross`, or a curved meeting
   that is not one curve) and reads no side. What the sides of a
@@ -120,9 +118,13 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   `work/embedcorner/tier-3-hands-a-coincident-tie-to-the-gate.md` and
   the shared-bounds exemption's retirement.
 
-## 2026-12-23: the edge–face lane is being built (REACHHOLD)
+## 2026-12-23: the edge–face lane reads its sides (REACHHOLD)
 
-REACHHOLD's `reachhold/line-in-a-curved-wall` builds the edge–face curve
-touch's confirm, sides included, for a line in a plane as for the other
-carriers. The point lane, a recorded crossing and the vertex confirms stay
-here.
+`reachhold/line-in-a-curved-wall`: `census::confirm_edge_face` reads a
+line edge's wedge against the material of the face it lies in, a plane, a
+cylinder or a cone, at the gate, and refuses `FaceThroughEdgeWedge` in one
+solid and `TouchInterference` between two, or
+`FaceThroughEdgeWedgeUndecided`. A curved edge in a face has no lane yet
+(`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
+The title and list above are narrowed to the point lane, a recorded
+crossing and the vertex confirms.

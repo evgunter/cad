@@ -16,11 +16,11 @@ Unmeasured: no body is known to reach it.
 
 ## What
 
-`boolean::join::ring_run_ccw` winds a ring-lane island before its
+`boolean::join::ring_run_turn` winds a ring-lane island before its
 `mef`. A wall face closed by a planar chord (`IslandClosing::Wall`)
 winds on the chart, `chord_join::chart_island_winding`, which walks
 the run's edges through `run_azimuth_images`: a closed-form azimuth
-box per edge, so a spline edge has none. So `ring_run_ccw` refuses
+box per edge, so a spline edge has none. So `ring_run_turn` refuses
 any run holding a spline edge (`run_spline_edge`) under every closing
 but `IslandClosing::Carried`, typed as
 `BooleanError::EdgeCarrierUnsupported { site: RingRun }`. The same

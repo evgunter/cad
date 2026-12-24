@@ -172,7 +172,7 @@ fn cylinder(v: V3, m: V3, psi: f64) -> AtRestBody<f64> {
 /// ([`crate::common::escalation::in_band_on`]).
 const REFUSES_AT_1E6: &[(&str, &str, &str)] = &[(
     "Lbot cyl fib4 psi=0.9 seam cp S",
-    "bool_pierce_sector_side_curved",
+    topo::BoundSideRead::SectorSideCurved.key(),
     "4.203e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
 )];
 

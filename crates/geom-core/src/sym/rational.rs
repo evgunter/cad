@@ -13,7 +13,7 @@
 //! cannot see — at a document's NOMINAL, where every identity margin is
 //! near zero and every form is built, the plate froze 1,056 forms, R2's
 //! bracket 1,978 and R1's annulus 1,034. The plate's own ceiling
-//! residual (`carrier_endpoint_start`, the rim's `‖q − c‖ = r`) is a
+//! residual (`geom_brep::CertifyRead::EndpointStart`, the rim's `‖q − c‖ = r`) is a
 //! polynomial of degree 12 in a radius whose nominal is an `f64` literal
 //! with a 53-bit mantissa. Three such factors overflow an `i128`; the
 //! residual has twelve. The overflow was the freeze, the freeze was the

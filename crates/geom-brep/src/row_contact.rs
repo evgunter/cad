@@ -122,8 +122,8 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     match *wall {
         Surface::Cone { .. } => {
             let v = |t: T| -> Result<Sign, CertifyError> {
-                Ok(side("shared_row_apex", image.eval(t).y)
-                    .map_err(escalated)?
+                Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
+                    .map_err(|e| escalated(e.erased()))?
                     .sign)
             };
             let start = v(t0)?;

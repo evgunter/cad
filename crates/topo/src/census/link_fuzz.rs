@@ -43,7 +43,7 @@ test_utils::gated_to![
 ];
 
 use super::*;
-use crate::link::LINK_PLANE;
+use crate::link::LinkRead;
 use crate::link::metric::{self, Distance};
 use test_utils::fuzz::Rng;
 
@@ -621,7 +621,7 @@ fn verdict_at<T: Decide + crate::props::AtRestPolicy>(
         .iter()
         .filter(|&&(_, q)| {
             axes.iter().all(|&e| {
-                metric::sign_as(LINK_PLANE, Distance::of(q, o, e), band) == Some(Sign::Zero)
+                metric::sign_as(LinkRead::Plane, Distance::of(q, o, e), band) == Some(Sign::Zero)
             })
         })
         .map(|&(v, _)| v)

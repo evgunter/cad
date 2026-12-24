@@ -10,6 +10,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::CompositeRead;
 use core::f64::consts::FRAC_1_SQRT_2;
 
 use geom::{NurbsCurve3, Surface};
@@ -541,17 +542,16 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
         matches!(
             off,
             Err(Unadmitted::Off {
-                row: "spline_composite_root_on",
+                row,
                 ..
-            })
-        ),
+            }) if row == CompositeRead::RootOn.key()),
         "a candidate whose point reads definitely off the plane refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding
     // against a looser band would admit this family.
     let spread = settled(&rising_family(3.0 * ZERO), 0.5);
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some("spline_composite_root_on")),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.key())),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
     let wide = settled(&rising_family(1e-6), 0.5);

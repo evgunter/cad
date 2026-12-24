@@ -481,7 +481,7 @@ fn touch_encloses(text: &str, hi: f64) -> bool {
         .split_once("Enclosure { lo: 0.0, hi: ")
         .and_then(|(_, rest)| rest.split_once(','))
         .and_then(|(end, _)| end.parse::<f64>().ok());
-    text.contains("predicate: Some(\"contact_touch\")")
+    text.contains("predicate: Some(\"geom_brep::ContactRead::Touch\")")
         && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
 }
 

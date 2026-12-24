@@ -2,10 +2,11 @@
 id: sphere-window-re-reads-the-loop-on-every-reach
 kind: issue
 title: The sphere window re-walks the loop, the material sign and the chart trim on every reach read, with no memo
-status: open
+status: closed
 opened: 2026-10-06
 priority: P3
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -42,3 +43,15 @@ that read a cover per direction still re-read it: the narrow phase
 the census backstop's aimed covers (`cover::face_cover_toward`), whose
 pole-side cut is aim-specific. The measurement this row asks for
 stands.
+
+## Closed (`boxes/one-chart-window`, 2026-12-23)
+
+The walk this row names (material sign, class walk, azimuth window, wrap
+rims, latitude fold) is gone. The window is one read of the outer loop's
+stored lift. Measured per read on the sweep suite's sphere faces (an
+unoptimized test build, about 97,000 reads): 123 µs against 1,267 µs where
+both read a window. The readers that read a cover per direction still read
+it again, at that cost.
+
+The remainder, a reader that reads one face's cover once per direction,
+is `a-face-cover-is-read-again-for-every-direction`.

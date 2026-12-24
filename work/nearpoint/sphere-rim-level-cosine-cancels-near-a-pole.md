@@ -51,3 +51,8 @@ lift survive only in `require_iso_rectangle`, the shape door `mesh`'s
 walk cites, so the cancellation now decides only that door's
 rim-at-extreme match (`props_rim_level`) and its rim-side unanimity
 (`props_rim_side`). The "done when" stands, asked of the door.
+
+**Update (2026-12-23, `boxes/one-chart-window`).** `sphere_chart_trim`,
+which this row names as the model of the cure, is deleted. The cure as
+described (each level its exact `(axial, radial)` pair) does not depend on
+it.

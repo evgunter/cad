@@ -106,7 +106,7 @@ fn r1_arcs_ending_past_a_pole_across_the_whole_band() {
         matches!(
             &indeterminate,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some("props_meridian_pole")
+                if cause.predicate == Some(geom_brep::MeridianRead::Pole.key())
         ),
         "an indeterminate membership margin escalates under the pole's name: \
          {indeterminate:?}"
@@ -145,8 +145,8 @@ fn r1_a_south_pole_crossing_arc_is_refused_too() {
 /// certification's own bound (issue 1601) before either door's own
 /// question is asked: the shape door through the parse and the branch
 /// door by repeating the same decide ahead of its pole test, both as
-/// `props_meridian_span_winding`; the flux lane on every arc of the
-/// loop, as `props_sphere_arc_span_winding`. Re-aimed accordingly — the
+/// `geom_brep::MeridianRead::SpanWinding`; the flux lane on every arc of the
+/// loop, as `geom_brep::SphereFaceRead::ArcSpanWinding`. Re-aimed accordingly — the
 /// row that would redden if either door answered the span again.
 #[test]
 fn r1_the_multi_wrap_span_splits_the_two_doors() {
@@ -159,9 +159,8 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
         matches!(
             r,
             Err(PropsError::SpanUncertified {
-                what: "props_meridian_span_winding"
-            })
-        )
+                what
+            }) if *what == geom_brep::MeridianRead::SpanWinding.key())
     };
     let shape = require_iso_rectangle(&sphere(), &pair, band());
     let fc = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band()).map(|_| ());
@@ -172,9 +171,8 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
         matches!(
             fc,
             Err(PropsError::SphereLoop {
-                what: "props_sphere_arc_span_winding"
-            })
-        ),
+                what
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key()),
         "the flux lane: {fc:?}"
     );
     assert!(winding(&branch), "the branch door: {branch:?}");
@@ -183,16 +181,16 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
 /// **The cone arm's rim/meridian guard — the defect this probe found,
 /// and its fix, on one row.** As written for the review the cone arm
 /// had no guard of its own: the sphere arm filtered on
-/// `props_circle_axis_class` before measuring a pole against a circle,
+/// `geom_brep::FaceRead::CircleAxisClass` before measuring a pole against a circle,
 /// while the cone arm read EVERY `Line` carrier as a generator, so a
 /// line lying on no cone at all answered `NotOneChartBranch` — a
 /// sentence about an apex it never approaches — where the SHAPE door
-/// answers `props_meridian_generator`. What kept it honest was
+/// answers `geom_brep::MeridianRead::Generator`. What kept it honest was
 /// entirely the layering claim (the shape door ran first), which a
 /// public door may not rest on.
 ///
 /// **Re-aimed by the union fix pass**: the arm now filters lines on
-/// `props_meridian_apex`, the parse's own incidence margin and the
+/// `geom_brep::MeridianRead::Apex`, the parse's own incidence margin and the
 /// cone's mirror of the sphere's filter, so the assertion below is
 /// inverted from what this probe recorded. The construction is the
 /// probe's, unchanged — a line nowhere near the cone whose foot-point

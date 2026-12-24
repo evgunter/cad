@@ -16,8 +16,7 @@ Every iteration or work cap in the kernel types its own refusal:
 - the image function's knot-insertion cap: `IMAGE_ROUNDS`/`IMAGE_KNOTS`, `ImageRefusal::Miss`, in limb 2's words, on PR 7537's `carrier_image.rs`;
 - the SSI sweeps' `CellBudget`;
 - the box drive's `Budget`;
-- the measurement door's budget (`[tolerance.measure]`, the only caller-stated one);
-- the trimmed quadrature lane's `TRIM_IMAGE_SPANS` (PR 7537's `props/quad/trimmed.rs`): a face under a `General` trim image of more than 1024 knot spans refuses as `PropsError::QuadratureUnsupported`, which a body's validation reads as the not-yet ending ("the kernel cannot yet measure a face of this kind").
+- the measurement door's budget (`[tolerance.measure]`, the only caller-stated one).
 
 They stand under different classes:
 - Some render the not-yet ending (`geom_core::ladder::Ending::NotYet` → `Refusal::Limit`; `geom_brep::recourse::not_yet`), which is for a way through the kernel has not written.

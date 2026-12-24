@@ -1,0 +1,27 @@
+---
+id: a-face-cover-is-read-again-for-every-direction
+kind: issue
+title: The narrow phase and the aimed covers read one face's cover again for every direction they ask of it
+status: open
+opened: 2026-12-23
+priority: P4
+cost: M
+---
+
+Split from `sphere-window-re-reads-the-loop-on-every-reach`, closed by
+`boxes/one-chart-window`, whose subject (the walk that read cost) is gone.
+
+**What.** The face cover holds in every frame, so a reader that asks
+many directions of one face needs one read. Two readers take one per
+direction: the narrow phase (`separating::apart`, a cover for each item it
+is handed) and the aimed covers (`cover::face_cover_toward`), whose
+support slab is the aim's but whose `face_cover` is not.
+
+**Measured.** One window read on the sweep suite's sphere faces is about
+123 µs in an unoptimized test build (PR 10081). How often one face is read
+again within one operation is not measured.
+
+**Done when** the repeat count is measured on a boolean-heavy suite, and
+either a caller that asks many directions hands one cover down, or the
+count shows it is not worth it. No cache may outlive the body it was read
+from.

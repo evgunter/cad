@@ -7,6 +7,7 @@
 
 use super::{Glue, GluedPairs, glue, verify_glued_contacts};
 use crate::AtRestBody;
+use crate::boolean::fan::FanRead;
 use crate::contact::GlueClass;
 use crate::face_normal::face_carrier_desc;
 use crate::test_support::finished;
@@ -158,7 +159,7 @@ fn a_glued_sector_with_an_in_band_tilt_at_its_arm_lumps_as_glued() {
     };
     assert!(
         crate::validate::decide(
-            "bool_faces_parallel",
+            FanRead::Parallel,
             Margin::levered(
                 na.cross(nb).norm(),
                 geom_core::test_support::fixture_lever(1.0)
@@ -234,7 +235,7 @@ fn a_fold_given_two_zeros_whose_ends_stand_in_band_keeps_the_record_that_holds_a
     let ball = 0.5 * 10f64.sqrt();
     assert!(
         crate::validate::decide(
-            "carrier_plane_reach",
+            geom_brep::CarrierEqRead::PlaneReach,
             Margin::of(
                 0.5 * s.abs()
                     + Margin::levered(

@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::{DescribedChart, Singular, chart_u_arm, singular_at, v_meter};
+use crate::pcurves::decision::PcurveJointRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::k_stats::decide;
 use geom_core::spline::KnotVector;
@@ -65,7 +66,7 @@ fn a_stretched_nurbs_chart_meters_its_azimuth_gap_in_metres() {
     let gap = 1e-10;
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, arm),
             band()
         ),
@@ -74,7 +75,7 @@ fn a_stretched_nurbs_chart_meters_its_azimuth_gap_in_metres() {
     );
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, SupSpeed::new(1.0)),
             band()
         ),
@@ -92,7 +93,7 @@ fn a_stretched_nurbs_chart_meters_its_second_channel_in_metres() {
     let gap = 1e-10;
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, meter),
             band()
         ),
@@ -100,7 +101,7 @@ fn a_stretched_nurbs_chart_meters_its_second_channel_in_metres() {
     );
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, SupSpeed::new(1.0)),
             band()
         ),
@@ -144,7 +145,7 @@ fn an_in_band_metred_gap_escalates_rather_than_deciding() {
     let arm = chart_u_arm(chart(&s));
     assert!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(5e-11, arm),
             band()
         )
@@ -153,7 +154,7 @@ fn an_in_band_metred_gap_escalates_rather_than_deciding() {
     );
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(5e-12, arm),
             band()
         ),
@@ -232,7 +233,7 @@ fn the_singular_gate_answers_all_three_ways() {
 /// identity. The net's control points are all within the band of
 /// each other below the band, so it also reads closed in `v`
 /// (`chart_v_period`); its `v` reach gates the `v` periods the same
-/// way (`pcurve_loop_v_stretch`).
+/// way (`PcurveJointRead::VStretch`).
 #[test]
 fn a_spline_gate_that_is_undecided_refuses_and_writes_nothing() {
     use super::{PinMiss, decide_plain_joint};
@@ -567,7 +568,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
         );
         assert!(
             matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                    if cause.predicate == Some("pcurve_loop_pole_gap")),
+                    if cause.predicate == Some(PcurveJointRead::PoleGap.key())),
             "gap {turns}τ {side:+}·0.8ε/lever: the nearer branch is in band: {out:?}"
         );
     }

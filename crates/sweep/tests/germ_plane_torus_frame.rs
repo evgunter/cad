@@ -206,7 +206,7 @@ pub(crate) enum TorusDoor {
     /// Past every door: the op returned a result.
     Built,
     /// Past the chord, the result shell's role escalates on its volume
-    /// (`positive_volume_exact`): a body too thin for the run's band to
+    /// (`topo::AtRestRead::VolumeExact`): a body too thin for the run's band to
     /// read.
     Escalated,
 }
@@ -944,14 +944,14 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
 /// passes the frame on every face, and where the matcher ranks a germ's
 /// candidates, two stand `3.2e-6 m` apart in the ranking's measure. Where
 /// that lies in the run's band (`ε = 1e-6`) every op escalates
-/// `bool_join_nearest` as a join coincidence; elsewhere every op passes
+/// `topo::GermJoinRead::Nearest` as a join coincidence; elsewhere every op passes
 /// the join, to a body or a stop past it (`germ_plane_torus_spiric`
 /// holds them to the truth). The ranking is the one every curved pair's
 /// germs take; this pose reaches it through the torus frame.
 #[test]
 fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name() {
     // Pinned red at 1e-6, where the tie lies in band: `T ∪ P`, the first
-    // op the row runs, builds where the row wants `bool_join_nearest`
+    // op the row runs, builds where the row wants `topo::GermJoinRead::Nearest`
     // escalated
     // (`work/onecopy/main-red-a-nearest-tie-in-band-on-a-bar-across-the-hole-no-longer-escalates-at-1e-6.md`).
     test_utils::pinned_red::row(
@@ -981,7 +981,7 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
                     Err(BooleanError::Escalated {
                         decision: topo::BooleanDecision::Coincidence(topo::Coincide::Join, _),
                         diag,
-                    }) if diag.predicate == Some("bool_join_nearest")
+                    }) if diag.predicate == Some(topo::GermJoinRead::Nearest.key())
                 ),
                 "{label}: the tie escalates the ranking: {:?}",
                 got.err()

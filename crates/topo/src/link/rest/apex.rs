@@ -2,6 +2,7 @@
 //! of its rulings ([`at_apex`]).
 
 use super::*;
+use crate::link::LinkRead;
 
 /// **A link holding a cone's apex**, read as the nappes of its rulings
 /// ([`super::super::ApexLobe`]): the lobes make whole nappes ([`whole_nappes`]);
@@ -105,12 +106,12 @@ pub(super) fn at_apex<T: Decide>(
 /// ([`metric::rise_sign`]): every ruling a nappe reads is one
 /// ([`at_apex`]).
 fn rise_sign<T: Decide>(
-    name: &'static str,
+    name: LinkRead,
     arm: geom_brep::LeverBounds<T>,
     (u, n): (Vec3<T>, Vec3<T>),
     rd: Reading<T>,
 ) -> Option<Sign> {
-    metric::rise_sign((name, super::super::LINK_NAPPE_STRADDLE), arm, (u, n), rd)
+    metric::rise_sign((name, LinkRead::NappeStraddle), arm, (u, n), rd)
 }
 
 /// An apex its nappes do not decide ([`at_apex`]).
@@ -153,7 +154,7 @@ fn off_planes<T: Decide>(
             };
             if matches!(
                 metric::settle_charged_at_arm(
-                    (LINK_PLANE, super::super::LINK_NAPPE_STRADDLE),
+                    (LinkRead::Plane, LinkRead::NappeStraddle),
                     l,
                     rd.band,
                     |at| {
@@ -172,7 +173,7 @@ fn off_planes<T: Decide>(
             // the direction toward them is the plane's normal off the
             // axis, normalized.
             let spread = metric::settle_at_arm(
-                (super::super::LINK_TIE, super::super::LINK_NAPPE_STRADDLE),
+                (LinkRead::OffsetTie, LinkRead::NappeStraddle),
                 l,
                 |at| circle(at)[1],
                 plain,
@@ -182,7 +183,7 @@ fn off_planes<T: Decide>(
             }
             let w = (m - axis * m.dot(axis)).normalize();
             let far = [T::one(), -T::one()]
-                .map(|k| rise_sign(LINK_PLANE, l, (axis * cos + w * (sin * k), m), rd));
+                .map(|k| rise_sign(LinkRead::Plane, l, (axis * cos + w * (sin * k), m), rd));
             return match far {
                 [Some(Sign::Positive), Some(Sign::Negative)]
                 | [Some(Sign::Negative), Some(Sign::Positive)] => {
@@ -326,8 +327,8 @@ fn rulings_against<T: Decide>(
     let far = at(cos * cb - sin * sb, sin * cb + cos * sb);
     // `near` and `far` are unit directions: `axis·c + e·s` with `(c, s)`
     // one angle's cosine and sine and `e` a unit square to the axis.
-    let within = |q: Vec3<T>| rise_sign(LINK_PLANE, l, (q, inward), rd);
-    let ahead = rise_sign(LINK_PLANE, l, (far, a.axis), rd);
+    let within = |q: Vec3<T>| rise_sign(LinkRead::Plane, l, (q, inward), rd);
+    let ahead = rise_sign(LinkRead::Plane, l, (far, a.axis), rd);
     match (within(near), ahead) {
         (Some(Sign::Negative), _) => Some(Rulings::Outside),
         (Some(Sign::Positive), Some(Sign::Negative)) => Some(Rulings::Across),
@@ -386,7 +387,7 @@ fn whole_nappes<T: Decide>(
             halves.push(&lobes[j]);
             let [(d0, _), (d1, _)] = a.ends;
             let apart = metric::settle_at_arm(
-                (super::super::LINK_TIE, super::super::LINK_NAPPE_STRADDLE),
+                (LinkRead::OffsetTie, LinkRead::NappeStraddle),
                 l,
                 |at| Distance::apart_at(d0.unit(), d1.unit(), at),
                 Reading::plain(rd.band),
@@ -406,7 +407,7 @@ fn whole_nappes<T: Decide>(
             .flat_map(|h| h.ends)
             .map(|(d, _)| {
                 rise_sign(
-                    LINK_PLANE,
+                    LinkRead::Plane,
                     l,
                     (d.unit().get(), axis.get()),
                     Reading::plain(rd.band),

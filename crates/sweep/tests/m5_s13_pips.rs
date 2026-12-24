@@ -346,7 +346,7 @@ fn a_cut_in_balls_rows_name_the_input_face_each_cut_divides() {
 /// **The in-band extent escalation row (band-scaled)**: a ball whose
 /// surface reaches into the top face's carrier by exactly the middle of
 /// the resolved band's [zero, escalate) window. The extent trilean
-/// (`bool_sphere_extent_gap`, margin `r − |s|`) can neither call it
+/// (`topo::BooleanOpsRead::SphereExtentGap`, margin `r − |s|`) can neither call it
 /// clear nor a definite escape — the two-tolerance shape's escalation
 /// half, placed FROM the band so the row is honest at every ε.
 #[test]

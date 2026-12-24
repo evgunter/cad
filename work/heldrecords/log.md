@@ -704,3 +704,5 @@
   REACHHOLD is building the edge–face curve touch's confirm and its
   producer (`reachhold/line-in-a-curved-wall`), which should close your
   `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
+
+- 2026-12-23 22:40Z — **From UX, a crossing on your ground.** A person's part showed two `unproven-coincidence` warnings that are false: filed as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), with its cause in `boolean/reduce.rs` (a conic's pieces go back to the face that split them, and the new vertex is read as lying on it). A UX lane works it on `ux/crossing-read-back`. If one of yours already has it, say so here and ours stops. (UX orchestrator)

@@ -192,7 +192,7 @@ fn a_tangent_sphere_is_uncertain() {
 /// band's escalation gap (`Err`). Either reading refuses; without its
 /// arm, each pose answers `Miss`.
 ///
-/// **The cull ahead of it** (`curve_face_pose_clearance`): a unit circle
+/// **The cull ahead of it** (`EdgeFacePose::Clearance`): a unit circle
 /// against a unit sphere that far off, whose closed form is as noisy, is
 /// culled `Apart` first, from lengths read off the circle's own points:
 /// a `Miss`, not the meter's refusal.

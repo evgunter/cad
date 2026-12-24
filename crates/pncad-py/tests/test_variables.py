@@ -8,6 +8,8 @@ refusing at evaluation by its own tag.
 
 import unittest
 
+import math
+
 from pncad import (
     Doc,
     DocEdit,
@@ -16,11 +18,16 @@ from pncad import (
     EditError,
     EvaluationError,
     Expr,
+    Formula,
+    Node,
     VarName,
     Var,
     VarDecl,
+    circle,
+    deg,
     evaluate,
     m,
+    rectangle,
 )
 
 from test_slot_edits import blank
@@ -186,3 +193,38 @@ class TestADefinedVariable(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestALoopFollowsAParameter(unittest.TestCase):
+    """Guide §3.2's plate from Python: a 4 × 2 plate, 0.5 thick, with two
+    holes whose radii both read `hole_r`."""
+
+    def test_both_holes_follow_one_edit(self):
+        doc = Doc("plate-param")
+        doc.apply(DocEdit.declare_var(VarName("hole_r"), FreeVar.length(0.25 * m)))
+        hole_r = doc.var(VarName("hole_r"))
+        # One radius by the variable, one by a formula naming it.
+        holes = [circle((1 * m, 1 * m), hole_r), circle((2.2 * m, 1 * m), doc.parse_formula("hole_r"))]
+        self.assertEqual([h.step.verb for h in holes], ["circle", "circle"])
+        with self.assertRaises(ValueError):
+            _ = holes[0].vertex_count
+        outline = rectangle((2 * m, 1 * m), 4 * m, 2 * m)
+        profile = doc.insert(Node.profile([outline, *holes]))
+        plate = doc.insert(Node.extrude(profile, 0.5 * m))
+
+        def plate_volume(r):
+            return 4 * 2 * 0.5 - 2 * math.pi * r * r * 0.5
+
+        self.assertAlmostEqual(volume(doc, plate), plate_volume(0.25), places=5)
+        doc.apply(DocEdit.define_var(hole_r, FreeVar.length(0.4 * m)))
+        # Twice what one hole would move: both followed.
+        self.assertAlmostEqual(volume(doc, plate), plate_volume(0.4), places=5)
+
+    def test_an_argument_of_the_wrong_dimension_names_its_loop(self):
+        hole = circle((1 * m, 1 * m), Formula.literal(30 * deg))
+        with self.assertRaises(EditError) as caught:
+            Node.profile([rectangle((2 * m, 1 * m), 4 * m, 2 * m), hole])
+        refusal = caught.exception
+        self.assertEqual(refusal.variant, "slot_dimension_mismatch")
+        self.assertEqual((refusal.expected, refusal.found), ("length", "angle"))
+        self.assertIn("loop 1", str(refusal))

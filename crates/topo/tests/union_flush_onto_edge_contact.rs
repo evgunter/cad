@@ -2345,7 +2345,7 @@ fn three_corners_alternating() {
 /// germ along the line, and the ring orders the two by their chords
 /// (`vtxfac::tie_breaks_after`). A join that closes the corner of no
 /// angle the tie leaves winds as that order places the two apart
-/// (`join::tie_winding`). With the face's normal at slopes 0.5 (either
+/// (`join::ccw_by_tie`). With the face's normal at slopes 0.5 (either
 /// side), 2 and −0.5 every op builds, passing tiers 3 and 3′: the face
 /// halves the pinch's point-symmetric pair, so the unions are 33,
 /// `pinch ∖` and both `∩`s 1, `cutter ∖` 31, with one shell per brick a

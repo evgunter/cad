@@ -61,11 +61,11 @@ fn rest_two_peg_reaches_downstream_of_classification() {
     // escalates.
     let reach: Vec<_> = v
         .iter()
-        .filter(|x| x.predicate == "carrier_cyl_reach")
+        .filter(|x| x.predicate == geom_brep::CarrierEqRead::CylReach.key())
         .collect();
     assert!(
         !reach.is_empty(),
-        "carrier_cyl_reach never reached the funnel — the glued descent did not run"
+        "geom_brep::CarrierEqRead::CylReach never reached the funnel — the glued descent did not run"
     );
     assert!(
         reach.iter().all(|x| x.sign == geom_core::Sign::Zero),
@@ -74,7 +74,7 @@ fn rest_two_peg_reaches_downstream_of_classification() {
     assert!(
         !log.escalations
             .iter()
-            .any(|e| e.source.predicate == Some("carrier_cyl_reach")),
+            .any(|e| e.source.predicate == Some(geom_brep::CarrierEqRead::CylReach.key())),
         "no glued wall pair's reach escalates: {:?}",
         log.escalations
     );
@@ -156,11 +156,13 @@ fn tangent_door_escalates_and_verifies() {
     let bracket = Bracket::open();
     let out = topo::union(&a, &resting, Tol::witness());
     let v = bracket.finish().verdicts;
-    // A verdict names its row, not its caller: any `pc_parallel_gap` Zero
+    // A verdict names its row, not its caller: any `geom_brep::SectionPoseRead::PlaneCylinderGap` Zero
     // in the bracket satisfies this, the witness lane's among them.
     assert!(
-        v.iter()
-            .any(|x| x.predicate == "pc_parallel_gap" && x.sign == Sign::Zero),
+        v.iter().any(
+            |x| x.predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.key()
+                && x.sign == Sign::Zero
+        ),
         "the witness lane must have derived the ruling from the section's tangent gap"
     );
     match out {

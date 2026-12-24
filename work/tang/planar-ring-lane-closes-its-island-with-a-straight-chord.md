@@ -14,7 +14,7 @@ pr: 4132
 
 ## What
 
-The planar ring lane (`boolean::join::ring_run_ccw`,
+The planar ring lane (`boolean::join::ring_run_turn`,
 `crates/topo/src/boolean/join.rs`, through
 `Body::planar_run_winding_decided`,
 `crates/topo/src/loop_winding.rs:251`) winds the island run `h1 → h2`

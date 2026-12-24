@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::{Outer, Piece, RING_PLACE_SIDE, RingMiss};
+use super::{Outer, Piece, RingMiss, RingPlaceRead};
 use crate::chain_parity::{ChainSideStop, ChainSideUnread, Side, read_side};
 use geom::Surface;
 use geom_brep::Period;
@@ -64,7 +64,7 @@ fn both<T: Decide>(o: &Outer<'_, T>, q: Point2<T>) -> (Side, Side, usize, usize)
     let raw = o.side(q, band());
     drop(bare.finish());
     let b = Bracket::open();
-    let door = read_side(RING_PLACE_SIDE, || o.side(q, band()));
+    let door = read_side(RingPlaceRead::Side, || o.side(q, band()));
     let log = b.finish();
     (raw, door, log.verdicts.len(), log.escalations.len())
 }
@@ -101,7 +101,7 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
     };
     let read = |side: Side| {
         let b = Bracket::open();
-        let door = read_side(RING_PLACE_SIDE, || {
+        let door = read_side(RingPlaceRead::Side, || {
             stray();
             side
         });
@@ -112,7 +112,10 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
     assert_eq!(read(Side::In), ("in", 1, vec![Some("test_stray_step")]));
     assert_eq!(read(Side::Out), ("out", 1, vec![Some("test_stray_step")]));
     let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
-    assert_eq!(read(stopped), ("in band", 0, vec![Some(RING_PLACE_SIDE)]));
+    assert_eq!(
+        read(stopped),
+        ("in band", 0, vec![Some(RingPlaceRead::Side.key())])
+    );
 }
 
 /// Star outline round `o`, each corner a bracket.

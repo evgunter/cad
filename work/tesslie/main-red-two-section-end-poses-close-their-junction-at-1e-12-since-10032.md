@@ -2,10 +2,11 @@
 id: main-red-two-section-end-poses-close-their-junction-at-1e-12-since-10032
 kind: issue
 title: main red at 1e-12: two section_end_poses pins expect a junction escalation PR 10032's trig no longer makes
-status: open
+status: closed
 priority: P1
 cost: E
 opened: 2026-12-23
+closed: 2026-12-23
 ---
 
 `section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation`
@@ -41,3 +42,13 @@ body's volume against its closed form, then either drop the poses from `AXIAL`
 and `JUNCTION_IN_BAND` or pin them as built, and re-word the table's doc and
 `work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`,
 which cites these margins.
+
+## Closed (2026-12-23): re-blessed as built, at their volumes
+
+Closed by GREEN's lane A (PR 10238). Both poses' split results hold their closed-form
+volumes at 1e-12, to `1e-14` or better (both parts of each). So PR
+10032's narrower trig let a correct body through, and the escalation
+was only width. `section_end_poses.rs` pins them as
+`BUILT_AT_THE_FINE_BAND`, and checks each part's volume against
+`axial_volumes`. The nearpoint junction-closure row says why they now
+build, and stays open for its class.

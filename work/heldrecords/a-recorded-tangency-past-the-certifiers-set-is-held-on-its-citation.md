@@ -173,3 +173,13 @@ The case a suite reached is built. The census reads a face pair's touch over the
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the at-rest gate passes a record it could not confirm, on a measured
   body.
+
+## 2026-12-23: an edge's wall tangent to a face, one of them a cone (REACHHOLD)
+
+The confirm of a line edge in a curved face
+(`census::edge_in_curved_face_sides`) reads the side of a wall tangent to
+the face through the same `Tangent` table, whose line lane holds planes
+and cylinders. Where the wall or the face is a cone the record is held on
+its citation and the body stands at tier 3:
+`sweep a_recorded_line_in_a_face_is_confirmed_with_its_sides::a_line_along_a_cones_ruling_reads_its_walls_lean`.
+A cone lane in the table answers both.

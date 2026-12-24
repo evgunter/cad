@@ -268,9 +268,9 @@ pub struct Link<T: Real, B = EdgeBlend<T>, S = EdgeSite> {
     pub convexity: Convexity,
     /// The margin that verdict was decided from, kept whole: the sign
     /// the edge's wedge fold decided at its first station
-    /// (`dihedral_sign`) on a crease, and on a knife link, whose
+    /// (`geom_brep::WedgeRead::Sign`) on a crease, and on a knife link, whose
     /// faces meet smoothly, the end its convexity came from
-    /// (`material_cusp_side`).
+    /// (`geom_brep::WedgeRead::CuspSide`).
     /// The chain's sign-consistency check refuses on a link whose
     /// verdict disagrees with the chain's, and the number that refusal
     /// owes its reader is THIS one — the reading the classifier

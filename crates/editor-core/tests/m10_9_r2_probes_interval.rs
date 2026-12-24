@@ -837,11 +837,11 @@ fn r2_evidence_plate_ceiling_with_identities_passed() {
         &at,
         &[
             "",
-            "carrier_matches_mapped_source",
-            "carrier_matches_mapped_source,carrier_on_surface_2",
-            "carrier_matches_mapped_source,carrier_on_surface_2,pcurve_map_residual",
-            "carrier_matches_mapped_source,carrier_on_surface_2,pcurve_map_residual,witness_on_surface_2",
-            "carrier_matches_mapped_source,carrier_on_surface_2,pcurve_map_residual,witness_on_surface_2,carrier_on_surface_1,witness_on_surface_1,carrier_endpoint_start,carrier_endpoint_end,witness_at_mid_parameter",
+            geom_brep::CertifyRead::MappedSource.key(),
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2",
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual",
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual,geom_brep::CertifyRead::WitnessOnSurface2",
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual,geom_brep::CertifyRead::WitnessOnSurface2,geom_brep::CertifyRead::OnSurface1,geom_brep::CertifyRead::WitnessOnSurface1,geom_brep::CertifyRead::EndpointStart,geom_brep::CertifyRead::EndpointEnd,geom_brep::CertifyRead::WitnessAtMid",
         ],
         2.0,
     );
@@ -890,9 +890,9 @@ fn r2_evidence_plate_enclosure_vs_scale() {
             };
             println!(
                 "   plate {label} {frac:>5}x: endpoint_start {} | endpoint_end {} | mapped_source {} | refusal {}",
-                pick("carrier_endpoint_start"),
-                pick("carrier_endpoint_end"),
-                pick("carrier_matches_mapped_source"),
+                pick(geom_brep::CertifyRead::EndpointStart.key()),
+                pick(geom_brep::CertifyRead::EndpointEnd.key()),
+                pick(geom_brep::CertifyRead::MappedSource.key()),
                 refusal
                     .as_deref()
                     .map_or("none", |r| if r.len() > 90 { &r[..90] } else { r })

@@ -5,14 +5,19 @@
 
 use geom_core::{Decide, Indeterminate, Real, Rounded, Sign};
 
+geom_core::decisions! {
+    /// What a bisection reads of its own bracket.
+    pub enum PieceRead {
+        /// The bracket's middle lies between its ends.
+        SignChangeOrder,
+    }
+}
+
 /// The most halvings a bisection takes: past the 1100 or so an `f64`
 /// bracket of normal parameters needs to close on adjacent scalars from
 /// any finite width. Each loop stops first, where its middle is no
 /// longer strictly between its ends.
 pub(crate) const HALVINGS: u32 = 1100;
-
-/// A bisection's middle against its ends, by exact order.
-const SIGN_CHANGE_ORDER: &str = "piece_sign_change_order";
 
 /// **What a bisection reads at a parameter** ([`sign_change`]): the side
 /// of the change it is proved on, a proved zero, or no side proved.
@@ -55,7 +60,7 @@ pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) 
         let c = geom_core::mid_param(a, b);
         let ahead = |x: T, y: T| {
             matches!(
-                geom_core::k_stats::param_order(SIGN_CHANGE_ORDER, y, x),
+                geom_core::k_stats::param_order(PieceRead::SignChangeOrder, y, x),
                 Ok(Sign::Positive)
             )
         };

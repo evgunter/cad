@@ -13,7 +13,7 @@
 //! definite ones. Predicate 5, each requested edge's wedge, is the one
 //! read through another door: the edge's wedge fold
 //! (`topo::edge_wedge`), which decides each corner's sign as a choice
-//! (`dihedral_sign`), and whose in-band or mixed
+//! (`geom_brep::WedgeRead::Sign`), and whose in-band or mixed
 //! reading refuses as [`super::BlendError::WedgeUnsettled`].
 //!
 //! The file holds:
@@ -1322,7 +1322,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
             convexity, margin, ..
         } => (
             convexity,
-            decided_as(geom_brep::DIHEDRAL_SIGN, convexity, margin, band),
+            decided_as(geom_brep::WedgeRead::Sign.key(), convexity, margin, band),
             Branch::Rim,
         ),
         geom_brep::WedgeVerdict::Seam { margin, .. } => {
@@ -1331,7 +1331,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                     sign: Sign::Zero,
                     margin: reading,
                 };
-                ClassifiedMargin::of(geom_brep::DIHEDRAL_WEDGE, decided, band)
+                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.key(), decided, band)
             });
             return Ok(Resolved::Smooth(edge, margin));
         }
@@ -1364,7 +1364,12 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,
-                decided_as(geom_brep::MATERIAL_CUSP_SIDE, convexity, margin, band),
+                decided_as(
+                    geom_brep::WedgeRead::CuspSide.key(),
+                    convexity,
+                    margin,
+                    band,
+                ),
                 Branch::Knife(toward),
             )
         }
@@ -2343,7 +2348,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
                     };
                     let convexity = Convexity::Concave;
                     let convexity_margin = decided_as(
-                        geom_brep::MATERIAL_CUSP_SIDE,
+                        geom_brep::WedgeRead::CuspSide.key(),
                         convexity,
                         measured(n_a.dot(n_b)),
                         band,

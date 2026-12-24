@@ -6,7 +6,7 @@
 //! Every row is built as key-free `LoopEdge`s and run through the door
 //! AND through `curved_face`, so the rows state where the two agree (a
 //! rectangle passes both) and where they part: a notched cylinder wall,
-//! which the door refuses by `props_rim_level` while the cylinder's
+//! which the door refuses by `geom_brep::RimRead::Level` while the cylinder's
 //! chart Green form measures it; an oblique sphere section, which the
 //! door refuses on incidence and the flux lane measures by
 //! Gauss–Bonnet; and the rimless lune, a chart rectangle the door
@@ -73,7 +73,7 @@ fn great(u: f64, v0: f64, v1: f64, a: u32, b: u32) -> LoopEdge<f64> {
 
 /// A cylinder rectangle passes the door and measures; the U-shaped
 /// keyway (a notch cut into the top rim) refuses at the door by
-/// `props_rim_level`, and the flux lane measures it: its chart area is
+/// `geom_brep::RimRead::Level`, and the flux lane measures it: its chart area is
 /// the `1.5 × 1` rectangle less the `0.5 × 0.4` notch, on the unit
 /// radius about the origin, so area and flux are both `1.3`.
 #[test]
@@ -97,7 +97,7 @@ fn a_keyway_refuses_at_the_door_and_measures_in_the_flux_lane() {
         mer(0.0, 1.0, 0.0, 7, 0),
     ];
     let want = Err(PropsError::NotIsoRectangle {
-        what: "props_rim_level",
+        what: geom_brep::RimRead::Level.key(),
     });
     assert_eq!(require_iso_rectangle(&cylinder(), &keyway, band()), want);
     let c = curved_face(&cylinder(), &keyway, geom_brep::FaceSense::ALONG, band())
@@ -167,7 +167,7 @@ fn an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lan
     assert_eq!(
         require_iso_rectangle(&sphere(), &cap, band()),
         Err(PropsError::NotIsoRectangle {
-            what: "props_rim_axis_parallel",
+            what: geom_brep::RimRead::AxisParallel.key(),
         })
     );
     let fc = curved_face(&sphere(), &cap, geom_brep::FaceSense::ALONG, band())
@@ -205,7 +205,7 @@ fn an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lan
     assert_eq!(
         curved_face(&sphere(), &open, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: "props_loop_closed",
+            what: geom_brep::SphereFaceRead::LoopClosed.key(),
         })
     );
 }
@@ -337,7 +337,7 @@ fn a_meridian_in_pieces_folds_by_lineage_into_the_edge_it_came_from() {
 /// fold, however their stored circles compare.** Bit-identical arcs
 /// stamped with two identities, or with none, stay two meridians at the
 /// shape door — the anchor then reads one piece's span, the far rim is
-/// not at an extreme, and the door refuses `props_rim_level` as it
+/// not at an extreme, and the door refuses `geom_brep::RimRead::Level` as it
 /// does on any non-rectangle. Reds under a fold that keys on anything
 /// but the lineage. The stamp itself is the body's record and is
 /// trusted as such — a loop that stamps two circles with one identity
@@ -353,7 +353,7 @@ fn a_meridian_in_pieces_folds_by_lineage_into_the_edge_it_came_from() {
 fn pieces_from_distinct_edges_never_fold() {
     let s = torus();
     let rim_level = PropsError::NotIsoRectangle {
-        what: "props_rim_level",
+        what: geom_brep::RimRead::Level.key(),
     };
     let ctl = curved_face(&s, &control(), geom_brep::FaceSense::ALONG, band())
         .expect("the control rectangle");
@@ -455,7 +455,7 @@ fn the_door_refuses_a_face_whose_rims_encode_different_sides() {
         assert_eq!(
             require_iso_rectangle(&sphere(), &e, band()),
             Err(PropsError::NotIsoRectangle {
-                what: "props_rim_side",
+                what: geom_brep::RimRead::Side.key(),
             }),
             "k={k}: the door reads the contradiction whatever the anchor"
         );
@@ -529,7 +529,7 @@ fn the_one_rim_divergence_survives_the_residue() {
 /// sits at one extreme rather than the other, `rim_side` answers
 /// `DegenerateFace`, and the door admits it. Move the extent into the
 /// ambiguity band and the same question becomes undecidable rather
-/// than vacuous — `props_rim_side` escalates, typed — and only above
+/// than vacuous — `geom_brep::RimRead::Side` escalates, typed — and only above
 /// the band does it answer again. So every linearly-levelled face
 /// whose extent lands in the band now refuses at the door that gates
 /// `mesh`'s walk, which the corpus measurement could not see because
@@ -565,7 +565,7 @@ fn the_doors_zero_extent_charter_is_exactly_at_zero() {
                 matches!(
                     &door,
                     Err(PropsError::Escalated { cause, .. })
-                        if cause.predicate == Some("props_rim_side")
+                        if cause.predicate == Some(geom_brep::RimRead::Side.key())
                 ),
                 "extent {dv:.3e}: an in-band extent has no extreme to place a rim at: {door:?}"
             );

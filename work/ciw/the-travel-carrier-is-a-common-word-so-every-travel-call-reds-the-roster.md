@@ -2,10 +2,11 @@
 id: the-travel-carrier-is-a-common-word-so-every-travel-call-reds-the-roster
 kind: issue
 title: topo's recourse roster declares a carrier under the common word 'travel', so every new .travel() call in a new fn reds the nightly
-status: open
+status: closed
 opened: 2026-11-14
 priority: P4
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -22,3 +23,5 @@ The roster's own header has the rule this list stands in for: a forwarder that h
 Rename `join.rs`'s `travel` to a `*_as` spelling (`travel_as`), declare that as the carrier, and strike the three `SAME_NAMED_TRAVEL` entries and the constant. `join.rs` sits on SECTARMS' and others' ground (`work.py territory`), so announce the rename there.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+**Closed** (2026-12-23, branch `ciw/decided-topo`). topo's roster is deleted with its carrier lists: every topo decision is a variant of a closed enum, so no reader of call names remains.

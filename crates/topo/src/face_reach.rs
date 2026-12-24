@@ -199,7 +199,7 @@ mod tests {
     /// residual decide `Zero`, i.e. coplanar.
     ///
     /// The zero answer was loud at ONE caller by accident (`apply_rule_a`
-    /// gates on `split_sector_extent` being definitely positive) and
+    /// gates on `SplitRuleRead::Extent` being definitely positive) and
     /// silent at the other two, in `chord_join`, which pass the extent
     /// straight into `section_case`. The refusal is at the source.
     #[test]

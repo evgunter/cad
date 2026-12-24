@@ -23,7 +23,7 @@ face, and the join's ring-run winding refuses
 EdgeCarrierUnsupported { operand: A, edge: …, face: …, face_of: A, site: RingRun }
 ```
 
-`topo::boolean::join::ring_run_ccw` refuses a spline run edge on a
+`topo::boolean::join::ring_run_turn` refuses a spline run edge on a
 wall's or a quadric's closing before the winding is read: a torus face
 is closed by its curve (`IslandClosing::Quadric`), whose path winding
 reads no spline edge. The row pins the refusal for B3.

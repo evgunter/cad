@@ -2,7 +2,8 @@
 id: main-red-the-edge-view-gate-reads-slits-pole-beyond-as-a-raw-curve-read
 kind: issue
 title: topo's live::tests::production_reads_an_edges_curve_only_through_the_view is red on main: slit.rs's pole_beyond reads the curve arena raw
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-11-25
 ---
 
@@ -26,3 +27,9 @@ was not bisected.
 **2026-12-14, seen by SPLICE lane H** on `splice/handed-verdict-one-form`, which branches from main at `9d7ab2580` and touches neither file. `live::tests::production_reads_an_edges_curve_only_through_the_view` names two sites:
 - `topo/src/boolean/slit.rs:3438` (`disc_loop`);
 - `topo/src/census.rs:6841` (`curved_edge_at`), which `main-red-the-edge-curve-view-census-finds-census-and-tied-vertex-reading-the-arena-raw` holds.
+
+## Closed (2026-12-23)
+
+The gate is green. The reads this row names were gone or listed already; the
+ones red since are `main-red-two-topo-source-gates-name-props-rs-since-pr-9949`'s,
+closed with this.

@@ -76,21 +76,19 @@ use crate::live::{BoundaryMember, proven};
 use crate::separating::{Item, apart, planar_axis, world_axes};
 use crate::validate::decide;
 
-/// K name: a vertex's offset from the other face's plane, read by the
-/// point placement before it places the vertex.
-pub(crate) const REGION_ON_PLANE: &str = "census_backstop_region_on_plane";
-
-/// K name: a vertex's offset from the other face's plane (metres), whose
-/// sign says which side of the plane it lies on.
-pub(crate) const REGION_SIDE: &str = "census_backstop_region_side";
-
-/// K name: the gap between an arc's reach along the other face's normal
-/// and that face's plane (metres).
-pub(crate) const REGION_ARC_SIDE: &str = "census_backstop_region_arc_side";
-
-/// K name: the sine of the angle a face meets the other's plane at, less
-/// ½, levered by the face's reach diagonal (metres).
-pub(crate) const REGION_SLOPE: &str = "census_backstop_region_slope";
+geom_core::decisions! {
+    /// How a face stands to another's plane.
+    pub enum InPlaneRead {
+        /// A vertex is on the plane.
+        OnPlane,
+        /// Which side of the plane a vertex is on.
+        Side,
+        /// An arc stands off the plane.
+        ArcSide,
+        /// The face meets the plane steeply.
+        Slope,
+    }
+}
 
 /// One loop of a face: its edges, and one of its vertices' points.
 struct Loop<T: geom_core::Real> {
@@ -128,7 +126,7 @@ fn outside<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     matches!(
-        face_placement(body, face, p, band, REGION_ON_PLANE),
+        face_placement(body, face, p, band, InPlaneRead::OnPlane),
         Ok(CurvedPlacement::Trim(Some(FaceContainment::Out)))
     )
 }
@@ -204,13 +202,20 @@ fn standing<T: geom_brep::ScalarLanes>(
     let half = T::from_f64(0.5);
     let steep = (n.get().cross(nb.get()).norm() - half) * lever;
     if !matches!(
-        decide(REGION_SLOPE, Margin::of(steep), band),
+        decide(InPlaneRead::Slope, Margin::of(steep), band),
         Ok(Sign::Positive)
     ) {
         return false;
     }
     let level = Vec3::new(origin.x, origin.y, origin.z).dot(n.get());
-    let side = |p: Point3<T>| decide(REGION_SIDE, Margin::of((p - origin).dot(n.get())), band).ok();
+    let side = |p: Point3<T>| {
+        decide(
+            InPlaneRead::Side,
+            Margin::of((p - origin).dot(n.get())),
+            band,
+        )
+        .ok()
+    };
     let mut sense = None;
     let mut arcs = Vec::new();
     let mut touching = Vec::new();
@@ -246,7 +251,7 @@ fn standing<T: geom_brep::ScalarLanes>(
             _ => level - hi,
         };
         matches!(
-            decide(REGION_ARC_SIDE, Margin::of(gap), band),
+            decide(InPlaneRead::ArcSide, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     };

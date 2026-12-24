@@ -2,7 +2,8 @@
 id: main-red-two-topo-source-gates-name-props-rs-since-pr-9949
 kind: issue
 title: Main red (slow set): topo's edge-view and surface-door gates name props.rs since PR 9949
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-23
 priority: P2
 cost: E
@@ -28,3 +29,11 @@ text and are in the slow set, so a PR's gate does not run them.
 **What done is.** `props.rs` reads the surface and the curve through their
 views, or the reader is listed with its reason, and `run_edges` leaves the
 list.
+
+## Closed (2026-12-23)
+
+`lifted_exits` reads the face through its view, `edges_with_exits` is listed
+in `run_edges`' place (it reports its own miss), and `mirror.rs`'s
+`place_stated_images`, red since for the same reason, reads the edge through
+its view. The curve gate now also sees every use of the field, so a read broken
+across lines no longer passes it.

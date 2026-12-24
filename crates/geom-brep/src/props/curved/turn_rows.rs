@@ -8,6 +8,10 @@
 //! and the eccentric ellipse where a site is `Bounded`. Every case the
 //! two disagree on is listed, and every listed case occurs.
 
+use crate::props::curved::ConeFaceRead;
+use crate::props::curved::MeridianRead;
+use crate::props::curved::RimRead;
+use crate::props::curved::SphereFaceRead;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
@@ -104,15 +108,18 @@ fn old_span_as<T: Decide>(
 fn the_circle_span_doors_agree_with_the_old_pair() {
     let band = band();
     let names = [
-        ["props_rim_span_forward", "props_rim_span_winding"],
-        ["props_meridian_span_forward", "props_meridian_span_winding"],
+        [RimRead::SpanForward.key(), RimRead::SpanWinding.key()],
         [
-            "props_sphere_arc_span_forward",
-            "props_sphere_arc_span_winding",
+            MeridianRead::SpanForward.key(),
+            MeridianRead::SpanWinding.key(),
         ],
         [
-            "props_meridian_pieces_forward",
-            "props_meridian_pieces_winding",
+            SphereFaceRead::ArcSpanForward.key(),
+            SphereFaceRead::ArcSpanWinding.key(),
+        ],
+        [
+            MeridianRead::PiecesForward.key(),
+            MeridianRead::PiecesWinding.key(),
         ],
     ];
     let radius = 2.5;
@@ -176,8 +183,8 @@ fn cone_ellipse(span: (f64, f64), band: Band) -> Outcome {
 fn the_cone_ellipse_door_agrees_with_the_old_pair() {
     let band = band();
     let names = [
-        "props_cone_ellipse_span_forward",
-        "props_cone_ellipse_span_winding",
+        ConeFaceRead::EllipseSpanForward.key(),
+        ConeFaceRead::EllipseSpanWinding.key(),
     ];
     // (side, the rate the defect is a multiple of, k)
     let escalates: [(&str, f64, f64); 6] = [
@@ -257,7 +264,7 @@ fn the_cone_ellipse_door_agrees_with_the_old_pair() {
 /// **The oracle**: the apex loop's sweep as it was spelled, the headroom
 /// `(τ − |total|)·arm` not definitely negative.
 fn old_apex_loop_as<T: Decide>(total: T, arm: T, band: Band) -> Outcome {
-    let name = "props_cone_apex_loop_sweep";
+    let name = ConeFaceRead::ApexLoopSweep.key();
     match decide(
         name,
         Margin::metered(T::tau() - total.abs(), InfSpeed::new(arm)),
@@ -275,7 +282,7 @@ fn old_apex_loop_as<T: Decide>(total: T, arm: T, band: Band) -> Outcome {
 ///
 /// **The expected deltas**: a net sweep within the zero band (none at
 /// all, or `0.5·ε` of the arm's length) refuses
-/// (`props_cone_apex_loop_net`) where the old test read its headroom as a
+/// (`ConeFaceRead::ApexLoopNet`) where the old test read its headroom as a
 /// whole turn's and admitted it; one in the band escalates. Such a loop
 /// bounds no sector.
 #[test]
@@ -299,10 +306,10 @@ fn the_apex_loop_sweep_agrees_with_the_old_test() {
     }
     let eps = band.zero();
     for (total, want) in [
-        (0.0, Outcome::Refused("props_cone_apex_loop_net")),
+        (0.0, Outcome::Refused(ConeFaceRead::ApexLoopNet.key())),
         (
             0.5 * eps / arm,
-            Outcome::Refused("props_cone_apex_loop_net"),
+            Outcome::Refused(ConeFaceRead::ApexLoopNet.key()),
         ),
     ] {
         assert_eq!(
@@ -320,10 +327,10 @@ fn the_apex_loop_sweep_agrees_with_the_old_test() {
     ));
 }
 
-/// **The oracle**: `props_rim_only_closed` as it was spelled, the excess
+/// **The oracle**: `ConeFaceRead::RimOnlyClosed` as it was spelled, the excess
 /// `(Δu − τ)·arm` within the zero band.
 fn old_rim_only_closed_as<T: Decide>(du: T, arm: T, band: Band) -> Outcome {
-    let name = "props_rim_only_closed";
+    let name = ConeFaceRead::RimOnlyClosed.key();
     match decide(
         name,
         Margin::metered(du - T::tau(), InfSpeed::new(arm)),
@@ -365,10 +372,10 @@ fn the_rim_only_closure_agrees_with_the_old_excess() {
     assert_eq!(negated, 4, "the in-band cases: 3·ε and 5·ε, either side");
 }
 
-/// **The oracle**: `props_sphere_pole_arc_full` as it was spelled, the
+/// **The oracle**: `SphereFaceRead::PoleArcFull` as it was spelled, the
 /// headroom `(τ − span)·r` within the zero band.
 fn old_pole_arc_full_as<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Outcome> {
-    let name = "props_sphere_pole_arc_full";
+    let name = SphereFaceRead::PoleArcFull.key();
     decide(
         name,
         Margin::metered(T::tau() - span, InfSpeed::new(radius)),

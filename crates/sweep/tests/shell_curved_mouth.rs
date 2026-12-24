@@ -16,8 +16,8 @@ use crate::common::shell_operands::{
     hollow_capped_vessel, nearly_domed_vessel, vessel,
 };
 use core::f64::consts::PI;
-use geom_core::Tol;
-use sweep::test_support::finished;
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use sweep::test_support::{ball_poled, finished};
 use topo::construction::Construct;
 use topo::{Body, FaceKey, ShellError};
 
@@ -1126,5 +1126,187 @@ fn a_band_of_two_branches_refuses_typed() {
             assert!(what.contains("one face walking one seam"), "got {what:?}");
         }
         other => panic!("expected the band's shape refusal, got {other:?}"),
+    }
+}
+
+/// The unit ball cut to `z ≥ h`, its pole along `pole`: the boolean's
+/// refusal where the cut's plane passes the pole in band.
+fn cap(h: f64, pole: Vec3<f64>) -> Result<Body<f64>, topo::BooleanError> {
+    let tol = Tol::witness();
+    let slab: Body<f64> = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (h, 2.0), tol);
+    let ball = ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), pole.normalize(), tol);
+    let cut = topo::intersect(
+        &finished("ball", ball, tol),
+        &finished("slab", slab, tol),
+        tol,
+    )?;
+    Ok(Body::clone(&cut.body().expect("the cap is a body").body))
+}
+
+/// `cap`'s sphere face opened at thickness `t`.
+fn opened(cap: &Body<f64>, t: f64) -> Result<topo::Shelled<f64>, ShellError<f64>> {
+    open(cap, &faces_on(cap, geom::SurfaceKind::Sphere), t)
+}
+
+/// The volume left of the cap `z ≥ h` opened at thickness `t`.
+fn rim_volume(h: f64, t: f64) -> f64 {
+    cap_volume(1.0, 1.0 - h) - cap_volume(1.0, 1.0 - h - t)
+}
+
+/// The opened `shelled` is one seamed band between two discs, holds
+/// `volume`, and meshes closed.
+fn is_a_seamed_band(at: &str, shelled: &topo::Shelled<f64>, volume: f64) {
+    is_a_shell_of(at, shelled, (3, 0), volume);
+}
+
+/// The opened `shelled` has `shape` faces and rings, holds `volume`, and
+/// meshes closed.
+fn is_a_shell_of(at: &str, shelled: &topo::Shelled<f64>, shape: (usize, i64), volume: f64) {
+    let tol = Tol::witness();
+    let body = finished("the rim", Body::clone(&shelled.body), tol);
+    assert_eq!((body.faces().count(), rings_of(&body)), shape, "{at}");
+    let props = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .expect(at)
+        .enclosure;
+    assert!(
+        (props.volume - volume).abs() <= 1e-12 + props.volume_pad,
+        "{at}: volume {} (pad {}), not {volume}",
+        props.volume,
+        props.volume_pad
+    );
+    let mesh = mesh::tessellate(&body, 1e-2, tol).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+}
+
+/// **A cap opens to a seamed band wherever its pole lies in its disc.**
+/// Its pole is tilted so that the axis pierces the cut's plane at `d` of
+/// the rim's radius, `k` eighteenths of a turn round: the rim winds the
+/// sphere's chart at each, however near the axis passes to it.
+#[test]
+fn a_cap_whose_pole_is_near_its_rim_opens_to_a_seamed_band() {
+    let rho = 0.75f64.sqrt();
+    for (d, k) in [
+        (0.92, 4),
+        (0.92, 9),
+        (0.93, 4),
+        (0.96, 0),
+        (0.96, 9),
+        (0.96, 13),
+    ] {
+        let at = format!("d = {d}, direction {k}");
+        let (s, c) = (f64::from(k) * PI / 9.0).sin_cos();
+        let cap = cap(0.5, Vec3::new(d * rho * c, d * rho * s, 0.5)).expect(&at);
+        is_a_seamed_band(&at, &opened(&cap, 0.01).expect(&at), rim_volume(0.5, 0.01));
+    }
+}
+
+/// **A cap whose rim passes through the far pole opens to a seamed band
+/// too.** The rim's one vertex is the pole, so the rim has no turn about
+/// the axis; the cap holds the near pole inside, and its boundary goes
+/// round that. With the rim off the pole by rounding, or by about ε at
+/// the default tolerance, the cap opens the same way, or its cut or its
+/// opening refuses.
+#[test]
+fn a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band() {
+    let (h, rho) = (-0.3, 0.91f64.sqrt());
+    for k in [3.0, 17.0] {
+        let (s, c) = (k * PI / 9.0 + 0.0123).sin_cos();
+        for off in [0.0, 1e-13, 1e-9, -1e-9] {
+            let at = format!("direction {k}, off by {off}");
+            let d = 1.0 + off;
+            let cap = match cap(h, Vec3::new(d * rho * c, d * rho * s, h)) {
+                Ok(cap) => cap,
+                Err(e) => {
+                    assert!(off != 0.0, "{at}: the cut: {e:?}");
+                    continue;
+                }
+            };
+            match opened(&cap, 0.01) {
+                Ok(shelled) => is_a_seamed_band(&at, &shelled, rim_volume(h, 0.01)),
+                Err(e) => assert!(off != 0.0, "{at}: {e:?}"),
+            }
+        }
+    }
+}
+
+/// **A ball's wedge opens, both poles its vertices.** Its sphere face is
+/// a window between two meridians, and its boundary passes through both
+/// poles: neither is inside it, so it does not wrap.
+#[test]
+fn a_wedge_of_a_ball_opens_with_both_poles_its_vertices() {
+    let tol = Tol::witness();
+    let half_disc = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    let turn = sweep::Revolution::Partial(120.0f64.to_radians());
+    let wedge = sweep::test_support::revolved_about_y(half_disc, turn, tol);
+    let shelled =
+        open(&wedge, &faces_on(&wedge, geom::SurfaceKind::Sphere), 0.05).expect("the wedge opens");
+    let body = finished("the wedge", Body::clone(&shelled.body), tol);
+    assert_eq!(rings_of(&body), 1, "its rim is a ring");
+}
+
+/// The unit ball between `z = a` and `z = b`, bored along `z` at radius
+/// `0.2`. Its pole is tilted so that the axis pierces `z = b` at `0.99`
+/// of that rim's radius, `k` sixths of a turn round.
+fn bored_zone(a: f64, b: f64, k: f64) -> Body<f64> {
+    let tol = Tol::witness();
+    let d = 0.99 * (1.0 - b * b).sqrt();
+    let (s, c) = (k * PI / 3.0 + 0.0123).sin_cos();
+    let ball = ball_poled(
+        1.0,
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(d * c, d * s, b).normalize(),
+        tol,
+    );
+    let slab: Body<f64> = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (a, b), tol);
+    let zone = topo::intersect(
+        &finished("ball", ball, tol),
+        &finished("slab", slab, tol),
+        tol,
+    )
+    .expect("the zone is cut");
+    let zone = Body::clone(&zone.body().expect("the zone is a body").body);
+    let place = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), PI / 2.0)
+        * Affine3::translation(Vec3::new(0.0, -2.0, 0.0));
+    let rod = topo::transform_rigid(
+        &vessel(0.2, 4.0),
+        &geom_core::test_support::rigid(&place, tol),
+    )
+    .expect("the rod is placed");
+    crate::common::cavity::cut("bore", &zone, &rod)
+}
+
+/// The volume left of [`bored_zone`] opened through its sphere at `t`.
+fn opened_zone_volume(a: f64, b: f64, t: f64) -> f64 {
+    let bored =
+        |a: f64, b: f64, r: f64| PI * ((b - a) - (b.powi(3) - a.powi(3)) / 3.0 - r * r * (b - a));
+    bored(a, b, 0.2) - bored(a + t, b - t, 0.2 + t)
+}
+
+/// **A bored zone whose axis passes near one rim opens to two seamed
+/// bands.** The rim at `z = b` winds, though the axis passes a hundredth
+/// of its radius inside it, so the slit joining the zone's two rims is
+/// read as a band's seam.
+#[test]
+fn a_bored_zone_whose_pole_is_near_a_rim_opens_to_two_bands() {
+    let (a, b, t) = (0.2, 0.6, 0.01);
+    let zone = bored_zone(a, b, 1.0);
+    let shelled = opened(&zone, t).expect("the zone opens");
+    is_a_shell_of("the zone", &shelled, (8, 4), opened_zone_volume(a, b, t));
+}
+
+/// **A bored zone about the equator refuses there today**, typed. Its
+/// chart wraps, but the reduction reads one of the slit's sides as a hole
+/// in the other, so the zone is not handed on as a band between its two
+/// rims. The refusal is what the op answers now and no rule: the zone is a
+/// band like the one above.
+#[test]
+fn a_bored_zone_about_the_equator_with_its_pole_near_a_rim_refuses() {
+    for k in [1.0, 2.0] {
+        let refused = opened(&bored_zone(-0.5, 0.5, k), 0.01);
+        assert!(
+            matches!(refused, Err(ShellError::OpenFaceRimNotExpressible { .. })),
+            "direction {k}: {:?}",
+            refused.err()
+        );
     }
 }

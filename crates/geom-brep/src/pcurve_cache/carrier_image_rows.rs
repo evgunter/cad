@@ -33,6 +33,7 @@
 //! - A pair's image is the single image refined onto the union of the
 //!   two charts' knots, and the image is one per scalar.
 
+use crate::carrier_image::WallFoot;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
@@ -1267,7 +1268,7 @@ fn two_sheets_within_the_band_are_an_ambiguous_branch() {
         .invert_within(
             carrier.eval(0.5),
             band().escalate(),
-            crate::carrier_image::wall_foot(band(), "carrier_image_foot"),
+            crate::carrier_image::wall_foot(band(), WallFoot::Image),
         )
         .unwrap()
         .feet;
@@ -1794,7 +1795,7 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
         .invert_within(
             ridge(0.05 * e).eval(0.4),
             band().escalate(),
-            crate::carrier_image::wall_foot(band(), "carrier_image_foot"),
+            crate::carrier_image::wall_foot(band(), WallFoot::Image),
         )
         .unwrap_or_else(|e| panic!("the entry's inversion answers: {e:?}"));
     if test_utils::kernel_limit::at_row(geom_core::Tol::witness().eps(), &[1e-12]) {
@@ -2152,14 +2153,14 @@ fn a_run_pressed_on_a_side_is_a_foot_only_where_it_stands_still_there() {
             along,
         }),
     };
-    let reads = crate::carrier_image::wall_foot(band, "carrier_image_foot");
+    let reads = crate::carrier_image::wall_foot(band, WallFoot::Image);
     let pressed = run(
         1e-3,
         [Along::Edge(-in_band), Along::Free(0.0)],
         ProjectionStop::Zero,
     );
     assert!(
-        crate::stopped_foot::foot(pressed, band, "carrier_image_foot").is_err(),
+        crate::stopped_foot::foot(pressed, band, WallFoot::Image).is_err(),
         "the fixture: the door leaves an in-band fall unread"
     );
     assert!(
@@ -2207,7 +2208,7 @@ fn a_run_pressed_on_a_side_is_a_foot_only_where_it_stands_still_there() {
 /// The band is the row's own ε, so the row is keyed to it as the band
 /// is.
 ///
-/// Red against: `chart_foot` reading the inversion through the door
+/// Red against: `WallFoot::Chart` reading the inversion through the door
 /// alone (`stopped_foot::foot`), which leaves the in-band fall unread and
 /// refuses the point as unsettled.
 #[test]
@@ -2243,7 +2244,7 @@ fn a_point_past_a_flat_walls_rim_within_the_band_has_its_foot_on_the_rim() {
 fn a_pressed_run_whose_fall_is_no_number_is_no_foot() {
     use geom::{Along, ProjectionStop, SurfaceProjection, SurfaceProjectionRun};
     let band = band();
-    let reads = crate::carrier_image::wall_foot(band, "carrier_image_foot");
+    let reads = crate::carrier_image::wall_foot(band, WallFoot::Image);
     for distance in [1e-3, f64::NAN] {
         let run = SurfaceProjectionRun {
             stop: ProjectionStop::Zero,

@@ -2,9 +2,11 @@
 id: an-expensive-operation-makes-unrelated-actions-slow
 kind: issue
 title: One expensive operation, such as a boolean, makes every other action slow, even an extrude of an unrelated profile
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
+branch: ux/unrelated-edits
+cost: H
 ---
 
 

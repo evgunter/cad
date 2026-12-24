@@ -1665,3 +1665,10 @@ Fix pass 4 was sent with the union. CI's only reds remain the three work/green r
 - ONEROUND's conic-distance-walk unit threads the run's `Tol` to the conic walk through 57 production signatures, mechanically, with no meaning changed (each listed in `analysis/oneround/conic-distance-walk/threading-sigs.md` on `oneround/conic-distance-walk-wip-alt-probe`). In this program's territory: `crates/sweep/src/blend/naming.rs` (`carry_contacts`, pub(super), takes `tol` from `blend_surgery`). Public topo doors gaining `tol: Tol` beside `band`: `ContactRecords::carried_through`, `carried_through_removing`, `MergeFaces::carry_contacts`, `ReplaceFace::carry_contacts`, and `boolean::trace::circle_crossings_to`. A unit of yours editing these signatures before that PR lands will meet a merge conflict there, nothing more.
 
 - 2026-12-23 — (survey session, on request in chat) `an-annulus-rim-around-a-mixed-rim-refuses-in-one-call` went P0, with a boss on a plate as its everyday witness. A new track, CANAL (`work/canal/`), holds the blends with no closed form (crossing cylinders, varying radius) and shares `crates/sweep/src/blend/`.
+
+## 2026-12-24 — a row folded into CANAL
+
+`a-blend-along-a-general-spine-refuses` was the same gap as CANAL's
+`a-fillet-along-two-crossing-cylinders-refuses`, which now has a
+consumer. The row is gone from here, and the design pages link CANAL's.
+(CANAL orchestrator)

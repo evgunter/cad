@@ -16,13 +16,23 @@ use geom_core::{Band, Decide, Margin, Real, Sign};
 use crate::geometry::SurfaceKey;
 use crate::replace_face::ReplaceFaceError;
 
+geom_core::decisions! {
+    /// Whether a chart asked to offset moves.
+    pub enum OffsetRestateRead {
+        /// The distance asked for is not zero.
+        ChartMotion,
+    }
+}
+
 /// Whether a chart asked to offset by `distance` moves at all: a chart
 /// asked to move nothing holds, and keeps its key.
 pub(crate) fn chart_moves<T: Decide>(distance: T, band: Band) -> Result<bool, ReplaceFaceError<T>> {
-    match decide("offset_chart_motion", Margin::of(distance), band) {
+    match decide(OffsetRestateRead::ChartMotion, Margin::of(distance), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
-        Err(source) => Err(ReplaceFaceError::Escalated { source }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 

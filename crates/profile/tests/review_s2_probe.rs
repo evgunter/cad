@@ -97,17 +97,20 @@ fn gate_sequence_is_data_independent_within_a_class() {
     let d = seq_arc_arc(0.3);
     assert_eq!(c, d, "arc-by-arc gate sequence varies with data");
     // The sequence ends with the last derived corner's per-candidate
-    // block.
-    let tail: Vec<_> = c.iter().rev().take(8).rev().copied().collect();
+    // blocks: each reaches both legs, reads the fillet's half turn
+    // (PR 9017), and fits both legs.
+    let tail: Vec<_> = c.iter().rev().take(10).rev().copied().collect();
     assert_eq!(
         tail,
         [
             profile::Gate::FilletLegReach.key(),
             profile::Gate::FilletLegReach.key(),
+            profile::Gate::FilletHalfTurn.key(),
             profile::Gate::FilletLegFit.key(),
             profile::Gate::FilletLegFit.key(),
             profile::Gate::FilletLegReach.key(),
             profile::Gate::FilletLegReach.key(),
+            profile::Gate::FilletHalfTurn.key(),
             profile::Gate::FilletLegFit.key(),
             profile::Gate::FilletLegFit.key()
         ],

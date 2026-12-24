@@ -89,6 +89,14 @@ use super::carrier_distance::Between;
 use super::{Door, Place, Proposal};
 use crate::curve_pair::Span;
 
+geom_core::decisions! {
+    /// Whether a stored crossing's tangent can be carried.
+    pub enum LiftRead {
+        /// The residual's slope at the crossing is not zero.
+        Slope,
+    }
+}
+
 /// Why the door stored nothing.
 #[derive(Clone, Copy, Debug)]
 pub enum StoreRefusal {
@@ -396,9 +404,9 @@ impl<T: Decide> Stored<T> {
     ///
     /// **The record does feel the length.** What the reader asks on the part
     /// is logged, and the part's length is in some of it: a line pair's
-    /// margin holds half their overlap (`curve_pair_pose_parallel`), and a
+    /// margin holds half their overlap (`EdgePairPose::Parallel`), and a
     /// member far off a short part is pruned where a longer one reads it
-    /// (`bool_touch_edge_clear`). The points halve from the span's end, so
+    /// (`topo::CarrierTouchRead::EdgeClear`). The points halve from the span's end, so
     /// that length turns on where the span ends
     /// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
     #[must_use]
@@ -537,7 +545,7 @@ where
         // parameter unit, no length the run's band could be held against, so
         // it is decided as a sign under the enclosure's own band.
         match geom_core::k_stats::decide(
-            "curve_face_lift_slope",
+            LiftRead::Slope,
             geom_core::Margin::sign_of(slope),
             Band::enclosure_sign(),
         ) {
@@ -545,7 +553,7 @@ where
                 Ok(Self::new(self.value, held.deriv.map(|d| -(d / slope))))
             }
             Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
-            Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),
+            Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag.erased()))),
         }
     }
 }

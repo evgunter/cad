@@ -32,7 +32,7 @@ part.
 ## Owed
 
 Whether any input reaches it (a probe, as
-`work/gauge/cut-in-refusals-no-probe-reaches.md` asks of its four
+`work/cleavetail/cut-in-refusals-no-probe-reaches.md` asks of its four
 siblings). If one does, read the placement or refuse in a typed voice
 that names it; if none can, say why and make it the invariant it
 claims to be.

@@ -121,7 +121,10 @@ fn probe_exact_tangency_from_inside_refuses_typed() {
     else {
         panic!("expected the scan's tangency arm, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("bool_sphere_extent_gap"));
+    assert_eq!(
+        diag.predicate,
+        Some(topo::BooleanOpsRead::SphereExtentGap.key())
+    );
     assert!(
         !diag.margin.is_invalid(),
         "the decided zero carries the margin the funnel decided: {diag:?}"

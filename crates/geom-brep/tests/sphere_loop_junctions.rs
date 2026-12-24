@@ -1,11 +1,11 @@
 //! **A sphere loop's junctions are read at the band** (the closed form's
 //! cusp premise, `props::curved`'s `require_cusps_free`): two arcs that
 //! meet at a vertex are a sliver the band holds where neither reaches
-//! past the band from the other's ends (`props_sphere_loop_cusp_reach`)
+//! past the band from the other's ends (`geom_brep::SphereFaceRead::LoopCuspReach`)
 //! or where their census number is not past the band
-//! (`props_sphere_loop_cusp`), and a tangent junction where they leave
+//! (`geom_brep::SphereFaceRead::LoopCusp`), and a tangent junction where they leave
 //! the vertex along one direction to within the band
-//! (`props_sphere_loop_turn`). Each refuses at props and leaves the
+//! (`geom_brep::SphereFaceRead::LoopTurn`). Each refuses at props and leaves the
 //! poles' side unread at `locate`, which never hands it to the chart
 //! walk. The bodies are the review's of PR 9032 (`probes/rvhead.rs`,
 //! `probes/rvprobe.rs` on `oneround/review-sphere-cusp-1ed478fa`), each
@@ -190,8 +190,8 @@ fn held_in_band_ending_on(name: &str, edges: &[LoopEdge<f64>], at: InBand, lever
 /// lenses on chords of 1.2 to 1.95 times the escalation, their arcs of
 /// radius 0.61 to 100 times it, every one narrower than the escalation.
 /// Where neither arc reaches past the band from the other's ends the two
-/// are a sliver the band holds (`props_sphere_loop_cusp_reach`); where
-/// one does, its census number is in band (`props_sphere_loop_cusp`).
+/// are a sliver the band holds (`geom_brep::SphereFaceRead::LoopCuspReach`); where
+/// one does, its census number is in band (`geom_brep::SphereFaceRead::LoopCusp`).
 /// Either way it refuses, however its turn reads: the review's pair on
 /// one chord of 1.95 times the escalation, the lens 0.326 of it wide, was
 /// read where the one 0.720 wide refused. A lens more than 1.1 times the
@@ -241,7 +241,8 @@ fn a_lens_inside_the_escalation_of_its_own_ends_refuses_however_narrow() {
             assert!(
                 matches!(
                     props_refusal(&lens),
-                    Some("props_sphere_loop_cusp_reach" | "props_sphere_loop_cusp")
+                    Some(what) if what == geom_brep::SphereFaceRead::LoopCuspReach.key()
+                        || what == geom_brep::SphereFaceRead::LoopCusp.key()
                 ),
                 "{name}: {:?}",
                 boundary_material_sign(&unit_sphere(), &lens, band())
@@ -286,7 +287,11 @@ fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
             edge(normal(y, x, 0.0), y, x, false, (2, 3), &mut rng),
             edge(normal(x, v, 0.0), x, v, false, (3, 0), &mut rng),
         ];
-        assert_eq!(props_refusal(&lp), Some("props_sphere_loop_cusp"), "{name}");
+        assert_eq!(
+            props_refusal(&lp),
+            Some(geom_brep::SphereFaceRead::LoopCusp.key()),
+            "{name}"
+        );
         held_in_band_ending_on(
             name,
             &lp,
@@ -301,7 +306,7 @@ fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
 /// circles of other curvature, turned half the escalation over 0.03
 /// apart. Their census number is far past the band; the turn at the
 /// shorter arc's reach is in band, and at the longer's it is not. In
-/// either order round the loop, it refuses (`props_sphere_loop_turn`);
+/// either order round the loop, it refuses (`geom_brep::SphereFaceRead::LoopTurn`);
 /// with no turn premise, or the turn levered at the arriving arc's reach
 /// with the long arc arriving, the face's side was read
 /// (`Encoded(Negative)`, poles `Interior`). The poles' refusal ends on
@@ -333,7 +338,11 @@ fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
             ]
         };
         let name = format!("the long arc arriving: {long_arriving}");
-        assert_eq!(props_refusal(&lp), Some("props_sphere_loop_turn"), "{name}");
+        assert_eq!(
+            props_refusal(&lp),
+            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
+            "{name}"
+        );
         held_in_band_ending_on(
             &name,
             &lp,
@@ -346,7 +355,7 @@ fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
 /// **A loop whose closing edge the band holds is refused, not walked**
 /// (the review's m1): a horn at a tangent vertex closed by an arc 0.3 or
 /// 0.9 of the escalation long, whose span is in band
-/// (`props_sphere_arc_span_forward`). The closed form's premise in band
+/// (`geom_brep::SphereFaceRead::ArcSpanForward`). The closed form's premise in band
 /// is its answer, ending on the loop's edges; handed to the chart walk,
 /// the poles were read `Outside`.
 #[test]
@@ -388,7 +397,7 @@ fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some("props_sphere_arc_span_forward")
+                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
                 ),
                 "{name}: {:?} reads {:?}",
                 l.singularity,
@@ -409,7 +418,7 @@ fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
 /// less two caps whose planes meet along a line tangent to the sphere at
 /// `(1, 0, 0)`, so its loop is the two circles, each traversed once, with
 /// two exact cusps there. Both poles are in the face, far from the
-/// junction. Props refuses it on the turn (`props_sphere_loop_turn`); at
+/// junction. Props refuses it on the turn (`geom_brep::SphereFaceRead::LoopTurn`); at
 /// `locate` each pole's side is unread as a tangent junction, ending on
 /// reshaping the corner or moving a face off the tangent line, with no
 /// tolerance a run admits reading it (its margin is the tangents'
@@ -429,7 +438,11 @@ fn a_ball_with_two_touching_flats_ends_on_reshaping_its_corner() {
             edge(-n2, u, u, true, (0, 0), &mut rng),
         ];
         let name = format!("caps {b1}, {b2}");
-        assert_eq!(props_refusal(&lp), Some("props_sphere_loop_turn"), "{name}");
+        assert_eq!(
+            props_refusal(&lp),
+            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
+            "{name}"
+        );
         let got = located(&lp);
         assert_eq!(got.len(), 2, "{name}: both poles read");
         for l in &got {

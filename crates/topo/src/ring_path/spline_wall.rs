@@ -30,10 +30,21 @@
 
 use std::sync::Arc;
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
 use crate::validate::decide;
+
+geom_core::decisions! {
+    /// What a ring's path on a spline wall is minted on.
+    pub enum SplineWallPathRead {
+        /// An end is on the wall.
+        Foot,
+        /// The path arrives at its end.
+        Arrival,
+    }
+}
 
 /// **The step from a foot on the wall's chart to the wall's scalar**: a
 /// foot's parameter, or an end of the span between two feet. Private,
@@ -142,7 +153,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
 
     /// **The two paths from `from` to `to`**, in the order they are
     /// asked; none where an end has no foot on the wall, or its foot is
-    /// not decided the end itself (**`split_ring_path_wall_foot`**: the
+    /// not decided the end itself (**`SplineWallPathRead::Foot`**: the
     /// distance between them).
     ///
     /// - along the `u` iso through `from`'s foot to `to`'s `v`, then
@@ -151,7 +162,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
     ///   along that `u` iso, arriving along it.
     ///
     /// A path is asked only where the piece it arrives along is decided
-    /// of some length (**`split_ring_path_wall_arrival`**: its extent from
+    /// of some length (**`SplineWallPathRead::Arrival`**: its extent from
     /// below, how far apart two of its points stand at least, charged the
     /// [`resolution`] of the ends and the wall's net), so its arrival is a
     /// direction it travels; its first piece may have none. A piece whose
@@ -169,10 +180,12 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         };
         let on_wall = |p: Point3<V>, (u, v): (f64, f64)| {
             let off = self.chart.eval_at(u, v) - p;
-            decide("split_ring_path_wall_foot", Margin::of(off.norm()), band)
+            decide(SplineWallPathRead::Foot, Margin::of(off.norm()), band)
                 .map(|sign| sign == Sign::Zero)
         };
-        if !(on_wall(from, a)? && on_wall(to, b)?) {
+        if !(on_wall(from, a).map_err(Escalation::erased)?
+            && on_wall(to, b).map_err(Escalation::erased)?)
+        {
             return Ok(Vec::new());
         }
         let mut stored = vec![from, to];
@@ -197,10 +210,11 @@ impl<V: Decide<Value = V>> SplineWall<V> {
             let (extent, arrival) = arriving.travel();
             let reach = arriving.reach();
             let arrives = decide(
-                "split_ring_path_wall_arrival",
+                SplineWallPathRead::Arrival,
                 Margin::of(charge(extent.length(), slack)),
                 band,
-            )?;
+            )
+            .map_err(Escalation::erased)?;
             Ok((arrives != Sign::Zero).then(|| WallPath {
                 pieces: [lead, arriving],
                 arrival: arrival.normalize(),

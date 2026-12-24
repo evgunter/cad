@@ -156,3 +156,7 @@ The strut source of the one-sided cover is retired, together with
 `tangent_struts`, so the sites above that cite it have one fewer
 member. Nothing replaces it. The cover reads the glue door's
 certificates alone (`work/tang/the-strut-cover-on-cylinder-pairs.md`).
+
+**Update (2026-12-23, `boxes/one-chart-window`).** `sphere_chart_trim` is
+deleted, and `torus_chart_windows` and `unmated_boundary` are no longer in
+the tree.

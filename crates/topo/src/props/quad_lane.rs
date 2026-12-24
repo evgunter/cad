@@ -1221,7 +1221,7 @@ fn cap_about(
 ///   its gaps rather than certified past them.
 /// - **(c) The stretch sups are sups over the knot domain**, so they do not
 ///   cover the stretch of an image that runs past the domain's edge. Check
-///   4's domain gate (`pcurve_iso_domain`, in `run_iso_checks`) decides an
+///   4's domain gate (`geom_brep::IsoImageRead::Domain`, in `run_iso_checks`) decides an
 ///   iso image's escape past the domain `Zero` at the band and folds its
 ///   metred excursion into the envelope, so such an overshoot is at most
 ///   `ε` metric and inside `e`.
@@ -1949,8 +1949,8 @@ fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCac
 ///
 /// This function assembles; the certification is
 /// [`quad::trimmed_patch_face_rounds`]'s. The traversal's own
-/// direction is carried per chord and the S10 winding is the chord
-/// polygon's shoelace sign, read inside the engine — winding-derived
+/// direction is carried per chord and the S10 winding is proved of the
+/// images inside the engine, their lunes counted — winding-derived
 /// end to end, exactly as the rectangle certificate and the cylinder
 /// lane are.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached

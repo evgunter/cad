@@ -2580,7 +2580,7 @@ fn fusions(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 /// **Two pierces one ring serves are an unproven vertex fusion.** The
 /// blocks' touching edges pierce the plate's top at (1.5, 1, 1), the
 /// second block's [`pierce_gap`] off the first's along x: two vertices of the
-/// blocks' union on two point keys, one point by `bool_contact_vertex`
+/// blocks' union on two point keys, one point by `topo::ContainRead::Vertex`
 /// and not bit for bit. The plate's top mints one ring for both
 /// (`topo` `vtxfac::mint_ring`), and the intersection keeps both pierces
 /// as two vertices. It records the decision: one `VertexFusion`
@@ -3293,7 +3293,7 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
 ///   `CurvedPierceUnsupported`, or an escalation on the conic–quadric
 ///   reading that comes before it, at the edge and the face where the
 ///   door reads the touch in the band's gap (at `1e-9`,
-///   `conic_quadric_sub_side`; at `1e-12`, `conic_quadric_disc`).
+///   `geom_brep::ConicQuadricRead::SubSide`; at `1e-12`, `geom_brep::ConicQuadricRead::Disc`).
 ///
 /// `shaft_and_bearing_ball` and `shaft_and_bearing_rounded` left this
 /// row when the join's carried lane came to chord a coaxial pair's
@@ -3305,6 +3305,7 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
 #[test]
 fn the_curved_stage6_scenes_refuse_at_their_unions() {
     use editor_core::NodeErrorKind::Boolean;
+    use geom_brep::ConicQuadricRead as R;
     use topo::BooleanError as B;
     let refused = |cd: crate::corpus::CorpusDoc, kind: &dyn Fn(&B) -> bool| {
         let ev = run(&cd.doc);
@@ -3317,8 +3318,14 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
         matches!(e, B::CurvedPierceUnsupported { .. })
             || matches!(e, B::Escalated { diag, .. } | B::CurvedPierceEscalated { diag, .. }
-                if diag.predicate.is_some_and(|p| p.starts_with("conic_quadric_")
-                    && !p.starts_with("conic_quadric_cone_")))
+            if diag.decided::<R>().is_some_and(|read| !matches!(
+                read,
+                R::ConeRootSlack
+                    | R::ConeApex
+                    | R::ConeDeflatedDepth
+                    | R::ConeDeflatedSide
+                    | R::ConeDeflatedClear
+            )))
     });
 }
 

@@ -99,7 +99,7 @@ fn r1_the_steinmetz_seam_residual_is_a_nonnegative_parabola() {
 ///
 /// `side_code` decides a sector bound against the pierced face's
 /// TANGENT plane at `p`, with no curvature term anywhere in
-/// `enters_material` (its margin is `d̂·n̂ · arm`). On a HOLE wall — the
+/// `geom_brep::EntersRead::Enters` (its margin is `d̂·n̂ · arm`). On a HOLE wall — the
 /// material OUTSIDE the cylinder, so the outward normal points at the
 /// axis — a bound direction that first-order says leaves the material
 /// can be inside it at the sector's own lever arm, by the sagitta

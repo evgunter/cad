@@ -4,7 +4,7 @@
 //! band, each beside its distance to the face in closed form.
 
 use geom::Curve3;
-use geom_brep::{NearRun, RunFrom};
+use geom_brep::{NearRun, RunEdge, RunFrom};
 use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
 
 use super::rows::on_body;
@@ -50,10 +50,10 @@ impl Part {
         let iv = |x: f64| Interval::from_bounds(x, x);
         let p = |q: &Point3<f64>| pose.transform_point(*q);
         let over = |curve: Curve3<f64>, (a, b): (f64, f64)| {
-            PosedPart::Edge(
-                Box::new(geom_core::scalar_map::Reads::read_brackets(&curve)),
+            PosedPart::Edge(RunEdge::new(
+                geom_core::scalar_map::Reads::read_brackets(&curve),
                 (iv(a), iv(b)),
-            )
+            ))
         };
         match self {
             Self::Point(q) => PosedPart::Point(p(q).map(iv)),
@@ -85,7 +85,7 @@ impl Part {
 
 enum PosedPart {
     Point(Point3<Interval>),
-    Edge(Box<Curve3<Interval>>, (Interval, Interval)),
+    Edge(RunEdge<Interval>),
 }
 
 /// What `part` reads against `face` of `body`, both moved by `pose`: by its
@@ -102,7 +102,7 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
     let placed = part.at(pose);
     let (at, from) = match &placed {
         PosedPart::Point(p) => (PartAt::Point(*p), RunFrom::Point(*p)),
-        PosedPart::Edge(c, span) => (PartAt::Edge(c, *span), RunFrom::Span(c, *span)),
+        PosedPart::Edge(edge) => (PartAt::Edge(edge), RunFrom::Edge(edge)),
     };
     on_body(&moved, face, None, band(), |w, keyed, regions| {
         let targets = keyed.all_parts();
@@ -814,7 +814,7 @@ fn a_circle_on_the_faces_own_carrier_far_from_it_clears_in_a_few_pieces() {
     ] {
         for (pose, motion) in &poses() {
             let moved = crate::transform_rigid(body, motion).unwrap();
-            let PosedPart::Edge(carrier, span) = part.at(motion) else {
+            let PosedPart::Edge(edge) = part.at(motion) else {
                 unreachable!("each part is an arc")
             };
             let mut asks = 0u32;
@@ -824,13 +824,7 @@ fn a_circle_on_the_faces_own_carrier_far_from_it_clears_in_a_few_pieces() {
                     (regions.read)(of, ask)
                 };
                 let mut regions = Regions { read: &mut counted };
-                distance_to_face(
-                    &PartAt::Edge(&carrier, span),
-                    w,
-                    keyed,
-                    &mut regions,
-                    band(),
-                )
+                distance_to_face(&PartAt::Edge(&edge), w, keyed, &mut regions, band())
             });
             println!("{what}, {pose}: {asks} asks, {got:?}");
             let right = match got {

@@ -238,6 +238,14 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "SourceBodyGone",
+            EditError::SourceBodyGone {
+                node: s(5, "Place"),
+                slot: SlotId::Operand(pncad::document::OperandSlot::Source),
+                source: Box::new(spoken_var()),
+            },
+        ),
+        (
             "AmbiguousOutput",
             EditError::AmbiguousOutput {
                 input: s(3, "Split"),

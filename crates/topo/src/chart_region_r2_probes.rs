@@ -3,6 +3,7 @@
 
 use super::tests::{band, face_of, rect, sheet, uv, xy_plane, xy_plane_rotated};
 use super::*;
+use crate::chart_region::ChartRegionRead;
 use crate::euler::FaceSurface;
 use geom_brep::Pcurve;
 use geom_core::{Point3, Vec3};
@@ -418,7 +419,7 @@ fn a_matched_regions_area_is_read_less_the_gap() {
     );
     let got = overlap_of_regions(&a, &b, false, band());
     assert!(
-        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == Some("chart_region_area")),
+        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == Some(ChartRegionRead::Area.key())),
         "{got:?}"
     );
 }

@@ -46,7 +46,9 @@ fn finish_record<T: geom_core::Decide + topo::AtRestPolicy>() -> Vec<String> {
 fn a_straight_lofts_finish_logs_alike_at_every_scalar() {
     let at_f64 = finish_record::<f64>();
     assert!(
-        at_f64.iter().any(|v| v.starts_with("contact_crossing")),
+        at_f64
+            .iter()
+            .any(|v| v.starts_with(geom_brep::ContactRead::Crossing.key())),
         "the walls' edges are read as crossings"
     );
     let same = |what: &str, got: Vec<String>| {

@@ -6,7 +6,7 @@ status: open
 opened: 2026-10-03
 priority: P2
 cost: M
-refs: [3987, an-approx-face-on-line-edges-has-no-finished-fixture]
+refs: [3987]
 ---
 
 

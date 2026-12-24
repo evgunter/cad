@@ -14,10 +14,14 @@ refs: [a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-writte
 There is no thread or helix verb, and no document or Python spelling of a
 helical sweep. The library can carry a section along a helix: the tour's
 project box has a six-turn round spring
-(`demos/tour/src/projectbox.rs`, `coil` / `spring`). So
-`docs/KERNEL-VERBS.md`'s helix row, which still names a half-turn limit,
-needs re-reading by the taker. Cutting a helical groove into a cylinder
-was not tried.
+(`demos/tour/src/projectbox.rs`, `coil` / `spring`).
+
+**What can be done today**, by hand at the library door (the thread
+probe, 2026-12-23; the program's log has the numbers): a V section lofted
+through planes that hold the axis cuts a rod, taps a hole and raises a
+ridge, with right volumes. It takes minutes for three turns and over an
+hour for ten. A groove open at both ends of a rod has not been built. A
+path sweep's section turns 19° a turn against the axis at M6 proportions.
 
 ## What it takes
 

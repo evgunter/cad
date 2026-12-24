@@ -36,6 +36,7 @@
 //! names. Arena keys are the default (null) keys.
 #![allow(clippy::expect_used)] // one fixed band, well-formed by construction
 
+use crate::census::CensusRead;
 use geom_brep::certify::{CertCheck, CertifyError};
 use geom_brep::curve_pair::MeetFault;
 use geom_brep::edge_nurbs::PlaneNurbsRefusal;
@@ -844,7 +845,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::TransversalityArm,
             sample: 4,
-            cause: rejected_negative_as("dihedral_arm"),
+            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.key()),
         },
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,
@@ -1149,10 +1150,10 @@ fn props_errors() -> Vec<PropsError> {
         },
         PropsError::NappeSpanning,
         PropsError::SphereLoop {
-            what: "props_loop_closed",
+            what: geom_brep::SphereFaceRead::LoopClosed.key(),
         },
         PropsError::ConeLoop {
-            what: "props_cone_apex_loop_sweep",
+            what: geom_brep::ConeFaceRead::ApexLoopSweep.key(),
         },
         PropsError::HolesExceedFace,
         PropsError::SenseContradicted,
@@ -1172,10 +1173,10 @@ fn props_errors() -> Vec<PropsError> {
             what: "a rim circle that is not on the cylinder",
         },
         PropsError::SpanUncertified {
-            what: "props_rim_span_winding",
+            what: geom_brep::RimRead::SpanWinding.key(),
         },
         PropsError::Defect {
-            what: "props_rim_level",
+            what: geom_brep::RimRead::Level.key(),
         },
         PropsError::Escalated {
             cause: diag(),
@@ -1315,7 +1316,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.predicate()),
+            source: diag().with_predicate(Meter::NormalFloor.key()),
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -2277,7 +2278,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "CensusEscalated/SpanRounding".to_owned(),
         ValidationError::CensusEscalated {
             cause: Indeterminate {
-                predicate: Some(crate::census::SPAN_ROUNDING),
+                predicate: Some(CensusRead::SpanRounding.key()),
                 ..diag()
             },
         },

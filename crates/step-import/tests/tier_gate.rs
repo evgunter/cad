@@ -1012,7 +1012,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/framework/ExpansionCard_SelfTapping.stp",
-        Refused("(step_import::Reading::OneRecord) lies in the band"),
+        Refused("(step_import::Reading::SnapRelation) lies in the band"),
     ),
     (
         "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",

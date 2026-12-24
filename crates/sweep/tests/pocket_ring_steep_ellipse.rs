@@ -645,7 +645,7 @@ fn miss(
 /// `REFUSES_AT_1E6`.
 const REFUSES_AT_1E6: (f64, &str, &str) = (
     70.0,
-    "bool_pierce_sector_side_curved",
+    topo::BoundSideRead::SectorSideCurved.key(),
     "3.471e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
 );
 

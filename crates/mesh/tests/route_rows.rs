@@ -125,7 +125,7 @@ fn try_ball_less_a_tilted_slab(x0: f64, theta: f64) -> Result<Body<f64>, topo::B
 /// A ball less a tilted slab for the K corpus, or `None` where the cut
 /// refuses: it refuses only escalated on its section edge's departure
 /// from its partner (`Coincidence(SectorSide, …)` on
-/// `curve_face_departure`), the pose's own band question, and the row
+/// `geom_brep::WallRead::Departure`), the pose's own band question, and the row
 /// stands that body down saying so. Any other refusal is red.
 fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
     match try_ball_less_a_tilted_slab(x0, theta) {
@@ -144,9 +144,9 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
                 measured
                     && matches!(e, topo::BooleanError::Escalated { .. })
                     && read.contains("SectorSide")
-                    && read.contains("curve_face_departure"),
+                    && read.contains(geom_brep::WallRead::Departure.key()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
-                 x0 0.3 turned 0.3 at ε 1e-6, escalated on curve_face_departure; got {e:?}",
+                 x0 0.3 turned 0.3 at ε 1e-6, escalated on geom_brep::WallRead::Departure; got {e:?}",
                 Tol::witness().eps()
             );
             test_utils::vacuity::stood_down(
@@ -283,10 +283,10 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// δ 5e-2. The route decides nothing: a plane is the planar lane's and
 /// every other face the chart lane's, read off the surface's kind. A run
 /// records the chart lane's own reads of its faces' vertices against
-/// their charts' singular points (`chart_singularity_at_vertex`, the
+/// their charts' singular points (`geom_brep::ChartSingularityRead::AtVertex`, the
 /// ball's poles and the cone's apex, read by the walk's choice and the
 /// lattice's polygon), and the planar lane's frame of each plane face
-/// (`tess_chart_frame`: its outer loop's width, then its in-plane axis);
+/// (`PlanarRead::ChartFrame`: its outer loop's width, then its in-plane axis);
 /// the domain read records nothing. The chord pass reads the apex of a
 /// face of the walk's shape too, to know whether the face lays a lattice
 /// (`trimmed::lattice_row`, which the division of the turn reads its runs
@@ -300,26 +300,26 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
         (
             "rounded prism",
-            0x36a2_448f_51c8_9a45,
+            0x63b0_d24f_0aa0_cc65,
             0xcbf2_9ce4_8422_2325,
             0x5622_b1f2_7998_884f,
         ),
         (
             "washer",
-            0x4165_312b_ab0c_9205,
+            0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
             0x9b3a_beca_ae05_c58c,
         ),
         (
             "ball",
-            0xa7a1_bce4_7f1c_da6f,
+            0x3e28_4dfa_e2f1_ef45,
             0xcbf2_9ce4_8422_2325,
             0xafd4_185b_c8c4_85ec,
         ),
         (
             "cone",
-            0xfe3c_cb8e_a7fc_e7b9,
-            0x606d_0baf_f125_26f7,
+            0x2be4_1e5d_c369_bda5,
+            0x978b_1638_6929_20d5,
             0x66cc_0536_ee55_6c4c,
         ),
         (
@@ -330,25 +330,25 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "ball less a slab turned 0.3",
-            0x6639_24ed_c104_8175,
+            0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
             0x3dfa_edbe_9086_00fc,
         ),
         (
             "pipe cut on a tilt",
-            0x4165_312b_ab0c_9205,
+            0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
             0x4a31_2b95_2160_7ee9,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
-            0x6639_24ed_c104_8175,
+            0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
             0xffb5_90c2_cec7_fa1e,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
-            0x6639_24ed_c104_8175,
+            0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
             0x72b4_90c9_38b6_4232,
         ),

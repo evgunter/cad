@@ -25,7 +25,7 @@ gave record insertion one home inside the reduction's `ContactAcc`
   keying in one struct.
 
 Give each rule one home the others call. Also from the same review
-(S5, likely): the end-rests-inside arm of `settle_in_plane`'s holding
+(S5, likely): the end-rests-inside arm of `settle_in_face`'s holding
 read changes no outcome in any suite (only a hand-built unit pins it);
 either find a reachable pose where it spares an in-band midpoint read,
 or remove it.

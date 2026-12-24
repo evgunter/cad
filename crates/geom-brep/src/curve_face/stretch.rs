@@ -6,7 +6,7 @@
 //! two meetings (`curve_pair`'s `stretches`): a point of the span is off
 //! an edge where the edge's span reads it off ([`Span::contact`], `None`),
 //! and off a vertex where its chord to the vertex is decided past the band
-//! (`curve_face_stretch_chord`). From the meeting each way, the span is
+//! (`StretchRead::Chord`). From the meeting each way, the span is
 //! probed one step along it (at its greatest speed), a step under
 //! `escalate/4` ([`STEP`]), and at each doubling of that, toward the end
 //! it runs to, and at that end itself, until a probe reads off; then the
@@ -38,6 +38,16 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use super::{BoundaryMeeting, OnBoundary};
 use crate::curve_pair::{Hit, Span};
+
+geom_core::decisions! {
+    /// How a point stands to a vertex along an edge.
+    pub enum StretchRead {
+        /// The point stands off the vertex.
+        Chord,
+        /// Two parameters are one.
+        Order,
+    }
+}
 
 /// **A meeting's stretch on the span** (module docs), each run given
 /// toward the span's start first, as the span's own parameters.
@@ -103,19 +113,19 @@ pub fn stretch<T: geom::StoresFoot>(
 /// chord is not, and the probe steps on.
 fn chord_off<T: Decide>(q: Point3<T>, v: Point3<T>, band: Band) -> bool {
     matches!(
-        geom_core::k_stats::decide("curve_face_stretch_chord", Margin::norm3(q - v), band),
+        geom_core::k_stats::decide(StretchRead::Chord, Margin::norm3(q - v), band),
         Ok(Sign::Positive)
     )
 }
 
 /// Whether two parameters are one: their difference proved zero.
 fn param_same<T: Decide>(s: T, t: T) -> bool {
-    crate::curve_pair::compare("curve_face_stretch_order", s, t) == Some(Sign::Zero)
+    crate::curve_pair::compare(StretchRead::Order, s, t) == Some(Sign::Zero)
 }
 
 /// Whether `s` is proved below `t`.
 fn below<T: Decide>(s: T, t: T) -> bool {
-    crate::curve_pair::compare("curve_face_stretch_order", s, t) == Some(Sign::Negative)
+    crate::curve_pair::compare(StretchRead::Order, s, t) == Some(Sign::Negative)
 }
 
 /// **The stretch's run from `from` toward `to`** (module docs): the last
@@ -185,6 +195,7 @@ mod rows {
     use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};
+    use super::StretchRead;
     use crate::curve_pair::{Hit, Span, SpanEnd};
 
     fn band() -> Band {
@@ -351,7 +362,7 @@ mod rows {
                     plain
                         .0
                         .iter()
-                        .any(|v| v.predicate == "curve_face_stretch_chord"),
+                        .any(|v| v.predicate == StretchRead::Chord.key()),
                     "slope {slope:?} to {to:e}: a probe reads the chord"
                 );
                 assert_eq!(
@@ -387,7 +398,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == Some("curve_face_stretch_chord")),
+                .any(|e| e.source.predicate == Some(StretchRead::Chord.key())),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

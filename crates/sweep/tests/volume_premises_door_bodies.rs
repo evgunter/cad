@@ -252,7 +252,7 @@ fn outcome(read: Result<(Option<topo::ShellRole>, (f64, f64)), topo::MassPropsEr
                 .unwrap_or("other");
             let name = text
                 .split('"')
-                .find(|s| s.starts_with("props_"))
+                .find(|s| geom_brep::props::decided_by_props(s))
                 .unwrap_or("?")
                 .to_owned();
             format!("refused {kind} {name}")

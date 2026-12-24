@@ -15,6 +15,106 @@ use geom_core::{
 use super::{ClassCarrier, ComponentShape, SectionComponent};
 use geom_core::k_stats::decide_across;
 
+geom_core::decisions! {
+    /// What a torus's closed-form section arms read, partner by partner.
+    pub enum TorusArmRead {
+        /// The sphere cuts the tube circle toward its centre.
+        SphereNearTube,
+        /// The sphere cuts the far tube circle.
+        SphereFarTube,
+        /// The sphere passes between the two tube circles.
+        SphereBetween,
+        /// The touching sphere's centre stands off the axis.
+        SphereTouchOffset,
+        /// Which side of the tube the sphere touches.
+        SphereTouchSide,
+        /// The parallel wall holds the axis.
+        WallRoundAxis,
+        /// The wall's nearest ruling is inside the outer equator.
+        WallNearOuter,
+        /// The same, past the slack.
+        WallNearOuterFloor,
+        /// The wall's nearest ruling is outside the inner equator.
+        WallNearInner,
+        /// The same, past the slack.
+        WallNearInnerFloor,
+        /// The wall's farthest ruling is outside the inner equator.
+        WallFarInner,
+        /// The same, past the slack.
+        WallFarInnerFloor,
+        /// The wall's farthest ruling is inside the outer equator.
+        WallFarOuter,
+        /// The same, past the slack.
+        WallFarOuterFloor,
+        /// The wall's axis stands off the tube.
+        WallAxisOffTube,
+        /// The same, past the slack.
+        WallAxisOffTubeFloor,
+        /// Which side of the core the wall touches.
+        WallTouchSide,
+        /// Two crossings' order along a strand.
+        ToriOrder,
+        /// A level end stands clear of the node.
+        ToriNode,
+        /// The same, past the slack.
+        ToriNodeFloor,
+        /// The two slabs overlap.
+        ToriSlabs,
+        /// The same, past the slack.
+        ToriSlabsFloor,
+        /// Which torus's top is the lower.
+        ToriTop,
+        /// The same, past the slack.
+        ToriTopFloor,
+        /// Which torus's bottom is the higher.
+        ToriBottom,
+        /// The same, past the slack.
+        ToriBottomFloor,
+        /// Two circles at one height reach each other.
+        ToriReach,
+        /// The same, past the slack.
+        ToriReachFloor,
+        /// Neither of two circles at one height holds the other.
+        ToriNest,
+        /// The same, past the slack.
+        ToriNestFloor,
+        /// The two tori stand apart at a height.
+        ToriGap,
+        /// The same, past the slack.
+        ToriGapFloor,
+        /// The two tori's circles span one another at a height.
+        ToriSpan,
+        /// The same, past the slack.
+        ToriSpanFloor,
+        /// The wall is square to the torus's axis.
+        SquareTilt,
+        /// How far the squared wall is walked off the torus.
+        SquareWalk,
+        /// Two crossings' order around the wall's circle.
+        SquareOrder,
+        /// Which half a fold is in.
+        SquareFoldHalf,
+        /// A crossing stands over the torus's parallel.
+        SquareEdgeOver,
+        /// The wall reaches past the strip's top.
+        SquareTop,
+        /// The wall reaches past the strip's bottom.
+        SquareBottom,
+        /// The wall's circle meets a tube circle.
+        SquareTube,
+        /// A fold drifts less than its clearance.
+        SquareFoldDrift,
+        /// The wall stands clear of a strip edge.
+        SquareEdgeClear,
+        /// A point is inside the strip.
+        SquareSheet,
+        /// The wall meets the strip across.
+        SquareMeets,
+        /// Which side a fold is on.
+        SquareFoldSide,
+    }
+}
+
 /// **Why an arm did not count the section.**
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ArmRefusal {
@@ -53,29 +153,35 @@ pub struct Pinch {
 impl Pinch {
     /// A pinch named `name` with no margin of its own: a reading the arm
     /// takes as a tangency without deciding one.
-    const fn named(name: &'static str) -> Self {
+    fn named<N: geom_core::decision::Names>(name: N) -> Self {
         Self {
-            name,
+            name: name.predicate(),
             index: 0,
             undecided: None,
         }
     }
 }
 
-fn sign_as<T: Decide>(name: &'static str, m: Margin<T>, band: Band) -> Option<Sign> {
+fn sign_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    m: Margin<T>,
+    band: Band,
+) -> Option<Sign> {
     decide(name, m, band).ok()
 }
 
 /// Reads every row by `read`, which names it and gives its verdict; the
 /// first `Zero` or undecided one is the pinch, named by the row left
 /// undecided where one was.
-fn first_pinch<R, const N: usize>(
+fn first_pinch<R, D: geom_core::decision::Names, const N: usize>(
     rows: [R; N],
-    read: impl Fn(R) -> (&'static str, Result<Sign, Indeterminate>),
+    read: impl Fn(R) -> (D, Result<Sign, D::Escalation>),
 ) -> Result<[bool; N], Pinch> {
     let mut out = [false; N];
     for (index, (slot, row)) in out.iter_mut().zip(rows).enumerate() {
         let (name, verdict) = read(row);
+        let name = name.predicate();
+        let verdict = verdict.map_err(D::erase);
         let (name, undecided) = match verdict {
             Ok(Sign::Positive) => {
                 *slot = true;
@@ -99,23 +205,23 @@ fn first_pinch<R, const N: usize>(
 /// `Zero` leaves the crossing unordered, and an undecided one carries its
 /// diagnostics ([`ArmRefusal::Unordered`]), which the value reads as its
 /// escalation.
-pub(super) fn ordered_side_as<T: Decide>(
-    predicate: &'static str,
+pub(super) fn ordered_side_as<N: geom_core::decision::Names, T: Decide>(
+    predicate: N,
     margin: T,
     band: Band,
 ) -> Result<bool, ArmRefusal> {
     signs_as([(predicate, margin)], band)
         .map(|[side]| side)
         .map_err(|p| ArmRefusal::Unordered {
-            predicate,
+            predicate: predicate.predicate(),
             undecided: p.undecided,
         })
 }
 
 /// **Decides every margin in `ms`**, the first `Zero` or undecided one
 /// the pinch ([`first_pinch`]).
-pub fn signs_as<T: Decide, const N: usize>(
-    ms: [(&'static str, T); N],
+pub fn signs_as<D: geom_core::decision::Names, T: Decide, const N: usize>(
+    ms: [(D, T); N],
     band: Band,
 ) -> Result<[bool; N], Pinch> {
     first_pinch(ms, |(name, m)| (name, decide(name, Margin::of(m), band)))
@@ -123,8 +229,8 @@ pub fn signs_as<T: Decide, const N: usize>(
 
 /// [`signs_as`], each row `(far, floor, datum)` read across the reach beside
 /// `slack` ([`decide_across`]).
-pub fn signs_across<T: Decide, const N: usize>(
-    rows: [(&'static str, &'static str, T); N],
+pub fn signs_across<D: geom_core::decision::Names, T: Decide, const N: usize>(
+    rows: [(D, D, T); N],
     slack: T,
     band: Band,
 ) -> Result<[bool; N], Pinch> {
@@ -166,12 +272,6 @@ fn essential_pair<T: Real>(
 // ---------------------------------------------------------------------
 // Torus × sphere
 // ---------------------------------------------------------------------
-
-/// The sphere arm's near-tube margin: the sphere cuts the tube circle
-/// `T₊` of the meridian half-plane `Π` toward its centre.
-pub(super) const SPHERE_NEAR: &str = "section_torus_sphere_near_tube";
-/// The sphere arm's far-tube margin: it cuts `T₋`.
-pub(super) const SPHERE_FAR: &str = "section_torus_sphere_far_tube";
 
 /// **The torus `(c, a, R, r)` against the sphere `(cs, ρ)` in its
 /// meridian half-plane**: `s` the centre's distance from the axis and
@@ -226,7 +326,10 @@ pub(super) fn sphere_arm<T: Decide>(
     let [d_near, d_far] = m.d;
     let cuts = |d: T| (d + r - rho).min(rho - (d - r).abs());
     let [near, far] = signs_as(
-        [(SPHERE_NEAR, cuts(d_near)), (SPHERE_FAR, cuts(d_far))],
+        [
+            (TorusArmRead::SphereNearTube, cuts(d_near)),
+            (TorusArmRead::SphereFarTube, cuts(d_far)),
+        ],
         band,
     )?;
     Ok(match (near, far) {
@@ -234,7 +337,7 @@ pub(super) fn sphere_arm<T: Decide>(
         (false, false) => {
             let [between] = signs_as(
                 [(
-                    "section_torus_sphere_between",
+                    TorusArmRead::SphereBetween,
                     (rho - d_near - r).min(d_far - r - rho),
                 )],
                 band,
@@ -303,16 +406,16 @@ pub(super) fn sphere_touch<T: Decide>(
     band: Band,
 ) -> Option<Point3<T>> {
     let [d_near, d_far] = m.d;
-    let (sigma, d) = match tan.name {
-        SPHERE_NEAR => (T::one(), d_near),
-        SPHERE_FAR => (-T::one(), d_far),
+    let (sigma, d) = match geom_core::decision::Decision::of_key(tan.name)? {
+        TorusArmRead::SphereNearTube => (T::one(), d_near),
+        TorusArmRead::SphereFarTube => (-T::one(), d_far),
         _ => return None,
     };
-    if sign_as("section_torus_sphere_touch_offset", Margin::of(d), band) != Some(Sign::Positive) {
+    if sign_as(TorusArmRead::SphereTouchOffset, Margin::of(d), band) != Some(Sign::Positive) {
         return None;
     }
     let nearest = match sign_as(
-        "section_torus_sphere_touch_side",
+        TorusArmRead::SphereTouchSide,
         Margin::of(rho - d.max(r)),
         band,
     )? {
@@ -321,7 +424,7 @@ pub(super) fn sphere_touch<T: Decide>(
         Sign::Zero => return None,
     };
     // The nearest point of `T₋` and the farthest of `T₊` are the saddles.
-    if nearest != (tan.name == SPHERE_NEAR) {
+    if nearest != (tan.name == TorusArmRead::SphereNearTube.key()) {
         return None;
     }
     // T_σ's point along ±(cs − C_σ), C_σ = (σR, 0): toward the centre
@@ -334,14 +437,6 @@ pub(super) fn sphere_touch<T: Decide>(
 // ---------------------------------------------------------------------
 // Torus × parallel-axis cylinder
 // ---------------------------------------------------------------------
-
-/// The parallel wall's side of the torus axis: its circle holds the axis.
-const WALL_ROUND_AXIS: &str = "section_torus_offset_wall_round_axis";
-
-/// The parallel wall's touch rows: its nearest ruling on the torus's
-/// outer equator, and its farthest on the inner.
-const WALL_NEAR_OUTER: &str = "section_torus_offset_wall_near_outer";
-const WALL_FAR_INNER: &str = "section_torus_offset_wall_far_inner";
 
 /// **Torus × a cylinder whose axis is parallel to the torus's**, at
 /// offset `e` in the direction `toward`, each row read across the
@@ -364,23 +459,23 @@ pub(super) fn parallel_cylinder_arm<T: Decide>(
     let [min_over_lo, min_under_hi, max_over_lo, max_under_hi] = signs_across(
         [
             (
-                "section_torus_offset_wall_near_inner",
-                "section_torus_offset_wall_near_inner_floor",
+                TorusArmRead::WallNearInner,
+                TorusArmRead::WallNearInnerFloor,
                 rho_min - lo,
             ),
             (
-                WALL_NEAR_OUTER,
-                "section_torus_offset_wall_near_outer_floor",
+                TorusArmRead::WallNearOuter,
+                TorusArmRead::WallNearOuterFloor,
                 hi - rho_min,
             ),
             (
-                WALL_FAR_INNER,
-                "section_torus_offset_wall_far_inner_floor",
+                TorusArmRead::WallFarInner,
+                TorusArmRead::WallFarInnerFloor,
                 rho_max - lo,
             ),
             (
-                "section_torus_offset_wall_far_outer",
-                "section_torus_offset_wall_far_outer_floor",
+                TorusArmRead::WallFarOuter,
+                TorusArmRead::WallFarOuterFloor,
                 hi - rho_max,
             ),
         ],
@@ -402,11 +497,12 @@ pub(super) fn parallel_cylinder_arm<T: Decide>(
             // null. `|ρc − e| = ρ_min` stands past `R − r` by the inner
             // row just read, so its sign is decided.
             (true, true, true, true) => {
-                let round_axis = match sign_as(WALL_ROUND_AXIS, Margin::of(rc - e), band) {
-                    Some(Sign::Positive) => true,
-                    Some(Sign::Negative) => false,
-                    _ => return Err(Pinch::named(WALL_ROUND_AXIS)),
-                };
+                let round_axis =
+                    match sign_as(TorusArmRead::WallRoundAxis, Margin::of(rc - e), band) {
+                        Some(Sign::Positive) => true,
+                        Some(Sign::Negative) => false,
+                        _ => return Err(Pinch::named(TorusArmRead::WallRoundAxis)),
+                    };
                 essential_pair([round_axis, true], &ClassCarrier::General)
             }
             // Wholly inside the hole, or wholly outside the torus.
@@ -452,13 +548,16 @@ pub(super) fn parallel_cylinder_touch<T: Decide>(
     (wall, rc): (geom::Line<T>, T),
     band: Band,
 ) -> Option<Point3<T>> {
-    if tan.undecided.is_some() || !(tan.name == WALL_NEAR_OUTER || tan.name == WALL_FAR_INNER) {
+    if tan.undecided.is_some()
+        || !(tan.name == TorusArmRead::WallNearOuter.key()
+            || tan.name == TorusArmRead::WallFarInner.key())
+    {
         return None;
     }
     let off_tube = signs_across(
         [(
-            "section_torus_offset_wall_axis_off_tube",
-            "section_torus_offset_wall_axis_off_tube_floor",
+            TorusArmRead::WallAxisOffTube,
+            TorusArmRead::WallAxisOffTubeFloor,
             (e - big_r).abs() - r,
         )],
         slack,
@@ -474,12 +573,8 @@ pub(super) fn parallel_cylinder_touch<T: Decide>(
     let toward = perp / e_wall;
     // Beside the torus or in the hole the touch is the minimum, on the
     // core point toward the wall; about it, the maximum, opposite.
-    let about = tan.name == WALL_NEAR_OUTER
-        && sign_as(
-            "section_torus_offset_wall_touch_side",
-            Margin::of(rc - e_wall),
-            band,
-        )? == Sign::Positive;
+    let about = tan.name == TorusArmRead::WallNearOuter.key()
+        && sign_as(TorusArmRead::WallTouchSide, Margin::of(rc - e_wall), band)? == Sign::Positive;
     let core = if about {
         c - toward * big_r
     } else {
@@ -512,8 +607,6 @@ struct Strand {
 const fn strand(outer: bool, outer2: bool, up: bool) -> Strand {
     Strand { outer, outer2, up }
 }
-
-const PARALLEL_TORI_ORDER: &str = "section_torus_parallel_tori_order";
 
 /// **Torus × a torus whose axis is parallel to its own**, the partner's
 /// axis at offset `e` along `toward` and its centre at height `h`, each
@@ -580,8 +673,8 @@ pub(super) fn parallel_torus_arm<T: Decide>(
         matches!(
             signs_across(
                 [(
-                    "section_torus_parallel_tori_node",
-                    "section_torus_parallel_tori_node_floor",
+                    TorusArmRead::ToriNode,
+                    TorusArmRead::ToriNodeFloor,
                     node_off - neck,
                 )],
                 slack,
@@ -597,11 +690,7 @@ pub(super) fn parallel_torus_arm<T: Decide>(
     // that, all of `W` lies outside: no section.
     let slabs = r + r2 - h.abs();
     match signs_across(
-        [(
-            "section_torus_parallel_tori_slabs",
-            "section_torus_parallel_tori_slabs_floor",
-            slabs,
-        )],
+        [(TorusArmRead::ToriSlabs, TorusArmRead::ToriSlabsFloor, slabs)],
         slack,
         band,
     ) {
@@ -617,7 +706,7 @@ pub(super) fn parallel_torus_arm<T: Decide>(
     // triangle, each arc inside lies in one strand's interior, and any
     // joining of the strands at that end cuts the same arcs: the arm
     // takes the first tube's.
-    let owns = |name: [&'static str; 2], d: T, level: bool| match signs_across(
+    let owns = |name: [TorusArmRead; 2], d: T, level: bool| match signs_across(
         [(name[0], name[1], d)],
         slack,
         band,
@@ -627,18 +716,12 @@ pub(super) fn parallel_torus_arm<T: Decide>(
         Err(pinch) => Err(pinch),
     };
     let own_top = owns(
-        [
-            "section_torus_parallel_tori_top",
-            "section_torus_parallel_tori_top_floor",
-        ],
+        [TorusArmRead::ToriTop, TorusArmRead::ToriTopFloor],
         h + r2 - r,
         true,
     );
     let own_bottom = owns(
-        [
-            "section_torus_parallel_tori_bottom",
-            "section_torus_parallel_tori_bottom_floor",
-        ],
+        [TorusArmRead::ToriBottom, TorusArmRead::ToriBottomFloor],
         h - r2 + r,
         false,
     );
@@ -680,13 +763,13 @@ pub(super) fn parallel_torus_arm<T: Decide>(
             if signs_across(
                 [
                     (
-                        "section_torus_parallel_tori_reach",
-                        "section_torus_parallel_tori_reach_floor",
+                        TorusArmRead::ToriReach,
+                        TorusArmRead::ToriReachFloor,
                         tubes.reach(),
                     ),
                     (
-                        "section_torus_parallel_tori_nest",
-                        "section_torus_parallel_tori_nest_floor",
+                        TorusArmRead::ToriNest,
+                        TorusArmRead::ToriNestFloor,
                         tubes.internal(),
                     ),
                 ],
@@ -711,7 +794,7 @@ pub(super) fn parallel_torus_arm<T: Decide>(
                 // meet and read one station: either sheet places the
                 // point there.
                 let outer = |off: T, owns: bool| match sign_as(
-                    PARALLEL_TORI_ORDER,
+                    TorusArmRead::ToriOrder,
                     Margin::of(off),
                     band,
                 ) {
@@ -723,7 +806,7 @@ pub(super) fn parallel_torus_arm<T: Decide>(
                     outer(if far1 { xa - x } else { x - xa }, own_top || own_bottom),
                     outer(if far2 { xb - x } else { x - xb }, !own_top || !own_bottom),
                 ) else {
-                    return Err(Pinch::named(PARALLEL_TORI_ORDER));
+                    return Err(Pinch::named(TorusArmRead::ToriOrder));
                 };
                 let Some((i, j, up)) = loops.iter().enumerate().find_map(|(i, l)| {
                     l.iter()
@@ -760,13 +843,13 @@ pub(super) fn parallel_torus_arm<T: Decide>(
             if signs_across(
                 [
                     (
-                        "section_torus_parallel_tori_gap",
-                        "section_torus_parallel_tori_gap_floor",
+                        TorusArmRead::ToriGap,
+                        TorusArmRead::ToriGapFloor,
                         sheets.internal(),
                     ),
                     (
-                        "section_torus_parallel_tori_span",
-                        "section_torus_parallel_tori_span_floor",
+                        TorusArmRead::ToriSpan,
+                        TorusArmRead::ToriSpanFloor,
                         sheets.reach(),
                     ),
                 ],
@@ -782,7 +865,7 @@ pub(super) fn parallel_torus_arm<T: Decide>(
         let cycle = runs(strands.len());
         along_w(&mut points, cycle, band)?;
         if points.len() % 2 == 1 {
-            return Err(Pinch::named(PARALLEL_TORI_ORDER));
+            return Err(Pinch::named(TorusArmRead::ToriOrder));
         }
         parts.extend(points.iter().step_by(2).map(|&(_, w)| component(w)));
     }
@@ -802,15 +885,15 @@ pub(super) fn parallel_torus_arm<T: Decide>(
 /// loop's strands are fixed by the top and bottom rows, decided across
 /// it too.
 fn along_w<T: Decide>(xs: &mut [(T, Point3<T>)], cycle: T, band: Band) -> Result<(), Pinch> {
-    apart_in_order_as(xs, PARALLEL_TORI_ORDER, Margin::of, band)?;
+    apart_in_order_as(xs, TorusArmRead::ToriOrder, Margin::of, band)?;
     if let [first, .., last] = xs
         && sign_as(
-            PARALLEL_TORI_ORDER,
+            TorusArmRead::ToriOrder,
             Margin::of(first.0 + cycle - last.0),
             band,
         ) != Some(Sign::Positive)
     {
-        return Err(Pinch::named(PARALLEL_TORI_ORDER));
+        return Err(Pinch::named(TorusArmRead::ToriOrder));
     }
     Ok(())
 }
@@ -818,9 +901,9 @@ fn along_w<T: Decide>(xs: &mut [(T, Point3<T>)], cycle: T, band: Band) -> Result
 /// Sorts `xs` by their keys, every pair the sort compares decided apart
 /// on `margin` of their difference: two in one place within the band,
 /// or undecided, pinch naming `name`.
-fn apart_in_order_as<T: Decide, X>(
+fn apart_in_order_as<N: geom_core::decision::Names, T: Decide, X>(
     xs: &mut [(T, X)],
-    name: &'static str,
+    name: N,
     margin: impl Fn(T) -> Margin<T>,
     band: Band,
 ) -> Result<(), Pinch> {
@@ -864,7 +947,7 @@ pub(super) fn square_pose<T: Decide>(
     band: Band,
 ) -> Option<SquareWall<T>> {
     if sign_as(
-        "section_torus_square_wall_tilt",
+        TorusArmRead::SquareTilt,
         Margin::levered(
             a.get().dot(d.get()),
             super::torus::lever(ball.foot_on(partner), ball),
@@ -911,11 +994,6 @@ struct Edge {
     over: bool,
     right: bool,
 }
-
-const SQUARE_WALK: &str = "section_torus_square_wall_walk";
-const SQUARE_ORDER: &str = "section_torus_square_wall_order";
-pub(super) const SQUARE_FOLD_HALF: &str = "section_torus_square_wall_fold_half";
-pub(super) const SQUARE_EDGE_OVER: &str = "section_torus_square_wall_edge_over";
 
 /// **Torus × a cylinder whose axis is square to the torus's**, the wall
 /// `wall` of radius `rc`.
@@ -978,18 +1056,8 @@ pub(super) fn square_cylinder_arm<T: Decide>(
     } = wall;
     let at = |y: T, z: T, t: T| c + across * y + a.get() * z + d * t;
     let k = (e, z0, rc);
-    let top = reaches_edge_as(
-        "section_torus_square_wall_top",
-        z0 + rc - r,
-        (e, big_r),
-        band,
-    )?;
-    let bottom = reaches_edge_as(
-        "section_torus_square_wall_bottom",
-        rc - z0 - r,
-        (e, big_r),
-        band,
-    )?;
+    let top = reaches_edge_as(TorusArmRead::SquareTop, z0 + rc - r, (e, big_r), band)?;
+    let bottom = reaches_edge_as(TorusArmRead::SquareBottom, rc - z0 - r, (e, big_r), band)?;
     let folds = square_folds([big_r, r], k, slop, band)?;
     if top || bottom {
         across_strip([big_r, r], k, [top, bottom], &folds, at, band)
@@ -1023,7 +1091,7 @@ fn square_folds<T: Decide>(
         let (c1, c2) = (Point2::new(sigma * big_r, T::zero()), Point2::new(e, z0));
         let dist = (c2 - c1).norm();
         let tubes = Circles::new(dist, r, rc);
-        let [cut] = signs_as([("section_torus_square_wall_tube", tubes.secant())], band)?;
+        let [cut] = signs_as([(TorusArmRead::SquareTube, tubes.secant())], band)?;
         if !cut {
             continue;
         }
@@ -1033,16 +1101,11 @@ fn square_folds<T: Decide>(
             * r
             * rc
             / (dist * half);
-        if sign_as(
-            "section_torus_square_wall_fold_drift",
-            Margin::of(drift),
-            band,
-        ) != Some(Sign::Zero)
-        {
-            return Err(Pinch::named("section_torus_square_wall_fold_drift").into());
+        if sign_as(TorusArmRead::SquareFoldDrift, Margin::of(drift), band) != Some(Sign::Zero) {
+            return Err(Pinch::named(TorusArmRead::SquareFoldDrift).into());
         }
         for Point2 { x: y, y: z, .. } in tubes.at(c1, c2).crossings() {
-            let outer = ordered_side_as(SQUARE_FOLD_HALF, sigma * y - big_r, band)?;
+            let outer = ordered_side_as(TorusArmRead::SquareFoldHalf, sigma * y - big_r, band)?;
             out.push(Fold { plus, y, z, outer });
         }
     }
@@ -1055,8 +1118,8 @@ fn square_folds<T: Decide>(
 /// torus there, a pinch; beyond it no line of the wall near that point
 /// meets the torus, and the section is the one of `K` held just short of
 /// the line, a pose the band admits.
-fn reaches_edge_as<T: Decide>(
-    name: &'static str,
+fn reaches_edge_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     m: T,
     (e, big_r): (T, T),
     band: Band,
@@ -1065,7 +1128,7 @@ fn reaches_edge_as<T: Decide>(
         Ok([past]) => Ok(past),
         Err(_)
             if sign_as(
-                "section_torus_square_wall_edge_clear",
+                TorusArmRead::SquareEdgeClear,
                 Margin::of(e.abs() - big_r),
                 band,
             ) == Some(Sign::Positive) =>
@@ -1137,7 +1200,7 @@ fn inside_strip<T: Decide>(
         match (on(true).as_slice(), on(false).as_slice()) {
             ([], []) => {
                 let (y, rho) = (e - rc, sheet(ring, z0, outer));
-                if signs_as([("section_torus_square_wall_sheet", rho - y.abs())], band)? == [true] {
+                if signs_as([(TorusArmRead::SquareSheet, rho - y.abs())], band)? == [true] {
                     parts.extend(lifts((y, z0, rho), [false, true], at));
                 }
             }
@@ -1146,7 +1209,7 @@ fn inside_strip<T: Decide>(
                 parts.push(through(*p1, true, at));
                 parts.push(through(*p2, true, at));
             }
-            _ => return Err(Pinch::named(SQUARE_WALK).into()),
+            _ => return Err(Pinch::named(TorusArmRead::SquareWalk).into()),
         }
     }
     Ok(parts)
@@ -1173,7 +1236,7 @@ fn across_strip<T: Decide>(
     let [big_r, r] = ring;
     if top != bottom {
         let m = if top { r - (z0 - rc) } else { z0 + rc + r };
-        if !reaches_edge_as("section_torus_square_wall_meets", m, (e, big_r), band)? {
+        if !reaches_edge_as(TorusArmRead::SquareMeets, m, (e, big_r), band)? {
             return Ok(Vec::new());
         }
     }
@@ -1191,7 +1254,7 @@ fn across_strip<T: Decide>(
         let w = ((rc - h) * (rc + h)).sqrt();
         for right in [true, false] {
             let y = if right { e + w } else { e - w };
-            let over = ordered_side_as(SQUARE_EDGE_OVER, big_r - y.abs(), band)?;
+            let over = ordered_side_as(TorusArmRead::SquareEdgeOver, big_r - y.abs(), band)?;
             edges.push((
                 psi(y, z),
                 Edge {
@@ -1209,7 +1272,7 @@ fn across_strip<T: Decide>(
         let k = if arcs.len() == 1 {
             0
         } else {
-            let [right] = signs_as([("section_torus_square_wall_fold_side", f.y - e)], band)?;
+            let [right] = signs_as([(TorusArmRead::SquareFoldSide, f.y - e)], band)?;
             usize::from(arcs[0][0].right != right)
         };
         on_arc[k].push((psi(f.y, f.z), f));
@@ -1223,7 +1286,7 @@ fn across_strip<T: Decide>(
         let crossed_out = outward.len();
         let ring_order: Vec<Fold<T>> = outward.into_iter().chain(inner.into_iter().rev()).collect();
         if (crossed_out % 2 == 0) != (start.over == end.over) || ring_order.len() % 2 == 1 {
-            return Err(Pinch::named(SQUARE_WALK).into());
+            return Err(Pinch::named(TorusArmRead::SquareWalk).into());
         }
         if ring_order.is_empty() {
             if start.over {
@@ -1259,7 +1322,7 @@ fn across_strip<T: Decide>(
 fn along_k<T: Decide, X: Copy>(xs: &mut [(T, X)], rc: T, band: Band) -> Result<(), Pinch> {
     apart_in_order_as(
         xs,
-        SQUARE_ORDER,
+        TorusArmRead::SquareOrder,
         |m| Margin::metered(m, geom_core::InfSpeed::new(rc)),
         band,
     )

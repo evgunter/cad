@@ -35,7 +35,7 @@
 //! exactly), so the residuals these rows turn on are exact zeros rather
 //! than small numbers. The separations are NOT all large: the shelf
 //! slab is 0.04 thick, and the smallest margin any decide reads in this
-//! seat is 8.944e-3 (`pm_census_ee_parallel`, the near-parallel cap and
+//! seat is 8.944e-3 (`topo::CensusRead::EdgesParallel`, the near-parallel cap and
 //! shelf edges). That is three orders above the loosest GATED band's
 //! escalate threshold (1e-5, at the 1e-6 row) — clear, but three orders
 //! and not five. The first band that reaches it is 1e-3, outside the

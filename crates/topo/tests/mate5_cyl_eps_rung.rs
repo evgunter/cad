@@ -341,7 +341,10 @@ fn radius_disagreement_is_three_outcome_honest() {
         band(),
     ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(d.predicate, Some("chart_region_cyl_radius"));
+            assert_eq!(
+                d.predicate,
+                Some(topo::ChartRegionRead::CylinderRadius.key())
+            );
         }
         other => panic!("an in-band radius disagreement escalates named: {other:?}"),
     }
@@ -415,7 +418,10 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
     );
     match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::InBand, band()) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(d.predicate, Some("chart_region_cyl_radius"));
+            assert_eq!(
+                d.predicate,
+                Some(topo::ChartRegionRead::CylinderRadius.key())
+            );
         }
         other => panic!("the bridged budget must escalate the same pair: {other:?}"),
     }

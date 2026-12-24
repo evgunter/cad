@@ -284,7 +284,7 @@ pub(super) fn round_cost(
 /// own: inserted knots do not change smoothness, so the ORIGINAL knot
 /// vectors are what the cuts are taken from.) Whether a round is enough
 /// is the caller's question ([`super::Accept`]), and the face-extent gate
-/// `props_quad_face_extent` is asked of the round it accepts. A call the
+/// `QuadRead::FaceExtent` is asked of the round it accepts. A call the
 /// caller does not accept ends at the lane's floor or its budget and
 /// says which ([`LaneEnd`](super::run::LaneEnd)); a wide answer is never returned silently.
 ///

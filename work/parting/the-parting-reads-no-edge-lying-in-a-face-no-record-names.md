@@ -103,3 +103,11 @@ passes. Parked on `an-edge-lying-in-its-own-operands-face-reaches-the-parting-un
 not run): plane faces read records only; `divide` carries the edge's
 edge-face record to each piece the face holds (it dropped it before: 31
 reads); `ops::DoorInBand` and `PieceRead::Unread`'s payload go. (PARTING orchestrator)
+
+## 2026-12-23 — a line in a curved face is recorded and confirmed (REACHHOLD)
+
+`reachhold/line-in-a-curved-wall`: `reduce::settle_in_face` records each
+piece of a line edge a cylinder's or a cone's face holds, and
+`census::confirm_edge_face` confirms it. So for lines the design's order
+waits on no lane any more; a curved edge waits on
+`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`.

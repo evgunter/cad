@@ -22,14 +22,14 @@ at every crossing of the partner, so the midpoint speaks for the whole
 edge", which is the sweep's own verdict: for a line edge lying in a
 plane face the sweep now decides it and records an edge-face record per
 piece the face holds (`ReductionContacts::a_in_b` / `b_in_a`, written by
-`reduce::settle_in_plane`). The germ reading decides it again from
+`reduce::settle_in_face`). The germ reading decides it again from
 values, outside `[coincidence.door]`.
 
 **What is owed.** For a line in a plane, read `runs_in` off the
 reduction's edge-face records rather than the midpoint. A circle
 (`closed_reach`) and an arc have no record yet: the sweep keeps a conic
 lying in a plane out until the census reads that record
-(`work/reachhold/an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane.md`),
+(`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`),
 so those keep their reading until then. `sectors.rs` is shared ground
 (CLEAVE's PR 6177 edits it); filed here because it is the parting's
 question.

@@ -1123,7 +1123,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
     // The fold's predicate population reads its members' faces in name
     // order, and a member's names carry its node id: a twin placed on
     // the other side of `a` from `b` runs the same geometry through
-    // other predicates (`point_in_loop_advance` flips, 8 of them). So
+    // other predicates (`topo::LoopRead::PolygonAdvance` flips, 8 of them). So
     // the twin is minted and placed until it sorts where `b` does.
     let twin_on = |doc: ProfileDoc| {
         let (doc, c0) = twin(doc, b0);

@@ -58,7 +58,7 @@ fn verdicts(recorded: &Recorded) -> Vec<(&'static str, Sign)> {
 
 /// **The row the escalation channel's hole was pinned by.**
 ///
-/// `enters_material` asks the funnel for its lever arm and receives a
+/// `geom_brep::EntersRead::Enters` asks the funnel for its lever arm and receives a
 /// DEFINITE `Zero`. The collapsed arm means no angular verdict can be
 /// metered here, so the predicate escalates — and because the
 /// requirement travels into the funnel rather than being applied to
@@ -77,7 +77,10 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     );
     let recorded = bracket.finish();
     let escalated = out.expect_err("the predicate escalates to its caller");
-    assert_eq!(escalated.diag().predicate, Some("enters_material_arm"));
+    assert_eq!(
+        escalated.diag().predicate,
+        Some(geom_brep::EntersRead::EntersArm.key())
+    );
     assert_eq!(
         (
             escalated.diag().margin.diagnostic_f64_for_error_text(),
@@ -87,13 +90,13 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     );
     assert_eq!(
         verdicts(&recorded),
-        [("enters_material_arm", Sign::Zero)],
+        [(geom_brep::EntersRead::EntersArm.key(), Sign::Zero)],
         "the frame still holds the funnel's definite verdict"
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            "enters_material_arm",
+            geom_brep::EntersRead::EntersArm.key(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         ),
@@ -117,16 +120,16 @@ fn the_order2_sector_arm_gate_records_its_escalation() {
     let recorded = bracket.finish();
     assert_eq!(
         out.expect_err("a collapsed arm escalates").diag().predicate,
-        Some("tangent_sector_order2_arm")
+        Some(geom_brep::EntersRead::SectorOrder2Arm.key())
     );
     assert_eq!(
         verdicts(&recorded),
-        [("tangent_sector_order2_arm", Sign::Zero)]
+        [(geom_brep::EntersRead::SectorOrder2Arm.key(), Sign::Zero)]
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            "tangent_sector_order2_arm",
+            geom_brep::EntersRead::SectorOrder2Arm.key(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )
@@ -156,13 +159,16 @@ fn the_dihedral_arm_gate_records_its_escalation() {
     let recorded = bracket.finish();
     assert_eq!(
         out.expect_err("a collapsed arm escalates").diag().predicate,
-        Some("dihedral_arm")
+        Some(geom_brep::WedgeRead::Arm.key())
     );
-    assert_eq!(verdicts(&recorded), [("dihedral_arm", Sign::Zero)]);
+    assert_eq!(
+        verdicts(&recorded),
+        [(geom_brep::WedgeRead::Arm.key(), Sign::Zero)]
+    );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            "dihedral_arm",
+            geom_brep::WedgeRead::Arm.key(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )
@@ -205,20 +211,23 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     let geom_brep::WedgeVerdict::InBand(escalation) = out else {
         panic!("a zero sign escalates, got {out:?}");
     };
-    assert_eq!(escalation.diag().predicate, Some("dihedral_sign"));
+    assert_eq!(
+        escalation.diag().predicate,
+        Some(geom_brep::WedgeRead::Sign.key())
+    );
     let signs: Vec<_> = verdicts(&recorded)
         .into_iter()
-        .filter(|(name, _)| *name == "dihedral_sign")
+        .filter(|(name, _)| *name == geom_brep::WedgeRead::Sign.key())
         .collect();
     assert_eq!(
         signs,
-        [("dihedral_sign", Sign::Zero)],
+        [(geom_brep::WedgeRead::Sign.key(), Sign::Zero)],
         "the fold stops at the first"
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            "dihedral_sign",
+            geom_brep::WedgeRead::Sign.key(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )

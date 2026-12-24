@@ -49,7 +49,7 @@ them changes what they answer.
 Two more readers cut a run at the pass's meetings, or take a piece the
 op already cut, and place it at one point with no meeting's stretch:
 
-- `boolean::line_through_both_faces` (`crates/topo/src/boolean/mod.rs`),
+- `line_runs::line_through_both_faces` (`crates/topo/src/boolean/mod.rs`),
   a tangent line in two faces: each face's `located` cuts, a station
   placed per run.
 - `boolean::ops::piece_reading` (`crates/topo/src/boolean/ops.rs`), a

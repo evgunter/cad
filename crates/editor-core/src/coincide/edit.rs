@@ -650,7 +650,7 @@ fn closed(
 /// so does every variable.
 fn only(doc: &ProfileDoc, nodes: &BTreeSet<RecipeNodeId>) -> ProfileDoc {
     let mut doc = doc.clone();
-    doc.nodes
+    doc.nodes_mut()
         .retain(|id, node| node.is_space() || nodes.contains(id));
     doc
 }

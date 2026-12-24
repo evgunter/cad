@@ -14,7 +14,7 @@
 //! * a rim that does not CLOSE around the apex bounds no cap — at the
 //!   flux lane a loop that does not close (`ChartLoopOpen`) or winds
 //!   the axis twice (`LoopsWindChart`), at the shape
-//!   door `props_rim_only_closed` and `props_rim_only_join`, the
+//!   door `geom_brep::ConeFaceRead::RimOnlyClosed` and `geom_brep::ConeFaceRead::RimOnlyJoin`, the
 //!   sphere's guard at the cone's own azimuthal arm;
 //! * rims at one level traversed OPPOSITE ways point at opposite sides
 //!   and keep `DegenerateFace`;
@@ -174,7 +174,7 @@ fn an_apex_cap_whose_rim_is_three_arcs_measures_the_same() {
 /// plus a half arc at 1.5×. The flux lane refuses a loop whose joints
 /// do not close ([`PropsError::ChartLoopOpen`]) and one that winds the
 /// axis twice ([`PropsError::LoopsWindChart`]); the shape door's fold decides
-/// `(Δu − τ)` at the cone's own azimuthal arm (`props_rim_only_closed`).
+/// `(Δu − τ)` at the cone's own azimuthal arm (`geom_brep::ConeFaceRead::RimOnlyClosed`).
 /// Each shape refuses at both, by name.
 #[test]
 fn an_apex_cap_refuses_a_rim_that_does_not_close() {
@@ -205,7 +205,7 @@ fn an_apex_cap_refuses_a_rim_that_does_not_close() {
         assert_eq!(
             require_iso_rectangle(&cone(), &edges, band()),
             Err(PropsError::NotIsoRectangle {
-                what: "props_rim_only_closed"
+                what: geom_brep::ConeFaceRead::RimOnlyClosed.key()
             }),
             "{name}: the shape door's closure guard is what must refuse it"
         );
@@ -373,39 +373,39 @@ fn verdict_multiset(edges: &[LoopEdge<f64>]) -> Vec<(String, usize)> {
 }
 
 /// **The apex cap's own verdicts at the flux lane, named.** The rim's
-/// incidence on the cone (`props_circle_axis_class`, `props_rim_fit`,
-/// `props_cone_circle_tilt`, `props_cone_circle_off_axis`); the nappe's
-/// two ends (`props_cone_nappe`); the side (`props_cone_area_side`); the
+/// incidence on the cone (`geom_brep::FaceRead::CircleAxisClass`, `geom_brep::RimRead::Fit`,
+/// `geom_brep::ConeFaceRead::CircleTilt`, `geom_brep::ConeFaceRead::CircleOffAxis`); the nappe's
+/// two ends (`geom_brep::ConeFaceRead::Nappe`); the side (`geom_brep::ConeFaceRead::AreaSide`); the
 /// winding's own reading — the rim's two ends off the apex
-/// (`props_cone_loop_off_apex`) and its sense (`props_cone_arc_sense`; a
+/// (`geom_brep::ConeFaceRead::LoopOffApex`) and its sense (`geom_brep::ConeFaceRead::ArcSense`; a
 /// rim turns through its stored span, so no turn is decided); and the
-/// periodic chart's closure: one junction (`props_chart_junction_closed`),
+/// periodic chart's closure: one junction (`geom_brep::ChartLoopRead::JunctionClosed`),
 /// the loop's turns at the half and three-half turn thresholds and their
-/// sense (`props_chart_loop_turns`, `props_chart_loop_sense`), and its
-/// whole-turn residual (`props_chart_loop_whole`). The rim's span is
+/// sense (`geom_brep::ChartLoopRead::LoopTurns`, `geom_brep::ChartLoopRead::LoopSense`), and its
+/// whole-turn residual (`geom_brep::ChartLoopRead::LoopWhole`). The rim's span is
 /// decided once, under certification's span bound, a full period
-/// sitting AT it (`props_rim_span_forward` Positive,
-/// `props_rim_span_winding` Zero). One edge has no two non-adjacent
+/// sitting AT it (`geom_brep::RimRead::SpanForward` Positive,
+/// `geom_brep::RimRead::SpanWinding` Zero). One edge has no two non-adjacent
 /// vertices, and no iso decide is asked.
 #[test]
 fn the_apex_cap_records_its_named_decides() {
     let got = verdict_multiset(&[rim(SL, 0.0, TAU, 0, 0)]);
     let want: Vec<(String, usize)> = [
-        ("props_chart_junction_closed Zero", 1),
-        ("props_chart_loop_sense Positive", 1),
-        ("props_chart_loop_turns Negative", 1),
-        ("props_chart_loop_turns Positive", 1),
-        ("props_chart_loop_whole Zero", 1),
-        ("props_circle_axis_class Positive", 1),
-        ("props_cone_arc_sense Positive", 1),
-        ("props_cone_area_side Negative", 1),
-        ("props_cone_circle_off_axis Zero", 1),
-        ("props_cone_circle_tilt Zero", 1),
-        ("props_cone_loop_off_apex Positive", 2),
-        ("props_cone_nappe Positive", 2),
-        ("props_rim_fit Zero", 1),
-        ("props_rim_span_forward Positive", 1),
-        ("props_rim_span_winding Zero", 1),
+        ("geom_brep::ChartLoopRead::JunctionClosed Zero", 1),
+        ("geom_brep::ChartLoopRead::LoopSense Positive", 1),
+        ("geom_brep::ChartLoopRead::LoopTurns Negative", 1),
+        ("geom_brep::ChartLoopRead::LoopTurns Positive", 1),
+        ("geom_brep::ChartLoopRead::LoopWhole Zero", 1),
+        ("geom_brep::ConeFaceRead::ArcSense Positive", 1),
+        ("geom_brep::ConeFaceRead::AreaSide Negative", 1),
+        ("geom_brep::ConeFaceRead::CircleOffAxis Zero", 1),
+        ("geom_brep::ConeFaceRead::CircleTilt Zero", 1),
+        ("geom_brep::ConeFaceRead::LoopOffApex Positive", 2),
+        ("geom_brep::ConeFaceRead::Nappe Positive", 2),
+        ("geom_brep::FaceRead::CircleAxisClass Positive", 1),
+        ("geom_brep::RimRead::Fit Zero", 1),
+        ("geom_brep::RimRead::SpanForward Positive", 1),
+        ("geom_brep::RimRead::SpanWinding Zero", 1),
     ]
     .into_iter()
     .map(|(k, n)| (k.to_string(), n))
@@ -425,8 +425,8 @@ fn the_apex_cap_records_its_named_decides() {
 /// cap's area, and two overlapping arcs totalling a turn covered three
 /// quarters and answered the same. Both are the sphere unit's own
 /// MAJOR — an area answered for a rim that does not close — reached
-/// past the sum. The shape door's `props_rim_only_join` and the flux
-/// lane's junction closure (`props_chart_junction_closed`) each require
+/// past the sum. The shape door's `geom_brep::ConeFaceRead::RimOnlyJoin` and the flux
+/// lane's junction closure (`geom_brep::ChartLoopRead::JunctionClosed`) each require
 /// the arcs to TILE: each
 /// edge's traversal end is the next one's traversal start, cyclically.
 #[test]
@@ -449,7 +449,7 @@ fn a_sum_that_makes_a_turn_is_not_a_cover() {
         assert_eq!(
             require_iso_rectangle(&cone(), &edges, band()),
             Err(PropsError::NotIsoRectangle {
-                what: "props_rim_only_join"
+                what: geom_brep::ConeFaceRead::RimOnlyJoin.key()
             }),
             "{name}: the tiling half of the shape door's guard is what must refuse it"
         );
@@ -516,7 +516,8 @@ fn an_apex_cap_is_a_tiling_and_the_families_that_are_not_refuse() {
     let refuses = |name: &str, edges: &[LoopEdge<f64>]| {
         match require_iso_rectangle(&cone(), edges, band()) {
             Err(PropsError::NotIsoRectangle { what })
-                if what == "props_rim_only_closed" || what == "props_rim_only_join" =>
+                if what == geom_brep::ConeFaceRead::RimOnlyClosed.key()
+                    || what == geom_brep::ConeFaceRead::RimOnlyJoin.key() =>
             {
                 println!("  {name:<40} door REFUSE {what}")
             }
@@ -624,7 +625,7 @@ impl GCone {
 /// literal.** Adopting a probe puts it on CI's ε matrix, where the
 /// probe itself ran at one ε: the rim radius `|v|·sin α` a literal
 /// states is decidable at one ε and inside the ambiguity band at
-/// another, and `props_circle_axis_class` is metered at exactly that
+/// another, and `geom_brep::FaceRead::CircleAxisClass` is metered at exactly that
 /// radius.
 #[test]
 fn the_apex_cap_measures_on_a_general_cone() {
@@ -640,7 +641,7 @@ fn the_apex_cap_measures_on_a_general_cone() {
                 // The SMALLEST cap this row can state at the run's ε,
                 // from the run's own band rather than a literal: the
                 // rim's own radius `|v|·sin α` is the lever
-                // `props_circle_axis_class` is metered at, so a rim
+                // `geom_brep::FaceRead::CircleAxisClass` is metered at, so a rim
                 // narrower than the escalate band is undecidable by
                 // construction and the fold never gets to answer. A
                 // literal `1e-4` here passed at the default ε and
@@ -734,9 +735,9 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
         assert!(
             matches!(
                 door,
-                Err(PropsError::NotIsoRectangle {
-                    what: "props_rim_only_closed" | "props_rim_only_join"
-                })
+                Err(PropsError::NotIsoRectangle { what })
+                    if what == geom_brep::ConeFaceRead::RimOnlyClosed.key()
+                        || what == geom_brep::ConeFaceRead::RimOnlyJoin.key()
             ),
             "{name}: the door must refuse by the fold's guard, got {door:?}"
         );
@@ -763,11 +764,11 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
 /// **The cone gate's side is a face fact under a re-anchoring**
 /// (`rim-side-and-rim-dir-group-signs-are-facts-about-cycle-order`, closed by PR 4573).
 /// The gate reads the sign of the face's area against the chart normal
-/// off its axial vector area (`props_cone_area_side`), the quantity the
+/// off its axial vector area (`geom_brep::ConeFaceRead::AreaSide`), the quantity the
 /// flux integrates, so no rim is read first: a frustum patch — two rims
 /// and two generators — answers one side at every rotation of its edge
 /// list, on both nappes and both traversals, and the population it
-/// records is the same at every anchor and holds no `props_rim_side`.
+/// records is the same at every anchor and holds no `geom_brep::RimRead::Side`.
 #[test]
 fn the_cone_gate_reads_one_side_at_every_anchor() {
     let verdicts = |edges: &[LoopEdge<f64>]| {
@@ -824,7 +825,9 @@ fn the_cone_gate_reads_one_side_at_every_anchor() {
             let want = if reversed { want.flip() } else { want };
             let (_, first) = verdicts(&rotated(0, reversed));
             assert!(
-                first.iter().all(|v| !v.starts_with("props_rim_side ")),
+                first
+                    .iter()
+                    .all(|v| !v.starts_with("geom_brep::RimRead::Side ")),
                 "the gate reads no rim side: {first:?}"
             );
             for k in 0..patch.len() {

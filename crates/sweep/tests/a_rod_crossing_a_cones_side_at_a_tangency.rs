@@ -7,8 +7,8 @@
 //! tangent plane: the two sides cross there, a crossing tangency, and
 //! their section is node-joined through it (C5). The section value lists
 //! the node, with its four rays and which surface lies on its normal's
-//! side in each sector, decided (`ruling_crossing_turn`,
-//! `ruling_crossing_side`); the march carries its arcs to it
+//! side in each sector, decided (`geom_brep::RulingRead::CrossingTurn`,
+//! `geom_brep::RulingRead::CrossingSide`); the march carries its arcs to it
 //! (`geom_brep::ssi::crossing`); and the join's node pass mints it in
 //! both faces as it mints an equal cylinder pair's node
 //! (`topo::boolean::node::mint_nodes`, `NodePair::Cone`). Before that
@@ -537,7 +537,7 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
             )
         })
     } else {
@@ -907,7 +907,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::A,
                         diag,
                         ..
-                    } if diag.predicate == Some("conic_quadric_sub_side")
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
                 )
             })
         } else {
@@ -918,7 +918,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::B,
                         diag,
                         ..
-                    } if diag.predicate == Some("conic_quadric_sub_side")
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
                 )
             })
         }
@@ -926,7 +926,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
             )
         })
     } else {
@@ -989,7 +989,7 @@ fn narrow_cone_runs(tol: Tol) -> Want {
             matches!(
                 e,
                 BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some("ruling_tangency")
+                    if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
             )
         })
     } else {
@@ -1045,11 +1045,10 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
                     e,
                     BooleanError::GermSectionUnbuilt {
                         why: topo::SectionUnbuilt::Refused(geom_brep::SectionError::Pinched {
-                            predicate: "kc_sphere_tangency"
+                            predicate
                         }),
                         ..
-                    }
-                )
+                    } if *predicate == geom_brep::ConeDecision::SphereTangency.key())
             })
         },
         tol,

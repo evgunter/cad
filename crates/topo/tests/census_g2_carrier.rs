@@ -13,7 +13,7 @@
 //!   descriptions' shared coordinates are the same `f64` literals, so
 //!   the carrier residue is a bit-zero, not a small number);
 //! - the CARRIER-TILT rows ride the band ON PURPOSE — the whole content
-//!   of `chart_region_carrier_tilt` is where a residue falls relative to
+//!   of `topo::ChartRegionRead::CarrierTilt` is where a residue falls relative to
 //!   ε — so their fixtures are built ε-RELATIVE from
 //!   [`Tol::witness`]`.eps()`. A fixed literal tilt would pass at one ε
 //!   row and contradict at the next, which would be a fact about the
@@ -156,7 +156,7 @@ fn the_verdict_does_not_depend_on_which_frame_is_representative() {
 }
 
 // ---------------------------------------------------------------------
-// `chart_region_carrier_tilt` — the lever is the PAIR'S OWN EXTENT
+// `topo::ChartRegionRead::CarrierTilt` — the lever is the PAIR'S OWN EXTENT
 // ---------------------------------------------------------------------
 
 /// INVARIANT (the spec's second binding condition): the residue is
@@ -191,7 +191,7 @@ fn one_tilt_two_extents_two_answers() {
 /// INVARIANT (the row's THIRD outcome, pinned rather than asserted in
 /// prose): a carrier disagreement that lands IN the band escalates
 /// typed and names the predicate. Without this row two of
-/// `chart_region_carrier_tilt`'s outcomes are exercised and the
+/// `topo::ChartRegionRead::CarrierTilt`'s outcomes are exercised and the
 /// genuine-residue one is only claimed.
 ///
 /// The fixture is ε-relative for the reason the module header gives:
@@ -208,7 +208,7 @@ fn an_in_band_carrier_disagreement_escalates_naming_the_row() {
         Err(ChartRegionError::Escalated(diag)) => {
             assert_eq!(
                 diag.predicate,
-                Some("chart_region_carrier_tilt"),
+                Some(topo::ChartRegionRead::CarrierTilt.key()),
                 "the escalation names the row that could not decide: {diag:?}"
             );
         }
@@ -387,7 +387,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
 // the two chart frames is a genuine rotation and the trims land on
 // edges of every length ratio against each other.
 //
-// This is where the ONE real asymmetry was found: `chart_region_parallel`
+// This is where the ONE real asymmetry was found: `ChartRegionRead::Parallel`
 // levered its determinant by the FIRST polygon's edge length, so a short
 // edge against a long one at a near-parallel angle read a margin a
 // length-ratio apart in the two orders — mid-band one way, definite the
@@ -422,7 +422,7 @@ fn turned_plate(w: f64, d: f64, deg: f64, tx: f64, ty: f64) -> Body<f64> {
 /// recourse sentence is built from.
 ///
 /// Measured, so the distinction is not theoretical: a 1 x 1 plate
-/// turned by 1.1e-7 degrees escalates `chart_region_parallel` in both
+/// turned by 1.1e-7 degrees escalates `ChartRegionRead::Parallel` in both
 /// orders with margins -2.0000000544584395e-9 and
 /// -2.0000001099695908e-9 — the same verdict on the same row, 2.8e-8
 /// apart in relative terms. That IS the conceded few-ulp variance.

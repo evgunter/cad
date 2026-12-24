@@ -71,6 +71,14 @@ use crate::solid_contain::SolidContainment;
 use crate::solid_contain::{SolidFaces, point_in_face, point_in_solid_faces};
 use geom_core::ladder::{Answering, Climb, Disagree, Ranked, Rung, climb_evidence};
 
+geom_core::decisions! {
+    /// Whether faces met at an edge stand on it.
+    pub enum StandsRead {
+        /// A face stands across the meeting.
+        AcrossMeeting,
+    }
+}
+
 /// What one witness read against the probed surfaces, `K` the refusal a
 /// probe keeps (the point-in-solid walk's).
 #[derive(Debug)]
@@ -555,7 +563,7 @@ fn across_edges<T: Decide>(
         for c in &carriers {
             for s in line_meetings(c, normal, line) {
                 if geom_core::is_finite_length(s)
-                    && crate::validate::definitely_positive("stands_across_meeting", s, band)
+                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, s, band)
                 {
                     out.push(m + w.get() * (s * half));
                 }

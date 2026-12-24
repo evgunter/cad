@@ -9,7 +9,7 @@
 //! −1.5e-10 to −3.0e-6, bit-identical across ε, which the K lint read as
 //! micrometre features below its floor (rule 3) and in the ambiguity band
 //! at 1e-6 (rule 1). The clearance is now the pose's ball cull
-//! (`curve_face_pose_clearance`, `geom_brep::curve_face::pose`), which
+//! (`geom_brep::EdgeFacePose::Clearance`, `geom_brep::curve_face::pose`), which
 //! reads `|g(m)| − ℓ` about the whole conic's ball and charges nothing:
 //! a conic meeting the surface reads it at the ball's own scale.
 //!
@@ -87,7 +87,7 @@ fn a_carved_balls_meridian_fragments_record_no_clearance_charge() {
             );
             for s in samples
                 .iter()
-                .filter(|s| s.predicate == "curve_face_pose_clearance")
+                .filter(|s| s.predicate == geom_brep::EdgeFacePose::Clearance.key())
             {
                 asked += 1;
                 assert!(

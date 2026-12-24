@@ -10,7 +10,7 @@
 //! Each row re-describes one edge of an extruded body through
 //! `set_edge_curve` as a sketch arc through the edge's own endpoints:
 //! - a cylinder's seam as an arc in a plane holding the axis, bowed into
-//!   the solid (the meridian arm, `pcurve_chart_radial_moving` Zero);
+//!   the solid (the meridian arm, `geom_brep::ChartClass::RadialMoving` Zero);
 //! - a cylinder's rim half as the half circle through the same ends,
 //!   tilted off the rim's plane (the moving arm, its radial part winding
 //!   once);

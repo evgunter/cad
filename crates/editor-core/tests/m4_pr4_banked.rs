@@ -213,7 +213,7 @@ fn dropped_fused_vertex_identity_diagnoses_honestly() {
     let doc2 = slide(doc.clone(), placement, 0.5);
     // M5 PR 8: the scenario runs under BOTH sweep strategies. The
     // idealized (brute-force) run keeps this pin at its original
-    // strength — the disjoint prior run decides `bool_vertex_face_side`
+    // strength — the disjoint prior run decides `topo::ReduceRead::VertexFaceSide`
     // on every pair, so the fusion edit leaves recorded flip evidence
     // and the diagnosis MUST use it. The realized (production, BVH)
     // run prunes the disjoint prior's pair space EMPTY — the flip

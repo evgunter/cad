@@ -113,6 +113,7 @@
 pub(crate) use crate::rows::GapRows;
 use geom::Conic as _;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_breadth_within};
+use geom_core::decision::{Escalation, Names};
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, prove, straddle};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SizedPass, Vec3,
@@ -128,8 +129,15 @@ const GAP_START: u32 = 5;
 const GAP_FINEST: u32 = 50;
 /// The most cells one sweep reads before it escalates.
 const GAP_CELLS: usize = 1 << 14;
-/// `G′`'s sign beside a cell and at a halving towards a turn, proved.
-const GAP_TURN_SLOPE: &str = "pair_gap_turn_slope";
+
+geom_core::decisions! {
+    /// What the critical gap's sweep reads of its derivative.
+    pub enum GapSweepRead {
+        /// `G′`'s sign beside a cell and at a halving towards a turn,
+        /// proved.
+        TurnSlope,
+    }
+}
 
 /// **A torus's core circle**, swept by its angle, on the torus's own
 /// frame, whose basis is unit and square.
@@ -458,11 +466,11 @@ fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T
 }
 
 /// The sweep's fixed data.
-struct Sweep<'a, T: Real> {
+struct Sweep<'a, N, T: Real> {
     core: Core<T>,
     spine: Spine<T>,
     levels: [T; 2],
-    rows: &'a GapRows,
+    rows: &'a GapRows<N>,
     band: Band,
 }
 
@@ -491,7 +499,7 @@ enum Stopped {
     Budget,
 }
 
-impl<T: Decide> Sweep<'_, T> {
+impl<N: Names, T: Decide> Sweep<'_, N, T> {
     fn read(&self, far: bool, phi: T) -> Reading<T> {
         read(self.core, self.spine, far, phi)
     }
@@ -502,7 +510,7 @@ impl<T: Decide> Sweep<'_, T> {
     }
 
     /// Whether `length` reads `sign` on the band; an undecided one does not.
-    fn reads(&self, name: &'static str, length: T, sign: Sign) -> bool {
+    fn reads(&self, name: N, length: T, sign: Sign) -> bool {
         matches!(decide(name, Margin::of(length), self.band), Ok(read) if read == sign)
     }
 
@@ -662,7 +670,13 @@ impl<T: Decide> Sweep<'_, T> {
     /// closes to, a kink's own among them, and the gap is decided on `D`'s
     /// bounds over it.
     fn turn_in(&self, far: bool, (from, to): (T, T)) -> Option<Gap> {
-        let slope = |phi: T| prove(GAP_TURN_SLOPE, Margin::sign_of(self.read(far, phi).g1));
+        let slope = |phi: T| {
+            prove(
+                GapSweepRead::TurnSlope,
+                Margin::sign_of(self.read(far, phi).g1),
+            )
+            .map_err(Escalation::erased)
+        };
         let (start, end) = (slope(from).ok()?, slope(to).ok()?);
         if start == end || start == Sign::Zero || end == Sign::Zero {
             return None;
@@ -693,11 +707,13 @@ impl<T: Decide> Sweep<'_, T> {
         };
         let bound = |m: T| decide_reported(gap, Margin::of(m), self.band);
         match (bound(apart.least), bound(apart.most)) {
-            (Err(e), _) | (_, Err(e)) => e,
+            (Err(e), _) | (_, Err(e)) => N::erase(e),
             (Ok(lower), Ok(upper)) if lower.sign < upper.sign => {
-                straddle(across, lower, upper, self.band)
+                N::erase(straddle(across, lower, upper, self.band))
             }
-            (Ok(lower), Ok(_)) => gate_rejection(gap, lower, self.band, SizedPass::Positive),
+            (Ok(lower), Ok(_)) => {
+                N::erase(gate_rejection(gap, lower, self.band, SizedPass::Positive))
+            }
         }
     }
 
@@ -769,11 +785,11 @@ impl<T: Decide> Sweep<'_, T> {
     clippy::disallowed_methods,
     reason = "reader door, whole: the cells' recording is spliced whole where the sweep refuses; an answer is recorded once (k_stats::answered)"
 )]
-pub(crate) fn critical_gap<T: Decide>(
+pub(crate) fn critical_gap<N: Names, T: Decide>(
     core: Core<T>,
     spine: Spine<T>,
     [ra, rb]: [T; 2],
-    rows: &GapRows,
+    rows: &GapRows<N>,
     band: Band,
 ) -> Result<Gap, Indeterminate> {
     let (core, spine) = about_the_anchor(core, spine);
@@ -837,7 +853,7 @@ mod tests {
             .collect()
     }
 
-    fn sweep(spine: Spine<f64>) -> Sweep<'static, f64> {
+    fn sweep(spine: Spine<f64>) -> Sweep<'static, crate::TorusPairRead, f64> {
         Sweep {
             core: core(),
             spine,
@@ -848,7 +864,7 @@ mod tests {
     }
 
     /// The lean at one angle.
-    fn lean_at(sweep: &Sweep<'_, f64>, r: &Reading<f64>) -> f64 {
+    fn lean_at(sweep: &Sweep<'_, crate::TorusPairRead, f64>, r: &Reading<f64>) -> f64 {
         sweep.lean(r, r.g1.abs(), 0.0)
     }
 
@@ -901,9 +917,9 @@ mod tests {
                 let reach = 2.0 * w;
                 let free = r.round.map_or(0.0, |round| round.free - 2.0 * reach);
                 let smooth = sweep.third(&r, reach).map(|third| {
-                    let over = Sweep::taylor(&r, third, w);
+                    let over = Sweep::<crate::TorusPairRead, f64>::taylor(&r, third, w);
                     let lean = sweep.lean(&r, over.least_slope, w);
-                    (lean, Sweep::<f64>::spread(&over))
+                    (lean, Sweep::<crate::TorusPairRead, f64>::spread(&over))
                 });
                 read_smooth += usize::from(smooth.is_some_and(|(lean, _)| lean > 0.0));
                 for i in -20..=20 {

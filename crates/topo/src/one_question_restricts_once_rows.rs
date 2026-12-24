@@ -18,7 +18,10 @@ use crate::test_support_fixtures::two_cubes_on_one_spline_edge;
 /// for each pair 13,528, with both 32,728; the bound stands under each. The
 /// edge's cover is 272 more of any of these when it is taken again for each
 /// point, too few for this bound to see: `cell_region`'s
-/// `a_lifted_boundary_reads_its_spline_edge_once` holds that.
+/// `a_lifted_boundary_reads_its_spline_edge_once` holds that. A
+/// restriction is one channel cut to one range, those that a certified
+/// composite cuts counted too ([`restrictions`]): the question takes none
+/// of those.
 #[test]
 fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
     let tol = Tol::witness();
