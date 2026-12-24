@@ -1438,3 +1438,25 @@ fn a_straight_channels_box_reads_each_slot_as_its_linear_part() {
         }
     }
 }
+
+/// **A spline carrier's own interval is its held knots' domain**, so at a
+/// dual its ends move as the end knots do. Red where the ends are read off
+/// the bare `f64` vector.
+#[test]
+fn a_spline_carriers_own_interval_moves_with_its_end_knots() {
+    use geom_core::Dual64;
+    let knots = geom_core::spline::Knots::from(
+        KnotVector::clamped(vec![1.0, 1.0, 2.5, 4.0, 4.0], 1).unwrap(),
+    )
+    .fixture_at(|k| Dual64::new(k, 3.0 * k));
+    let point = |x: f64| Point3::new(x, 0.0, 0.0).map(Dual64::constant);
+    let net = geom::NurbsCurve3::new(
+        knots,
+        vec![point(0.0), point(1.0), point(3.0)],
+        vec![Dual64::constant(1.0); 3],
+    )
+    .unwrap();
+    let (lo, hi) = own_interval(&geom::Curve3::Nurbs(Arc::new(net)));
+    assert_eq!((lo.value, hi.value), (1.0, 4.0));
+    assert_eq!((lo.deriv, hi.deriv), (3.0, 12.0));
+}
