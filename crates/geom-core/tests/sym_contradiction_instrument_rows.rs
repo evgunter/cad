@@ -17,6 +17,13 @@ use geom_core::{
     Decide, Interval, ParamSymbol, Real, SpanLocate, Sym, SymBudget, SymCounts, SymRetry, SymRules,
 };
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymContradiction,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -61,8 +68,9 @@ fn decide(
     build: impl FnOnce() -> Sym<Interval>,
 ) -> (Option<Sign>, SymCounts, Option<Report>) {
     let ((sign, report), counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
-        let (out, decisions) =
-            record(|| geom_core::k_stats::decide("sym_contradiction", Margin::of(build()), band()));
+        let (out, decisions) = record(|| {
+            geom_core::k_stats::decide(Asked::SymContradiction, Margin::of(build()), band())
+        });
         let report = instrument.then(|| contradiction::check(&decisions).expect("in session"));
         (out.ok(), report)
     });
@@ -200,7 +208,7 @@ fn a_deferred_discharge_whose_enclosure_excludes_zero_panics() {
     use geom_core::sym::deferred::{discharge, with_deferred_session};
     let _ = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         let d = geom_core::k_stats::decide_reported(
-            "sym_contradiction",
+            Asked::SymContradiction,
             Margin::of(x_at(1.0) - x_at(1.0 + 5.0e-10)),
             band(),
         )
@@ -226,7 +234,7 @@ fn a_zero_at_sym_dual_interval_whose_enclosure_excludes_zero_panics() {
     };
     let _ = with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
         geom_core::k_stats::decide(
-            "sym_contradiction",
+            Asked::SymContradiction,
             Margin::of(x(1.0) - x(1.0 + 5.0e-10)),
             band(),
         )
@@ -266,7 +274,7 @@ fn a_doors_zero_whose_enclosure_excludes_zero_panics() {
     let _ = with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
         let (lo, hi) = registered_apart();
         geom_core::k_stats::decide(
-            "sym_contradiction",
+            Asked::SymContradiction,
             Margin::of((lo - hi) * Sym::from_f64(1.0e-10)),
             band(),
         )
@@ -283,7 +291,7 @@ fn a_registration_only_a_retrys_door_reaches_is_reported_at_its_attempt() {
         let (lo, hi) = registered_apart();
         let (out, decisions) = record(|| {
             geom_core::k_stats::decide(
-                "sym_contradiction",
+                Asked::SymContradiction,
                 Margin::of(past_the_ring() + (lo - hi)),
                 band(),
             )
@@ -359,7 +367,7 @@ fn a_frozen_walk_is_checked_and_reports_nothing() {
     let ((sign, report), counts) =
         geom_core::sym::with_session_rules(starved, SymRules::shipped(), || {
             let (out, decisions) = record(|| {
-                geom_core::k_stats::decide("sym_contradiction", Margin::of(planted()), band())
+                geom_core::k_stats::decide(Asked::SymContradiction, Margin::of(planted()), band())
             });
             (
                 out.ok(),
@@ -391,14 +399,14 @@ fn a_decision_after_the_instrument_panics() {
     let _ = with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
         let (_, decisions) = record(|| {
             geom_core::k_stats::decide(
-                "sym_contradiction",
+                Asked::SymContradiction,
                 Margin::of(x_at(1.0) - x_at(2.0)),
                 band(),
             )
         });
         let _ = contradiction::check(&decisions);
         geom_core::k_stats::decide(
-            "sym_contradiction",
+            Asked::SymContradiction,
             Margin::of(x_at(1.0) + x_at(2.0)),
             band(),
         )
@@ -421,12 +429,12 @@ fn a_retry_the_cap_withholds_is_counted() {
         let ((r, ()), _) = with_session_retry(budget(), SymRules::shipped(), capped, || {
             let (_, decisions) = record(|| {
                 let _ = geom_core::k_stats::decide(
-                    "sym_contradiction",
+                    Asked::SymContradiction,
                     Margin::of(past_the_ring() + (x_at(1.0) - x_at(2.0))),
                     band(),
                 );
                 let _ = geom_core::k_stats::decide(
-                    "sym_contradiction",
+                    Asked::SymContradiction,
                     Margin::of(past_the_ring() * Sym::from_f64(3.0) + (x_at(1.0) - x_at(3.0))),
                     band(),
                 );
