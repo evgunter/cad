@@ -49,3 +49,9 @@ tangent cones meet along a line: the faces' curvature across it, the
 cusp reading's analogue at a point. Then grant the tangent tie
 (drop `crosses_at_first_order`'s refusal for it) and pin the tangent
 drum `Embedded`.
+
+**A second body waits on that reading** (PR 10239's review, 2026-12-23): a part
+cornered inside a drum's wall, one edge tangent to the wall square to its ruling. The
+corner's tie is granted, since a cylinder face is punctured, and the edge leaves the
+wall at second order. The question refuses it `Uncertified { Departure }` after 76 s in
+an unoptimised build, where the gate refused `VertexCurvedFace` at once before.

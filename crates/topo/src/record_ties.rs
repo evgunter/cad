@@ -772,6 +772,34 @@ fn resting(o: [f64; 3]) -> Part {
     (o, [0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5])
 }
 
+/// The body of `part`.
+fn part_body((o, a, b, c): Part) -> Body<f64> {
+    crate::test_support_fixtures::mapped_cube::<f64>(
+        move |u, v, w| {
+            let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+            Point3::new(k(0), k(1), k(2))
+        },
+        tol(),
+    )
+}
+
+/// **`other` grafted into `body`'s one solid**, its shells that solid's.
+/// Returns `other`'s vertex at `at`.
+fn graft_into_the_solid(body: &mut Body<f64>, other: &Body<f64>, at: [f64; 3]) -> VertexKey {
+    let keep = body.solids().map(|(s, _)| s).next().expect("one solid");
+    let before: Vec<VertexKey> = body.vertices.keys().collect();
+    let gone = crate::instance::graft_disjoint(body, other).expect("it grafts");
+    for sh in body.solids.remove(gone).expect("its solid").shells {
+        body.shells[sh].solid = keep;
+        body.solids[keep].shells.push(sh);
+    }
+    body.solid_provenance.remove(gone);
+    body.vertex_points()
+        .find(|(v, p)| !before.contains(v) && p.equals_exactly(Point3::from_array(at)))
+        .map(|(v, _)| v)
+        .expect("its vertex there")
+}
+
 /// **The unit cube and `parts`, one solid**: each part's shell grafted
 /// into the cube's solid. Returns the body, each part's corner at its
 /// `o`, and the cube's edge along `y = z = 0`. Tier 1 refuses a solid of
@@ -797,36 +825,10 @@ fn cube_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey)
             })
         })
         .expect("the cube's edge along y = z = 0");
-    let keep = body
-        .solids()
-        .map(|(s, _)| s)
-        .next()
-        .expect("the cube's solid");
-    let mut corners = Vec::new();
-    for &(o, a, b, c) in parts {
-        let part = crate::test_support_fixtures::mapped_cube::<f64>(
-            move |u, v, w| {
-                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
-                Point3::new(k(0), k(1), k(2))
-            },
-            tol(),
-        );
-        let before: Vec<VertexKey> = body.vertices.keys().collect();
-        let gone = crate::instance::graft_disjoint(&mut body, &part).expect("the part grafts");
-        for sh in body.solids.remove(gone).expect("the part's solid").shells {
-            body.shells[sh].solid = keep;
-            body.solids[keep].shells.push(sh);
-        }
-        body.solid_provenance.remove(gone);
-        let corner = body
-            .vertices
-            .keys()
-            .find(|&v| {
-                !before.contains(&v) && point(&body, v).equals_exactly(Point3::from_array(o))
-            })
-            .expect("the part's corner");
-        corners.push(corner);
-    }
+    let corners = parts
+        .iter()
+        .map(|&part| graft_into_the_solid(&mut body, &part_body(part), part.0))
+        .collect();
     (body, corners, edge)
 }
 
@@ -3341,41 +3343,16 @@ fn drum_and_shells(parts: &[Part], cavities: bool) -> (Body<f64>, Vec<VertexKey>
         .map(|(e, _)| e)
         .find(|&e| point(&body, crate::query::edge_ends(&body, e).0).z == 1.0)
         .expect("the drum's top circle");
-    let keep = body
-        .solids()
-        .map(|(s, _)| s)
-        .next()
-        .expect("the drum's solid");
-    let mut corners = Vec::new();
-    for &(o, a, b, c) in parts {
-        let part = crate::test_support_fixtures::mapped_cube::<f64>(
-            move |u, v, w| {
-                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
-                Point3::new(k(0), k(1), k(2))
-            },
-            tol(),
-        );
-        let part = if cavities {
-            part.revert().expect("the part turns inside out")
-        } else {
-            part
-        };
-        let before: Vec<VertexKey> = body.vertices.keys().collect();
-        let gone = crate::instance::graft_disjoint(&mut body, &part).expect("the part grafts");
-        for sh in body.solids.remove(gone).expect("the part's solid").shells {
-            body.shells[sh].solid = keep;
-            body.solids[keep].shells.push(sh);
-        }
-        body.solid_provenance.remove(gone);
-        corners.push(
-            body.vertices
-                .keys()
-                .find(|&v| {
-                    !before.contains(&v) && point(&body, v).equals_exactly(Point3::from_array(o))
-                })
-                .expect("the part's corner"),
-        );
-    }
+    let corners = parts
+        .iter()
+        .map(|&part| {
+            let mut shell = part_body(part);
+            if cavities {
+                shell = shell.revert().expect("the part turns inside out");
+            }
+            graft_into_the_solid(&mut body, &shell, part.0)
+        })
+        .collect();
     (body, corners, top)
 }
 
@@ -3439,12 +3416,27 @@ fn a_vertex_resting_on_a_drums_wall_is_shared_and_only_there() {
 }
 
 /// **A corner half of ε off a drum's wall, to either side, is tied to it as
-/// one on it is**: the confirm reads both on the wall.
+/// one on it is**: the confirm confirms its record, the gate ties it, and
+/// the question handed that tie reads it embedded.
 #[test]
 fn a_vertex_within_the_band_of_a_drums_wall_is_shared_with_it() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Face, Vertex};
     let half = 0.5 * tol().eps();
     for off in [half, -half] {
-        let [tied, _] = on_the_wall_tied_and_not(&[on_the_wall(off, OFF_THE_WALL)]);
+        let (body, corners, _) = drum_and_parts(&[on_the_wall(off, OFF_THE_WALL)]);
+        let record = decided(&[(Vertex(corners[0]), Face(drum_wall(&body)))]);
+        let read = crate::census::confirm_only(&body, &record, band(), None);
+        assert!(
+            read.refused.is_empty() && read.no_lane.is_empty(),
+            "{off} off the wall, the confirm: {read:?}"
+        );
+        let read = crate::census::self_ties(&body, &record, false, band());
+        assert!(
+            read.unread.is_empty() && read.sides.is_empty() && read.ties.on_faces.len() == 1,
+            "{off} off the wall, the gate: {read:?}"
+        );
+        let tied = verdict_tied(&body, read.ties);
         assert!(
             matches!(tied, Embedding::Embedded),
             "{off} off the wall, tied: {tied:?}"
@@ -3529,8 +3521,9 @@ fn a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides() {
 /// - standing off the wall, the material between the two pinched at the
 ///   corner: finished;
 /// - with one edge cutting a short chord of the drum from the corner: refused
-///   `BoundaryCrossesItself` and nothing else, where the question asked would
-///   have named the wall's crossing or its own refusal.
+///   `BoundaryCrossesItself` and nothing else. The fault this catches is the
+///   two swapped: the question asked before the sides would have named the
+///   wall's crossing, or its own refusal.
 ///
 /// The chord ends before the edge's middle, so that every point tier 3
 /// reads a cavity's winding at is outside the drum, and the body reaches
@@ -3542,14 +3535,7 @@ fn a_finish_reads_the_sides_at_a_walls_corner_before_it_asks() {
     let mut chord = OFF_THE_WALL;
     chord[0] = [-0.03, 0.9, 0.0];
     for (edges, crosses) in [(OFF_THE_WALL, false), (chord, true)] {
-        let (o, a, b, c) = on_the_wall(0.0, edges);
-        let part = crate::test_support_fixtures::mapped_cube::<f64>(
-            move |u, v, w| {
-                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
-                Point3::new(k(0), k(1), k(2))
-            },
-            tol(),
-        );
+        let part = on_the_wall(0.0, edges);
         let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
         let mut body = crate::test_support_fixtures::brick::<f64>(
             (-2.0, 2.0),
@@ -3557,25 +3543,9 @@ fn a_finish_reads_the_sides_at_a_walls_corner_before_it_asks() {
             (-1.0, 2.0),
             tol(),
         );
-        let keep = body
-            .solids()
-            .map(|(s, _)| s)
-            .next()
-            .expect("the block's solid");
-        for cavity in [drum, part] {
-            let cavity = cavity.revert().expect("a cavity turns inside out");
-            let gone = crate::instance::graft_disjoint(&mut body, &cavity).expect("it grafts");
-            for sh in body.solids.remove(gone).expect("its solid").shells {
-                body.shells[sh].solid = keep;
-                body.solids[keep].shells.push(sh);
-            }
-            body.solid_provenance.remove(gone);
-        }
-        let corner = body
-            .vertex_points()
-            .find(|(_, p)| p.equals_exactly(Point3::from_array(o)))
-            .map(|(v, _)| v)
-            .expect("the part's corner");
+        let turned = |shell: Body<f64>| shell.revert().expect("a cavity turns inside out");
+        graft_into_the_solid(&mut body, &turned(drum), [1.0, 0.0, 0.0]);
+        let corner = graft_into_the_solid(&mut body, &turned(part_body(part)), part.0);
         let record = decided(&[(Vertex(corner), Face(drum_wall(&body)))]);
         let got = refinished(&body, record);
         assert!(
@@ -3607,25 +3577,85 @@ fn an_edge_along_a_drums_ruling_is_not_read_by_its_corners_tie() {
     );
 }
 
-/// **A vertex on a face that is neither a plane nor a cylinder refuses
-/// `VertexCurvedFace`**: a sphere's.
+/// **A vertex inside a face that is neither a plane nor a cylinder is no
+/// tie**, at the gate or at the question: a part cornered inside a sphere's,
+/// a cone's and a torus's face, standing off it. The gate refuses its record
+/// `VertexCurvedFace`. Handed the tie anyway, the question does not read the
+/// face (`clearance::boundary_of`).
 #[test]
-fn a_vertex_on_a_sphere_is_no_tie() {
+fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Face, Vertex};
-    let (cap, round) = crate::test_support_fixtures::sphere_cap(0.5, tol());
-    assert!(
-        matches!(cap.face_surface(round), Ok(geom::Surface::Sphere { .. })),
-        "the cap's sphere"
+    let (sin, cos) = 0.5_f64.sin_cos();
+    let ring = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        geom_core::Vec3::unit_z(),
+        geom_core::Vec3::unit_x(),
+        2.0,
+        0.5,
+        (0.0, 1.0),
+        (-1.0, 1.0),
     );
-    let v = cap.vertices().map(|(v, _)| v).next().expect("a vertex");
-    let record = decided(&[(Vertex(v), Face(round))]);
-    let read = crate::census::self_ties(&cap, &record, false, band());
-    let kinds: Vec<_> = read.unread.iter().map(|u| u.2).collect();
-    assert!(
-        read.ties.on_faces.is_empty() && kinds == [crate::UnreadTie::VertexCurvedFace],
-        "a vertex on a sphere: {read:?}"
-    );
+    // Each face, a point inside it and its outward normal there.
+    for (kind, (mut body, face), at, out) in [
+        (
+            geom::SurfaceKind::Sphere,
+            crate::test_support_fixtures::sphere_cap(0.5, tol()),
+            [0.6, 0.0, -0.8],
+            [0.6, 0.0, -0.8],
+        ),
+        (
+            geom::SurfaceKind::Cone,
+            crate::test_support_fixtures::cone_cap(core::f64::consts::FRAC_PI_4, 1.0, tol()),
+            [0.5, 0.0, 0.5],
+            [0.7, 0.0, -0.7],
+        ),
+        (
+            geom::SurfaceKind::Torus,
+            ring,
+            [2.5 * cos, 2.5 * sin, 0.0],
+            [cos, sin, 0.0],
+        ),
+    ] {
+        let on = body.face_surface(face).expect("the face's surface").kind();
+        assert_eq!(on, kind);
+        // Three edges out, turned about the normal by thirds.
+        let across = [-out[1], out[0], 0.0];
+        let across = if across == [0.0; 3] {
+            [0.0, 1.0, 0.0]
+        } else {
+            let n = across[0].hypot(across[1]);
+            across.map(|x| x / n)
+        };
+        let up = [
+            out[1] * across[2] - out[2] * across[1],
+            out[2] * across[0] - out[0] * across[2],
+            out[0] * across[1] - out[1] * across[0],
+        ];
+        let edge = |s: f64, t: f64| [0, 1, 2].map(|i| 0.2 * out[i] + s * across[i] + t * up[i]);
+        let part = (at, edge(0.1, 0.0), edge(-0.05, 0.08), edge(-0.05, -0.08));
+        let v = graft_into_the_solid(&mut body, &part_body(part), at);
+        let record = decided(&[(Vertex(v), Face(face))]);
+        let read = crate::census::self_ties(&body, &record, false, band());
+        let kinds: Vec<_> = read.unread.iter().map(|u| u.2).collect();
+        assert!(
+            read.ties.on_faces.is_empty() && kinds == [crate::UnreadTie::VertexCurvedFace],
+            "{kind:?}, the gate: {read:?}"
+        );
+        let handed = RecordTies {
+            on_faces: vec![(v, face)],
+            ..RecordTies::default()
+        };
+        let got = verdict_tied(&body, handed);
+        assert!(
+            matches!(
+                got,
+                Embedding::Refused(crate::clearance::EngineRefusal::Unsupported { face: on, .. })
+                    if on == face
+            ),
+            "{kind:?}, the question: {got:?}"
+        );
+    }
 }
 
 /// The edge between `a` and `b`.

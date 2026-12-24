@@ -469,7 +469,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
 /// **The sides at every tied point of `body`** (`[topology.tiers]`: tier
 /// 3′ reads the sides at every tie, point keys included): each point
 /// where two vertices of one solid share a point key, or a record of
-/// `records` ties a vertex to another or to an edge, read over the
+/// `records` ties a vertex to another, to an edge or to a face, read over the
 /// solid's whole link there for one material
 /// ([`super::sweep_self_touch_points`]). Nothing is read, and no snapshot
 /// is taken, where no point is tied.
@@ -536,21 +536,16 @@ pub(crate) fn cut_on_its_face<T: geom_core::Decide>(
     let Some(f) = body.face_of_half_edge(he) else {
         return false;
     };
-    if planar(body, f) {
-        return true;
-    }
-    let cylinder = body
-        .face(f)
-        .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Cylinder { .. })));
-    cylinder
-        && body
+    let on_a_coordinate_line = || {
+        let rows = body
             .get_half_edge(he)
-            .and_then(|h| crate::pcurves::Lift::read(body, h.parent_loop).ok())
-            .is_some_and(|rows| {
-                rows.rows()
-                    .iter()
-                    .any(|r| r.half_edge == he && r.coordinate_line().is_some())
-            })
+            .and_then(|h| crate::pcurves::Lift::read(body, h.parent_loop).ok());
+        rows.is_some_and(|rows| {
+            let mut rows = rows.rows().iter();
+            rows.any(|r| r.half_edge == he && r.coordinate_line().is_some())
+        })
+    };
+    planar(body, f) || (cylindrical(body, f) && on_a_coordinate_line())
 }
 
 /// **Whether `e` is a line between planar faces**: the edge a span or a
@@ -584,23 +579,25 @@ pub(crate) fn bounds_face<T: geom_core::Real>(
 /// it**: a plane, or a cylinder. The one spelling tier 3′ and the question
 /// (`clearance::boundary_of`) read.
 ///
-/// The puncture is a vertex of the face's lifted boundary on no rim, and
-/// names nothing else of its chart. What parts the face from another at it
-/// is the face's own carrier (`injective::departure`'s first separator):
-/// the punctured face lies on it whole, whatever its curvature, and the
-/// other leaves it at first order from the vertex. The run it is read at
-/// is a chord to the farthest station of the face's rim, on a cylinder as
-/// at any fan's vertex (`Tier3Facts::keep_record_ties`).
+/// The puncture is a vertex of the face's lifted boundary on no rim, given
+/// by its class and its point in space (`boundary_of` lifts no chart point
+/// for it). What parts the face from another at it is the face's own carrier
+/// (`injective::departure`'s first separator): the punctured face lies on it
+/// whole, whatever its curvature, and the other leaves it at first order from
+/// the vertex. The run it is read at is a chord to the farthest station of
+/// the face's rim, on a cylinder as at any fan's vertex
+/// (`Tier3Facts::keep_record_ties`).
 ///
 /// A sphere, a cone and a torus have carriers of the same use, but a pole
 /// or an apex inside them, or no row here: none is read.
 pub(crate) fn puncturable<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
-    body.face(f).is_some_and(|f| {
-        matches!(
-            f.surface(),
-            Ok(geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. })
-        )
-    })
+    planar(body, f) || cylindrical(body, f)
+}
+
+/// Whether `f` lies on a cylinder.
+fn cylindrical<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
+    body.face(f)
+        .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Cylinder { .. })))
 }
 
 /// **Whether `f` lies on a plane**: each face of a span or a slit, and
