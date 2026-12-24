@@ -18,10 +18,10 @@
 //! its fixture's [`Scalar`] and accepts that scalar's shape alone: the
 //! limit at a point scalar, the stall at an enclosure one.
 //!
-//! **Neither is a distance measured in the band.** Where limb 2 measures
-//! a distance whose enclosure excludes zero in the ambiguity band, or
+//! **Neither is a distance measured in the band.** Where the edge check
+//! measures a distance whose enclosure excludes zero in the ambiguity band, or
 //! straddling its edge (a line's end against a plane), the input is
-//! ambiguous at that tolerance and limb 2 escalates on the measured
+//! ambiguous at that tolerance and the edge escalates on the measured
 //! value (`Escalated` on `HullValue`), which no kernel-limit pin
 //! accepts.
 
