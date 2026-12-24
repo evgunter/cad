@@ -1565,8 +1565,8 @@ pub(crate) mod tests {
                     (Reads::ChartRows { .. }, geom::Surface::Cone { slope, .. }) => (
                         turn_step(cone_grid_step(
                             delta,
-                            slope,
-                            cone_face_rho_max(body, s.face, slope).unwrap(),
+                            *slope,
+                            cone_face_rho_max(body, s.face, *slope).unwrap(),
                         )),
                         f64::INFINITY,
                     ),

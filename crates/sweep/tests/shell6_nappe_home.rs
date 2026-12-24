@@ -448,14 +448,14 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         let (apex, axis) = (frame.origin(), frame.axis());
         let nappe = topo::face_nappe(&body, face, band()).expect("nappe");
         assert_eq!(nappe, want);
-        let (sin_a, cos_a) = half_angle.sin_cos();
+        let (sin_a, cos_a) = slope.sin_cos();
         for d_face in [-T, T] {
             let action = ConeOffset::new(
                 geom::Line {
                     origin: apex,
                     dir: geom::stated_direction(axis),
                 },
-                half_angle.get(),
+                slope,
                 nappe.turn(d_face),
             );
             for p in corners(&body, face) {

@@ -143,7 +143,7 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
         Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = about(p, apex, axis);
-            let (sin, cos) = half_angle.sin_cos();
+            let (sin, cos) = slope.sin_cos();
             (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),

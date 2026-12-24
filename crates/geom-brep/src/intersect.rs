@@ -4432,7 +4432,7 @@ pub fn cone_cylinder_section<T: Decide>(
     // The station divides by the sine, and the cosine's sign is which
     // nappe each circle is on. Neither admits a circle; its station does,
     // below.
-    let (sin_a, cos_a) = decided_open(
+    decided_open(
         [
             SectionPoseRead::ConeCylinderSin,
             SectionPoseRead::ConeCylinderCos,

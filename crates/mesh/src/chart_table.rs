@@ -829,7 +829,7 @@ mod tests {
             match *surface {
                 Surface::Cone { slope, .. } => {
                     let (h, rho) = split(p - origin);
-                    let (s, c) = (half_angle.sin(), half_angle.cos());
+                    let (s, c) = (slope.sin(), slope.cos());
                     [1.0, -1.0]
                         .map(|sign| {
                             let t = (rho * s + h * sign * c).max(0.0);

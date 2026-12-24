@@ -5803,7 +5803,7 @@ pub(super) mod tests {
                         slope: geom::ConeSlope::fixture_half_angle(0.5),
                     },
                     Analytic::Cone {
-                        slope: 0.5,
+                        slope: geom::ConeSlope::fixture_half_angle(0.5),
                         rho_max: scale,
                     },
                 ),

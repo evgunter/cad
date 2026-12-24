@@ -831,8 +831,8 @@ pub(crate) struct Form<T: Real> {
     gamma: T,
     /// The cylinder's radius, whose clearance is read exactly.
     radius: Option<T>,
-    /// The partner cone's `cos α`.
-    cos: Option<T>,
+    /// The partner cone's slope.
+    cone: Option<geom::ConeSlope<T>>,
     /// The sphere's radius, whose clearance is read exactly.
     sphere: Option<T>,
     /// How far `P` may stand off the point it names, in metres: its own
@@ -850,23 +850,23 @@ impl<T: Real> Form<T> {
             beta: T::zero() - T::one(),
             gamma: T::zero() - r.powi(2),
             radius: Some(r),
-            cos: None,
+            cone: None,
             sphere: None,
             slack: T::zero(),
         }
     }
 
     /// The double cone from the apex `axis.origin` about its unit
-    /// direction, of half-angle cosine `cos`.
-    pub(crate) fn cone(axis: geom::Line<T>, cos: T) -> Self {
+    /// direction, of slope `slope`.
+    pub(crate) fn cone(axis: geom::Line<T>, slope: geom::ConeSlope<T>) -> Self {
         Self {
             at: axis.origin,
             d: axis.dir.get(),
-            kappa: T::zero() - cos.powi(2),
+            kappa: T::zero() - slope.squares().1,
             beta: T::one(),
             gamma: T::zero(),
             radius: None,
-            cos: Some(cos),
+            cone: Some(slope),
             sphere: None,
             slack: T::zero(),
         }
@@ -882,7 +882,7 @@ impl<T: Real> Form<T> {
             beta: T::zero(),
             gamma: T::zero() - r.powi(2),
             radius: None,
-            cos: None,
+            cone: None,
             sphere: Some(r),
             slack: T::zero(),
         }
@@ -898,9 +898,9 @@ impl<T: Real> Form<T> {
         self.radius
     }
 
-    /// The cone's `cos α`, `None` for a cylinder or a sphere.
-    pub(crate) fn cone_cos(&self) -> Option<T> {
-        self.cos
+    /// The cone's slope, `None` for a cylinder or a sphere.
+    pub(crate) fn cone_slope(&self) -> Option<geom::ConeSlope<T>> {
+        self.cone
     }
 
     /// The sphere's radius, `None` for a cylinder or a cone.
@@ -3119,7 +3119,7 @@ pub(crate) fn coverage(
         geom::Surface::Cone { frame, slope } => {
             let frame = frame_at(frame);
             let (apex, axis, n, m) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
-            let (s, c) = crate::implicit::cone_sin_cos(slope, &lift);
+            let (s, c) = crate::implicit::cone_sin_cos(slope, lift);
             Box::new(move |cell| {
                 let a = along(axis * c)
                     .plus(V3::along(n, cell.cos.scale(s)))

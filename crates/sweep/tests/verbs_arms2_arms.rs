@@ -70,7 +70,7 @@ fn signed_dist(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let d = p - apex;
             let v = d.dot(axis);
             let rho = (d - axis * v).norm();
-            rho * half_angle.cos() - v.abs() * half_angle.sin()
+            rho * slope.cos() - v.abs() * slope.sin()
         }
         _ => panic!("no closed form for this support kind"),
     }

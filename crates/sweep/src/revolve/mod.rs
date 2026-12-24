@@ -695,13 +695,11 @@ pub enum RevolveError {
     /// `|Δr|/|Δz|`, is as wide as a plane's ([`FLAT`]) or past every
     /// finite number.
     ///
-    /// The band read both deltas clear of its zero, so it takes a run of
-    /// `10¹⁴⁰` m or more to reach one. No gate bounds a profile's
-    /// coordinates (the session box, D4 ¶4, is deferred in `profile`), so
-    /// such a profile gets this refusal and no kernel fault. A rise that
-    /// overflows (`Δz = ∞`) is refused `Zero`, and with `Δr` also infinite
-    /// `NaN`: listed in
-    /// `work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`.
+    /// The profile's own validation refuses coordinates whose squares
+    /// overflow, so a wall gets here at a slope of `6.7·10¹⁵³` or more
+    /// and under about `10¹⁵⁴`, as `Flat`; no profile it passes reaches
+    /// the mint's other refusals, since the band read both deltas clear
+    /// of its zero (`work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`).
     ///
     /// [`FLAT`]: geom::surfaces::cone_slope::FLAT
     WallSlope {

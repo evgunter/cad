@@ -1202,7 +1202,11 @@ mod tests {
             {
                 let (sa, ca) = half_angle.sin_cos();
                 let (v1, v0) = (2.0 / sa, if apex { 0.0 } else { 1.0 / sa });
-                let h = cone_grid_step(delta, half_angle, v1 * sa);
+                let h = cone_grid_step(
+                    delta,
+                    geom::ConeSlope::fixture_half_angle(half_angle),
+                    v1 * sa,
+                );
                 let n = ceil_count(span, h).unwrap();
                 let at = |(u, v): (f64, f64)| [v * sa * u.cos(), v * sa * u.sin(), v * ca];
                 let worst = walk(
@@ -1232,10 +1236,11 @@ mod tests {
     fn cone_grid_step_lands_the_worst_triangle_at_delta() {
         for half_angle in [0.1_f64, 0.6, 1.2] {
             for (rho_max, delta) in [(1.0_f64, 1e-3), (0.05, 1e-5), (3.0, 1e-4)] {
-                let h = cone_grid_step(delta, half_angle, rho_max);
+                let slope = geom::ConeSlope::fixture_half_angle(half_angle);
+                let h = cone_grid_step(delta, slope, rho_max);
                 let v_max = rho_max / half_angle.sin();
                 let cert = crate::cert::cert_cone(
-                    half_angle,
+                    slope,
                     [[0.0, v_max], [h, v_max], [0.0, 0.9 * v_max]],
                     [false; 3],
                 );
@@ -1529,7 +1534,8 @@ mod tests {
         assert_eq!(h, curvature_step(target, sup), "spiric closed form");
         // The cone's: a rim chord at its widest radius sags exactly δ.
         let (half_angle, rho_max, target) = (0.6_f64, 1.0_f64, 0.4_f64);
-        let h = cone_grid_step(target, half_angle, rho_max);
+        let slope = geom::ConeSlope::fixture_half_angle(half_angle);
+        let h = cone_grid_step(target, slope, rho_max);
         assert!(h > cap, "the cone's step {h} is past the cap");
         assert_eq!(
             h,
@@ -1538,7 +1544,7 @@ mod tests {
         );
         let v_max = rho_max / half_angle.sin();
         let rim = crate::cert::cert_cone(
-            half_angle,
+            slope,
             [[0.0, v_max], [h, v_max], [0.0, 0.9 * v_max]],
             [false; 3],
         );

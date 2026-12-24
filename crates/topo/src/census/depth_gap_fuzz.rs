@@ -76,7 +76,7 @@ enum Piece<T: Real> {
     },
     Cone {
         frame: geom::Frame<T>,
-        slope: T,
+        slope: geom::ConeSlope<T>,
         heights: (T, T),
     },
     Wall {
@@ -134,7 +134,7 @@ fn cover_of<T: Real>(piece: Piece<T>) -> Cover<T> {
         } => {
             let a = frame.axis().normalize();
             let within = Cover::segment(frame.origin() + a * lo, frame.origin() + a * hi).unwrap();
-            Cover::cone(&frame, half_angle, &within)
+            Cover::cone(&frame, slope, &within)
         }
         Piece::Wall {
             frame,
@@ -365,7 +365,7 @@ fn lift_piece(piece: Piece<f64>) -> Piece<Interval> {
             heights: (lo, hi),
         } => Piece::Cone {
             frame: lift_frame(frame),
-            slope: iv(half_angle),
+            slope: slope.lifted(&geom_core::lift::Embed),
             heights: (iv(lo), iv(hi)),
         },
         Piece::Wall {
@@ -479,8 +479,8 @@ fn carrier(
         };
         (piece, samples)
     } else if i.is_multiple_of(3) {
-        let half_angle = r.range(0.1, 1.2) * sign(r);
-        let (s_a, c_a) = half_angle.sin_cos();
+        let slope = geom::ConeSlope::fixture_half_angle(r.range(0.1, 1.2));
+        let (s_a, c_a) = slope.sin_cos();
         let (v0, v1) = (r.range(-2.0, 0.0), r.range(0.0, 2.0));
         let samples = (0..128)
             .map(|k| {

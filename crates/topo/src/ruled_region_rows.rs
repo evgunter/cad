@@ -639,7 +639,7 @@ fn cone_surface() -> Ruled<f64> {
     Ruled::Cone {
         apex: Point3::origin(),
         axis: z_axis(),
-        slope: ALPHA,
+        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         u_ref: x_axis(),
         frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             Point3::origin(),

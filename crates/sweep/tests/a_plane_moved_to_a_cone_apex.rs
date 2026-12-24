@@ -122,8 +122,7 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
     );
     let d = gap - 0.9 * eps;
     let moved_gap = (apex - (origin + normal * d)).dot(normal);
-    let discr =
-        half_angle.sin() * axis.cross(normal).norm() - half_angle.cos() * axis.dot(normal).abs();
+    let discr = slope.sin() * axis.cross(normal).norm() - slope.cos() * axis.dot(normal).abs();
     assert!(
         moved_gap.abs() <= eps,
         "the moved plane's apex gap {moved_gap:e} is in the zero band"
@@ -205,12 +204,7 @@ fn cut(cone: &Surface<f64>, origin: Point3<f64>, normal: Vec3<f64>) -> ConeCut {
     let (apex, axis) = (frame.origin(), frame.axis());
     let p3 = |q: Point3<f64>| [q.x, q.y, q.z];
     let w3 = |v: Vec3<f64>| [v.x, v.y, v.z];
-    ConeCut::new(
-        p3(apex),
-        w3(axis),
-        half_angle.get(),
-        (p3(origin), w3(normal)),
-    )
+    ConeCut::new(p3(apex), w3(axis), slope.get(), (p3(origin), w3(normal)))
 }
 
 /// Where the section of the plane `(origin, normal)` starts on `cone`'s
@@ -234,7 +228,7 @@ fn pair_miss(
     let Surface::Cone { slope, .. } = *cone else {
         unreachable!("a cone")
     };
-    let cos = half_angle.cos();
+    let cos = slope.cos();
     cut(cone, origin, normal).pair_miss((lo / cos, hi / cos))
 }
 
@@ -830,8 +824,7 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         let Surface::Cone { slope, .. } = cone else {
             unreachable!("a cone")
         };
-        let d = half_angle.sin() * axis.cross(normal).norm()
-            - half_angle.cos() * axis.dot(normal).abs();
+        let d = slope.sin() * axis.cross(normal).norm() - slope.cos() * axis.dot(normal).abs();
         if d <= k * eps {
             test_utils::vacuity::stood_down(
                 "a box face through a virtual apex",

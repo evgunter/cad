@@ -70,44 +70,51 @@ fn sliver_radius_is_typed() {
     }
 }
 
-/// **A cone wall whose angle to the axis rounds to a quarter turn is
-/// refused typed, at the half-angle's mint.** The top edge rises `δ`
-/// along the axis, which the band reads clear of zero, over a radial
-/// run of `4e16·δ`: oblique on the band, and `atan` of the slope is the
-/// `f64` nearest π/2, which is no half-angle. The refusal names the
-/// wall and one recourse.
+/// **A cone wall as wide as a plane is refused typed, at the slope's
+/// mint; one short of that is a cone.** A wall rising 1 m over a radial
+/// run of `1e154` m has a slope whose square is past the finite numbers,
+/// and the refusal names the wall, the slope and one recourse. Over a run
+/// of `4e16` m, where the wall's angle to the axis rounds to a quarter
+/// turn, the slope is held to its own digits, and what refuses is the
+/// session box, by the distance the wall reaches past it.
 ///
-/// Mutant: `classify_segment` minting through a clamp to one ulp under
-/// a quarter turn builds a cone here.
+/// Mutants: `classify_segment` clamping the slope into the mint's range
+/// (the first wall reaches the session box); minting it through its
+/// angle (the second refuses as a wall with no slope).
 #[test]
-fn a_cone_wall_a_quarter_turn_off_the_axis_has_no_half_angle() {
-    let rise = 100.0 * eps();
-    let run = 4e16 * rise;
-    let lp = ProfileLoop::polygon([
-        Point2::new(1.0, 0.0),
-        Point2::new(1.0 + run, 0.0),
-        Point2::new(1.0 + run, 1.0),
-        Point2::new(1.0, 1.0 + rise),
-    ]);
-    let vp = validated(vec![lp]);
-    let e = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err();
+fn a_cone_wall_as_wide_as_a_plane_has_no_slope() {
+    let swept = |run: f64| {
+        let lp = ProfileLoop::polygon([
+            Point2::new(1.0, 0.0),
+            Point2::new(1.0 + run, 0.0),
+            Point2::new(1.0 + run, 1.0),
+            Point2::new(1.0, 2.0),
+        ]);
+        let vp = validated(vec![lp]);
+        revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err()
+    };
+    let e = swept(1e154);
     match &e {
-        RevolveError::WallHalfAngle {
+        RevolveError::WallSlope {
             segment_index,
-            refusal: geom::HalfAngleRefusal::Right { angle },
+            refusal: geom::ConeSlopeRefusal::Flat { slope },
             ..
         } => {
             assert_eq!(*segment_index, 2);
-            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+            assert_eq!(slope.as_given(), None, "told as computed: {slope:?}");
         }
-        other => panic!("a wall at a quarter turn has no half-angle: {other:?}"),
+        other => panic!("a wall as wide as a plane has no slope: {other:?}"),
     }
     let text = e.to_string();
     assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
     assert!(
-        text.starts_with("the cone swept by profile loop 0 segment 2 has no half-angle: "),
+        text.starts_with(
+            "the cone swept by profile loop 0 segment 2 has no slope a surface can hold: "
+        ),
         "{text}"
     );
+    let text = swept(4e16).to_string();
+    assert!(text.contains("session box"), "{text}");
 }
 
 #[test]

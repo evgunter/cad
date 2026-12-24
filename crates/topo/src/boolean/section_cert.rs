@@ -1402,7 +1402,7 @@ fn cone_cone<T: Decide>(
         let lever = ball
             .twice_lever_from(one.apex)
             .max(ball.twice_lever_from(two.apex));
-        let gap = one.sc.1.powi(2) - two.sc.1.powi(2);
+        let gap = one.slope.cosine_squares_less(two.slope);
         match sign_as(
             SectionCertRead::ConePairAperture,
             Margin::levered(gap, lever),
@@ -1434,7 +1434,7 @@ fn cone_plane_pair<T: Decide>(
     band: Band,
 ) -> Section<T> {
     let delta = one.apex - two.apex;
-    let w = one.a.get() * one.a.get().dot(delta) - delta * one.sc.1.powi(2);
+    let w = one.a.get() * one.a.get().dot(delta) - delta * one.slope.squares().1;
     let mid = two.apex + delta * T::from_f64(0.5);
     match cone_plane(one, mid, w.normalize(), reach, band) {
         Section::Components { parts, single } => Section::Components {

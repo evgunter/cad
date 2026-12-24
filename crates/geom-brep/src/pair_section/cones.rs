@@ -279,7 +279,7 @@ pub const CONES_PARALLEL: &str = "two cones of one aperture on parallel axes mee
                                   plane's conic, which the section value lists through the \
                                   pair's door, and no closed form restates an edge on it";
 
-/// A cone's carrier read once: apex, unit axis, `(sin α, cos α)`.
+/// A cone's carrier read once: apex, unit axis, slope, `(sin α, cos α)`.
 #[derive(Clone, Copy)]
 struct Carrier<T: Real> {
     apex: Point3<T>,
@@ -288,6 +288,7 @@ struct Carrier<T: Real> {
     axis_unit: geom_core::UnitVec3<T>,
     /// The cone's own seam, square to its axis by its frame.
     seam: Vec3<T>,
+    slope: geom::ConeSlope<T>,
     sc: (T, T),
 }
 
@@ -335,6 +336,7 @@ fn carrier<T: Decide>(
         axis: frame.axis(),
         axis_unit: frame.axis_unit(),
         seam: frame.u_ref(),
+        slope,
         sc,
     }))
 }
@@ -359,10 +361,10 @@ fn ruled<T: Real>(cone: Carrier<T>, partner: Form<T>, region: ExtentBall<T>) -> 
 fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
     let Form { at, d, .. } = ruled.partner;
     let w = ruled.apex - at;
-    match (ruled.partner.sphere_radius(), ruled.partner_cos()) {
+    match (ruled.partner.sphere_radius(), ruled.partner.cone_slope()) {
         (Some(_), _) => w.normalize(),
         (None, None) => (w - d * w.dot(d)).normalize(),
-        (None, Some(cos)) => (w * cos.powi(2) - d * d.dot(w)).normalize(),
+        (None, Some(slope)) => (w * slope.squares().1 - d * d.dot(w)).normalize(),
     }
 }
 
@@ -416,7 +418,7 @@ pub(super) fn parallel_plane<T: Decide>(
         });
     };
     let delta = one.apex - two.apex;
-    let (axis, cos2) = (one.axis, one.sc.1.powi(2));
+    let (axis, cos2) = (one.axis, one.slope.squares().1);
     let n = delta * cos2 - axis * axis.dot(delta);
     let (normal, length) = n.direction_and_length();
     let mid = two.apex + delta * T::from_f64(0.5);
@@ -754,7 +756,7 @@ impl<T: Decide> ConeRuledPose<T> {
         .sign
             == Sign::Zero
         {
-            let gap = one.sc.1.powi(2) - two.sc.1.powi(2);
+            let gap = one.slope.cosine_squares_less(two.slope);
             if read(
                 ConeDecision::ApertureEquality,
                 Margin::levered(gap, lever),
@@ -773,7 +775,7 @@ impl<T: Decide> ConeRuledPose<T> {
                     // The cone's frame axis, its witness.
                     dir: c.axis_unit,
                 },
-                c.sc.1,
+                c.slope,
             )
         };
         let (on_two, on_one) = (ruled(one, form(two), region), ruled(two, form(one), region));
@@ -942,11 +944,6 @@ impl<T: Decide> ConeRuledPose<T> {
 }
 
 impl<T: Real> RuledCone<T> {
-    /// The partner cone's `cos α`, `None` for a cylinder.
-    fn partner_cos(&self) -> Option<T> {
-        self.partner.cone_cos()
-    }
-
     /// **The partner's residual at `p`, in metres**: its distance from
     /// the cylinder's axis less the radius, or its signed distance from
     /// the partner's double cone ([`crate::cone_elevation`]).
@@ -955,7 +952,7 @@ impl<T: Real> RuledCone<T> {
         if let Some(r) = self.partner.sphere_radius() {
             return (p - at).norm() - r;
         }
-        match (self.partner.radius(), self.partner_cos()) {
+        match (self.partner.radius(), self.partner.cone_slope()) {
             // `d` is the partner line's own unit direction, as `Form`
             // took it ([`Form::cylinder`]): checked, its bits kept.
             (Some(r), _) => {
@@ -966,10 +963,12 @@ impl<T: Real> RuledCone<T> {
                 .distance(p)
                     - r
             }
-            (None, Some(cos)) => {
-                let sin = (T::one() - cos.powi(2)).max(T::zero()).sqrt();
-                let (h, rho) = ((p - at).dot(d), ((p - at) - d * (p - at).dot(d)).norm());
-                crate::implicit::cone_offset(rho, h.abs(), sin, cos)
+            (None, Some(slope)) => {
+                let axis = geom::Line {
+                    origin: at,
+                    dir: geom_core::UnitVec3::checked(d),
+                };
+                crate::cone_elevation(axis, slope, None, p)
             }
             (None, None) => unreachable!("a cone's partner is a cylinder, a cone or a sphere"),
         }

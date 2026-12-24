@@ -882,7 +882,9 @@ mod rows {
     /// too ([`geom_brep::apex_ruling_miss`]).
     fn on_both(rays: &[Vec3<f64>], [one, two]: [(Vec3<f64>, f64); 2]) -> bool {
         rays.iter().all(|&d| {
-            geom_brep::apex_ruling_miss(d, one, two)
+            let slope =
+                |(a, half): (Vec3<f64>, f64)| (a, geom::ConeSlope::fixture_half_angle(half));
+            geom_brep::apex_ruling_miss(d, slope(one), slope(two))
                 .iter()
                 .all(|miss| miss.abs() <= 4.0 * f64::EPSILON)
         })

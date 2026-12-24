@@ -182,7 +182,7 @@ impl Fnv {
                 self.u64(62);
                 self.p3(&apex);
                 self.v3(&axis);
-                self.s(half_angle.get());
+                self.s(slope.get());
                 self.v3(&u_ref);
             }
             Surface::Sphere { frame, radius } => {

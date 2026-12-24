@@ -86,7 +86,7 @@ fn cone_face_with_tan(body: &Body<f64>, tan_a: f64) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(Surface::Cone { slope, .. }) if (half_angle.tan() - tan_a).abs() < 1e-9
+                Ok(Surface::Cone { slope, .. }) if (slope.get() - tan_a).abs() < 1e-9
             )
         })
         .map(|(k, _)| k)
@@ -371,7 +371,7 @@ fn the_routed_cone_reaches_past_c5_and_its_rims_stay_on_the_cylinders() {
     let on_cone = |p: geom_core::Point3<f64>| {
         let w = p - apex;
         let h = w.dot(axis);
-        ((w - axis * h).norm() - h.abs() * half_angle.tan()).abs() < 1e-9
+        ((w - axis * h).norm() - h.abs() * slope.get()).abs() < 1e-9
     };
     let cylinders: Vec<f64> = body
         .faces()

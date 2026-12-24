@@ -1056,7 +1056,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
             );
             Surface::Cone {
                 frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                slope: geom::ConeSlope::fixture_half_angle(Probe(half_angle.get())),
+                slope: geom::ConeSlope::fixture(Probe(slope.get())),
             }
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),

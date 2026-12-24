@@ -409,13 +409,19 @@ impl<T: Real> ConeSlope<T> {
         (self.0 - other.0) * (self.cos() * other.cos())
     }
 
-    /// `cos α − cos β` against the cone of half-angle `β`:
-    /// `(l − k)(l + k)·cos²α·cos²β/(cos α + cos β)`, off the slopes'
-    /// difference, so nothing of unit size cancels.
+    /// `cos²α − cos²β` against the cone of half-angle `β`:
+    /// `(l − k)(l + k)·cos²α·cos²β`, off the slopes' difference, so
+    /// nothing of unit size cancels.
+    #[must_use]
+    pub fn cosine_squares_less(self, other: Self) -> T {
+        (other.0 - self.0) * (other.0 + self.0) * (self.squares().1 * other.squares().1)
+    }
+
+    /// `cos α − cos β` against the cone of half-angle `β`, off the
+    /// squares' difference ([`ConeSlope::cosine_squares_less`]).
     #[must_use]
     pub fn cosine_less(self, other: Self) -> T {
-        let (cos, cos_other) = (self.cos(), other.cos());
-        (other.0 - self.0) * (other.0 + self.0) * (cos * cos_other).powi(2) / (cos + cos_other)
+        self.cosine_squares_less(other) / (self.cos() + other.cos())
     }
 
     /// **This slope at another scalar**, through a sealed lift

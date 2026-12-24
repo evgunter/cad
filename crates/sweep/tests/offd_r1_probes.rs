@@ -121,7 +121,7 @@ fn on_cone(cone: &geom::Surface<f64>, p: geom_core::Point3<f64>) -> bool {
     let (apex, axis) = (frame.origin(), frame.axis());
     let w = p - apex;
     let h = w.dot(axis);
-    ((w - axis * h).norm() - h.abs() * half_angle.tan()).abs() < 1e-9
+    ((w - axis * h).norm() - h.abs() * slope.get()).abs() < 1e-9
 }
 
 /// The moved cone's rims: each circle of `face`'s boundary lies on the
@@ -275,7 +275,7 @@ fn a_large_d_away_from_the_apex_is_not_an_apex_crossing() {
     let (apex, axis) = (frame.origin(), frame.axis());
     // The meridian height at radius `r` on the moved cone (the revolve
     // axis is `+y`, through the origin).
-    let y_at = |r: f64| apex.y + axis.y.signum() * r / half_angle.tan();
+    let y_at = |r: f64| apex.y + axis.y.signum() * r / slope.get();
     let (y1, y2) = (y_at(0.4), y_at(0.8));
     // The moved meridian line stands `|d|` off the old one, through
     // `(0.4, 0)` and `(0.8, 0.3)`.

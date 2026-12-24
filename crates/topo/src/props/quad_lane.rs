@@ -2867,7 +2867,7 @@ mod tests {
         }
 
         /// A cone as its apex, axis and half-angle.
-        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
+        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, geom::ConeSlope<f64>);
 
         /// The cone `x² + y² = z²` (apex at the origin, `α = π/4`) and a
         /// cap on it: the parabola the plane `z = x + 2` cuts, `P(t) =
@@ -2876,9 +2876,13 @@ mod tests {
         /// `(0, 2, 2)` to `(−2, 0, 2)`, and the generator back to
         /// `(−1, 0, 1)`.
         fn parabola_cap(mid: Point3<f64>) -> (Cone, Vec<LoopEdge<f64>>) {
-            use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+            use core::f64::consts::{FRAC_PI_2, PI};
             let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-            let cone = (frame.origin(), frame.axis_unit(), FRAC_PI_4);
+            let cone = (
+                frame.origin(),
+                frame.axis_unit(),
+                geom::ConeSlope::fixture(1.0),
+            );
             let (a, b, c) = (
                 Point3::new(-1.0, 0.0, 1.0),
                 Point3::new(0.0, 2.0, 2.0),
