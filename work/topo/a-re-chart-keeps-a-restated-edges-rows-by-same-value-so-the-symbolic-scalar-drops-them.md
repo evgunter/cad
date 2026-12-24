@@ -2,8 +2,9 @@
 id: a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them
 kind: issue
 title: A re-chart keeps a listed edge's pcurve rows where its restated carrier passes same_value, which the symbolic scalar always answers false, so the box lane drops rows f64 keeps and axis_projection's vectors part at the nominal
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: E
 branch: boxfinish/a-restated-edge-keeps-its-rows
@@ -56,3 +57,11 @@ The same knob taken for another question:
 radius, turned about their axis. Its union builds over ±1e-6 with nothing open
 and parts here, 14 half-edges' rows dropped where `f64` drops 10. No box that
 holds such a union certifies until this is cured.
+
+## Closed (2026-12-24)
+
+The listing says which it is: `Redescription::Restated` holds a description alone,
+and the door reads the carrier and interval off the stored edge;
+`Redescription::Own` holds a curve. `set_face_surfaces_certifying` keeps the rows of
+the first on a face that keeps its chart, drops the rows of the second, and compares
+no curve. `axis_projection` and the two discs over ±1e-6 record as `f64` does.
