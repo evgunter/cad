@@ -1230,7 +1230,9 @@ pub(crate) mod near_run;
 
 mod one_run;
 mod quadric;
+mod trim_cut;
 use one_run::{StraightRun, straight_run};
+pub(crate) use trim_cut::{TrimCut, trim_cut};
 
 /// **The walks of a face's loops**, each loop's rows in its own order: an
 /// index into [`Boundary::edges`] and whether the use runs along the edge.

@@ -254,6 +254,38 @@ pub fn speared_barrel() -> NurbsSurface<f64> {
     NurbsSurface::new(u, v, control, wall.weights().to_vec()).unwrap()
 }
 
+/// **[`straight_barrel`] with a corner along its generator at `u = 1/2`**,
+/// outward at mid-height and none at its rims: the knot there is doubled, and
+/// the middle row's columns to either side of it stand at `(-x, y)` and
+/// `(-x, -y)`. They reach no `u` outside `[3/8, 5/8]`, and pass through
+/// nothing for `x` and `y` in `(0, 1)`.
+///
+/// # Panics
+///
+/// For an `x` or a `y` that is not finite.
+#[must_use]
+pub fn cornered_barrel((x, y): (f64, f64)) -> NurbsSurface<f64> {
+    let wall = straight_barrel();
+    // The two columns the doubled knot parts, and the one between them, the
+    // wall's own generator there.
+    let (rows, control) = (3, wall.control());
+    let mut knots = vec![0.0; 3];
+    knots.extend((1..=8).map(|k| f64::from(k) / 16.0));
+    knots.extend((8..16).map(|k| f64::from(k) / 16.0));
+    knots.extend([1.0; 3]);
+    let mut columns: Vec<Vec<Point3<f64>>> = control.chunks(rows).map(<[_]>::to_vec).collect();
+    let between = [0, 1, 2].map(|r| columns[8][r] + (columns[9][r] - columns[8][r]) * 0.5);
+    columns[8][1] = Point3::new(-x, y, 0.5);
+    columns[9][1] = Point3::new(-x, -y, 0.5);
+    columns.insert(9, between.to_vec());
+    let weights = vec![1.0; columns.len() * rows];
+    let (u, v) = (
+        KnotVector::clamped(knots, 2).unwrap(),
+        wall.knot_values_v().clone(),
+    );
+    NurbsSurface::new(u, v, columns.concat(), weights).unwrap()
+}
+
 /// Two places `u` of the [`speared_barrel`]'s wall that are one point at
 /// mid-height, the first on the side pushed through and the second on the
 /// side it passes through: Newton's steps on the two sections' difference.

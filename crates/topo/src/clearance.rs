@@ -2755,15 +2755,21 @@ impl<'s, T: Real> Candidate<'s, '_, T> {
                 ([a], [b]) => Some((*a, *b)),
                 _ => None,
             });
-        let whole = |w: &Window<'_, T>| w.region == Region::Whole && w.placed.is_none();
+        let (x, y) = (self.x, self.y);
+        let one_face = x.face == y.face
+            && core::ptr::eq(x.body, y.body)
+            && x.placed.is_none()
+            && y.placed.is_none();
+        let region = match (one_face, x.region, y.region) {
+            (true, Region::Whole, Region::Whole) => OneFace::Patch,
+            (true, Region::Trimmed, Region::Trimmed) => OneFace::Trimmed(&x.boundary, (x.u, x.v)),
+            _ => OneFace::No,
+        };
         Enclosure {
-            a: self.x.surface.clone(),
-            b: self.y.surface.clone(),
+            a: x.surface.clone(),
+            b: y.surface.clone(),
             coincident,
-            one_patch: self.x.face == self.y.face
-                && core::ptr::eq(self.x.body, self.y.body)
-                && whole(self.x)
-                && whole(self.y),
+            region,
             box_dependent: self.box_dependent,
         }
     }
@@ -2787,11 +2793,23 @@ pub struct Enclosure<'s> {
     /// M — the shared vertex, or one vertex of one face — read on each
     /// side.
     coincident: Option<((f64, f64), (f64, f64))>,
-    /// Whether the two sides are one face read against itself over its
-    /// whole patch ([`Region::Whole`]), so that every chart rectangle
-    /// between two of its stations lies in the face ([`Self::joins`]).
-    one_patch: bool,
+    /// What of its chart the face is, where the two sides are one face read
+    /// against itself ([`Self::joins`]).
+    region: OneFace<'s>,
     box_dependent: &'s core::cell::Cell<Option<(f64, f64)>>,
+}
+
+/// **What of its chart a face read against itself is.**
+#[derive(Debug, Clone, Copy)]
+enum OneFace<'s> {
+    /// The two sides are not one face, or are read through a motion.
+    No,
+    /// The whole patch ([`Region::Whole`]): every chart rectangle between two
+    /// of its stations lies in the face.
+    Patch,
+    /// What this boundary cuts of the chart ([`Region::Trimmed`]), read over
+    /// this window.
+    Trimmed(&'s Boundary, injective::ChartRect),
 }
 
 impl Enclosure<'_> {
@@ -2817,27 +2835,70 @@ impl Enclosure<'_> {
 
     /// **Whether the face joins station `a` to station `b` within the
     /// band**, so that the two are one point of the boundary there and
-    /// no crossing. Only for one face read against its own whole patch,
-    /// where every chart rectangle between two of its points lies in the
-    /// face. The chart path is the polyline through `k + 1` stops from
-    /// `a` to `b`, each leg in the rectangle its two stops span, and the
-    /// patch over that rectangle in the hull of its restricted control
-    /// points ([`NurbsSurface::rect_net`]). Where every such point is
-    /// decided within the band of the path's middle point, a coincidence
-    /// at `ClearanceRead::SelfGap`, the ball about that point holds the
-    /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
-    /// stand off a path oblique to the chart's axes by its sides, and
-    /// narrower legs shrink them. Any other reading, an undecided one
-    /// included, joins nothing.
+    /// no crossing. Only for one face read against itself, on a spline
+    /// chart.
+    ///
+    /// **Where every chart rectangle between the two lies in the face** (its
+    /// whole patch, or a trimmed face whose boundary has no image in the
+    /// rectangle they span, [`injective::TrimCut::Clear`]): the chart path is the
+    /// polyline through `k + 1` stops from `a` to `b`, each leg in the
+    /// rectangle its two stops span, and the patch over that rectangle in
+    /// the hull of its restricted control points
+    /// ([`NurbsSurface::rect_net`]). Where every such point is decided within
+    /// the band of the path's middle point, a coincidence at
+    /// `ClearanceRead::SelfGap`, the ball about that point holds the path's
+    /// image. `k` runs `1, 4, 16, 64`: one rectangle's corners stand off a
+    /// path oblique to the chart's axes by its sides, and narrower legs
+    /// shrink them.
+    ///
+    /// **Where one arc of a trimmed face's boundary cuts that rectangle**
+    /// ([`injective::TrimCut::Once`]), the face's part of it is one piece, which
+    /// holds a path from `a` to `b` whose course is not known. So the whole
+    /// rectangle is held to the ball, and no legs are read. Any other
+    /// reading, an undecided one included, joins nothing.
+    ///
+    /// **It passes no face.** A pair of stations joined is one the walk is
+    /// not told a crossing at. Its cells stand as undecided as they were:
+    /// only the walk's own certificates end them, and without one the
+    /// question is refused.
     ///
     /// At most 85 rectangles are read, each afresh
     /// ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
     /// pair's own, so keeping it in the walk's memo would only grow it.
     fn joins(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
-        let Some(patch) = self.a.spline_chart().filter(|_| self.one_patch) else {
+        let Some(patch) = self.a.spline_chart() else {
             return false;
         };
+        let span = |s: f64, t: f64| (s.min(t), s.max(t));
+        let between = (span(a.0, b.0), span(a.1, b.1));
+        let cut = match self.region {
+            OneFace::No => return false,
+            OneFace::Patch => injective::TrimCut::Clear,
+            OneFace::Trimmed(boundary, window) => {
+                match injective::trim_cut(boundary, window, between) {
+                    Some(cut) => cut,
+                    None => return false,
+                }
+            }
+        };
         let patch = patch.without_rect_memo();
+        let at = |x: f64| Interval::from_bounds(x, x);
+        // Whether the patch over the rectangle lies in the ball about the
+        // image of `middle`.
+        let near = |middle: (f64, f64), (u, v): injective::ChartRect| {
+            let centre = self.a.eval(at(middle.0), at(middle.1));
+            let in_ball = |p: Point3<Interval>| {
+                let off = Margin::of((p - centre).norm());
+                matches!(decide(ClearanceRead::SelfGap, off, band), Ok(Sign::Zero))
+            };
+            patch
+                .rect_net(u, v)
+                .is_some_and(|net| net.into_iter().all(in_ball))
+        };
+        if let injective::TrimCut::Once((u, v)) = cut {
+            let middle = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+            return near(middle, (u, v));
+        }
         let stop = |i: u32, k: u32| {
             if i == k {
                 return b;
@@ -2845,26 +2906,11 @@ impl Enclosure<'_> {
             let t = f64::from(i) / f64::from(k);
             (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
         };
-        let span = |s: f64, t: f64| (s.min(t), s.max(t));
-        let at = |x: f64| Interval::from_bounds(x, x);
-        let (mu, mv) = stop(1, 2);
-        let centre = self.a.eval(at(mu), at(mv));
-        let near = |p: Point3<Interval>| {
-            matches!(
-                decide(
-                    ClearanceRead::SelfGap,
-                    Margin::of((p - centre).norm()),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
-        };
+        let middle = stop(1, 2);
         [1, 4, 16, 64].into_iter().any(|k| {
             (0..k).all(|i| {
                 let (p, q) = (stop(i, k), stop(i + 1, k));
-                patch
-                    .rect_net(span(p.0, q.0), span(p.1, q.1))
-                    .is_some_and(|net| net.into_iter().all(near))
+                near(middle, (span(p.0, q.0), span(p.1, q.1)))
             })
         })
     }
@@ -19479,7 +19525,7 @@ mod self_join_rows {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Margin, Point3, Real, Sign, Tol};
 
-    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure};
+    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure, OneFace};
     use crate::test_support_fixtures::{cube_topped_by, folded_top, thin_fold};
 
     fn band() -> Band {
@@ -19528,7 +19574,11 @@ mod self_join_rows {
             a: s.clone(),
             b: s.clone(),
             coincident: None,
-            one_patch,
+            region: if one_patch {
+                OneFace::Patch
+            } else {
+                OneFace::No
+            },
             box_dependent: cell,
         }
     }
