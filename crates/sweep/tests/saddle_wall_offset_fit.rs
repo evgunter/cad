@@ -102,7 +102,10 @@ fn times(factor: u32) -> geom_core::WorkAllowance {
 /// the run is at, and is met at 2. A tolerance of twice it is met within
 /// the cap, and at 1, 2 and 8 it is met by the same fit and certificate,
 /// bit for bit. So does the box's bumped cap, moved: the whole body that
-/// the door builds is the same.
+/// the door builds is the same. At 1e-12 that cap is fitted and then
+/// stops at its section with a side, along the fit's window edge
+/// (`work/ssiedge/a-plane-section-along-a-fits-window-edge-proves-no-one-arc.md`),
+/// and the refusal is the same.
 ///
 /// Mutants: a factor that multiplies no cap refuses at 2; one that
 /// reaches the seed or the marking moves the fit.
@@ -132,9 +135,14 @@ fn a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit() {
     let moved = |factor| {
         let (mut body, cap) = crate::common::approx::box_with_bumped_cap(0.01);
         let d = 0.005;
-        topo::replace_face_offset(&mut body, cap, d, Tol::witness(), times(factor))
-            .unwrap_or_else(|e| panic!("the bumped cap moves by {d:e}: {e:?}"));
-        format!("{body:?}")
+        let tol = Tol::witness();
+        match topo::replace_face_offset(&mut body, cap, d, tol, times(factor)) {
+            Ok(_) => format!("{body:?}"),
+            Err(e @ topo::ReplaceFaceError::EdgeSection { .. }) if tol.eps() < 1e-9 => {
+                format!("{e:?}")
+            }
+            Err(e) => panic!("the bumped cap moves by {d:e}: {e:?}"),
+        }
     };
     let at_1 = moved(1);
     assert_eq!(at_1, moved(2));
