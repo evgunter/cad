@@ -145,3 +145,9 @@ Found by the first review of PR 10503 (its second is still out, so the lane has 
 - **It is on main**: without the prism's notch the base certifies the same leaf. PR 10503 widens it, since the notch's clear pair is what parted the leaf before.
 - ONEROUND's row holds the f64 defect alone. The certificate is this program's, and its cure goes in PR 10503: over a box, a glued pair whose faces are not shown to meet at every member is left unread, so the leaf splits.
 - **The class**: a record that agrees says nothing of a question that some member never asks. Any search whose boxes decide what is asked owes the argument that a pair standing over the leaf is asked at every member.
+
+## 2026-12-24 15:16 UTC — the last unassigned P1 has a lane
+
+The pose's found roads (`a-pose-that-asks-whether-the-found-meetings-are-all-…`, its row on PR 10613) go to the one-sided lane, on `attempts/found-roads` from main. M, single and full: a wrong "all of them" loses an intersection silently, which reading does not show. What is left at P1 waits: the reader door's loud check on PRs 10504 and 10525, and the panic behind it.
+
+- PR 10504, item 3 settled: a length in the sliver stays a rule 1 finding of k-lint, as on main. Demoting it would have made the implementation say less than E6 does. Whether it should be is a P3 design row.
