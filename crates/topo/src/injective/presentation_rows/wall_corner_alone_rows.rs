@@ -15,25 +15,25 @@ use super::*;
 /// A plane along the axis of [`ring`]`(2)`, `off` from it, its normal at
 /// azimuth `turn`.
 #[derive(Clone, Copy, Debug)]
-struct Cut {
-    turn: f64,
-    off: f64,
+pub(super) struct Cut {
+    pub(super) turn: f64,
+    pub(super) off: f64,
 }
 
 impl Cut {
     /// The distance of the image's point at `t` from the axis's own point of
     /// the plane, along the parallel's chord: `NaN` off the oval.
-    fn half_chord(self, t: f64) -> f64 {
+    pub(super) fn half_chord(self, t: f64) -> f64 {
         let rho = 2.0 + 0.5 * t.cos();
         (rho * rho - self.off * self.off).sqrt()
     }
 
-    fn azimuth(self, t: f64) -> f64 {
+    pub(super) fn azimuth(self, t: f64) -> f64 {
         self.turn + self.half_chord(t).atan2(self.off)
     }
 
     /// `du/dt` of the image.
-    fn slope(self, t: f64) -> f64 {
+    pub(super) fn slope(self, t: f64) -> f64 {
         let rho = 2.0 + 0.5 * t.cos();
         -self.off * 0.5 * t.sin() / (rho * self.half_chord(t))
     }
@@ -64,24 +64,24 @@ impl Cut {
 /// A corner at the oval's point at `t`: the line kept, the way it leaves
 /// (`±1`, up its own axis), and the way the wall leaves (`±1`, along `t`).
 #[derive(Clone, Copy, Debug)]
-struct Corner {
-    cut: Cut,
-    t: f64,
-    kept: Kept,
-    line: f64,
-    wall: f64,
+pub(super) struct Corner {
+    pub(super) cut: Cut,
+    pub(super) t: f64,
+    pub(super) kept: Kept,
+    pub(super) line: f64,
+    pub(super) wall: f64,
     /// How far each of the two runs, in the chart.
-    runs: (f64, f64),
+    pub(super) runs: (f64, f64),
 }
 
 impl Corner {
-    fn at(self) -> (f64, f64) {
+    pub(super) fn at(self) -> (f64, f64) {
         (self.cut.azimuth(self.t), self.t)
     }
 
     /// The angle round from the line to the wall on the surface, to the left,
     /// in `(0, 2π]`: what the face of [`Self::face`] spans at the vertex.
-    fn turns(self) -> f64 {
+    pub(super) fn turns(self) -> f64 {
         let (su, sv) = (2.0 + 0.5 * self.t.cos(), 0.5);
         let line = match self.kept {
             Kept::Parallel => (self.line, 0.0),
@@ -99,7 +99,7 @@ impl Corner {
     /// The face left of the line, from it round to the wall: the loop comes to
     /// vertex 1 down the wall (edge 2, vertex 3) and leaves along the line
     /// (edge 1, vertex 2).
-    fn face(self) -> Boundary {
+    pub(super) fn face(self) -> Boundary {
         let (at, (along, over)) = (self.at(), self.runs);
         let far = self.line * along;
         let (mut line, tip) = match self.kept {
@@ -140,7 +140,7 @@ impl Corner {
 
     /// Whether the chart point is on [`Self::face`], within the two edges'
     /// reach of the vertex.
-    fn holds(self, (u, v): (f64, f64)) -> bool {
+    pub(super) fn holds(self, (u, v): (f64, f64)) -> bool {
         let at = self.at();
         let left = match self.kept {
             Kept::Parallel => (v - at.1) * self.line,
