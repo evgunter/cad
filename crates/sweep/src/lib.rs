@@ -159,8 +159,8 @@ pub use extrude::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
 };
 pub use loft::{
-    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, WallsMeet, loft_body,
-    loft_profiles, sweep_body,
+    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles,
+    sweep_body,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
@@ -187,7 +187,9 @@ pub use skin::{
     segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
-pub use strut::{LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts};
+pub use strut::{
+    LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts, WallsMeet,
+};
 pub use swept::CosurfaceRead;
 
 pub mod blend;

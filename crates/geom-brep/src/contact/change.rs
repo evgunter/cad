@@ -44,6 +44,9 @@ pub(crate) struct NormalThere<T: Real> {
 pub(crate) struct ChangeThere<T: Real> {
     /// The carrier's parameter there.
     pub(crate) t: T,
+    /// The crossing's sign past the place, the way the carrier runs, in
+    /// the faces' chart normals: before it, the other.
+    pub(crate) past: NonzeroSign,
     /// The two faces there, the plus face first.
     pub(crate) faces: [NormalThere<T>; 2],
 }
@@ -100,36 +103,30 @@ fn changes_of<T: Decide>(
         .iter()
         .filter_map(|(p, got): &(Piece<T>, PieceRead)| got.crossing().map(|sign| (p, sign)))
         .collect();
-    let mut changes = crossings
+    let changes = crossings
         .windows(2)
         .filter(|w| w[0].1 != w[1].1)
         .map(|w| {
-            place(&first_cuts, w[0], w[1].0)
+            place(&first_cuts, w[0], w[1])
                 .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    // The cover of a row walked against the carrier runs the other way.
-    let runs_back = |c: &[ChangeThere<T>]| {
-        c.windows(2).any(|w| {
-            matches!(
-                (w[0].t.point_value(), w[1].t.point_value()),
-                (Some(a), Some(b)) if a > b
-            )
-        })
-    };
-    if runs_back(&changes) {
-        changes.reverse();
+    let mut there: Vec<ChangeThere<T>> = changes.iter().map(|&(there, _)| there).collect();
+    if changes.iter().any(|&(_, runs_back)| runs_back) {
+        there.reverse();
     }
-    Ok(changes)
+    Ok(there)
 }
 
 /// The place between the piece `before`, whose crossing has its sign, and
-/// `after`, whose has the other, where the sine passes through zero.
+/// `after`, whose has the other, where the sine passes through zero; and
+/// whether the cover runs against the carrier there, as a row walked
+/// against it does.
 fn place<T: Decide>(
     first_cuts: &[Piece<T>],
     (before, sign): (&Piece<T>, NonzeroSign),
-    after: &Piece<T>,
-) -> Option<ChangeThere<T>> {
+    (after, other): (&Piece<T>, NonzeroSign),
+) -> Option<(ChangeThere<T>, bool)> {
     let (from, to) = (before.end_key(), after.key());
     let whole = 1_u64 << DEPTH;
     first_cuts
@@ -140,10 +137,14 @@ fn place<T: Decide>(
             let hi = if cut.origin == to.0 { to.1 } else { whole };
             let directions = cut.directions.as_deref()?;
             let x = root(&directions.sine, sign, (lo, hi))?;
-            Some(ChangeThere {
+            let end = |x: T| cut.map.at(x).point_value();
+            let runs_back = end(T::zero())? > end(T::one())?;
+            let there = ChangeThere {
                 t: cut.map.at(x),
+                past: if runs_back { sign } else { other },
                 faces: directions.at(x),
-            })
+            };
+            Some((there, runs_back))
         })
 }
 

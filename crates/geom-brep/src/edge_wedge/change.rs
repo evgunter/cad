@@ -6,10 +6,10 @@ use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Decide, Margin};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
-use crate::MaterialPairing;
 use crate::contact::{ChangeThere, ContactArms, ContactRead, LazyArm};
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
+use crate::{Convexity, MaterialPairing};
 
 /// **How two faces stand where a crease of one sign meets a crease of
 /// the other along their edge.** The dihedral's sine is zero there in
@@ -35,6 +35,9 @@ pub struct Change<T> {
     pub t: T,
     /// How the faces stand there.
     pub kind: ChangeKind,
+    /// The crease past the place, the way the carrier runs: before it,
+    /// the other.
+    pub to: Convexity,
 }
 
 impl<T: Decide> WedgeWalk<'_, T> {
@@ -90,6 +93,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     Ok(Change {
                         t: change.t,
                         kind: self.stand(change, arm, band)?,
+                        to: self.convexity_of(change.past),
                     })
                 })
                 .collect()

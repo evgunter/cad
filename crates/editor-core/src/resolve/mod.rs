@@ -1856,12 +1856,16 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
         None => {}
     }
 
-    // 3. A vanished piece's undivided survivor, offered.
+    // 3. A vanished piece's undivided survivor, offered, or a vanished
+    //    edge's pieces.
     let mut offers = Vec::new();
-    if let Some(line) = piece_line(name) {
+    let line = piece_line(name).or_else(|| (name.kind == EntityKind::Edge).then(|| name.clone()));
+    if let Some(line) = line {
         // An edge piece's base is its line, which no table publishes:
         // the surviving pieces of the line are offered (N5, "A cited
-        // line"), the undivided edge among them where it is one row.
+        // line"), the undivided edge among them where it is one row. An
+        // edge named whole is its own line, so where it has come to be
+        // cut, all its pieces are.
         for row in line_rows_in(new.eval, site, &line) {
             if matches!(here(row), Some((_, Entry::Unique(_)))) {
                 offers.push((**row).clone());

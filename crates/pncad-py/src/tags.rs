@@ -1868,6 +1868,7 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
+        MatchError::WallsFold { .. } => "walls_fold",
     }
 }
 
@@ -1937,6 +1938,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::NotFinished { .. } => "not_finished",
         LoftError::PinnedCorner { .. } => "pinned_corner",
         LoftError::CornerRimFlat { .. } => "corner_rim_flat",
+        LoftError::TurnUndecided { .. } => "turn_undecided",
         LoftError::CornerEscalated { .. } => "corner_escalated",
         LoftError::JointEscalated { .. } => "joint_escalated",
         LoftError::SectionsTouch { .. } => "sections_touch",

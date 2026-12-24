@@ -121,6 +121,7 @@ pub(crate) enum SegTag {
     AtStrut,
     SubArc,
     SubArcJoint,
+    Turn,
     // Path sweep
     Leg,
     LegJoint,
@@ -190,6 +191,7 @@ impl SegTag {
             Self::AtStrut => s::SegTag::AtStrut,
             Self::SubArc => s::SegTag::SubArc,
             Self::SubArcJoint => s::SegTag::SubArcJoint,
+            Self::Turn => s::SegTag::Turn,
             Self::Leg => s::SegTag::Leg,
             Self::LegJoint => s::SegTag::LegJoint,
             Self::Band => s::SegTag::Band,
@@ -952,6 +954,7 @@ mod growth_tripwire {
             s::SegTag::AtStrut => SegTag::AtStrut,
             s::SegTag::SubArc => SegTag::SubArc,
             s::SegTag::SubArcJoint => SegTag::SubArcJoint,
+            s::SegTag::Turn => SegTag::Turn,
             s::SegTag::Leg => SegTag::Leg,
             s::SegTag::LegJoint => SegTag::LegJoint,
             s::SegTag::Band => SegTag::Band,

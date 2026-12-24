@@ -10,17 +10,30 @@
 //! and that is where a pinch or a fold comes from: the match is what
 //! joined the two.
 
+use geom_brep::EdgeDescriptionSpec;
 use geom_core::{Band, Decide, Real, Tol, Vec3};
 use profile::SketchPlane;
 use topo::construction::Construct;
-use topo::{Body, EdgeKey, EdgeRun, PartingRefusal};
+use topo::{Body, EdgeKey, PartingRefusal};
 
-use super::{LoftError, WallsMeet};
-use crate::strut::{LoftMatch, RimPiece};
+use super::{Assembled, LoftError, Lofted, OneWall, state_junction};
+use crate::skin::SkinError;
+use crate::strut::{LoftMatch, MatchError, RimPiece, WallsMeet};
 use crate::swept::{SweptKind, SweptSeg};
 
-/// The edge a loft hands to [`part`]: between which walls, and in which
-/// pair of sections.
+/// **An edge of the loft stated whole**, along which its two faces may
+/// turn: every wall's rim on a cap, and every junction of two walls held
+/// on one of them. One stated in both walls is one crease or one tangency
+/// along all of it, which its certificate read.
+pub(super) struct Stated<T: Real> {
+    pub(super) edge: EdgeKey,
+    pub(super) along: Along,
+    /// The row of both walls the junction is, for its pieces to be stated
+    /// as; `None` where their nets hold none, and at a cap.
+    pub(super) row: Option<EdgeDescriptionSpec<T>>,
+}
+
+/// Where an edge of the loft is.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Along {
     pub(super) slab: usize,
@@ -31,56 +44,91 @@ pub(super) struct Along {
 /// What a refusal reads of the sections: `[section][loop][wall]`, whole
 /// walls, and where each section stands.
 #[derive(Clone, Copy)]
-pub(super) struct Sections<'a, T: Real> {
-    pub(super) stretches: &'a [Vec<Vec<RimPiece<T>>>],
-    pub(super) places: &'a [SketchPlane<T>],
-    pub(super) matching: &'a LoftMatch<T>,
+struct Sections<'a, T: Real> {
+    stretches: &'a [Vec<Vec<RimPiece<T>>>],
+    places: &'a [SketchPlane<T>],
+    matching: &'a LoftMatch<T>,
     /// How many slabs the body has: one where every wall spans every
     /// section.
-    pub(super) slabs: usize,
+    slabs: usize,
 }
 
-/// **An edge of the loft, parted where its walls turn**: `edge`, stated
-/// at rest already, as [`Construct::part_at_changes`] hands it back.
-///
-/// # Errors
-///
-/// [`LoftError::WallsFold`] where the walls do not lie flat at a turn,
-/// [`LoftError::TurnUndecided`] where that is in the band, and the cut's
-/// own refusal.
-pub(super) fn part<T: Decide + topo::AtRestPolicy>(
-    body: &mut Body<T>,
-    edge: EdgeKey,
-    along: Along,
-    sections: Sections<'_, T>,
-    (band, tol): (Band, Tol),
-) -> Result<EdgeRun, LoftError> {
-    let Along {
-        slab,
-        loop_index,
-        at,
-    } = along;
-    body.part_at_changes(edge, band, tol)
-        .map_err(|refusal| match refusal {
-            PartingRefusal::NotFlat { kind, .. } => {
-                let slab = sections.worst_pair(along);
-                LoftError::WallsFold {
-                    slab,
-                    loop_index,
-                    at,
-                    pinched: kind == geom_brep::ChangeKind::Pinch,
-                    opposed: sections.opposed(slab, along).map(|(sides, _)| sides),
-                    join: sections.join(slab, loop_index),
+impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
+    /// **The loft with every edge ended where its faces turn from convex
+    /// to concave** ([`Construct::part_at_changes`]): the runs of its
+    /// seams, joints and rims, and each piece of a parted junction stated
+    /// as the row of both walls the whole is, or left on the one wall that
+    /// holds it, with why.
+    ///
+    /// # Errors
+    ///
+    /// [`MatchError::WallsFold`] where the walls do not lie flat at a
+    /// turn, [`LoftError::TurnUndecided`] where that is in the band, and a
+    /// cut's own refusal.
+    pub(super) fn parted(
+        self,
+        places: &[SketchPlane<T>],
+        matching: &LoftMatch<T>,
+        tol: Tol,
+    ) -> Result<Lofted<T, Body<T>>, LoftError> {
+        let Self {
+            mut lofted,
+            stated,
+            stretches,
+            slabs,
+        } = self;
+        let band = Band::linear(tol).map_err(LoftError::Band)?;
+        let sections = Sections {
+            stretches: &stretches,
+            places,
+            matching,
+            slabs,
+        };
+        for Stated { edge, along, row } in stated {
+            let body = &mut lofted.body;
+            let run = body
+                .part_at_changes(edge, band, tol)
+                .map_err(|refusal| sections.refused(refusal, along))?;
+            if !run.is_parted() {
+                continue;
+            }
+            if let Some(place) = lofted.one_wall_junctions.iter().position(|j| j.0 == edge) {
+                let (_, why) = lofted.one_wall_junctions.remove(place);
+                for piece in run.pieces() {
+                    let held = rest_piece(body, piece, row.clone().ok_or(why), tol)?;
+                    lofted
+                        .one_wall_junctions
+                        .extend(held.map(|why| (piece, why)));
                 }
             }
-            PartingRefusal::Undecided { escalation, .. } => LoftError::TurnUndecided {
-                slab,
-                loop_index,
-                at,
-                source: escalation.diag(),
-            },
-            PartingRefusal::Split(e) => LoftError::Euler(e),
-        })
+            let seams = lofted.seam_edges.iter_mut().flatten();
+            let within = lofted.joint_edges.iter_mut().chain(&mut lofted.rim_edges);
+            seams
+                .chain(within.flatten().flatten())
+                .flatten()
+                .flatten()
+                .filter(|whole| whole.first() == edge)
+                .for_each(|whole| *whole = run.clone());
+        }
+        Ok(lofted)
+    }
+}
+
+/// `piece` of a parted junction stated as `row`, or left as it is: why
+/// it is held on one wall.
+fn rest_piece<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    piece: EdgeKey,
+    row: Result<EdgeDescriptionSpec<T>, OneWall>,
+    tol: Tol,
+) -> Result<Option<OneWall>, LoftError> {
+    let Some(curve) = body.edge(piece).and_then(topo::EdgeView::certified) else {
+        unreachable!("a parted junction's piece {piece:?} is a certified edge")
+    };
+    let alone = curve.restated_spec().description;
+    Ok(state_junction(row, alone, |description| {
+        body.restate_stored_edge(piece, description, tol).map(drop)
+    })?)
 }
 
 /// The direction `seg` is walked in at its start and at its end, in its
@@ -102,6 +150,35 @@ fn ways<T: Real>(seg: &SweptSeg<T>) -> [[T; 2]; 2] {
 }
 
 impl<T: Decide> Sections<'_, T> {
+    /// The loft's refusal of an edge it could not part.
+    fn refused(&self, refusal: PartingRefusal, along: Along) -> LoftError {
+        let Along {
+            slab,
+            loop_index,
+            at,
+        } = along;
+        match refusal {
+            PartingRefusal::NotFlat { kind, .. } => {
+                let pair = self.worst_pair(along);
+                LoftError::Skin(SkinError::Match(MatchError::WallsFold {
+                    sections: [pair, pair + 1],
+                    loop_index,
+                    at,
+                    pinched: kind == geom_brep::ChangeKind::Pinch,
+                    opposed: self.opposed(pair, along).map(|(sides, _)| sides),
+                    join: self.join(pair, loop_index),
+                }))
+            }
+            PartingRefusal::Undecided { escalation, .. } => LoftError::TurnUndecided {
+                slab,
+                loop_index,
+                at,
+                source: escalation.diag(),
+            },
+            PartingRefusal::Split(e) => LoftError::Euler(e),
+        }
+    }
+
     /// The direction `way` of section `i`'s sketch in the world, as a
     /// report reads it.
     fn world(&self, i: usize, [a, b]: [T; 2]) -> Option<Vec3<f64>> {

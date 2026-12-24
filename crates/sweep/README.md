@@ -162,6 +162,27 @@ that stops many crossed four-sided walls never fires.
 *Not yet:* a Boolean that cuts the apex off such a wall refuses
 (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 
+### A seam that turns
+
+**An edge of a loft ends where the corner along it turns from convex to
+concave and its two faces lie flat** (DESIGN `[topology.conventions]`).
+So a strut can be two edges or more, with a vertex between each two, and
+so can a wall's rim on a cap or on an interior section. The loft states
+each edge whole and hands it to the one operation that cuts
+(`topo::construction::Construct::part_at_changes`), whose answer, an
+`EdgeRun`, is what `Lofted` holds for every strut, joint and rim. Each
+piece is then stated as the whole edge was.
+
+**Where the faces do not lie flat there the match refuses**
+(`MatchError::WallsFold`), before anything is cut. At v-degree 1 a wall
+leaves its strut in a blend of the ways its two rims run there, so the
+cause is a side joined to one that runs opposite to it: the walls fold
+through each other, or at the boundary of that a wall pinches to nothing.
+The refusal names the two sections and those two sides. For a match in
+order it also names a match that builds, one where at every strut the ways
+its walls' rims run fit within a half turn, so that no blend of them is
+opposed or vanishes.
+
 ### Where a loft's walls are cut
 
 **A wall is cut where its surface is not smooth by construction**

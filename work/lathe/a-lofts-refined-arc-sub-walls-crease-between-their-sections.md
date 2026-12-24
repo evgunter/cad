@@ -15,7 +15,7 @@ Filed by EMBEDSMOOTH (PR 9264), from Review B's M9.
 ## Measured
 
 `crates/sweep/tests/degree1_loft_slabs.rs`'s
-`an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`
+`an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`
 lofts three sections at v-degree 2 whose +x side is one circular arc
 (bulges `tan(π/8)`, `tan 50°`, `tan 30°`, so one, three and two
 sub-arcs), cut at `⅓`, `½` and `⅔` into four walls. In every section the

@@ -1082,8 +1082,9 @@ changes their cells, never re-derived at the gate.
   Where that changes along a curve that they share, and the faces are
   tangent there and lie flat, the point is a vertex of the body and no
   join removes it. Where they do not lie flat, no body is built. *Not
-  yet:* no door places the vertex, and such an edge refuses
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  yet:* only a loft's edges are ended so, and from any other door such an
+  edge refuses
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
   surface, and a wall keeps the cuts its author wrote. The kernel adds

@@ -968,3 +968,141 @@ fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
         );
     }
 }
+
+/// A 40 × 30 rectangle under a split circle of four arcs and radius 8,
+/// ten apart and matched in order, the circle started `phase` degrees
+/// round: the loft, and the circle's profile.
+fn rectangle_to_split_circle(phase: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, a) = drawn(
+        empty("a-seam-that-turns"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 40.0, 30.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Neck", split_circle(phase));
+    let (doc, loft) = insert(doc, lofted(a, b, 10.0, Match::InOrder));
+    (doc, loft, b)
+}
+
+fn split_circle(phase: f64) -> LoopProgram<Formula> {
+    LoopProgram::circle_split(0.0, 0.0, 8.0, 4, phase.to_radians()).unwrap()
+}
+
+/// `doc` with the circle started `phase` degrees round.
+fn rephased(doc: &ProfileDoc, circle: RecipeNodeId, phase: f64) -> ProfileDoc {
+    let id = steps(doc, circle)[0];
+    let edit = DocEdit::SetProgram {
+        node: circle,
+        loops: vec![split_circle(phase)],
+        ids: vec![vec![Some(id)]],
+        fresh: Vec::new(),
+    };
+    step(doc.clone(), edit).0
+}
+
+/// **A seam that turns is two edges with names of their own**, and what
+/// had named the seam is offered both. Its pieces are named by their ends
+/// and the vertex between them by the way the seam turns, so a turn that
+/// slides along the seam as the circle is turned renames nothing, and the
+/// piece at the base stays the piece at the base.
+#[test]
+fn a_turned_seams_pieces_have_names_that_hold() {
+    use editor_core::EdgeTurnTo;
+    use editor_core::resolve::{Resolution, RunCtx};
+    let (still, loft, circle) = rectangle_to_split_circle(-135.0);
+    let whole: Vec<StableName> = names(&still, loft)
+        .into_iter()
+        .filter(|n| matches!(n.path.as_slice(), [RoleSeg::LoftSeam(_)]))
+        .collect();
+    assert_eq!(whole.len(), 4, "one name a seam");
+
+    // Each seam's pieces, the one that starts at the base first.
+    let pieces = |phase: f64| -> Vec<[StableName; 2]> {
+        let doc = rephased(&still, circle, phase);
+        let ev = run(&doc, &EvalOptions::default());
+        let body = body(&ev, loft);
+        let rows = names_in(&ev, loft);
+        let turned = |to| {
+            let turns = |n: &&StableName| n.path.last() == Some(&RoleSeg::Turn(to));
+            rows.iter().filter(turns).count()
+        };
+        assert_eq!(
+            [turned(EdgeTurnTo::Concave), turned(EdgeTurnTo::Convex)],
+            [4, 0]
+        );
+        whole
+            .iter()
+            .map(|seam| {
+                assert!(!rows.contains(seam), "{phase}: the seam is no one edge");
+                let refused = crate::fixture::resolve_at_mint(
+                    RunCtx {
+                        doc: &doc,
+                        eval: &ev,
+                    },
+                    seam,
+                );
+                let Resolution::Failed(failure) = refused else {
+                    panic!("{phase}: {refused:?}")
+                };
+                let of: Vec<&StableName> = rows
+                    .iter()
+                    .filter(|n| n.kind == editor_core::EntityKind::Edge)
+                    .filter(|n| n.path[..1] == seam.path[..] && n.path.len() == 2)
+                    .collect();
+                assert_eq!(of.len(), 2, "{phase}: {of:?}");
+                for piece in &of {
+                    assert!(
+                        failure.offers.contains(piece),
+                        "{phase}: {piece:?} is offered"
+                    );
+                }
+                let table = ev.table_at(loft).expect("a table");
+                let lowest = |name: &StableName| {
+                    let Some(Entry::Unique(EntityRef {
+                        entity: EntityKey::Edge(e),
+                        ..
+                    })) = table.lookup(name)
+                    else {
+                        panic!("{name:?} names one edge")
+                    };
+                    let (params, curve) = {
+                        let c = body.edge(*e).unwrap().certified().unwrap();
+                        (c.params(), c.carrier().clone())
+                    };
+                    curve.eval(params.0).z.min(curve.eval(params.1).z)
+                };
+                let mut of = [of[0].clone(), of[1].clone()];
+                of.sort_by(|a, b| lowest(a).total_cmp(&lowest(b)));
+                of
+            })
+            .collect()
+    };
+    let at_30 = pieces(-30.0);
+    for phase in [-25.0, -15.0] {
+        assert_eq!(
+            pieces(phase),
+            at_30,
+            "{phase}: no piece takes another's name"
+        );
+    }
+}
+
+/// **A match whose walls fold refuses in the author's words**: the two
+/// profiles, the two pieces that run apart, and a match that builds.
+#[test]
+fn a_folding_match_names_what_its_author_drew() {
+    for phase in [0.0, 45.0] {
+        let (doc, loft, _) = rectangle_to_split_circle(phase);
+        let (_, text) = said(&doc, loft);
+        for part in [
+            "Base",
+            "Neck",
+            "runs opposite to",
+            "Recourse: match them with `struts`",
+        ] {
+            assert!(text.contains(part), "{phase}: {part:?} in {text}");
+        }
+        for not in ["sample", "kernel", "section 1"] {
+            assert!(!text.contains(not), "{phase}: {not:?} in {text}");
+        }
+    }
+}

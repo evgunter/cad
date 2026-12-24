@@ -11,7 +11,7 @@
 
 use core::fmt;
 
-use geom_brep::{Change, ChangeKind, WedgeEscalation};
+use geom_brep::{Change, ChangeKind, Convexity, WedgeEscalation};
 use geom_core::{Band, Tol};
 
 use crate::body::Body;
@@ -25,7 +25,16 @@ use crate::wedge_reach::FacePoints;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EdgeRun {
     first: EdgeKey,
-    rest: Vec<(VertexKey, EdgeKey)>,
+    rest: Vec<(EdgeTurn, EdgeKey)>,
+}
+
+/// The vertex between two pieces of an [`EdgeRun`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeTurn {
+    /// The vertex.
+    pub vertex: VertexKey,
+    /// The crease past it, along the run: before it, the other.
+    pub to: Convexity,
 }
 
 impl EdgeRun {
@@ -51,8 +60,8 @@ impl EdgeRun {
     }
 
     /// The vertices between the pieces, in order: one fewer.
-    pub fn turns(&self) -> impl DoubleEndedIterator<Item = VertexKey> + '_ {
-        self.rest.iter().map(|&(vertex, _)| vertex)
+    pub fn turns(&self) -> impl DoubleEndedIterator<Item = EdgeTurn> + '_ {
+        self.rest.iter().map(|&(turn, _)| turn)
     }
 
     /// Whether anything parts it.
@@ -141,7 +150,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .split_edge(last, change.t, tol)
                 .map_err(PartingRefusal::Split)?;
             last = made.new_edge;
-            run.rest.push((made.vertex, made.new_edge));
+            let turn = EdgeTurn {
+                vertex: made.vertex,
+                to: change.to,
+            };
+            run.rest.push((turn, made.new_edge));
         }
         Ok(run)
     }
