@@ -775,7 +775,12 @@ body, and what cannot be adopted fails there, typed ([import]). So an
 imported body is never distinguishable from a native one: anything
 import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
-the tolerance the body was built at, to a body within ε of it.
+the tolerance the body was built at, to a body within ε of it. *Not
+yet:* a staircase of steps each under ε
+(`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+and a prism folded just past the band
+(`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
 under, the application pins the run's ε to it, and an assembly whose
@@ -814,8 +819,11 @@ tiers".
   its records (tier 3′). Where more than two sheets meet on a line, the
   material decides the edges, one for each creased sector of material.
   Splitting a touching result into separate bodies would be silent, so
-  only an operation the user invokes may do it. Radial-edge topology is
-  added only if sheet or wire bodies demand it.
+  only an operation the user invokes may do it. A surface with a boundary
+  would need an edge with one face, and surfaces joined three to an edge
+  an edge with more than two (radial-edge topology). Neither is
+  represented, and each is added only if something needs it that is not a
+  set of a solid's own faces.
 - **Topology is built only by the Euler operators.**
   `[topology.operators]` A small closed set of primitives that provably
   preserve the Euler–Poincaré invariant is the only public construction

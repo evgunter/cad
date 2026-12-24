@@ -52,11 +52,10 @@ WORKFLOW = pathlib.Path(__file__).resolve().parent.parent / ".github/workflows/c
 WORDS = ("normal", "mindful", "busy")
 SWITCH_RE = re.compile(rf"^(    if: .*&& ')({'|'.join(WORDS)})(' != 'busy')$", re.M)
 
-# The nightly's bar: with nine jobs in ten on a runner inside this many
-# minutes over the last day, nothing was queueing and the mode is only
-# costing coverage. p90 and not the median, so that one bad evening in an
-# otherwise quiet day still counts as a queue.
-LIGHT_P90_MIN = 10
+# With nine jobs in ten on a runner inside this many minutes, nothing queues.
+# While anything does, a mode stays on. p90 and not the median, so that one bad
+# evening in an otherwise quiet day still counts as a queue.
+NO_QUEUE_P90_MIN = 2
 # Runs read, evenly spaced over the window: one API call each, and an Actions
 # token has 1,000 an hour for the whole repository.
 SAMPLE = 120
@@ -120,22 +119,31 @@ def p90(waits: list[float]) -> float:
     return sorted(waits)[min(len(waits) - 1, int(0.9 * len(waits)))]
 
 
+def queued(waits: list[float]) -> bool:
+    """Whether PR jobs queued at all, at the minute that `summary` prints."""
+    return bool(waits) and round(p90(waits)) > NO_QUEUE_P90_MIN
+
+
 def busy_verdict(waits: list[float]) -> tuple[int, str]:
     """The nightly's exit code and line in busy mode, from a day's waits."""
     if not waits:
         return 1, "CI is in busy mode and no PR CI job ran in the last day: go to mindful"
     line = f"CI is in busy mode; {summary(waits)}"
-    if p90(waits) < LIGHT_P90_MIN:
-        return 1, f"{line}. That is no queue (p90 under {LIGHT_P90_MIN} min): go to mindful"
+    if not queued(waits):
+        return 1, f"{line}. That is no queue (p90 of {NO_QUEUE_P90_MIN} min or less): go to mindful"
     return 0, f"{line}. Closure tests are not running on PRs"
 
 
-def mindful_verdict(asked: float, wanted: float) -> tuple[int, str]:
-    """The same in mindful mode, from the day's demand."""
+def mindful_verdict(asked: float, wanted: float, read_waits) -> tuple[int, str]:
+    """The same in mindful mode, from the day's demand and, only where the
+    runners would have kept up with that, its waits."""
     line = f"CI is in mindful mode; {demand_summary(asked, wanted)}"
-    if round(wanted) <= KEEPS_UP:
-        return 1, f"{line}. The runners keep up with that ({KEEPS_UP} or fewer): go to normal"
-    return 0, f"{line}. The runners keep up with {KEEPS_UP}"
+    if round(wanted) > KEEPS_UP:
+        return 0, f"{line}. The runners keep up with {KEEPS_UP}"
+    line += f". The runners keep up with that ({KEEPS_UP} or fewer)"
+    if queued(waits := read_waits()):
+        return 0, f"{line}, but {summary(waits)}: stay while anything queues"
+    return 1, f"{line} and nothing queued: go to normal"
 
 
 def summary(waits: list[float]) -> str:
@@ -314,8 +322,11 @@ def selftest() -> None:
     assert busy_verdict([1.0] * 100)[0] == 1
     # A bad evening in a quiet day: the median is light and the mode is earned.
     assert busy_verdict([1.0] * 80 + [45.0] * 20)[0] == 0
-    assert mindful_verdict(20, KEEPS_UP)[0] == 1
-    assert mindful_verdict(20, KEEPS_UP + 1)[0] == 0
+    assert busy_verdict([0.0] * 80 + [4.0] * 20)[0] == 0
+    assert mindful_verdict(20, KEEPS_UP, lambda: [1.0] * 100)[0] == 1
+    assert mindful_verdict(20, KEEPS_UP, lambda: [])[0] == 1
+    assert mindful_verdict(20, KEEPS_UP, lambda: [0.0] * 80 + [4.0] * 20)[0] == 0
+    assert mindful_verdict(20, KEEPS_UP + 1, lambda: [])[0] == 0
 
     selftest_demand()
     print("ci-busy selftest OK")
@@ -388,7 +399,8 @@ def nightly(word: str) -> int:
     if word == "busy":
         code, line = busy_verdict(measured_waits(24))
     elif word == "mindful":
-        code, line = mindful_verdict(*measured_demand(24, dt.datetime.now(dt.timezone.utc))[1:])
+        code, line = mindful_verdict(*measured_demand(24, dt.datetime.now(dt.timezone.utc))[1:],
+                                     lambda: measured_waits(24))
     else:
         code, line = 0, "CI is in normal mode"
     level = "error" if code else "notice" if word == "normal" else "warning"
