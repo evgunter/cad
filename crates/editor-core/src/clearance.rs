@@ -121,6 +121,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use geom::Surface;
+use geom_brep::eval_in_cover;
 use geom_core::{Band, BandError, Point3, Sign, Tol};
 use topo::clearance::{Ask, BoundVerdict, Side, Stations, Sweep};
 use topo::entity::FaceKey;
@@ -1663,6 +1664,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
             },
             Which::First,
             body_a.motion(),
+            band,
         ) {
             Ok(w) => w,
             Err(r) => return ClearanceReport::refused(refused(r)),
@@ -1716,6 +1718,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
                 },
                 Which::Second,
                 body_b.motion(),
+                band,
             ) {
                 Ok(w) => on_verdict(w),
                 Err(r) => return ClearanceReport::refused(refused(r)),
@@ -2383,7 +2386,8 @@ pub(crate) fn closest_pair(
         );
     };
     let station = |a_uv: (f64, f64), b_uv: (f64, f64)| {
-        let (a_point, b_point) = (sa.eval(a_uv.0, a_uv.1), sb.eval(b_uv.0, b_uv.1));
+        let at = |s: &Surface<f64>, (u, v)| eval_in_cover(s, geom_core::Point2::new(u, v), band);
+        let (a_point, b_point) = (at(&sa, a_uv), at(&sb, b_uv));
         Station {
             d: separation_f64(&a_point, &b_point),
             a_uv,

@@ -475,6 +475,8 @@ mod a_boxed_rod_on_a_plane_touches_at_sym;
 mod a_corner_flat_at_its_short_bounds;
 #[path = "a_face_across_its_walls_seam_at_rest.rs"]
 mod a_face_across_its_walls_seam_at_rest;
+#[path = "a_face_across_its_walls_seam_is_embedded.rs"]
+mod a_face_across_its_walls_seam_is_embedded;
 #[path = "a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs"]
 mod a_fused_tip_rests_on_a_face_its_seam_leaves_alone;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]

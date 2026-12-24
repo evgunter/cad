@@ -358,7 +358,7 @@ mod wall_gap_support {
         let geometric = pncad::topo::geometric(&body, tol)
             .expect("tier 3's local battery passes the body the question is asked of");
         let window =
-            |f, which| Side::windows_of(&geometric, vec![f], which).expect("a wall has a window");
+            |f, which| Side::windows_of(&geometric, vec![f], which, pncad::geom_core::Band::linear(pncad::geom_core::Tol::witness()).unwrap()).expect("a wall has a window");
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
             band: Band::linear(tol).expect("the run's tolerance forms a band"),

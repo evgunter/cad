@@ -84,8 +84,13 @@ fn injective<T: Scalar>(body: &Body<T>, faces: Vec<FaceKey>) -> BoundReport<()> 
     let tol = Tol::witness();
     let geometric = topo::geometric(body, tol)
         .expect("tier 3's local battery passes the body the question is asked of");
-    let windows =
-        Side::windows_of(&geometric, faces, Which::First).expect("every face has a window");
+    let windows = Side::windows_of(
+        &geometric,
+        faces,
+        Which::First,
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    )
+    .expect("every face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(tol).unwrap(),

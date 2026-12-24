@@ -254,7 +254,13 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return side_of_station(body, face, (stored, boundary), (u, v), band);
     }
     let at = placement_band(stored, boundary, band);
-    match place(body, face, stored, stored.eval_at(u, v), (band, at)) {
+    match place(
+        body,
+        face,
+        stored,
+        station_at(stored, (u, v), band),
+        (band, at),
+    ) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
@@ -347,8 +353,16 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
-    let station = surface.eval_at(u, v);
+    let station = station_at(surface, (u, v), band);
     place(body, face, surface, station, (band, band))
+}
+
+/// The point `(u, v)` of a face's stored chart: a coordinate in the chart's
+/// cover ([`geom_brep::eval_in_cover`]), as a closed spline wall's window
+/// runs past its knot domain.
+fn station_at<T: Decide>(surface: &Surface<T>, (u, v): (f64, f64), band: Band) -> Point3<T> {
+    let at = geom_core::Point2::new(T::from_f64(u), T::from_f64(v));
+    geom_brep::eval_in_cover(surface, at, band)
 }
 
 /// `held` is the band the station's premise (it lies on the face's own

@@ -797,7 +797,8 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+        barrel, barrel_moved, barrel_section, barrel_solid, barrel_solid_closed_in,
+        barrel_solid_split_on_the_seam, barrel_solid_with_a_pocket, barrel_volume, barrel_weighted,
         straight_barrel,
     };
     #[cfg(feature = "test-support")]

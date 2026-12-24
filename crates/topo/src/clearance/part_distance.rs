@@ -4595,7 +4595,7 @@ pub(super) mod rows {
             use super::super::{
                 FaceRead, LocalMemo, RegionAsk, RegionMemo, Regions, Which, answer, window_of,
             };
-            let Ok(w) = window_of($body, $face, Which::Second, $motion) else {
+            let Ok(w) = window_of($body, $face, Which::Second, $motion, $band) else {
                 panic!("the face's window reads");
             };
             let mut memo = RegionMemo::at($band);

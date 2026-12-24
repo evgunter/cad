@@ -3766,8 +3766,18 @@ where
     let sides = [(sa.at, sa.index), (sb.at, sb.index)];
     let refused = |refusal| ClearanceRefusal::Engine { refusal, sides };
     let (wa, wb) = match (
-        lane.windows_at(&sa.side(), topo::clearance::Which::First, sa.read.motion()),
-        lane.windows_at(&sb.side(), topo::clearance::Which::Second, sb.read.motion()),
+        lane.windows_at(
+            &sa.side(),
+            topo::clearance::Which::First,
+            sa.read.motion(),
+            b,
+        ),
+        lane.windows_at(
+            &sb.side(),
+            topo::clearance::Which::Second,
+            sb.read.motion(),
+            b,
+        ),
     ) {
         (Ok(wa), Ok(wb)) => (wa, wb),
         (Err(r), _) | (_, Err(r)) => return answer(ClearanceReport::refused(refused(r))),

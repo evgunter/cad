@@ -848,7 +848,10 @@ fn a_three_quarter_turn_cone_frustum_hollows() {
         body: &hollow,
         faces: hollow.faces().map(|(k, _)| k).collect(),
     };
-    if let Err(e) = side.windows(topo::clearance::Which::First) {
+    if let Err(e) = side.windows(
+        topo::clearance::Which::First,
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    ) {
         panic!("the three-quarter frustum: every face has a window, got {e:?}");
     }
     let frustum = core::f64::consts::PI * h * (r0 * r0 + r0 * r1 + r1 * r1) / 3.0;

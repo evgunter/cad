@@ -981,8 +981,13 @@ fn a_corner_spelled_from_an_edge_carries_its_certificates_pin_at_that_vertex() {
     body.points[at] = Point3::new(iv0(0.6 * eps()), iv0(0.0), iv0(0.0));
     let g = crate::geometric(&body, Tol::witness()).expect("a vertex 0.6ε off its edges is valid");
     let faces = body.faces().map(|(k, _)| k).collect();
-    let windows = crate::clearance::Side::windows_of(&g, faces, crate::clearance::Which::First)
-        .expect("the cube's windows");
+    let windows = crate::clearance::Side::windows_of(
+        &g,
+        faces,
+        crate::clearance::Which::First,
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    )
+    .expect("the cube's windows");
     let (moved, none) = (0.5 * eps(), 0.1 * eps());
     let mut corners = 0;
     for (face, surface, boundary) in windows.boundaries() {

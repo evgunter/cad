@@ -137,7 +137,15 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
         None => at_rest,
     };
     let geometric = at_rest.geometric();
-    let window = |f, which| Side::windows_of(&geometric, vec![f], which).expect("a window");
+    let window = |f, which| {
+        Side::windows_of(
+            &geometric,
+            vec![f],
+            which,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .expect("a window")
+    };
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(tol).expect("a band"),

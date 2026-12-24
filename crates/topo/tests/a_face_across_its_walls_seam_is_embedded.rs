@@ -1,0 +1,233 @@
+//! **A solid whose spline wall closes, asked whether it is embedded**
+//! (`topo::clearance::embedded` on `topo::test_support::barrel_solid_closed_in`).
+//! A face across its wall's seam, or beside it, is read in the one lap of the
+//! wall's cover it lies in, on the net the volume is read on, so the seam's
+//! two sides are one place and no pair asks how far apart they are.
+//!
+//! The two faces of one wall meet smoothly along the generators that cut it,
+//! and the pair of them is refused there
+//! (`the_two_faces_of_one_wall_are_refused_at_their_generator`), so a body is
+//! asked with one of its walls at a time.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom::{NurbsSurface, SurfaceKind};
+use geom_brep::ChartAxis;
+use geom_core::{Band, Tol};
+use topo::clearance::{
+    Budgets, CertificateArm, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+};
+use topo::test_support::{
+    barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_split_on_the_seam,
+    barrel_solid_with_a_pocket, barrel_weighted, straight_barrel,
+};
+use topo::{Body, FaceKey};
+
+const AXES: [ChartAxis; 2] = [ChartAxis::U, ChartAxis::V];
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// `faces` of `body` against each other and themselves.
+fn asked(what: &str, body: &Body<f64>, faces: Vec<FaceKey>) -> Embedding {
+    let of =
+        topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3 refuses it: {e:?}"));
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    embedded(&of, faces, Band::linear(tol()).unwrap(), budgets).verdict
+}
+
+/// `body`'s wall faces, the one across the seam last, and its others.
+fn walls(body: &Body<f64>) -> ([FaceKey; 2], Vec<FaceKey>) {
+    let (walls, others): (Vec<_>, Vec<_>) = body
+        .faces()
+        .map(|(k, _)| k)
+        .partition(|&k| body.face_surface(k).unwrap().kind() == SurfaceKind::Nurbs);
+    (walls.try_into().unwrap(), others)
+}
+
+/// The barrel on `wall` cut at `cuts`, its closed channel `axis`.
+fn solid(wall: &NurbsSurface<f64>, axis: ChartAxis, cuts: (f64, f64)) -> Body<f64> {
+    barrel_solid_closed_in(wall, axis, cuts, tol())
+}
+
+/// Each wall face of `body` is embedded, by itself and beside the caps.
+fn each_wall_holds(what: &str, body: &Body<f64>) {
+    let (walls, caps) = walls(body);
+    for wall in walls {
+        let faces = caps.iter().copied().chain([wall]).collect();
+        assert_eq!(
+            asked(what, body, faces),
+            Embedding::Embedded,
+            "{what}: {wall:?}"
+        );
+    }
+}
+
+/// **A face across its wall's seam is embedded.**
+///
+/// *Breaks if* a spline face's window is its chart's knot domain wherever the
+/// face lies (`Crosses`, at two stations a lap apart).
+#[test]
+fn a_face_across_its_walls_seam_is_embedded() {
+    let body = solid(&barrel(1.0, 0.0), ChartAxis::U, (0.3, 0.95));
+    let ([_, across], _) = walls(&body);
+    assert_eq!(
+        asked("the barrel", &body, vec![across]),
+        Embedding::Embedded
+    );
+}
+
+/// **Each face of a closed wall is embedded beside the caps, wherever it is
+/// cut**: across the seam, beside it, and along it on either side; closed in
+/// either channel; with a quarter of ε between the seam's two rows; and with
+/// knots that do not move a whole lap exactly.
+///
+/// *Breaks if* a station past the domain is read on the boundary cell's
+/// extension, or the seam's row is one side's.
+#[test]
+fn each_face_of_a_closed_wall_is_embedded_beside_the_caps() {
+    let gap = 0.25 * tol().eps();
+    for axis in AXES {
+        for (wall, cuts) in [
+            (barrel(1.0, 0.0), (0.3, 0.95)),
+            (barrel(1.0, 0.0), (0.05, 0.6)),
+            (barrel(1.0, 0.0), (0.0, 0.5)),
+            (barrel(1.0, gap), (0.3, 0.95)),
+            (barrel(1.1, 0.0), (0.33, 1.045)),
+        ] {
+            each_wall_holds(&format!("{axis:?} {cuts:?}"), &solid(&wall, axis, cuts));
+        }
+    }
+}
+
+/// **A face whose rims are cut on the seam is embedded**, no image of it
+/// leaving the knot domain while its loop, lifted to the cover, does.
+#[test]
+fn a_face_of_iso_rows_across_its_walls_seam_is_embedded() {
+    for axis in AXES {
+        for cuts in [(0.3, 0.95), (0.25, 0.5)] {
+            let body = barrel_solid_split_on_the_seam(&barrel(1.0, 0.0), axis, cuts, tol());
+            for wall in walls(&body).0 {
+                let what = format!("{axis:?} {cuts:?}: {wall:?}");
+                assert_eq!(
+                    asked(&what, &body, vec![wall]),
+                    Embedding::Embedded,
+                    "{what}"
+                );
+            }
+        }
+    }
+}
+
+/// **The two faces of one wall are refused where they meet**, at a generator
+/// that cuts them, on a straight wall as on one that bulges: they are one
+/// smooth surface there, and no separator the departure arm tries parts them
+/// (`work/embedsmooth/two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them.md`).
+/// The barrel is embedded, so the row says what is read, not what is owed.
+#[test]
+fn the_two_faces_of_one_wall_are_refused_at_their_generator() {
+    for wall in [barrel(1.0, 0.0), straight_barrel()] {
+        let body = solid(&wall, ChartAxis::U, (0.3, 0.95));
+        let ([a, b], _) = walls(&body);
+        let read = asked("two walls", &body, vec![a, b]);
+        assert!(
+            matches!(
+                read,
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: CertificateArm::Departure,
+                    ..
+                })
+            ),
+            "{read:?}"
+        );
+    }
+}
+
+/// The columns of a wall whose middle turns back on itself about its seam:
+/// one loop, crossing itself a sixteenth or less to either side of it.
+const CURLED: [(usize, (f64, f64)); 2] = [(1, (2.0, -2.0)), (16, (2.0, 2.0))];
+
+/// **A closed wall that crosses itself beside its seam is still refused**,
+/// at two points of the wall, one on each side of the seam.
+///
+/// *Breaks if* two places of one closed wall are taken for one because they
+/// are near its seam.
+#[test]
+fn a_closed_wall_that_crosses_itself_beside_its_seam_is_read_crossing() {
+    for axis in AXES {
+        for period in [1.0, 1.1] {
+            let cuts = (0.3 * period, 0.7 * period);
+            let body = solid(&barrel_moved(period, &CURLED), axis, cuts);
+            let ([_, across], _) = walls(&body);
+            let read = asked("curled", &body, vec![across]);
+            let Embedding::Crosses(Crossing::Coincidence {
+                faces,
+                stations,
+                distance,
+            }) = read
+            else {
+                panic!("{axis:?}, period {period}: {read:?}");
+            };
+            assert_eq!(faces, (across, across));
+            assert!(distance <= tol().eps(), "{distance:e}");
+            let mut at = stations.map(|(u, v)| match axis {
+                ChartAxis::U => u / period,
+                ChartAxis::V => v / period,
+            });
+            at.sort_by(f64::total_cmp);
+            assert!(
+                0.9 < at[0] && at[0] < 0.96 && 1.04 < at[1] && at[1] < 1.1,
+                "{axis:?}, period {period}: {at:?}"
+            );
+        }
+    }
+}
+
+/// **A wall whose net does not repeat is refused, typed**, never read as
+/// crossing itself: weights that are not equal, on knots that do not move a
+/// whole lap exactly. The same weights over `[0, 1]` repeat, and hold.
+#[test]
+fn a_wall_that_does_not_repeat_is_refused_typed() {
+    for axis in AXES {
+        let ask = |period: f64| {
+            let cuts = (0.3 * period, 0.95 * period);
+            let body = solid(&barrel_weighted(period, 0.8), axis, cuts);
+            let ([_, across], _) = walls(&body);
+            asked("weighted", &body, vec![across])
+        };
+        assert_eq!(ask(1.0), Embedding::Embedded, "{axis:?}");
+        let read = ask(1.1);
+        let Embedding::Refused(EngineRefusal::Unsupported { carrier, .. }) = read else {
+            panic!("{axis:?}: {read:?}");
+        };
+        assert!(carrier.contains("unequal weights"), "{carrier}");
+    }
+}
+
+/// **A ring is read in its outer loop's lap**, whichever side of the seam it
+/// stands on, and across it: the face over `[0.7, 1.3]` with the mouth of a
+/// pocket in it.
+///
+/// *Breaks if* a ring's rim is read in the lap its own loop lifts to: the
+/// face is then over more than one lap, and refused.
+#[test]
+fn a_ring_beside_the_seam_is_read_in_its_faces_lap() {
+    for axis in AXES {
+        for mouth in [(0.94, 0.98), (1.02, 1.06), (0.98, 1.02)] {
+            let body =
+                barrel_solid_with_a_pocket(&barrel(1.0, 0.0), axis, (0.3, 0.7), mouth, tol());
+            let ([_, across], _) = walls(&body);
+            assert_eq!(body.get_face(across).unwrap().rings.len(), 1);
+            let what = format!("{axis:?}, a mouth over {mouth:?}");
+            assert_eq!(
+                asked(&what, &body, vec![across]),
+                Embedding::Embedded,
+                "{what}"
+            );
+        }
+    }
+}

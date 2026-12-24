@@ -38,7 +38,7 @@ pub fn assert_holds(what: &str, body: &Body<f64>, (cap, wall): (FaceKey, FaceKey
     let geometric = pncad::topo::geometric(body, Tol::witness())
         .expect("tier 3's local battery passes the body the question is asked of");
     let window =
-        |f| Side::windows_of(&geometric, vec![f], Which::First).expect("a face has a window");
+        |f| Side::windows_of(&geometric, vec![f], Which::First, pncad::geom_core::Band::linear(pncad::geom_core::Tol::witness()).unwrap()).expect("a face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(Tol::witness()).expect("the run's tolerance forms a band"),

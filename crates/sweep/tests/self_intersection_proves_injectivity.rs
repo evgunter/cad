@@ -264,7 +264,8 @@ fn injective_on<T: Scalar>(
 ) -> BoundReport<Witness> {
     let body = of.body();
     let faces = faces.unwrap_or_else(|| body.faces().map(|(k, _)| k).collect());
-    let windows = Side::windows_of(of, faces, Which::First).expect("every face has a window");
+    let windows =
+        Side::windows_of(of, faces, Which::First, band()).expect("every face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: band(),
@@ -1155,8 +1156,8 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
         };
         let (sa, sb) = (side(fa), side(fb));
         let (wa, wb) = (
-            sa.windows(Which::First).unwrap(),
-            sb.windows(Which::Second).unwrap(),
+            sa.windows(Which::First, band()).unwrap(),
+            sb.windows(Which::Second, band()).unwrap(),
         );
         let bound = ClearanceBound::at_least(0.1);
         let sweep = Sweep {
@@ -2580,8 +2581,13 @@ fn a_lunes_cap_pushed_through_anothers_reads_violated() {
 fn a_sphere_faces_poses_are_built_once_per_ask() {
     let body = two_arc_lune_hollow::<f64>(0.0, 0.05);
     let of = geometric(&body);
-    let windows = Side::windows_of(&of, body.faces().map(|(k, _)| k).collect(), Which::First)
-        .expect("every face has a window");
+    let windows = Side::windows_of(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        Which::First,
+        band(),
+    )
+    .expect("every face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: band(),
@@ -2655,8 +2661,13 @@ fn a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses() {
         );
         let body = two_ball_lens::<Interval>(dx);
         let of = geometric(&body);
-        let windows = Side::windows_of(&of, body.faces().map(|(k, _)| k).collect(), Which::First)
-            .expect("every face has a window");
+        let windows = Side::windows_of(
+            &of,
+            body.faces().map(|(k, _)| k).collect(),
+            Which::First,
+            band(),
+        )
+        .expect("every face has a window");
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
@@ -3081,7 +3092,7 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
         let r = mid(radius.get());
         let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
         let windows = Side { body, faces }
-            .windows(Which::First)
+            .windows(Which::First, band())
             .unwrap_or_else(|e| panic!("{what}: windows: {e:?}"));
         let caps = windows.caps();
         let [(face, north, outset)] = caps[..] else {
@@ -3241,7 +3252,7 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
     );
     let faces: Vec<FaceKey> = lune.faces().map(|(k, _)| k).collect();
     let windows = Side { body: &lune, faces }
-        .windows(Which::First)
+        .windows(Which::First, band())
         .expect("the quarter ball's windows");
     assert!(windows.caps().is_empty(), "no cap: {:?}", windows.caps());
     let mut balls = 0;
@@ -7218,8 +7229,10 @@ fn pair_report<T: Scalar>(
     budget: usize,
 ) -> BoundReport<()> {
     let geometric = geometric(body);
-    let window =
-        |f| Side::windows_of(&geometric, vec![f], Which::First).expect("every face has a window");
+    let window = |f| {
+        Side::windows_of(&geometric, vec![f], Which::First, band())
+            .expect("every face has a window")
+    };
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: band(),
@@ -7542,8 +7555,9 @@ fn wall_against_wall<T: Scalar>(
     bound: ClearanceBound,
 ) -> BoundReport<Witness> {
     let geometric = geometric(body);
-    let window =
-        |f, which| Side::windows_of(&geometric, vec![f], which).expect("a wall has a window");
+    let window = |f, which| {
+        Side::windows_of(&geometric, vec![f], which, band()).expect("a wall has a window")
+    };
     let sweep = Sweep {
         bound,
         band: band(),
@@ -7668,8 +7682,9 @@ fn wall_against_wall_unwitnessed<T: Scalar>(
     budget: usize,
 ) -> BoundReport<()> {
     let geometric = geometric(body);
-    let window =
-        |f, which| Side::windows_of(&geometric, vec![f], which).expect("a wall has a window");
+    let window = |f, which| {
+        Side::windows_of(&geometric, vec![f], which, band()).expect("a wall has a window")
+    };
     let sweep = Sweep {
         bound,
         band: band(),
@@ -7794,6 +7809,7 @@ fn the_walk_reads_its_charts_and_edges_through_their_memos() {
         &geometric(&body),
         body.faces().map(|(k, _)| k).collect(),
         Which::First,
+        band(),
     )
     .expect("every face has a window");
     let sweep = Sweep {
@@ -9395,7 +9411,7 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
                 body: &plate,
                 faces,
             }
-            .windows(which)
+            .windows(which, band())
             .expect("every face has a window")
         };
         let bound = ClearanceBound::at_least(0.2);
@@ -9680,7 +9696,7 @@ fn the_collars_bore_wall_lies_within_its_rims() {
         body: &body,
         faces: faces.clone(),
     }
-    .windows(Which::First)
+    .windows(Which::First, band())
     .expect("every face has a window");
     let bore: Vec<_> = windows
         .loops()
@@ -10154,7 +10170,7 @@ fn affine_coordinates(surface: &Surface<f64>, p: Point3<f64>) -> [Option<f64>; 2
 fn window_rects(what: &str, body: &Body<f64>) -> Vec<topo::clearance::WindowRect> {
     let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
     Side { body, faces }
-        .windows(Which::First)
+        .windows(Which::First, band())
         .unwrap_or_else(|e| panic!("{what}: every face has a window: {e:?}"))
         .rects()
 }
