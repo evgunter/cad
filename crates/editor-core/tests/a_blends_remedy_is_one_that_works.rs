@@ -339,22 +339,17 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
     // The corner's other bottom edge and its upright, picked too. The
     // upright between the third side and the fourth is named by one of
     // them, and the request builds with either's.
-    let upright = |piece: usize| {
-        let role = format!("role: Piece({piece})");
-        (edges.iter())
-            .find(|name| {
-                let name = format!("{name:?}");
-                name.contains("LateralEdge") && name.contains(&role)
-            })
-            .expect("an upright to each side")
-            .clone()
-    };
-    for inner in [upright(2), upright(3)] {
+    let uprights: Vec<_> = edges
+        .iter()
+        .filter(|name| format!("{name:?}").contains("LateralEdge"))
+        .collect();
+    assert_eq!(uprights.len(), 6, "the premise: six uprights");
+    for inner in &uprights[2..4] {
         let corner = [
             bottom[0].clone(),
             bottom[2].clone(),
             bottom[3].clone(),
-            inner,
+            (*inner).clone(),
         ];
         assert!(
             blend((&doc, ell), &corner, 5.0, false).2.is_none(),
