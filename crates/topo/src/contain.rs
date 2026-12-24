@@ -1735,6 +1735,16 @@ mod tests {
                 "settled: {read:?}"
             );
         }
+        // Definitely off is a broken premise: the reading both doors ask
+        // first, and their answer where no debug check stops before it.
+        let far = Held::settled(Point3::new(1.5, 0.0, 0.5));
+        if !cfg!(debug_assertions) {
+            for read in doors(far) {
+                assert!(matches!(read, Ok(CurvedPlacement::OffCarrier)), "{read:?}");
+            }
+        }
+        assert!(settled_off_its_wall(&wall, face, far, band));
+        assert!(!settled_off_its_wall(&wall, face, Held::settled(at), band));
         for read in doors(Held::in_band(at)) {
             assert!(
                 matches!(

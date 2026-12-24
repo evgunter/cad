@@ -22,8 +22,8 @@ use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, V
 use super::ruling::{self, RuledCylinders};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NodeEnd, NodeEnds,
-    NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent, SectionDecision,
-    SectionNode, ZeroVerdict, node_joined,
+    NodeLine, PairPose, PairSection, PairSide, RaySense, SectionChoice, SectionComponent,
+    SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
 use crate::extent::Reach;
@@ -31,7 +31,7 @@ use crate::intersect::{
     SectionError, cylinder_axes_parallel_reported, parallel_axes_at,
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
-use geom_core::k_stats::decide_across_reported;
+use geom_core::k_stats::{Pick, decide_across_reported};
 use geom_core::scalar_map::resting_on;
 
 geom_core::decisions! {
@@ -626,24 +626,14 @@ impl<T: Real> Occupant<T> {
 /// otherwise; a closed-form component is dropped where its own ball is
 /// clear of the region, and carried whole, flagged cut, where the region
 /// cuts it. A choice of listing,
-/// not a decision about the pair, so it reads the margins' signs without
-/// recording them.
+/// not a decision about the pair ([`SectionChoice::Listing`]).
 pub(super) fn placement<T: Decide>(
     Occupant { center, radius }: Occupant<T>,
     region: ExtentBall<T>,
     band: Band,
 ) -> RegionPlacement {
     let apart = (center - region.center()).norm();
-    let positive = |m: T| {
-        matches!(
-            // NO-DECISION: which listing of the pair to take, each sound.
-            m.sign_within(band),
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            })
-        )
-    };
+    let positive = |m: T| SectionChoice::Listing.by_length(m, band) == Pick::Positive;
     if positive(region.radius() - (apart + radius)) {
         RegionPlacement::Inside
     } else if positive(apart - (region.radius() + radius)) {

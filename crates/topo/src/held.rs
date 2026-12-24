@@ -15,7 +15,7 @@
 //! decision put on the carrier is placed on a curved face by the face's
 //! region alone ([`Held::settled`], [`Held::is_settled`]). Its offset is
 //! asked only whether the premise is broken, the point definitely off
-//! ([`Held::is_off`]). A point whose
+//! ([`Held::is_off`]): that finds a defect and decides nothing. A point whose
 //! own offset is all that speaks for it, and did not decide, is not settled
 //! ([`Held::in_band`]): a curved face reads its carrier, and refuses in
 //! band. A plane reads no offset of either
@@ -25,7 +25,7 @@
 //! record of the point on the face stores that margin ([`Held::cited`]).
 
 use geom::Surface;
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Point3, Sign};
+use geom_core::{Band, Decide, Escalation, Margin, MarginDiag, MarginKind, Point3, Sign};
 
 geom_core::decisions! {
     /// Whether a face held in place is still on its carrier.
@@ -241,7 +241,8 @@ impl<T: Decide> Held<T> {
 
     /// Whether the point reads definitely off `surface`, which no premise
     /// allows ([`Held::check`]). A placement asks it of a settled point in
-    /// every build, so that a broken premise is a fault and not a place; a
+    /// every build, by the reading the check makes, so that a broken premise
+    /// is a fault and not a place. It finds a defect and decides nothing: a
     /// reading short of that says nothing against what settled the point.
     pub(crate) fn is_off(self, surface: &Surface<T>, band: Band) -> bool {
         matches!(
@@ -258,11 +259,7 @@ impl<T: Decide> Held<T> {
         clippy::disallowed_methods,
         reason = "reader door, assertion (ledger row F38): a held point's premise, which only a defect fails; what it reads in band decides nothing"
     )]
-    fn read(
-        self,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Option<Result<Sign, Indeterminate<HeldRead>>> {
+    fn read(self, surface: &Surface<T>, band: Band) -> Option<Result<Sign, Escalation<HeldRead>>> {
         if !geom_brep::is_analytic(surface) {
             return None;
         }
