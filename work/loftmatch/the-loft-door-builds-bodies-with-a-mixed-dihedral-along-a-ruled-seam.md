@@ -139,8 +139,10 @@ both reviews of PR 10667, matched by struts): "along an edge, the faces
 meet at a corner at sample 3 and smoothly at sample 4 … too near to
 classify", six times. Round to square to round at v-degree 2 builds, and so
 does square to round to square at v-degree 1, unless the circle touches the
-square's sides. Which of flat, fold and pinch its seams are was not
-measured, so whether a cut would build it is open.
+square's sides. Measured the same day: its seams do not change. They lie
+flat at the middle section and come back to the same side, so no vertex
+belongs there, and what it waits on is
+`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`.
 
 ## Weighed (2026-12-24)
 
