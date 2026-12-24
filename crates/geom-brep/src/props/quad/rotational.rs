@@ -808,6 +808,91 @@ pub struct RotationalFaceQ {
     pub loops: Vec<Vec<EdgeTermQ>>,
 }
 
+impl RotationalFaceQ {
+    /// The same loops read as another claim about them: the face on the
+    /// side `outward` names, its flux about the point `closed` and
+    /// `lever` are read about ([`ChartTermQ`]).
+    #[must_use]
+    pub fn placed(self, outward: bool, closed: Interval, lever: RVec3) -> Self {
+        let chart = match self.chart {
+            RotationalChartQ::Cylinder { radius } => RotationalChartQ::Cylinder { radius },
+            RotationalChartQ::Sphere { radius, .. } => RotationalChartQ::Sphere { radius, outward },
+            RotationalChartQ::Torus { major, minor, .. } => RotationalChartQ::Torus {
+                major,
+                minor,
+                outward,
+            },
+        };
+        Self {
+            chart,
+            chart_term: ChartTermQ {
+                closed,
+                lever,
+                ..self.chart_term
+            },
+            loops: self.loops,
+        }
+    }
+}
+
+/// **A face with its edges entered** ([`edge_entry`]), which is most of
+/// what a reading of it costs: the side its loops encode
+/// ([`rotational_material_sign`]) and its flux and area
+/// ([`Self::rounds`]) are two readings of one of these. An entry reads
+/// the edge and the chart's radii alone, so it holds for the face on
+/// either side of its loops and about any point ([`Self::placed`]).
+#[derive(Clone, Debug)]
+pub struct EnteredFaceQ {
+    face: RotationalFaceQ,
+    entries: Vec<Vec<EdgeEntry>>,
+}
+
+impl EnteredFaceQ {
+    /// `face` entered for the side its loops encode, holding `poles`
+    /// ([`rotational_material_sign`]). A face holding one pole is sided
+    /// by its turns, with no round read, so its entries hold no round's
+    /// terms ([`RoundZero`]).
+    ///
+    /// # Errors
+    ///
+    /// An edge the lane does not enter ([`rotational_cut_face_rounds`]).
+    pub fn for_side(face: RotationalFaceQ, poles: [bool; 2]) -> Result<Self, PropsError> {
+        let zero = if poles[0] == poles[1] {
+            round_zero_reading(&face, SIDE_ROUNDS.first)
+        } else {
+            None
+        };
+        let entries = face_entries(&face, zero)?;
+        Ok(Self { face, entries })
+    }
+
+    /// [`RotationalFaceQ::placed`], the entries kept.
+    #[must_use]
+    pub fn placed(&self, outward: bool, closed: Interval, lever: RVec3) -> Self {
+        Self {
+            face: self.face.clone().placed(outward, closed, lever),
+            entries: self.entries.clone(),
+        }
+    }
+
+    /// [`rotational_cut_face_rounds`] over the entries held.
+    ///
+    /// # Errors
+    ///
+    /// As [`rotational_cut_face_rounds`].
+    pub fn rounds<T: Decide>(
+        &self,
+        band: Band,
+        window: RoundWindow,
+        accept: &mut Accept<'_>,
+    ) -> Result<LaneRun, PropsError> {
+        entered_rounds::<T>(&self.face, &self.entries, band, window, accept)
+    }
+}
+
+/// The rounds the side reading may run ([`rotational_material_sign`]).
+const SIDE_ROUNDS: RoundWindow = RoundWindow::schedule(KERNEL_QUESTION_WORK);
+
 // ---------------------------------------------------------------------
 // Harmonic channels
 // ---------------------------------------------------------------------
@@ -1291,6 +1376,7 @@ fn projected_metric_length(e: &ProjectedEdgeQ, chart: RotationalChartQ) -> f64 {
 /// What the lane reads of each edge once, before the rounds: its metric
 /// length, and a projected or a spiric edge's turns `[Δu, Δv]` in its
 /// carrier's order (`Δv` read on the torus alone).
+#[derive(Clone, Debug)]
 struct EdgeEntry {
     length: f64,
     turn: Option<[Interval; 2]>,
@@ -1345,7 +1431,7 @@ impl RoundZero {
 /// A projected edge's chart terms at round 0, read for `zero`, the
 /// traversal NOT folded in, and the part of each width a later round
 /// removes.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct ProjectedTerms {
     zero: RoundZero,
     terms: [Interval; 2],
@@ -1926,8 +2012,21 @@ pub fn rotational_cut_face_rounds<T: Decide>(
         }
     }
     let entries = face_entries(face, round_zero_reading(face, window.first))?;
-    let (turns, counts) = loop_windings::<T>(face, &entries, band)?;
-    let term_pad = chart_term_pad(face, &entries, band);
+    entered_rounds::<T>(face, &entries, band, window, accept)
+}
+
+/// [`rotational_cut_face_rounds`] once the edges are entered: `entries`
+/// are `face`'s own.
+fn entered_rounds<T: Decide>(
+    face: &RotationalFaceQ,
+    entries: &[Vec<EdgeEntry>],
+    band: Band,
+    window: RoundWindow,
+    accept: &mut Accept<'_>,
+) -> Result<LaneRun, PropsError> {
+    let chart = face.chart;
+    let (turns, counts) = loop_windings::<T>(face, entries, band)?;
+    let term_pad = chart_term_pad(face, entries, band);
     if !term_pad.is_finite() {
         return Err(PropsError::QuadratureUnsupported {
             what: "a rotational face whose chart-term pad reads no bound",
@@ -1939,24 +2038,24 @@ pub fn rotational_cut_face_rounds<T: Decide>(
             Reading::Cylinder {
                 radius,
                 anchor,
-                connectors: cylinder_connectors(face, (&entries, &counts), band, radius, anchor),
+                connectors: cylinder_connectors(face, (entries, &counts), band, radius, anchor),
             }
         }
         RotationalChartQ::Sphere { radius, outward } => Reading::Sphere {
             radius,
             outward,
-            connectors: sphere_connectors(face, (&entries, &counts), band, radius),
+            connectors: sphere_connectors(face, (entries, &counts), band, radius),
         },
         RotationalChartQ::Torus {
             major,
             minor,
             outward,
         } => {
-            let lifts = loop_lifts(face, &entries, &counts)?;
+            let lifts = loop_lifts(face, entries, &counts)?;
             let turn = torus_turn(major, minor);
             let connectors = connector_terms(
                 face,
-                (&entries, &counts),
+                (entries, &counts),
                 band,
                 |l, j, v| {
                     let up = pt(lift_turns(lifts[l].ends[j]));
@@ -1980,7 +2079,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
         .iter()
         .map(|e| term_schedule(e, reach))
         .collect();
-    let cost = |round: usize| face_cost(face, &entries, &term_schedules, round);
+    let cost = |round: usize| face_cost(face, entries, &term_schedules, round);
     let mut run = Run::enter(window, &cost);
     let mut round = run.first();
     loop {
@@ -1996,10 +2095,9 @@ pub fn rotational_cut_face_rounds<T: Decide>(
                 anchor,
                 connectors,
             } => {
-                let per_loop =
-                    loop_terms(face, &entries, connectors, &mut removable, |e, entry| {
-                        cylinder_edge_terms(e, entry, *radius, *anchor, round)
-                    });
+                let per_loop = loop_terms(face, entries, connectors, &mut removable, |e, entry| {
+                    cylinder_edge_terms(e, entry, *radius, *anchor, round)
+                });
                 let flux = per_loop.iter().fold(term, |f, l| f + l[0]);
                 let signed = per_loop.iter().fold(Interval::zero(), |a, l| a + l[1]);
                 let areas: Vec<Interval> = per_loop.iter().map(|l| l[1]).collect();
@@ -2011,7 +2109,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
                 connectors,
             } => {
                 let areas: Vec<Interval> =
-                    loop_terms(face, &entries, connectors, &mut removable, |e, entry| {
+                    loop_terms(face, entries, connectors, &mut removable, |e, entry| {
                         let (g, rem) = sphere_edge_area(e, entry, *radius, round);
                         ([g], rem)
                     })
@@ -2031,7 +2129,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
                 let per_loop: Vec<[Interval; 2]> = face
                     .loops
                     .iter()
-                    .zip(&entries)
+                    .zip(entries)
                     .zip(connectors)
                     .zip(lifts)
                     .zip(&turns)
@@ -2078,7 +2176,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
         if let Some(out) = run.ringed(round, stop, accepted, bounds, || match &reading {
             Reading::Cylinder { .. } => {
                 let winds: Vec<bool> = turns.iter().map(|&[k, _]| k != 0).collect();
-                require_holes_wound_against(&entries, &areas, &winds, signed, band)
+                require_holes_wound_against(entries, &areas, &winds, signed, band)
             }
             Reading::Sphere {
                 radius, outward, ..
@@ -2094,7 +2192,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
             }
             Reading::Torus { .. } => {
                 let winds: Vec<bool> = turns.iter().map(|&k| k != [0, 0]).collect();
-                require_holes_wound_against(&entries, &areas, &winds, signed, band)
+                require_holes_wound_against(entries, &areas, &winds, signed, band)
             }
         })? {
             return Ok(out);
@@ -2117,9 +2215,9 @@ pub fn rotational_cut_face_rounds<T: Decide>(
 /// - **Sphere**: a loop bounds a region on each side, and the datum is
 ///   the poles the face holds. Every pole in a face's closure is a vertex
 ///   of it (DESIGN `[topology.tiers]`), so a face none of whose loops
-///   passes a pole holds exactly the poles at its wrap tips, `poles`
-///   (`[north, south]` along the chart axis; `None` where a loop passes
-///   one, which is not read). Its area is then `s·A₀ + 2πr²·q` (module
+///   passes a pole holds exactly the poles at its wrap tips, `held`
+///   (`[north, south]` along the chart axis; a face a loop of which
+///   passes a pole is not read, and its caller enters none). Its area is then `s·A₀ + 2πr²·q` (module
 ///   docs) for its side `s` and `q` those poles' count, in `(0, 4πr²]`:
 ///   holding neither pole the side is `A₀`'s sign, holding both the
 ///   opposite sign (`A₀` is less the complement's area), each metered as
@@ -2132,18 +2230,19 @@ pub fn rotational_cut_face_rounds<T: Decide>(
 ///
 /// # Errors
 ///
-/// The lane's own refusals ([`rotational_cut_face_rounds`]'s, before its
-/// rounds); [`PropsError::QuadratureUnsupported`] on the torus, whose
-/// loops this reader does not read; an escalated decision the lane
-/// could not narrow.
+/// The lane's own refusals of a loop's windings and its anchor;
+/// [`PropsError::QuadratureUnsupported`] on the torus, whose loops this
+/// reader does not read; an escalated decision the lane could not
+/// narrow.
 pub fn rotational_material_sign<T: Decide>(
-    face: &RotationalFaceQ,
-    poles: Option<[bool; 2]>,
+    entered: &EnteredFaceQ,
+    held: [bool; 2],
     band: Band,
 ) -> Result<crate::props::MaterialSign, PropsError> {
     use crate::props::MaterialSign;
     use crate::props::curved::mean_width_side;
     use geom_core::Sign;
+    let EnteredFaceQ { face, entries } = entered;
     let chart = face.chart;
     let (radius, sphere) = match chart {
         RotationalChartQ::Cylinder { radius } => (radius, false),
@@ -2154,11 +2253,6 @@ pub fn rotational_material_sign<T: Decide>(
                        a chart closed in both channels",
             });
         }
-    };
-    let held = match (sphere, poles) {
-        (false, _) => [false; 2],
-        (true, None) => return Ok(MaterialSign::Unencoded),
-        (true, Some(poles)) => poles,
     };
     if face.loops.is_empty() {
         // No loop bounds area on the chart: the sphere's whole surface
@@ -2171,18 +2265,7 @@ pub fn rotational_material_sign<T: Decide>(
             Err(PropsError::DegenerateFace)
         };
     }
-    // Every edge's entry before any side is read: the windings below
-    // need them all, and a pole count that settles the side early still
-    // reads them (the cost item, `work/lathe/`).
-    // Holding one pole the side is read off the turns alone, before any
-    // round.
-    let rounds = held[0] == held[1];
-    let entries = face_entries(
-        face,
-        round_zero_reading(face, RoundWindow::schedule(KERNEL_QUESTION_WORK).first)
-            .filter(|_| rounds),
-    )?;
-    let (turns, counts) = loop_windings::<T>(face, &entries, band)?;
+    let (turns, counts) = loop_windings::<T>(face, entries, band)?;
     // The poles' count: holding one, the azimuth turns say the side.
     // Reachable only by a face whose bit this reading agrees with: a
     // flipped one-pole face's chart image does not close, and tier 3
@@ -2213,20 +2296,20 @@ pub fn rotational_material_sign<T: Decide>(
         level_anchor(&face.loops)?
     };
     let connectors: Vec<[Interval; 2]> = if sphere {
-        sphere_connectors(face, (&entries, &counts), band, radius)
+        sphere_connectors(face, (entries, &counts), band, radius)
             .into_iter()
             .map(|[g]| [Interval::zero(), g])
             .collect()
     } else {
-        cylinder_connectors(face, (&entries, &counts), band, radius, anchor)
+        cylinder_connectors(face, (entries, &counts), band, radius, anchor)
     };
-    let cost = |round: usize| face_cost(face, &entries, &[], round);
-    let mut run = Run::enter(RoundWindow::schedule(KERNEL_QUESTION_WORK), &cost);
+    let cost = |round: usize| face_cost(face, entries, &[], round);
+    let mut run = Run::enter(SIDE_ROUNDS, &cost);
     let mut round = run.first();
     loop {
         let mut removable = 0.0_f64;
         // `A₀`, each loop's `−∮ G du` at this round, connectors included.
-        let whole = loop_terms(face, &entries, &connectors, &mut removable, |e, entry| {
+        let whole = loop_terms(face, entries, &connectors, &mut removable, |e, entry| {
             if sphere {
                 let (g, rem) = sphere_edge_area(e, entry, radius, round);
                 ([Interval::zero(), g], rem)

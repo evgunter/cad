@@ -551,27 +551,20 @@ fn the_sphere_less_a_tilted_disc_holds_both_poles() {
 /// would claim with its bit flipped.
 #[test]
 fn the_poles_a_face_holds_say_which_side_of_its_loops_it_lies_on() {
-    use crate::props::MaterialSign::{Encoded, Unencoded};
+    use crate::props::MaterialSign::Encoded;
     use geom_core::Sign::{Negative, Positive};
     let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7);
     let about = Point3::new(0.1, 0.5, -0.2);
     let band = Band::linear(Tol::witness()).unwrap();
-    let side = |loops: &[Vec<SphereEdge>], poles: Option<[bool; 2]>| {
-        rotational_material_sign::<f64>(
-            &sphere_face(ball, true, loops, about, Name::Own).unwrap(),
-            poles,
-            band,
-        )
-        .unwrap()
+    let side = |loops: &[Vec<SphereEdge>], poles: [bool; 2]| {
+        let face = sphere_face(ball, true, loops, about, Name::Own).unwrap();
+        let entered = EnteredFaceQ::for_side(face, poles).unwrap();
+        rotational_material_sign::<f64>(&entered, poles, band).unwrap()
     };
     let cap = |forward| north_cap(ball, 0.4, forward, true);
     let disc = |forward| vec![vec![tilted(ball, (1.0, 0.2), 0.5, forward)]];
-    let (north, south, both, neither) = (
-        Some([true, false]),
-        Some([false, true]),
-        Some([true, true]),
-        Some([false, false]),
-    );
+    let (north, south, both, neither) =
+        ([true, false], [false, true], [true, true], [false, false]);
     for (label, loops, poles, want) in [
         ("the cap", cap(true), north, Encoded(Positive)),
         (
@@ -601,7 +594,6 @@ fn the_poles_a_face_holds_say_which_side_of_its_loops_it_lies_on() {
         ),
         ("the disc", disc(true), neither, Encoded(Positive)),
         ("the disc holding both", disc(true), both, Encoded(Negative)),
-        ("a pole on a loop", disc(true), None, Unencoded),
     ] {
         assert_eq!(side(&loops, poles), want, "{label}");
     }

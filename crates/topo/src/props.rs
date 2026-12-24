@@ -791,7 +791,7 @@ fn round_hook<T: AtRestPolicy>(
     &[FlatLoop<T>],
     Band,
     Tol,
-    FaceRead<'r>,
+    FaceRead<'r, T>,
     Point3<T>,
     Option<f64>,
 ) -> Result<Option<LaneReading>, PropsError>
@@ -803,7 +803,7 @@ fn round_hook<T: AtRestPolicy>(
           loops,
           band,
           tol,
-          read: FaceRead<'_>,
+          read: FaceRead<'_, T>,
           about: Point3<T>,
           resolution| {
         let Some(lane) = quad else {
@@ -835,6 +835,9 @@ fn round_hook<T: AtRestPolicy>(
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
                 None => whole(RoundWindow::at(0), None),
             },
+            FaceRead::Entered(face) => lane
+                .entered_face_rounds(face, sense, band, RoundWindow::at(0), about, resolution)
+                .map(|run| Some(LaneReading::Whole(run))),
             FaceRead::Cells(rounds) => match cells(CellRounds::Each(rounds))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
                 None => unreachable!("a face its lane read per cell reads per cell again"),
@@ -1070,7 +1073,9 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
 fn refine_batch<T: Real>(
     runs: &mut [FaceRun<T>],
     spend: &mut Spend,
-    read: impl Fn(usize, &FaceRun<T>, FaceRead<'_>) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
+    read: impl Fn(usize, &FaceRun<T>, FaceRead<'_, T>) -> Result<FaceRun<T>, MassPropsError>
+    + Send
+    + Sync,
 ) -> bool {
     let (units, slack) = widest_first(runs, *spend);
     if units.is_empty() {
@@ -1313,7 +1318,7 @@ enum BatchRead {
 
 impl BatchRead {
     /// The read as the lane is asked it.
-    fn read(&self) -> FaceRead<'_> {
+    fn read<T: Real>(&self) -> FaceRead<'_, T> {
         match self {
             Self::Window(window, None) => FaceRead::Window(*window),
             Self::Window(window, Some(held)) => FaceRead::Resume(*window, *held),
@@ -1420,6 +1425,26 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         walk: FaceWalk,
         budget: Budget,
     ) -> Result<Self, MassPropsError> {
+        let entered = EnteredFaces::none(body);
+        Self::at_round_zero_over(&entered, faces, band, tol, quad, walk, budget)
+    }
+
+    /// [`Self::at_round_zero`] of the body whose faces `entered` holds,
+    /// each of those read over its entries.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::at_round_zero`].
+    pub(crate) fn at_round_zero_over(
+        entered: &EnteredFaces<'b, T>,
+        faces: &[FaceKey],
+        band: Band,
+        tol: Tol,
+        quad: Option<T::QuadLane>,
+        walk: FaceWalk,
+        budget: Budget,
+    ) -> Result<Self, MassPropsError> {
+        let body = entered.body;
         budget
             .of_reading(0)
             .map_err(|readings| MassPropsError::Budget { readings })?;
@@ -1432,7 +1457,10 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
                 band,
                 &hook,
                 tol,
-                FaceRead::Zero,
+                entered
+                    .faces
+                    .get(face_key)
+                    .map_or(FaceRead::Zero, FaceRead::Entered),
                 &refs,
                 None,
             )
@@ -2889,7 +2917,7 @@ type QuadHook<'h, T> = dyn for<'r> Fn(
         &[FlatLoop<T>],
         Band,
         Tol,
-        FaceRead<'r>,
+        FaceRead<'r, T>,
         Point3<T>,
         Option<f64>,
     ) -> Result<Option<LaneReading>, PropsError>
@@ -2903,7 +2931,7 @@ type QuadHook<'h, T> = dyn for<'r> Fn(
 
 /// **What a walk asks of a quadrature face's lane.**
 #[derive(Clone, Copy, Debug)]
-enum FaceRead<'r> {
+enum FaceRead<'r, T: Real> {
     /// The rounds of a window, the face read whole.
     Window(RoundWindow),
     /// The rounds of a window on a face that holds its area from an
@@ -2913,8 +2941,58 @@ enum FaceRead<'r> {
     /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
     /// else round 0 whole.
     Zero,
+    /// A walk's first reading of a face check 6 entered to read its side:
+    /// round 0 whole, over those entries.
+    Entered(&'r EnteredFace<T>),
     /// The rectangle lane's cells at the rounds asked, one slot per cell.
     Cells(&'r [Option<usize>]),
+}
+
+/// **A face as check 6 entered it to read its side**
+/// (`quad_lane::material_sign`): its edge terms and their entries, and
+/// what its chart term is read from. Its flux and area are read from it
+/// on either side and about any point (`quad_lane::entered_face_rounds`).
+#[derive(Clone, Debug)]
+pub(crate) struct EnteredFace<T: Real> {
+    entered: geom_brep::props::quad::EnteredFaceQ,
+    area: quad_lane::ChartArea<T>,
+}
+
+/// A face's side as the lane reads it, and the face as it was entered to
+/// read it, where every edge of it was (`quad_lane::material_sign`).
+type SideRead<T> = (
+    Result<geom_brep::props::MaterialSign, PropsError>,
+    Option<EnteredFace<T>>,
+);
+
+/// **The faces of `body` check 6 entered**, handed to check 7, whose
+/// first reading of each is over those entries
+/// ([`SignCertificate::at_round_zero_over`]). It borrows the body, so no
+/// edit comes between the two checks. A body with no face the lane sides
+/// holds none.
+pub(crate) struct EnteredFaces<'b, T: Decide> {
+    body: &'b Body<T>,
+    faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
+}
+
+impl<'b, T: Decide> EnteredFaces<'b, T> {
+    /// None entered yet.
+    pub(crate) fn none(body: &'b Body<T>) -> Self {
+        Self {
+            body,
+            faces: slotmap::SecondaryMap::new(),
+        }
+    }
+
+    /// The body they are faces of.
+    pub(crate) fn body(&self) -> &'b Body<T> {
+        self.body
+    }
+
+    /// `face` as its side's reading entered it.
+    pub(crate) fn keep(&mut self, face: FaceKey, entered: EnteredFace<T>) {
+        self.faces.insert(face, entered);
+    }
 }
 
 /// **A lane's answer to a [`FaceRead`]**.
@@ -6352,7 +6430,7 @@ fn face_flux<T: AtRestPolicy>(
     band: Band,
     quad: &QuadHook<'_, T>,
     tol: Tol,
-    read: FaceRead<'_>,
+    read: FaceRead<'_, T>,
     refs: &References<T>,
     resolution: Option<f64>,
 ) -> Result<FaceRun<T>, MassPropsError> {
@@ -6379,7 +6457,7 @@ fn face_flux_read<T: Decide>(
     band: Band,
     quad: &QuadHook<'_, T>,
     tol: Tol,
-    read: FaceRead<'_>,
+    read: FaceRead<'_, T>,
     about: ReadAbout<T>,
     resolution: Option<f64>,
     place: Option<geom_brep::AnchorPlace<T>>,
@@ -6418,7 +6496,7 @@ fn face_flux_about<T: Decide>(
     band: Band,
     quad: &QuadHook<'_, T>,
     tol: Tol,
-    read: FaceRead<'_>,
+    read: FaceRead<'_, T>,
     about: Point3<T>,
     resolution: Option<f64>,
     place: Option<geom_brep::AnchorPlace<T>>,
@@ -8141,15 +8219,20 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// pointer).
     lift_traversed: fn(&geom::Curve3<T>, (T, T)) -> (geom::Curve3<Interval>, (Interval, Interval)),
     /// The side a cylinder or sphere face's loops encode where no
-    /// closed form reads them — `quad_lane::material_sign`
+    /// closed form reads them, and the face as it was entered to read it
+    /// — `quad_lane::material_sign` (`wiring_rows` pins the pointer).
+    material_sign: fn(&Body<T>, &Surface<T>, &[FlatLoop<T>], &[Point3<T>], Band) -> SideRead<T>,
+    /// The certified flux/area enclosures of a face `material_sign`
+    /// entered, about a centre — `quad_lane::entered_face_rounds`
     /// (`wiring_rows` pins the pointer).
-    material_sign: fn(
-        &Body<T>,
-        &Surface<T>,
-        &[FlatLoop<T>],
-        &[Point3<T>],
+    entered_face_rounds: fn(
+        &EnteredFace<T>,
+        geom_brep::FaceSense,
         Band,
-    ) -> Result<geom_brep::props::MaterialSign, PropsError>,
+        RoundWindow,
+        Point3<Interval>,
+        Option<f64>,
+    ) -> Result<LaneRun, PropsError>,
 }
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: QuadLane::certified, the
@@ -8172,6 +8255,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             lift_edge: quad_lane::certified_edge::<T>,
             lift_traversed: quad_lane::certified_traversed::<T>,
             material_sign: quad_lane::material_sign::<T>,
+            entered_face_rounds: quad_lane::entered_face_rounds::<T>,
         }
     }
 }
@@ -8264,7 +8348,8 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
     /// (`Interval::from_certified`).
     fn lift(self, x: T) -> Interval;
     /// The side a cylinder or sphere face's loops encode where no closed
-    /// form reads them (`quad_lane::material_sign`).
+    /// form reads them, and the face as it was entered to read it
+    /// (`quad_lane::material_sign`).
     fn material_sign(
         self,
         body: &Body<T>,
@@ -8272,7 +8357,18 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         loops: &[FlatLoop<T>],
         held: &[Point3<T>],
         band: Band,
-    ) -> Result<geom_brep::props::MaterialSign, PropsError>;
+    ) -> SideRead<T>;
+    /// [`Self::cut_face_rounds`] of a face [`Self::material_sign`]
+    /// entered (`quad_lane::entered_face_rounds`).
+    fn entered_face_rounds(
+        self,
+        face: &EnteredFace<T>,
+        same_sense: geom_brep::FaceSense,
+        band: Band,
+        window: RoundWindow,
+        about: Point3<Interval>,
+        height: Option<f64>,
+    ) -> Result<LaneRun, PropsError>;
     /// `crate::loop_winding::enclosed_winding_with`.
     fn enclosed_winding(
         self,
@@ -8350,8 +8446,19 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         loops: &[FlatLoop<T>],
         held: &[Point3<T>],
         band: Band,
-    ) -> Result<geom_brep::props::MaterialSign, PropsError> {
+    ) -> SideRead<T> {
         (self.material_sign)(body, surface, loops, held, band)
+    }
+    fn entered_face_rounds(
+        self,
+        face: &EnteredFace<T>,
+        same_sense: geom_brep::FaceSense,
+        band: Band,
+        window: RoundWindow,
+        about: Point3<Interval>,
+        height: Option<f64>,
+    ) -> Result<LaneRun, PropsError> {
+        (self.entered_face_rounds)(face, same_sense, band, window, about, height)
     }
     fn enclosed_winding(
         self,
@@ -8429,7 +8536,18 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _loops: &[FlatLoop<T>],
         _held: &[Point3<T>],
         _band: Band,
-    ) -> Result<geom_brep::props::MaterialSign, PropsError> {
+    ) -> SideRead<T> {
+        match self {}
+    }
+    fn entered_face_rounds(
+        self,
+        _face: &EnteredFace<T>,
+        _same_sense: geom_brep::FaceSense,
+        _band: Band,
+        _window: RoundWindow,
+        _about: Point3<Interval>,
+        _height: Option<f64>,
+    ) -> Result<LaneRun, PropsError> {
         match self {}
     }
     fn enclosed_winding(
@@ -8580,8 +8698,8 @@ mod wiring_rows {
     use super::{AtRestPolicy, QuadLane, ShellDoor, quad_lane};
 
     /// `Ok(())` when the quadrature door holds
-    /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form` and
-    /// `quad_lane::material_sign`;
+    /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form`,
+    /// `quad_lane::material_sign` and `quad_lane::entered_face_rounds`;
     /// otherwise the name of the field that moved.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_quadrature<T: geom_core::Certifies + geom_core::CertifiedBounds>()
@@ -8627,6 +8745,12 @@ mod wiring_rows {
             quad_lane::material_sign::<T> as fn(_, _, _, _, _) -> _,
         ) {
             return Err("material_sign is not `quad_lane::material_sign`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().entered_face_rounds,
+            quad_lane::entered_face_rounds::<T> as fn(_, _, _, _, _, _) -> _,
+        ) {
+            return Err("entered_face_rounds is not `quad_lane::entered_face_rounds`");
         }
         Ok(())
     }
