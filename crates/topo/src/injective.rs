@@ -861,8 +861,42 @@ pub(crate) struct Rim {
 /// another plane or at another band, it is derived afresh, as it is for a
 /// copy of the rim, which keeps nothing. What is kept may be that there is
 /// no image: a derivation refused is not tried again.
+///
+/// The images it has in charts of the plane turned for a corner
+/// ([`turned`]) are kept beside it, by the corner's vertex: every cell about
+/// the vertex is read in the one turned chart.
 #[derive(Debug, Default)]
-pub(crate) struct PlaneImage(std::sync::OnceLock<Box<ImageOf>>);
+pub(crate) struct PlaneImage {
+    kept: KeptImage,
+    turned: std::sync::Mutex<Vec<(VertexKey, KeptImage)>>,
+}
+
+/// One chart's image, once derived.
+type KeptImage = std::sync::Arc<std::sync::OnceLock<Box<ImageOf>>>;
+
+impl PlaneImage {
+    /// **The edge's image in the chart turned for the corner at `v`**, for the
+    /// rim of the face's boundary there: one for every cell that asks.
+    fn turned_at(&self, v: VertexKey) -> Self {
+        // A panic elsewhere leaves the list whole: it is only pushed to.
+        let mut held = self
+            .turned
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let kept = match held.iter().find(|(at, _)| *at == v) {
+            Some((_, kept)) => kept.clone(),
+            None => {
+                let kept = KeptImage::default();
+                held.push((v, kept.clone()));
+                kept
+            }
+        };
+        Self {
+            kept,
+            turned: Default::default(),
+        }
+    }
+}
 
 /// A plane's image of an edge, and what it is an image of.
 #[derive(Debug)]
@@ -1228,6 +1262,7 @@ pub(crate) mod near_run;
 
 mod one_run;
 mod quadric;
+mod turned;
 mod wall_row;
 use one_run::{StraightRun, straight_run};
 
@@ -10269,6 +10304,13 @@ fn partial_zero(
     })
 }
 
+/// The edges that bound a plane face in `piece`'s cell: its walls with a
+/// carrier.
+fn in_reach(piece: &Piece<'_>) -> Vec<usize> {
+    let carried = |&i: &usize| piece.boundary.edges.get(i).is_some_and(|e| e.arc.is_some());
+    piece.walls().into_iter().filter(carried).collect()
+}
+
 /// The planar presentation: the plane's chart through an affine map in
 /// which one line edge is `y = 0` and the face `y ≥ 0`, or, at a corner
 /// of two line edges, two of them.
@@ -10331,11 +10373,7 @@ fn present_plane<'a>(
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
     let orientation = b.orientation();
-    let edges: Vec<usize> = piece
-        .walls()
-        .into_iter()
-        .filter(|&i| b.edges.get(i).is_some_and(|e| e.arc.is_some()))
-        .collect();
+    let edges = in_reach(piece);
     let cell_u = iv(piece.u);
     let cell_v = iv(piece.v);
     // A plane has no periodic axis: no sheet to choose.
@@ -10347,7 +10385,11 @@ fn present_plane<'a>(
         near_vertices,
         band,
     ) {
-        return read;
+        // Neither axis of the chart reads the corner: a turned one may
+        // ([`turned`]).
+        return read.or_else(|unread| {
+            turned::present(piece, &edges, near_edges, near_vertices, band).ok_or(unread)
+        });
     }
     if edges.is_empty() {
         let zero = if near_vertices.is_empty() {
@@ -11842,7 +11884,7 @@ fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<Cha
     let arc = (carrier, *span);
     let kept = rim
         .plane_image
-        .0
+        .kept
         .get_or_init(|| Box::new(ImageOf::derived(arc, rim, frame, band)));
     if kept.is_of(arc, rim, frame, band) {
         kept.image.clone()

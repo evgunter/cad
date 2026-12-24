@@ -2,10 +2,12 @@
 id: a-reflex-corner-of-a-spline-edge-and-a-line-square-to-each-other-is-a-graph-over-neither-chart-axis
 kind: issue
 title: A plane face's reflex corner of a spline edge and a line, each along one of the chart's axes, is read as a run over neither, so a pair sharing the spline edge refuses Departure at the corner
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: embedgate/a-planes-corner-over-a-turned-axis
 ---
 
 ## Finding
@@ -14,7 +16,7 @@ Traced on the wavy loft's union with a block (`editor-core`
 `names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_…`), on the gate at
 ε 1e-9, and met on main by the same body asked a pair at a time
 (`crates/sweep/tests/a_plane_across_a_spline_wall_is_read_along_their_edge.rs`,
-whose two walls along `x` are left out for it).
+whose two walls along `x` meet it).
 
 - The plane `x = 1` cuts the loft's wall 9v1 along Edge 32v1, up to the loft's
   end, at Vertex 20v1. There the plane face's other edge is 22v3, the line where
@@ -35,16 +37,14 @@ whose two walls along `x` are left out for it).
 It is a fact of the chart's axes and not of the corner: the same corner turned
 within its plane would advance over both.
 
-## Next (EMBEDGATE's orchestrator, 2026-12-24)
+## What it does
 
-Built next, as a local change: the same run, with the same reader and the
-same refusals, read over another axis of a plane, whose chart may be turned at
-will.
-
-- Only where neither chart axis reads the corner, and on planes alone.
-- The axis is chosen from the two edges' own directions at the vertex. It is a
-  choice of where to look: any axis that certifies is sound.
-- What turning costs is in the enclosures, and no ε is granted for it.
+Where neither axis of a plane's chart reads such a corner, the corner is read
+in the plane's chart turned about its normal, by the same reader and with the
+same refusals, and mapped back (`crates/topo/src/injective/turned.rs`, whose
+docs hold the argument). The axis is chosen from the two edges' directions at
+the vertex and is only where to look. The turn's rounding is in the
+enclosures, and no ε is granted for it.
 
 The pairs of two spline walls beside this one, at the cut's other corners, are
 another cause (a side running on past the edge's cut end), traced by the
