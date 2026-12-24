@@ -207,8 +207,9 @@ question that is capped, since no ladder asks it:
   `Ranked`, and `link.rs` in the second of its two. With a limit:
   `chord_join.rs`, and `link.rs` in the first. With an unsettled question:
   `ray_walk.rs` (twice), `stands.rs` and `boolean/stretch_reading.rs`.
-- **`topo`'s `clearance.rs` has a cap of its own**, `NEAREST_STEPS`, added
-  after unit 1 was built and not on the counter.
+- **`topo`'s `clearance.rs` has a bound of its own**, `NEAREST_STEPS`, added
+  after unit 1 was built and not on the counter. It is construction ("What the
+  reading finds").
 - **That list is from a search for `Ranked::Capped` and `Refusal::Capped`**,
   so a `_` arm or a `matches!` that names neither is not on it.
 - **A ladder can keep a reached cap and answer at a later rung.** Its answer
