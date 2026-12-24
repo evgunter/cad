@@ -269,3 +269,78 @@ fn b5_a_corners_departure_is_the_chord() {
         "the course stands still and the corner reads {star:e}"
     );
 }
+
+/// A second span against `[0, l]`: flush at an end, equal, inside, across, beyond.
+fn against(r: &mut test_utils::fuzz::Rng, l: f64) -> (f64, f64) {
+    let (a, b) = (r.range(0.1, 0.45) * l, r.range(0.55, 0.9) * l);
+    match (r.range(0.0, 7.0)) as u32 {
+        0 => (0.0, b),
+        1 => (a, l),
+        2 => (0.0, l),
+        3 => (a, b),
+        4 => (a, l + b),
+        5 => (l, l + b),
+        _ => (-a, l + a),
+    }
+}
+
+fn pose(r: &mut test_utils::fuzz::Rng, turned: bool) -> Pose {
+    let far = [0.0, 1.0, 30.0, 500.0][r.range(0.0, 4.0) as usize];
+    Pose {
+        axis: [r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(0.1, 1.0)],
+        angle: if turned { r.range(0.1, 3.0) } else { 0.0 },
+        at: [
+            far * r.range(-1.0, 1.0),
+            far * r.range(-1.0, 1.0),
+            far * r.range(-1.0, 1.0),
+        ],
+    }
+}
+
+/// **Random booleans of two blocks, one dimension of the first boxed**: which
+/// take their middle's record whole. It asserts nothing: run it on a head and
+/// on its base with one `CAD_FUZZ_SEED` and one `REVIEW_DRAWS`, and compare the
+/// `DRAW` lines. Seeds of the second review: `0x11`, `0x12`, `0x13` and
+/// `0x1ba9936addde7f3c`.
+#[test]
+#[ignore = "a comparison of two trees, by hand"]
+fn draws_over_a_box() {
+    let mut r = test_utils::fuzz::start("b2");
+    let draws = std::env::var("REVIEW_DRAWS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(40);
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    for i in 0..draws {
+        let (lx, ly, lz) = (r.range(0.5, 3.0), r.range(0.5, 3.0), r.range(0.5, 2.0));
+        let mut a = Block {
+            profile: rect((0.0, lx), (0.0, ly)),
+            z: (0.0, lz),
+            yaw: 0.0,
+            moves: vec![],
+            top: false,
+        };
+        let b = Block {
+            profile: rect(against(&mut r, lx), against(&mut r, ly)),
+            z: against(&mut r, lz),
+            yaw: if r.range(0.0, 1.0) < 0.3 { 0.3 } else { 0.0 },
+            moves: vec![],
+            top: false,
+        };
+        match r.range(0.0, 4.0) as usize {
+            0 => a.top = true,
+            1 => a.moves = vec![(1, true), (2, true)],
+            2 => a.moves = vec![(r.range(0.0, 4.0) as usize, true)],
+            _ => a.moves = vec![(r.range(0.0, 4.0) as usize, false)],
+        }
+        let turned = r.range(0.0, 1.0) < 0.5;
+        let at = pose(&mut r, turned);
+        let half = [1e-6, 1e-4, 1e-3][r.range(0.0, 3.0) as usize];
+        let op = r.range(0.0, 3.0) as usize;
+        let says = over_box(&a, &b, at, op, half, 0)
+            .map_or_else(|| "no middle".to_owned(), |(says, _)| says);
+        println!("DRAW {i}: {says}");
+        *tally.entry(says).or_default() += 1;
+    }
+    println!("DRAWS {tally:?}");
+}
