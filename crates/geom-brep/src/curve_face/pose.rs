@@ -1026,6 +1026,18 @@ fn spline_composite<T: Decide>(
     in_plane.map_or(Pose::Isolated(Form(Formed::SplineComposite)), Pose::Lies)
 }
 
+geom_core::decisions! {
+    /// Whether a spline's span lies in a plane, read off its cover
+    /// ([`lies_in_plane`]).
+    enum SplinePlaneRead {
+        /// The question.
+        InPlane,
+        /// Its one reading: the cover's farthest support stands off the
+        /// plane.
+        Cover,
+    }
+}
+
 /// The answer of [`lies_in_plane`]'s question, the one it has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct InPlane;
@@ -1067,14 +1079,10 @@ fn lies_in_plane<T: Decide>(
     let at = (origin - Point3::origin()).dot(n);
     let farthest = (least - at).abs().max((most - at).abs());
     k_stats::ask(
-        "curve_face_pose_spline_in_plane",
+        SplinePlaneRead::InPlane,
         || {
-            let read = k_stats::decide_reported(
-                "curve_face_pose_spline_cover",
-                Margin::of(farthest),
-                band,
-            )
-            .map_err(AttemptEnd::Undecided)?;
+            let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
+                .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
             match read.sign {
                 Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
                 Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
