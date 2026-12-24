@@ -73,49 +73,6 @@ pub fn boundary_iso_u<T: SpanLocate>(
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(Built::new)
 }
 
-/// `column` run back: its knots reflected through 0
-/// ([`KnotVector::negated`](geom_core::spline::KnotVector::negated), exact for every vector), its control
-/// points and weights reversed, so on `[−b, −a]` its point at `t` is
-/// `column`'s at `−t`. A wrap edge a construction lays against its
-/// column's direction is carried by this (D1), on that reflected
-/// domain; the seam-class pcurve certification reads the relation back
-/// with [`KnotVector::is_reflection_of`](geom_core::spline::KnotVector::is_reflection_of).
-///
-/// The reflection about the column's own domain, `a + b − t`, is not
-/// offered: `a + b − k` is not an `f64` for most knots (`1 − fl(1/3)`,
-/// on a four-section loft's column), and a curve on rounded knots is
-/// not the column run back.
-#[must_use]
-pub fn reversed_column<T: SpanLocate>(column: &NurbsCurve3<T>) -> NurbsCurve3<T> {
-    NurbsCurve3::new(
-        column.knot_values().negated(),
-        column.control().iter().rev().copied().collect(),
-        column.weights().iter().rev().copied().collect(),
-    )
-    .unwrap_or_else(|e| unreachable!("a valid curve's net reversed onto its negated knots: {e}"))
-}
-
-/// **`carrier` run back**: the curve whose point at `t` is its own at
-/// `−t`. A net's is its reflection through 0 ([`reversed_column`]); any
-/// other's negates and permutes the numbers it stores
-/// ([`Curve3::reversed`]).
-///
-/// It is exact for every kind in those numbers: none is rounded. Run back
-/// twice it is `carrier` again, value for value, and bit for bit but that
-/// a knot or a spiric's offset stored as `-0.0` comes back `0.0`. An
-/// evaluation is another matter: the point read at `t` and the one read
-/// here at `−t` come by different roundings, and can differ by about
-/// `1e-15` of the curve's size.
-#[must_use]
-pub fn carrier_run_back<T: SpanLocate>(carrier: &Curve3<T>) -> Curve3<T> {
-    match carrier {
-        Curve3::Nurbs(net) => Curve3::Nurbs(std::sync::Arc::new(reversed_column(net))),
-        other => other
-            .reversed()
-            .unwrap_or_else(|| unreachable!("a net alone states no reversal of its own")),
-    }
-}
-
 /// The `v = 0` (`end = false`) or `v = 1` (`end = true`) boundary
 /// iso-curve of a clamped surface: the first/last v-column of the
 /// control net over `knots_u`, weights matching.

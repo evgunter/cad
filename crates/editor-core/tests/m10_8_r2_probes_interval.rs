@@ -249,7 +249,7 @@ fn r2_the_shape_report_attributes_each_decision_to_its_own_door() {
         let mut n = 0usize;
         let mut unnamed = 0usize;
         for s in &shapes {
-            if s.predicate == editor_core::AssertionRead::Bound.key() {
+            if s.predicate == editor_core::AssertionRead::Bound.erased() {
                 n += 1;
             }
             if s.predicate == geom_core::UNNAMED_PREDICATE {

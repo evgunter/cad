@@ -1492,7 +1492,7 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 /// `tw` at one end, so its far end `gx` is the joined edge's far
 /// parameter. Two chords of one section are spans of one curve, and one
 /// that leaves its site backward holds it run back
-/// ([`geom_brep::carrier_run_back`]), whose point at `t` is the curve's
+/// ([`geom::Curve3::reversed`]), whose point at `t` is the curve's
 /// own at `−t`: such a `gone` is read at its negated parameters. `None`
 /// otherwise, or where `gx` does not lie past `tw` away from `kept`.
 /// Exact, since a split restates its parent's carrier verbatim on both
@@ -1512,7 +1512,7 @@ fn carried_far<T: Decide>(
             (Some(x), Some(y)) if x == y
         )
     };
-    let run_back = || carrier.same_content(&geom_brep::carrier_run_back(gone));
+    let run_back = || carrier.same_content(&gone.reversed());
     let gx = if at_tw(gw) && carrier.same_content(gone) {
         gx
     } else if at_tw(-gw) && run_back() {
@@ -2071,7 +2071,7 @@ mod carry {
     #[test]
     fn a_curve_beside_itself_run_back_carries_at_the_negated_parameters() {
         for (kind, kept, twin) in carriers() {
-            let back = geom_brep::carrier_run_back;
+            let back = geom::Curve3::reversed;
             let gone = back(&kept);
             assert_eq!(
                 carried_far(&kept, 0.4, false, &gone, (-0.4, -0.7)),
@@ -2473,7 +2473,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.key()),
+            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -2540,7 +2540,10 @@ mod undecided_text {
                 geom_brep::PcurveCertifyError::Escalated {
                     check: geom_brep::PcurveCheck::ChartClass,
                     sample: 0,
-                    cause: diag("pcurve_probe", MarginDiag::value(3e-9)),
+                    cause: diag(
+                        geom_core::test_support::StandIn::Reading.erased(),
+                        MarginDiag::value(3e-9),
+                    ),
                 },
                 false,
             ),
@@ -2556,7 +2559,10 @@ mod undecided_text {
                 geom_brep::PcurveCertifyError::Escalated {
                     check: geom_brep::PcurveCheck::ChartWinding,
                     sample: 0,
-                    cause: diag("pcurve_probe", MarginDiag::value(3e-9)),
+                    cause: diag(
+                        geom_core::test_support::StandIn::Reading.erased(),
+                        MarginDiag::value(3e-9),
+                    ),
                 },
                 true,
             ),
@@ -2642,7 +2648,7 @@ mod undecided_text {
     }
 
     /// The undecided escalation at `margin`, read by `predicate`.
-    fn diag(predicate: &'static str, margin: MarginDiag) -> Indeterminate {
+    fn diag(predicate: geom_core::Predicate, margin: MarginDiag) -> Indeterminate {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
@@ -2669,14 +2675,14 @@ mod undecided_text {
     fn the_booleans_undecided_join_ends_once() {
         let regularity = |margin| {
             boolean_text(JoinReading::Regularity(diag(
-                geom_brep::WedgeRead::Arm.key(),
+                geom_brep::WedgeRead::Arm.erased(),
                 margin,
             )))
         };
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
                 geom_brep::IsoFamilyRefusal::Undecided(diag(
-                    geom_brep::ChartClass::RadialMoving.key(),
+                    geom_brep::ChartClass::RadialMoving.erased(),
                     margin,
                 )),
             ))
@@ -3887,7 +3893,7 @@ mod at_rest_standing {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let readings = [

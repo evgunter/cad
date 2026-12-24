@@ -19,7 +19,7 @@ use crate::drafts::{
     CommitFault, CountOf, Drafts, PROFILE_NOUN, PlacementField, PlacementFields, TO_CROSSING,
     unentered,
 };
-use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
+use crate::forms::{PatternLayoutChoice, boolean_op_label};
 use crate::frame::{self, Tone};
 use crate::marks::{PairRole, Referent, Shown};
 use crate::nodes;
@@ -224,7 +224,7 @@ fn halves_drawn(
             // One button per half the KERNEL has, in its order: the row
             // offers the vocabulary, never a copy of it.
             for half in SplitHalf::ALL {
-                if crate::widgets::clicked_away(&ui.button(split_half_label(half))) {
+                if crate::widgets::clicked_away(&ui.button(half.name())) {
                     chosen = Some((i, half));
                 }
             }
@@ -4655,15 +4655,14 @@ mod tests {
         let mut tool = crate::combine::SplitTool::new();
         tool.pick(&doc, split);
         let mut chosen = None;
-        let drawn =
-            painted_after_clicking(crate::nodes::split_half_label(SplitHalf::Below), |ui| {
-                let by = Speaker::of(&doc);
-                if let Some(choice) =
-                    seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
-                {
-                    chosen = Some(choice);
-                }
-            });
+        let drawn = painted_after_clicking(SplitHalf::Below.name(), |ui| {
+            let by = Speaker::of(&doc);
+            if let Some(choice) =
+                seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
+            {
+                chosen = Some(choice);
+            }
+        });
         assert!(drawn.contains("half not chosen"), "{drawn}");
         assert_eq!(chosen, Some((0, SplitHalf::Below)), "{drawn}");
     }

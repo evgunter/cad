@@ -591,7 +591,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             .breakpoint_values()
             .unwrap_or_default();
         if self.flipped {
-            breaks.into_iter().rev().map(|k| -k).collect()
+            breaks.into_iter().rev().map(|k| 0.0 - k).collect()
         } else {
             breaks
         }
@@ -599,15 +599,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
 
     /// A stored view in the carrier's sense.
     fn oriented(&self, net: NurbsCurve3<T>) -> NurbsCurve3<T> {
-        if !self.flipped {
-            return net;
-        }
-        NurbsCurve3::new(
-            net.knot_values().negated(),
-            net.control().iter().rev().copied().collect(),
-            net.weights().iter().rev().copied().collect(),
-        )
-        .unwrap_or_else(|e| unreachable!("a valid net reversed onto its negated knots: {e}"))
+        if self.flipped { net.reversed() } else { net }
     }
 
     /// A certified lower bound on the speed over the whole loop

@@ -39,6 +39,10 @@ wrote:
 - `an-edge-refusal-reports-a-distance-that-follows-the-band`, which also
   has a crossing-rods witness.
 
+These were measured before PR 10227 (`importgate/spline-runs-back`) was merged
+here. It makes a spline carrier reverse, so the first message should be gone;
+what those two results answer now was not measured.
+
 Whether each native case has its row's cause was not traced. This row is
 for the round trip itself, which closing one of the three need not mend.
 

@@ -2170,14 +2170,7 @@ fn oriented_arc<T: Decide>(
             ArcEnd::At(th2) => turn.run_from(th2, th1),
             ArcEnd::WholeTurn => turn.length(),
         };
-        let flipped = conic
-            .carrier()
-            .reversed()
-            .ok_or(JoinError::SectionInvariant {
-                face,
-                what: "a section curve that does not reverse (a section curve is a circle, an \
-                       ellipse or a spiric)",
-            })?;
+        let flipped = conic.carrier().reversed();
         let th1f = T::zero() - th1;
         Ok((flipped, th1f, th1f + span))
     }
@@ -2698,7 +2691,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
         // gate by the mef/mekr caller. No arc-side rule applies: a line
         // has no complementary candidate.
         SectionCase::Tangent(line) => {
-            let (Some(ruling), Some(back)) = (line.as_line(), line.reversed()) else {
+            let Some(ruling) = line.as_line() else {
                 return Err(JoinError::SectionInvariant {
                     face,
                     what: "tangent classification carried a non-line",
@@ -2726,7 +2719,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 diag: diag.erased(),
             })? {
                 Sign::Positive => (line.clone(), t1, t2),
-                Sign::Negative => (back, T::zero() - t1, T::zero() - t2),
+                Sign::Negative => (line.reversed(), T::zero() - t1, T::zero() - t2),
                 Sign::Zero => {
                     return Err(JoinError::SectionInvariant {
                         face,
@@ -3311,7 +3304,7 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 ///
 /// **A chord is the component's whole carrier and the span between its
 /// sites**, whatever the carrier's kind, run back where the chord leaves
-/// backward ([`geom_brep::carrier_run_back`], `t ↦ −t`). So the two solids' chords
+/// backward ([`geom::Curve3::reversed`], `t ↦ −t`). So the two solids' chords
 /// hold one curve, and the edge door reads the component's certificate for
 /// each ([`geom_brep::Kept::Component`]). A fitted component's chord also
 /// carries its arc with that evidence of lying on both surfaces
@@ -3513,11 +3506,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let (carrier, t_start, t_end) = if up {
         (carrier, t1, t2)
     } else {
-        (
-            geom_brep::carrier_run_back(&carrier),
-            T::zero() - t1,
-            T::zero() - t2,
-        )
+        (carrier.reversed(), T::zero() - t1, T::zero() - t2)
     };
     let partner = match ctx.partner_key {
         Some(k) => k,
@@ -3729,7 +3718,7 @@ impl<T: Decide> SegmentCurve<T> {
 }
 
 /// `spec` run back: the same locus from its other end
-/// ([`geom_brep::carrier_run_back`]). A scaffold names its start point's trajectory, so it is
+/// ([`geom::Curve3::reversed`]). A scaffold names its start point's trajectory, so it is
 /// re-stated from the other end; any other description is read as
 /// [`chord_description`] reads it.
 fn run_back<T: Decide>(
@@ -3738,7 +3727,7 @@ fn run_back<T: Decide>(
     chart: Option<SurfaceKey>,
 ) -> Result<EdgeCurveSpec<T>, JoinError> {
     let invariant = |what| JoinError::SectionInvariant { face, what };
-    let carrier = geom_brep::carrier_run_back(&spec.carrier);
+    let carrier = spec.carrier.reversed();
     let (t0, t1) = (T::zero() - spec.param_end, T::zero() - spec.param_start);
     match &spec.description {
         geom_brep::EdgeDescriptionSpec::Scaffold(_) => match carrier {
