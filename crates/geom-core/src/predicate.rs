@@ -3024,7 +3024,7 @@ pub struct Indeterminate {
     /// The named predicate being decided, when a caller attached one via
     /// [`Indeterminate::with_predicate`]. `None` as produced by
     /// [`Decide::sign_within`] itself, which cannot know its caller.
-    pub predicate: Option<&'static str>,
+    pub predicate: Option<crate::Predicate>,
 }
 
 /// **The mark a `&'static str` name slot carries for an escalation that
@@ -3033,7 +3033,7 @@ pub struct Indeterminate {
 /// payload or a recorder slot must hold a name, rather than being
 /// credited to some decision. It is a mark, never a funnel name: no
 /// decision is made under it.
-pub const UNNAMED_PREDICATE: &str = "<unnamed>";
+pub const UNNAMED_PREDICATE: crate::Predicate = "<unnamed>";
 
 /// The unified sub-ε_input recourse sentence (the two-tolerance
 /// principle, D4 ¶1 addendum, #129): below ε_input, "exactly on the
@@ -3572,7 +3572,7 @@ impl Indeterminate {
     /// second `with_predicate` would let an outer layer win), but the
     /// convention is that no outer layer calls it: overwriting the leaf's
     /// name would erase which decision actually went indeterminate.
-    pub fn with_predicate(self, name: &'static str) -> Self {
+    pub fn with_predicate(self, name: crate::Predicate) -> Self {
         Self {
             predicate: Some(name),
             ..self
@@ -3581,10 +3581,10 @@ impl Indeterminate {
 
     /// The decision this escalation was decided under, as the family `D`
     /// declares it: `None` where another family decided it, or where it
-    /// names none ([`crate::decision::Predicate::decided`]).
+    /// names none ([`crate::decision::Decision::of`]).
     #[must_use]
     pub fn decided<D: crate::decision::Decision>(&self) -> Option<D> {
-        self.predicate.and_then(D::of_key)
+        self.predicate.and_then(D::of)
     }
 
     /// The margin-payload view (name + margin data + band, no recourse

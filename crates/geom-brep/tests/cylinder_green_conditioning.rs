@@ -226,7 +226,7 @@ fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
 /// **A hole is a ring wound against its face.** A rectangle with a
 /// rectangular hole: wound CW about the outward normal the hole is
 /// subtracted; handed CCW, the same way as its face, it would be ADDED
-/// silently, so it refuses (`props_ring_winding`).
+/// silently, so it refuses (`geom_brep::FaceRead::RingWinding`).
 #[test]
 fn a_ring_wound_against_its_face_is_a_hole_and_one_wound_with_it_refuses() {
     let (surface, build) = framed(1.0, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
@@ -262,7 +262,7 @@ fn a_ring_wound_against_its_face_is_a_hole_and_one_wound_with_it_refuses() {
 /// cylinder's band between whole rims at `v = 0` and `v = 1`, with the
 /// square hole `[0.3, 0.6]²`: wound against the face it measures
 /// `2π − 0.09` stored first, middle or last; wound with it, it refuses
-/// (`props_ring_winding`) wherever it is stored. Read by position, a
+/// (`geom_brep::FaceRead::RingWinding`) wherever it is stored. Read by position, a
 /// hole stored first is the face's own loop and is never asked.
 #[test]
 fn a_band_reads_its_holes_by_winding_in_any_loop_order() {
