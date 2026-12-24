@@ -22,8 +22,8 @@ use geom_core::{Band, Decide, Margin, Real, Sign};
 
 use super::side::{Loop, Row};
 use super::{
-    Chain, Channel, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
-    loops_side, window_arms,
+    Chain, Channel, ChartSideUnread, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart,
+    bezier_cells, gap, lifted, loops_side, window_arms,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideUnread, Pending, Side};
@@ -51,8 +51,8 @@ pub(crate) enum LoopsUnread {
     Unplaced(RingPlacementError),
     /// The chart or a loop's chain is not read.
     Chain(SplineTrimGap),
-    /// A loop's own way round was not decided.
-    Way(usize),
+    /// A loop's own way round was not decided, and why.
+    Way(usize, ChartSideUnread),
     /// A ring runs the way the outer loop does.
     WoundAlike(usize),
     /// Two loops were not shown apart: they cross, touch, or come closer
@@ -123,7 +123,8 @@ fn chains_bound_a_region<T: Decide>(
             pieces: &chain.pieces,
             rows: edges.get(i).map_or(&[], Vec::as_slice),
         };
-        let way = loops_side(sheet, chart, &[one], None, band).map_err(|_| LoopsUnread::Way(i))?;
+        let way =
+            loops_side(sheet, chart, &[one], None, band).map_err(|why| LoopsUnread::Way(i, why))?;
         if *round.get_or_insert(way) == way && i > 0 {
             return Err(LoopsUnread::WoundAlike(i));
         }

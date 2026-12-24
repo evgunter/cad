@@ -1123,13 +1123,14 @@ pub(crate) enum ChartSideUnread {
     /// side.
     Unencoded,
     /// No point that the loops wind round was found to stand clear of them,
-    /// which leaves the side undecided at the tolerance
-    /// ([`side::SideUnread::Thin`], with how far the deepest one found
-    /// stands off).
-    Thin(Indeterminate),
-    /// A loop crosses itself or another, or two run alike
-    /// ([`side::SideUnread::Crosses`]).
-    Crosses,
+    /// which leaves the side undecided ([`side::SideUnread::NotFound`], with
+    /// how far the deepest one found stands off): the loops are too thin at
+    /// the tolerance, or the search missed the point.
+    NotFound(Indeterminate),
+    /// The loops bound no one region: one crosses itself or another, two run
+    /// alike, or a ring lies outside the outline
+    /// ([`side::SideUnread::NoOneRegion`]).
+    NoOneRegion,
     /// The certificate's cap was reached ([`side::SideUnread::RanOut`]).
     RanOut(geom_core::work::RanOut),
 }
@@ -1137,8 +1138,8 @@ pub(crate) enum ChartSideUnread {
 impl From<side::SideUnread> for ChartSideUnread {
     fn from(unread: side::SideUnread) -> Self {
         match unread {
-            side::SideUnread::Thin(gap) => Self::Thin(gap),
-            side::SideUnread::Crosses => Self::Crosses,
+            side::SideUnread::NotFound(gap) => Self::NotFound(gap),
+            side::SideUnread::NoOneRegion => Self::NoOneRegion,
             side::SideUnread::RanOut(out) => Self::RanOut(out),
             side::SideUnread::NoBox => Self::Chain(SplineTrimGap::NoBox),
             side::SideUnread::NoCells => Self::Chain(SplineTrimGap::NoCells),

@@ -57,5 +57,7 @@ one place, and bisects its radius. It asks nothing but how far the nearest
 edge is and how often the loops wind (`Field`), so `Region::search` could be
 replaced by it. It takes no axes from the first edge, though past 256 edges
 it too looks from some of them only. It is not proved to miss none
-(`the-search-for-a-spline-faces-point-is-not-proved-to-find-one`). The
-planar reader is not changed here.
+(`the-search-for-a-spline-faces-point-is-not-proved-to-find-one`), and past
+1,024 corners what it finds can still move with the corner that the loop is
+stated from. That has to go before it can serve the planar reader, whose two
+faces of one loop have to agree. The planar reader is not changed here.

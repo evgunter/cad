@@ -1797,8 +1797,9 @@ pub enum ValidationError {
     ///   no pieces of; a weight not shown positive or a coordinate with no
     ///   finite bracket; a chart whose Bézier cells do not cut, where a
     ///   joint is closed by a segment; no point found that the loops wind
-    ///   round and that stands clear of them (`Thin`); loops that cross, or
-    ///   run alike (`Crosses`); and a reading that reached its cap
+    ///   round and that stands clear of them (`NotFound`); loops that bound
+    ///   no one region, since they cross, run alike, or lie outside each
+    ///   other (`NoOneRegion`); and a reading that reached its cap
     ///   (`RanOut`). *Not yet:* each of the last three is a side that the
     ///   tolerance or the work leaves open, and is to refuse
     ///   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`);

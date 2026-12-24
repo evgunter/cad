@@ -13,19 +13,35 @@
 //!
 //! # What a movement in space is in the chart
 //!
-//! A point of a loop is a point `C` of an edge's carrier, which stands up
-//! to ε off the sheet where the edge is a fit, and it stands in the chart
-//! where its foot does. *Premise:* the foot moves continuously as the
-//! point does, which fails only on a sheet that curves within some ε.
+//! A point `C` of a loop stands in the chart where its foot does. It is a
+//! point of an edge's carrier, up to ε off the sheet where the edge is a
+//! fit ([`geom_brep::PcurveCheck::MapResidual`] and
+//! [`geom_brep::PcurveCheck::Envelope`]); or of the segment from a vertex to
+//! the carrier's end, up to ε off that end
+//! ([`geom_brep::CertCheck::EndpointStart`] and
+//! [`geom_brep::CertCheck::EndpointEnd`]), so up to 2ε off the sheet.
+//! Nothing holds a vertex to a spline sheet itself.
 //!
 //! A movement carries a loop over `q` only if some moved point `C'` has
-//! its foot at `q`, so stands on the sheet's normal at `S(q)`. It is
-//! within ε of `C`, which is within ε of the sheet, so it stands no higher
-//! than 2ε. So `q` is safe where every point `C` of every edge stands
+//! its foot at `q`, so stands on the sheet's normal at `S(q)`. Then `C`,
+//! within ε of `C'`, is within ε of that line, and it is as high as it
+//! stands off the sheet: `√2·ε` from `S(q)` at the most on a carrier, and
+//! `√5·ε` at a vertex. So `q` is safe where every point `C` of every edge
+//! stands
 //!
 //! - farther than ε from the whole normal line at `S(q)`: its
 //!   **sideways** distance `|(C − S(q)) × n|`; or
-//! - farther than 3ε from `S(q)` itself.
+//! - farther than 3ε from `S(q)` itself, which is past `√5·ε` and leaves
+//!   some room for a sheet that bends away from its tangent plane.
+//!
+//! *Premise:* the foot moves continuously as the point does. It fails on a
+//! sheet that curves within a few ε, that comes that near to itself, or
+//! that folds. What is asked there is no weaker. The points of every edge
+//! are measured from `q` in space, whichever part of the sheet they belong
+//! to, so another part that comes near makes a point fail, and never pass;
+//! at a crease or where the chart has no normal, `q` has no line to be
+//! beside and the 3ε alone is asked; and the winding is counted in the
+//! chart, where a sheet that lies on itself is still laid out flat.
 //!
 //! The plain distance alone does not do: a point ε off the sheet whose
 //! foot is `0.1ε` beside `q` is `1.005ε` from `S(q)`, and a movement by
@@ -53,12 +69,24 @@
 //! # What the loops are held to
 //!
 //! They wind round every point 0 times or `s` times, one `s` of 1 or −1.
-//! In a figure of eight the two lobes disagree. So the winding is asked on
-//! both sides of every edge looked from before `s` is accepted, and one
-//! clear point that says otherwise refuses ([`SideUnread::Crosses`]). That
-//! is evidence and no certificate: a lobe thinner than the reading, or
-//! that no looked-at place is beside, is not seen
+//! In a figure of eight the two lobes disagree. So `s` is accepted only
+//! where every other clear point **of the same level of the search** agrees,
+//! and one that says otherwise refuses ([`SideUnread::NoOneRegion`]). Most
+//! faces are read at the first level, whose points stand on both sides of
+//! some places of each loop, half way to the rest of the loops
+//! ([`crate::clear_point::beside`]). That is evidence and no certificate. A
+//! lobe that holds none of those points is not seen, nor is one so narrow
+//! that half way into it is not clear: a lobe 4ε wide beside a wide one
 //! (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`).
+//!
+//! # What `f64` rounds
+//!
+//! No rounding is charged (`docs/DESIGN.md` `[simple.conditioned]`), so at
+//! `f64` a loop whose coordinates are coarser than ε may read either way. No
+//! door asks a spline for its stored extent (`geom::cover`), so what keeps
+//! such a loop out is the session box, asked at the finish; and for a net
+//! that reaches far past its own face, nothing does
+//! (`work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`).
 
 use core::cell::OnceCell;
 use core::ops::Range;
@@ -68,11 +96,12 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Pick, choose};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{
-    Band, Decide, Indeterminate, Interval, Lit, Margin, Point3, Real, Sign, SizedPass, Vec3, lit,
+    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SizedPass, Vec3, lit,
 };
 
 use super::{Patch, Piece, Rect, bezier_cells, middle, periods_onto};
 use crate::clear_point::{Field, Found, Touch, beside, levels};
+use crate::edge_pieces::{FINEST_PIECE, MOST_PIECES, off_piece, piece_length};
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -91,15 +120,6 @@ geom_core::decisions! {
 /// (`docs/predicate-dimension-audit.md`).
 const CHOICES: &str = "F74";
 
-/// The floor, in shares of ε: a piece of an edge this short that is not
-/// clear puts the edge within that much of not being, and is not cut
-/// again.
-const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
-
-/// The most pieces an edge's span is halved into, or a joint's segment:
-/// past it a parameter has no more bits to cut.
-const MOST_PIECES: u64 = 1 << 52;
-
 /// How many pieces one face's reading may measure off the points it is
 /// asked about.
 const PIECES: Cap = Cap::new(
@@ -117,6 +137,20 @@ const HALVED: usize = 60;
 /// The most periods that a point is moved by: a chart that takes more has
 /// no bits left for a place in it.
 const MOST_PERIODS: f64 = 1e12;
+
+/// How far past the end of an open channel, in shares of the channel, a
+/// place is still taken to be at that end: a chain held about the chart's
+/// start ends a rounding off the domain's own.
+const PAST_THE_END: f64 = 1e-12;
+
+/// How near to where a loop starts, in shares of the coordinates, a ray may
+/// not pass: a loop that winds the channel starts and ends on two copies of
+/// one place, and a rounding may put them on either side of the ray.
+const NEAR_A_SEAM: f64 = 1e-12;
+
+/// The cosine of the turn past which two pieces run on into each other, and
+/// a disc that touches the one touches the other.
+const RUNS_ON: f64 = 1.0 - 1e-4;
 
 /// The chords that the search reads a curved edge as.
 const CHORDS: usize = 16;
@@ -155,15 +189,19 @@ pub(super) struct Loop<'a, S: Real> {
 /// Why the loops' side is not read.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum SideUnread {
-    /// No point that they wind round was found to stand clear of them; the
-    /// gap is how far off every edge the deepest one found stands.
-    Thin(Indeterminate),
-    /// They wind round one clear point as they do not round another, or
-    /// more than once round one: a loop crosses itself or another, or two
-    /// run alike.
-    Crosses,
-    /// A point was found, and the pieces that would have shown it clear
-    /// ran past their cap.
+    /// No point that they wind round was found to stand clear of them:
+    /// there is none, the loops being too thin, or the search missed it
+    /// ([`crate::clear_point`]). The gap is how far off every edge the
+    /// deepest one found stands.
+    NotFound(Indeterminate),
+    /// **The loops bound no one region**: they wind round one clear point as
+    /// they do not round another, or more than once round one. A loop
+    /// crosses itself or another, or two run alike, or a ring lies outside
+    /// the outline.
+    NoOneRegion,
+    /// The pieces that would show a point clear ran past their cap. Which
+    /// side the loops bound is left open, though one point may have been
+    /// shown: whether another winds otherwise was not told.
     RanOut(RanOut),
     /// A piece of a chain has no box: a weight not shown positive, or a
     /// coordinate with no finite bracket.
@@ -191,6 +229,8 @@ pub(super) struct Sheet<'a, S: Real> {
     seams: Vec<[f64; 2]>,
     reach: Rect,
     edges: Vec<Run<'a, S>>,
+    /// Which of them are each loop's.
+    loops: Vec<Range<usize>>,
     /// The pieces that close a joint.
     closing: Vec<&'a Piece<S>>,
     eps: f64,
@@ -274,10 +314,19 @@ fn mid_vec<S: Decide>(v: Vec3<S>) -> Vec3<f64> {
     Vec3::new(middle(v.x), middle(v.y), middle(v.z))
 }
 
-/// How far `v` stands, off the normal line or past the segment of it that
-/// a moved point can stand on (module docs), so that more than ε is clear.
-fn stands(v: Vec3<f64>, normal: Vec3<f64>, eps: f64) -> f64 {
-    v.cross(normal).norm().max(v.norm() - 2.0 * eps)
+/// **How far a point of an edge stands, so that more than ε is clear**
+/// (module docs): `sideways`, its distance from the sheet's normal line at
+/// `q`, or `plain`, its distance from `q`, less the 2ε that a moved point
+/// can stand up that line. `None` for `sideways` where the chart has no
+/// one normal at `q`.
+fn stands<S: Real>(sideways: Option<S>, plain: S, eps: S) -> S {
+    let past = plain - eps * S::lit(lit!(2.0));
+    sideways.map_or(past, |s| s.max(past))
+}
+
+/// [`stands`], of the vector `v` from `q`.
+fn vector_stands(v: Vec3<f64>, normal: Vec3<f64>, eps: f64) -> f64 {
+    stands(Some(v.cross(normal).norm()), v.norm(), eps)
 }
 
 fn hull(a: Rect, b: Rect) -> Rect {
@@ -362,13 +411,20 @@ impl<S: Decide<Value = S>> Run<'_, S> {
     /// The chart point this share along the edge as its loop runs it, and
     /// the way it runs there.
     fn image_at(&self, share: f64) -> ([f64; 2], [f64; 2]) {
+        let (piece, t) = self.piece_at(share);
+        bezier(&self.image[piece], t)
+    }
+
+    /// Which piece of the image this share along the edge is on, and the
+    /// share along that.
+    fn piece_at(&self, share: f64) -> (usize, f64) {
         #[allow(clippy::cast_precision_loss)] // a chain's pieces
         let along = share * self.image.len() as f64;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // in 0..len
         let k = (along as usize).min(self.image.len() - 1);
         #[allow(clippy::cast_precision_loss)]
         let t = along - k as f64;
-        bezier(&self.image[k], t)
+        (k, t)
     }
 }
 
@@ -393,6 +449,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             seams: Vec::new(),
             reach: Rect::point(0.0, 0.0),
             edges: Vec::new(),
+            loops: Vec::new(),
             closing: Vec::new(),
             eps: band.zero(),
             across: 0.0,
@@ -425,6 +482,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             let last = sheet.edges.len();
             if first < last {
                 sheet.edges[first].before = last - 1;
+                sheet.loops.push(first..last);
             }
         }
         let boxes = sheet.chains.iter().map(|c| c.runs[0].rect);
@@ -507,7 +565,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                     (x - ((x - lo) / p).floor() * p).clamp(lo, hi)
                 }
                 None => {
-                    let by = (hi - lo) * 1e-12;
+                    let by = (hi - lo) * PAST_THE_END;
                     if !(x >= lo - by && x <= hi + by) {
                         return None;
                     }
@@ -549,7 +607,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
 
     /// [`Self::off_run`], and the point of the edge that stands there.
     fn nearest(&self, run: &Run<'_, S>, q: &Place, least: f64) -> (f64, Point3<f64>) {
-        let stands = |p: Point3<f64>| stands(p - q.point, q.normal, self.eps);
+        let stands = |p: Point3<f64>| vector_stands(p - q.point, q.normal, self.eps);
         let (centre, reach) = run.ball;
         if (centre - q.point).norm() - reach - 2.0 * self.eps >= least {
             return (least, q.point);
@@ -631,7 +689,8 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 let q = Rect { u, v };
                 let (cu, cv) = q.centre();
                 let across = [cu, cv][1 - up];
-                let tie = |x: f64| (x - across).abs() <= 1e-12 * (1.0 + x.abs() + across.abs());
+                let tie =
+                    |x: f64| (x - across).abs() <= NEAR_A_SEAM * (1.0 + x.abs() + across.abs());
                 if self.seams.iter().any(|s| tie(s[1 - up])) {
                     return None;
                 }
@@ -666,11 +725,9 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     /// **Whether every edge stands clear of `spot`** (module docs): decided
     /// once, on the least of the pieces' clearances.
     ///
-    /// A piece of a curve no longer than `L` lies in the ellipse of the
-    /// points whose distances to its ends add up to `L` at most, and so
-    /// does its image on the plane across the normal. So it stands off by
-    /// at least half of what its two ends' distances have over `L`, both
-    /// from the normal line and from the point.
+    /// What a piece's ends and its length say of it ([`off_piece`]) holds
+    /// of its image on the plane across the normal too, so of its distance
+    /// from the normal line as from the point.
     fn stands_clear(
         &self,
         spot: &Spot<S>,
@@ -679,21 +736,15 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     ) -> Result<bool, SideUnread> {
         let eps: S = band.zero_width().at();
         let finest: S = band.zero_width().times(FINEST_PIECE).at();
-        let two = S::lit(lit!(2.0));
-        let half = S::lit(lit!(0.5));
         let mut clearances: Vec<S> = Vec::new();
         let positive =
             |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
-        let past = |sideways: Option<S>, plain: S| {
-            let plain = plain - eps * two;
-            sideways.map_or(plain, |s| s.max(plain))
-        };
         let off = |a: Point3<S>, b: Point3<S>, length: S| {
             let (a, b) = (a - spot.point, b - spot.point);
             let sideways = spot
                 .normal
-                .map(|n| (n.cross(a).norm() + n.cross(b).norm() - length) * half);
-            past(sideways, (a.norm() + b.norm() - length) * half)
+                .map(|n| off_piece(n.cross(a).norm() + n.cross(b).norm(), length));
+            stands(sideways, off_piece(a.norm() + b.norm(), length), eps)
         };
         let off_line = |a: Point3<S>, b: Point3<S>| {
             let origin = Point3::new(S::zero(), S::zero(), S::zero());
@@ -703,7 +754,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             };
             let (a, b) = (a - spot.point, b - spot.point);
             let sideways = spot.normal.map(|n| from(n.cross(a), n.cross(b)));
-            past(sideways, from(a, b))
+            stands(sideways, from(a, b), eps)
         };
         for run in &self.edges {
             let Some(edge) = run.edge else {
@@ -775,7 +826,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             Margin::sign_of(least - eps),
             Band::enclosure_sign(),
         )
-        .map_err(|e| SideUnread::Thin(e.erased()))?;
+        .map_err(|e| SideUnread::NotFound(e.erased()))?;
         Ok(stands_off == Sign::Positive)
     }
 
@@ -795,7 +846,6 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     ) -> Result<Option<S>, SideUnread> {
         let positive =
             |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
-        let two = S::lit(lit!(2.0));
         let mut least: Option<S> = None;
         let mut pieces = vec![(1_u64, piece.clone())];
         while let Some((n, piece)) = pieces.pop() {
@@ -825,8 +875,8 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                     .flatten()
                     .reduce(S::max)
             });
-            let plain = along(sum).map(|d| d - eps * two);
-            let off = [sideways, plain].into_iter().flatten().reduce(S::max);
+            // With no one way to the points, the normal line alone is asked.
+            let off = along(sum).map_or(sideways, |plain| Some(stands(sideways, plain, eps)));
             if let Some(d) = off
                 && positive(d - eps)
             {
@@ -902,10 +952,13 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     }
 
     /// [`Self::side`], and the place that it is read at.
+    ///
+    /// A certificate that reaches the cap ends the reading, whatever it was
+    /// asked for. A point that winds otherwise and could not be tried would
+    /// leave the answer to the cap.
     fn side_at(&self, band: Band) -> Result<(Sign, Place), SideUnread> {
         let mut spent = Counter::new(Allowed::fixed(PIECES));
         let mut deepest = 0.0_f64;
-        let mut ran_out = None;
         let looked = core::iter::once_with(|| beside(self, self.eps)).chain(levels(self, self.eps));
         for mut found in looked {
             found.sort_by(|a, b| b.clear.total_cmp(&a.clear));
@@ -916,13 +969,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 if f.clear.is_nan() || f.clear <= self.eps {
                     return Ok(false);
                 }
-                match self.stands_clear(&self.spot(f.at.at), band, &mut spent) {
-                    Err(SideUnread::RanOut(out)) => {
-                        ran_out = Some(out);
-                        Ok(false)
-                    }
-                    read => read,
-                }
+                self.stands_clear(&self.spot(f.at.at), band, &mut spent)
             };
             let mut side = None;
             for f in found.iter().filter(|f| f.winds.abs() == 1) {
@@ -936,7 +983,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             let once = |f: &&Found<Place>| f.winds.abs() != 1 || read.is_some();
             for f in found.iter().filter(once) {
                 if f.winds != 0 && Some(f.winds) != read && shown(f)? {
-                    return Err(SideUnread::Crosses);
+                    return Err(SideUnread::NoOneRegion);
                 }
             }
             if let Some((side, at)) = side {
@@ -948,10 +995,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 return Ok((side, at));
             }
         }
-        Err(ran_out.map_or_else(
-            || SideUnread::Thin(gap::<S>(deepest, band)),
-            SideUnread::RanOut,
-        ))
+        Err(SideUnread::NotFound(gap::<S>(deepest, band)))
     }
 }
 
@@ -968,14 +1012,6 @@ fn gap<S: Decide>(d: f64, band: Band) -> Indeterminate {
             geom_core::k_stats::gate_rejection(SplineSideRead::Gap, decided, band, passes).erased()
         }
         Err(source) => source.erased(),
-    }
-}
-
-/// An upper bound on the length of `carrier` over `span`.
-fn piece_length<S: Decide>(carrier: &Curve3<S>, (a, b): (S, S)) -> S {
-    match carrier {
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::length_hi(carrier, a, b),
-        _ => geom::carrier_speed::speed_sup_between(carrier, a, b).to_meters((b - a).abs()),
     }
 }
 
@@ -1064,13 +1100,18 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
     type Place = Place;
     type Grown = Grown;
 
-    fn edges(&self) -> usize {
-        self.edges.len()
+    fn loops(&self) -> &[Range<usize>] {
+        &self.loops
+    }
+
+    fn pieces(&self, i: usize) -> usize {
+        self.edges[i].image.len()
     }
 
     fn grown(&self, touch: Touch) -> Option<Grown> {
-        let left_at = |i: usize, share: f64| {
-            let (at, d) = self.edges[i].image_at(share);
+        // On a piece of an edge, this share along it.
+        let left_at = |(i, piece, t): (usize, usize, f64)| {
+            let (at, d) = bezier(&self.edges[i].image[piece], t);
             let (p, du, dv) = self.frame(at)?;
             let normal = du.cross(dv).normalize();
             let run = du * d[0] + dv * d[1];
@@ -1079,7 +1120,8 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
         };
         let (at, touches, (du, dv), way, on) = match touch {
             Touch::Edge(i, share, side) => {
-                let (at, p, d, left) = left_at(i, share)?;
+                let (piece, t) = self.edges[i].piece_at(share);
+                let (at, p, d, left) = left_at((i, piece, t))?;
                 let place = Place {
                     at,
                     point: p,
@@ -1088,10 +1130,15 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
                 let (_, foot) = self.nearest(&self.edges[i], &place, f64::INFINITY);
                 (at, foot, d, left * side, Some((i, share)))
             }
-            Touch::Corner(i, share, side) => {
-                let (at, p, d, own) = left_at(i, 0.0)?;
-                let (_, _, _, before) = left_at(self.edges[i].before, 1.0)?;
-                if own.dot(before) > 1.0 - 1e-4 {
+            Touch::Corner(i, piece, share, side) => {
+                let (at, p, d, own) = left_at((i, piece, 0.0))?;
+                let last = self.edges[i].before;
+                let before = match piece.checked_sub(1) {
+                    Some(k) => (i, k, 1.0),
+                    None => (last, self.edges[last].image.len() - 1, 1.0),
+                };
+                let (_, _, _, before) = left_at(before)?;
+                if own.dot(before) > RUNS_ON {
                     return None;
                 }
                 let way = (before * (1.0 - share) + own * share).normalize();
@@ -1124,7 +1171,7 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
     }
 
     fn off_touch(&self, at: &Grown, q: &Place) -> f64 {
-        stands(at.touches - q.point, q.normal, self.eps)
+        vector_stands(at.touches - q.point, q.normal, self.eps)
     }
 
     fn room(&self, at: &Grown) -> f64 {

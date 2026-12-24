@@ -202,7 +202,7 @@ impl<'a> On<'a> {
         let flip = |r: Result<Sign, SideUnread>| r.map(|s| s.flip());
         let same =
             |a: Result<Sign, SideUnread>, b: Result<Sign, SideUnread>, what: &str| match (a, b) {
-                (Err(SideUnread::Thin(_)), Err(SideUnread::Thin(_))) => {}
+                (Err(SideUnread::NotFound(_)), Err(SideUnread::NotFound(_))) => {}
                 _ => assert_eq!(a, b, "{what}"),
             };
         let other = self.read([0.0; 2], &stated(&turned), band, |x| x);
@@ -214,8 +214,8 @@ impl<'a> On<'a> {
 }
 
 #[track_caller]
-fn thin(read: Result<Sign, SideUnread>) {
-    assert!(matches!(read, Err(SideUnread::Thin(_))), "{read:?}");
+fn not_found(read: Result<Sign, SideUnread>) {
+    assert!(matches!(read, Err(SideUnread::NotFound(_))), "{read:?}");
 }
 
 const SQUARE: [P; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
@@ -340,17 +340,83 @@ fn loops_that_cross_read_no_side() {
     ] {
         assert_eq!(
             on.side(&loops, witness()),
-            Err(SideUnread::Crosses),
+            Err(SideUnread::NoOneRegion),
             "{name}"
         );
+    }
+}
+
+/// A figure of eight of `n` straight pieces, started a share `from` of the
+/// way round it.
+fn eight(n: usize, from: f64) -> Vec<P> {
+    (0..n)
+        .map(|i| {
+            let t = core::f64::consts::TAU * (i as f64 / n as f64 + from);
+            [t.sin(), t.sin() * t.cos()]
+        })
+        .collect()
+}
+
+/// **A cap decides whether there is an answer, never which**: a figure of
+/// eight bounds no one region, and one of so many pieces that only one of
+/// its lobes can be tried under the cap reads that the cap was reached, and
+/// not that lobe's side.
+///
+/// *Breaks if* a point that winds otherwise and could not be tried is
+/// passed over, or a reached cap is said as anything else.
+#[test]
+fn a_reached_cap_reads_no_side() {
+    let sheet = plane(-6.0, 6.0);
+    let read = |n: usize| {
+        let loops = [(polygon(&eight(n, 1e-6)), vec![])];
+        On::open(&sheet).read([0.0; 2], &loops, witness(), |x| x)
+    };
+    assert_eq!(read(20_000), Err(SideUnread::NoOneRegion));
+    // One lobe's point asks about every piece, and over half of the cap.
+    let cap = read(40_000);
+    assert!(matches!(cap, Err(SideUnread::RanOut(_))), "{cap:?}");
+}
+
+/// One edge whose carrier is the polyline through `p`, a point a knot, on
+/// the plane's own chart.
+fn polyline(p: &[P], pieces: &mut Vec<Piece<f64>>) -> Row<f64> {
+    let n = p.len() - 1;
+    let first = pieces.len();
+    pieces.extend(p.windows(2).map(|w| seg(w[0], w[1])));
+    let breaks: Vec<f64> = (0..=n).map(|i| i as f64 / n as f64).collect();
+    let net: Vec<_> = p.iter().map(|q| Point3::new(q[0], q[1], 0.0)).collect();
+    let ends = [net[0], net[n]];
+    let carrier = NurbsCurve3::new(knots(&breaks, 1), net, vec![1.0; n + 1]).unwrap();
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+    Row {
+        pieces: first..pieces.len(),
+        ..one_edge(carrier, (0.0, 1.0), ends)
+    }
+}
+
+/// **A loop of one closed edge that crosses itself bounds no one region**,
+/// wherever the edge starts.
+///
+/// *Breaks if* a loop is looked beside at the middle of its edge alone.
+#[test]
+fn one_edge_that_crosses_itself_reads_no_side() {
+    let sheet = plane(-6.0, 6.0);
+    for from in 0..20 {
+        let mut p = eight(60, (f64::from(from) + 0.3) / 20.0);
+        p.push(p[0]);
+        let mut pieces = Vec::new();
+        let rows = vec![polyline(&p, &mut pieces)];
+        let read = On::open(&sheet).read([0.0; 2], &[(pieces, rows)], witness(), |x| x);
+        assert_eq!(read, Err(SideUnread::NoOneRegion), "{from}");
     }
 }
 
 /// **What bounds nothing reads no side**: out and back, collinear, a curve
 /// and its reverse, a strip a thousandth of ε wide, and a triangle that the
 /// rounding of its rational corners is wider than, whichever way it runs. A
-/// box carries that rounding at any ε. At `f64` nothing does, so there the
-/// row asks only where the run admits the triangle's extent.
+/// box carries that rounding. At `f64` nothing does, and that triangle may
+/// read either way: what refuses its body is the session box, at the finish
+/// (the module docs, "What `f64` rounds").
 #[test]
 fn a_chain_that_bounds_nothing_reads_no_side() {
     let sheet = plane(-6.0, 6.0);
@@ -364,16 +430,13 @@ fn a_chain_that_bounds_nothing_reads_no_side() {
         vec![arc.clone(), arc.reversed()],
         polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, w], [0.0, w]]),
     ] {
-        thin(on.side(&[chain], witness()));
+        not_found(on.side(&[chain], witness()));
     }
     // Consecutive Fibonacci numbers: an area of 1/15106 over sides of 10⁷.
     let (f45, f44, f43) = (1_134_903_170.0_f64, 701_408_733.0_f64, 433_494_437.0_f64);
     let (o, p, q) = ([0.0, 0.0, 1.0], [f45, f44, 83.0], [f44, f43, 91.0]);
-    let extent = 2e7;
-    let sheet = plane(0.0, extent);
+    let sheet = plane(0.0, 2e7);
     let on = On::open(&sheet);
-    let run = Tol::witness().get();
-    let admitted = extent <= geom_core::tolerance::stored_extent_bound(run.eps, run.k);
     let there = vec![
         Piece::segment(o, p),
         Piece::segment(p, q),
@@ -386,15 +449,12 @@ fn a_chain_that_bounds_nothing_reads_no_side() {
         back(&transposed(&there)),
     ] {
         let loops = [(chain, vec![])];
-        let boxed = on.read([0.0; 2], &loops, witness(), Interval::from_f64);
-        let point = admitted.then(|| on.read([0.0; 2], &loops, witness(), |x| x));
-        for read in [Some(boxed), point].into_iter().flatten() {
-            // Its pieces may run out, their coordinates coarser than ε.
-            assert!(
-                matches!(read, Err(SideUnread::Thin(_) | SideUnread::RanOut(_))),
-                "{read:?}"
-            );
-        }
+        let read = on.read([0.0; 2], &loops, witness(), Interval::from_f64);
+        // Its pieces may run out, their coordinates coarser than ε.
+        assert!(
+            matches!(read, Err(SideUnread::NotFound(_) | SideUnread::RanOut(_))),
+            "{read:?}"
+        );
     }
 }
 
@@ -425,7 +485,7 @@ fn a_weight_not_shown_positive_is_unread() {
 fn a_loop_past_an_open_channels_end_reads_no_side() {
     let sheet = plane(0.0, 1.0);
     let chain = polygon(&[[-0.5, 0.5], [1.0, 0.0], [1.0, 1.0]]);
-    thin(On::open(&sheet).side(&[chain], witness()));
+    not_found(On::open(&sheet).side(&[chain], witness()));
 }
 
 // ---- Faces of bodies ----
@@ -545,7 +605,7 @@ fn a_face_is_held_against_the_band_in_metres() {
         );
         let past = chart_side(&body, top, band(0.52));
         assert!(
-            matches!(past, Err(ChartSideUnread::Thin(_))),
+            matches!(past, Err(ChartSideUnread::NotFound(_))),
             "{span}: {past:?}"
         );
     }
@@ -738,7 +798,7 @@ fn a_bodys_loop_that_crosses_itself_reads_no_side() {
     for face in body.faces().map(|(f, _)| f).collect::<Vec<_>>() {
         assert_eq!(
             chart_side(&body, face, witness()),
-            Err(ChartSideUnread::Crosses)
+            Err(ChartSideUnread::NoOneRegion)
         );
     }
 }
@@ -787,8 +847,7 @@ fn swapped(s: &NurbsSurface<f64>) -> NurbsSurface<f64> {
 /// **A loop past a closed channel's seam reads its side**, on the prism
 /// over `u` in `[0.5, 1.3]`.
 ///
-/// *Breaks if* only the copy of the point in the domain is counted, or a
-/// place past the seam is off the chart.
+/// *Breaks if* a place past the seam is off the chart.
 #[test]
 fn a_loop_past_a_closed_channels_seam_reads_its_side() {
     let sheet = round_the_axis(0.0, 1.0, false);
@@ -801,7 +860,7 @@ fn a_loop_past_a_closed_channels_seam_reads_its_side() {
         on.side(core::slice::from_ref(&chain), band(0.4)),
         Ok(Sign::Positive)
     );
-    thin(on.side(&[chain], band(0.6)));
+    not_found(on.side(&[chain], band(0.6)));
 }
 
 /// **Two loops that wind a closed channel read the band between them**,
@@ -861,6 +920,39 @@ fn loops_that_wind_a_closed_channel_read_the_band_between_them() {
                 "{k} on {u0}, {p}"
             );
         }
+    }
+}
+
+/// **A band that winds a closed channel is read from just over 2ε wide**,
+/// as a strip is.
+///
+/// *Breaks if* wound loops are held clear of the point by less than ε.
+#[test]
+fn a_wound_band_over_two_eps_wide_is_read() {
+    let sheet = round_the_axis(0.0, 1.0, false);
+    let on = On {
+        chart: &sheet,
+        periods: [Some(1.0), None],
+        wound: Some(Channel::U),
+    };
+    let around = |w: f64| {
+        vec![
+            vec![seg([0.3, 0.5], [1.3, 0.5])],
+            vec![seg([1.0, 0.5 + w], [0.0, 0.5 + w])],
+        ]
+    };
+    assert_eq!(on.side(&around(2.5 * eps()), witness()), Ok(Sign::Positive));
+    not_found(on.side(&around(1.5 * eps()), witness()));
+}
+
+/// **A chart of no area reads no side**: one that is a point, and one that
+/// is a line.
+#[test]
+fn a_chart_of_no_area_reads_no_side() {
+    for x in [0.0, 1.0] {
+        let grid = [vec![[0.0; 3]; 2], vec![[x, 0.0, 0.0]; 2]];
+        let flat = surface((&[0.0, 1.0], 1), (&[0.0, 1.0], 1), &grid);
+        not_found(On::open(&flat).side(&[polygon(&SQUARE)], witness()));
     }
 }
 
@@ -1085,7 +1177,7 @@ fn strips_on_a_metric_of(a: f64) {
             assert_eq!(read, Ok(Sign::Positive), "{w} at {at:?}, {angle}");
         }
         let narrow = placed(&strip(long, 1.5 * e), at, angle);
-        thin(sheet.read(&narrow, 0.0));
+        not_found(sheet.read(&narrow, 0.0));
         let wedge = placed(&[[0.0, 0.0], [long, 0.0], [long, 9.0 * e]], at, angle);
         assert_eq!(sheet.read(&wedge, 0.0), Ok(Sign::Positive), "wedge");
     }
@@ -1124,7 +1216,7 @@ fn an_edge_off_the_sheet_is_measured_along_it() {
         let face = placed(&strip(0.2, 2.5 * e), [0.3, 0.3], 0.4);
         assert_eq!(sheet.read(&face, off), Ok(Sign::Positive));
         let face = placed(&strip(0.2, 1.5 * e), [0.3, 0.3], 0.4);
-        thin(sheet.read(&face, off));
+        not_found(sheet.read(&face, off));
     }
 }
 
@@ -1188,7 +1280,7 @@ fn a_strip_on_a_curved_rational_sheet_is_read() {
         if reads {
             assert_eq!(read, Ok(Sign::Positive), "{w}");
         } else {
-            thin(read);
+            not_found(read);
         }
     }
 }
@@ -1336,7 +1428,10 @@ fn seeded_thin_faces_are_read() {
                 read += 1;
             }
             Err(_) if depth > 1.05 => missed.push((case, depth)),
-            Err(why) => assert!(matches!(why, SideUnread::Thin(_)), "case {case}: {why:?}"),
+            Err(why) => assert!(
+                matches!(why, SideUnread::NotFound(_)),
+                "case {case}: {why:?}"
+            ),
         }
     }
     assert_eq!(missed, [], "{}", test_utils::fuzz::replay());
@@ -1374,6 +1469,72 @@ fn a_spot_that_only_corners_touch_is_found() {
         let read =
             On::open(&sheet.sheet).read([0.0; 2], &[sheet.face(&face, 0.0)], witness(), |x| x);
         assert_eq!(read, Ok(Sign::Positive), "{k}: {n}");
+    }
+}
+
+/// **A room off a strip is found wherever it stands along it**: a square of
+/// a centimetre off a strip a metre long and 1.9ε wide, each side of the
+/// strip one edge, so that the room's corners are inside an edge.
+///
+/// *Breaks if* an edge is looked from by equal shares of it, and not from
+/// its pieces.
+#[test]
+fn a_room_off_a_strip_is_found() {
+    let sheet = plane(-6.0, 6.0);
+    let (w, room, n) = (1.9 * eps(), 0.01, 100);
+    let missed: Vec<_> = (3..98)
+        .filter(|&at| {
+            let c = f64::from(at) / f64::from(n);
+            let (l, r) = (c - room / 2.0, c + room / 2.0);
+            let top: Vec<P> = (0..=n)
+                .rev()
+                .flat_map(|i| {
+                    if i == at {
+                        vec![[r, w], [r, room], [l, room], [l, w]]
+                    } else {
+                        vec![[f64::from(i) / f64::from(n), w]]
+                    }
+                })
+                .collect();
+            let mut pieces = Vec::new();
+            let rows = [
+                vec![[0.0, 0.0], [1.0, 0.0]],
+                vec![[1.0, 0.0], [1.0, w]],
+                top,
+                vec![[0.0, w], [0.0, 0.0]],
+            ]
+            .map(|p| polyline(&p, &mut pieces))
+            .to_vec();
+            let read = On::open(&sheet).read([0.0; 2], &[(pieces, rows)], witness(), |x| x);
+            assert_ne!(read, Ok(Sign::Negative), "{at}");
+            read.is_err()
+        })
+        .collect();
+    assert_eq!(missed, [], "of 95");
+}
+
+/// **A face reads whichever corner its loop is stated from**: a gear whose
+/// teeth point inwards, so that only their tips touch the wide disc at its
+/// middle, stated from a tip and from a valley.
+///
+/// *Breaks if* the corners looked from keep time with the teeth, or those
+/// that one level passes over are not looked from at the next.
+#[test]
+fn a_gear_reads_whichever_corner_it_is_stated_from() {
+    let sheet = plane(0.0, 2.0);
+    let (teeth, pitch) = (150_u32, 1.5 * eps());
+    let big = f64::from(teeth) * pitch / core::f64::consts::TAU;
+    for from in [0, 1] {
+        let p: Vec<P> = (from..2 * teeth + from)
+            .map(|i| {
+                let t = core::f64::consts::PI * f64::from(i) / f64::from(teeth);
+                let r = big - if i % 2 == 0 { 0.0 } else { pitch };
+                [1.0 + r * t.cos(), 1.0 + r * t.sin()]
+            })
+            .collect();
+        let loops = [(polygon(&p), vec![])];
+        let read = On::open(&sheet).read([0.0; 2], &loops, witness(), |x| x);
+        assert_eq!(read, Ok(Sign::Positive), "stated from {from}");
     }
 }
 
@@ -1483,6 +1644,206 @@ fn a_segment_that_closes_a_joint_is_held_clear() {
     }
 }
 
+/// What the certificate answers at the place `at`, given to it and not
+/// found, of one loop on an open chart.
+fn certified(
+    chart: &NurbsSurface<f64>,
+    pieces: &[Piece<f64>],
+    rows: &[Row<f64>],
+    at: P,
+) -> Result<bool, SideUnread> {
+    let sheet = opened(chart, [0.0; 2], &[Loop { pieces, rows }]);
+    let mut spent = super::Counter::new(super::Allowed::fixed(super::PIECES));
+    sheet.stands_clear(&sheet.spot(at), witness(), &mut spent)
+}
+
+/// `loops`, held about `start`, on a chart that is closed in neither
+/// channel.
+fn opened<'a, S: Decide<Value = S>>(
+    chart: &'a NurbsSurface<S>,
+    start: [S; 2],
+    loops: &[Loop<'a, S>],
+) -> Sheet<'a, S> {
+    let held = |(lo, hi): (S, S)| (super::middle(lo), super::middle(hi));
+    let domain = Rect {
+        u: held(chart.knot_values_u().domain()),
+        v: held(chart.knot_values_v().domain()),
+    };
+    Sheet::of(chart, (domain, start), [None; 2], loops, None, witness()).unwrap()
+}
+
+/// The one edge `carrier` over `span`, its image piece 0.
+fn one_edge(carrier: Curve3<f64>, span: (f64, f64), ends: [Point3<f64>; 2]) -> Row<f64> {
+    Row {
+        pieces: 0..1,
+        edge: Edge {
+            carrier,
+            span,
+            ends,
+        },
+        forward: true,
+    }
+}
+
+/// The segment `a b` in space as an edge.
+fn straight(a: Point3<f64>, b: Point3<f64>) -> Row<f64> {
+    let (line, length) = geom::Line::chord(a, b);
+    one_edge(Curve3::Line(line), (0.0, length), [a, b])
+}
+
+/// **The certificate asks how far an edge off the sheet stands from the
+/// normal line**, whatever the search said: straight over the point it is
+/// not clear 2.5ε up, where a movement of each by ε can carry its foot
+/// across, and is 3.5ε up; a tenth of ε beside it is not clear ε up, though
+/// `1.005ε` off, and 1.1ε beside it is. So for a line, and for a curve that
+/// is halved.
+///
+/// *Breaks if* the certificate takes the plain distance, or does not take
+/// 2ε off it.
+#[test]
+fn the_certificate_holds_an_edge_off_the_sheet() {
+    let e = eps();
+    let chart = plane(-6.0, 6.0);
+    for (by, up, clear) in [
+        (0.0, 2.5, false),
+        (0.0, 3.5, true),
+        (0.1, 1.0, false),
+        (0.1, 2.0, false),
+        (0.9, 1.0, false),
+        (1.1, 1.0, true),
+    ] {
+        let over = |x: f64| Point3::new(x, by * e, up * e);
+        let points = [-1.0, 0.0, 1.0].map(over).to_vec();
+        let bent = NurbsCurve3::new(knots(&[0.0, 1.0], 2), points, vec![1.0; 3]).unwrap();
+        let bent = Curve3::Nurbs(std::sync::Arc::new(bent));
+        let ends = [over(-1.0), over(1.0)];
+        for row in [straight(ends[0], ends[1]), one_edge(bent, (0.0, 1.0), ends)] {
+            let pieces = [seg([-1.0, by * e], [1.0, by * e])];
+            let read = certified(&chart, &pieces, core::slice::from_ref(&row), [0.0; 2]);
+            assert_eq!(
+                read,
+                Ok(clear),
+                "{by} beside, {up} up, on {:?}",
+                row.edge.carrier
+            );
+        }
+    }
+}
+
+/// [`the_certificate_holds_an_edge_off_the_sheet`], of a segment that
+/// closes a joint: on a sheet folded flat over itself, one straight over
+/// the point on the leaf above.
+///
+/// *Breaks if* a closing segment's plain distance has no 2ε taken off, or
+/// its distance from the normal line is not asked.
+#[test]
+fn the_certificate_holds_a_closing_segment_off_the_point() {
+    let e = eps();
+    for (by, up, clear) in [
+        (0.0, 2.5, false),
+        (0.0, 3.5, true),
+        (0.1, 1.0, false),
+        (1.1, 1.0, true),
+    ] {
+        let leaves: Vec<_> = [[0.0, 0.0], [1.0, 0.0], [1.0, up * e], [0.0, up * e]]
+            .iter()
+            .map(|&[x, z]| vec![[x, 0.0, z], [x, 1.0, z]])
+            .collect();
+        let chart = surface((&[0.0, 1.0, 2.0, 3.0], 1), (&[0.0, 1.0], 1), &leaves);
+        let v = 0.5 + by * e;
+        // An edge far off, and what closes the joint after it.
+        let far = |u: f64| Point3::new(u, 0.9, 0.0);
+        let pieces = [seg([0.2, 0.9], [0.3, 0.9]), seg([2.2, v], [2.8, v])];
+        let read = certified(&chart, &pieces, &[straight(far(0.2), far(0.3))], [0.5; 2]);
+        assert_eq!(read, Ok(clear), "{by} beside, {up} up");
+    }
+}
+
+/// **On a crease a point has no one normal line**, so an edge on either side
+/// of it is held to 3ε: a floor that turns up into a wall, the point on the
+/// turn.
+///
+/// *Breaks if* the normal that the chart is evaluated to there, one side's,
+/// is taken.
+#[test]
+fn a_point_on_a_crease_holds_an_edge_by_its_plain_distance() {
+    let e = eps();
+    let grid = [[-1.0, 0.0], [0.0, 0.0], [0.0, 1.0]].map(|[x, z]| vec![[x, 0.0, z], [x, 1.0, z]]);
+    let chart = surface((&[0.0, 1.0, 2.0], 1), (&[0.0, 1.0], 1), &grid);
+    for (d, clear) in [(2.5 * e, false), (3.5 * e, true)] {
+        for (u, x, z) in [(1.0 - d, -d, 0.0), (1.0 + d, 0.0, d)] {
+            let at = |y: f64| Point3::new(x, y, z);
+            let pieces = [seg([u, 0.1], [u, 0.9])];
+            let read = certified(&chart, &pieces, &[straight(at(0.1), at(0.9))], [1.0, 0.5]);
+            assert_eq!(read, Ok(clear), "{} up the wall, {} out", z / e, -x / e);
+        }
+    }
+}
+
+/// **The winding is not read along a ray through the place where a loop
+/// that winds the channel starts**: its start and its end are two copies of
+/// one place, which a rounding may put on either side of the ray.
+///
+/// *Breaks if* such a ray is counted.
+#[test]
+fn a_ray_through_a_wound_loops_start_is_not_read() {
+    let chart = round_the_axis(0.0, 1.0, false);
+    let loops = [
+        [seg([0.3, 0.2], [1.3, 0.2])],
+        [seg([0.9, 0.8], [-0.1, 0.8])],
+    ];
+    let loops = loops.each_ref().map(|pieces| Loop { pieces, rows: &[] });
+    let domain = Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let sheet = Sheet::of(
+        &chart,
+        (domain, [0.0; 2]),
+        [Some(1.0), None],
+        &loops,
+        Some(Channel::U),
+        witness(),
+    )
+    .unwrap();
+    for (u, want) in [(0.3, None), (0.9, None), (0.31, Some(1)), (0.89, Some(1))] {
+        assert_eq!(sheet.winds_round([u, 0.5]), want, "{u}");
+    }
+}
+
+/// **A closing segment is measured on every stretch of the chart that it
+/// may lie on**, its box moved outward by a start that is itself a bracket:
+/// `[1, 2]` held about a start in `[0.1, 0.3]` is `[1.1, 2.3]`.
+///
+/// *Breaks if* the box is moved by the middle of the start, or by one end.
+#[test]
+fn a_held_box_is_moved_outward_by_a_bracketed_start() {
+    let chart: NurbsSurface<Interval> = plane(0.0, 6.0).fixture_at(Interval::from_f64);
+    let start = [Interval::from_bounds(0.1, 0.3), Interval::from_f64(0.0)];
+    let one = Interval::from_f64(1.0);
+    let pieces = [Piece::segment([one; 3], [one; 3])];
+    let loops = [Loop {
+        pieces: &pieces,
+        rows: &[],
+    }];
+    let sheet = opened(&chart, start, &loops);
+    let held = Rect {
+        u: (1.0, 2.0),
+        v: (1.0, 1.0),
+    };
+    let points = sheet.hull_over(held).unwrap();
+    let lo = points.iter().map(|p| super::certified_lo(p.x));
+    let hi = points.iter().map(|p| super::certified_hi(p.x));
+    let (lo, hi) = (
+        lo.fold(f64::INFINITY, f64::min),
+        hi.fold(f64::NEG_INFINITY, f64::max),
+    );
+    assert!(
+        lo <= 1.1 && lo > 1.09 && hi >= 2.3 && hi < 2.31,
+        "{lo}, {hi}"
+    );
+}
+
 /// **The certificate measures an edge where it runs**, whatever the search
 /// said: a point half of ε beside a curve that stands far from the chords
 /// of its halves is not clear of it, nor is one 1.5ε from where a carrier
@@ -1511,34 +1872,12 @@ fn a_point_is_held_clear_of_the_whole_edge() {
         (net[0], [-1.5 * e, 0.0], true),
         ([-0.8 * e, 0.0], [-1.5 * e, 0.0], false),
     ] {
-        let rows = [Row {
-            pieces: 0..1,
-            edge: Edge {
-                carrier: carrier.clone(),
-                span: (0.0, 1.0),
-                ends: [over(start), over(net[2])],
-            },
-            forward: true,
-        }];
-        let loops = [Loop {
-            pieces: &pieces,
-            rows: &rows,
-        }];
-        let domain = Rect {
-            u: (-6.0, 6.0),
-            v: (-6.0, 6.0),
-        };
-        let sheet = Sheet::of(
-            &chart,
-            (domain, [0.0; 2]),
-            [None; 2],
-            &loops,
-            None,
-            witness(),
-        )
-        .unwrap();
-        let mut spent = super::Counter::new(super::Allowed::fixed(super::PIECES));
-        let read = sheet.stands_clear(&sheet.spot(at), witness(), &mut spent);
+        let rows = [one_edge(
+            carrier.clone(),
+            (0.0, 1.0),
+            [over(start), over(net[2])],
+        )];
+        let read = certified(&chart, &pieces, &rows, at);
         assert_eq!(read, Ok(clear), "{at:?} beside a vertex at {start:?}");
     }
 }
@@ -1551,7 +1890,7 @@ fn a_point_is_held_clear_of_the_whole_edge() {
 #[test]
 fn a_moved_point_reaches_twice_eps_up_the_normal() {
     let n = Vec3::new(0.0, 0.0, 1.0);
-    let at = |x, z| super::stands(Vec3::new(x, 0.0, z), n, 1.0);
+    let at = |x, z| super::vector_stands(Vec3::new(x, 0.0, z), n, 1.0);
     assert!((at(0.5, 0.0) - 0.5).abs() < 1e-15);
     assert!(
         (at(0.1, 1.0) - 0.1).abs() < 1e-15,

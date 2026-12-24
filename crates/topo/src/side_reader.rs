@@ -51,8 +51,8 @@ geom_core::decisions! {
         /// where the two disagree, before any role is read, and a
         /// curved face whose side it cannot read is the premise's
         /// gap (`ValidationError::CurvedSenseInverted`'s
-        /// exemptions, the spline reading's including loops that
-        /// cross, `crate::spline_trim::ChartSideUnread::Crosses`). So where
+        /// exemptions, the spline reading's including loops that bound no
+        /// one region, `crate::spline_trim::ChartSideUnread::NoOneRegion`). So where
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
         /// (`[verdicts]`). One verdict is no tie-break:

@@ -16,33 +16,44 @@
 //! finds that radius ([`widest`]). The centre of the widest disc inside a
 //! loop is the centre of such a disc at each place that it touches.
 //!
-//! 1. **Beside each edge** ([`beside`]): at the edge's middle, on both
-//!    sides, half way to the rest of the loops. Most faces are read here,
-//!    and what the loops wind round on either side of every edge is what
-//!    tells a loop that crosses itself.
-//! 2. **The widest discs** ([`widest`]) at places spread over the edges,
-//!    finer at each level, and in a fan at each corner, since a disc may
-//!    touch a corner that points inwards and no edge's inside.
-//! 3. **From the best of those**, along their edges, to where the disc is
+//! 1. **Beside the edges** ([`beside`]): at an edge's middle, on both
+//!    sides, half way to the rest of the loops, and at more places of a
+//!    loop of few edges. Most faces are read here. A caller that asks what
+//!    the loops wind round at each of these points sees a loop that crosses
+//!    itself where one of them lies in each of two lobes, and no other.
+//! 2. **The widest discs** ([`widest`]) at places spread over the edges'
+//!    smooth pieces, finer at each level, and in a fan at each corner, since
+//!    a disc may touch a corner that points inwards and no edge's inside.
+//! 3. **From the best of those on an edge**, along it, to where the disc is
 //!    widest ([`refined`]).
 //!
 //! # What it costs
 //!
-//! Each look measures every edge. At most [`LOOKED`] places are looked
-//! from at a level, spread evenly, and as many corners, so loops that
-//! nothing reads cost a fixed number of looks times their edges, and not
-//! their square.
+//! Each look measures every edge. The numbers of places, levels and moves
+//! below **are the search**: they say where it looks, so another number is
+//! another search, and what it misses moves with it. None is a cap on work,
+//! and to reach one is no event that a caller is told of. They are fixed, so
+//! loops that nothing reads cost a fixed number of looks times their edges,
+//! and not their square.
 //!
 //! *Not yet*: a search that misses none. A wide spot whose touching places
 //! all fall between the ones looked from is missed
 //! (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
 
-/// From how many places a disc is grown at one level, and beside how many
-/// edges a point is looked at, spread evenly.
-pub(crate) const LOOKED: usize = 256;
+use core::ops::Range;
 
-/// The levels: the first grows discs at the edges' middles, and each
-/// after it half way between the places before.
+/// From how many places on the edges a disc is grown at one level, from how
+/// many corners, and beside how many edges a point is looked at.
+const LOOKED: usize = 256;
+
+/// Beside how many places of a loop a point is looked at, at the least,
+/// where the loops are no more than [`LOOKED`] over this: a loop of one
+/// edge has lobes that its middle alone does not tell apart.
+const LOOKED_BESIDE: usize = 4;
+
+/// The levels: the first grows discs at the pieces' middles, and each
+/// after it half way between the places before, and at the corners that
+/// those before it passed over.
 const LEVELS: u32 = 4;
 
 /// How often a disc's radius is bisected at most, and the factor between
@@ -65,7 +76,7 @@ const FAN: [f64; 3] = [0.5, 0.2, 0.8];
 /// edge, and how often the step is halved.
 const MOVED: usize = 4;
 /// See [`MOVED`].
-const HALVED: usize = 16;
+const STEPS: usize = 16;
 
 /// **Where a disc touches the loops**, and which way its centre lies.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,9 +84,9 @@ pub(crate) enum Touch {
     /// On edge `.0`, this share along it, to its left (`1.0`) or right
     /// (`-1.0`) as the loop runs it.
     Edge(usize, f64, f64),
-    /// At the corner that edge `.0` starts from, this share of the way
-    /// from the left of the edge before to its own left (or right).
-    Corner(usize, f64, f64),
+    /// At the corner that piece `.1` of edge `.0` starts from, this share of
+    /// the way from the left of the piece before to its own left (or right).
+    Corner(usize, usize, f64, f64),
 }
 
 /// **Loops on a surface, as the search reads them.**
@@ -85,8 +96,11 @@ pub(crate) trait Field {
     /// A touch made ready to grow a disc from.
     type Grown;
 
-    /// How many edges the loops hold.
-    fn edges(&self) -> usize;
+    /// Each loop's edges.
+    fn loops(&self) -> &[Range<usize>];
+    /// How many smooth pieces edge `i` is made of, one at the least, each an
+    /// equal share of it. Where two meet, the edge may turn a corner.
+    fn pieces(&self, i: usize) -> usize;
     /// The touch made ready; `None` where the surface has no frame there,
     /// or the corner is none.
     fn grown(&self, touch: Touch) -> Option<Self::Grown>;
@@ -114,17 +128,43 @@ pub(crate) struct Found<P> {
     pub(crate) at: P,
 }
 
-/// The edges looked from, spread evenly over them all.
-fn spread(edges: usize, most: usize) -> impl Iterator<Item = usize> {
-    (0..edges).step_by(edges.div_ceil(most).max(1))
+/// `most` of the numbers under `of`, or as many as there are, once the
+/// first `passed` are left out: all of them in one order, evenly spread
+/// however far it is followed.
+///
+/// The step from one to the next is the golden share of `of`, moved to the
+/// nearest that visits every number. It keeps time with nothing that
+/// repeats along a loop: an even step of two over a gear would look from
+/// its valleys alone.
+fn spread(of: usize, passed: usize, most: usize) -> impl Iterator<Item = usize> {
+    fn divisor(a: usize, b: usize) -> usize {
+        if b == 0 { a } else { divisor(b, a % b) }
+    }
+    let golden = of - of * 382 / 1000;
+    let step = (golden..).find(|&s| divisor(s, of) <= 1).unwrap_or(1);
+    (passed..of.min(passed + most)).map(move |k| k * step % of)
 }
 
-/// **The points beside each edge's middle**, one on either side, half way
+/// The middle of part `k` of `of` equal ones.
+#[allow(clippy::cast_precision_loss)] // an edge's pieces
+fn middle_of(k: usize, of: usize) -> f64 {
+    (2 * k + 1) as f64 / (2 * of) as f64
+}
+
+/// **The points beside the edges**, one on either side of a place, half way
 /// to the rest of the loops: those farther than `least` from every edge.
+/// The places are the edges' middles, and as many more of a loop of few
+/// edges as make [`LOOKED_BESIDE`].
 pub(crate) fn beside<F: Field>(field: &F, least: f64) -> Vec<Found<F::Place>> {
     let mut found = Vec::new();
-    for i in spread(field.edges(), LOOKED) {
-        let Some(at) = field.grown(Touch::Edge(i, 0.5, 1.0)) else {
+    let loops = field.loops();
+    let each = (LOOKED / loops.len().max(1)).max(1);
+    let places = loops.iter().flat_map(|edges| {
+        let n = LOOKED_BESIDE.div_ceil(edges.len().max(1));
+        spread(edges.len() * n, 0, each).map(move |k| (edges.start + k / n, middle_of(k % n, n)))
+    });
+    for (i, share) in places {
+        let Some(at) = field.grown(Touch::Edge(i, share, 1.0)) else {
             continue;
         };
         let half = 0.5 * field.room(&at);
@@ -190,32 +230,40 @@ pub(crate) fn levels<F: Field>(
     least: f64,
 ) -> impl Iterator<Item = Vec<Found<F::Place>>> {
     let mut best: Vec<(f64, Touch)> = Vec::new();
-    (1..=LEVELS + 1).map(move |level| {
-        if level > LEVELS {
+    // Each smooth piece: its edge, its place on it, and of how many.
+    let pieces: Vec<_> = (0..field.loops().last().map_or(0, |l| l.end))
+        .flat_map(|i| {
+            let n = field.pieces(i);
+            (0..n).map(move |k| (i, k, n))
+        })
+        .collect();
+    (0..=LEVELS).map(move |level| {
+        if level == LEVELS {
             return best
                 .iter()
                 .filter_map(|&(_, touch)| refined(field, touch, least))
                 .collect();
         }
+        let sides = [1.0, -1.0];
         let across = 1usize << level;
-        let places = field.edges() * (across / 2);
-        #[allow(clippy::cast_precision_loss)] // a share of sixteen at most
-        let shares = |k: usize| (2 * k + 1) as f64 / across as f64;
-        let mut touches: Vec<Touch> = spread(places, LOOKED)
-            .map(|k| (k / (across / 2), shares(k % (across / 2))))
-            .flat_map(|(i, share)| [1.0, -1.0].map(|side| Touch::Edge(i, share, side)))
-            .collect();
-        if level == 1 {
-            touches.extend(spread(field.edges(), LOOKED).flat_map(|i| {
-                [1.0, -1.0]
-                    .into_iter()
-                    .flat_map(move |side| FAN.map(|share| Touch::Corner(i, share, side)))
-            }));
-        }
+        let on_edges = spread(pieces.len() * across, 0, LOOKED).flat_map(|k| {
+            let (i, piece, n) = pieces[k / across];
+            let share = middle_of(piece * across + k % across, n * across);
+            sides.map(|side| Touch::Edge(i, share, side))
+        });
+        let corners = spread(pieces.len(), level as usize * LOOKED, LOOKED).flat_map(|k| {
+            let (i, piece, _) = pieces[k];
+            sides
+                .into_iter()
+                .flat_map(move |side| FAN.map(|share| Touch::Corner(i, piece, share, side)))
+        });
         let mut found = Vec::new();
-        for touch in touches {
+        for touch in on_edges.chain(corners) {
             if let Some(disc) = widest(field, touch, least) {
-                best.push((disc.clear, touch));
+                // A corner is one place, and has nowhere to be moved to.
+                if matches!(touch, Touch::Edge(..)) {
+                    best.push((disc.clear, touch));
+                }
                 found.push(disc);
             }
         }
@@ -228,12 +276,13 @@ pub(crate) fn levels<F: Field>(
 /// The widest disc near `touch`, moved along its edge by steps that halve
 /// while none is wider.
 fn refined<F: Field>(field: &F, touch: Touch, least: f64) -> Option<Found<F::Place>> {
-    let mut best = widest(field, touch, least)?;
     let Touch::Edge(i, mut share, side) = touch else {
-        return Some(best);
+        return None;
     };
-    let mut step = 1.0 / f64::from(2u32 << LEVELS);
-    for _ in 0..HALVED {
+    let mut best = widest(field, touch, least)?;
+    // A quarter of what the last level's places on a piece stand apart.
+    let mut step = middle_of(0, field.pieces(i) << LEVELS);
+    for _ in 0..STEPS {
         for next in [share - step, share + step] {
             if next > 0.0
                 && next < 1.0
