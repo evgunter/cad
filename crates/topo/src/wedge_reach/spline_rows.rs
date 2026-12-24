@@ -223,16 +223,20 @@ fn an_undecided_side_is_no_count() {
 
 /// **The one pose the count's fixed vector does not read**: a flat loop
 /// whose line lies along it ([`RimPieces::crosses_oddly`]) is granted
-/// nothing, and the same loop a tenth of a radian off is.
+/// nothing, and the same loop a tenth of a radian off is. Read at
+/// `Interval`, the lane the question reads a run on: there the half-plane's
+/// normal holds zero, where at `f64` it is a rounding's own direction.
 #[test]
 fn a_line_along_the_fixed_vector_reads_no_count() {
     let flat = turn(24, |a| Point3::new(a.cos(), 0.7 * a.sin(), 0.0));
-    let posed = |to: Vec3<f64>| {
+    let granted = |to: Vec3<f64>| {
         let pose = turned(to);
-        once(&[periodic(&flat.iter().map(|&p| pose(p)).collect::<Vec<_>>())])
+        let edges = once(&[periodic(&flat.iter().map(|&p| pose(p)).collect::<Vec<_>>())]);
+        let wide = lifted(&edges);
+        spanned(&RimPieces::of(&wide), &wide[0].0).map(|r| r.length().lo())
     };
     let along = world_off::<f64>();
-    assert!(run(&posed(along), 0).is_none(), "along it");
+    assert!(granted(along).is_none(), "along it");
     let near = along + Vec3::new(0.0, 0.1, 0.0);
-    assert!(run(&posed(near), 0).is_some_and(|r| r > 0.6), "beside it");
+    assert!(granted(near).is_some_and(|r| r > 0.6), "beside it");
 }
