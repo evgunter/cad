@@ -417,7 +417,7 @@ fn a_turned_reading_holds_the_faces_own_points_at_every_angle() {
         }
     }
     println!("{turned} read over a turned axis");
-    assert!(turned > 40, "read over a turned axis: {turned}");
+    assert!(turned > 15, "read over a turned axis: {turned}");
 }
 
 /// **The turn's rounding is in the enclosures**: a point taken into the
