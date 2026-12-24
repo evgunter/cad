@@ -258,6 +258,8 @@ mod a_rigid_turn_keeps_a_slivers_volume;
 mod a_rim_arc_on_a_cylinder_beside_a_spline_wall;
 #[path = "a_rim_covering_part_of_its_row_re_mints_the_rows_arc.rs"]
 mod a_rim_covering_part_of_its_row_re_mints_the_rows_arc;
+#[path = "a_rim_cut_in_two_on_a_turned_sphere.rs"]
+mod a_rim_cut_in_two_on_a_turned_sphere;
 #[path = "a_rim_in_a_face_beside_a_resting_ridge.rs"]
 mod a_rim_in_a_face_beside_a_resting_ridge;
 #[path = "a_ring_on_a_cone_face.rs"]
@@ -1714,6 +1716,8 @@ mod a_peg_in_a_two_segment_bore_moves_only_its_wall;
 mod a_pending_end_face_is_refused_as_scaffolding;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
+#[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
+mod a_rods_wall_at_a_node_is_read_as_a_notch;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "band_mixed_chain_across_a_cut.rs"]
@@ -1728,6 +1732,8 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
+#[path = "shell_rounded_box.rs"]
+mod shell_rounded_box;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]

@@ -304,7 +304,7 @@ impl BranchBound {
 /// **Why the NURBS × NURBS boundary pass refused**
 /// ([`SsiError::PairBoundaryUnresolved`]). Only [`Self::Unresolved`] is a
 /// reading of the section (a tangency to a side, by its name
-/// `ssi_pair_boundary`); the others are the pass's incapacity.
+/// [`PairTangency::Boundary`]); the others are the pass's incapacity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairBoundaryCause {
     /// A face piece no cut resolved: the section touches or runs along a
@@ -612,8 +612,10 @@ pub enum SsiError {
     /// spanning the carrier and nothing else, and the narrowest such rung
     /// is the narrowest probed. Its `cause` says what that rung found.
     TubeNotOneArc {
-        /// How many rungs were graphs over their chain but not proved
-        /// one arc.
+        /// How many rungs were read whole, as graphs over their chain, and
+        /// not proved one arc: a measure of the work, not of the ladder. A
+        /// rung passed by, for a window over a stretch one of them refused,
+        /// is not counted.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -1177,10 +1179,10 @@ impl core::fmt::Display for SsiError {
                 verdict.margin(),
                 certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "ssi: at {rungs} rungs the uniqueness tube was a graph but not proved one arc; \
-                 at the narrowest, {cause}"
+                "ssi: the uniqueness tube was a graph but at no rung proved one arc; at the \
+                 narrowest, {cause}"
             ),
             Self::FootPointInconclusive { t, last_distance } => write!(
                 f,
@@ -1484,24 +1486,24 @@ impl SsiError {
     /// escalation's own where it carries one, else the decision's row.
     /// `None` for every other refusal.
     #[must_use]
-    pub fn tangency(&self) -> Option<&'static str> {
-        let named = |verdict: &BandVerdict, row: &'static str| match verdict {
+    pub fn tangency(&self) -> Option<geom_core::Predicate> {
+        let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
             BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
             BandVerdict::Refused(_) => row,
         };
         match self {
-            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.key()),
+            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.erased()),
             Self::BoundaryGraze { verdict, .. } => {
-                Some(named(verdict, BoundaryRead::Crossing.key()))
+                Some(named(verdict, BoundaryRead::Crossing.erased()))
             }
             Self::BoundaryTangent { verdict, .. } => {
-                Some(named(verdict, BoundaryRead::Strip.key()))
+                Some(named(verdict, BoundaryRead::Strip.erased()))
             }
-            Self::PairRowTangent => Some("ssi_pair_row"),
+            Self::PairRowTangent => Some(PairTangency::Row.erased()),
             Self::PairBoundaryUnresolved {
                 cause: PairBoundaryCause::Unresolved,
                 ..
-            } => Some("ssi_pair_boundary"),
+            } => Some(PairTangency::Boundary.erased()),
             _ => None,
         }
     }
@@ -1561,9 +1563,9 @@ impl SsiError {
         use crate::SectionError as E;
         use crate::pair_section::ConeDecision;
         let tangency = [
-            ConeDecision::SphereTangency.key(),
-            ConeDecision::SphereTangency.floor().key(),
-            crate::pair_section::ruling::RulingRead::Tangency.key(),
+            ConeDecision::SphereTangency.erased(),
+            ConeDecision::SphereTangency.floor().erased(),
+            crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
             E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
@@ -3017,6 +3019,20 @@ impl TraceDecision {
             // since both operands are refused at the door unless finite.
             Self::BoundarySection => End::Defect,
         }
+    }
+}
+
+geom_core::decisions! {
+    /// **What two spline walls' boundary pass finds tangent**, which no
+    /// single margin decided: the tangency [`SsiError::tangency`] reports
+    /// for it, beside those a decision of the trace reports.
+    pub enum PairTangency {
+        /// The walls' tangent planes turn through one another along a row
+        /// handed in ([`SsiError::PairRowTangent`]).
+        Row,
+        /// A section touches a side that nothing handed in covers
+        /// ([`SsiError::PairBoundaryUnresolved`]).
+        Boundary,
     }
 }
 

@@ -6,8 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P0
 cost: H
-design: true
-refs: [extrude-arc-walls-are-ruled-in-n-not-w, extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment]
+refs: [extrude-arc-walls-are-ruled-in-n-not-w, extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment, 10337]
 ---
 
 A profile of lines, holes included, extrudes along any vector that
@@ -23,9 +22,7 @@ leaf out of its own plane the cheap way" (`demos/tour/src/lily.rs`,
 ## What it takes
 
 An arc leg's wall is a cylinder only along the normal; along a lean it is
-an elliptic cylinder, which has no surface kind. That is the question
-SPLINEWALL's `extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment`
-is weighing for an ellipse leg, so decide the two together.
+an elliptic cylinder.
 `extrude-arc-walls-are-ruled-in-n-not-w` is the same wall inside the
 tolerance the door admits today.
 
@@ -33,3 +30,26 @@ tolerance the door admits today.
 
 Lily wall 3 builds and its probe is retired, and a leaning extrusion of
 lines and arcs matches its closed-form volume (base area times height).
+
+## Decided (Ev, PR 10337), and what the build has to watch
+
+An elliptic cylinder is a surface kind (`[surfaces]`), and circular against
+elliptic is a choice of form that never refuses in band.
+
+- The kind is held by its right section: a frame and two semi-axes. One
+  mint serves the extrusion of a circular arc, the extrusion of an ellipse
+  arc and STEP's `SURFACE_OF_LINEAR_EXTRUSION`.
+- Every wall is ruled along the vector as it is written. The obliquity
+  reading and `ObliqueExtrusion` go, which closes
+  `extrude-arc-walls-are-ruled-in-n-not-w`. A vector in the sketch plane is
+  `DegenerateExtrusion`, and there is no largest lean.
+- A wall is stored as circular only where a circular cylinder stands in for
+  it to within ε over the whole wall, its tangent joints included. The mean
+  radius halves what the rims stand off by. If no reading leaves every edge
+  certified and a smooth joint with a plane smooth, the question goes back
+  to Ev. Test at a difference of semi-axes just under ε, on an obround.
+- No reader divides by the difference of the semi-axes. Merging two faces
+  compares the quadratic form of the section and not its axes, whose
+  directions mean nothing on a nearly round one.
+- A row at `Dual` seeds the lean at 0.
+- The argument at `rim_refused` has to be made again.

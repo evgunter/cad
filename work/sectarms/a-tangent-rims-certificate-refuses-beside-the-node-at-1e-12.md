@@ -26,8 +26,10 @@ the quotient is wider than 1e-12. On the fixture (`rim_rows.rs`) the cone
 refuses so at 1e-12, and the cylinder does at klein's slope (2e-2) and not
 at a slope of 0.2.
 
-The refusal can take 17 to 105 s on the fixture: each rung of the ladder
-reads the same first window again.
+The refusal takes 9 s on the shallow cylinder, 13 s on the steep cone and
+33 s on the shallow one (debug build): a later rung is asked the window the
+last one refused first, and is read whole only where that window holds.
+Most of what is left is rungs whose enclosure straddles zero.
 
 ## What would close it
 

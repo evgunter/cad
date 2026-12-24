@@ -1068,7 +1068,7 @@ mod sampled_and_fuzzed {
                             Err(Unread::Side {
                                 why: SideUnread::InBand(InBand::Loop, cause),
                                 ..
-                            }) if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
+                            }) if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
                         );
                         let ok = if owed {
                             refused_owed

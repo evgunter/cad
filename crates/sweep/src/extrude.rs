@@ -385,8 +385,9 @@ pub enum ExtrudeError {
     },
     /// The extrusion vector has a definite in-plane component and the
     /// profile holds an arc, which a leaning vector sweeps into an
-    /// elliptic cylinder: the D3 surface set carries none, and it is
-    /// refused rather than approximated. An all-line profile never
+    /// elliptic cylinder. *Not yet* built
+    /// (`work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`),
+    /// and refused rather than approximated. An all-line profile never
     /// raises it.
     ObliqueExtrusion,
     /// The extrusion-vector classification escalated: the normal or
