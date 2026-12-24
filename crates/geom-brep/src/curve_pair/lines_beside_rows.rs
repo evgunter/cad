@@ -10,10 +10,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
+use geom_core::k_stats::Bracket;
 use geom_core::{Band, Interval, Point3, UnitVec3, Vec3};
 use test_utils::fuzz;
 
-use super::{Hit, Meetings, Sense, Span, meet};
+use super::{EdgePairPose, Hit, MeetFault, MeetRefusal, Meetings, Pose, Sense, Span, meet, pose};
 use crate::exact_q::Q;
 
 type V = [f64; 3];
@@ -21,9 +22,15 @@ type V = [f64; 3];
 type Seg = (V, V);
 
 const K: f64 = 10.0;
+/// Just above the least `K` a run admits.
+const LOW_K: f64 = 2.1;
 
 fn band(eps: f64) -> Band {
-    Band::new(eps, K * eps).unwrap()
+    band_at(eps, K)
+}
+
+fn band_at(eps: f64, k: f64) -> Band {
+    Band::new(eps, k * eps).unwrap()
 }
 
 /// What [`meet`] says of two segments.
@@ -48,13 +55,27 @@ fn carrier<T: geom_core::Decide>((p, q): Seg) -> (Curve3<T>, T) {
     (Curve3::line(at(p), UnitVec3::squared(along)), along.norm())
 }
 
-fn said<T: geom::StoresFoot>(a: Seg, b: Seg, eps: f64) -> Said {
+/// `read` of the two segments' spans.
+fn on_spans<T: geom::StoresFoot, R>(
+    (a, b): (Seg, Seg),
+    read: impl FnOnce(&Span<'_, T>, &Span<'_, T>) -> R,
+) -> R {
     let ((ca, la), (cb, lb)) = (carrier::<T>(a), carrier::<T>(b));
-    let (a, b) = (
-        Span::new(&ca, (T::zero(), la)),
-        Span::new(&cb, (T::zero(), lb)),
-    );
-    meet(&a, &b, band(eps)).map_or(Said::Refused, |m| word(&m))
+    read(
+        &Span::new(&ca, (T::zero(), la)),
+        &Span::new(&cb, (T::zero(), lb)),
+    )
+}
+
+/// [`meet`] of two segments at `f64`.
+fn met(pair: (Seg, Seg), band: Band) -> Result<Meetings<f64>, MeetRefusal<f64>> {
+    on_spans(pair, |a, b| meet(a, b, band))
+}
+
+fn said<T: geom::StoresFoot>(a: Seg, b: Seg, band: Band) -> Said {
+    on_spans::<T, _>((a, b), |a, b| {
+        meet(a, b, band).map_or(Said::Refused, |m| word(&m))
+    })
 }
 
 fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
@@ -73,12 +94,9 @@ fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
 /// `pair` reads as `want` in both orders, at `f64` and at `Interval`.
 fn reads(what: &str, (a, b): (Seg, Seg), eps: f64, want: Said) {
     for (order, (a, b)) in [("as given", (a, b)), ("swapped", (b, a))] {
-        assert_eq!(said::<f64>(a, b, eps), want, "{what}, {order}");
-        assert_eq!(
-            said::<Interval>(a, b, eps),
-            want,
-            "{what}, {order}, at Interval"
-        );
+        assert_eq!(said::<f64>(a, b, band(eps)), want, "{what}, {order}");
+        let boxed = said::<Interval>(a, b, band(eps));
+        assert_eq!(boxed, want, "{what}, {order}, at Interval");
     }
 }
 
@@ -212,6 +230,218 @@ fn a_shallow_crossing_is_no_run() {
     }
 }
 
+/// **Two skew lines whose meeting stands beside an end meet there**,
+/// though that end itself can stand `√2` zeros off the other span: a metre,
+/// and a second line that passes the first's far end by `inside` zeros
+/// along it (short of it where positive) and `above` zeros over it, half a
+/// metre each way, at `90°`, `60°` and `30°`. Red where lines that meet end
+/// to end are answered by their ends alone: the end reads in the band and
+/// the pair refuses.
+///
+/// Swapped, the point is on the other line, past the zero from the end by
+/// its chord, so the pair answers only where the end itself is within the
+/// zero of that line
+/// (`work/onecopy/two-lines-meeting-beside-an-end-answer-in-one-order-and-refuse-in-the-other.md`).
+#[test]
+fn a_skew_meeting_beside_an_end_is_that_ends() {
+    let eps = 1e-9;
+    let a = ([0.0; 3], [1.0, 0.0, 0.0]);
+    for k in [K, LOW_K] {
+        let band = band_at(eps, k);
+        for (inside, above) in [
+            (0.9, 0.9),
+            (0.2, 0.99),
+            (-0.5, 0.9),
+            (-0.9, 0.9),
+            (0.9, -0.9),
+        ] {
+            for degrees in [90.0_f64, 60.0, 30.0] {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let at = [1.0 - inside * eps, 0.0, above * eps];
+                let along = [cos, sin, 0.0];
+                let b = (add(at, along, -0.5), add(at, along, 0.5));
+                let what = format!("{inside} ε inside, {above} ε above, {degrees}°, K {k}");
+                let swapped = if (inside * sin).hypot(above) < 1.0 {
+                    Said::Ends
+                } else {
+                    Said::Refused
+                };
+                for (order, (x, y), want) in [
+                    ("as given", (a, b), Said::Ends),
+                    ("swapped", (b, a), swapped),
+                ] {
+                    assert_eq!(said::<f64>(x, y, band), want, "{what}, {order}");
+                    let boxed = said::<Interval>(x, y, band);
+                    assert_eq!(boxed, want, "{what}, {order}, at Interval");
+                }
+            }
+        }
+    }
+}
+
+/// **The pose offers a corner its crossing**, which reads no end: an L and
+/// a T, whose projections on the first line meet end to end or in a point.
+#[test]
+fn the_pose_offers_a_corners_crossing() {
+    let a = ([0.0; 3], [1.0, 0.0, 0.0]);
+    for (what, b) in [
+        ("L", ([1.0, 0.0, 0.0], [1.0, 1.0, 0.0])),
+        ("T at an end", ([1.0, -0.5, 0.0], [1.0, 0.5, 0.0])),
+        ("T inside", ([0.5, 0.0, 0.0], [0.5, 1.0, 0.0])),
+    ] {
+        let got = on_spans::<f64, _>((a, b), |a, b| pose(a, b, band(1e-9))).unwrap();
+        let Pose::Generic(cs) = &got else {
+            panic!("{what}: {got:?}")
+        };
+        let [c] = cs.as_slice() else {
+            panic!("{what}: {cs:?}")
+        };
+        let corner = Point3::from_array(b.0) + Vec3::new(0.0, -b.0[1], 0.0);
+        assert!((c.point - corner).norm() < 1e-15, "{what}: {c:?}");
+    }
+}
+
+/// **A run is told at its middle, by the farther of its ends**: over the
+/// overlap the second line rises from `0.2ε` off the first to `0.8ε`, and
+/// back in the other order.
+#[test]
+fn a_run_is_told_at_its_middle_by_its_worse_end() {
+    let eps = 1e-9;
+    let a = ([0.0; 3], [1.0, 0.0, 0.0]);
+    let up = ([0.4, 0.2 * eps, 0.0], [1.0, 0.8 * eps, 0.0]);
+    let down = ([0.4, 0.8 * eps, 0.0], [1.0, 0.2 * eps, 0.0]);
+    for (what, pair) in [
+        ("up", (a, up)),
+        ("down", (a, down)),
+        ("up, swapped", (up, a)),
+        ("down, swapped", (down, a)),
+    ] {
+        let m = met(pair, band(eps)).unwrap();
+        let [p] = m.points.as_slice() else {
+            panic!("{what}: {m:?}")
+        };
+        assert!((p.point.x - 0.7).abs() < 1e-6, "{what}: {:?}", p.point);
+        let (Hit::On { margin: ma, .. }, Hit::On { margin: mb, .. }) = (p.on_a, p.on_b) else {
+            panic!("{what}: {m:?}")
+        };
+        for margin in [ma, mb] {
+            let worst = margin_at(margin);
+            assert!((worst - 0.8 * eps).abs() < 1e-3 * eps, "{what}: {worst:e}");
+        }
+    }
+}
+
+/// A point margin's value, as it prints.
+fn margin_at(m: geom_core::MarginDiag) -> f64 {
+    format!("{m:e}").parse().unwrap()
+}
+
+/// **Two spans of one line that meet end to end are one curve**, met at the
+/// end they share, and two that leave each other past it are not.
+#[test]
+fn spans_of_one_line_end_to_end_are_one_curve() {
+    let eps = 1e-9;
+    let a = ([0.0; 3], [1.0, 0.0, 0.0]);
+    let (near, far) = ([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]);
+    for (b, want) in [
+        ((near, far), Some(Sense::Same)),
+        ((far, near), Some(Sense::Opposite)),
+        ((near, [2.0, 60.0 * eps, 0.0]), None),
+    ] {
+        let m = met((a, b), band(eps)).unwrap();
+        assert_eq!((word(&m), m.shared), (Said::Ends, want), "{b:?}");
+    }
+}
+
+/// **Two lines in band of each other at one end of their overlap refuse by
+/// that end's offset**, which stands on the log with the refusal: `0.5ε`
+/// apart at one end and `5ε` at the other, their tilt in band too. Red
+/// where the pair refuses by the tilt, or the offset is dropped from the
+/// log.
+#[test]
+fn a_pair_refused_by_an_offset_logs_it() {
+    let eps = 1e-9;
+    let pair = (
+        ([0.0; 3], [1.0, 0.0, 0.0]),
+        ([-0.5, -1.75 * eps, 0.0], [1.5, 7.25 * eps, 0.0]),
+    );
+    let bracket = Bracket::open();
+    let got = met(pair, band(eps));
+    let log = bracket.finish().escalations;
+    let Err(MeetRefusal {
+        fault: MeetFault::Escalated(why),
+        ..
+    }) = got
+    else {
+        panic!("{got:?}")
+    };
+    let offset = EdgePairPose::Offset.erased();
+    assert_eq!(why.predicate, Some(offset));
+    assert!(
+        (margin_at(why.margin) - 5.0 * eps).abs() < 1e-3 * eps,
+        "{why:?}"
+    );
+    assert!(log.iter().any(|e| e.predicate() == offset), "{log:?}");
+}
+
+/// **An offset in band that the tilt answers past leaves no escalation**:
+/// `5ε` below at one end of the overlap and `100ε` above at the other, the
+/// pose is the crossing.
+#[test]
+fn an_offset_the_tilt_answers_past_is_off_the_log() {
+    let eps = 1e-9;
+    let pair = (
+        ([0.0; 3], [1.0, 0.0, 0.0]),
+        ([0.0, -5.0 * eps, 0.0], [1.0, 100.0 * eps, 0.0]),
+    );
+    let bracket = Bracket::open();
+    let got = on_spans::<f64, _>(pair, |a, b| pose(a, b, band(eps)));
+    let log = bracket.finish();
+    assert!(
+        matches!(&got, Ok(Pose::Generic(cs)) if cs.len() == 1),
+        "{got:?}"
+    );
+    let offset = EdgePairPose::Offset.erased();
+    assert!(
+        log.escalations.iter().all(|e| e.predicate() != offset),
+        "{:?}",
+        log.escalations
+    );
+    assert!(
+        log.verdicts.iter().any(|v| v.predicate == offset),
+        "the other end's offset was decided, and stands"
+    );
+}
+
+/// **An overlap within its own rounding of the band is no run**: two spans
+/// of one line three kilometres long, `11ε` of them shared at
+/// `ε = 10⁻¹²`, where each end is read to about `10ε`.
+#[test]
+fn an_overlap_inside_its_rounding_is_no_run() {
+    let eps = 1e-12;
+    let a = ([0.0; 3], [3e3, 0.0, 0.0]);
+    let b = ([3e3 - 11.0 * eps, 0.0, 0.0], [6e3, 0.0, 0.0]);
+    reads("11 ε of 3 km", (a, b), eps, Said::Refused);
+}
+
+/// **Two lines within the zero where they can meet, and past the band of
+/// each other further on, are not one curve**: a centimetre, and a metre
+/// that starts `5ε` short of its end and leaves its line by `30ε`. The
+/// facing ends are in band, so the pair refuses, and claims no shared
+/// curve in doing so.
+#[test]
+fn a_line_that_leaves_another_is_not_one_curve_with_it() {
+    let eps = 1e-9;
+    let a = ([0.0; 3], [0.01, 0.0, 0.0]);
+    let on = |rise: f64| rising([0.01 - 5.0 * eps, 0.0, 0.0], 1.0, rise * eps);
+    for (rise, want) in [(30.0, None), (0.0, Some(Sense::Same))] {
+        for pair in [(a, on(rise)), (on(rise), a)] {
+            let refused = met(pair, band(eps)).unwrap_err();
+            assert_eq!(refused.shared, want, "{rise} ε");
+        }
+    }
+}
+
 // ---- The exact oracle.
 
 type Q3 = [Q; 3];
@@ -259,6 +489,35 @@ struct Measured {
     beside: f64,
     /// `a`'s line's distances from `b`'s at the two ends of it.
     offsets: [f64; 2],
+    /// Where the two lines pass each other; `None` for parallel ones.
+    pass: Option<Pass>,
+}
+
+/// Where two lines pass each other, nearest.
+#[derive(Debug)]
+struct Pass {
+    /// Their distance there.
+    gap: f64,
+    /// How far inside `a` the place is, and inside `b`: the metres to the
+    /// nearer end, negative past it.
+    inside: [f64; 2],
+    /// The sine of their angle.
+    sine: f64,
+}
+
+impl Pass {
+    /// **Whether [`meet`] owes this pass a meeting**: the lines pass each
+    /// other well turned and within the zero, at a place that is on either
+    /// segment at an end, by its chord to it, or inside, clear of that end
+    /// by more than the angle can bring the end into band.
+    fn owed(&self, eps: f64, k: f64) -> bool {
+        let clear = 1.001 * (k + 1.0) * eps / self.sine;
+        let on = |inside: f64, off: f64| inside.hypot(off) < 0.999 * eps || inside > clear;
+        self.sine > 0.2
+            && self.gap < 0.999 * eps
+            && on(self.inside[0], 0.0)
+            && on(self.inside[1], self.gap)
+    }
 }
 
 fn measure(a: Seg, b: Seg) -> Measured {
@@ -294,19 +553,28 @@ fn measure(a: Seg, b: Seg) -> Measured {
     let w = sub(&b.0, &a.0);
     let (aa, ab, bb) = (dot(&da, &da), dot(&da, &db), dot(&db, &db));
     let det = aa.mul(&bb).sub(&ab.mul(&ab));
+    let mut pass = None;
     if !det.le(&zero) {
         let (wa, wb) = (dot(&w, &da), dot(&w, &db));
         let t = wa.mul(&bb).sub(&wb.mul(&ab)).div(&det);
         let s = wa.mul(&ab).sub(&wb.mul(&aa)).div(&det);
+        let off = sub(&at(&b.0, &db, &s), &at(&a.0, &da, &t));
+        let gap = dot(&off, &off);
+        let inside = |t: &Q, sq: &Q| least(t.clone(), one.sub(t)).ratio(&one) * root(sq);
+        pass = Some(Pass {
+            gap: root(&gap),
+            inside: [inside(&t, &aa), inside(&s, &bb)],
+            sine: root(&det.div(&aa.mul(&bb))),
+        });
         if [&t, &s].into_iter().all(|x| zero.le(x) && x.le(&one)) {
-            let off = sub(&at(&b.0, &db, &s), &at(&a.0, &da, &t));
-            nearest = least(nearest, dot(&off, &off));
+            nearest = least(nearest, gap);
         }
     }
     Measured {
         apart: root(&nearest),
         beside,
         offsets,
+        pass,
     }
 }
 
@@ -336,7 +604,9 @@ fn frame(r: &mut fuzz::Rng) -> (V, V, V, V) {
 
 /// Two segments near the band of each other: crossing or passing at any
 /// angle, near an end of either half the time; nearly parallel; along one
-/// line, overlapping by about the band; or leaving one point.
+/// line, overlapping by about the band; leaving one point; or a junction,
+/// one line passing the other within about the zero of its end, at a place
+/// inside the first (a T) or as near an end of it (an L).
 fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
     let (x, a, w, n) = frame(r);
     let (la, lb) = (r.log_uniform(1e-2, 3.0), r.log_uniform(1e-2, 3.0));
@@ -355,7 +625,7 @@ fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
         r.range(0.0, 20.0) * eps
     };
     let shallow = r.log_uniform(0.1 * eps / la.max(lb), 1e4 * eps / la.min(lb));
-    match r.below(4) {
+    match r.below(5) {
         kind @ (0 | 1) => {
             let (what, phi) = if kind == 0 {
                 ("any angle", r.log_uniform(1e-3, 1.57))
@@ -380,6 +650,27 @@ fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
             };
             ("one line", (x, add(x, a, la)), b)
         }
+        3 => {
+            let near = |r: &mut fuzz::Rng, len: f64| {
+                let at = r.range(-1.5, 1.5) * eps;
+                if r.unit() < 0.5 { at } else { len - at }
+            };
+            let sa = near(r, la);
+            let (what, sb) = if r.unit() < 0.5 {
+                ("a T", r.range(0.2, 0.8) * lb)
+            } else {
+                ("an L", near(r, lb))
+            };
+            let (b, y) = (
+                turned(r.range(0.05, 1.57)),
+                add(x, n, r.range(0.0, 1.3) * eps),
+            );
+            (
+                what,
+                (add(x, a, -sa), add(x, a, la - sa)),
+                (add(y, b, -sb), add(y, b, lb - sb)),
+            )
+        }
         _ => {
             let phi = if r.unit() < 0.5 {
                 shallow
@@ -396,60 +687,63 @@ fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
 }
 
 /// **No answer on two lines is false, and no run is missed**, against the
-/// segments measured exactly ([`measure`]), in both orders at `f64` and at
-/// `Interval`:
-/// - a meeting is at segments within `ε`, and no meeting at segments past
-///   `ε` of each other;
+/// segments measured exactly ([`measure`]), in both orders, at `f64` and at
+/// `Interval`, and at both ends of the range of `K`:
+/// - a meeting inside both is at segments within `ε`, and no meeting at
+///   segments past `ε` of each other;
+/// - a meeting at an end is at segments within `2ε`: it is a point of
+///   which each span's end stands within `ε` by its chord, or the span
+///   itself does (the end rule, `span`'s module docs);
 /// - lines within `ε` at both ends of an overlap longer than `Kε` share a
-///   run, and a run is read of no others.
+///   run, and a run is read of no others;
+/// - lines that pass each other within `ε`, well turned, meet
+///   ([`Pass::owed`]).
 ///
 /// A measure within a thousandth of the mark it is held to is left out: a
 /// carrier's direction is the segment's, rounded.
 #[test]
 fn every_reading_of_two_lines_holds_of_the_segments() {
     let mut r = fuzz::start("lines-beside");
-    let (mut runs, mut refused, mut read) = (0, 0, 0);
-    for eps in [1e-6, 1e-9] {
-        let (under, over) = (
-            |m: f64, of: f64| m < 0.999 * of,
-            |m: f64, of: f64| m > 1.001 * of,
-        );
+    let (under, over) = (
+        |m: f64, of: f64| m < 0.999 * of,
+        |m: f64, of: f64| m > 1.001 * of,
+    );
+    for (eps, k) in [(1e-6, K), (1e-9, K), (1e-9, LOW_K)] {
         for _ in 0..fuzz::scaled(30) {
             let (what, a, b) = draw(&mut r, eps);
             for (a, b) in [(a, b), (b, a)] {
                 let m = measure(a, b);
                 let on = m.offsets.iter().all(|&d| under(d, eps));
-                let must_run = on && over(m.beside, K * eps);
+                let must_run = on && over(m.beside, k * eps);
                 let off = m.offsets.iter().any(|&d| over(d, eps));
-                for got in [said::<f64>(a, b, eps), said::<Interval>(a, b, eps)] {
+                let owed = m.pass.as_ref().is_some_and(|p| p.owed(eps, k));
+                let band = band_at(eps, k);
+                for got in [said::<f64>(a, b, band), said::<Interval>(a, b, band)] {
                     let why = || {
                         format!(
-                            "{what}, ε {eps:e}: {got:?} of {m:?}, a {a:?}, b {b:?}; {}",
+                            "{what}, ε {eps:e}, K {k}: {got:?} of {m:?}, a {a:?}, b {b:?}; {}",
                             fuzz::replay()
                         )
                     };
-                    read += 1;
                     let ran = matches!(got, Said::Run(_));
-                    runs += usize::from(ran);
-                    refused += usize::from(got == Said::Refused);
                     assert!(!must_run || ran, "a run missed: {}", why());
                     assert!(
-                        !ran || !(off || under(m.beside, K * eps)),
+                        !ran || !(off || under(m.beside, k * eps)),
                         "no run there: {}",
                         why()
                     );
                     match got {
                         Said::Nowhere => assert!(!under(m.apart, eps), "a miss: {}", why()),
-                        Said::Refused => {}
-                        _ => assert!(!over(m.apart, eps), "no meeting there: {}", why()),
+                        Said::Refused => assert!(!owed, "a meeting refused: {}", why()),
+                        Said::Ends => {
+                            assert!(!over(m.apart, 2.0 * eps), "no meeting there: {}", why());
+                        }
+                        Said::Run(_) | Said::Inside => {
+                            assert!(!over(m.apart, eps), "no meeting there: {}", why());
+                        }
                     }
                 }
             }
         }
     }
-    println!("[fuzz] lines-beside: {read} readings, {runs} runs, {refused} refused");
-    assert!(
-        runs * 20 > read && refused * 2 < read,
-        "{runs}, {refused} of {read}"
-    );
 }

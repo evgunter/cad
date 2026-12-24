@@ -69,10 +69,12 @@
 //!   is definitely positive (`EdgePairPose::Overlap`), those two
 //!   (`EdgePairPose::Offset`) decide:
 //!   - both zero, the lines are within the zero of each other all along
-//!     it: a shared run, [`Pose::Run`]. Its middle is inside both spans
-//!     by half a length that was decided, so it is not read against
-//!     their ends again. Past the overlap either may leave the other's
-//!     line, and nothing is claimed of it;
+//!     it: a shared run, [`Pose::Run`]. The overlap's length was decided
+//!     past the band, so the run is one and lies inside both spans, and
+//!     its middle, half that length from either end, is not read against
+//!     their ends again: it may stand in the band of them. Past the
+//!     overlap either may leave the other's line, and nothing is claimed
+//!     of it;
 //!   - one zero and the other past the band, they part inside the
 //!     overlap: a crossing, whatever the tilt reads;
 //!   - both past the band, the pair is [`Pose::Parallel`] where the
@@ -81,16 +83,21 @@
 //!   - one in the gap, the tilt's, and where the tilt poses no crossing
 //!     the pair escalates by that one.
 //!
-//!   Where the projections meet end to end, their gap read zero, a
-//!   meeting is within the zero of both ends that face each other, so
-//!   those ends were read within the band of the other span and answer
-//!   for the pair: no candidate is offered, or, where the two are one
-//!   line over both spans, [`Pose::Coincident`]'s. An overlap neither
+//!   Where the projections meet end to end, their gap read zero, two
+//!   lines that are one over both spans are [`Pose::Coincident`], and
+//!   elsewhere the farther span's tilt decides. Definite, the crossing is
+//!   offered: a meeting can lie the zero inside an end along its own line
+//!   and the zero across from the other's, so that end can stand `√2`
+//!   zeros off the other span, where it reads in the band and answers
+//!   nothing. Not definite, the crossing's place is `1/s²` of a rounding
+//!   off, and none at all for parallel lines, so none is offered: the ends
+//!   answer, and one in the band refuses the pair. An overlap neither
 //!   end to end nor definitely positive goes to the tilt. Crossing, the
 //!   candidate is the first line's point nearest the second. Level, the
 //!   lines are [`Pose::Coincident`] where each whole span lies within the
-//!   zero of the other's line, else the crossing the farther span's tilt
-//!   decides, and refuse [`Unsettled::Meter`] where it reads zero.
+//!   zero of the other's line. Else an end of one is past the band of the
+//!   other's line, which it is within the zero of at the overlap's middle:
+//!   the two part, a crossing, whatever the farther span's tilt reads.
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
@@ -789,7 +796,7 @@ use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use super::span::Span;
-use super::{Arm, MeetFault, Method};
+use super::{Arm, MeetFault, Method, OpenDistance};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
@@ -985,7 +992,8 @@ pub enum Pose<T: geom_core::Real> {
         sense: Sense,
         /// The run's middle.
         at: Candidate<T>,
-        /// The reading that put the run's ends on the other line.
+        /// The larger of the readings that put the overlap's two ends on the
+        /// other line.
         margin: MarginDiag,
     },
     /// One curve within the band over the spans. `witnesses` are points of
@@ -1040,7 +1048,9 @@ const COPLANAR_TOUCH: TouchRows<crate::curve_pair::pose::EdgePairPose> =
     crate::rows::COPLANAR_TOUCH;
 
 /// **The pose of `a`'s and `b`'s carriers** (module docs), dispatched
-/// through the table ([`super::method`]).
+/// through the table ([`super::method`]). It reads no end of either span,
+/// and [`super::meet`] does: a meeting that two lines' ends alone answer
+/// for (module docs, "Two lines") is no candidate here.
 ///
 /// # Errors
 ///
@@ -1608,13 +1618,10 @@ fn on_line<T: Decide>(
     ((p0 - o).dot(u.get()), (p1 - o).dot(u.get()))
 }
 
-/// Where the router sends a line's pair (module docs, "The router").
+/// Where the router's tilt sends a line's pair (module docs, "The
+/// router").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Route {
-    /// The projections definitely apart: no place to meet.
-    Apart,
-    /// Definitely apart over every place they can meet.
-    Parallel,
     /// Crossing: the tilt definite over the farther span's reach.
     Crossing,
     /// Level over where they can meet, the offset there read zero.
@@ -1640,20 +1647,22 @@ fn screened<T: Decide>(rate: T, offset: T, at: &OnOneLine<T>, band: Band) -> Scr
     let half = length * T::from_f64(0.5) + screen_pad(at, band);
     let parallel = Margin::of(offset - rate.abs() * half);
     if decide(EdgePairPose::Parallel, parallel, band) == Ok(Sign::Positive) {
-        return Screen::Clear(Route::Parallel);
+        return Screen::Parallel;
     }
     match decide(EdgePairPose::Gap, Margin::of(at.apart()), band) {
-        Ok(Sign::Positive) => Screen::Clear(Route::Apart),
+        Ok(Sign::Positive) => Screen::Apart,
         gap => Screen::Open {
             end_to_end: gap == Ok(Sign::Zero),
         },
     }
 }
 
-/// What the router's screens leave ([`screened`]).
+/// What the router's screens read ([`screened`]).
 enum Screen {
-    /// Apart, by the route named.
-    Clear(Route),
+    /// The projections definitely apart: no place to meet.
+    Apart,
+    /// Definitely apart over every place they can meet.
+    Parallel,
     /// Neither decided.
     Open {
         /// The projections meet end to end: their gap read zero.
@@ -1760,9 +1769,10 @@ enum Beside {
     Apart,
     /// The projections meet end to end.
     Ends,
-    /// None of those: the tilt answers. Where it does not, the reading
-    /// held, if any, is what the pair escalates by.
-    Open(Option<Indeterminate>),
+    /// None of those: the tilt answers. Where it does not, the offset held,
+    /// if one was in the gap, is what the pair escalates by: off the log
+    /// until then ([`OpenDistance`]).
+    Open(Option<OpenDistance>),
 }
 
 /// **Two lines read where they lie beside each other** (module docs, "Two
@@ -1771,7 +1781,7 @@ enum Beside {
 /// gap ([`Screen::Open`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: how two lines stand over their overlap, spliced where it answers and handed on, unlogged, where the tilt does"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: how two lines stand over their overlap; an offset in the gap is held until the tilt settles it, and elsewhere the answer, the tilt's among them, rests on no escalation of these"
 )]
 fn beside<T: Decide>(
     rate: T,
@@ -1783,40 +1793,48 @@ fn beside<T: Decide>(
     let length = Margin::of(at.overlap().lower_end());
     let (read, record) = geom_core::k_stats::detached(|| {
         if decide(EdgePairPose::Overlap, length, band) != Ok(Sign::Positive) {
-            return if end_to_end {
+            return Ok(if end_to_end {
                 Beside::Ends
             } else {
                 Beside::Open(None)
-            };
+            });
         }
         let ends = [at.lo(), at.hi()].map(&off);
         let [lo, hi] = ends.map(|w| {
             geom_core::k_stats::decide_reported(EdgePairPose::Offset, Margin::norm3(w), band)
                 .map_err(geom_core::decision::Escalation::erased)
         });
-        match (lo, hi) {
-            (Err(why), _) | (_, Err(why)) => Beside::Open(Some(why)),
-            (Ok(lo), Ok(hi)) => match (lo.sign, hi.sign) {
-                (Sign::Zero, Sign::Zero) => Beside::Run(lo.margin.jointly(hi.margin)),
-                (Sign::Zero, _) | (_, Sign::Zero) => Beside::Crossing,
-                _ if held_off(rate, ends, at, band) => Beside::Apart,
-                _ => Beside::Open(None),
-            },
-        }
+        let (lo, hi) = (lo?, hi?);
+        Ok(match (lo.sign, hi.sign) {
+            (Sign::Zero, Sign::Zero) => Beside::Run(lo.margin.worst(hi.margin)),
+            (Sign::Zero, _) | (_, Sign::Zero) => Beside::Crossing,
+            _ if held_off(rate, ends, at, band) => Beside::Apart,
+            _ => Beside::Open(None),
+        })
     });
-    if !matches!(read, Beside::Open(_)) {
-        geom_core::k_stats::splice(record);
+    match read {
+        Err(first) => Beside::Open(Some(OpenDistance {
+            first,
+            records: vec![record],
+        })),
+        Ok(read) => {
+            geom_core::k_stats::splice_superseded(record);
+            read
+        }
     }
-    read
 }
 
 /// **Whether two lines stay past the band of each other over their
 /// overlap**, from their offsets at its two ends (`EdgePairPose::Parallel`).
 /// The offset is affine along the overlap, so its part along any one
 /// direction is least at an end, and is no longer than the offset: read
-/// along the middle's, it holds two lines apart that pass beside each other,
-/// where the offset at the middle less the tilt's whole drift does not. The
-/// pad past the overlap is the screen's ([`screen_pad`]).
+/// along the middle's, it holds apart two lines whose drift is across that
+/// direction, where the offset at the middle less the tilt's whole drift
+/// does not. It claims nothing else: a yes is two lines apart, and a no is
+/// the tilt's to answer, for lines past the band all along it too (one
+/// whose drift is along the middle's direction, or so far past the middle's
+/// offset that the rounding of its direction is felt). The pad past the
+/// overlap is the screen's ([`screen_pad`]).
 fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], at: &OnOneLine<T>, band: Band) -> bool {
     let toward = (lo + hi).normalize();
     let least = lo.dot(toward).min(hi.dot(toward));
@@ -1902,22 +1920,20 @@ fn line_line<T: Decide>(
         })
     };
     let end_to_end = match screened(s, off, &at, band) {
-        Screen::Clear(Route::Apart) => return Ok(Pose::Apart),
-        Screen::Clear(_) => return Ok(Pose::Parallel),
+        Screen::Apart => return Ok(Pose::Apart),
+        Screen::Parallel => return Ok(Pose::Parallel),
         Screen::Open { end_to_end } => end_to_end,
     };
     let offset = |t: T| {
         let w = (a0 - ends_b.0) + u1.get() * t;
         w - u2.get() * w.dot(u2.get())
     };
-    let undecided = match beside(s, &at, offset, end_to_end, band) {
+    let held = match beside(s, &at, offset, end_to_end, band) {
         Beside::Run(margin) => {
-            // The run is longer than the band and the lines part by no more
-            // than the zero over it, so the cosine is near one and the
-            // second's own projection meters it.
-            let along = (at.b.1 - at.b.0).abs();
             return Ok(Pose::Run {
-                sense: signed(Margin::of(u1.get().dot(u2.get()) * along), band)?,
+                // How far the second span runs along the first's direction:
+                // no shorter than the overlap, which is past the band.
+                sense: signed(Margin::of(at.b.1 - at.b.0), band)?,
                 at: Candidate {
                     point: mid,
                     ta: la.param(mid),
@@ -1930,31 +1946,31 @@ fn line_line<T: Decide>(
         }
         Beside::Crossing => return Ok(crossing()),
         Beside::Apart => return Ok(Pose::Parallel),
-        // Any meeting is at the two ends that face each other, which were
-        // read before the pose.
         Beside::Ends if is_whole() => return one_curve(),
-        Beside::Ends => return Ok(Pose::Generic(Vec::new())),
-        Beside::Open(why) => why,
+        Beside::Ends => {
+            let crosses = first_road(Sign::Positive, || {
+                decide(EdgePairPose::Tilt, Margin::levered(s, arm), band)
+                    .map_err(geom_core::Escalation::erased)
+            });
+            return Ok(if crosses {
+                crossing()
+            } else {
+                Pose::Generic(Vec::new())
+            });
+        }
+        Beside::Open(held) => held,
     };
-    let routed = route(s, (off, Offset::Distance), (arm, over), band);
-    match (routed, undecided) {
-        (Ok(Route::Crossing), _) => Ok(crossing()),
-        (_, Some(why)) => Err(MeetFault::Escalated(why)),
-        (Err(why), None) => Err(why),
-        (Ok(Route::Apart), None) => Ok(Pose::Apart),
-        (Ok(Route::Parallel), None) => Ok(Pose::Parallel),
-        (Ok(Route::Level), None) if whole()? => one_curve(),
-        // Level where they can meet but apart past the band along a span:
-        // a shallow corner, read as the crossing the farther span's tilt
-        // decides.
-        (Ok(Route::Level), None)
-            if definite_as(EdgePairPose::Tilt, Margin::levered(s, arm), band)? =>
-        {
+    match (route(s, (off, Offset::Distance), (arm, over), band), held) {
+        (Ok(Route::Crossing), held) => {
+            if let Some(held) = held {
+                held.passed();
+            }
             Ok(crossing())
         }
-        (Ok(Route::Level), None) => Err(MeetFault::Unsettled(Unsettled::Meter {
-            row: EdgePairPose::Tilt.erased(),
-        })),
+        (_, Some(held)) => Err(MeetFault::Escalated(held.stands())),
+        (Err(why), None) => Err(why),
+        (Ok(Route::Level), None) if whole()? => one_curve(),
+        (Ok(Route::Level), None) => Ok(crossing()),
     }
 }
 
@@ -1991,13 +2007,12 @@ fn line_conic<T: geom::StoresFoot>(
     let mid = o + u.get() * at.mid();
     let height = k.height_of(mid);
     let (arm, over) = span_reaches(a, b, mid);
-    let routed = match screened(den, height.abs(), &at, band) {
-        Screen::Clear(clear) => clear,
-        Screen::Open { .. } => route(den, (height.abs(), Offset::Height), (arm, over), band)?,
-    };
-    match routed {
-        Route::Apart => return Ok(Pose::Apart),
-        Route::Parallel => return Ok(Pose::Parallel),
+    match screened(den, height.abs(), &at, band) {
+        Screen::Apart => return Ok(Pose::Apart),
+        Screen::Parallel => return Ok(Pose::Parallel),
+        Screen::Open { .. } => {}
+    }
+    match route(den, (height.abs(), Offset::Height), (arm, over), band)? {
         Route::Crossing => {
             if !known.is_empty() && one_stretch(k, den, band) {
                 return Ok(Pose::Generic(Vec::new()));

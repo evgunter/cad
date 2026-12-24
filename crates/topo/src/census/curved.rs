@@ -608,8 +608,9 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
-/// curve**: a meeting on both interiors of two carriers read as one
-/// curve. A meeting on both interiors of two curves that are not one is a
+/// curve**: a meeting on both interiors of two spans read as one curve,
+/// over both or over the run they share
+/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more
