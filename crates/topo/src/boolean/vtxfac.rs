@@ -3870,7 +3870,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         // The normal doors refuse the points with no bend radius (a
         // cone's apex, a degenerate torus) before this reads one.
         if let Some(lever) = lever {
-            match crate::validate::decide_reported(
+            let decided = crate::validate::decide_reported(
                 VertexGlueRead::HeldPierceCurved,
                 Margin::of(super::sectors::sagitta_charge(
                     int.norm(),
@@ -3878,13 +3878,9 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                     arm.length(),
                 )),
                 band,
-            ) {
-                Ok(decided) => {
-                    if let Some(refused) = geom_brep::recourse::Refused::of(decided, band) {
-                        return Err(BooleanError::CurvedSectorSideUnsupported { verdict: refused });
-                    }
-                }
-                Err(undecided) => return Err(undecided.into()),
+            )?;
+            if let Some(refused) = geom_brep::recourse::Refused::of(decided, band) {
+                return Err(BooleanError::CurvedSectorSideUnsupported { verdict: refused });
             }
         }
         // The face's one run is its half above the pierced face, from
