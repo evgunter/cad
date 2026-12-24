@@ -203,7 +203,7 @@ escalation of the family that decided it.
   carries it) and `ReadFault`,
   `link::Unread`,
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
-  `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
+  and `DescribeRefusal::OffFace`.
 
 Two of these sites choose the question by comparing the key today:
 `join.rs` (`CcDecision::Parallel` raises `CylinderAxes`) and

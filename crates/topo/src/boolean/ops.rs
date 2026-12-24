@@ -175,6 +175,9 @@ geom_core::decisions! {
         SphereCutSpan,
         /// Two minted vertices are at one point.
         CarriedMintedMeeting,
+        /// A point is at a vertex of the other body, or two pierces of
+        /// one face are at one point.
+        OneVertex,
     }
 }
 
@@ -187,7 +190,7 @@ impl super::refusal_routes::OneQuestion for BooleanOpsRead {
             Self::SphereExtentGap => BooleanDecision::Sphere(SphereQuestion::AgainstPlane),
             Self::SphereSphereGap => BooleanDecision::Sphere(SphereQuestion::Apart),
             Self::SphereSphereNested => BooleanDecision::Sphere(SphereQuestion::Nested),
-            Self::SharedRecordPoints | Self::CarriedMintedMeeting => {
+            Self::SharedRecordPoints | Self::CarriedMintedMeeting | Self::OneVertex => {
                 BooleanDecision::VertexOnVertex
             }
             Self::SphereCutHitPole

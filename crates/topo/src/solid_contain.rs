@@ -1601,7 +1601,10 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
     // A point ring bounds no area and is a point of the boundary: a hit
     // on it, or in its band, is a graze.
     for ring in area.point_rings() {
-        if !matches!(crate::contain::one_vertex_at(p, ring.point, band), Ok(None)) {
+        if !matches!(
+            crate::contain::one_vertex_at(crate::contain::ContainRead::Vertex, p, ring.point, band,),
+            Ok(None)
+        ) {
             return Ok(None);
         }
     }

@@ -152,6 +152,9 @@ geom_core::decisions! {
         InPlaneCornerSide,
         /// A spline sheet's point is off the carrier.
         SplineSheetOffCarrier,
+        /// A short piece's midpoint is at its end: undecided, the piece
+        /// is read where it leaves a corner.
+        PieceMidpointAtEnd,
         /// Which end of an edge the junction is at.
         JunctionWhich,
         /// A boundary edge meets the junction at its end.
@@ -2234,7 +2237,10 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
             // does not hands the piece to the midpoint read, which logs
             // its own.
             let (at_corners, log) = geom_core::k_stats::detached(|| {
-                if plane.is_none() || super::one_vertex_at(mid, p0, band).is_ok() {
+                if plane.is_none()
+                    || super::one_vertex_at(ReduceUnraisedRead::PieceMidpointAtEnd, mid, p0, band)
+                        .is_ok()
+                {
                     return Ok(None);
                 }
                 let (Some(c0), Some(c1)) = (corner(w0), corner(w1)) else {
@@ -5097,14 +5103,7 @@ fn twin_edge<T: geom::StoresFoot>(
     use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::MeetKind;
     use geom_brep::curve_pair::{Span, meet};
-    let vertex = |p| {
-        super::vertex_at(y, p, band)
-            .map(|v| v.map(|(v, _)| v))
-            .map_err(|diag| BooleanError::Escalated {
-                decision: BooleanDecision::VertexOnVertex,
-                diag,
-            })
-    };
+    let vertex = |p| super::vertex_at(y, p, band).map(|v| v.map(|(v, _)| v));
     let (Some(wu), Some(wv)) = (vertex(pu)?, vertex(pv)?) else {
         return Ok(false);
     };
@@ -7725,12 +7724,7 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
     // answers are reported apart — a definite `Out` says "this face
     // has no incidence", a `None` says "no verdict at all" — and the
     // caller decides what each licenses.
-    if let Some((vy, on)) =
-        super::vertex_at(y, px, band).map_err(|diag| BooleanError::Escalated {
-            decision: BooleanDecision::VertexOnVertex,
-            diag,
-        })?
-    {
+    if let Some((vy, on)) = super::vertex_at(y, px, band)? {
         push_vv(contacts, x_is, vx, vy, Some(on));
         return Ok((Placement::Recorded, Some(vy)));
     }

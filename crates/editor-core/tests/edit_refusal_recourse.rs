@@ -284,18 +284,10 @@ const WORDLESS: &[(&str, &[geom_core::Predicate])] = &[
         ],
     ),
     (
-        // Raised under two decisions — the Boolean contact sweep's
-        // vertex-to-vertex coincidence and containment's boundary
-        // pre-pass — so no one decision's words are true of it
-        // (`topo::decision_words`).
-        "one name, two decisions",
-        &[topo::ContainRead::Vertex.erased()],
-    ),
-    (
         // Raised by the loop-winding lane for every caller that asks a
         // ring's turning (`topo::loop_winding`): the join's ring roles,
         // the face merge, the chord join, and tier 3's role check at the
-        // boolean door — so, as above, no one decision's words are true
+        // boolean door — so no one decision's words are true
         // of it.
         "one name, several decisions",
         &[topo::LoopWindingRead::RingRun.erased()],

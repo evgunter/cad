@@ -1807,7 +1807,7 @@ pub(super) struct RingPlan<T: geom_core::Real> {
     pub piercing: Operand,
     /// The pierce point. The ring vertex copies its lead pierce's point
     /// bitwise; every other member's is one with it by
-    /// `ContainRead::Vertex` ([`ring_groups`]).
+    /// `BooleanOpsRead::OneVertex` ([`ring_groups`]).
     pub point: geom_core::Point3<T>,
     /// The pierced face's outward normal at `point`, on the value
     /// channel: its readers decide.
@@ -1855,7 +1855,7 @@ pub(super) struct RingOut<T: geom_core::Real> {
 /// **The pierces that share a ring**: indices into `plans`, the
 /// classes of "pierces one face at one point", each in index order and
 /// the classes by their first member; and the pairs whose decision
-/// joined two classes, each with the margin `ContainRead::Vertex`
+/// joined two classes, each with the margin `BooleanOpsRead::OneVertex`
 /// decided Zero.
 ///
 /// Two pierces of one face whose points read one vertex are one class,
@@ -1881,12 +1881,8 @@ pub(super) fn ring_groups<T: Decide>(
             if a.contact.face != b.contact.face {
                 continue;
             }
-            let at = super::one_vertex_at(a.point, b.point, band).map_err(|diag| {
-                BooleanError::Escalated {
-                    decision: super::BooleanDecision::VertexOnVertex,
-                    diag,
-                }
-            })?;
+            let at =
+                super::one_vertex_at(super::BooleanOpsRead::OneVertex, a.point, b.point, band)?;
             if let Some(margin) = at
                 && roots.union(i, j)
             {
@@ -3589,38 +3585,29 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
             // vertices there. No row reaches the pose, so no answer here
             // is checked: it refuses, before anything is written.
             let earlier = reads.iter().filter(|r| r.face == read.face);
-            let rung =
-                match climb_evidence(
-                    Answering::First,
-                    earlier,
-                    |earlier| match super::one_vertex_at(earlier.point, read.point, band) {
-                        Ok(Some(_)) => Rung::Answers(()),
-                        Ok(None) => Rung::Passes,
-                        Err(diag) => Rung::kept(diag),
-                    },
-                ) {
-                    Ok(_) => {
-                        let kind =
-                            |body: &Body<T>, face| body.proven_face(face).expect_described().kind();
-                        let unbuilt = BooleanError::HeldPierceUnbuilt {
-                            operand: read.piercing,
-                            face: read.face,
-                            pierced: read.pierced,
-                            kind: kind(&*piercing_body, read.face),
-                            pierced_kind: kind(pierced_body, read.pierced),
-                            placed: true,
-                        };
-                        return Rung::refused(
-                            unbuilt,
-                            BooleanError::refusal,
-                            core::convert::identity,
-                        );
-                    }
-                    Err(kept) => kept.into_rung().map_kept(|diag| BooleanError::Escalated {
-                        decision: super::BooleanDecision::VertexOnVertex,
-                        diag,
-                    }),
-                };
+            let rung = match climb_evidence(Answering::First, earlier, |earlier| {
+                Rung::of_asked(super::one_vertex_at(
+                    super::BooleanOpsRead::OneVertex,
+                    earlier.point,
+                    read.point,
+                    band,
+                ))
+            }) {
+                Ok(_) => {
+                    let kind =
+                        |body: &Body<T>, face| body.proven_face(face).expect_described().kind();
+                    let unbuilt = BooleanError::HeldPierceUnbuilt {
+                        operand: read.piercing,
+                        face: read.face,
+                        pierced: read.pierced,
+                        kind: kind(&*piercing_body, read.face),
+                        pierced_kind: kind(pierced_body, read.pierced),
+                        placed: true,
+                    };
+                    return Rung::refused(unbuilt, BooleanError::refusal, core::convert::identity);
+                }
+                Err(kept) => kept.into_rung().map_kept(BooleanError::from),
+            };
             reads.push(read);
             rung
         });
