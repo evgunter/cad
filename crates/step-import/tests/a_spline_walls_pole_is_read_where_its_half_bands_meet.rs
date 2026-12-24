@@ -93,7 +93,12 @@ fn a_spline_dome_turned_off_its_quadrants_parts_at_its_pole() {
 fn a_moved_spline_dome_parts_at_its_pole() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("a band");
-    let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "the dome's turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 0.7)
         .unwrap()
         .translated(Vec3::new(3.0, -1.25, 0.5))

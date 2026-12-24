@@ -6386,7 +6386,7 @@ impl ValidationError {
     /// ending reads. Each such arm follows its ending, not its ladder.
     ///
     /// Row 2 is spelled [`Refusal::Limit`] until the ladder carries its own
-    /// arm (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+    /// arm (`work/standing/row-2-is-a-typed-standing-in-code.md`).
     /// Exhaustive at every level: no arm, the finding's or a payload's,
     /// falls through to a catch-all.
     ///
@@ -8372,7 +8372,7 @@ impl crate::ray_walk::AttemptRefusal for WalkUnread {
 /// re-derivation, which reads the exact value of the stored geometry; at
 /// one whose sums are enclosures, the walk's own sum; at a dual, its
 /// base's.
-pub(crate) const PLUS_V_SIGN: &str = AtRestRead::VolumeExact.key();
+pub(crate) const PLUS_V_SIGN: geom_core::Predicate = AtRestRead::VolumeExact.erased();
 
 /// **Check 7's verdict off the role walk** ([`crate::props::role_walk`]):
 /// a positive volume passes, a negative one refuses; where the walk
@@ -10345,7 +10345,7 @@ pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
 /// [`ValidationError::JoinUndecidedAtRest`] for every one it reads in
 /// `band`, in vertex-arena order. Answers at every scalar the join
 /// reads at; a dual's finish asks it of its base.
-pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
+pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<ValidationError> {
@@ -11266,7 +11266,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             match decide($name, Margin::of($margin), band) {
                 Ok(Sign::Zero) => true,
                 Ok(_) => false,
-                Err(source) => return RingOuterVerdict::Escalated(source),
+                Err(source) => return RingOuterVerdict::Escalated(source.erased()),
             }
         };
     }
@@ -11286,7 +11286,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             let Some(op) = vertex_point(body, ov) else {
                 continue;
             };
-            if coincides!(AtRestRead::RingVertexGap.key(), (rp - op).norm()) {
+            if coincides!(AtRestRead::RingVertexGap, (rp - op).norm()) {
                 return RingOuterVerdict::Contact(RingContact::Vertex {
                     ring_vertex: rv,
                     outer_vertex: ov,
@@ -15240,8 +15240,7 @@ mod tests {
                 source: Indeterminate {
                     margin,
                     band: Band::enclosure_sign(),
-                    // UNDECIDED-NAME: the shell-volume cause the at-rest file names
-                    predicate: Some("chk_shell_volume_sign"),
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                     terminal_sliver: false,
                 },
             };
@@ -15309,7 +15308,7 @@ mod tests {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some(ContainRead::CurvedCarrier.key()),
+            predicate: Some(ContainRead::CurvedCarrier.erased()),
             terminal_sliver: false,
         };
         let face = FaceKey::default();
@@ -15511,7 +15510,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::MaterialSide.key()),
+            predicate: Some(geom_brep::WedgeRead::MaterialSide.erased()),
             terminal_sliver: false,
         };
         let rows = [
@@ -15573,7 +15572,7 @@ mod tests {
             Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_brep::ChartIncidence::Sphere.key()),
+                predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
                 terminal_sliver: false,
             },
         ));
@@ -15695,7 +15694,7 @@ mod tests {
                     Indeterminate {
                         margin: MarginDiag::value(5e-9),
                         band,
-                        predicate: Some(geom_brep::ChartIncidence::Sphere.key()),
+                        predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
                         terminal_sliver: false,
                     },
                 )),
@@ -15730,8 +15729,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            // UNDECIDED-NAME: the cause each own-close ending is read for
-            predicate: Some("a_margin"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let in_band = diag(MarginDiag::value(5e-9));
@@ -16124,7 +16122,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.key()),
+            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
             terminal_sliver: false,
         };
         let collapsed = CertifyError::ArmCollapsed {
@@ -17891,22 +17889,22 @@ mod tests {
         let log = bracket.finish();
         let under = |row| log.verdicts.iter().filter(|v| v.predicate == row).count();
         assert_eq!(
-            under(AtRestRead::PinchCornerTurn.key()),
+            under(AtRestRead::PinchCornerTurn.erased()),
             2,
             "the turn, at both bounds"
         );
         assert_eq!(
-            under(AtRestRead::PinchCornerAfterLeaving.key()),
+            under(AtRestRead::PinchCornerAfterLeaving.erased()),
             2,
             "the far rows"
         );
         assert_eq!(
-            under(AtRestRead::PinchCornerBeforeArriving.key()),
+            under(AtRestRead::PinchCornerBeforeArriving.erased()),
             2,
             "the far rows"
         );
         assert_eq!(
-            under(AtRestRead::PinchCornerStraddle.key()),
+            under(AtRestRead::PinchCornerStraddle.erased()),
             4,
             "the side's floors alone"
         );
@@ -18134,7 +18132,7 @@ mod tests {
         let refused = wedge_holds(n, a, b, d, band).expect_err("the readings disagree");
         assert_eq!(
             refused.predicate,
-            Some(AtRestRead::PinchCornerStraddle.key())
+            Some(AtRestRead::PinchCornerStraddle.erased())
         );
     }
 
@@ -19031,7 +19029,7 @@ mod tests {
             .iter()
             .find(|(_, f)| f.rings.len() + 1 == loops.len())
             .map(|(k, f)| {
-                let keys: Vec<LoopKey> = [f.outer].into_iter().chain(f.rings.clone()).collect();
+                let keys: Vec<LoopKey> = f.loop_keys().collect();
                 (k, f.surface, keys)
             })
             .unwrap();
@@ -19755,7 +19753,7 @@ mod tests {
                 _ => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(geom::CarrierRead::Gap.key())
+                        if d.predicate == Some(geom::CarrierRead::Gap.erased())
                 ),
             };
             assert!(ok, "{name}: wrong verdict, {verdict:?}");
@@ -19871,9 +19869,9 @@ mod tests {
                 "in the spiric's band" => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(ContainRead::SpiricOn.key())
+                        if d.predicate == Some(ContainRead::SpiricOn.erased())
                             || (tol.eps() <= test_utils::least_eps()
-                                && d.predicate == Some(ContainRead::SpiricClear.key()))
+                                && d.predicate == Some(ContainRead::SpiricClear.erased()))
                 ),
                 _ => matches!(
                     verdict,
@@ -21621,7 +21619,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(CensusRead::VertexVertex.key()),
+                predicate: Some(CensusRead::VertexVertex.erased()),
                 terminal_sliver: false,
             },
         };
@@ -22288,7 +22286,7 @@ mod offset_fit_door_rows {
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.key()),
+                predicate: Some(meter.erased()),
                 terminal_sliver: false,
             },
         };
@@ -22472,8 +22470,7 @@ mod certify_escalation_rows {
             cause: Indeterminate {
                 margin,
                 band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                // UNDECIDED-NAME: the certify cause escalated() wraps for these routes
-                predicate: Some("a_probe"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -22766,8 +22763,7 @@ mod certify_escalation_rows {
                     cause: Indeterminate {
                         margin: MarginDiag::value(5.0e-9),
                         band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                        // UNDECIDED-NAME: the cause a certify refusal's sentence is rendered for
-                        predicate: Some("a_probe"),
+                        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                         terminal_sliver: false,
                     },
                 })),
