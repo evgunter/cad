@@ -585,7 +585,7 @@ pub(crate) enum PrimitiveRefusal {
         /// The second operand's class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// A parallelism or coaxiality trilean landed in the band: the
     /// measurement's MEANING depends on a fact the run cannot decide,
@@ -623,7 +623,7 @@ pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
 /// [`PrimitiveRefusal::NotParallel`]).
 fn not_parallel<T: geom_core::Real, X>(
     verb: &'static str,
-    predicate: &'static str,
+    predicate: geom_core::Predicate,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
 ) -> Result<X, PrimitiveRefusal> {
@@ -843,7 +843,7 @@ fn distance<T: Decide>(
         ) => {
             let planes = geom_brep::Directions::PlaneNormals;
             if !parallel(planes, *na, *nb, arm(a, b), band)? {
-                return not_parallel("distance", planes.name().key(), a, b);
+                return not_parallel("distance", planes.name().erased(), a, b);
             }
             Ok(magnitude((*ob - *oa).dot(na.get())))
         }
@@ -856,7 +856,7 @@ fn distance<T: Decide>(
         (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
             let axes = geom_brep::Directions::Axes;
             if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
-                return not_parallel("distance", axes.name().key(), a, b);
+                return not_parallel("distance", axes.name().erased(), a, b);
             }
             Ok(la.distance(lb.origin))
         }
@@ -913,7 +913,7 @@ fn line_off_plane<T: Decide>(
         band,
     ) {
         Ok(geom_core::Sign::Zero) => Ok(()),
-        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.key(), a, b),
+        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.erased(), a, b),
         Err(e) => Err(PrimitiveRefusal::Escalated(e.erased())),
     }
 }
