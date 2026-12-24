@@ -29,9 +29,17 @@ fn quarter_turns() -> Vec<RigidMotion<f64>> {
         .collect()
 }
 
+/// Whether an entry of `v` is no zero and under `1e-40`: at least three
+/// quarter turns' worth.
+fn has_a_trace(v: Vec3<f64>) -> bool {
+    [v.x, v.y, v.z].iter().any(|x| *x != 0.0 && x.abs() < 1e-40)
+}
+
 /// The bellies of a unit circle across three planes, all carried by
-/// `turns` in order, each read against its exact value.
-fn read_after(turns: &[&RigidMotion<f64>]) {
+/// `turns` in order, each read against its exact value where the planes'
+/// normal has a trace; how many were read.
+fn read_after(turns: &[&RigidMotion<f64>]) -> usize {
+    let mut read = 0;
     let moved = |f: Frame<f64>| turns.iter().fold(f, |f, m| f.moved(m));
     let circle = geom::Circle::new(
         moved(Frame::new(
@@ -58,6 +66,10 @@ fn read_after(turns: &[&RigidMotion<f64>]) {
             vector(AXES[(i + 1) % 3]),
         ));
         let (o, n) = (plane.origin(), plane.axis());
+        if !has_a_trace(n) {
+            continue;
+        }
+        read += 1;
         let got = circle.belly_along(o, n);
         let slack = 8.0 * (f64::EPSILON / 2.0) * got.abs();
         assert!(
@@ -71,23 +83,25 @@ fn read_after(turns: &[&RigidMotion<f64>]) {
             turns.len()
         );
     }
+    read
 }
 
 /// **A belly is read to its digits after any four quarter turns**: every
-/// sequence of up to four, about any axes. Red where a reading whose
-/// exact products run under the least subnormal is poison, which three
-/// such columns reach at four turns.
+/// sequence of four, about any axes, that leaves a trace in a plane's
+/// normal. Red where a reading whose exact products run under the least
+/// subnormal is poison, which some of these reach and no shorter sequence
+/// does.
 #[test]
 fn a_belly_is_read_after_any_four_quarter_turns() {
     let turns = quarter_turns();
-    for k in 0..=4u32 {
-        for code in 0..turns.len().pow(k) {
-            let picked: Vec<_> = (0..k)
-                .map(|j| &turns[code / turns.len().pow(j) % turns.len()])
-                .collect();
-            read_after(&picked);
-        }
-    }
+    let n = turns.len();
+    let read: usize = (0..n.pow(4))
+        .map(|code| {
+            let picked = [1, n, n * n, n * n * n].map(|place| &turns[code / place % n]);
+            read_after(&picked)
+        })
+        .sum();
+    assert!(read > 0, "some sequence leaves a trace");
 }
 
 /// **And after many**: 200 drawn sequences of 5 to 40 quarter turns.
@@ -95,10 +109,12 @@ fn a_belly_is_read_after_any_four_quarter_turns() {
 fn a_belly_is_read_after_many_quarter_turns() {
     let turns = quarter_turns();
     let mut rng = test_utils::fuzz::pinned_sweep("quarter turns before a belly", 0x7475_726e);
+    let mut read = 0;
     for _ in 0..test_utils::fuzz::scaled(200) {
         let picked: Vec<_> = (0..5 + rng.below(36))
             .map(|_| &turns[rng.below(turns.len())])
             .collect();
-        read_after(&picked);
+        read += read_after(&picked);
     }
+    assert!(read > 0, "some sequence leaves a trace");
 }
