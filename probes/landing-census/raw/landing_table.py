@@ -22,17 +22,22 @@ H.update({'UNTRACED':('traced (traces.tsv): PR 10311 by its subject; the torus l
 'PIERCE-WIDE':('freed since the tip by PR 10310: passes on the gate at 2d1d2417a8','told'),'SEAM-ON-WALL':('two-cylinder-walls lane','told'),'FLAT-VEE300':('nobody: the trial tree is to show whether anything frees them','')}) # 12:15Z
 H.update({'TORUS-CUT-SMALL':('nobody has said; PR 10208 on main is near it',''),'COLLAPSED':('nobody has said',''),'BOX-DOC':('nobody has said',''),'TIPS':('nobody has said','')})
 H['SLOW-EXACT']=('nobody','main\'s nightly b5f71c32d3 passes them')
+H['TIE-curve']=('PR 10311','measured: all nine pass on a644385f3ea')
+H['TIE-in-band']=('PRs 10498 and 10451','measured: both pass on a644385f3ea')
+H['PIERCE-WIDE']=('PR 10310','measured: passes on a644385f3ea')
+H['UNTRACED']=('traced (traces.tsv): the torus line lane by shape; the JUNCTION lane; d2_reached_variants the budget lane; a_parted_edges_crossing nobody','still refused on a644385f3ea: PR 10311 does not free the last')
+FREED={x['test'] for x in csv.DictReader(open(P+'gate-a644385f3ea.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE) if x['verdict']=='pass'}
 NOTVALID={'NOT-THE-QUESTION','STALE-PIN','MAIN','RE-PIN','KISS-VOID'}
 T=collections.defaultdict(list)
 for x in csv.DictReader(open(P+'slow-set-tip.tsv'),delimiter='\t',quoting=Q):
     if x['verdict']=='pass': continue
     k=K.get(x['test']); r=RD.get(x['test']); T[k[0] if k else {'a':'MAIN','c':'RE-PIN'}[r['class']]].append(x)
-o=open(P+'landing-table.tsv','w'); o.write('cause\ttests red\tno verdict\tof them, the gate refuses a body\twhat it is\theld by\thow that is known\tthe reds\tpassing over a refusal\n')
+o=open(P+'landing-table.tsv','w'); o.write('cause\ttests red\tno verdict\tof them, the gate refuses a body\twhat it is\theld by\thow that is known\tthe reds\tpassing over a refusal\tseen to pass on the gate since (a644385f3ea)\n')
 say={'MAIN':'red on main too, for whatever reason: the gate may refuse a body besides','RE-PIN':'the test pins what the gate changes on purpose'}
 for c,v in sorted(T.items(),key=lambda z:(-len(z[1]),z[0])):
     red=[x for x in v if x['verdict']=='red']; ca=CA.get(c,{}); h=H[c]
     lose=str(sum(bool(x['refusal']) for x in red))
-    o.write('\t'.join([c,str(len(red)),str(len(v)-len(red)),lose,say.get(c) or ca.get('what the kernel cannot read','?'),h[0],h[1],'; '.join(x['test'].split('::')[-1] for x in v),ca.get('passes-over-a-refusal','') or ''])+'\n')
+    o.write('\t'.join([c,str(len(red)),str(len(v)-len(red)),lose,say.get(c) or ca.get('what the kernel cannot read','?'),h[0],h[1],'; '.join(x['test'].split('::')[-1] for x in v),ca.get('passes-over-a-refusal','') or '',str(sum(x['test'] in FREED for x in v) or '')])+'\n')
 for c,x in CA.items():
-    if c not in T and x['passes-over-a-refusal']: o.write('\t'.join([c,'0','0','0',x['what the kernel cannot read'],H.get(c,(x['in flight'],))[0],'','',x['passes-over-a-refusal']])+'\n')
+    if c not in T and x['passes-over-a-refusal']: o.write('\t'.join([c,'0','0','0',x['what the kernel cannot read'],H.get(c,(x['in flight'],))[0],'','',x['passes-over-a-refusal'],''])+'\n')
 o.close(); print(sum(map(len,T.values())),len(T)); print([(c,len(v)) for c,v in T.items() if H[c][0].startswith('nobody')])

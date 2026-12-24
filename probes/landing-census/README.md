@@ -80,6 +80,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   and 1e-12: another machine, and a 1,800 s cap. That main is two hours newer than the
   main the tip holds. `slow-set-tip-2of2*.tsv` are the gate lane's own files, whose tests
   outside topo and sweep are in the same tables.
+- `gate-a644385f3ea.tsv`: the ten traced tests less one, and the reds of three causes that PRs
+  since the tip were to free, on the gate at that head. The rest of the slow set has not been
+  read there.
 - `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
   A red with no refused body in it that main's nightly has too is MAIN; one with a refused
   body stays at its cause.

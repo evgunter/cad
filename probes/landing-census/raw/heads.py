@@ -21,6 +21,7 @@ for f in ('slow-set-tip.tsv',):
     if os.path.exists(P+f):
         for x in csv.DictReader(open(P+f),delimiter='\t',quoting=csv.QUOTE_NONE):
             v=x['verdict']; L[x['test']]=('passes' if v=='pass' else 'no verdict at the cap' if v=='no-verdict' else 'refused: '+x['refusal'] if x['refusal'] else 'red, not by the question',x['head'])
+for x in csv.DictReader(open(P+'gate-a644385f3ea.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE): L[x['test']]=({'pass':'passes','no-verdict':'no verdict in 1,500 CPU s'}.get(x['verdict'],'refused: '+x['first refusal']),x['head'])
 def head(run):
     if 'on PR 9827' in run: return '85793e605a with PR 9827'
     if 'be8ea023f5' in run: return 'be8ea023f5'
@@ -53,6 +54,6 @@ def fix(name,key,first):
         for t,c in HID.items(): rows.append([{'class':'h','cause':c,'set':'slow set','test':t,'red legs':'none: the test passes','run':T0,'why':'a valid body in it is refused; see hidden.tsv and pair-readings.tsv'}.get(k,'') for k in h[:n]])
     for r in rows[1:]:
         r=r[:n]; hd=first(dict(zip(h,r))); a,b=L.get(r[i],('',''))
-        old=(a=='passes' and b not in(M3,TIP,'be8ea023f5')); a=a and (a+', a valid body refused inside' if a=='passes' and r[0]=='h' else a); r+=[hd,a or 'as first read',b or hd,'yes: green, older than merge 3' if old else '']+([held(r[i])] if name=='reds.tsv' else []); U.append(hd); o.write('\t'.join(r)+'\n')
+        old=(a=='passes' and b not in(M3,TIP,'be8ea023f5','a644385f3ea')); a=a and (a+', a valid body refused inside' if a=='passes' and r[0]=='h' else a); r+=[hd,a or 'as first read',b or hd,'yes: green, older than merge 3' if old else '']+([held(r[i])] if name=='reds.tsv' else []); U.append(hd); o.write('\t'.join(r)+'\n')
     import collections; print(name,collections.Counter(U).most_common(14)); print(sum(1 for l in open(P+name) if 'green, older than merge 3' in l))
 fix('reds.tsv','run',lambda r:head(r['run'])); fix('rest.tsv','',lambda r:T)
