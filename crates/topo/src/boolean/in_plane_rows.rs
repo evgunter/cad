@@ -322,7 +322,7 @@ fn a_short_piece_reads_at_its_corner() {
     let fill = brick((0.0, 1.0), (0.5 + w, 0.8), (0.5, 0.5 + w), tol);
     for (x_is, a, b) in [(Operand::A, &slab, &fill), (Operand::B, &fill, &slab)] {
         let (([sa, sb], records, _), log) = geom_core::k_stats::detached(|| sweep(a, b, |_| {}));
-        let escalated: Vec<&str> = log
+        let escalated: Vec<geom_core::Predicate> = log
             .recorded()
             .escalations
             .iter()
