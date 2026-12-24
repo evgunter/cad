@@ -112,7 +112,7 @@ failure-output = "immediate-final"
 # Two dozen drawn documents, each run seven times: serially, and under a drawn
 # schedule on one thread and on four, from nothing and over a prior (this box,
 # opt 1, alone):
-#   about 12 s  editor-core::all a_node_starts_once_what_it_reads_has_settled::drawn_schedules_say_what_the_serial_walk_says_over_many_documents
+#   12 s  editor-core::all a_node_starts_once_what_it_reads_has_settled::drawn_schedules_say_what_the_serial_walk_says_over_many_documents
 # Edited where a run became a `Result`, so held to the bar of an edited test.
 # Each evaluates a whole document or more (this box, opt 1, alone):
 #   0.66 s  editor-core::all a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather
