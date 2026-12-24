@@ -1498,6 +1498,10 @@ pub(crate) struct BoundCurve<T: geom_core::Real> {
     /// The end at the vertex: `Start` where the bound's half-edge walks
     /// `t₀ → t₁`.
     pub from: geom_brep::curve_pair::SpanEnd,
+    /// The partner vertex's faces that the glue door decided one carrier
+    /// with a face this edge bounds: the edge lies on each. Empty for a
+    /// divider, and where the star was built against no partner vertex.
+    pub rides: Vec<crate::entity::FaceKey>,
 }
 
 #[cfg(test)]
