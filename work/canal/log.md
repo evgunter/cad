@@ -364,3 +364,11 @@ reviewer is still reading; the author gets one list.
 PR 10369 (coaxial): the pad is cured, and is main's fault too. Its reviewer
 confirms at d1f4b8fa092. PR 10641 (measure): the quadratic set-up is gone; its
 suites run.
+
+19:50Z. PR 10456 (growth): both reviewers confirm. No wrong decision in some
+2,200 asks. One last short pass, with no more review: a refusal that
+contradicts itself, a margin told as -inf, and an honest statement by family of
+how near a stop is decided. Then main, the gate, and the merge.
+
+PR 10442 (band-fit) has its last look by both reviewers at 56fb816cd0a.
+PR 10507 of BAND (rims in one call) is on main; coaxial and the carve take it.
