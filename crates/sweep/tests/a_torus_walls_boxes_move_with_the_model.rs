@@ -115,3 +115,61 @@ fn a_torus_walls_boxes_move_with_the_model_at_a_dual() {
     }
     assert!(moved > 8, "{moved} ends move, too few to show a tangent");
 }
+
+/// A cylinder of three arcs at the model's parameter `s`: its radius, its
+/// centre, its foot and its height all move.
+fn post<T: geom_core::Decide + AtRestPolicy>(s: T) -> Body<T> {
+    let x = fixture::<T>;
+    let r = x(1.3) + x(0.4) * s;
+    let verts = (0..3)
+        .map(|i| {
+            let a = 0.2 + core::f64::consts::TAU * f64::from(i) / 3.0;
+            let (sin, cos) = geom_core::Real::sin_cos(a);
+            let p = geom_core::Point2::new(x(0.5) + r * x(cos), x(-0.3) + x(0.6) * s + r * x(sin));
+            (p, x(geom_core::Real::tan(core::f64::consts::PI / 6.0)))
+        })
+        .collect();
+    let (foot, height) = (x(0.25) - x(0.15) * s, x(1.7) + x(0.9) * s);
+    sweep::test_support::prism_at(verts, foot, height, Tol::witness())
+}
+
+/// Every end of every closed-form image's box on the cylinder walls.
+fn wall_ends<T: geom_core::Decide + AtRestPolicy>(body: &Body<T>) -> Vec<T> {
+    let mut out = Vec::new();
+    for (key, face) in body.faces() {
+        if !matches!(body.face_surface(key), Ok(geom::Surface::Cylinder { .. })) {
+            continue;
+        }
+        let topo::LoopBoundary::Cycle { first } = body.get_loop(face.outer).unwrap().boundary
+        else {
+            panic!("the wall has a boundary");
+        };
+        for he in body.loop_cycle(first).unwrap() {
+            let row = body.pcurve(he).expect("a wall's side has its row");
+            let (t0, t1) = row.params();
+            let b = row.pcurve().closed_form_span_box(t0, t1).unwrap();
+            out.extend([b.u_min, b.u_max, b.v_min, b.v_max]);
+        }
+    }
+    out
+}
+
+/// A cylinder wall's sides are straight images too.
+#[test]
+fn a_cylinder_walls_boxes_move_with_the_model_at_a_dual() {
+    let h = 1e-6;
+    let (lo, hi) = (wall_ends(&post::<f64>(-h)), wall_ends(&post::<f64>(h)));
+    let dual = wall_ends(&post(Dual64::variable(0.0)));
+    assert_eq!(dual.len(), 3 * 4 * 4, "three walls of four sides");
+    let mut moved = 0;
+    for ((d, lo), hi) in dual.iter().zip(&lo).zip(&hi) {
+        let slope = (hi - lo) / (2.0 * h);
+        assert!(
+            (d.deriv - slope).abs() <= 1e-6 * (1.0 + slope.abs()),
+            "tangent {}, difference {slope}",
+            d.deriv
+        );
+        moved += usize::from(slope.abs() > 1e-3);
+    }
+    assert!(moved > 8, "{moved} ends move, too few to show a tangent");
+}

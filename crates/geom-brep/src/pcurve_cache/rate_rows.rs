@@ -1458,3 +1458,33 @@ fn a_spline_carriers_own_interval_moves_with_its_end_knots() {
     assert_eq!((lo.value, hi.value), (1.0, 4.0));
     assert_eq!((lo.deriv, hi.deriv), (3.0, 12.0));
 }
+
+/// **A parameter that swings a straight channel reads a slope the box
+/// has.** The channel `0.3 + a·cos t + 2·t` over `[0.1, 0.9]` at `a = 0`
+/// turns a corner: each end's tangent in `a` lies between the box's two
+/// one-sided slopes there. The tie of `min` and `max` keeps one operand,
+/// and an end read through two ties can keep a pair no side has.
+#[test]
+fn a_swung_straight_channels_box_reads_a_slope_between_its_sides() {
+    use geom_core::Dual64;
+    let still = Dual64::constant;
+    let h = 1e-6;
+    let at = |a: f64| coefficient_span([0.3, a, 0.0, 2.0], 0.1, 0.9);
+    let (behind, here, ahead) = (at(-h), at(0.0), at(h));
+    let (lo, hi) = coefficient_span(
+        [still(0.3), Dual64::variable(0.0), still(0.0), still(2.0)],
+        still(0.1),
+        still(0.9),
+    );
+    for (what, got, [b, x, a]) in [
+        ("lo", lo, [behind.0, here.0, ahead.0]),
+        ("hi", hi, [behind.1, here.1, ahead.1]),
+    ] {
+        let (p, q) = ((x - b) / h, (a - x) / h);
+        assert!(
+            p.min(q) - 1e-6 <= got.deriv && got.deriv <= p.max(q) + 1e-6,
+            "{what}: tangent {}, one-sided slopes {p} and {q}",
+            got.deriv
+        );
+    }
+}
