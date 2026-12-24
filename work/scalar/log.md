@@ -2590,3 +2590,11 @@ Merged 19:00Z (`650c963295f`). A search that can cut no finer and one whose work
 ran out are two arms at each of the four sites, and every door above keeps the
 second. The row stays open. Next on it: PR of `scalar/a-spent-bound-picks-nothing`
 (6a), then the token and the floors by crate, side by side.
+
+## 2026-12-24 19:04Z: PR 10765 (6a) is frozen for its review; three fix passes are asked for their last word
+
+PR 10765 at `14e43420c9f`: single, full, brief
+`briefs/review-a-spent-bound-picks-nothing.md` @ `fe0b82c4524`. The review's session is
+made and waits for a container. The fix passes of PRs 10664, 10693 and 10675 are read
+and accepted, and none waits for its long runs: main conflicts with 10693 already. Each
+reports what is red, and is merged on that; the slower rows run on main.
