@@ -506,15 +506,17 @@ fn point_clear<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, by: T, band: 
 /// to it on the run, where that is less.
 fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> T {
     let carrier = span.carrier();
-    let (_, fastest) = match carrier.kind() {
-        CurveKind::Line | CurveKind::Circle => geom::carrier_speed::speed_range(carrier),
-        CurveKind::Ellipse | CurveKind::Spiric => geom::carrier_speed::speed_between(carrier, l, r),
+    let fastest = match carrier.kind() {
+        CurveKind::Line | CurveKind::Circle => geom::carrier_speed::speed_sup(carrier),
+        CurveKind::Ellipse | CurveKind::Spiric => {
+            geom::carrier_speed::speed_sup_between(carrier, l, r)
+        }
         CurveKind::Nurbs | CurveKind::Periodic => {
-            let whole = span.speeds();
+            let whole = span.speed_sup();
             let gains = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * (r - l).abs();
             let here = carrier.deriv(geom::mid_param(l, r)).norm() + gains * T::from_f64(0.5);
             if geom_core::is_finite_length(here) {
-                (whole.0, SupSpeed::new(here.min(whole.1.get())))
+                SupSpeed::new(here.min(whole.get()))
             } else {
                 whole
             }

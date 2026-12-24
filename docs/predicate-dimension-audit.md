@@ -1926,14 +1926,13 @@ Flagged, NOT fixed here (dispositions):
   the caller's construction or decision already holds, and decides
   nothing a reading rests on: a build with debug assertions off does not
   run it, and one with them on (the workspace's release profile is one)
-  panics where it finds the premise false. A probe of every
-  trusting site over topo, sweep and editor-core at both ε read no point
-  off its carrier in about 51,000 calls
-  (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`); the
+  panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
-  Logged, it would add a sample per placement for no information, and
-  the K counts would turn on whether debug assertions are on.
+  Logged, the K counts would turn on whether debug assertions are on.
+  Deciding the premise in every build moves outcomes, and is
+  `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+  question.
 
   **Carried as `k_stats::check_unlogged(.., "F38")`**, skipped where the
   residual is poison (a spline or approximated carrier, which has no
