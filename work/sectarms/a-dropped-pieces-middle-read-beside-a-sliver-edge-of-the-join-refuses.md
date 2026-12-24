@@ -26,7 +26,8 @@ side, so the join makes an edge that long there.
 
 - `A ∪ B` and `A ∩ B` refuse on `FateRead::WedgeBeforeArriving` at 8.8 ε:
   the dropped piece's middle is 22.5° off the face's edge, and
-  `sin 22.5° × 23 ε` is in band. The other four ops build.
+  `sin 22.5° × 23 ε` is in band. The other four ops build. Main at `cc38bd4eac3`
+  built all six here.
 - It depends on where the corner was cut. With the corner's divider square
   to its edge the middle is at 45°, and reads 16 ε at this pose; the same
   refusal then comes at a shorter edge (the brick turned 90° and 10.2 to
