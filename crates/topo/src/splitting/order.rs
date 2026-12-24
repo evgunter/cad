@@ -281,18 +281,10 @@ pub(super) fn lex_cmp_as<T: Decide>(
     use core::cmp::Ordering;
     let (wp, wq) = (*p - *origin, *q - *origin);
     for (name, a, b) in [
-        (
-            SplitOrderRead::OrderU.key(),
-            wp.dot(frame.0),
-            wq.dot(frame.0),
-        ),
-        (
-            SplitOrderRead::OrderV.key(),
-            wp.dot(frame.1),
-            wq.dot(frame.1),
-        ),
+        (SplitOrderRead::OrderU, wp.dot(frame.0), wq.dot(frame.0)),
+        (SplitOrderRead::OrderV, wp.dot(frame.1), wq.dot(frame.1)),
     ] {
-        match decide(name, Margin::of(a - b), exact)? {
+        match decide(name, Margin::of(a - b), exact).map_err(geom_core::Escalation::erased)? {
             Sign::Negative => return Ok(Ordering::Less),
             Sign::Positive => return Ok(Ordering::Greater),
             Sign::Zero => {}
@@ -526,7 +518,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(SplitOrderRead::FrameArm.key()),
+                    Some(SplitOrderRead::FrameArm.erased()),
                     "{label}, {spread}"
                 );
                 assert_eq!(
@@ -652,7 +644,7 @@ mod tests {
             tol,
         );
         let err = in_plane_frame(&plane, fixture_lever(iv(1.0)), band, exact).unwrap_err();
-        assert_eq!(err.predicate, Some(SplitOrderRead::FrameAxis.key()));
+        assert_eq!(err.predicate, Some(SplitOrderRead::FrameAxis.erased()));
         let said = crate::chord_join::JoinError::OrderEscalated {
             decision: decision_of(&err),
             diag: err,
@@ -734,6 +726,6 @@ mod tests {
         );
         let mid = 0.5 * (1.0 + tol.k()) * tol.eps();
         let err = sort_along_line(&[0.0, mid], band).unwrap_err();
-        assert_eq!(err.predicate, Some(SplitOrderRead::LineOrder.key()));
+        assert_eq!(err.predicate, Some(SplitOrderRead::LineOrder.erased()));
     }
 }

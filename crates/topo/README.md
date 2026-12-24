@@ -238,7 +238,9 @@ four.
 **A pair is decided once, where it is glued**, on both faces and every
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
-nothing. Two faces that no glue decided are never read as one surface. A
+nothing. So an edge that bounds a face glued to F as one surface lies on
+F's surface, at every later step. Where it lies in F is still read. Two
+faces that no glue decided are never read as one surface. A
 corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its
 record.
@@ -552,8 +554,16 @@ promises. Here is how each is checked.
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two splines are never decided equal from
-  their values.
+  merge records as skipped. Two faces on splines are asked what any two
+  are: whether one record that one of them wears holds both
+  ([coincidence.door]). *Today's means*: one does where the two control
+  nets, on one basis up to reversing, swapping or rescaling the
+  parameters, are decided to lie within ε of each other at every control
+  point; none does where each face has a point decided to be past the
+  band from the other's whole patch. Any other pair is undecided. *Not
+  yet*, nor nets that a knot must be inserted in, or a degree raised, to
+  compare
+  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 - **A pole or an apex in a face is a vertex of it**, so that a reader in
   the chart meets a singular point only at a vertex. One function reads
   whether a vertex is there
@@ -741,6 +751,19 @@ surface run on. It is refined until it answers.
   would not help. The budget stops the rest: a touch from one side away
   from both boundaries, and a crossing no deeper than the band.
 
+**One question may read so many pairs of cells, and only so fine.** The
+pairs are its cap ([failure]), and the only bound on its work. A bound on
+how fine it reads stands beside that: a cell is not split below a share of
+its own face, today 2⁻⁴⁰ of its area.
+On a large face that is still far wider than a short edge at a corner,
+and a corner is read by its angle only in a cell that holds the corner
+and little else. So a cell still wider than a small multiple of ε, today
+16, is split on, and the question counts those splits: today 2,048. A
+question that runs out of them refuses as it does at the share, by the
+same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
+about that width refuses on a large face, as does one that needs more
+splits.
+
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.
 Leaving what is shared, a piece moves off the separator at first order
@@ -892,7 +915,10 @@ comes from structure is one record already.
   each face's own description over the face's region. The cells are read
   with the readings of the write gate, so what passes here passes there.
   The reading mints a token (`one_record::mint`), and there is no other
-  way to get one. Where no bound exists, as for a spline, it refuses.
+  way to get one. Where no bound is found, it refuses. *Today's means*
+  for a spline record is the distance between the control nets, for a
+  face on a net of the same basis. *Not yet*
+  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
