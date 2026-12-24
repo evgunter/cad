@@ -26,8 +26,9 @@
 //!   ([`crate::edge_in_corner`]).
 //! - **A solid's recorded ties** ([`RecordTies`]): tier 3′'s, read at
 //!   the gate on the records it confirmed between two cells of one solid
-//!   (`crate::census::self_ties`), and the runs of each face at a vertex
-//!   one of them ties.
+//!   (`crate::census::self_ties`), the runs of each face at a vertex
+//!   one of them ties, and the ties between the sides at two vertices they
+//!   make one ([`RecordTies::across`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
 //! - **A plane face's vertices on its plane**: each that check 3 read
@@ -85,7 +86,10 @@ impl EdgeClass {
 }
 
 /// **Two sides that leave a vertex along one ray, decided apart one
-/// order down**: the vertex analogue of [`EdgeClass::End`]. The second
+/// order down**: the vertex analogue of [`EdgeClass::End`]. The two may
+/// leave two vertices that a contact record makes one, up to the band apart
+/// ([`crate::tied_vertex`], "Across a record"); [`Tier3Facts::ties`] hands
+/// out only those of one vertex. The second
 /// side stands past the first toward [`Self::across`] by
 /// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], that sagitta
 /// decided past the band at [`Self::arm`]. Where the two sides are one face's corner
@@ -386,6 +390,12 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// [`TiePoint::Meeting`] by its place here
     /// (`clearance::PointTies::cuts`).
     pub(crate) meetings: Vec<MeetingTie<T>>,
+    /// **The sides that leave two vertices of [`Self::vertices`] along one
+    /// ray, decided apart one order down** ([`crate::tied_vertex::ties_across`]):
+    /// what [`Tier3Facts::ties`] keeps of one vertex's sides, kept under
+    /// each of the two. The two are one shared vertex to the question, so
+    /// it reads both alike.
+    pub(crate) across: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
 }
 
 /// **What one record tie reaches** ([`RecordTies::reaches`]).
@@ -417,6 +427,8 @@ impl<T: geom_core::Real> RecordTies<T> {
             spans,
             slits,
             meetings,
+            // Of the vertices `vertices` ties, whose faces it names.
+            across: _,
         } = self;
         let sides = |e: EdgeKey| {
             let sides = (body.edges.get(e)).and_then(|e| {
@@ -536,6 +548,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             spans: Vec::new(),
             slits: Vec::new(),
             meetings: Vec::new(),
+            across: SecondaryMap::new(),
         }
     }
 }
@@ -1141,7 +1154,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 tie.reflected(body, map)?;
             }
         }
-        for (_, ties) in &mut moved.ties {
+        let Self { ties, records, .. } = &mut moved;
+        for (_, ties) in ties.iter_mut().chain(&mut records.across) {
             for tie in ties {
                 tie.reflected(body, map)?;
             }
@@ -1171,7 +1185,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 tie.turned(map);
             }
         }
-        for (_, ties) in &mut turned.ties {
+        let Self { ties, records, .. } = &mut turned;
+        for (_, ties) in ties.iter_mut().chain(&mut records.across) {
             for tie in ties {
                 tie.turned(map);
             }
@@ -1185,8 +1200,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.edges_along.get(vertex).map_or(&[], Vec::as_slice)
     }
 
-    /// `vertex`'s ties: empty where no two of its sides leave it along
-    /// one ray.
+    /// The ties between `vertex`'s own sides: empty where no two of them
+    /// leave it along one ray. A tie between one of its sides and one at
+    /// another vertex, which a contact record makes one with it, is not among
+    /// them: the embedding question alone reads those, with these.
     #[must_use]
     pub fn ties(&self, vertex: VertexKey) -> &[TiedVertex<T>] {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
@@ -1281,6 +1298,7 @@ pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
     singular: &'a [VertexKey],
     ties: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     edges_along: BTreeMap<VertexKey, &'a [EdgeAlongFace]>,
+    across: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     on_plane: Option<&'a BTreeMap<EdgeKey, HeldResidual<T>>>,
     vertices_on_plane: Option<&'a BTreeMap<VertexKey, HeldResidual<T>>>,
     end_pins: BTreeMap<EdgeKey, &'a T::Carries<[geom_brep::Recorded<T>; 2]>>,
@@ -1309,13 +1327,19 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             end_pins,
             closes,
             // Read as the names of the face's own cells
-            // (`clearance::PointTies`), never as a fact of the face; the
-            // carry leaves out each face that reads one
+            // (`clearance::PointTies`), and no fact of the face but the
+            // sides it reads apart across two tied vertices; the carry
+            // leaves out each face that reads one
             // ([`RecordTies::faces_read`]).
-            records: _,
+            records: RecordTies { across, .. },
         } = kept;
         let edges: Vec<EdgeKey> = edges.into_iter().collect();
         let vertices: Vec<VertexKey> = vertices.into_iter().collect();
+        let at = |ties: &'a SecondaryMap<VertexKey, Vec<TiedVertex<T>>>| {
+            (vertices.iter())
+                .filter_map(|&v| Some((v, ties.get(v)?.as_slice())))
+                .collect()
+        };
         Self {
             classes: (edges.iter())
                 .filter_map(|&e| Some((e, *classes.get(e)?)))
@@ -1329,9 +1353,8 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             edge_runs: edge_runs.get(face),
             vertex_runs: vertex_runs.get(face),
             singular: singular.get(face).map_or(&[], Vec::as_slice),
-            ties: (vertices.iter())
-                .filter_map(|&v| Some((v, ties.get(v)?.as_slice())))
-                .collect(),
+            ties: at(ties),
+            across: at(across),
             edges_along: (vertices.iter())
                 .filter_map(|&v| Some((v, edges_along.get(v)?.as_slice())))
                 .collect(),
@@ -1360,9 +1383,28 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
         self.singular
     }
 
-    /// [`Tier3Facts::ties`]; none for a vertex the face was not made over.
-    pub(crate) fn ties(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
-        self.ties.get(&vertex).copied().unwrap_or_default()
+    /// **Every tie the question reads at `vertex`**: those between its own
+    /// sides ([`Tier3Facts::ties`]), and those across a record
+    /// ([`RecordTies::across`]) that part this face from another, `own`
+    /// telling the face's edges. None for a vertex the face was not made
+    /// over.
+    ///
+    /// A tie across a record between two edges of this one face is left out:
+    /// it would reach only the readers of a face's lens or horn, and no row
+    /// shows what they make of one
+    /// (`work/embedgate/a-tie-across-a-record-between-one-faces-own-edges-is-not-read.md`).
+    pub(crate) fn ties(
+        &self,
+        vertex: VertexKey,
+        own: impl Fn(EdgeKey) -> bool,
+    ) -> impl Iterator<Item = &'a TiedVertex<T>> {
+        let at = |ties: &BTreeMap<VertexKey, &'a [TiedVertex<T>]>| {
+            ties.get(&vertex).copied().unwrap_or_default()
+        };
+        let across = at(&self.across).iter();
+        at(&self.ties)
+            .iter()
+            .chain(across.filter(move |t| !t.edges().into_iter().all(&own)))
     }
 
     /// [`Tier3Facts::edges_along`]; none for a vertex the face was not made
@@ -1425,6 +1467,7 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
             singular,
             ties,
             edges_along,
+            across,
             on_plane,
             vertices_on_plane,
             end_pins,
@@ -1491,10 +1534,12 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
                         other.vertices_on_plane.and_then(|r| r.get(&b)),
                     )
             })
-            && ties.values().all(|t| t.is_empty())
-            && other.ties.values().all(|t| t.is_empty())
-            && edges_along.values().all(|f| f.is_empty())
-            && other.edges_along.values().all(|f| f.is_empty())
+            && [ties, across, &other.ties, &other.across]
+                .into_iter()
+                .all(|kept| kept.values().all(|t| t.is_empty()))
+            && [edges_along, &other.edges_along]
+                .into_iter()
+                .all(|kept| kept.values().all(|f| f.is_empty()))
     }
 }
 
