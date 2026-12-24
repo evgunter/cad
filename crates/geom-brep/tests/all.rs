@@ -225,6 +225,10 @@ mod props_sphere_pole_side;
 mod r2_probe_sphere_polar;
 #[path = "review_two_doors_1.rs"]
 mod review_two_doors_1;
+#[path = "review_a_departure_oracle.rs"]
+mod review_a_departure_oracle;
+#[path = "review_a_corner_oracle.rs"]
+mod review_a_corner_oracle;
 #[path = "section_acceleration_review.rs"]
 mod section_acceleration_review;
 #[path = "section_bounds.rs"]
