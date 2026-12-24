@@ -252,7 +252,7 @@ fn a_point_of_a_spline_face_is_placed_in_or_out_by_its_trim() {
     };
     assert_eq!(
         diag.predicate,
-        Some(SplineRegionRead::Carrier.key()),
+        Some(SplineRegionRead::Carrier.erased()),
         "{diag:?}"
     );
 }
@@ -283,7 +283,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.key())),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -885,7 +885,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.key())),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -961,7 +961,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         (side, held, raised)
     };
-    let name = SplineTrimRead::Side.key();
+    let name = SplineTrimRead::Side.erased();
     let (side, held, raised) = read(0.45, 0.37);
     assert!(matches!(side, Side::In), "{side:?}");
     assert_eq!((held, raised), (vec![(name, Sign::Negative)], vec![]));
@@ -2451,7 +2451,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         assert!(placed.is_none(), "{what}");
         assert_eq!(
             raised,
-            [Some(crate::pcurves::RingPlaceRead::Unread.key())],
+            [Some(crate::pcurves::RingPlaceRead::Unread.erased())],
             "{what}"
         );
     }
