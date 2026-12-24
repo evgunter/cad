@@ -65,6 +65,7 @@ use geom_core::{CertifiedBounds, Certifies, Real, Witness};
 
 use crate::certify::{NurbsLane, reading_of};
 use crate::edge_nurbs::AnalyticRung3Refusal;
+use crate::ssi::SsiError;
 use crate::ssi::certify::{
     Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch, certify_located,
     narrow_rung,
@@ -133,6 +134,34 @@ struct Search {
 struct SearchRegion {
     slab: Box3,
     extent: f64,
+}
+
+impl SearchRegion {
+    /// The march's three limbs, run on `read` over this region.
+    fn limbs<T: Certifies + CertifiedBounds>(
+        &self,
+        read: &Curve3<T>,
+        span: (T, T),
+        [a, b]: &[Surface<T>; 2],
+        band: Band,
+    ) -> Result<SsiCertificate, SsiError> {
+        let lane = Lane::Spatial {
+            pair: (a, b),
+            slab: self.slab,
+        };
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
+        //   extent the march's tube was levered by, a stated length
+        let extent = T::from_f64(self.extent);
+        certify_branch(
+            read,
+            span,
+            lane,
+            extent,
+            band,
+            Limbs::All,
+            &mut Refused::default(),
+        )
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -346,7 +375,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
         let Proof {
             carrier,
             span,
-            pair: [a, b],
+            pair,
             band,
             search,
             ..
@@ -358,25 +387,16 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
         let read = view.as_ref().unwrap_or(carrier);
         match search {
             None => lane
-                .analytic_limbs(read, *span, a, b, *band)
+                .analytic_limbs(read, *span, &pair[0], &pair[1], *band)
                 .err()
                 .map(|e| format!("{e:?}")),
             Some(Search {
-                region: Some(SearchRegion { slab, extent }),
+                region: Some(region),
                 ..
-            }) => {
-                let lane = Lane::Spatial {
-                    pair: (a, b),
-                    slab: *slab,
-                };
-                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
-                //   extent the march's tube was levered by, a stated length
-                let extent = T::from_f64(*extent);
-                let mut refused = Refused::default();
-                certify_branch(read, *span, lane, extent, *band, Limbs::All, &mut refused)
-                    .err()
-                    .map(|e| format!("{e:?}"))
-            }
+            }) => region
+                .limbs(read, *span, pair, *band)
+                .err()
+                .map(|e| format!("{e:?}")),
             // Its pair holds a spline wall, and an edge between two
             // analytic surfaces covers no such pair.
             Some(Search { region: None, .. }) => {
@@ -1097,6 +1117,50 @@ mod tests {
             let held = LocusCertificate::stand_in(spline.clone(), span, pair, band(), by);
             assert_eq!(held.covers(&spline, span, pair, band()), edge, "{pair:?}");
             assert!(held.covers_curve(&spline, span), "the curve");
+        }
+    }
+
+    /// **A marched certificate holds the region its search used**: the
+    /// slab and the extent stated to the door, each apart from the other
+    /// and from what the pair alone would give, kept through the narrow
+    /// rung, and enough to run the proof again to the same numbers. Red
+    /// under another extent stored or read, and under another box stored.
+    #[test]
+    fn a_marched_certificate_holds_its_searchs_box_and_extent() {
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let rod = cylinder(0.5);
+        let domain = crate::ssi::SsiDomain {
+            center: Point3::new(0.125, 0.0, 1.0),
+            half_extent: 0.75,
+            extent: 0.4,
+            floor_scale: 1.0,
+        };
+        let found = crate::ssi::cylinder_sphere_ssi(&rod, &ball, domain, band()).unwrap();
+        assert!(!found.branches.is_empty(), "the rod leaves the ball");
+        for branch in &found.branches {
+            let narrowed = branch.locus().narrowed().unwrap();
+            for held in [branch.locus(), &narrowed] {
+                let search = held.0.search.unwrap();
+                let region = search.region.unwrap();
+                assert_eq!(region.extent, domain.extent);
+                assert_eq!(format!("{:?}", region.slab), format!("{:?}", domain.slab()));
+            }
+            let proof = &*branch.locus().0;
+            let read = Curve3::Nurbs(branch.locus().net());
+            let again = proof.search.unwrap().region.unwrap().limbs(
+                &read,
+                proof.span,
+                &proof.pair,
+                proof.band,
+            );
+            assert_eq!(
+                format!("{:?}", again.unwrap()),
+                format!("{:?}", proof.search.unwrap().limbs),
+                "the proof run again over the held region"
+            );
         }
     }
 
