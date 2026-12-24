@@ -103,7 +103,7 @@ fn splits_at(what: &str, got: &Result<CurvedEvent<f64>, BooleanError>, want: Poi
         panic!("{what}: the touch inside the edge is an event: {got:?}");
     };
     assert!(
-        (*p - want).norm() < 1e-9 && *at == super::FaceContainment::In,
+        (*p - want).norm() < 1e-9 && matches!(at, super::StandsOn::In(super::MintedBy::Touch)),
         "{what}: the touch is at {want:?}, in the face: {got:?}"
     );
 }
