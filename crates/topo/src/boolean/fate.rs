@@ -473,13 +473,28 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
 /// ([`crate::validate::decide_levered`]).
 fn sign_at<T: Decide>(x: T, arm: LeverBounds<T>, band: Band) -> Result<Sign, BooleanError> {
     crate::validate::decide_levered((FateRead::Corner, FateRead::CornerStraddle), x, arm, band)
-        .map_err(|raised| corner_refused(raised.erased()))
+        .map_err(BooleanError::from)
 }
 
-/// A corner's sign that did not decide: the sectors' coincidence, the
-/// refusal an in-band corner reading has always been.
-fn corner_refused(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::coincidence(super::Coincide::Sectors, super::DeclarationRead::Moot, diag)
+/// Every fate reading asks one question, how the sectors at the point
+/// coincide.
+impl super::refusal_routes::OneQuestion for FateRead {
+    fn question(self) -> super::BooleanDecision {
+        match self {
+            Self::Corner
+            | Self::CornerStraddle
+            | Self::WedgeAfterLeaving
+            | Self::WedgeBeforeArriving
+            | Self::WedgeTurn
+            | Self::WedgeStraight
+            | Self::WedgeStraddle
+            | Self::WedgeBend
+            | Self::WedgeBendStraddle => super::BooleanDecision::Coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+            ),
+        }
+    }
 }
 
 /// A unit direction strictly inside `s`: its bounds' bisector. The
@@ -497,9 +512,7 @@ pub(super) fn bisector<T: Decide>(
     // The bounds' sum, levered at the nearer of the bounds' reaches: the
     // gap between one bound's point there and the other's reflection.
     let [(_, start), (_, end)] = s.reached_bounds();
-    match crate::validate::decide(FateRead::Corner, Margin::levered(len, start.min(end)), band)
-        .map_err(|e| corner_refused(e.erased()))?
-    {
+    match crate::validate::decide(FateRead::Corner, Margin::levered(len, start.min(end)), band)? {
         Sign::Positive => Ok(dir),
         Sign::Zero | Sign::Negative => Err(BooleanError::ClassificationInvariant {
             what: "a sector a half-turn wide reached the fate reading, whose bounds name no inside",
@@ -527,7 +540,7 @@ fn contained(e: super::ContainError, what: &'static str) -> BooleanError {
 }
 
 /// [`crate::star::corner::corner_holds`] under the cut's names, an
-/// undecided sign the sectors' coincidence ([`corner_refused`]).
+/// undecided sign the sectors' coincidence.
 pub(super) fn corner_holds<T: Decide>(
     d: Aim<T>,
     bounds: (Leaving<T>, Leaving<T>),
@@ -540,7 +553,7 @@ pub(super) fn corner_holds<T: Decide>(
         d,
         bounds,
         wraps,
-        |raised| corner_refused(raised.erased()),
+        BooleanError::from,
         n,
         band,
     )
@@ -793,7 +806,11 @@ fn tip_wraps<T: Decide>(
             band,
         )
         .map_err(|stop| match stop.miss {
-            geom_core::period::BranchMiss::Undecided(diag) => corner_refused(diag),
+            geom_core::period::BranchMiss::Undecided(diag) => BooleanError::coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+                diag,
+            ),
             geom_core::period::BranchMiss::OnMark(_) => unread(),
         })?;
     if count == -halves {

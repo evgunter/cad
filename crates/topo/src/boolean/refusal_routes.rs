@@ -3830,6 +3830,47 @@ pub(in crate::boolean) mod tests {
         raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
             SphereQuestion::CutIn,
         ));
+        raises::<crate::FateRead>(sectors);
+    }
+
+    /// The rider's readings ask six questions, each reading one: named
+    /// here by the raise a site gets.
+    #[test]
+    fn a_rider_reading_raises_under_its_own_question() {
+        use crate::SlitRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (
+                R::ClosePoleSide,
+                BooleanDecision::Sphere(SphereQuestion::CutIn),
+            ),
+            (
+                R::RiderOnCurved,
+                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot),
+            ),
+            (R::RiderWallSide, sectors),
+            (R::RiderWallSideStraddle, sectors),
+            (R::RiderWallCoplanar, sectors),
+            (R::RiderWallBendAcross, sectors),
+            (R::RiderWallBendAcrossStraddle, sectors),
+            (R::PassAfterLeaving, BooleanDecision::RiderPass),
+            (R::PassStraddle, BooleanDecision::RiderPass),
+            (R::PassBendStraddle, BooleanDecision::RiderPass),
+            (R::ClosedDisc, BooleanDecision::ClosedDisc),
+            (R::PartingOrder, BooleanDecision::PartingOrder),
+            (R::PartingOnePoint, BooleanDecision::PartingOrder),
+            (R::PartingStraddle, BooleanDecision::PartingOrder),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
     }
 
     /// A reading whose question carries the site's read of the declaration
