@@ -876,9 +876,12 @@ fn a_refused_copy_run_back_keeps_its_meetings_the_other_way() {
     for (s, t) in [(whole, part), (part, whole)] {
         let label = format!("{s:?} against {t:?}");
         let a = Span::new(&c, s);
-        let copy = meet(&a, &Span::new(&c, t), band()).expect_err("the copy refuses");
-        let met = meet(&a, &Span::new(&back, (-t.1, -t.0)), band())
-            .expect_err("the copy run back refuses");
+        let Err(copy) = meet(&a, &Span::new(&c, t), band()) else {
+            panic!("{label}: the copy refuses")
+        };
+        let Err(met) = meet(&a, &Span::new(&back, (-t.1, -t.0)), band()) else {
+            panic!("{label}: the copy run back refuses")
+        };
         let MeetFault::Escalated(diag) = &met.fault else {
             panic!("{label}: a loop at the band's edge escalates: {met:?}")
         };

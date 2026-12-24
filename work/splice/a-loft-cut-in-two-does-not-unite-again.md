@@ -101,13 +101,15 @@ poses. Other tolerances and halves that don't match were not run:
     The guard speaks after the body is built and gated.
 
 2 and 3 are answered, 4 and 5 from the glue's record, and 6, 7 and 9:
-`sectors::one_run`, `join::ends_facing`, and `spline_region::none_within`,
-by which a spline face with no point near a point says nothing about it. 1
-waits on whether the ladder may decide two spline surfaces one: the row in
-`refs`. 11 looks answerable by the chart reading that edge descriptions use
-(`pcurves::seam_reading`), which reads all the seams' vertices as crossings.
-The rest have no answer yet, and all of 4 and on are met only once 1 is
-answered.
+`sectors::one_run`, `join::ends_facing`, and `spline_region::none_within`, by
+which a spline face with no point near a point says nothing about it. 1 and 8
+rest on one reading of two spline faces as one surface, by the distance
+between their nets (`crates/topo/README.md`;
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). 10
+looks answerable by showing that the merge dissolves the edge, and 11 by the
+chart reading that edge descriptions use (`pcurves::seam_reading`), which
+reads all the seams' vertices as crossings. 12 and 13 have no answer yet. All
+of 4 and on are met only once 1 is answered.
 
 ## Done when
 
