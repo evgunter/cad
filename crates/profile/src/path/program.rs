@@ -1783,10 +1783,13 @@ transition_table! {
             /// ([`DirectedIncoming`](super::DirectedIncoming)). `Sweep` and
             /// `ArcLen` derive the endpoint that anchors the side, `End`
             /// authors it, and `Radius` anchors at the tip. The arc runs on
-            /// past its anchor to the fillet of `radius` that trims it, and
-            /// a trim that would pass the anchor refuses
-            /// ([`CornerReason::AnchorOutsideTrimmedExtent`](super::CornerReason::AnchorOutsideTrimmedExtent)).
-            /// Line arrival.
+            /// past its anchor to the fillet of `radius` that trims it. A
+            /// trim that would pass the anchor refuses: with
+            /// [`CornerReason::AnchorOutsideTrimmedExtent`](super::CornerReason::AnchorOutsideTrimmedExtent)
+            /// where the corner is past the anchor and the fillet is too
+            /// large, and with
+            /// [`CornerReason::OutsideAnchors`](super::CornerReason::OutsideAnchors)
+            /// where the corner itself is before it. Line arrival.
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn arc_fillet [<S: super::family::DirectedIncoming<T>>(
                 mut self,

@@ -72,6 +72,7 @@ use geom_core::{
 };
 
 use super::program::Overrun;
+use super::verbs::SideStart;
 use super::{
     ArcData, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit, LeveredTurn,
     PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length,
@@ -118,6 +119,54 @@ pub(crate) struct FilletSide<T: Real> {
     pub carrier: SideCarrier<T>,
 }
 
+/// A fillet's incoming side, with the tip its run leaves.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct IncomingSide<T: Real> {
+    /// Where the side starts.
+    pub start: SideStart<T>,
+    /// Its carrier.
+    pub carrier: SideCarrier<T>,
+}
+
+impl<T: Real> IncomingSide<T> {
+    /// The side as its anchor and carrier.
+    pub(crate) fn side(&self) -> FilletSide<T> {
+        FilletSide {
+            anchor: self.start.anchor(),
+            carrier: self.carrier,
+        }
+    }
+
+    /// **How far short of coming round to the tip again a corner is**,
+    /// in metres of arc, `past` metres beyond the side's own point.
+    ///
+    /// The run leaves the tip, passes that point and reaches the corner
+    /// inside one turn, so what is left is the turn less the leg to the
+    /// point and less `past`. Where it is negative the corner is on that
+    /// leg, before the point, and `past` was read round the back of the
+    /// circle. `None` on a ray, which does not come round, and on a side
+    /// with no point of its own, whose anchor is the tip.
+    ///
+    /// The leg is twice `atan2(|q − p|²/2, u × v)`, `u` and `v` the
+    /// spokes to its ends: half of an angle in (0, 2π) is in (0, π),
+    /// where that reading has no cut, so a half turn is read as well as
+    /// any other.
+    fn room_before_tip(&self, past: T) -> Option<T> {
+        let (SideCarrier::Circle { centre, winding }, Some(point)) =
+            (self.carrier, self.start.ahead)
+        else {
+            return None;
+        };
+        let (u, v) = (self.start.tip - centre, point - centre);
+        let half = T::from_f64(0.5);
+        let versine = (v - u).norm_squared() * half;
+        // atan2: user — an angle the user states or reads
+        let half_leg = versine.atan2(u.perp_dot(v) * winding.sign::<T>());
+        let radius = v.norm_squared().sqrt();
+        Some(radius * (T::tau() - (half_leg + half_leg)) - past)
+    }
+}
+
 /// The resolved arc-carrier fillet: what the door emits, named rather
 /// than returned as a wide tuple.
 #[derive(Clone, Copy, Debug)]
@@ -132,9 +181,6 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     pub fit_in: Sign,
     /// The arrival side's fit classification.
     pub fit_out: Sign,
-    /// The incoming side's carrier when it is circular — what the door
-    /// re-emits the trimmed piece along (`(centre, winding)`).
-    pub in_arc: Option<(Point2<T>, ArcSweep)>,
     /// The fillet arc's own carrier.
     pub arc: ArcData<T>,
     /// What the offset construction proved of the centre
@@ -359,12 +405,21 @@ fn about<T: Real>(p: Point2<T>, centre: Point2<T>) -> T {
 /// because it is a new margin, not a rescaling of the old one
 /// ([`signed_swept`] is what makes "past the anchor" classify Negative
 /// rather than wrapping to nearly 2π).
+///
+/// That reading is within half a turn of the anchor, and half a turn on
+/// from an anchor most of the way round is past the tip, on the leg the
+/// anchor ends. So the margin is the lesser of it and the room the
+/// corner leaves before the tip ([`IncomingSide::room_before_tip`]).
 fn advance_gate<T: Decide>(
-    side: &FilletSide<T>,
+    incoming: &IncomingSide<T>,
     corner: Point2<T>,
     band: Band,
 ) -> Result<(), GateRefusal> {
-    let (gate, margin) = side.travel(side.anchor, corner, Gate::PathCornerAdvanceArc);
+    let side = incoming.side();
+    let (gate, past) = side.travel(side.anchor, corner, Gate::PathCornerAdvanceArc);
+    let margin = incoming
+        .room_before_tip(past)
+        .map_or(past, |room| past.min(room));
     match decide(gate, Margin::of(margin), band) {
         Ok(Sign::Positive) => Ok(()),
         Ok(_) => Err(GateRefusal::Outside(CornerWindow::BehindIncomingRay)),
@@ -808,7 +863,7 @@ fn anchor_span<T: Bounds>(
 /// them, run the ratified construction at each survivor, and pick with
 /// the lifted ladder (the module docs' four steps).
 ///
-/// `incoming` is the departure side (its anchor is the ray origin / the
+/// `departing` is the incoming side (its anchor is the ray origin / the
 /// point the carrier was bound at), `arrival` the side the fillet lands
 /// on. At least one of the two carries a circle; a straight pair is
 /// `path.rs`'s own business and never arrives here.
@@ -830,11 +885,12 @@ fn anchor_span<T: Bounds>(
 pub(crate) fn resolve<T: Decide + Bounds>(
     guide: &mut Guide<T>,
     step: usize,
-    incoming: FilletSide<T>,
+    departing: IncomingSide<T>,
     arrival: FilletSide<T>,
     radius: T,
     tol: Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>> {
+    let incoming = departing.side();
     let consumed = guide.consume().map_err(structure)?;
     let band = linear_band(tol)?;
     // Two ENTRY channels and one whole-pair slot; each entry channel is
@@ -888,7 +944,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         _ => e,
     })?;
     for (ci, corner) in corners.into_iter().enumerate() {
-        let outcome = match advance_gate(&incoming, corner, band) {
+        let outcome = match advance_gate(&departing, corner, band) {
             Ok(()) => match reach_gate(&arrival, corner, band) {
                 Ok(()) => Ok(()),
                 Err(e) => Err((CornerGate::RefusedReach, e)),
@@ -958,7 +1014,6 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     // exactly the arguments the builder door would have taken.
     let (in_shape, out_shape) = (incoming.carrier.leg_shape(), arrival.carrier.leg_shape());
     let mut joints: Vec<ArcFilletCandidate<T>> = Vec::new();
-    let mut legs_of: Vec<Option<(Point2<T>, ArcSweep)>> = Vec::new();
     // The corner-side candidates whose fit was undecided, in corner
     // order: they stand in the selection beside the survivors.
     let mut undecided: Vec<UndecidedCandidate<T>> = Vec::new();
@@ -982,7 +1037,6 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         );
         match outcome {
             Ok(ArcFilletOutcome::Arc {
-                legs,
                 survivors,
                 undecided: pending,
             }) => {
@@ -995,12 +1049,8 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                     )));
                 }
                 undecided.extend(pending);
-                // `legs` is `[incoming, outgoing]`; the door re-emits the
-                // trimmed incoming piece along its own carrier.
-                let in_arc = legs[0].arc.map(|a| (a.center, a.sweep));
                 for c in survivors {
                     joints.push(c);
-                    legs_of.push(in_arc);
                 }
             }
             Ok(ArcFilletOutcome::LineLine) => {
@@ -1194,7 +1244,6 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         bulge: c.bulge,
         fit_in,
         fit_out,
-        in_arc: legs_of[picked],
         arc: ArcData {
             center: c.center,
             radius,

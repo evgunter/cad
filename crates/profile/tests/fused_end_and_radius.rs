@@ -245,6 +245,172 @@ fn a_run_ends_at_the_sides_point_and_never_before_it() {
     }
 }
 
+/// The unit circle leaving the origin along `+x`, turning left for a
+/// `turn` of 1 and right for −1: its point `angle` round from there.
+fn round(angle: f64, turn: f64) -> Point2<f64> {
+    pt(angle.sin(), turn * (1.0 - angle.cos()))
+}
+
+/// The six modes with a point of their own, that point `angle` round
+/// [`round`]'s circle, each with the tip it leaves.
+fn sides_ending_at(angle: f64, turn: f64) -> Vec<(Vec<Step<f64>>, ArcData<f64>)> {
+    let (side, winding) = if turn > 0.0 {
+        (ArcSide::Left, ArcSweep::Ccw)
+    } else {
+        (ArcSide::Right, ArcSweep::Cw)
+    };
+    let point = vec![Step::At(pt(0.0, 0.0))];
+    let p = round(angle, turn);
+    let target = Target::Point(p);
+    vec![
+        (authored(), end(p.x, p.y)),
+        (inherited(), end(p.x, p.y)),
+        (
+            authored(),
+            ArcData::Sweep {
+                r: 1.0,
+                side,
+                angle,
+            },
+        ),
+        (
+            authored(),
+            ArcData::ArcLen {
+                r: 1.0,
+                side,
+                len: angle,
+            },
+        ),
+        (
+            point.clone(),
+            ArcData::Bulge {
+                target,
+                b: turn * (angle / 4.0).tan(),
+            },
+        ),
+        (
+            point.clone(),
+            ArcData::Via {
+                q: round(angle / 2.0, turn),
+                target,
+            },
+        ),
+        (
+            point,
+            ArcData::Center {
+                c: pt(0.0, turn),
+                winding,
+                target,
+            },
+        ),
+    ]
+}
+
+/// `spec`'s side rounded onto a line heading in to the circle's centre
+/// from the point `corner` round it, and anchored short of the centre, so
+/// that the one crossing behind that anchor is the corner.
+fn rounded_at(lead: &[Step<f64>], spec: ArcData<f64>, corner: f64, turn: f64) -> Vec<Step<f64>> {
+    let c = round(corner, turn);
+    let (dx, dy) = (-c.x, turn - c.y);
+    let mut steps = lead.to_vec();
+    steps.extend([
+        Step::ArcFillet { spec, radius: 0.01 },
+        Step::Toward { dx, dy },
+        Step::FarEndTo(pt(c.x + 0.5 * dx, c.y + 0.5 * dy)),
+        Step::LineTo(Target::Start),
+    ]);
+    steps
+}
+
+/// **The run reaches a side's own point before the trim, however far
+/// round the point is**: a corner up to half a turn past the point is
+/// rounded, and one on the leg before it refuses, more than half a turn
+/// before it too, where it lies ahead of the point the short way round.
+#[test]
+fn a_run_passes_the_sides_point_however_far_round_it_is() {
+    for turn in [1.0, -1.0] {
+        for corner in [0.8, 2.5, 4.0, 5.5] {
+            let before = [0.02, 0.5, 3.0].map(|d| (corner - d, true));
+            let after = [0.02, 0.5, 3.0, 3.1, 3.2, 3.5, 5.0].map(|d| (corner + d, false));
+            for (angle, draws) in before.into_iter().chain(after) {
+                if !(0.05..6.2).contains(&angle) {
+                    continue;
+                }
+                for (lead, spec) in sides_ending_at(angle, turn) {
+                    let what = format!("{spec:?} ends at {angle}, the corner is at {corner}");
+                    let steps = rounded_at(&lead, spec, corner, turn);
+                    assert_eq!(
+                        try_replay_at::<Interval>(&steps).is_ok(),
+                        draws,
+                        "{what}, Interval"
+                    );
+                    let replayed = try_replay_at::<f64>(&steps);
+                    assert_eq!(replayed.is_ok(), draws, "{what}, f64");
+                    let Ok(lp) = replayed else { continue };
+                    let run = lead.len().saturating_sub(2);
+                    let Segment::Arc(arc) = lp.into_loop().segments()[run] else {
+                        panic!("{what}: the run is an arc");
+                    };
+                    assert!(
+                        arc.sweep * turn > angle && arc.sweep * turn < corner,
+                        "{what}: the run sweeps {}",
+                        arc.sweep
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A side whose point is three quarters round, onto a line that crosses
+/// its circle in the first quarter: the run would stop there, a whole
+/// half turn short of the point.
+#[test]
+fn a_corner_before_a_far_point_is_not_ahead_of_it() {
+    for (lead, spec) in sides_ending_at(3.0 * FRAC_PI_2, 1.0) {
+        let mut steps = lead;
+        steps.extend([
+            Step::ArcFillet { spec, radius: 0.1 },
+            Step::Toward { dx: 0.0, dy: -1.0 },
+            Step::FarEndTo(pt(0.7, -2.0)),
+            Step::LineTo(Target::Start),
+        ]);
+        assert!(try_replay_at::<f64>(&steps).is_err(), "{steps:?}, f64");
+        assert!(
+            try_replay_at::<Interval>(&steps).is_err(),
+            "{steps:?}, Interval"
+        );
+    }
+}
+
+/// **A straight side's vertex is the target as written**, off the
+/// heading's line by less than the tolerance or not, as `arc_to`'s is.
+#[test]
+fn a_straight_sides_vertex_is_the_written_target() {
+    let off = 0.5 * tol().eps();
+    for lead in [authored(), inherited()] {
+        let run = lead.len().saturating_sub(2);
+        let mut steps = lead.clone();
+        steps.extend([
+            Step::ArcFillet {
+                spec: end(1.0, off),
+                radius: 1.0,
+            },
+            Step::Toward { dx: 0.0, dy: 1.0 },
+            Step::FarEndTo(pt(2.0, 1.5)),
+            Step::LineTo(Target::Point(pt(-2.0, 1.5))),
+            Step::LineTo(Target::Start),
+        ]);
+        let lp = drawn::<f64>(&steps);
+        validates(&lp, "the run ends at the target");
+        let v = lp.into_loop().vertices()[run + 1];
+        assert_eq!(
+            (v.x.to_bits(), v.y.to_bits()),
+            (1.0_f64.to_bits(), off.to_bits())
+        );
+    }
+}
+
 /// **`End` ahead on the heading is the straight segment**, so the fused
 /// side is the heading's ray, bounded by the target as an arc is by its
 /// own: `fillet(r)`'s loop where the run ends past the target.
@@ -338,27 +504,42 @@ fn a_fused_end_ahead_on_the_heading_rounds_the_ray() {
 /// heading and the side is drawn straight.
 #[test]
 fn a_straight_fused_side_is_no_line_for_a_seam_fillet() {
-    for y in [0.0, 0.25] {
-        let steps = [
-            authored(),
-            vec![
-                Step::ArcFillet {
-                    spec: end(1.0, y),
-                    radius: 0.1,
-                },
-                Step::Toward { dx: 0.0, dy: 1.0 },
-                Step::FarEndTo(pt(2.0, 3.0)),
-                Step::Toward { dx: -1.0, dy: -1.5 },
-                Step::Fillet { radius: 0.1 },
-                Step::CloseTo,
-            ],
+    let onto_a_line = |spec| {
+        vec![
+            Step::ArcFillet { spec, radius: 0.1 },
+            Step::Toward { dx: 0.0, dy: 1.0 },
+            Step::FarEndTo(pt(2.0, 3.0)),
+            Step::Toward { dx: -1.0, dy: -1.5 },
         ]
-        .concat();
-        let e = try_replay_at::<f64>(&steps).expect_err("an arc first side");
-        assert!(
-            matches!(&e.kind, ReplayErrorKind::Path(p) if p.kind() == PathErrorKind::SeamRetrimsArcFirstSide),
-            "y = {y}: {e:?}"
-        );
+    };
+    let onto_an_arc = |spec| {
+        vec![
+            Step::ArcFilletArc {
+                spec,
+                radius: 0.25,
+                spec2: ArcData::Center {
+                    c: pt(0.0, 0.0),
+                    winding: ArcSweep::Ccw,
+                    target: Target::Point(pt(0.0, 2.0)),
+                },
+            },
+            Step::Toward { dx: -1.0, dy: -2.0 },
+        ]
+    };
+    for y in [0.0, 0.25] {
+        for side in [onto_a_line(end(1.0, y)), onto_an_arc(end(1.0, y))] {
+            let steps = [
+                authored(),
+                side,
+                vec![Step::Fillet { radius: 0.1 }, Step::CloseTo],
+            ]
+            .concat();
+            let e = try_replay_at::<f64>(&steps).expect_err("an arc first side");
+            assert!(
+                matches!(&e.kind, ReplayErrorKind::Path(p) if p.kind() == PathErrorKind::SeamRetrimsArcFirstSide),
+                "{steps:?}: {e:?}"
+            );
+        }
     }
 }
 

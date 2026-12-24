@@ -664,6 +664,16 @@ impl Sweep {
     }
 }
 
+impl Sweep {
+    fn to_kernel(self) -> pf::Sweep<f64> {
+        pf::Sweep {
+            r: self.r.0.meters(),
+            side: self.side.to_kernel(),
+            angle: self.angle.0.radians(),
+        }
+    }
+}
+
 /// Endpoint-free mode `ArcLen(r, side, len)` — as `Sweep`, with the
 /// extent authored as an arc length.
 #[pyclass(frozen, module = "pncad", from_py_object)]
@@ -679,6 +689,16 @@ impl ArcLen {
     #[new]
     fn new(r: Length, side: ArcSide, len: Length) -> Self {
         Self { r, side, len }
+    }
+}
+
+impl ArcLen {
+    fn to_kernel(self) -> pf::ArcLen<f64> {
+        pf::ArcLen {
+            r: self.r.0.meters(),
+            side: self.side.to_kernel(),
+            len: self.len.0.meters(),
+        }
     }
 }
 
@@ -711,7 +731,7 @@ enum PointSpec {
     Center(Center),
 }
 
-/// The endpoint-free pair, which every verb off a DIRECTED tip admits.
+/// The endpoint-free pair, among the modes [`DirectedSpec`] admits.
 #[derive(FromPyObject, Clone, Copy)]
 enum TangentSpec {
     Sweep(Sweep),
@@ -723,7 +743,8 @@ enum TangentSpec {
 /// radius tangent to the bound direction at the tip.
 #[derive(FromPyObject, Clone, Copy)]
 enum DirectedIncomingSpec {
-    Free(TangentSpec),
+    Sweep(Sweep),
+    ArcLen(ArcLen),
     End(End),
     Radius(Radius),
 }
@@ -1159,19 +1180,11 @@ macro_rules! tangent_incoming {
     ($spec:expr, |$s:ident| $call:expr) => {
         match $spec {
             TangentSpec::Sweep(spec) => {
-                let $s = pf::Sweep {
-                    r: spec.r.0.meters(),
-                    side: spec.side.to_kernel(),
-                    angle: spec.angle.0.radians(),
-                };
+                let $s = spec.to_kernel();
                 $call
             }
             TangentSpec::ArcLen(spec) => {
-                let $s = pf::ArcLen {
-                    r: spec.r.0.meters(),
-                    side: spec.side.to_kernel(),
-                    len: spec.len.0.meters(),
-                };
+                let $s = spec.to_kernel();
                 $call
             }
         }
@@ -1182,7 +1195,14 @@ macro_rules! tangent_incoming {
 macro_rules! directed_incoming {
     ($py:expr, $spec:expr, |$s:ident| $call:expr) => {
         match $spec {
-            DirectedIncomingSpec::Free(free) => tangent_incoming!(free, |$s| $call),
+            DirectedIncomingSpec::Sweep(spec) => {
+                let $s = spec.to_kernel();
+                $call
+            }
+            DirectedIncomingSpec::ArcLen(spec) => {
+                let $s = spec.to_kernel();
+                $call
+            }
             DirectedIncomingSpec::End(End { p: Tgt::Point(p) }) => {
                 let $s = pf::End { p };
                 $call

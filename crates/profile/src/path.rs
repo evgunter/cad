@@ -3923,7 +3923,7 @@ impl<T: Real> Core<T> {
     pub(crate) fn adopt(&mut self, guide: crate::structure::Guide<T>) {
         self.guide = guide;
         if let (Some(drawing), Some((pending, bound_at))) = (self.guide.drawn(), &self.pending) {
-            drawing.opened(*bound_at, pending.radius(), pending.side());
+            drawing.opened(*bound_at, pending.radius(), pending.side().side());
         }
     }
 
@@ -3938,7 +3938,7 @@ impl<T: Real> Core<T> {
     /// now, before any later step can refuse.
     fn open_pending(&mut self, pending: verbs::Pending<T>, bound_at: usize) {
         if let Some(drawing) = self.guide.drawn() {
-            drawing.opened(bound_at, pending.radius(), pending.side());
+            drawing.opened(bound_at, pending.radius(), pending.side().side());
         }
         self.pending = Some((pending, bound_at));
     }
@@ -3968,11 +3968,11 @@ impl<T: Real> Core<T> {
         &mut self,
         resolver: verbs::ArcResolver<T>,
         step: usize,
-        sides: [arc_fillet::FilletSide<T>; 2],
+        sides: (arc_fillet::IncomingSide<T>, arc_fillet::FilletSide<T>),
         radius: T,
         tol: Tol,
     ) -> Result<arc_fillet::ArcFilletTrims<T>, PathError<T>> {
-        let [incoming, arrival] = sides;
+        let (incoming, arrival) = sides;
         let trims = resolver(&mut self.guide, step, incoming, arrival, radius, tol)?;
         self.fit_answered(step, || {
             program::FilletFit::Fillet(program::Carrier::Circle {
@@ -4660,7 +4660,7 @@ fn center_sweep<T: Real>(
 
 /// **A fillet side's carrier run**: the arc from `a` to `b` about the
 /// side's `centre`, on the side's circle of `radius` (the mode's own
-/// spelling of it, [`verbs::PendingArc::circle_radius`]), in the side's
+/// spelling of it, [`verbs::ArcSideRun::radius`]), in the side's
 /// `winding` — the sweep [`center_sweep`] — with its ends `held` as its
 /// caller proved them.
 ///
@@ -5684,26 +5684,21 @@ impl<T: Decide> Core<T> {
         if kind == ArrivalKind::Seam {
             order::seam_fillet_retrims_a_straight_side(self.first_seg == FirstSeg::Line)?;
         }
-        let incoming = arc_fillet::FilletSide {
-            anchor: arc.anchor,
-            carrier: arc_fillet::SideCarrier::Circle {
-                centre: arc.centre,
-                winding: arc.winding,
-            },
-        };
+        let (resolver, radius) = (arc.resolver, arc.radius);
+        let pending = verbs::Pending::Arc(arc);
         let arrival = arc_fillet::FilletSide {
             anchor: arr_pos,
             carrier: arc_fillet::SideCarrier::Ray(arr_ang),
         };
         let trims =
-            self.fit_arc_fillet(arc.resolver, bound_at, [incoming, arrival], arc.radius, tol)?;
-        self.emit_fillet_in(&trims, &verbs::Pending::Arc(arc))?;
+            self.fit_arc_fillet(resolver, bound_at, (pending.side(), arrival), radius, tol)?;
+        self.emit_fillet_in(&trims, &pending)?;
         match kind {
             ArrivalKind::Seam => {
                 // The fillet arc IS the closing segment; the entry
                 // vertex retrims to its end and joint 0 is the
                 // constructed seam tangency (the straight seam's rule).
-                let leaving = self.record_fillet_arc(arc.radius, bound_at)?;
+                let leaving = self.record_fillet_arc(radius, bound_at)?;
                 self.set_leaving(
                     Emitted::ArcLeg(Drawn::Curve(Curve::Arc(trims.fillet()))),
                     trims.t2,
@@ -5792,17 +5787,15 @@ impl<T: Decide> Core<T> {
             }
         };
         let band = linear_band(tol)?;
-        let u1 = pending.dir.get();
+        let (origin, dir) = (pending.side.start.anchor(), pending.side.dir);
+        let u1 = dir.get();
         let u2 = arr_ang.get();
-        let w = arr_pos - pending.origin;
+        let w = arr_pos - origin;
         let wn = w.norm_squared().sqrt();
         // (1) a turn zero at tolerance admits no corner: the turn
         // margin sin φ levered by the anchor separation, and only a turn
         // decided nonzero places the corner (`Line2::meet`).
-        let incoming = geom_core::Line2 {
-            origin: pending.origin,
-            dir: u1,
-        };
+        let incoming = geom_core::Line2 { origin, dir: u1 };
         let arrival = geom_core::Line2 {
             origin: arr_pos,
             dir: u2,
@@ -5870,10 +5863,10 @@ impl<T: Decide> Core<T> {
         // (4) the shared line×line closed form, anchored: head = the
         // ray's origin, next = the arrival's anchor.
         let mut trims = line_line_fillet_trims(
-            pending.origin,
+            origin,
             corner,
             arr_pos,
-            [pending.dir, arr_ang],
+            [dir, arr_ang],
             pending.radius,
             sgn,
             band,
@@ -5916,12 +5909,12 @@ impl<T: Decide> Core<T> {
         // leg's held director turned ([`crate::radial_from_tangent`]).
         let facts = match fillet_held(crate::Held::ByConstruction, trims.fit_in) {
             crate::Held::ByConstruction => crate::Facts::Registered {
-                radials: [pending.dir, arr_ang].map(|u| crate::radial_from_tangent(u, sense)),
+                radials: [dir, arr_ang].map(|u| crate::radial_from_tangent(u, sense)),
             },
             crate::Held::ByDecision => crate::Facts::Decided,
         };
         let built = fillet_arc(arc, trims.bulge, facts).sensed(sense);
-        register_incoming_tangency(&built, trims.t1, pending.dir, sgn * pending.radius, tol);
+        register_incoming_tangency(&built, trims.t1, dir, sgn * pending.radius, tol);
         // (5) incoming side emission: Positive fit emits the straight
         // piece + constructed joint (exactly the raw fillet's rule),
         // whatever leg the ray departs; a head trailing the ray's origin
@@ -5931,14 +5924,11 @@ impl<T: Decide> Core<T> {
         // to the origin, as the fits decided. It records the ray's unit.
         match self.run_in_end(trims.fit_in, trims.t1, &verbs::Pending::Ray(pending))? {
             Some(end) => {
-                self.push_straight_run_in(end, LineFrom::Along(pending.dir), pending.fused)?;
+                self.push_straight_run_in(end, LineFrom::Along(dir), &pending.side)?;
             }
             None => self.not_drawn(
                 PieceRole::RunIn,
-                program::PieceEmission::on_side(
-                    self.head()?,
-                    arc_fillet::SideCarrier::Ray(pending.dir),
-                ),
+                program::PieceEmission::on_side(self.head()?, arc_fillet::SideCarrier::Ray(dir)),
             )?,
         }
         // (6) the arc. Interior: emitted, its outgoing joint declared
@@ -6004,35 +5994,31 @@ impl<T: Decide> Core<T> {
                 program::PieceEmission::on_side(head, pending.side().carrier),
             );
         };
-        match t.in_arc {
-            None => self.push_straight_run_in(
-                end,
-                LineFrom::Chord,
-                matches!(pending, verbs::Pending::Ray(ray) if ray.fused),
-            ),
-            Some((centre, sweep)) => {
-                let run = pending.run().ok_or(PathError::UnderdeterminedLeg {
-                    site: "an arc side's run without its opened arc side",
-                })?;
-                self.push_arc_run_in(end, centre, sweep, run)
-            }
+        match pending {
+            verbs::Pending::Ray(ray) => self.push_straight_run_in(end, LineFrom::Chord, &ray.side),
+            verbs::Pending::Arc(arc) => self.push_arc_run_in(end, &arc.side),
         }
     }
 
-    /// A fillet's arc run in along its side's carrier about `centre` to
-    /// its tangent point `t1`, with the joint at `t1` constructed.
+    /// A fillet's arc run in along `side`'s circle to `end`, with the
+    /// joint there constructed.
     fn push_arc_run_in(
         &mut self,
-        t1: Point2<T>,
-        centre: Point2<T>,
-        sweep: ArcSweep,
-        run: verbs::SideRun<T>,
+        end: Point2<T>,
+        side: &verbs::ArcSideRun<T>,
     ) -> Result<(), PathError<T>> {
         let head = self.head()?;
-        let arc =
-            side_arc(head, t1, centre, run.radius, sweep, run.head_on_circle).through(run.through);
+        let arc = side_arc(
+            head,
+            end,
+            side.centre,
+            side.radius,
+            side.winding,
+            side.head_on_circle,
+        )
+        .through(side.through);
         self.push(
-            t1,
+            end,
             Emitted::ArcLeg(Drawn::Curve(Curve::Arc(arc))),
             PieceRole::RunIn,
         )?;
@@ -6048,9 +6034,9 @@ impl<T: Decide> Core<T> {
     /// run's length is decided past the band, so it is never a sub-band
     /// segment:
     ///
-    /// - a fused mode anchored the side ahead of the tip
-    ///   ([`verbs::Pending::anchored_ahead`]): the run is the authored
-    ///   leg, whose own gate decided it;
+    /// - the side has a point of its own ahead of the tip
+    ///   ([`verbs::SideStart`]): the run is the authored leg, whose own
+    ///   gate decided it;
     /// - the run in trails a bound arrival, as the schedule decides
     ///   ([`schedule::Scheduled::trails`]), by a run out the pen holds as
     ///   `Positive` ([`Core::bound_run_out`]), which `Gate::FilletLegFit`
@@ -6085,10 +6071,14 @@ impl<T: Decide> Core<T> {
         };
         Ok(match fit_in {
             Sign::Positive => Some(t1),
-            _ if pending.anchored_ahead() || run_out == Some(Sign::Positive) => {
-                Some(pending.side().anchor)
+            _ => {
+                let start = pending.side().start;
+                match start.ahead {
+                    Some(point) => Some(point),
+                    None if run_out == Some(Sign::Positive) => Some(start.tip),
+                    None => None,
+                }
             }
-            _ => None,
         })
     }
 
@@ -6101,26 +6091,27 @@ impl<T: Decide> Core<T> {
         )?)
     }
 
-    /// A fillet's straight run in to its tangent point `t1`, with the
-    /// joint at `t1` constructed — whatever leg the run departs from.
-    /// `line` is [`LineFrom::Along`] the incoming ray's unit where the
-    /// run lies along that ray (the line×line fillet's run, from the
-    /// ray's origin or a head trailing it on the same carrier, forward
-    /// to `t1`): the run's stride is that unit beside the run's length
-    /// along it. Otherwise its chord's mint. `fused` where an arc mode
-    /// authored the side ([`verbs::PendingRay::fused`]).
+    /// A straight side's run in to `end`, with the joint there
+    /// constructed — whatever leg the run departs from.
+    ///
+    /// A bare fillet's run is the `line` its caller names:
+    /// [`LineFrom::Along`] the side's ray where the run lies along it by
+    /// construction (the line×line fillet's), and otherwise its chord's
+    /// mint. A fused `End`'s is an arc verb's leg, on its chord's mint as
+    /// `arc_to`'s straight one is: its target is on the heading's line
+    /// only to tolerance.
     fn push_straight_run_in(
         &mut self,
-        t1: Point2<T>,
+        end: Point2<T>,
         line: LineFrom<T>,
-        fused: bool,
+        side: &verbs::RaySide<T>,
     ) -> Result<(), PathError<T>> {
-        let emitted = if fused {
-            Emitted::ArcLeg(Drawn::Line(line))
+        let emitted = if side.is_an_arc_verbs() {
+            Emitted::ArcLeg(Drawn::Line(LineFrom::Chord))
         } else {
             Emitted::Line(line)
         };
-        self.push(t1, emitted, PieceRole::RunIn)?;
+        self.push(end, emitted, PieceRole::RunIn)?;
         self.construct_last();
         Ok(())
     }
@@ -7112,26 +7103,11 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, NoPos, NoAng>, PathError<T>> {
         let (at, ang) = self.dep()?;
-        let band = linear_band(tol)?;
-        match decide(Gate::PathFilletRadius, Margin::of(radius), band) {
-            Ok(Sign::Positive) => {}
-            Ok(_) => {
-                return Err(PathError::NonpositiveFilletRadius {
-                    radius: authored_length(radius),
-                });
-            }
-            Err(source) => return Err(PathError::escalated(source)),
-        }
-        let bound_at = self.core.current_step()?;
-        self.core.open_pending(
-            verbs::Pending::Ray(verbs::PendingRay {
-                origin: at,
-                dir: ang,
-                radius,
-                fused: false,
-            }),
-            bound_at,
-        );
+        let side = verbs::RaySide {
+            start: verbs::SideStart::at_tip(at),
+            dir: ang,
+        };
+        family::open_ray(&mut self.core, side, radius, tol)?;
         Ok(in_state(
             self.core,
             Tip {
@@ -9975,13 +9951,13 @@ mod stored_arc_landing {
     /// point and refuses `Gate::PathArcBranch`.
     #[test]
     fn an_arc_fillets_complementary_arc_refuses_on_its_branch() {
-        use arc_fillet::{FilletSide, SideCarrier};
+        use arc_fillet::{FilletSide, IncomingSide, SideCarrier};
         let tol = Tol::witness();
         let trims = arc_fillet::resolve::<f64>(
             &mut crate::structure::Guide::recording(),
             0,
-            FilletSide {
-                anchor: Point2::new(-5.0, 0.0),
+            IncomingSide {
+                start: verbs::SideStart::at_tip(Point2::new(-5.0, 0.0)),
                 carrier: SideCarrier::Ray(UnitVec2::exact_x()),
             },
             FilletSide {
