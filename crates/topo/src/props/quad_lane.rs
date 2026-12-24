@@ -579,8 +579,8 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
 /// call there. It is a sizing, so it is compared, not decided, and
 /// nothing is recorded; `None` accepts no round, so the call ends at the
 /// window's last round or the lane's own stop. A cone face never arrives:
-/// the face walk routes it to its closed form
-/// ([`geom_brep::props::cone_face_closed_form`]). A plane or torus face
+/// the face walk routes it to the read off its boundary
+/// ([`geom_brep::props::cone_face_contribution`]). A plane or torus face
 /// reaches this lane only with a spiric on its boundary
 /// ([`rim_face`]); a cylinder or sphere face takes the rotational lane
 /// (`geom_brep::props::quad::rotational_cut_face_rounds`).
@@ -732,8 +732,8 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         }
         _ => {
             return Err(PropsError::QuadratureUnsupported {
-                what: "a trimmed face with no volume lane on its chart — a cone face takes \
-                       its closed form before this lane (`cone_face_closed_form`), and the \
+                what: "a trimmed face with no volume lane on its chart — a cone face is \
+                       read off its boundary before this lane (`cone_face_contribution`), and the \
                        rotational lane's chart table holds the cylinder, the sphere and the \
                        torus",
             });
@@ -904,9 +904,7 @@ fn length_bound(e: &LoopEdge<Interval>) -> Result<f64, PropsError> {
         // The carrier's certified speed sup over its whole domain, crossed
         // to metres over the edge's span.
         Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-            let len = geom::carrier_speed::speed_range(&e.carrier)
-                .1
-                .to_meters(Interval::point(span));
+            let len = geom::carrier_speed::speed_sup(&e.carrier).to_meters(Interval::point(span));
             if !len.is_certified() {
                 return Err(PropsError::QuadratureUnsupported {
                     what: "a B-spline rim whose speed bound is not certified",
@@ -2660,6 +2658,44 @@ mod tests {
                 "one spiric, the spline enclosed, perimeter {}",
                 face.perimeter
             );
+        }
+
+        /// **An edge's certified length bound cuts its spline once**,
+        /// however many faces and readings ask: a loop edge and its copy
+        /// in a second loop, each read at `Interval` twice, on a clamped
+        /// spline and on a closed one. Red where a read builds a certified
+        /// curve of its own, and where the bound reads the speed's floor.
+        #[test]
+        fn the_faces_of_an_edge_read_one_certified_curve() {
+            let points = |n: u32| -> Vec<Point3<f64>> {
+                (0..n)
+                    .map(|i| {
+                        let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+                        Point3::new(2.0 * c, s, 0.0)
+                    })
+                    .collect()
+            };
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let arc = geom::NurbsCurve3::new(knots, points(3), vec![1.0; 3]);
+            let lap = geom::PeriodicNurbs3::new((0..8).map(f64::from).collect(), points(8), 8.0);
+            for carrier in [
+                Curve3::Nurbs(std::sync::Arc::new(arc.unwrap())),
+                Curve3::Periodic(std::sync::Arc::new(lap.unwrap())),
+            ] {
+                let kind = carrier.kind();
+                let edge = LoopEdge::hand_built(carrier, 0.0, 1.0, true, 0, 1);
+                let partner = LoopEdge {
+                    forward: false,
+                    ..edge.clone()
+                };
+                let bound =
+                    |e: &LoopEdge<f64>| length_bound(&super::super::certified_edge(e)).unwrap();
+                let (cuts, bounds) = geom::test_support::certified_speed_cuts_by(|| {
+                    [&edge, &partner, &edge, &partner].map(bound)
+                });
+                assert_eq!(cuts, 1, "{kind:?}: {bounds:?}");
+                assert!(bounds.iter().all(|&b| b == bounds[0]));
+            }
         }
 
         /// A cone as its apex, axis and half-angle.
