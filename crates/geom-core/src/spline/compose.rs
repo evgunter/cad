@@ -1325,7 +1325,7 @@ impl FormTerm<Interval> for SpanCoeffs {
 
 /// [`canonical_composite`]'s form from the curve's homogeneous channels,
 /// span by span, so a span's form is a function of that span's rows
-/// alone: a torus's is posed as [`TorusPose::of`] reads the span at its
+/// alone: a torus's is posed as [`CanonicalSurface::pose`] reads the span at its
 /// coefficient brackets' middles.
 fn composite_along(
     g: &[BernsteinSpans; 3],
@@ -1359,7 +1359,7 @@ fn composite_along(
 }
 
 /// A bracket's middle: the `f64` control data a span's torus pose is read
-/// from ([`TorusPose::of`]), NaN where it has none. The pose's anchor is built from it, and the
+/// from ([`CanonicalSurface::pose`]), NaN where it has none. The pose's anchor is built from it, and the
 /// form is the same polynomial whichever pose and anchor are read.
 fn mid(x: Interval) -> f64 {
     crate::interval::middle_of(x)
