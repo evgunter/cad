@@ -4377,6 +4377,51 @@ mod tests {
         }
     }
 
+    /// **An open cut's pairings are in the cover's one decision, and leave
+    /// its record as it is without them**: a box can leave a cut open that
+    /// its member decides, and the two record alike, for a crossing and for
+    /// a touch. Red where a pairing is recorded beside the pieces.
+    #[test]
+    fn a_covers_record_is_the_same_across_an_open_cut() {
+        let arm = geom_core::Lever::curvature_radius(1.0);
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let within = 0.1 * band().zero();
+        for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
+            let pairing = if lean == 1.0 { 0.5 * lean } else { 2.0 * lean };
+            let read = |pairings: &[f64]| {
+                let piece = |k: usize, form: f64, open| Piece {
+                    open,
+                    ..Piece::first(
+                        u32::try_from(k).unwrap(),
+                        ParamMap::Affine(1.0, 0.0),
+                        Bern(vec![form]),
+                        (vec![Bern::constant(1.0)], vec![Bern::constant(1.0)]),
+                        Regular::ByConstruction,
+                    )
+                };
+                let mut cover = vec![piece(0, lean, false)];
+                let open = pairings.iter().enumerate();
+                cover.extend(open.map(|(k, &form)| piece(k + 1, form, true)));
+                cover.push(piece(pairings.len() + 1, lean, false));
+                let bracket = geom_core::k_stats::Bracket::open();
+                let got = decide_cover(cover, arms, None, band());
+                assert!(got.is_ok(), "{got:?}");
+                let log = bracket.finish();
+                assert!(log.escalations.is_empty(), "{log:?}");
+                let [only] = log.verdicts.as_slice() else {
+                    panic!("one decision: {:?}", log.verdicts)
+                };
+                (only.predicate, only.sign)
+            };
+            let (plain, across) = (read(&[]), read(&[lean, pairing]));
+            assert_eq!(plain.0, name.erased());
+            assert_eq!(plain, across);
+        }
+    }
+
     /// A kind's name, a face of it, a carrier on it, and the carrier's span.
     type KindCase = (&'static str, Surface<f64>, Curve3<f64>, (f64, f64));
 
