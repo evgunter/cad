@@ -86,7 +86,9 @@ that about the edge, and does not compare the walls' own copies of it
 with each other. *Not yet* for an arc rim of two walls: C7 reads it off
 their copies, which have to be one row number for number
 ([row](../../work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
-A row that reaches a cone's apex refuses. A line between two planes is
+A row that reaches a cone's apex refuses, and a circle on a spindle torus
+has no row yet (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), so
+it is still asked how its walls meet. A line between two planes is
 known in advance too, whatever way it is named, as two planes that meet
 have no other curve. *Not yet*: a row between two spline walls is still
 read over its whole length, and refuses where they are not decided to

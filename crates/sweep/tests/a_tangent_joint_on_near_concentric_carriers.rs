@@ -7,8 +7,8 @@
 //! part by `d·r²/2` ≈ 8.5ε at the unit arm, in band. A cusp there
 //! refuses, since that parting is all that holds its two walls apart. A
 //! smooth joint builds: its walls run on to opposite sides of the strut,
-//! and only what the joint is stays undecided. At 40ε and 100ε they part definitely and the
-//! body builds and passes tier 3. A joint at a crossing of such
+//! and only what the joint is stays undecided. At 40ε and 100ε they part
+//! definitely and the body builds and passes tier 3. A joint at a crossing of such
 //! carriers turns by `√(2gd)`, a definite corner at the unit arm, which
 //! the profile's joint pass reads as one and the extrude builds sharp.
 //! Every row runs at `f64` and at `Interval`.
@@ -128,22 +128,25 @@ fn up<T: Real>() -> Extrusion<T> {
     }
 }
 
-/// The second-order margin a cusp's refused strut reads.
+/// The margin of the join that `got` refuses at the joint, `None` where
+/// the scalar has no point value.
 fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
-    let Err(ExtrudeError::NotFinished { findings }) = &got else {
+    let Err(ExtrudeError::SliverJoin {
+        loop_index: 0,
+        vertex_index: 1,
+        escalation,
+        ..
+    }) = got
+    else {
         panic!("{what}: the cusp must refuse its sliver, got {got:?}");
     };
-    let [
-        topo::ValidationError::SliverDihedral {
-            check: topo::WedgeCheck::SecondOrder,
-            cause,
-            ..
-        },
-    ] = findings.as_slice()
-    else {
-        panic!("{what}: the strut's sliver and nothing else: {findings:?}");
-    };
-    cause.margin.diagnostic_f64_for_error_text().value()
+    let diag = escalation.diag();
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+        "{what}: the walls' second-order arm"
+    );
+    diag.margin.diagnostic_f64_for_error_text().value()
 }
 
 /// **Walls 17ε apart in curvature refuse at a cusp**, and at `f64` the

@@ -25,8 +25,8 @@ validates at every ε row, its second arc's far end 13–18ε clear of the
 first (the profile's far-end table,
 `crates/profile/tests/rejections.rs`,
 `a_tangent_cusps_far_end_draws_its_line`). Extruded to depth 1 it
-refuses at tier 3 (`ExtrudeError::NotFinished`, a `SliverDihedral` of
-the strut's second order), margin 8.5ε, at `f64` and `Interval`, at
+refuses `ExtrudeError::SliverJoin` at vertex 1 on
+`tangent_second_order`, margin 8.5ε, at `f64` and `Interval`, at
 1e-6, 1e-9 and 1e-12. The second-order margin is `κ_rel·arm²/2` with
 the arm from `geom_brep::folded_lever_arm`
 (`crates/geom-brep/src/dihedral.rs`): `min(curvature arms, reach)`,

@@ -2,8 +2,9 @@
 id: a-smooth-joint-whose-walls-part-in-band-refuses-sliver-join
 kind: issue
 title: A smooth (wedge-pi) profile joint whose walls' relative curvature is in band refuses SliverJoin at extrude
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P3
 cost: M
 design: true
@@ -43,3 +44,15 @@ and refusing is the conservative choice the rule makes today. Whose
 call: CARVE's, as the owner of extrude's join arm and the must-carry
 rule's sweep callers (SELECT's file holds the rule; PROPS is told of a
 must-carry wrapper change, per CARVE's `keep_out`).
+
+## Closed
+
+The question is settled by DESIGN `[edges]` and `crates/topo/README.md`
+("How the wedge at an edge is read"): an edge whose outward normals agree
+is legal at any curvature, and whether it is a tangency is asked by whoever
+needs it. The witness builds, its strut states the ruling that its walls
+share, and tier 3 marks it neither a crease nor a tangency
+(`crates/sweep/tests/a_tangent_joint_on_near_concentric_carriers.rs`,
+`a_smooth_joint_whose_walls_part_in_band_builds`). The cusp on the same
+carriers still refuses `SliverJoin`
+(`a_cusp_whose_walls_part_in_band_refuses_its_sliver`).
