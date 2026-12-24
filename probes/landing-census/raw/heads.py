@@ -28,7 +28,7 @@ def head(run):
 def fix(name,key,first):
     rows=list(csv.reader(open(P+name),delimiter='\t',quoting=csv.QUOTE_NONE)); h=rows[0]
     n=h.index('head') if 'head' in h else len(h); h=h[:n]; i=h.index('test'); o=open(P+name,'w')
-    o.write('\t'.join(h+['head','latest reading','head of the latest','to be asked again'])+'\n'); U=[]
+    o.write('\t'.join(h+['head','latest reading, default eps','head of the latest','to be asked again'])+'\n'); U=[]
     for r in rows[1:]:
         r=r[:n]; hd=first(dict(zip(h,r))); a,b=L.get(r[i],('',''))
         old=(a=='passes' and b!=M3); r+=[hd,a or 'as first read',b or hd,'yes: green, older than merge 3' if old else '']; U.append(hd); o.write('\t'.join(r)+'\n')
