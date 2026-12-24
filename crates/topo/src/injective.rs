@@ -56699,7 +56699,7 @@ mod presentation_rows {
         let parallel = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(axis, v3(0.0, 0.0, 1.0), size(1.0), v3(cos, sin, 0.0)),
                 (iv0(0.0), iv0(reach[0])),
             )),
@@ -56730,7 +56730,7 @@ mod presentation_rows {
         let section = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((section, (iv0(-phi), iv0(reach[1] - phi)))),
+            arc: Some(RunEdge::new(section, (iv0(-phi), iv0(reach[1] - phi)))),
             ends: [vertex(1), vertex(3)],
             uses: vec![Use {
                 plus: between,
