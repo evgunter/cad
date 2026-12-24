@@ -79,6 +79,10 @@ fn counts(b: &AtRestBody<f64>) -> [usize; 3] {
 /// `(A ∖ B) ∖ B` is `A ∖ B`: its volume within the two pads, the same
 /// vertices, edges and faces, and a closed mesh. `A ∖ B`'s own volume is
 /// `kept`, within `close`, the quadrature's error.
+///
+/// So it is with `B` moved square to its axis by half of the zero band and
+/// by just under it, along each axis: the walls glue as before, and no
+/// stage measures between them.
 fn holds(a: &AtRestBody<f64>, rod: &Rod, (kept, close): (f64, f64), want: [usize; 3]) {
     let tol = Tol::witness();
     let b = rod.body(tol);
@@ -96,6 +100,22 @@ fn holds(a: &AtRestBody<f64>, rod: &Rod, (kept, close): (f64, f64), want: [usize
         "{w} ± {pad_again:e} against {v} ± {pad:e}"
     );
     assert_eq!(counts(&again), want, "cut again");
+    for k in [0.5, 0.99] {
+        for (dx, dy) in [(1.0, 0.0), (0.0, 1.0)] {
+            let d = k * tol.eps();
+            let at = (rod.at.0 + d * dx, rod.at.1 + d * dy);
+            let moved = Rod { at, ..*rod }.body(tol);
+            let again = built(topo::subtract(&cut, &moved, tol));
+            let (w, pad_again) = volume(&again, tol);
+            // The rod's wall is under 2π · 0.4 · 4 square.
+            let slid = 11.0 * d;
+            assert!(
+                (w - v).abs() <= pad + pad_again + slid,
+                "moved {k} along ({dx}, {dy}): {w} ± {pad_again:e} against {v} ± {pad:e}"
+            );
+            assert_eq!(counts(&again), want, "moved {k} along ({dx}, {dy})");
+        }
+    }
     let mesh = mesh::tessellate(&again, 5e-2, tol).unwrap();
     mesh::validate::check_mesh(&mesh).unwrap();
 }
@@ -220,4 +240,26 @@ fn a_torus_cut_by_a_rod() {
     });
     let whole = 2.0 * PI * PI * 2.0 * 0.25;
     holds(&torus, &rod, (whole - gone, 1e-4), [10, 16, 4]);
+}
+
+/// **A torus cut by a plane off its axis unites with its other half
+/// again.** The cut's edges are fitted splines in the plane, which the
+/// halves' flat faces are glued on: their ends are on the partner's plane
+/// by the record, and no bend is asked of them there.
+#[test]
+fn a_torus_cut_by_a_plane_unites_again() {
+    let tol = Tol::witness();
+    let torus = revolved("the torus", &[(1.0, 0.0, 1.0), (3.0, 0.0, 1.0)], tol);
+    let beyond = finished(
+        "the brick beyond x = 1.5",
+        sweep::test_support::brick((1.5, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol),
+        tol,
+    );
+    let near = built(topo::subtract(&torus, &beyond, tol));
+    let far = built(topo::intersect(&torus, &beyond, tol));
+    let whole = 4.0 * PI * PI;
+    for (what, x, y) in [("near ∪ far", &near, &far), ("far ∪ near", &far, &near)] {
+        let (v, pad) = volume(&built(topo::union(x, y, tol)), tol);
+        assert!((v - whole).abs() <= pad + 1e-6, "{what}: {v} ± {pad:e}");
+    }
 }
