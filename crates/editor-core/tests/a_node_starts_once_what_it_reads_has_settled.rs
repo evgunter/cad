@@ -778,7 +778,7 @@ fn an_instance_runs_while_its_part_is_built() {
 /// Red if the watch keeps the run a panic ended: it reads as going on, and
 /// as the state of the run asked for next.
 #[test]
-fn review_10755_delta_a_watch_forgets_a_run_that_panicked() {
+fn a_watch_forgets_a_run_that_panicked() {
     let doc = beside().doc;
     let at = doc.ids()[1];
     let watch: RunWatch<'static, f64> = RunWatch::new();

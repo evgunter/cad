@@ -6235,6 +6235,7 @@ where
     T: OwnRecord,
 {
     counters::evaluation();
+    let _watching = watch.map(RunWatch::watching);
     let left = prior.map(|prior| prior.left());
     let request = Request {
         prior: Prior::run(left.as_ref()),

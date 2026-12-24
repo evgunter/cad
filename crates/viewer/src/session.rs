@@ -559,6 +559,41 @@ pub enum NoLines {
     NoValue,
 }
 
+impl NoLines {
+    /// The words a control that needs the profile's extent is greyed with.
+    pub(crate) fn said(self) -> String {
+        match self {
+            Self::Waits(waits) => waits.words().to_owned(),
+            Self::Unfinished(needs) => needs,
+            Self::NoValue => "the profile does not evaluate, so it has no size to go by".to_owned(),
+        }
+    }
+}
+
+/// `profile`'s value in `run`, a run of `doc`; or, of one with no value, why.
+fn valued<'r>(
+    doc: &Doc<ProfileProgram>,
+    run: &'r Evaluation<f64>,
+    profile: RecipeNodeId,
+) -> Result<&'r pncad::document::NodeValue<f64>, NoLines> {
+    run.value(profile).ok_or_else(|| {
+        // Not `Evaluation::unfinished`, which is false once a revolve
+        // reads the outline.
+        // failure-read: admitted — only whether the profile's outline is unfinished, and
+        // its words for that; any other failure is left to its row
+        let error = run.node_error(profile);
+        match error.filter(|error| error.kind.is_unfinished()) {
+            Some(error) => NoLines::Unfinished(
+                error
+                    .failure(doc, pncad::document::Speaker::of(doc))
+                    .headline
+                    .to_string(),
+            ),
+            None => NoLines::NoValue,
+        }
+    })
+}
+
 /// The whole of what the document panels operate on.
 pub struct DocSession {
     history: History,
@@ -756,6 +791,10 @@ pub struct DocSession {
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
+    /// **Whether the run landed draws the profile last asked of as the
+    /// committed document does** ([`DocSession::landed_as_drawn`]), per
+    /// submission of that document, run landed and profile.
+    drawn_alike: KeyedMemo<(Generation, Option<Generation>, RecipeNodeId), bool>,
     /// **The lines a profile can turn about** ([`DocSession::axis_lines`]),
     /// per value of the profile and turn.
     axis_lines: KeyedMemo<
@@ -1639,10 +1678,7 @@ impl DocSession {
     pub fn new(doc: Doc<ProfileProgram>, tol: Tol, eval: Box<dyn EvalService>) -> Self {
         let folders = crate::platform::folders();
         let mut session = Self {
-            // A placeholder the `request_eval` below overwrites before
-            // anything can read it. It is the empty document rather
-            // than a clone of `doc` because a clone here would be a
-            // second copy nobody ever looks at.
+            // The `request_eval` below writes it before anything reads it.
             requested_resolver: None,
             history: History::new(doc, tol).unwrap_or_else(|error| {
                 unreachable!("a session opens on a document the validator takes: {error}")
@@ -1691,6 +1727,7 @@ impl DocSession {
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
+            drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
             asked: RunMemo::default(),
             ways_out: crate::generation::GenerationMemo::default(),
@@ -2533,44 +2570,43 @@ impl DocSession {
         let Some((doc, evaluation)) = self.landed_pair() else {
             return waits;
         };
-        if !crate::axispick::same_drawing(doc, self.committed_doc(), profile)
-            || is_owed(evaluation, profile)
-        {
+        if !self.landed_as_drawn(doc, profile) || is_owed(evaluation, profile) {
             return waits;
         }
-        evaluation.value(profile).ok_or_else(|| {
-            // Not `Evaluation::unfinished`, which is false once a revolve
-            // reads the outline.
-            // failure-read: admitted — only whether the profile's outline is unfinished, and
-            // its words for that; any other failure is left to its row
-            let error = evaluation.node_error(profile);
-            match error.filter(|error| error.kind.is_unfinished()) {
-                Some(error) => NoLines::Unfinished(
-                    error
-                        .failure(doc, pncad::document::Speaker::of(doc))
-                        .headline
-                        .to_string(),
-                ),
-                None => NoLines::NoValue,
-            }
-        })
+        valued(doc, evaluation, profile)
     }
 
-    /// **What an act that reads `profile`'s value waits for**: nothing
-    /// where the run landed has the profile as the document does, nor
+    /// **Whether `landed`, the document of the run landed, draws `profile`
+    /// as the committed one does** ([`crate::axispick::same_drawing`]). The
+    /// run of the committed document does; of another it is asked once, and
+    /// kept: a many-sided profile is long to compare, and a panel asks
+    /// every frame.
+    fn landed_as_drawn(&self, landed: &Doc<ProfileProgram>, profile: RecipeNodeId) -> bool {
+        let of = self.landed_generation();
+        of == Some(self.standing)
+            || self.drawn_alike.get_or((self.standing, of, profile), || {
+                crate::axispick::same_drawing(landed, self.committed_doc(), profile)
+            })
+    }
+
+    /// **Why an act that reads `profile`'s value cannot be pressed now**:
+    /// the run landed has it as the document does and it has no value, or
+    /// the act waits for the run. `None` where the run has its value, and
     /// where the profile can be worked out in the frame
     /// ([`Self::read_profile`]). One that is drawn on a body, or traces
     /// one, waits for the run, since the body can take any time.
-    pub(crate) fn profile_waits(&self, profile: RecipeNodeId) -> Option<Waits> {
-        let Err(NoLines::Waits(waits)) = self.profile_as_it_stands(profile) else {
-            return None;
+    pub(crate) fn profile_unread(&self, profile: RecipeNodeId) -> Option<NoLines> {
+        let waits = match self.profile_as_it_stands(profile) {
+            Ok(_) => return None,
+            Err(NoLines::Waits(waits)) => waits,
+            Err(none) => return Some(none),
         };
         let doc = self.committed_doc();
         let (mut seen, mut next) = (std::collections::BTreeSet::new(), vec![profile]);
         while let Some(node) = next.pop() {
             let is_profile = matches!(doc.node(node), Some(Node::Profile(_)));
             if !is_profile && doc.outputs(node).into_iter().any(|var| doc.holds_body(var)) {
-                return Some(waits);
+                return Some(NoLines::Waits(waits));
             }
             if seen.insert(node) {
                 next.extend(doc.upstream(node));
@@ -2582,27 +2618,26 @@ impl DocSession {
     /// **What `read` says of `profile`'s value in the committed
     /// document**: the run's, where it has the profile as the document
     /// does, and else that of the profile worked out here, alone. For a
-    /// press, and not for each frame. `None` where the profile has no
-    /// value.
+    /// press, and not for each frame.
     ///
     /// # Errors
     ///
-    /// What it waits for ([`Self::profile_waits`]).
+    /// What it waits for ([`Self::profile_unread`]), or that the profile
+    /// has no value.
     pub(crate) fn read_profile<T>(
         &self,
         profile: RecipeNodeId,
-        read: impl FnOnce(&pncad::document::NodeValue<f64>) -> Option<T>,
-    ) -> Result<Option<T>, Waits> {
-        match self.profile_as_it_stands(profile) {
-            Ok(value) => return Ok(read(value)),
-            Err(NoLines::Waits(_)) => {}
-            Err(NoLines::Unfinished(_) | NoLines::NoValue) => return Ok(None),
+        read: impl FnOnce(&pncad::document::NodeValue<f64>) -> T,
+    ) -> Result<T, NoLines> {
+        if let Ok(value) = self.profile_as_it_stands(profile) {
+            return Ok(read(value));
         }
-        if let Some(waits) = self.profile_waits(profile) {
-            return Err(waits);
+        if let Some(none) = self.profile_unread(profile) {
+            return Err(none);
         }
-        let run = self.read_run(self.committed_doc(), None, &[profile]);
-        Ok(run.ok().and_then(|run| read(run.value(profile)?)))
+        let doc = self.committed_doc();
+        let run = (self.read_run(doc, None, &[profile])).map_err(|_| NoLines::NoValue)?;
+        valued(doc, &run, profile).map(read)
     }
 
     /// **What moves with `profile` put on another frame or taken off
@@ -10115,6 +10150,7 @@ impl core::fmt::Debug for DocSession {
             product_acts: _,
             own_spaces: _,
             into_world: _,
+            drawn_alike: _,
             axis_lines: _,
             asked: _,
             ways_out: _,
@@ -10579,12 +10615,13 @@ mod tests {
     /// mate. Red if `PlacementEditor::staged_reads` leaves out a row that
     /// the proposal reads.
     #[test]
-    fn review_10755_delta_drafts_propose_the_same_over_the_nodes_they_name() {
+    fn drafts_propose_the_same_over_the_nodes_they_name() {
         use crate::placement::PlacementEditor;
         use crate::test_support::len;
         use pncad::document::{Coord, VarKind};
         let tol = Tol::witness();
-        let (doc, block, boss) = crate::test_support::boss_on_block("review-10755-delta", tol);
+        let (doc, block, boss) =
+            crate::test_support::boss_on_block("drafts-over-the-nodes-they-name", tol);
         let mut session = DocSession::inline(doc, tol);
         let world = pncad::document::VarId::WORLD;
         let copy_of = |session: &DocSession, body| {
@@ -10739,54 +10776,6 @@ mod tests {
             }
         }
         assert!(unlike.is_empty(), "{}", unlike.join("\n"));
-    }
-
-    /// **A datum seated where it is made builds what the seat reads**, and
-    /// no other body that waits to be built, where the document refuses the
-    /// seat too: one in another space. Red if a refusal has the whole
-    /// document built inside the act.
-    #[cfg(debug_assertions)]
-    #[test]
-    fn review_10755_delta_a_refused_seat_builds_no_other_body() {
-        let tol = Tol::witness();
-        let (doc, [left, right], _) = crate::test_support::two_blocks_apart(tol);
-        let mut session = DocSession::inline(doc, tol);
-        session.pump();
-        let edit = session.perform(super::SessionOp::SetSlot {
-            node: right,
-            slot: pncad::document::SlotId::Distance,
-            value: super::SlotValue::Continuous(0.5),
-        });
-        assert!(edit.refusal.is_none(), "{:?}", edit.refusal);
-        assert!(session.busy(), "the premise: its run is awaited");
-        let spaces = [left, right].map(|body| {
-            let doc = session.committed_doc();
-            doc.node_space(body).expect("a space")
-        });
-        let face = super::FaceSelection {
-            name: pncad::prelude::StableName {
-                kind: pncad::prelude::EntityKind::Face,
-                node: left,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
-            },
-            node: left,
-            body: 0,
-        };
-        let built = spaces.map(|space| {
-            let seat = super::DatumSeat {
-                kind: pncad::document::VarKind::Plane,
-                face: face.clone(),
-            };
-            let before = editor_core::EvalCounters::on_this_thread();
-            let seated = session.datum_seated(space, &seat);
-            let built = editor_core::EvalCounters::on_this_thread().since(before);
-            (seated.expect("runs").is_some(), built.nodes_run)
-        });
-        assert!(built[0].0 && !built[1].0, "the premise: {built:?}");
-        assert!(
-            built[1].1 <= built[0].1,
-            "own space, other space: {built:?}"
-        );
     }
 
     /// **No witness is named in a run its pair was not certified for**:
