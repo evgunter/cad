@@ -344,6 +344,19 @@ impl Run {
                         }
                     }
                     if halved >= HALVINGS || !(a < mid && mid < b) || work.0 == 0 {
+                        // A foot that runs out at any one station refutes
+                        // the flat, whatever is not settled at this one.
+                        let mut last = Work(READING);
+                        for cell in &chain.cells {
+                            let e = cell.over(&self.pair, Interval::zero(), Interval::zero());
+                            for i in [0, 1] {
+                                let sheet = Sheet::new(self, i, e);
+                                if let Err(Lost::Out(size)) = foot(self, i, &sheet, true, &mut last)
+                                {
+                                    return Err(stops(i, size, e));
+                                }
+                            }
+                        }
                         let grown = feet.iter().fold(greatest(self.size), |least, f| match f {
                             Err(Lost::At(d)) => least.min(*d),
                             Err(Lost::Out(d)) => least.min(super::least(*d)),

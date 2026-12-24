@@ -2389,12 +2389,14 @@ impl Ungrown {
 }
 
 impl Tell for Ungrown {
-    /// The fact alone: the refusal that carries it adds the ending.
+    /// The fact alone: the refusal that carries it adds the ending. The
+    /// place is told round, to find it by; [`Ungrown::at`] holds it.
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let given = Told::given(&self.size, geom_core::Dimension::Length);
         let size = given.told_in(notation);
         let [x, y, z] = [self.at.x, self.at.y, self.at.z]
-            .map(|c| Told::computed(&c, geom_core::Dimension::Length));
+            .map(|c| if c.abs() < 1e-6 * self.size { 0.0 } else { c })
+            .map(|c| Told::about(&c, geom_core::Dimension::Length, 4));
         let (x, y, z) = (
             x.told_in(notation),
             y.told_in(notation),

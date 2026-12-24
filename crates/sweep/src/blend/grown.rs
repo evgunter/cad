@@ -447,3 +447,33 @@ fn ends_on_the_pair<T: Decide>(
     }
     Some(ends)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use super::*;
+
+    /// Two edges are one run only over the same stored surfaces, with the
+    /// material on the same side of each, and rounding the same way.
+    #[test]
+    fn a_run_goes_on_over_one_footing_alone() {
+        let block = crate::test_support::cube::<f64>(1.0, geom_core::Tol::witness());
+        let mut keys = block.faces().map(|(_, f)| f.surface);
+        let [a, b, c] = [(); 3].map(|()| keys.next().unwrap());
+        let along = FaceSense::ALONG;
+        let on = |supports, senses, convexity| Footing {
+            supports,
+            senses,
+            convexity,
+        };
+        let here = on([a, b], [along; 2], Convexity::Convex);
+        assert!(here == on([a, b], [along; 2], Convexity::Convex));
+        for other in [
+            on([a, c], [along; 2], Convexity::Convex),
+            on([a, b], [along, along.reversed()], Convexity::Convex),
+            on([a, b], [along; 2], Convexity::Concave),
+        ] {
+            assert!(here != other);
+        }
+    }
+}
