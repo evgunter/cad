@@ -289,18 +289,17 @@ impl core::fmt::Display for EdgeUncoveredCause {
 
 /// **An edge's region, read from outside**: a straight edge's is the
 /// segment between its two `ends`, and a curved one's is `carrier`'s cover
-/// over `span` hulled with them. The one construction of an edge's cover: certification's ask ([`edge_in_box`]) and topo's every reader
-/// of an edge's cover (`topo::cover::edge_cover_over`) build it here. An
-/// edge's span is [`crate::EdgeCurve::cover_span`], but for
-/// certification's ask, which is put before the turn is stored and reads
-/// the window.
+/// over `span` hulled with them. The one construction of an edge's cover:
+/// certification's ask ([`edge_in_box`]) and topo's every reader of an
+/// edge's cover (`topo::cover::edge_cover_over`) build it here. An edge's
+/// span is [`crate::EdgeCurve::cover_span`], but for certification's ask,
+/// which is put before the turn is stored and reads the window.
 ///
 /// **A straight edge runs from vertex to vertex**, and its stored line is not
-/// in its cover: that line passes the two to the band's zero, which
-/// certification's endpoint check decides, and nothing here says where between
-/// them it stands. Over a box the line's own far end, a direction
-/// times a length that both hold the box, reads three times as wide as the
-/// vertex it stands on.
+/// in its cover. That line passes the two to the band's zero, which
+/// certification's endpoint check decides. Over a box the line's own far end,
+/// a direction times a length that both hold the box, reads three times as
+/// wide as the vertex it stands on.
 ///
 /// # Errors
 ///

@@ -1162,7 +1162,7 @@ chord's direction is as wide as the box over the edge's length, though every
 member's edge may run the same way, and two edges of one line that end at
 different vertices need not read as parallel. Where the edge is the crossing
 of two planes, their normals' cross product says which way it runs too, and
-no vertex moves that. So the chord's direction is read off both, and is as
+it stands still where the planes do. So the chord's direction is read off both, and is as
 tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
 the planes' side). Neither is chosen over the other, no carrier is built from
 it, and at a point scalar the line is the chord alone.

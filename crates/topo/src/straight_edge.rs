@@ -6,8 +6,8 @@
 //! way: a vertex that slides along its edge turns nothing. So two edges of
 //! one line that end at different vertices need not read as parallel. Where
 //! the edge is the crossing of two planes, their normals say which way it
-//! runs as well, `n₁ × n₂`, and no vertex moves that. This module says what
-//! the two planes give and reads the chord's direction off both
+//! runs as well, `n₁ × n₂`, which stands still where the planes do. This
+//! module says what the two planes give and reads the chord's direction off both
 //! ([`geom_brep::line_through`]). It stores nothing, no carrier is built from
 //! it, and at a point scalar the line is the chord alone.
 //!
