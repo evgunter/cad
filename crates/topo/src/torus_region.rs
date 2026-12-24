@@ -44,7 +44,10 @@
 //!
 //! An edge lying on a leg's own circle — the leg runs along it — grazes
 //! where the path reaches it; a first leg that turns at its corner short
-//! of it does not.
+//! of it does not. A parallel past the band from a parallel leg is not on
+//! it, and is no meeting, read by the distance between the two circles
+//! ([`region::Course::clear_of`]): by the torus's top and bottom circles
+//! their planes are one to second order, and do not tell them apart.
 //!
 //! The paths read every loop of the face at once, rings included. An
 //! edge both of whose sides are the face (a seam) is no boundary of it
@@ -105,8 +108,8 @@
 //!   face side at the closest crossing, at the tube's radius.
 //! - `TorusRegionRead::Component`: which of the two curves that a plane,
 //!   or the sphere square to the torus along a parallel leg, cuts from the
-//!   torus a root lies on, and an edge's offset from a leg's plane it is
-//!   parallel to.
+//!   torus a root lies on, an edge's offset from a leg's plane it is
+//!   parallel to, and a parallel's distance from a parallel leg, from below.
 //! - `geom_brep::OnSurfaceRead::LegClear`: how far a leg's nearer extreme
 //!   stands from an edge's plane past what the edge stands off the
 //!   torus. `geom_brep::OnSurfaceRead::EndClear`: a crossing's distance from
@@ -1367,6 +1370,41 @@ mod tests {
         }
     }
 
+    /// **A point just past the crest, beside a corner, reads its side off
+    /// the first path aimed along its parallel**, the fifth of the schedule,
+    /// after the four legs of its own. The patch
+    /// `0.4 < u < 2.9`, `0.3 < v < π/2` ends at the crest, and the point
+    /// stands `1.1e-8` or more past it, over ten times the band, and
+    /// `3e-10` past the corner's meridian, inside it. So neither meridian
+    /// leg reads it. Its parallel lies in the crest's own plane to `1e-16`
+    /// and never comes nearer than that `1.1e-8` to the crest: read as
+    /// running along it, every path of the schedule is set aside.
+    #[test]
+    fn a_point_past_the_crest_beside_a_corner_reads_its_side_at_once() {
+        let b = Band::new(5e-10, 1e-9).unwrap();
+        let (us, vs) = ((0.4, 2.9), (0.3, FRAC_PI_2));
+        let mut sides = [meridian_arc(us.1, vs), meridian_arc(us.0, vs)];
+        sides[1].forward = false;
+        for (side, key) in sides.iter_mut().zip([3, 4]) {
+            side.edge = EdgeKey::from(KeyData::from_ffi(key));
+        }
+        let mut edges = vec![
+            parallel_arc(vs.0, us, true, 1),
+            parallel_arc(vs.1, us, false, 2),
+        ];
+        edges.extend(sides);
+        let region = region(R, MINOR, edges);
+        for off in [1.1e-8, 2.2e-8, 3.3e-8, 1e-6] {
+            for u in [us.0 - 3e-10 / R, us.0 + 3e-10 / R, us.1 + 3e-10 / R] {
+                let p = at(u, vs.1 + off / MINOR);
+                assert_eq!(region.contains(p, b), Ok(Some(false)), "{off:e} off at {u}");
+                let tried = region::schedule(&region)
+                    .position(|path| region::read_path(&region, foot(&region, p), path, b).is_ok());
+                assert_eq!(tried, Some(4), "{off:e} off at {u}: the paths set aside");
+            }
+        }
+    }
+
     /// **A leg ending in band of an edge's plane sets the path aside.** A
     /// parallel leg read across a meridian arc's plane, bounded so its end
     /// lies `5e-9` (in the band's gap) short of that plane: the leg's
@@ -1400,30 +1438,37 @@ mod tests {
         );
     }
 
-    /// **A leg's plane tangent to the torus along an edge escalates in
-    /// band.** The parallel leg round the tube's top lies in the plane
-    /// `z = r`, which touches the torus along that circle; an edge on the
-    /// parallel whose height is `r − g`, `g` in the band's gap, is parallel
-    /// to the plane at an offset the band cannot call: the crossing
-    /// reading's pose escalates on it, and the path is set aside on that
-    /// margin, never read as no crossing.
+    /// **A parallel edge is read against a parallel leg by the distance
+    /// between the two, and escalates in band of it.** `g` is in the band's
+    /// gap. By the outer equator an edge `g` over the leg's plane is `g` from
+    /// the leg: whether it lies in that plane is no reading the band can
+    /// call, and the path is set aside on that margin, never read as no
+    /// crossing. By the tube's top, whose plane touches the torus along the
+    /// leg, an edge `g` under it is `√(2·r·g)`, some `7e-5`, from the leg,
+    /// and is no crossing of it.
     #[test]
-    fn a_plane_tangent_along_an_edge_escalates_in_band() {
+    fn a_parallel_edge_is_read_by_its_distance_from_a_parallel_leg() {
         let b = Band::new(1e-9, 1e-8).unwrap();
         let g = 0.5 * (b.zero() + b.escalate());
-        let edge = parallel((1.0 - g / MINOR).asin(), true, 9);
-        let region = holding(edge.clone());
-        let leg = region
-            .parallel(foot(&region, at(0.3, core::f64::consts::FRAC_PI_2)), true)
-            .unwrap();
-        let got = region::landings(&region, &edge, &leg, b);
+        let read = |edge_v: f64, leg_v: f64| {
+            let edge = parallel(edge_v, true, 9);
+            let region = holding(edge.clone());
+            let leg = region.parallel(foot(&region, at(0.3, leg_v)), true);
+            region::landings(&region, &edge, &leg.unwrap(), b)
+        };
+        let got = read((g / MINOR).asin(), 0.0);
         assert!(
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
                     if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.erased())
             ),
-            "{got:?}"
+            "by the equator: {got:?}"
+        );
+        let got = read((1.0 - g / MINOR).asin(), FRAC_PI_2);
+        assert!(
+            matches!(&got, Ok(none) if none.is_empty()),
+            "by the top: {got:?}"
         );
     }
 
