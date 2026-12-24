@@ -188,6 +188,11 @@ fn one_round_beside_a_creased_wall_shells_closed() {
         let shelled = topo::shell_open(&body, t, &[], tol)
             .unwrap_or_else(|e| panic!("a crease of {crease} degrees: {e}"))
             .body;
+        assert_eq!(
+            topo::validate_geometric(&shelled, tol),
+            Ok(()),
+            "a crease of {crease} degrees"
+        );
         let props =
             topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
                 .unwrap_or_else(|e| panic!("a crease of {crease} degrees: {e:?}"))
@@ -195,7 +200,7 @@ fn one_round_beside_a_creased_wall_shells_closed() {
         let cavity = area(w - 2.0 * t, d - 2.0 * t, 1.0 - t, u - t) * (h - 2.0 * t);
         let want = area(w, d, 1.0, u) * h - cavity;
         assert!(
-            (props.volume - want).abs() <= 1e-9 + props.volume_pad,
+            (props.volume - want).abs() <= 1e-13 + props.volume_pad,
             "a crease of {crease} degrees: volume {} (pad {}), want {want}",
             props.volume,
             props.volume_pad,

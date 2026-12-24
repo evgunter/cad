@@ -9,6 +9,8 @@
 //! of a surface meeting it along an edge meeting it ([`analytic_root`],
 //! [`SectionLane`]'s spline root): the corner lies on every surface
 //! around it, and each edge there carries all but at most two of them.
+//! Where no surface around it cuts an edge, the corner is where two of
+//! its edges cross ([`line_crossing`]).
 //!
 //! **Transport is a decided shortcut, not a default.** A rigid image of
 //! a moved edge is the section exactly where the held neighbour is
@@ -81,6 +83,8 @@ geom_core::decisions! {
         CornerGraze,
         /// A corner found is on its surfaces.
         CornerOnSurface,
+        /// A carrier passes through the line it is crossed with.
+        CrossingOnLine,
         /// A row is level with the plane.
         SectionLevelRow,
     }
@@ -1086,11 +1090,11 @@ fn listed<T: Decide>(
     use geom_brep::{ClassCarrier, NoCarrier};
     let answer = |a| SectionVerdict::Value(a);
     let components = section.counted().ok_or(answer(ValueAnswer::GeneralRung))?;
-    let mut carriers = Vec::with_capacity(components.len());
+    let mut branches = Vec::with_capacity(components.len());
     for component in components {
         match &component.carrier {
-            ClassCarrier::Closed(curve) => carriers.push((curve.clone(), None)),
-            ClassCarrier::Span { curve, span } => carriers.push((curve.clone(), Some(*span))),
+            ClassCarrier::Closed(curve) => branches.push((curve.clone(), None)),
+            ClassCarrier::Span { curve, span } => branches.push((curve.clone(), Some(*span))),
             ClassCarrier::General | ClassCarrier::Fitted(_) => {
                 return Err(answer(ValueAnswer::GeneralRung));
             }
@@ -1100,10 +1104,10 @@ fn listed<T: Decide>(
             &ClassCarrier::Unminted(why) => return Err(answer(ValueAnswer::Unminted(why))),
         }
     }
-    if carriers.is_empty() {
+    if branches.is_empty() {
         return Err(SectionVerdict::NoBranch);
     }
-    Ok(carriers)
+    Ok(branches)
 }
 
 /// **A plane × spline-wall section**: its carrier, and, where the
@@ -1400,36 +1404,18 @@ pub(crate) fn analytic_root<T: Decide>(
     Ok(Ok(t))
 }
 
-/// **Where a carrier crosses a line it meets**, nearest `seed`: on a
-/// conic whose plane the line cuts, the parameter of the cut, and
-/// otherwise the root along the carrier of the plane that holds the line
-/// and stands square to the two at the seed ([`analytic_root`]). A
-/// carrier running along the line there grazes it. The caller holds the
-/// answer to the line, which the carrier may pass over.
+/// **Where a carrier crosses a line**, nearest `seed`: the root along the
+/// carrier of the plane that holds the line and stands square to the two
+/// at the seed ([`analytic_root`]), read on the line as well. A carrier
+/// running along the line at the seed grazes it, and one that passes the
+/// line by has no crossing ([`CornerVerdict::NoRoot`]).
 pub(crate) fn line_crossing<T: Decide>(
-    (line, line_span): (geom::Line<T>, (T, T)),
+    line: geom::Line<T>,
     carrier: &Curve3<T>,
     seed: T,
     span: (T, T),
     band: Band,
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
-    if let Some(conic) = carrier.conic() {
-        let (at, _) = crate::ring_path::conic_plane(conic);
-        let plane = Surface::Plane {
-            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                at,
-                conic.axis_unit(),
-                conic.plane_basis().0,
-            )),
-        };
-        let on_line = Curve3::Line(line);
-        let near = line.param(carrier.eval(seed));
-        if let Ok(s) = analytic_root(&plane, &on_line, near, (&on_line, line_span), band)?
-            && let Some(t) = carrier.param_near(line.at(s), seed)
-        {
-            return Ok(Ok(t));
-        }
-    }
     let (at, tangent) = carrier.ders1(seed);
     let along = line.dir.get();
     let tangent = tangent.normalize();
@@ -1437,7 +1423,13 @@ pub(crate) fn line_crossing<T: Decide>(
     let ends = (carrier.eval(span.0), carrier.eval(span.1));
     // cover-reader: two-sided — the edge's reach from the seed, from below, levers the crossing's sine, whose Positive divides by it: a looser cover reaches the samples only, so it does not reach the verdict on an inexact kind, and on a line or circle arc the cover is exact
     let arm = crate::cover::piece_reach_bounds(carrier, span, ends, at).below();
-    if decide("offset_corner_graze", Margin::levered(sine, arm), band)? != Sign::Positive {
+    let graze = decide(
+        OffsetDeriveRead::CornerGraze,
+        Margin::levered(sine, arm),
+        band,
+    )
+    .map_err(Escalation::erased)?;
+    if graze != Sign::Positive {
         return Ok(Err(CornerVerdict::Graze { sine }));
     }
     let motion = geom_core::RigidMotion::squared_about_stated;
@@ -1445,7 +1437,18 @@ pub(crate) fn line_crossing<T: Decide>(
     let plane = Surface::Plane {
         frame: geom::Frame::of_motion(&motion(line.origin, normal, along)),
     };
-    analytic_root(&plane, carrier, seed, (carrier, span), band)
+    let t = match analytic_root(&plane, carrier, seed, (carrier, span), band)? {
+        Ok(t) => t,
+        Err(verdict) => return Ok(Err(verdict)),
+    };
+    let off = carrier.eval(t);
+    let missed = Margin::of(off.distance(line.foot(off)));
+    Ok(
+        match decide(OffsetDeriveRead::CrossingOnLine, missed, band).map_err(Escalation::erased)? {
+            Sign::Zero => Ok(t),
+            Sign::Positive | Sign::Negative => Err(CornerVerdict::NoRoot),
+        },
+    )
 }
 
 /// **The farthest a wall stands from `at`, from above**: the radius of
@@ -2828,6 +2831,48 @@ mod graze_reach {
             matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
             "read at the root, a graze: got {got:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod crossings {
+    use super::{CornerVerdict, line_crossing};
+    use geom::Curve3;
+    use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
+
+    /// The unit circle in `z = 0`, crossed near `x` from the point at 0.4
+    /// with the line through `(1, 0, z)` along `dir`.
+    fn cross(z: f64, dir: Vec3<f64>) -> Result<f64, CornerVerdict<f64>> {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let line = geom::Line {
+            origin: Point3::new(1.0, 0.0, z),
+            dir: UnitVec3::squared(dir),
+        };
+        line_crossing(line, &circle, 0.4, (0.0, 1.0), band).expect("decided")
+    }
+
+    /// The line may lie in the circle's plane or stand off it.
+    #[test]
+    fn a_carrier_is_crossed_where_it_meets_the_line() {
+        for dir in [Vec3::unit_x(), Vec3::new(1.0, 0.0, 1.0)] {
+            let t = cross(0.0, dir).expect("they meet");
+            assert!(t.abs() < 1e-12, "{t}");
+        }
+    }
+
+    /// **A line passed by is not crossed**: the carrier meets the square
+    /// plane through the line all the same, a tenth off it.
+    #[test]
+    fn a_line_the_carrier_passes_by_is_not_crossed() {
+        let missed = cross(0.1, Vec3::unit_x());
+        assert!(matches!(missed, Err(CornerVerdict::NoRoot)), "{missed:?}");
     }
 }
 
