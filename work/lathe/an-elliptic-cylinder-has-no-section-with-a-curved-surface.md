@@ -4,7 +4,7 @@ kind: issue
 title: An elliptic cylinder has no section with a curved surface
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: H
 refs: [a-general-curve-on-an-elliptic-cylinder-has-no-lane, two-elliptic-cylinders-on-parallel-axes-have-no-section]
 ---

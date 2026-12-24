@@ -4,7 +4,7 @@ kind: issue
 title: A curve on an elliptic cylinder that is no ruling and no plane cut has no image, and its face no measures
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 

@@ -27,7 +27,11 @@ decided as it opens:
   curvature and not the way to the axis; the carrier's pose; the disc side;
 - `boolean/trace.rs`: how far the wall reaches off a plane, the section's
   support in place of the radius;
-- `ring_path.rs`'s `Quadric`, and `link.rs`'s `RuledChord`;
+- the ring lane, where a cut leaves a loop in the wall that meets no seam: it
+  runs on arcs of a circle, so on the wall's round image and not by swapping a
+  radius (`a-split-cuts-no-elliptic-cylinder-wall`, Traps), unless the split
+  has taken it;
+- `link.rs`'s `RuledChord`;
 - `boolean/glue.rs`'s `ruled`, a tangency glued along a ruling, now that
   `tangent_locus` reads the pair;
 - `link.rs`'s `Round` and the census's touch reading, which read a distance
