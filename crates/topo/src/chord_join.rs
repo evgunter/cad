@@ -3311,6 +3311,11 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// carries its arc with that evidence of lying on both surfaces
 /// ([`SplineArc::of_section`]), which the ring lane's closing reads.
 ///
+/// **On a screw's wall cut square to its axis** the chord is a row of the
+/// wall's chart, and is stated as that row on its carrier's own parameter
+/// ([`geom_brep::screw_stand`]), so its certificate reads the row and no
+/// turn of the wall.
+///
 /// *But for a net on a spline wall*, whose chord holds the net cut to its
 /// span ([`cut_arc`]): an edge's own proof there and its image on the
 /// wall read the stored net over its whole domain, and no component's
@@ -3490,12 +3495,22 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         | geom::Curve3::Spiric { .. } => None,
     };
     let undescribed = |_| invariant("a carried chord's surface is not described");
-    let spline_wall = [
-        body.get_surface(own).map_err(undescribed)?,
-        ctx.partner.described().map_err(undescribed)?,
-    ]
-    .into_iter()
-    .any(|s| matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)));
+    let mine = body.get_surface(own).map_err(undescribed)?;
+    let theirs = ctx.partner.described().map_err(undescribed)?;
+    let spline_wall = [mine, theirs]
+        .into_iter()
+        .any(|s| matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)));
+    // The row of a screw's wall that its section by a square plane is, and
+    // whether the wall is the divided face's.
+    let mut row = None;
+    for (wall, plane, on_own) in [(mine, theirs, true), (theirs, mine, false)] {
+        use geom_brep::screw_stand::{ScrewStand, screw_stand};
+        match screw_stand(wall, plane, band) {
+            Some(Ok(ScrewStand::Row { v, .. })) => row = Some((on_own, v)),
+            Some(Err(diag)) => return Err(escalated(diag)),
+            Some(Ok(ScrewStand::Clear | ScrewStand::Crosses)) | None => {}
+        }
+    }
     let carrier = match carrier {
         geom::Curve3::Nurbs(net) if spline_wall => {
             geom::Curve3::Nurbs(std::sync::Arc::new(cut_arc(net, span).ok_or(invariant(
@@ -3509,7 +3524,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     } else {
         (carrier.reversed(), T::zero() - t1, T::zero() - t2)
     };
-    let partner = match ctx.partner_key {
+    let mut partner = || match ctx.partner_key {
         Some(k) => k,
         None => {
             let k = body.add_slot(ctx.partner.clone());
@@ -3517,13 +3532,20 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             k
         }
     };
-    let witness = carrier.mid_point(t_start, t_end);
+    let description = match row {
+        // The wall's own chart states it, and no slot of the plane's.
+        Some((on_own, v)) => geom_brep::EdgeDescriptionSpec::chart_image(
+            if on_own { own } else { partner() },
+            geom_brep::Pcurve::iso_row(v, (t1, t2), (t_start, t_end)),
+        ),
+        None => geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(own, partner()),
+            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t_start, t_end)),
+        },
+    };
     Ok(SectionChord {
         spec: EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::Intersection {
-                pair: geom_brep::SurfacePair::new(own, partner),
-                selector: geom_brep::CurveSelector::Witness(witness),
-            },
+            description,
             carrier,
             param_start: t_start,
             param_end: t_end,
@@ -3720,8 +3742,8 @@ impl<T: Decide> SegmentCurve<T> {
 
 /// `spec` run back: the same locus from its other end
 /// ([`geom::Curve3::reversed`]). A scaffold names its start point's trajectory, so it is
-/// re-stated from the other end; any other description is read as
-/// [`chord_description`] reads it.
+/// re-stated from the other end, and a row of a screw's wall is the same
+/// row; any other description is read as [`chord_description`] reads it.
 fn run_back<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     face: FaceKey,
@@ -3739,6 +3761,30 @@ fn run_back<T: Decide>(
             "a scaffold segment curve that is neither a line nor a circle (a body at rest \
              carries no scaffold, and only lines and circles are minted as one)",
         )),
+        // A screw's wall's row, which its chord states
+        // ([`carried_chord_spec`]): the same line of the chart, run back.
+        geom_brep::EdgeDescriptionSpec::Chart {
+            surface,
+            image: Some(image),
+            wrap: false,
+            declared: None,
+        } if chart.is_none()
+            && let geom_brep::Pcurve::IsoLine { line, at0, rate } = **image =>
+        {
+            Ok(EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart_image(
+                    *surface,
+                    geom_brep::Pcurve::IsoLine {
+                        line,
+                        at0,
+                        rate: T::zero() - rate,
+                    },
+                ),
+                carrier,
+                param_start: t0,
+                param_end: t1,
+            })
+        }
         description => Ok(EdgeCurveSpec {
             description: chord_description(description, face, chart)?,
             carrier,

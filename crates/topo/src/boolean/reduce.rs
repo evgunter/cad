@@ -613,14 +613,14 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// typed refusal or a certified body; a second list for ∖ and ∩ would
 /// gate nothing a door does not.
 ///
-/// **`Approx` is absent by DECISION, not by gap.** Its fit is a
-/// `Nurbs`, which is on the roster, so admitting it on the fitted
-/// kind's authority would run the boolean against the APPROXIMATION
-/// while reporting a result about the described surface. It stays off
-/// until a rule for composing the fit's precision claim with the
-/// boolean's certificates is ratified — and because it is off, the
-/// refusal it earns is pair-scoped like every other kind's, naming
-/// `SurfaceKind::Approx` in the germ pair.
+/// **An `Approx` face is admitted by the pair, not by its kind.** It is
+/// met through its fit, as every reader meets it (C5), and what the
+/// Boolean's arms read of a fit is its own certificate's to bound. A
+/// screw's wall is the one that has arms, and they serve the partners that
+/// its turns do not matter to ([`geom_brep::screw_stand`]): the gate asks
+/// that of each pair ([`first_unsupported_pair`]). Any other
+/// approximating surface (an offset's wall) has none, and the refusal that
+/// it earns is pair-scoped like every other kind's.
 pub(super) fn boolean_arm_exists<T: Decide>(surface: &geom::Surface<T>) -> bool {
     matches!(
         surface,
@@ -647,6 +647,19 @@ pub(super) struct UnsupportedPair {
     pub other_face: FaceKey,
     /// That face's kind — the other half of the germ pair.
     pub other_kind: geom::SurfaceKind,
+    /// What the gate has against them.
+    pub why: PairGap,
+}
+
+/// What the operand gate has against a pair of faces.
+pub(super) enum PairGap {
+    /// No arm reads the first face's kind.
+    Kind,
+    /// The first is a screw's wall, and the second does not stand to it in
+    /// a way that its arms read ([`geom_brep::screw_stand::ScrewStand`]).
+    ScrewCrosses,
+    /// Whether it does is in band.
+    ScrewUndecided(geom_core::Indeterminate),
 }
 
 /// **The pair-scoped operand scan: the first face whose KIND has no
@@ -719,6 +732,12 @@ pub(super) struct UnsupportedPair {
 /// precondition rather than something this gate could decide. So a
 /// cone and a torus on the SAME body do not gate each other here.
 ///
+/// **A screw's wall is asked of each partner how it stands to it**
+/// ([`geom_brep::screw_stand::screw_stand`]): a pair that keeps apart, or
+/// that meets in one row of the wall's chart, is served, and any other is
+/// refused here, before an edge is read, since no arm past the gate
+/// follows a wall's turns.
+///
 /// A face whose surface key does not RESOLVE is neither a pair
 /// question nor a kind question: there is no description to bound and
 /// no kind to name, so it is reported as the arena corruption it is
@@ -768,22 +787,33 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
             // cover-reader: refuses — the operand gate grants on non-overlap of an unsupported face's box: a bigger box refuses an operation unless the narrow phase parts the pair
             let boxed = crate::boxes::face_box(body, face, pad, band);
             for &(other_face, other_kind, ref other_box) in &others {
-                if boxed.overlaps(other_box)
-                    && !covered(operand, face, other_face)
-                    && !crate::census::faces_apart(
-                        (body, face),
-                        (other, other_face),
-                        axes.of(a, b, band),
-                        pad,
-                        band,
-                    )
-                {
+                if !boxed.overlaps(other_box) || covered(operand, face, other_face) {
+                    continue;
+                }
+                let why = {
+                    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+                    let of = |b: &Body<T>, f| b.proven_face(f).expect_described().clone();
+                    match screw_stand(&of(body, face), &of(other, other_face), band) {
+                        Some(Ok(ScrewStand::Clear | ScrewStand::Row { .. })) => continue,
+                        Some(Ok(ScrewStand::Crosses)) => PairGap::ScrewCrosses,
+                        Some(Err(diag)) => PairGap::ScrewUndecided(diag),
+                        None => PairGap::Kind,
+                    }
+                };
+                if !crate::census::faces_apart(
+                    (body, face),
+                    (other, other_face),
+                    axes.of(a, b, band),
+                    pad,
+                    band,
+                ) {
                     return Ok(Some(UnsupportedPair {
                         operand,
                         face,
                         kind,
                         other_face,
                         other_kind,
+                        why,
                     }));
                 }
             }
@@ -812,7 +842,8 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
 /// # Errors
 ///
 /// [`BooleanError::CurvedPairUnsupported`] for a germ pair with no arm;
-/// [`first_unsupported_pair`]'s.
+/// [`BooleanError::Escalated`] where how a screw's wall stands to its
+/// partner is in band; [`first_unsupported_pair`]'s.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: one of the sweep's own doors
 pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     a: &Body<T>,
@@ -829,9 +860,19 @@ pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     if let Some(p) = first_unsupported_pair(a, b, band, roster, |operand, f, other| {
         declared.verified_one_carrier(operand, f, operand.other(), other)
     })? {
+        let site = match p.why {
+            PairGap::Kind => super::PairRefusalSite::OperandGate,
+            PairGap::ScrewCrosses => super::PairRefusalSite::ScrewStand,
+            PairGap::ScrewUndecided(diag) => {
+                return Err(BooleanError::Escalated {
+                    decision: BooleanDecision::ScrewStand,
+                    diag,
+                });
+            }
+        };
         return Err(BooleanError::CurvedPairUnsupported {
             op: None,
-            site: super::PairRefusalSite::OperandGate,
+            site,
             operand: p.operand,
             face: p.face,
             kind: p.kind,
@@ -4713,6 +4754,34 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
     .any(|pf| declared.verified_one_carrier(x_is, pf, x_is.other(), face))
 }
 
+/// **Whether an edge of `x` meets nothing of `wall`, a screw's**, since a
+/// face that it lies on keeps clear of the whole of it
+/// ([`geom_brep::screw_stand`]). Nothing of the wall or its boundary is
+/// walked, so a wall's turns do not matter. A wall that a face of the
+/// edge's does not answer for is read as any spline face is, and reported.
+fn keeps_off_a_screw<T: Decide>(
+    (x, edge): (&Body<T>, EdgeKey),
+    wall: &geom::Surface<T>,
+    band: Band,
+) -> bool {
+    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+    if wall.screw().is_none() {
+        return false;
+    }
+    let edge = x.proven_edge(edge);
+    let clear = [edge.record().he_plus, edge.record().he_minus]
+        .into_iter()
+        .filter_map(|h| x.face_of_half_edge(h))
+        .any(|f| {
+            let on = x.proven_face(f).expect_described();
+            matches!(screw_stand(wall, on, band), Some(Ok(ScrewStand::Clear)))
+        });
+    if !clear {
+        geom::surfaces::screw::screw_took_general_route(wall, "an edge against a face");
+    }
+    clear
+}
+
 /// **An edge against a spline face** (C5's curve × face clause): the
 /// table's boundary pass ([`geom_brep::curve_face::boundary`]), which
 /// reads the edge against each of the face's boundary edges and asks
@@ -4728,6 +4797,8 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
 ///   against the vertices there (a boundary edge an end lands inside is
 ///   split), and the join glues the two edges
 ///   ([`CurvedEvent::Along`]).
+/// - An edge that keeps off a screw's wall meets nothing of it, and is
+///   dismissed before the pass ([`keeps_off_a_screw`]).
 /// - An edge whose interior the boundary leaves undecided is the
 ///   table's interior door ([`spline_interior`]), built for a line, a
 ///   circle or an ellipse; any other edge refuses the face,
@@ -4756,6 +4827,9 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
         face,
         kind,
     };
+    if keeps_off_a_screw((x, edge_key), y.proven_face(face).expect_described(), band) {
+        return Ok(CurvedEvent::None);
+    }
     let swept = Span::new(curve.carrier(), curve.params());
     match read_boundary(y, face, &swept, band)? {
         Some(Ok(HeldBoundary::Meets { t, met })) => {

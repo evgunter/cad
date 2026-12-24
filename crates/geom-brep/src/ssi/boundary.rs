@@ -1238,11 +1238,12 @@ pub(crate) fn side_row(
 }
 
 /// **A row of a wall known in advance** (C2): the row along a side of
-/// the wall's net ([`side_row`]) and, as its pcurve, the side's own line
-/// on the wall's chart on the row's parameter. The line is exact by
-/// construction and nothing images it; only a wall and one of its sides
-/// make one ([`KnownRow::of`]), so no caller hands a certificate a
-/// pcurve of its own.
+/// the wall's net ([`side_row`]), or one inside its chart, and, as its
+/// pcurve, its own line on the wall's chart on the row's parameter. The
+/// line is exact by construction and nothing images it; only a wall and
+/// one of its sides or rows make one ([`KnownRow::of`],
+/// [`KnownRow::inside`]), so no caller hands a certificate a pcurve of
+/// its own.
 pub(crate) struct KnownRow {
     row: geom::NurbsCurve3<f64>,
     line: geom::NurbsCurve2<f64>,
@@ -1258,23 +1259,43 @@ impl KnownRow {
     /// build.
     pub(crate) fn of(wall: &geom::NurbsSurface<f64>, side: ChartSide) -> Result<Self, SsiError> {
         let row = side_row(wall, side).map_err(|source| SsiError::ChartRow { source })?;
-        let (lo, hi) = row.knot_values().domain();
         let at = |(a, b): (f64, f64)| if side.end == ChartEnd::High { b } else { a };
-        let control = match side.fixed {
-            ChartAxis::U => {
-                let u = at(wall.knot_values_u().domain());
-                vec![geom_core::Point2::new(u, lo), geom_core::Point2::new(u, hi)]
+        let fixed = match side.fixed {
+            ChartAxis::U => at(wall.knot_values_u().domain()),
+            ChartAxis::V => at(wall.knot_values_v().domain()),
+        };
+        Self::along(row, (side.fixed, fixed))
+    }
+
+    /// The row `v` of `wall`, inside its chart, and its line: the row of
+    /// the net's own spline space there ([`crate::nurbs_iso::interior_iso_u`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SsiError::UnsupportedCertificate`] where the row or the line does
+    /// not build.
+    pub(crate) fn inside(wall: &geom::NurbsSurface<f64>, v: f64) -> Result<Self, SsiError> {
+        let row = crate::nurbs_iso::interior_iso_u(&wall.transposed(), v).map_err(|_| {
+            SsiError::UnsupportedCertificate {
+                what: "a row inside the wall's chart does not build",
             }
-            ChartAxis::V => {
-                let v = at(wall.knot_values_v().domain());
-                vec![geom_core::Point2::new(lo, v), geom_core::Point2::new(hi, v)]
-            }
+        })?;
+        Self::along(row, (ChartAxis::V, v))
+    }
+
+    /// `row` beside the line of the chart on which `axis` is `at`.
+    fn along(row: geom::NurbsCurve3<f64>, (axis, at): (ChartAxis, f64)) -> Result<Self, SsiError> {
+        let (lo, hi) = row.knot_values().domain();
+        let on = |t| match axis {
+            ChartAxis::U => geom_core::Point2::new(at, t),
+            ChartAxis::V => geom_core::Point2::new(t, at),
         };
         let unbuilt = || SsiError::UnsupportedCertificate {
-            what: "a side region's line on the wall's chart does not build",
+            what: "a row's line on the wall's chart does not build",
         };
         let knots = geom_core::spline::KnotVector::bezier(1, (lo, hi)).map_err(|_| unbuilt())?;
-        let line = geom::NurbsCurve2::new(knots, control, vec![1.0; 2]).map_err(|_| unbuilt())?;
+        let line = geom::NurbsCurve2::new(knots, vec![on(lo), on(hi)], vec![1.0; 2])
+            .map_err(|_| unbuilt())?;
         Ok(Self { row, line })
     }
 

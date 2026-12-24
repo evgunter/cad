@@ -64,6 +64,10 @@ const LOCUS_LENGTH_LEVER: &str =
 /// ladder's own axis rung (`geom_brep::CarrierEqRead::CylAxisParallel`) reads in too.
 pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are parallel";
 
+/// [`BooleanDecision::ScrewStand`]'s subject.
+const SCREW_STAND: &str = "whether a face keeps clear of a screw's wall or cuts it square to its \
+                           axis, and at which height";
+
 /// The corner edge-length lever as a literal, for `concat!`
 /// ([`CORNER_EDGES`]).
 macro_rules! corner_edges {
@@ -163,6 +167,11 @@ pub enum BooleanDecision {
     /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
     /// pose on its section value).
     CylinderAxes,
+    /// How a face stands to a screw's wall of the other solid: whether it
+    /// keeps clear of it, whether it is a plane square to the axis, and
+    /// whether that plane is at an end of the wall
+    /// (`geom_brep::screw_stand::ScrewStandRead`).
+    ScrewStand,
     /// How many times a straight edge crosses a torus: the certified
     /// count of the line × torus quartic's real roots.
     TorusRoots,
@@ -1385,6 +1394,7 @@ impl BooleanDecision {
                 "whether an edge crosses a cylinder wall, grazes it or misses it"
             }
             Self::CylinderAxes => CYLINDER_AXES_PARALLEL,
+            Self::ScrewStand => SCREW_STAND,
             Self::TorusRoots => "how many times an edge crosses a torus",
             Self::ArcTorusRoots => "how many times an arc crosses a torus",
             Self::CurveMeeting => CURVE_MEETING,
@@ -1556,6 +1566,14 @@ impl BooleanDecision {
             Self::CylinderAxes => {
                 Ending::Lever("turn one part so the two cylinders' axes are clearly parallel")
             }
+            // A clear face passes, and a plane square to the axis at an
+            // end or clearly inside; a lean or a crossing refuses at the
+            // gate. The margins are lengths, but of three questions with
+            // different passes.
+            Self::ScrewStand => Ending::Lever(
+                "move the parts so the face is clearly square to the screw's axis, and at an end \
+                 of its wall or clearly off it, or keeps clear of the wall",
+            ),
             // Two roots pass at every arm; a miss passes where both ends
             // are off the wall and refuses where one is on it (a miss
             // cannot hold a zero endpoint); a zero is a tangency, refused
@@ -1973,6 +1991,7 @@ pub(in crate::boolean) mod tests {
                     WallRung::iter().map(BooleanDecision::WallRoots).collect()
                 }
                 BooleanDecisionKind::CylinderAxes => vec![BooleanDecision::CylinderAxes],
+                BooleanDecisionKind::ScrewStand => vec![BooleanDecision::ScrewStand],
                 BooleanDecisionKind::TorusRoots => vec![BooleanDecision::TorusRoots],
                 BooleanDecisionKind::ArcTorusRoots => vec![BooleanDecision::ArcTorusRoots],
                 BooleanDecisionKind::CurveMeeting => vec![BooleanDecision::CurveMeeting],
@@ -2275,6 +2294,13 @@ pub(in crate::boolean) mod tests {
                 "whether two cylinders' axes are parallel",
                 Ending::Lever(
                     "Recourse: turn one part so the two cylinders' axes are clearly parallel",
+                ),
+            ),
+            BooleanDecision::ScrewStand => (
+                SCREW_STAND,
+                Ending::Lever(
+                    "Recourse: move the parts so the face is clearly square to the screw's axis, \
+                     and at an end of its wall or clearly off it, or keeps clear of the wall",
                 ),
             ),
             BooleanDecision::WallRoots(WallRung::Discriminant) => (

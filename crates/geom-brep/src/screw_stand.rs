@@ -1,0 +1,188 @@
+//! **How a screw's wall stands to a surface that it may meet**, decided
+//! once, off its flat section and never along its turns.
+//!
+//! Every row of a screw's wall is one section turned and lifted
+//! ([`geom::surfaces::screw`]), so what the wall does against a surface
+//! that the turn leaves alone is known before anything is searched:
+//!
+//! - **A plane square to the axis** meets it in one row of its chart, the
+//!   one at the plane's height, or passes above or below it.
+//! - **A cylinder along the axis** meets it nowhere where it keeps outside
+//!   the farthest that the section reaches, or inside the nearest.
+//!
+//! The three answers are [`ScrewStand`]'s. A pair that crosses any other
+//! way is not one that this reading serves: the Boolean refuses it before
+//! it reads an edge (`topo`'s operand gate).
+
+use geom::Surface;
+use geom::surfaces::screw::SweptByScrew;
+use geom::surfaces::screw_fit::ScrewNet;
+use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
+use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign};
+
+use crate::ssi::ChartEnd;
+
+geom_core::decisions! {
+    /// How a screw's wall stands to another surface.
+    pub enum ScrewStandRead {
+        /// The wall keeps off the surface: the least room between them.
+        Room,
+        /// A plane is square to the axis: how far it leans over the
+        /// wall's reach.
+        Square,
+        /// A square plane's height above an end of the wall.
+        Height,
+    }
+}
+
+/// How a screw's wall stands to a surface (module docs).
+#[derive(Clone, Copy, Debug)]
+pub enum ScrewStand<T> {
+    /// They meet nowhere.
+    Clear,
+    /// They meet in one whole row of the wall's chart.
+    Row {
+        /// The row, in the chart.
+        v: T,
+        /// The end of the chart that it is, where it is one.
+        end: Option<ChartEnd>,
+    },
+    /// Neither is decided: they may cross in any other way.
+    Crosses,
+}
+
+/// **How the whole of `wall`, a screw's, stands to the whole of `other`**
+/// (module docs). `None` where `wall` is no screw's wall, and
+/// [`ScrewStand::Crosses`] for a surface that is neither a plane nor a
+/// cylinder.
+///
+/// # Errors
+///
+/// The reading in band: a plane near an end of the wall, or leaning by
+/// about the tolerance, or a surface about the tolerance from the wall.
+pub fn screw_stand<T: Decide>(
+    wall: &Surface<T>,
+    other: &Surface<T>,
+    band: Band,
+) -> Option<Result<ScrewStand<T>, Indeterminate>> {
+    let approx = wall.approx()?;
+    let stated = approx.screw()?;
+    // A net that does not read as its screw's is served by nothing here.
+    let Some((net, radii)) = approx
+        .screw_net()
+        .and_then(|n| Some((n.clone(), n.radii()?)))
+    else {
+        return Some(Ok(ScrewStand::Crosses));
+    };
+    let stand = Standing {
+        stated,
+        net: &net,
+        near: radii.near,
+        far: radii.far,
+        band,
+    };
+    Some(match other {
+        Surface::Plane { frame } => stand.plane(frame),
+        Surface::Cylinder { frame, radius } => stand.cylinder(frame, radius.get()),
+        Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Ok(ScrewStand::Crosses),
+    })
+}
+
+struct Standing<'a, T: Real> {
+    stated: &'a SweptByScrew<T>,
+    net: &'a ScrewNet,
+    near: f64,
+    far: f64,
+    band: Band,
+}
+
+impl<T: Decide> Standing<'_, T> {
+    /// A bound of the net's, in metres, as the scalar holds it.
+    fn bound(x: f64) -> T {
+        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a certified
+        // bound on the whole wall, a length
+        T::from_f64(x)
+    }
+
+    /// Whether the wall keeps off the surface, by the least room there is.
+    fn keeps_off(&self, room: T) -> Result<bool, Indeterminate> {
+        decide(ScrewStandRead::Room, Margin::of(room), self.band)
+            .map(|s| s == Sign::Positive)
+            .map_err(|e| e.erased())
+    }
+
+    /// Against a plane. A point of the wall at height `h` stands off the
+    /// plane by the axis's own distance there, to within the wall's reach
+    /// times the sine that the plane leans by.
+    fn plane(&self, plane: &geom::Frame<T>) -> Result<ScrewStand<T>, Indeterminate> {
+        let (frame, rise) = (&self.stated.screw.frame, self.stated.rise);
+        let n = plane.axis();
+        let along = frame.axis().dot(n);
+        let lean = frame.axis().cross(n).norm();
+        let low = (frame.origin() - plane.origin()).dot(n);
+        let high = low + rise * along;
+        let least = low.min(high).max((-low).min(-high));
+        let slack = Self::bound(self.net.height_slack());
+        if self.keeps_off(least - lean * Self::bound(self.far) - slack)? {
+            return Ok(ScrewStand::Clear);
+        }
+        let arm = Lever::<f64>::of_consumed_extent(self.far);
+        match decide_magnitude(
+            ScrewStandRead::Square,
+            Margin::levered_at(lean, arm),
+            self.band,
+        )
+        .map_err(|e| e.erased())?
+        {
+            Magnitude::Positive => return Ok(ScrewStand::Crosses),
+            Magnitude::Zero => {}
+        }
+        let height = -low / along;
+        let above =
+            |x: T| decide(ScrewStandRead::Height, Margin::of(x), self.band).map_err(|e| e.erased());
+        let row = |v: T, end| Ok(ScrewStand::Row { v, end });
+        let end = Self::bound(self.net.chart_end());
+        match above(height)? {
+            Sign::Zero => return row(T::zero(), Some(ChartEnd::Low)),
+            Sign::Negative => return Ok(ScrewStand::Crosses),
+            Sign::Positive => {}
+        }
+        match above(rise - height)? {
+            Sign::Zero => row(end, Some(ChartEnd::High)),
+            Sign::Negative => Ok(ScrewStand::Crosses),
+            Sign::Positive => row(height / rise * end, None),
+        }
+    }
+
+    /// Against a cylinder. The screw's axis is a segment over the wall's
+    /// heights, so it is farthest from the cylinder's axis at an end, and
+    /// it comes nearer by no more than its length times the sine between
+    /// the two. A point of the wall stands off its own axis by the
+    /// section's distances, which lose no more than the cosine as the
+    /// cylinder's axis sees them.
+    fn cylinder(
+        &self,
+        cylinder: &geom::Frame<T>,
+        radius: T,
+    ) -> Result<ScrewStand<T>, Indeterminate> {
+        let (frame, rise) = (&self.stated.screw.frame, self.stated.rise);
+        let axis = cylinder.axis();
+        let off = |p: Point3<T>| (p - cylinder.origin()).cross(axis).norm();
+        let apart = off(frame.origin()).max(off(frame.origin() + frame.axis() * rise));
+        let (far, near) = (Self::bound(self.far), Self::bound(self.near));
+        let slack = Self::bound(self.net.height_slack());
+        let within = radius - apart - far;
+        let about = near * frame.axis().dot(axis).abs() - apart - radius;
+        let beside = apart - rise * frame.axis().cross(axis).norm() - far - radius;
+        Ok(if self.keeps_off(within.max(about).max(beside) - slack)? {
+            ScrewStand::Clear
+        } else {
+            ScrewStand::Crosses
+        })
+    }
+}

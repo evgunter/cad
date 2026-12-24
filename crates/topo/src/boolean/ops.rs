@@ -3941,6 +3941,92 @@ fn of_attachment(
     }
 }
 
+/// What an edge of a screw's wall states of itself, where its two faces
+/// lie on the surfaces that it is read against ([`screw_statement`]).
+enum ScrewStatement<T: Real> {
+    /// It is no such edge, or states nothing that carries.
+    None,
+    /// Its statement names the walls that its faces lie on.
+    Stands,
+    /// The same statement of the same walls, each in the slot that its
+    /// face lies on now.
+    Moved {
+        /// The statement.
+        description: geom_brep::EdgeDescriptionSpec<T>,
+        /// The edge's carrier's kind.
+        kind: geom::CurveKind,
+    },
+}
+
+/// **What a rim or a strut of a screw's wall states of itself**, kept: a
+/// rim is a row of the wall's chart, and a strut is a column of both of its
+/// walls' charts, or of one's. An operation that copies a wall into a slot
+/// of its own changes neither the wall nor the line, so the statement moves
+/// with the wall, and nothing is read along the turns. The door that a
+/// moved one is stated through certifies it against the wall named.
+fn screw_statement<T: Decide>(
+    body: &Body<T>,
+    existing: Option<&geom_brep::EdgeCurve<T>>,
+    sides: [(crate::geometry::SurfaceKey, &geom::Surface<T>); 2],
+) -> ScrewStatement<T> {
+    use geom_brep::{CurveSelector, EdgeDescription, EdgeDescriptionSpec, Structural};
+    let Some(curve) = existing.filter(|_| sides.iter().any(|(_, s)| s.screw().is_some())) else {
+        return ScrewStatement::None;
+    };
+    // The slot beside the edge that holds the wall `named` holds.
+    let home = |named: crate::geometry::SurfaceKey| {
+        if sides.iter().any(|&(k, _)| k == named) {
+            return Some(named);
+        }
+        let was = body.get_surface(named).ok()?;
+        sides
+            .iter()
+            .find(|(_, s)| s.shares_content_by(was, T::same_value))
+            .map(|&(k, _)| k)
+    };
+    let moved = |description| ScrewStatement::Moved {
+        description,
+        kind: curve.carrier().kind(),
+    };
+    let on_a_screw = |key| sides.iter().any(|&(k, s)| k == key && s.screw().is_some());
+    match curve.description() {
+        EdgeDescription::Chart(c) if !c.wrap => match home(c.surface) {
+            Some(k) if !on_a_screw(k) => ScrewStatement::None,
+            Some(k) if k == c.surface => ScrewStatement::Stands,
+            Some(k) => {
+                let mut description = curve.restated_description();
+                if let EdgeDescriptionSpec::Chart { surface, .. } = &mut description {
+                    *surface = k;
+                }
+                moved(description)
+            }
+            None => ScrewStatement::None,
+        },
+        EdgeDescription::Intersection {
+            pair,
+            selector: CurveSelector::Structural(Structural::SharedRow(row)),
+        } if sides.iter().all(|(_, s)| s.screw().is_some()) => {
+            let [a, b] = pair.keys();
+            let [on_a, on_b] = row.images();
+            let (Some(ka), Some(kb)) = (home(a), home(b)) else {
+                return ScrewStatement::None;
+            };
+            let now = geom_brep::SurfacePair::new(ka, kb);
+            if now == *pair {
+                return ScrewStatement::Stands;
+            }
+            match geom_brep::SharedRow::new(now, (ka, on_a.clone()), (kb, on_b.clone())) {
+                Some(row) => moved(EdgeDescriptionSpec::Intersection {
+                    pair: now,
+                    selector: CurveSelector::Structural(Structural::SharedRow(row)),
+                }),
+                None => ScrewStatement::None,
+            }
+        }
+        _ => ScrewStatement::None,
+    }
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
 /// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
@@ -3991,6 +4077,24 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        match screw_statement(body, existing.as_ref(), [(s1, surf1), (s2, surf2)]) {
+            ScrewStatement::Stands => continue,
+            ScrewStatement::Moved { description, kind } => {
+                body.restate_edge(
+                    crate::policy_lane::KernelSite::SeamAtRest,
+                    edge,
+                    description,
+                    tol,
+                )
+                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
+                continue;
+            }
+            ScrewStatement::None => {
+                for wall in [surf1, surf2] {
+                    geom::surfaces::screw::screw_took_general_route(wall, "an edge described");
+                }
+            }
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(

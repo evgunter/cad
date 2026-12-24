@@ -57,12 +57,14 @@
 mod contact;
 mod measure;
 mod span;
+mod stand;
 
 use core::num::NonZeroUsize;
 use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
+pub use stand::WallRadii;
 
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};
