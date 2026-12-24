@@ -5,3 +5,4 @@ B: Fable 5.2, as its environment names it. First report in 2026-12-24.
 B: 175,491 tokens, first report.
 A: Opus 5.6, as its environment names it. First report in 2026-12-24.
 A: 298,815 tokens, first report.
+C: Opus 5.6, as its environment names it. First report in 2026-12-24.

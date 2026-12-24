@@ -1,0 +1,217 @@
+From b35200d624caee17f6d11b1b20948b79e70a3783 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 16:14:29 +0000
+Subject: [PATCH] Probe, not for landing: an open wedge asked for no class
+ (CAD_PROBE_OPEN), typed sketches through the doors
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VyvYnKXh9cRGSvcJhZbvYD
+---
+ crates/geom-brep/src/dihedral.rs   |  10 +++
+ crates/geom-brep/src/edge_wedge.rs |  14 ++++
+ crates/sweep/Cargo.toml            |   5 ++
+ crates/sweep/tests/zz_probe.rs     | 126 +++++++++++++++++++++++++++++
+ 4 files changed, 155 insertions(+)
+ create mode 100644 crates/sweep/tests/zz_probe.rs
+
+diff --git a/crates/geom-brep/src/dihedral.rs b/crates/geom-brep/src/dihedral.rs
+index d1588088808..115f606d2d2 100644
+--- a/crates/geom-brep/src/dihedral.rs
++++ b/crates/geom-brep/src/dihedral.rs
+@@ -761,6 +761,7 @@ pub struct Station<T: Real> {
+ }
+ 
+ impl<T: Real> Station<T> {
++    pub(crate) fn point_probe(&self) -> Point3<T> { self.p }
+     /// `carrier`'s point and derivative at parameter `t`.
+     #[must_use]
+     pub fn on(carrier: &geom::Curve3<T>, t: T) -> Self
+@@ -1991,6 +1992,15 @@ pub fn must_carry_over_edge<T: Decide>(
+     reach: ReachBounds<'_, T>,
+     band: Band,
+ ) -> MustCarryVerdict {
++    if std::env::var_os("CAD_PROBE_OPEN").is_some()
++        && interior_stations(carrier, t0, t1).all(|(_, s)| {
++            let a = implicit_gradient(s1, s.p).normalize();
++            let b = implicit_gradient(s2, s.p).normalize();
++            format!("{:?}", a.cross(b).norm()).parse::<f64>().unwrap_or(f64::NAN) < 1e-3
++        })
++    {
++        return MustCarryVerdict::UnderDetermined;
++    }
+     let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
+     let stations = interior_stations(carrier, t0, t1).map(|(i, station)| (i, station, faces));
+     let reads = match crate::edge_wedge::class_pass(stations, reach, band) {
+diff --git a/crates/geom-brep/src/edge_wedge.rs b/crates/geom-brep/src/edge_wedge.rs
+index 8d53d920825..ace8884a4ab 100644
+--- a/crates/geom-brep/src/edge_wedge.rs
++++ b/crates/geom-brep/src/edge_wedge.rs
+@@ -764,6 +764,20 @@ fn fold<T: Decide>(
+     side: Role,
+     in_band: BendInBand,
+ ) -> WedgeVerdict {
++    if std::env::var_os("CAD_PROBE_OPEN").is_some()
++        && walk.plus.surface.spline_chart().is_none()
++        && walk.minus.surface.spline_chart().is_none()
++    {
++        let open = crate::dihedral::interior_stations(walk.carrier, walk.span.0, walk.span.1).all(|(_, s)| {
++            let a = crate::implicit_outward_normal(walk.plus.surface, walk.plus.sense, s.point_probe()).vec();
++            let b = crate::implicit_outward_normal(walk.minus.surface, walk.minus.sense, s.point_probe()).vec();
++            let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
++            f(a.cross(b).norm()) < 1e-3 && f(a.dot(b)) > 0.5
++        });
++        if open {
++            return WedgeVerdict::Seam { bend: Bend::UnderDetermined, margin: None };
++        }
++    }
+     let stations = match read_stations(walk, reach, band) {
+         Ok(stations) => stations,
+         Err(escalation) => return WedgeVerdict::InBand(escalation),
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93af4..2d4592889f9 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,8 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "zz_probe"
++path = "tests/zz_probe.rs"
++required-features = ["test-support"]
+diff --git a/crates/sweep/tests/zz_probe.rs b/crates/sweep/tests/zz_probe.rs
+new file mode 100644
+index 00000000000..135cd79e764
+--- /dev/null
++++ b/crates/sweep/tests/zz_probe.rs
+@@ -0,0 +1,126 @@
++//! A line into an arc it is drawn tangent to, corners typed to 4 to 9 decimals, extruded: counts by outcome. A scan, not a gate.
++#![allow(clippy::all, unused_imports, dead_code)]
++use geom_core::{Arc2, Band, Point2, Tol};
++use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
++use sweep::{ExtrudeSide, Extrusion, extrude};
++use topo::validate_geometric;
++/// The line `l` long, the arc of radius `r` through `s` radians, and two
++/// lines home, turned by `turn` and typed to `decimals`. The arc keeps
++/// its radius and runs through its typed ends.
++fn typed(l: f64, r: f64, s: f64, turn: f64, decimals: i32) -> Profile<f64> {
++    let corners = [
++        (0.0, 0.0),
++        (0.0, l),
++        (r * s.cos() - r, l + r * s.sin()),
++        (r * s.cos() - r - 0.3, 0.0),
++    ]
++    .map(|(x, y): (f64, f64)| {
++        let (sin, cos) = turn.sin_cos();
++        let places = 10_f64.powi(decimals);
++        let to = |v: f64| (v * places).round() / places;
++        Point2::new(to(x * cos - y * sin), to(x * sin + y * cos))
++    });
++    let [a, p, q, z] = corners;
++    let (dx, dy) = (q.x - p.x, q.y - p.y);
++    let chord = dx.hypot(dy);
++    let off = (r * r - chord * chord / 4.0).sqrt();
++    let arc = Arc2 {
++        centre: Point2::new(
++            f64::midpoint(p.x, q.x) - dy / chord * off,
++            f64::midpoint(p.y, q.y) + dx / chord * off,
++        ),
++        radius: r,
++        sweep: 2.0 * (chord / 2.0 / r).asin(),
++    };
++    Profile::new(
++        SketchPlane::xy(),
++        vec![ProfileLoop::new(vec![
++            (a, Segment::Line),
++            (p, Segment::Arc(arc)),
++            (q, Segment::Line),
++            (z, Segment::Line),
++        ])],
++    )
++}
++
++
++#[test]
++fn table() {
++    let tol = Tol::witness();
++    for d in [4, 5, 6, 7, 8, 9] {
++        let (mut n, mut inval, mut ok, mut bad) = (0, 0, 0, 0);
++        let mut why = std::collections::BTreeMap::<String, usize>::new();
++        let mut ex = vec![];
++        for l in [0.05, 0.2, 1.0] { for r in [0.02, 0.05, 0.2, 1.0, 5.0] { for s in [0.3, 0.7, 1.2] { for turn in [0.0, 0.3, 0.7, 1.1] {
++            n += 1;
++            let p = typed(l, r, s, turn, d);
++            let v = match p.validate(tol) { Ok(v) => v, Err(_) => { inval += 1; continue } };
++            match extrude(&v, Extrusion::Distance { depth: 0.5, side: ExtrudeSide::Along }, tol) {
++                Ok(b) => if validate_geometric(&b.body, tol).is_ok() { ok += 1 } else { bad += 1 },
++                Err(e) => { let k = format!("{e:?}"); let k = k.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string(); *why.entry(k).or_default() += 1; if ex.len() < 4 { ex.push((l, r, s, turn)); } }
++            }
++        }}}}
++        println!("TABLE decimals {d}: {n} sketches, profile refused {inval}, sound {ok}, unsound {bad}, refused {why:?} e.g. {ex:?}");
++    }
++}
++
++fn key(e: &impl std::fmt::Debug) -> String {
++    let k = format!("{e:?}");
++    k.split(|c: char| !c.is_alphanumeric()).filter(|s| s.chars().next().is_some_and(char::is_uppercase)).take(3).collect::<Vec<_>>().join(".")
++}
++
++#[test]
++fn doors() {
++    use geom_core::{Point3, Vec3};
++    let tol = Tol::witness();
++    for d in [4, 5, 6, 7, 8, 9] {
++        let mut tally = std::collections::BTreeMap::<String, usize>::new();
++        for l in [0.05, 0.2, 1.0] { for r in [0.02, 0.05, 0.2, 1.0, 5.0] { for s in [0.3, 0.7, 1.2] { for turn in [0.0f64, 0.7] {
++            let mut hit = |k: String| *tally.entry(k).or_default() += 1;
++            let p = typed(l, r, s, turn, d);
++            let v = match p.validate(tol) { Ok(v) => v, Err(e) => { hit(format!("0 profile {}", key(&e))); continue } };
++            let b = match extrude(&v, Extrusion::Distance { depth: 0.5, side: ExtrudeSide::Along }, tol) {
++                Ok(b) => b.body, Err(e) => { hit(format!("1 extrude {}", key(&e))); continue } };
++            match validate_geometric(&b, tol) { Ok(()) => hit("2 valid".into()), Err(e) => { hit(format!("2 invalid {}", key(&e))); continue } }
++            let body = b;
++            let (jx, jy) = (-l * turn.sin(), l * turn.cos());
++            let dir = Vec3::new(-turn.sin(), turn.cos(), 0.0);
++            let w = 0.3 * l.min(r * s);
++            let name = |x: &str, ok: Result<(), String>| match ok { Ok(()) => format!("3 {x} ok"), Err(e) => format!("3 {x} {e}") };
++            for (n, o, nn) in [("splitz", Point3::new(0.0, 0.0, 0.2), Vec3::new(0.0, 0.0, 1.0)),
++                              ("split_near_joint", Point3::new(jx - dir.x * w, jy - dir.y * w, 0.0), dir),
++                              ("split_1e-4_of_joint", Point3::new(jx - dir.x * 1e-4, jy - dir.y * 1e-4, 0.0), dir),
++                              ("split_oblique_over_joint", Point3::new(jx, jy, 0.2), Vec3::new(dir.x, dir.y, 1.0))] {
++                let plane = topo::test_support::split_plane(o, nn, tol);
++                hit(name(n, topo::split(&body, &plane, tol).map(|_| ()).map_err(|e| key(&e))));
++            }
++            let brick = topo::test_support::brick::<f64>((jx - w, jx + w), (jy - w, jy + w), (0.2, 0.3), tol);
++            let brick = topo::finish(topo::Built::of(brick), tol).unwrap();
++            hit(name("subtract", topo::subtract(&body, &brick, tol).map(|_| ()).map_err(|e| key(&e))));
++            hit(name("union", topo::union(&body, &brick, tol).map(|_| ()).map_err(|e| key(&e))));
++            hit(name("intersect", topo::intersect(&body, &brick, tol).map(|_| ()).map_err(|e| key(&e))));
++        }}}}
++        println!("DECIMALS {d}");
++        for (k, n) in tally { println!("   {n:4} {k}"); }
++    }
++}
++
++#[test]
++fn shows() {
++    use geom_core::{Point3, Vec3};
++    let tol = Tol::witness();
++    let mut n = 0;
++    for l in [0.05, 0.2] { for r in [0.02, 0.05, 0.2] { for s in [0.3, 0.7] {
++        if let Err(e) = typed(l, r, s, 0.3, 8).validate(tol) { if n < 3 { n += 1; println!("PROFILE {l} {r} {s}: {e}\n   {e:?}"); } }
++    }}}
++    n = 0;
++    for l in [0.05, 0.2, 1.0] { for r in [0.02, 0.05, 0.2, 1.0, 5.0] { for s in [0.3, 0.7, 1.2] {
++        let turn = 0.7f64;
++        let Ok(v) = typed(l, r, s, turn, 5).validate(tol) else { continue };
++        let Ok(b) = extrude(&v, Extrusion::Distance { depth: 0.5, side: ExtrudeSide::Along }, tol) else { continue };
++        let (jx, jy) = (-l * turn.sin(), l * turn.cos());
++        let dir = Vec3::new(-turn.sin(), turn.cos(), 0.0);
++        let plane = topo::test_support::split_plane(Point3::new(jx - dir.x * 1e-4, jy - dir.y * 1e-4, 0.0), dir, tol);
++        if let Err(e) = topo::split(&b.body, &plane, tol) { if n < 3 { n += 1; println!("SPLIT {l} {r} {s}: {e}\n   {e:?}"); } }
++    }}}
++}
+-- 
+2.43.0
+
