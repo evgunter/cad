@@ -206,11 +206,12 @@ follows from its section, and where it meets a plane, a cylinder or a
 cone on its own axis is known in advance. What is proved of one turn is
 proved of all.
 
-**A thread is always geometry.** No statement marks a plain cylinder as
-threaded. A picture may be coarser than the model, as it is for every
-face, and so may an exported file that says so. This is affordable only
-while a wall keeps what is known of its screw through every cut, so an
-operation that drops it is a defect, and is reported as one.
+**A thread is built as real geometry. Whether one can also be written
+without its geometry is open**, because many threads in one part or one
+assembly cost far more than plain cylinders do
+(`work/newverbs/a-thread-may-be-written-without-its-geometry.md`). A wall
+keeps what is known of its screw through every cut, and an operation that
+drops it is a defect.
 
 **A thread is a solid, and a part is threaded by subtracting it.** It is
 placed as any body is, and its spin is part of the placement. A hole
@@ -221,9 +222,9 @@ the tap or the die, its mates, and an assertion that the face suits the
 thread.
 
 **What was written is kept.** "M6" is a reference to a row of a table of
-threads, so its pitch follows when it becomes M8. "M6 × 1" is a diameter and a pitch.
-The clearance between two threads is a letter of the standard or a
-written length.
+threads, so its pitch follows when it becomes M8. "M6 × 1" is a diameter
+and a pitch. The clearance between two threads is a letter of the
+standard or a written length.
 
 ## Blend vocabulary (BLEND-VOCAB-DESIGN V1–V4)
 

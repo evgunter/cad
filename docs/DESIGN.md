@@ -1342,9 +1342,8 @@ suits the slot. How variables are stored is
     line in its plane (a revolve's axis, the sign of whose angle is the
     way it turns), a path and a heading, or an axis and a climb for each
     turn (a screw, `crates/sweep/README.md` `[sweep.screw]`). An
-    extrude's depth and its
-    slant are each kept in the form that its author wrote
-    ([recipe.forms]). Today each has one form: the depth is the signed
+    extrude's depth and its slant are each kept in the form that its
+    author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
     the profile's axes, both `0` for a straight extrude (*Not yet*:
