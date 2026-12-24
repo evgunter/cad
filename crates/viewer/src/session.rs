@@ -718,6 +718,10 @@ pub struct DocSession {
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
+    /// **The lines a profile can turn about** ([`DocSession::axis_lines`]),
+    /// per moment, for a new revolve of it or the one named.
+    axis_lines:
+        RunMemo<(RecipeNodeId, Option<RecipeNodeId>), Option<Arc<Vec<crate::axispick::Candidate>>>>,
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
@@ -1561,6 +1565,7 @@ impl DocSession {
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
+            axis_lines: RunMemo::default(),
             asked: RunMemo::default(),
             ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
@@ -2264,6 +2269,24 @@ impl DocSession {
             answer: last.unwrap_or_else(|| memo.get_or(self.moment(), key, ask)),
             waits: (!settled).then_some(Waits::Run),
         }
+    }
+
+    /// **The lines of `profile` a revolve can turn about, and what is
+    /// wrong with the others** ([`crate::axispick::candidates`]), as the
+    /// landed run has the profile: for a full turn, or for `revolve`'s own
+    /// angle where one is re-pointed. `None` where the run holds no value
+    /// of it. Asked once per moment.
+    pub fn axis_lines(
+        &self,
+        profile: RecipeNodeId,
+        revolve: Option<RecipeNodeId>,
+    ) -> Option<Arc<Vec<crate::axispick::Candidate>>> {
+        let (doc, evaluation) = self.landed_pair()?;
+        self.axis_lines
+            .get_or(self.moment(), &(profile, revolve), || {
+                let angle = revolve.and_then(|it| crate::sketch::revolve_angle(doc, it));
+                crate::axispick::candidates(evaluation, profile, angle, self.tol).map(Arc::new)
+            })
     }
 
     /// **What moves with `profile` put on another frame or taken off
@@ -5494,6 +5517,7 @@ impl DocSession {
                 )))
             }
             Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
+            Repicked::Line(line) => plain(Ok(Operand::Pose2(Box::new(line)))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
                 plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
@@ -9569,6 +9593,7 @@ impl core::fmt::Debug for DocSession {
             product_acts: _,
             own_spaces: _,
             into_world: _,
+            axis_lines: _,
             asked: _,
             ways_out: _,
             relating: _,

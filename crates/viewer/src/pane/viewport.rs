@@ -53,6 +53,20 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
+/// **What an open axis tool draws and says for one frame**
+/// (`ViewerBehavior::axis_pick`), its lanes two positions per segment.
+#[derive(Debug, Default)]
+pub(crate) struct AxisLines {
+    /// The lines a click takes, the one the pointer is on left out.
+    offered: Vec<[f32; 3]>,
+    /// The axes the profile cannot turn about.
+    refused: Vec<[f32; 3]>,
+    /// The line the pointer is on, where a click takes it.
+    lit: Vec<[f32; 3]>,
+    /// What the pointer's hover says: the line, or why it is refused.
+    said: Option<String>,
+}
+
 /// **A label of the edited profile's drawing**: the step numbers `said`
 /// at one place of a loop of `steps` steps. `first_of` names the loop, on
 /// the first label of each loop of a profile that has several.
@@ -1703,6 +1717,21 @@ mod composed {
             self
         }
 
+        /// Add the lines an axis pick offers: those a click takes as an
+        /// offer, the axes it does not under them, and the one the pointer
+        /// is on lit, shown through whatever is in front of it since a
+        /// click there takes it all the same.
+        pub(crate) fn with_axis(mut self, axis: Option<&super::AxisLines>) -> Self {
+            if let Some(axis) = axis {
+                let first = marks::PairRole::First as usize;
+                self.edges.offered[first].extend(&axis.offered);
+                self.edges.construction.extend(&axis.refused);
+                self.edges.given[first].extend(&axis.lit);
+                self.edges.hovered.extend(&axis.lit);
+            }
+            self
+        }
+
         /// Add the lanes a pick implies nothing about — the committed
         /// profiles, the preview and its construction — which the pane
         /// composes itself.
@@ -1815,9 +1844,16 @@ mod composed {
             pairs: &pairs,
             candidates,
         };
+        // The axis tool's lines run along the outline of the profile that is
+        // selected, and are what is asked about: nothing is marked under
+        // them.
+        let selection = match tools.axis() {
+            Some(_) => &crate::session::Selection::None,
+            None => session.selection(),
+        };
         let (mut highlight, mut edges) =
-            marks::compose(index, display, session.selection(), session.hover(), &held);
-        let selected = match session.selection() {
+            marks::compose(index, display, selection, session.hover(), &held);
+        let selected = match selection {
             crate::session::Selection::Node(node) => Some(*node),
             _ => None,
         };
@@ -2544,7 +2580,14 @@ impl ViewerBehavior<'_> {
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
         let ray_asked = cursor_px.is_some_and(|cursor| ray_asked_at(&actions, step, cursor));
-        if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
+        let axis = self.axis_pick(&actions, cursor_px, viewport, &display);
+        if axis.is_some() {
+            // The axis tool measures its own lines, and nothing else on
+            // screen is a pick while it is open.
+            if self.session.hover().is_some() {
+                self.ops.push(SessionOp::Hover(None));
+            }
+        } else if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
             for action in actions {
                 if skips_the_ray(action, step) {
                     continue;
@@ -2631,7 +2674,11 @@ impl ViewerBehavior<'_> {
             on_screen
                 .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
-        );
+        )
+        .with_axis(axis.as_ref());
+        if let Some(said) = axis.and_then(|axis| axis.said) {
+            response.clone().on_hover_text_at_pointer(said);
+        }
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
         // A hover on a stand-in names the node it stands in for, and one
         // on a lit site entity the failure that names it.
@@ -3280,13 +3327,85 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **The open axis tool's lines, picked and drawn**: the line under the
+    /// pointer, what it says, and the click's commit
+    /// ([`Self::axis_clicked`]) or why there is none. `None` with no axis
+    /// tool open.
+    fn axis_pick(
+        &mut self,
+        actions: &[input::PickAction],
+        cursor: Option<[f64; 2]>,
+        viewport: ViewportSize,
+        display: &DisplayView,
+    ) -> Option<AxisLines> {
+        let tool = self.tools.axis()?.clone();
+        let profile = tool.profile();
+        let lines = self.session.axis_lines(profile, tool.revolve());
+        let (Some(lines), Some((doc, evaluation))) = (lines, self.session.landed_pair()) else {
+            return Some(AxisLines::default());
+        };
+        let places = sketch::profile_lines(doc, evaluation, profile, display, self.delta.get());
+        let under = |at| crate::axispick::under(&lines, &places, self.camera, viewport, at);
+        let hovered = cursor.and_then(under);
+        let clicked = actions.iter().find_map(|action| match action {
+            input::PickAction::Select(at) => Some(under(*at)),
+            input::PickAction::Hover(_) | input::PickAction::ClearHover => None,
+        });
+        let mut offered = marks::LegLane::default();
+        let mut refused = marks::LegLane::default();
+        let mut lit = marks::LegLane::default();
+        for drawn in &places {
+            for (at, (line, polyline)) in lines.iter().zip(drawn).enumerate() {
+                let axis = matches!(line.line, crate::axispick::ProfileLine::Axis(_));
+                match (&line.refused, axis) {
+                    (None, _) if hovered == Some(at) => push_points(&mut lit, polyline),
+                    (None, _) => push_points(&mut offered, polyline),
+                    // A piece is drawn as the profile's outline already.
+                    (Some(_), true) => push_points(&mut refused, polyline),
+                    (Some(_), false) => {}
+                }
+            }
+        }
+        let said = hovered.map(|at| lines[at].said(doc, profile));
+        let missed = match clicked {
+            Some(Some(at)) if lines[at].refused.is_some() => Some(
+                crate::axispick::AxisEvent::Refused(lines[at].said(doc, profile)),
+            ),
+            Some(None) => Some(tool.missed()),
+            Some(Some(_)) | None => None,
+        };
+        if let Some(missed) = missed {
+            self.notices.push(frame::tool_notice(
+                &crate::tools::ToolNotice::Axis(missed),
+                Some((doc, evaluation)),
+            ));
+        } else if let Some(Some(at)) = clicked {
+            self.axis_clicked(&lines[at].line);
+        }
+        Some(AxisLines {
+            offered: offered.into_segments(),
+            refused: refused.into_segments(),
+            lit: lit.into_segments(),
+            said,
+        })
+    }
+
     /// **The selected revolve's axis, or the axes of the revolves that
     /// read the selected profile** ([`sketch::revolve_axes`]), drawn in
     /// the construction lane as `display` is seen
     /// ([`DisplayView::screen`]): a display aid sized on screen, so
     /// outside every fit.
+    ///
+    /// While an axis is picked, that of the revolve it is picked for, or
+    /// none for a new one: the profile's lines are on offer then, and
+    /// another revolve's axis would read as one of them.
     fn revolve_axes_lane(&self, display: &DisplayView) -> Vec<[f32; 3]> {
-        let crate::session::Selection::Node(selected) = self.session.selection() else {
+        let selected = match (self.tools.axis(), self.session.selection()) {
+            (Some(tool), _) => tool.revolve(),
+            (None, crate::session::Selection::Node(node)) => Some(*node),
+            (None, _) => None,
+        };
+        let Some(selected) = selected else {
             return Vec::new();
         };
         let Some((doc, evaluation)) = self.session.landed_pair() else {
@@ -3296,7 +3415,7 @@ impl ViewerBehavior<'_> {
         let axes = sketch::revolve_axes(
             doc,
             evaluation,
-            *selected,
+            selected,
             display,
             self.delta.get(),
             self.session.tol(),

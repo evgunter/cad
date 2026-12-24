@@ -8,7 +8,6 @@ use pncad::document::{
     Dimension, DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker,
     TracePassage, TraceSense,
 };
-use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
 
@@ -1249,8 +1248,9 @@ impl NewDatum {
     }
 }
 
-/// What the revolve button says, before the selected profile's name.
-pub(crate) const REVOLVE: &str = "Revolve";
+/// What the revolve button says: it opens the pick of the axis
+/// ([`ToolKind::RevolveAxis`]).
+pub(crate) const REVOLVE: &str = "Revolve…";
 
 crate::vocab::vocabulary! {
     /// **The tube buttons**, in the rows' order: each inserts a solid
@@ -1575,43 +1575,13 @@ fn withheld_commit_row(
     closing
 }
 
-/// **Why the revolve button cannot work out a default axis** for the
-/// selected profile, said on the disabled button.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NoAxis {
-    /// The landed evaluation answers an older document than the one
-    /// shown, so the profile's extent there may not be its extent now.
-    Evaluating,
-    /// The profile has no value in the current evaluation.
-    NoValue,
-    /// The profile has no loops: there is nothing to revolve.
-    NoLoops,
-    /// The extent, or the axis read off it, is not a finite number in
-    /// the working unit.
-    NotFinite,
-}
-
-impl NoAxis {
-    fn words(self) -> &'static str {
-        match self {
-            Self::Evaluating => {
-                "waiting for the profile to evaluate, to place the axis clear of it"
-            }
-            Self::NoValue => {
-                "the profile does not evaluate, so there is no extent to place the axis by"
-            }
-            Self::NoLoops => "the profile has no loops to revolve",
-            Self::NotFinite => "the profile's extent is not a finite number in the working unit",
-        }
-    }
-}
-
 /// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle, so the bound is never narrower than the profile.
-fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
+/// whole circle, so the bound is never narrower than the profile. `None`
+/// for a value that is no profile's, or a profile with no loops.
+fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
-        return Err(NoAxis::NoValue);
+        return None;
     };
     crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
         let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
@@ -1624,7 +1594,6 @@ fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 
         });
         vertices.chain(arcs).collect::<Vec<_>>()
     }))
-    .ok_or(NoAxis::NoLoops)
 }
 
 /// **The depth an extrude is inserted at**: a quarter
@@ -1647,40 +1616,6 @@ fn extrude_distance(
             crate::sketch::SCALED_SHARE * side
         });
     crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
-}
-
-/// **The x of a revolve's default axis**, written in the working unit,
-/// for a profile whose x extent in that unit is `lo..hi`: at least the
-/// extent's width left of it, rounded outward (further left) to a
-/// multiple of the power of ten below that width, so the slot reads
-/// like a number a person typed.
-///
-/// The axis runs along the profile's `+y` (the heading the revolve
-/// button inserts). `sweep::revolve` sweeps the side a quarter turn
-/// clockwise of the heading, which for `+y` is `+x`, so every point of
-/// the profile lies on it, at least one width clear. An axis on the
-/// extent's edge would make a solid of a rectangle but refuse a circle
-/// (an arc tangent to the axis) or a polygon touching it at one vertex;
-/// clear of it, every profile with loops revolves into a ring.
-fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
-    let width = hi - lo;
-    if !(width.is_finite() && width > 0.0 && lo.is_finite()) {
-        return Err(NoAxis::NotFinite);
-    }
-    let clear = lo - width;
-    #[allow(clippy::cast_possible_truncation)]
-    let exponent = libm::log10(width).floor() as i32;
-    let nearest = crate::props::round_at(clear, exponent);
-    let x = if nearest > clear {
-        crate::props::round_at(nearest - 10_f64.powi(exponent), exponent)
-    } else {
-        nearest
-    };
-    if x.is_finite() {
-        Ok(x)
-    } else {
-        Err(NoAxis::NotFinite)
-    }
 }
 
 /// **The tube a tube row's button commits**, its sizes read off what is
@@ -1795,6 +1730,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Loft => self.loft_tool_ui(ui),
             ToolKind::Shell => self.shell_tool_ui(ui),
             ToolKind::Repick => self.repick_tool_ui(ui),
+            ToolKind::RevolveAxis => self.axis_tool_ui(ui),
             ToolKind::ProfileOnFace => self.profile_on_face_ui(ui),
         }
     }
@@ -3260,14 +3196,13 @@ impl ViewerBehavior<'_> {
     /// `DocSession::require_kind` reads it), beside the selection and
     /// outside the collapsed creation sections ([`Self::create_bar_ui`]).
     ///
-    /// Each button inserts its node at default values, labelled `Kind N`
+    /// Extrude inserts its node at a default depth, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
     /// then selected ([`SessionOp::selects_what_it_makes`]), so its
-    /// Properties slot rows are where every value is written. The
-    /// revolve's axis is placed off the profile's extent in the
-    /// evaluation of the document as it stands ([`revolve_axis_x`]);
-    /// until that evaluation lands, or where it holds no extent, the
-    /// button is disabled and says why.
+    /// Properties slot rows are where every value is written. Revolve
+    /// opens the pick of the line it turns about, since no default is one
+    /// a person would keep, and the click in the picture inserts it the
+    /// same way ([`Self::axis_clicked`]).
     pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
         let selected_profile = self.session.selection().node().is_some_and(|node| {
             admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
@@ -3315,60 +3250,37 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The Extrude and Revolve buttons**, each enabled only while it
-    /// would produce something ([`Self::sweep_admission`]); Revolve
-    /// waits too for the extent its axis is placed by.
+    /// would produce something ([`Self::sweep_admission`]).
     fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
         let admitted = self.sweep_admission();
         let notation = *self.notation;
-        let in_unit = |metres: f64| notation.length.def().quotient(metres);
-        let extent = match &admitted {
-            Err(_) => Err(NoAxis::NoLoops),
-            Ok(_) if self.session.busy() => Err(NoAxis::Evaluating),
-            Ok(profile) => self
-                .session
-                .evaluation()
-                .and_then(|evaluation| evaluation.value(*profile))
-                .ok_or(NoAxis::NoValue)
-                .and_then(profile_extent),
-        };
-        let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
+        // Of the document as it stands, so none while its run is awaited.
+        let extent = (admitted.as_ref().ok())
+            .filter(|_| !self.session.busy())
+            .and_then(|profile| self.session.evaluation()?.value(*profile))
+            .and_then(profile_extent);
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
         let waits = admitted.as_ref().err().map(String::as_str);
         if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
             && let Ok(profile) = admitted
         {
-            match extrude_distance(extent.ok(), notation.length) {
+            match extrude_distance(extent, notation.length) {
                 Ok(distance) => {
                     pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                 }
                 Err(error) => refused = Some((FormKind::Extrude, error)),
             }
         }
-        let revolve_waits = waits.or(axis_x.err().map(NoAxis::words));
-        if crate::widgets::gated_button(ui, egui::Button::new(REVOLVE), revolve_waits, None)
-            && let (Ok(profile), Ok(x)) = (&admitted, axis_x)
+        let goes = self.leaving_loses(Way::Open(ToolKind::RevolveAxis));
+        let revolve = egui::Button::new(REVOLVE);
+        if crate::widgets::gated_button(ui, revolve, waits, goes.as_deref())
+            && let Ok(profile) = admitted
         {
-            let op = || {
-                Ok(SessionOp::AddRevolve {
-                    // period: angle — an angle by construction at f64, where Period::angle() would
-                    // read the same τ
-                    profile: *profile,
-                    axis: pncad::document::Pose2Def::moved(
-                        pncad::document::SketchAxis::Y,
-                        [
-                            Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
-                            notation.length_literal(0.0)?,
-                        ],
-                        notation.angle_literal(0.0)?,
-                    ),
-                    angle: notation.angle_literal(core::f64::consts::TAU)?,
-                })
-            };
-            match op() {
-                Ok(op) => pushed = Some((REVOLVE_NOUN, op)),
-                Err(error) => refused = Some((FormKind::Revolve, error)),
-            }
+            self.tools.open_axis(crate::axispick::AxisTool::revolving(
+                self.session.committed_doc(),
+                profile,
+            ));
         }
         if let Some((noun, op)) = pushed {
             self.push_labelled(noun, op);
@@ -3636,7 +3548,7 @@ impl ViewerBehavior<'_> {
             let evaluation = session.evaluation()?;
             sections
                 .iter()
-                .filter_map(|&node| profile_extent(evaluation.value(node)?).ok())
+                .filter_map(|&node| profile_extent(evaluation.value(node)?))
                 .filter_map(crate::sketch::longer_side)
                 .reduce(f64::max)
         };
@@ -3801,6 +3713,71 @@ impl ViewerBehavior<'_> {
             )),
         ) {
             self.tools.clear_picks();
+        }
+    }
+
+    /// **The axis tool's panel**, in the inspector's first rows while it is
+    /// open: what to click, and what is in the way where no line of the
+    /// profile will do. The lines are in the picture, and the click there
+    /// is the commit ([`Self::axis_clicked`]), so Cancel is its one button.
+    pub(crate) fn axis_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.axis().cloned() else {
+            return;
+        };
+        let doc = self.session.committed_doc();
+        let profile = nodes::name_of(doc, tool.profile());
+        let turned = tool
+            .revolve()
+            .map_or_else(|| profile.clone(), |revolve| nodes::name_of(doc, revolve));
+        crate::widgets::message(
+            ui,
+            ToolKind::RevolveAxis.says(&format_args!(
+                "click the line {turned} turns about: a straight side of {}, or its x or y axis",
+                match tool.revolve() {
+                    Some(_) => profile.as_str(),
+                    None => "it",
+                },
+            )),
+        );
+        let lines = self.session.axis_lines(tool.profile(), tool.revolve());
+        super::hold::block(ui, "axis withheld", |ui| {
+            let why = match lines {
+                None => format!("{profile} has no lines to pick until it evaluates"),
+                Some(lines) if lines.iter().all(|line| line.refused.is_some()) => format!(
+                    "{profile} can turn about none of its lines: draw it to one side of its x \
+                     or y axis, or with a straight side to turn about. A line's hover says why"
+                ),
+                Some(_) => return,
+            };
+            crate::widgets::message_toned(ui, why, &self.theme, Tone::Advisory);
+        });
+        if ui.button(crate::widgets::CANCEL).clicked() {
+            self.tools.close();
+        }
+    }
+
+    /// **A click on `line` while the axis tool is open**: the revolve made
+    /// about it, a whole turn, labelled as a sweep's button labels its
+    /// node, or the one there is turned about it instead. One that turns
+    /// about it already is left as it is, and the pick is over.
+    pub(crate) fn axis_clicked(&mut self, line: &crate::axispick::ProfileLine) {
+        let Some(tool) = self.tools.axis() else {
+            return;
+        };
+        // period: angle — an angle by construction at f64, where
+        // Period::angle() would read the same τ
+        let full = match self.notation.angle_literal(core::f64::consts::TAU) {
+            Ok(full) => full,
+            Err(error) => {
+                self.notices
+                    .push(frame::tool_news(&FormKind::Revolve.refuses(&error)));
+                return;
+            }
+        };
+        match tool.op(self.session.committed_doc(), line, full) {
+            Some(op @ SessionOp::AddRevolve { .. }) => self.push_labelled(REVOLVE_NOUN, op),
+            Some(op) => self.ops.push(op),
+            None => self.tools.close(),
         }
     }
 
@@ -5043,20 +5020,20 @@ mod tone_tests {
     }
 }
 
-/// **A revolve's default axis**: off the profile's whole extent, arcs
-/// included, and written as a round number in the working unit.
+/// **An extrude's default depth**: off the profile's whole extent, arcs
+/// included, at one figure of the working unit.
 #[cfg(test)]
-mod revolve_default_axis {
+mod extrude_default_depth {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use pncad::document::{Doc, LoopProgram, ProfileProgram};
     use pncad::geom_core::Tol;
 
-    use super::{NoAxis, profile_extent, revolve_axis_x};
+    use super::profile_extent;
     use crate::session::{DocSession, SessionOp};
 
     /// The x extent of a profile of `loops`, as the evaluation holds it.
-    fn extent(loops: Vec<LoopProgram<pncad::document::Formula>>) -> Result<(f64, f64), NoAxis> {
+    fn extent(loops: Vec<LoopProgram<pncad::document::Formula>>) -> Option<(f64, f64)> {
         let tol = Tol::witness();
         let mut session =
             DocSession::inline(Doc::<ProfileProgram>::empty_derived("axis", tol), tol);
@@ -5071,7 +5048,7 @@ mod revolve_default_axis {
     }
 
     /// **A circle split only at its top and bottom has vertices that
-    /// span no x**: its extent is its arcs' circles', so the axis is
+    /// span no x**: its extent is its arcs' circles', so the depth is
     /// read off the circle and not off its seam.
     #[test]
     fn the_extent_reaches_an_arcs_circle_where_no_vertex_does() {
@@ -5085,8 +5062,8 @@ mod revolve_default_axis {
     }
 
     #[test]
-    fn a_profile_with_no_loops_has_no_extent_to_place_an_axis_by() {
-        assert_eq!(extent(Vec::new()), Err(NoAxis::NoLoops));
+    fn a_profile_with_no_loops_has_no_extent() {
+        assert_eq!(extent(Vec::new()), None);
     }
 
     /// **An extrude's default depth is a quarter of its profile's longer
@@ -5113,32 +5090,6 @@ mod revolve_default_axis {
                 "{extent:?} reads {got}, not {want}"
             );
         }
-    }
-
-    /// **The axis is rounded outward to a round number**, and stays at
-    /// least the extent's width clear of it.
-    #[test]
-    fn the_axis_is_a_round_number_at_least_a_width_clear() {
-        // (lo, hi) in the working unit, and the axis it gets.
-        for (lo, hi, want) in [
-            // A 10 mm circle at 15..25 mm: clear of 5, rounded to 10s.
-            (15.0, 25.0, 0.0),
-            // Its width a hair under 10 rounds to 1s instead.
-            (15.000_000_000_000_002, 25.0, 5.0),
-            // The same circle in inches.
-            (0.015 / 0.0254, 0.025 / 0.0254, 0.1),
-            // In metres.
-            (0.015, 0.025, 0.0),
-            // A rectangle wholly at negative x, in metres.
-            (-0.05, -0.0373, -0.07),
-            (120.0, 470.0, -300.0),
-        ] {
-            let x = revolve_axis_x(lo, hi).expect("a finite extent");
-            assert_eq!(x, want, "{lo}..{hi}");
-            assert!(x <= lo - (hi - lo), "{lo}..{hi}: {x} is a width clear");
-            assert_eq!(format!("{x}"), format!("{want}"), "reads as typed");
-        }
-        assert_eq!(revolve_axis_x(0.0, f64::INFINITY), Err(NoAxis::NotFinite));
     }
 }
 

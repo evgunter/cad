@@ -3980,7 +3980,13 @@ impl eframe::App for ViewerApp {
         // Last in the frame, after every other reader of Escape has
         // drawn (`widgets::escape`).
         if crate::widgets::escape::unclaimed(ui.ctx()) {
-            self.close_floating_windows();
+            // The axis pick is one click and holds nothing, so Escape is
+            // its Cancel, ahead of the windows.
+            if self.tools.axis().is_some() {
+                self.tools.close();
+            } else {
+                self.close_floating_windows();
+            }
         }
     }
 
@@ -6552,7 +6558,7 @@ mod properties_pane_tests {
         };
         use crate::tools::ToolKind;
         Host::Section(match kind {
-            ToolKind::Loft | ToolKind::ProfileOnFace => ADD_FEATURE,
+            ToolKind::Loft | ToolKind::ProfileOnFace | ToolKind::RevolveAxis => ADD_FEATURE,
             ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split

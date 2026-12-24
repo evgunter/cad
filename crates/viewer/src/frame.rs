@@ -237,6 +237,7 @@ use pncad::document::{
 use pncad::prelude::{EntityKind, StableName};
 use pncad::quantity::LengthUnit;
 
+use crate::axispick::AxisEvent;
 use crate::blend::BlendEvent;
 use crate::camera::CameraError;
 use crate::camera::Folded;
@@ -2417,8 +2418,12 @@ pub fn tool_notice(
 ) -> Message {
     // A miss is about the open tool, so it retires with it.
     let subject = match notice {
-        ToolNotice::Missed { .. } => Subject::Tool,
-        ToolNotice::Place(_)
+        ToolNotice::Missed { .. }
+        | ToolNotice::Axis(AxisEvent::Missed(_) | AxisEvent::Refused(_) | AxisEvent::NotALine(_)) => {
+            Subject::Tool
+        }
+        ToolNotice::Axis(AxisEvent::Gone(_))
+        | ToolNotice::Place(_)
         | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
@@ -2455,7 +2460,11 @@ pub fn tool_notice(
         ToolNotice::Shell(event) => shell_retold(event),
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
-        ToolNotice::Missed { .. } => Retold::Again,
+        ToolNotice::Missed { .. }
+        | ToolNotice::Axis(AxisEvent::Missed(_) | AxisEvent::Refused(_) | AxisEvent::NotALine(_)) => {
+            Retold::Again
+        }
+        ToolNotice::Axis(AxisEvent::Gone(_)) => Retold::Never,
         // Each holder's event, retold as its own tool's is.
         ToolNotice::Repick(event, _) => match event {
             crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })

@@ -1133,7 +1133,7 @@ fn a_refused_re_pick_says_the_doors_refusal_and_records_nothing() {
 /// writes a read's role, the same dry run admits the pick.
 #[test]
 fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
     let mut tools = Tools::new();
     tools.open_repick(repick.clone());
     assert_eq!(
@@ -3133,14 +3133,21 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Loft => tools.loft().is_some(),
         ToolKind::Shell => tools.shell().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
+        ToolKind::RevolveAxis => tools.axis().is_some(),
         ToolKind::ProfileOnFace => tools.on_face().is_some(),
     })
 }
 
-/// **The re-pick tool opened on a live split's plane**: the one kind
-/// [`Tools::open`] does not open, since it holds a pick for a slot it
-/// is opened on ([`Tools::open_repick`]).
-fn a_split_plane_repick() -> viewer::combine::RepickTool {
+/// **The two kinds [`Tools::open`] does not open**, each opened on what
+/// it picks for: the re-pick tool on a live split's plane
+/// ([`Tools::open_repick`]), and the axis tool on a profile
+/// ([`Tools::open_axis`]).
+struct Aimed {
+    repick: viewer::combine::RepickTool,
+    axis: viewer::axispick::AxisTool,
+}
+
+fn aimed_tools() -> Aimed {
     let tol = Tol::witness();
     let mut session = session(tol);
     let block = common::xy_box_in(&mut session, A);
@@ -3152,19 +3159,23 @@ fn a_split_plane_repick() -> viewer::combine::RepickTool {
             plane,
         },
     );
-    viewer::combine::RepickTool::aimed(
-        session.committed_doc(),
-        split,
-        OperandSlot::Tool,
-        session.tol(),
-    )
-    .expect("a split's plane re-picks")
+    let doc = session.committed_doc();
+    let repick = viewer::combine::RepickTool::aimed(doc, split, OperandSlot::Tool, session.tol())
+        .expect("a split's plane re-picks");
+    let profile = (doc.ids().into_iter())
+        .find(|&id| matches!(doc.node(id), Some(Node::Profile(_))))
+        .expect("the box's profile");
+    Aimed {
+        repick,
+        axis: viewer::axispick::AxisTool::revolving(doc, profile),
+    }
 }
 
-/// Open `kind`, the re-pick tool on `repick`'s slot.
-fn open_kind(tools: &mut Tools, kind: ToolKind, repick: &viewer::combine::RepickTool) {
+/// Open `kind`, on what `aimed` holds for it.
+fn open_kind(tools: &mut Tools, kind: ToolKind, aimed: &Aimed) {
     match kind {
-        ToolKind::Repick => tools.open_repick(repick.clone()),
+        ToolKind::Repick => tools.open_repick(aimed.repick.clone()),
+        ToolKind::RevolveAxis => tools.open_axis(aimed.axis.clone()),
         _ => tools.open(kind),
     }
 }
@@ -3174,7 +3185,7 @@ fn open_kind(tools: &mut Tools, kind: ToolKind, repick: &viewer::combine::Repick
 /// whichever was open.
 #[test]
 fn only_one_modal_tool_is_open_at_a_time() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
     let mut tools = Tools::new();
     assert_eq!(
         open_flags(&tools),
@@ -3183,8 +3194,8 @@ fn only_one_modal_tool_is_open_at_a_time() {
     );
     for opened in ToolKind::ALL {
         for previous in ToolKind::ALL {
-            open_kind(&mut tools, previous, &repick);
-            open_kind(&mut tools, opened, &repick);
+            open_kind(&mut tools, previous, &aimed);
+            open_kind(&mut tools, opened, &aimed);
             assert_eq!(
                 tools.open_kind(),
                 Some(opened),
@@ -3664,7 +3675,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
 /// different tool authors — or one no tool does — closes nothing.
 #[test]
 fn a_tool_closes_on_its_own_committed_edit() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
     let edits = [
         (
             ToolKind::Boolean,
@@ -3737,7 +3748,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
     let mut tools = Tools::new();
     for (author, op) in edits.iter().chain(&labelled) {
         for open in ToolKind::ALL {
-            open_kind(&mut tools, open, &repick);
+            open_kind(&mut tools, open, &aimed);
             assert_eq!(tools.open_kind(), Some(open), "{open:?} is open");
             assert_eq!(
                 tools.commits_open_tool(op),
@@ -3768,7 +3779,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
         SessionOp::Undo,
     ] {
         for open in ToolKind::ALL {
-            open_kind(&mut tools, open, &repick);
+            open_kind(&mut tools, open, &aimed);
             assert!(!tools.commits_open_tool(&op), "{op:?} with {open:?} open");
         }
     }
@@ -4177,11 +4188,11 @@ fn shelled(
 /// before the row compiles.
 #[test]
 fn each_tool_narrows_the_cursor_to_what_it_can_use() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
     let mut tools = Tools::new();
     assert_eq!(tools.pick_kinds(), PickKinds::Any, "the bare cursor's rule");
     for kind in ToolKind::ALL {
-        open_kind(&mut tools, kind, &repick);
+        open_kind(&mut tools, kind, &aimed);
         let want = match kind {
             // The mirror's and the split's plane is a face or a datum,
             // and their body is picked by a face too; the placement
@@ -4198,6 +4209,8 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             // Its slot's: a split's plane is a face, a datum's frame
             // being what the slot door cannot write.
             ToolKind::Repick => PickKinds::FacesOnly,
+            // It measures its own lines, and holds no pick of these.
+            ToolKind::RevolveAxis => PickKinds::Any,
             // A profile is drawn on a face or a datum.
             ToolKind::ProfileOnFace => PickKinds::FacesAndDatums,
         };
@@ -4792,6 +4805,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Assertion => continue,
             // Its sections are profiles, which a face pick never is.
             ToolKind::Loft => continue,
+            // Opened on a profile, never by kind, and it seats a line.
+            ToolKind::RevolveAxis => continue,
             // Opened on a live node's slot, never by kind: this document
             // holds no node with a body seat to open it on. Its body
             // seat is a `Seats`, the one this row reads for the split's.

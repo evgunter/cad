@@ -2501,6 +2501,9 @@ pub enum Repicked {
     /// A frame the document defines, read as it is: the datum a profile
     /// is drawn on, by its frame.
     Frame(VarId),
+    /// The line a revolve turns about, whole: along a piece of its
+    /// profile, or one of the profile's axes moved.
+    Line(pncad::document::Pose2Def<Formula>),
     /// Entities picked on one body, by name: a blend's edges, a shell's
     /// open faces, read as their insert reads them.
     Entities {

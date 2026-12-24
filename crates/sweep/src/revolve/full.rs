@@ -109,8 +109,7 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
-    let outer = collapse_runs(&loops[0], &classes[0], 0, band)?;
-    let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, 0)?;
+    let AxisContact { outer, runs, gaps } = axis_contact(frame, &loops[0], &classes[0], band)?;
     let (mut out, pockets) = match runs[..] {
         [] if profile::validate::is_full_turn(&outer.segs) => {
             (build_turn_lamina(frame, &outer, theta, tol)?, Vec::new())
@@ -124,7 +123,9 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
             Vec::new(),
         ),
         _ => {
-            let (filled, pockets) = gap_stretches(frame, &outer, &runs, band)?;
+            let Some((filled, pockets)) = gaps else {
+                unreachable!("several axis runs leave stretches between them")
+            };
             let wire = Wire::of(&outer, filled.start, filled.len);
             (build_wire(frame, &wire, theta, band, tol)?, pockets)
         }
@@ -210,6 +211,34 @@ fn fill<K: Copy>(into: &mut [Option<K>], from: &[Option<K>]) {
 struct Stretch {
     start: usize,
     len: usize,
+}
+
+/// **How the outer loop meets the axis of a full turn**, its walls'
+/// runs collapsed.
+pub(super) struct AxisContact<T: Decide> {
+    /// The collapsed loop.
+    outer: Collapsed<T>,
+    /// Its maximal runs along the axis.
+    runs: Vec<AxisRun>,
+    /// The stretches between them, where there are several
+    /// ([`gap_stretches`]).
+    gaps: Option<(Stretch, Vec<Stretch>)>,
+}
+
+/// [`AxisContact`], or the refusal of a loop that a full turn would
+/// pinch: decided, and nothing built.
+pub(super) fn axis_contact<T: Decide>(
+    frame: &AxisFrame<T>,
+    segs: &[SweptSeg<T>],
+    cls: &LoopClasses<T>,
+    band: Band,
+) -> Result<AxisContact<T>, RevolveError> {
+    let outer = collapse_runs(segs, cls, 0, band)?;
+    let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, 0)?;
+    let gaps = (runs.len() > 1)
+        .then(|| gap_stretches(frame, &outer, &runs, band))
+        .transpose()?;
+    Ok(AxisContact { outer, runs, gaps })
 }
 
 /// The stretches between a loop's axis runs (k ≥ 2), sorted by what

@@ -3920,7 +3920,7 @@ fn best_segment(
 /// scaled by `ViewportSize`, which nothing bounds above. The caller
 /// admits on the answer rather than on the inputs for exactly that
 /// reason ([`best_segment`]).
-fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
+pub(crate) fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length2 = dx.powi(2) + dy.powi(2);
     // A segment whose endpoints project to one pixel is a point.

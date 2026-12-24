@@ -367,6 +367,7 @@ impl ViewerBehavior<'_> {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
+                self.axis_row_ui(ui, node);
                 self.slot_rows_ui(ui, node, &rows);
             }
             EditSurface::Profile => self.edit_profile_ui(ui, node),
@@ -763,6 +764,42 @@ impl ViewerBehavior<'_> {
         }
         for row in rows {
             self.slot_row_ui(ui, node, row);
+        }
+    }
+
+    /// **A revolve's axis, as a row above its values**: the line it turns
+    /// about in words ([`crate::axispick::axis_said`]), the door that picks
+    /// another in the picture, and **Flip**, which turns it the other way
+    /// by negating its angle. Nothing for a node with no such line. The
+    /// numbers a moved axis has are rows of their own under it.
+    fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let doc = self.session.committed_doc();
+        let Some(said) = crate::axispick::axis_said(doc, node) else {
+            return;
+        };
+        let waits = self
+            .drafts
+            .leaving_loses(None)
+            .map(crate::offer::waits_for_the_outline);
+        let (mut pick, mut flip) = (false, false);
+        crate::widgets::row(ui, |ui| {
+            ui.label(format!("{AXIS_ROW}: {said}"));
+            pick = waiting_door(ui, waits.as_deref(), PICK_AXIS, |ui| {
+                ui.label("click the line it turns about in the picture");
+            });
+            flip = waiting_door(ui, waits.as_deref(), FLIP, |ui| {
+                ui.label("turn the other way about the same line: the angle is negated");
+            });
+        });
+        if pick && let Some(tool) = crate::axispick::AxisTool::of(doc, node) {
+            self.tools.open_axis(tool);
+        }
+        if flip && let Some(text) = props::negated_text(doc, node, SlotId::RevolveAngle) {
+            self.ops.push(SessionOp::SetSlotExpression {
+                node,
+                slot: SlotId::RevolveAngle,
+                text,
+            });
         }
     }
 
@@ -2825,6 +2862,15 @@ fn drawn_on_ui(
     });
     opened
 }
+
+/// The name a revolve's axis row opens with.
+pub(crate) const AXIS_ROW: &str = "axis";
+
+/// The button on a revolve's axis row that picks another line.
+pub(crate) const PICK_AXIS: &str = "Re-pick…";
+
+/// The button on a revolve's axis row that turns it the other way.
+pub(crate) const FLIP: &str = "Flip";
 
 /// The button that takes a profile off its frame.
 pub(crate) const DRAW_FREE: &str = "Draw free";

@@ -2646,20 +2646,9 @@ fn revolve_axis(
     // The axis and the drawing both stand in the profile's space, the
     // drawing on the frame the profile is drawn on ([`drawn_plane`]).
     let (foot, dir) = (line.foot(), line.dir().get());
-    // The span of the profile's points along the axis, and a margin.
-    let (lo, hi) = drawn
-        .loops
-        .iter()
-        .flat_map(|lp| lp.points.iter().copied())
-        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
-            (lo.min(t), hi.max(t))
-        });
-    if lo > hi {
+    let Some([tail, head]) = beside(&drawn, foot, dir) else {
         return Vec::new();
-    }
-    let margin = 0.15 * (hi - lo);
-    let [tail, head] = [foot + dir * (lo - margin), foot + dir * (hi + margin)];
+    };
     // The tail, the head, and the tail stood off along the plane's
     // normal: three points each drawing carries as it carries the
     // profile's outline, the normal read back off the carried pair.
@@ -2687,10 +2676,82 @@ fn revolve_axis(
         .collect()
 }
 
+/// **The stretch of the line through `foot` along the unit `dir` that is
+/// drawn beside `drawn`**: the span of its points along the line, and a
+/// margin past each end. `None` for a drawing with no points.
+fn beside(
+    drawn: &CommittedProfile,
+    foot: Point3<f64>,
+    dir: pncad::geom_core::Vec3<f64>,
+) -> Option<[Point3<f64>; 2]> {
+    let (lo, hi) = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| lp.points.iter().copied())
+        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+            (lo.min(t), hi.max(t))
+        });
+    let margin = 0.15 * (hi - lo);
+    (lo <= hi).then(|| [foot + dir * (lo - margin), foot + dir * (hi + margin)])
+}
+
+/// **The lines of `profile` as an axis pick draws them**: at each place
+/// the picture shows the profile, a polyline a line, in the order
+/// [`crate::axispick::candidates`] lists them — each piece of the
+/// validated value, then its x and its y axis, drawn beside it
+/// ([`beside`]). Carried as the outline is, and drawn though the profile
+/// or its space is hidden: they are what is being picked. Empty for a
+/// profile with no value.
+#[must_use]
+pub fn profile_lines(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    profile: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+) -> Vec<Vec<Vec<Point3<f64>>>> {
+    let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
+        return Vec::new();
+    };
+    if !matches!(drawn.kind, OutlineDrawing::Profile) {
+        return Vec::new();
+    }
+    let mut lines: Vec<Vec<Point3<f64>>> = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| (0..lp.vertices.len()).map(|leg| leg_points(lp, leg)))
+        .map(|leg| {
+            leg.into_iter()
+                .map(|[x, y]| drawn.plane.to_world(Point2::new(x, y)))
+                .collect()
+        })
+        .collect();
+    let frame = drawn.plane.frame();
+    for dir in [frame.u(), frame.v()] {
+        lines.push(beside(&drawn, frame.origin(), dir.get()).map_or_else(Vec::new, Vec::from));
+    }
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    shown_placings(doc, evaluation, &shown, doc.node_space(profile))
+        .into_iter()
+        .map(|(space, copy, placing)| {
+            let map = display.outline_map(crate::display::FrameKey::drawn(space, profile), copy);
+            let carry = |p: Point3<f64>| {
+                let p = placing.transform_point(p);
+                map.map_or(p, |map| map.transform_point(p))
+            };
+            lines
+                .iter()
+                .map(|line| line.iter().map(|&p| carry(p)).collect())
+                .collect()
+        })
+        .collect()
+}
+
 /// **A revolve's angle as it evaluates** under the document's
 /// variables ([`crate::props::formula_row`]), radians; `None` where it
 /// has no one value.
-fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
+pub(crate) fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
     let expr = doc.slot_expansion(revolve, SlotId::RevolveAngle)?;
     let row = crate::props::formula_row(
         doc,
