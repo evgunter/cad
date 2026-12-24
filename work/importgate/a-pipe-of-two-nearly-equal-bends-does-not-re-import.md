@@ -5,6 +5,7 @@ title: A pipe whose two bends have nearly equal rings finishes and exports, and 
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
+pr: 10588
 branch: importgate/equal-bends
 priority: P2
 cost: M
