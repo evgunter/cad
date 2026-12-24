@@ -5,6 +5,7 @@ title: The overlap witness reads a boundary piece's midpoint by its tangents whe
 status: open
 opened: 2026-12-24
 priority: P0
+cost: M
 ---
 
 Found by OVOID's `ovoid/meeting-kind` lane (2026-12-24), in its audit of

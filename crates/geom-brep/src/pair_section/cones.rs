@@ -283,7 +283,9 @@ pub const CONES_PARALLEL: &str = "two cones of one aperture on parallel axes mee
 struct Carrier<T: Real> {
     apex: Point3<T>,
     axis: Vec3<T>,
-    /// The cone's own seam, squared to its axis.
+    /// The axis as the frame holds it, a witness.
+    axis_unit: geom_core::UnitVec3<T>,
+    /// The cone's own seam, square to its axis by its frame.
     seam: Vec3<T>,
     sc: (T, T),
 }
@@ -298,7 +300,7 @@ fn read_across<T: Decide>(
 ) -> Result<Decided, SectionError> {
     decide_across_reported([decision, decision.floor()], datum, swing, band)
         .map(|(sign, margin)| Decided { sign, margin })
-        .map_err(|e| SectionError::Escalated(e.erased()))
+        .map_err(SectionError::undecided)
 }
 
 /// `Ok` where the margin decides, the predicate named.
@@ -307,7 +309,7 @@ fn read<T: Decide>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<Decided, SectionError> {
-    decide_reported(decision, margin, band).map_err(|e| SectionError::Escalated(e.erased()))
+    decide_reported(decision, margin, band).map_err(SectionError::undecided)
 }
 
 /// **A cone's convention**, its half-angle strictly inside a right angle,
@@ -343,11 +345,11 @@ fn carrier<T: Decide>(
             Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
         }
     }
-    let square = frame.square();
     Ok(Some(Carrier {
         apex,
-        axis: square.axis,
-        seam: square.u_ref,
+        axis: frame.axis(),
+        axis_unit: frame.axis_unit(),
+        seam: frame.u_ref(),
         sc,
     }))
 }
@@ -783,8 +785,8 @@ impl<T: Decide> ConeRuledPose<T> {
             Form::cone(
                 geom::Line {
                     origin: c.apex,
-                    // `Frame::square`'s axis, a normalization: checked.
-                    dir: geom_core::UnitVec3::checked(c.axis),
+                    // The cone's frame axis, its witness.
+                    dir: c.axis_unit,
                 },
                 c.sc.1,
             )
@@ -1439,7 +1441,7 @@ fn crossing_turn<T: Decide>(
 ) -> Result<(bool, Vec3<T>), SectionError> {
     let sine = lines[0].cross(lines[1]).dot(normal);
     match geom_core::k_stats::decide(RulingRead::CrossingTurn, Margin::levered(sine, lever), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+        .map_err(SectionError::undecided)?
     {
         Sign::Positive => Ok((false, lines[1])),
         Sign::Negative => Ok((true, -lines[1])),
@@ -1498,7 +1500,7 @@ fn crossing_side<T: Decide>(
         Margin::sagitta(bend.curvature(), lever),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?
+    .map_err(SectionError::undecided)?
     {
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
