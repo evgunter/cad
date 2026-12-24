@@ -2088,15 +2088,15 @@ fn two_seams_round_a_whole_turn_leave_one() {
 /// **Random seams never change an answer** ([`slot`]): random mouths and
 /// ends, above the rod's wall and below it, up to two seams on the rod and
 /// one on the bore, each half the time on another edge's ray, and half the
-/// time a plane across. A pose and the same pose without a seam answer
-/// alike, or one of them reads in band, which few do. Red where a join
-/// loses a sheet, or bounds it by the wrong edge.
+/// time a plane across. A pose and the same pose without a seam are never a
+/// rest and a crossing, and few are read one way and not the other. Red
+/// where a join loses a sheet, or bounds it by the wrong edge.
 #[test]
 fn random_seams_never_change_an_answer() {
     let p = Point3::<f64>::origin();
     let mut rng = fuzz::start("link_seams");
     let mut unit = || rng.unit();
-    let (mut rests, mut crossings, mut met, mut in_band) = (0, 0, 0, 0);
+    let (mut rests, mut crossings, mut met, mut half_read) = (0, 0, 0, 0);
     for i in 0..fuzz::scaled(100) {
         let mouth = 50.0 + 120.0 * unit();
         let end = mouth + 5.0 + (395.0 - mouth) * unit();
@@ -2129,13 +2129,6 @@ fn random_seams_never_change_an_answer() {
             bore_seam: (unit() < 0.5).then_some(on_bore),
             ..plain
         };
-        // A corner within a degree of half a turn may not read at a coarse
-        // band, seam or none, so no face of the rod is drawn as one.
-        let rod = [Some(45.0), at.seams[0], at.seams[1], Some(end)];
-        let edges = || rod.into_iter().flatten();
-        if edges().any(|a| edges().any(|b| (b - a - 180.0).abs() < 1.0)) {
-            continue;
-        }
         met += usize::from(at.seams[0] == Some(mouth));
         let across = (unit() < 0.5).then(|| unit() * core::f64::consts::PI);
         let answer = |at| {
@@ -2145,38 +2138,26 @@ fn random_seams_never_change_an_answer() {
         };
         let (want, got) = (answer(plain), answer(at));
         // A corner near half a turn, or a mouth near where the walls meet
-        // again, may read in band whole and not in parts, or in parts and
-        // not whole.
-        if [&want, &got].contains(&&TouchVerdict::Unread(TouchUnread::InBand)) {
-            in_band += 1;
-            continue;
+        // again, may be too near the band to read whole and not in parts, or
+        // in parts and not whole.
+        match (&want, &got) {
+            (TouchVerdict::Rest(_), TouchVerdict::Rest(_)) => rests += 1,
+            (TouchVerdict::Crossing, TouchVerdict::Crossing) => crossings += 1,
+            (TouchVerdict::Unread(_), TouchVerdict::Unread(_)) => {}
+            (TouchVerdict::Unread(_), _) | (_, TouchVerdict::Unread(_)) => half_read += 1,
+            _ => panic!(
+                "{i}: {at:?}, {across:?}: {got:?}, not {want:?}; {}",
+                fuzz::replay()
+            ),
         }
-        match want {
-            TouchVerdict::Rest(_) => rests += 1,
-            TouchVerdict::Crossing => crossings += 1,
-            TouchVerdict::Unread(_) => {
-                assert!(
-                    matches!(got, TouchVerdict::Unread(_)),
-                    "{i}: {at:?}, {across:?}: {got:?}, with no seam {want:?}; {}",
-                    fuzz::replay()
-                );
-                continue;
-            }
-        }
-        assert_eq!(
-            core::mem::discriminant(&got),
-            core::mem::discriminant(&want),
-            "{i}: {at:?}, {across:?}: {got:?}, not {want:?}; {}",
-            fuzz::replay()
-        );
     }
     assert!(
         rests > 5 && crossings > 5 && met > 5,
         "{rests} rests, {crossings} crossings, {met} seams along the arc"
     );
     assert!(
-        20 * in_band < rests + crossings,
-        "{in_band} in band beside {rests} rests and {crossings} crossings"
+        20 * half_read < rests + crossings,
+        "{half_read} read one way only, beside {rests} rests and {crossings} crossings"
     );
 }
 

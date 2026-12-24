@@ -16,10 +16,11 @@ sides are read as two corners. Where one of them turns nearly half a turn,
 the link refuses at ε 1e-6, `InBand` or `Curved(Unreadable)`, though the same
 link without the seam rests.
 
-`link::lens_rows::random_seams_never_change_an_answer`, 60,000 random links
-at each ε: 4 such links met at 1e-6 before the run stopped at the fourth,
-at 19,583. Their corners are 0.05, 0.10, 0.25 and 0.27 degrees off half a
-turn. None at 1e-9 or at 1e-12. The row now draws no corner within a degree.
+Met by `link::lens_rows::random_seams_never_change_an_answer` at high effort:
+4 such links in 19,583 at 1e-6, their corners 0.05, 0.10, 0.25 and 0.27
+degrees off half a turn, and none in 60,000 at 1e-9 or at 1e-12. The row
+counts them, with the links whose slot opens within a degree of where the two
+walls cross, and asks that they be few.
 
 Not traced to the reading that is in band. It refuses and never answers
 wrongly. A seam at a half turn exactly, as an extruded wall's are, reads.
