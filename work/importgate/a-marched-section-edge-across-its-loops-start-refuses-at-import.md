@@ -49,7 +49,11 @@ ends whichever way the loop's start falls, and `TAIL_TURBINE` importing
 
 A marched loop is turned to run with the printed edge and then opened at the
 middle of the part the edge leaves out (`build.rs`, `opened`), so the edge's
-ends read in order on it wherever the loop's own start falls.
+ends read in order on it wherever the loop's own start falls. A foot on a
+loop is `geom::PeriodicNurbs3::project`'s, in the carrier's own parameter
+whichever way the loop runs, and past the loop's start where the foot is
+there. `a_split_marched_loop_reads_back_in_either_sense` holds it on bodies
+the kernel builds.
 `TAIL_TURBINE.stp` imports at ε 1e-9, 1e-6 and 1e-12, at 82452.623 mm³
 against Open CASCADE's 82452.381; its edges are printed to 5 µm and the
 import builds them where their surfaces meet, which is that difference.

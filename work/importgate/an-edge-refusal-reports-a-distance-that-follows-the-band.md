@@ -79,8 +79,9 @@ where the ball's side of both sheets decides as well as the discriminant,
 through the one ladder it had. A cut in the band of the boundary refused the
 whole sweep before, so no sweep that answered moves.
 
-A section reading that does escalate at the file's band is named
-`Reading::EdgeSection`, and a printed middle that has no foot on the built
+A section reading that does escalate at the file's band is
+`Refusal::SectionInBand`: a length of the edge's surfaces, offered no ε_in to
+read it at, since it may be the band's own edge. A printed middle that has no foot on the built
 spline is reported by its distance from it.
 
 - `AeroFrame_Cap.step`'s `#923` refuses at 2.443e-7 m at its own ε_in of
@@ -96,5 +97,5 @@ spline is reported by its distance from it.
 
 At a band wide beside the edge the march can still refuse at the edge's own
 end, and a loop running along the ball's boundary still reports the band's
-edge:
+edge as its length:
 `an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`.

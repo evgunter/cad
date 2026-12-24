@@ -72,7 +72,13 @@ fn joined(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Body<f64> {
 }
 
 fn volume(b: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume("the measured body", &at_rest(b), tol()).volume
+    measured(b).0
+}
+
+/// `b`'s volume and the pad it is known within, in cubic metres.
+fn measured(b: &Body<f64>) -> (f64, f64) {
+    let read = topo::test_support::pinned_volume("the measured body", &at_rest(b), tol());
+    (read.volume, read.volume_pad)
 }
 
 fn exported(b: &Body<f64>) -> String {
@@ -89,18 +95,19 @@ fn read(text: &str) -> Result<Body<f64>, String> {
 
 /// `text` imports to `native`'s counts and volume.
 fn reads_back(what: &str, native: &Body<f64>, text: &str) {
-    reads_back_to(1e-9, what, native, text);
-}
-
-/// [`reads_back`], its volume held to `within` of the native one.
-fn reads_back_to(within: f64, what: &str, native: &Body<f64>, text: &str) {
-    let body = read(text).unwrap_or_else(|e| panic!("{what}: imports: {e}"));
-    assert_eq!(arena_census(&body), arena_census(native), "{what}: census");
+    let body = reads_back_counted(what, native, text);
     let (got, want) = (volume(&body), volume(native));
     assert!(
-        (got - want).abs() < within * want,
+        (got - want).abs() < 1e-9 * want,
         "{what}: volume {got} against the native {want}"
     );
+}
+
+/// `text` imports to `native`'s counts: the body it imports to.
+fn reads_back_counted(what: &str, native: &Body<f64>, text: &str) -> Body<f64> {
+    let body = read(text).unwrap_or_else(|e| panic!("{what}: imports: {e}"));
+    assert_eq!(arena_census(&body), arena_census(native), "{what}: census");
+    body
 }
 
 /// A Part 21 data section by entity id, edited and written back.
@@ -209,20 +216,23 @@ impl File {
 
     /// The ringed wall's `u_ref` turned to `toward`: the same surface,
     /// its chart's seam azimuth there.
-    fn seam_turned_to(mut self, toward: Vec3<f64>) -> Self {
+    fn seam_turned_to(self, toward: Vec3<f64>) -> Self {
+        self.placed_on(None, toward)
+    }
+
+    /// The ringed surface placed on another `u_ref`, and on another axis
+    /// where one is given (a sphere is the same surface on any).
+    fn placed_on(mut self, axis: Option<Vec3<f64>>, toward: Vec3<f64>) -> Self {
         let (_, _, surface) = self.ringed();
         let placement = self.refs(surface)[0];
         let at = self.refs(placement);
-        let f = |x: f64| format!("{x:?}");
-        let toward = self.add(format!(
-            "DIRECTION('',({},{},{}))",
-            f(toward.x),
-            f(toward.y),
-            f(toward.z)
-        ));
+        let mut direction =
+            |d: Vec3<f64>| self.add(format!("DIRECTION('',({:?},{:?},{:?}))", d.x, d.y, d.z));
+        let axis = axis.map_or(at[1], &mut direction);
+        let toward = direction(toward);
         let turned = self.add(format!(
-            "AXIS2_PLACEMENT_3D('',#{},#{},#{toward})",
-            at[0], at[1]
+            "AXIS2_PLACEMENT_3D('',#{},#{axis},#{toward})",
+            at[0]
         ));
         self.rewrite(surface, &format!("#{placement},"), &format!("#{turned},"));
         self
@@ -233,8 +243,25 @@ impl File {
     /// of its own, none stated outer. A seam with nothing at its far end
     /// (a wrap edge to a pole) leaves one.
     fn seamless(self) -> Self {
+        let (face, bounds, _) = self.ringed();
+        self.without_the_seam(face, &bounds)
+    }
+
+    /// [`Self::seamless`] for the one face on a sphere, ringed or not.
+    fn ball_seamless(self) -> Self {
+        let mut found = self.data.keys().filter_map(|&id| {
+            let refs = self.is(id, "ADVANCED_FACE").then(|| self.refs(id))?;
+            let (surface, bounds) = refs.split_last()?;
+            self.is(*surface, "SPHERICAL_SURFACE")
+                .then(|| (id, bounds.to_vec()))
+        });
+        let (face, bounds) = found.next().expect("a face on a sphere");
+        drop(found);
+        self.without_the_seam(face, &bounds)
+    }
+
+    fn without_the_seam(self, face: u64, bounds: &[u64]) -> Self {
         let mut f = self.unstated();
-        let (face, bounds, _) = f.ringed();
         let uses = |f: &Self, bound: u64| f.refs(f.refs(bound)[0]);
         let edge = |f: &Self, u: u64| f.refs(u)[0];
         let seamed = |f: &Self, bound: u64| {
@@ -419,7 +446,30 @@ fn a_ringed_wall_misstated_refuses_typed() {
             net.join(",")
         ),
     );
+    // The ring turned to run as the outer bound does, which is still stated.
+    let mut same_way = File::of(&text);
+    let (_, bounds, _) = same_way.ringed();
+    same_way.rewrite(*bounds.last().unwrap(), ".T.", ".F.");
+    // A cap's pocket with a corner on the axis its sphere is placed on.
+    let ball = at_rest(&ts::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol()));
+    let below = at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), (-2.0, -0.5), tol()));
+    let post = at_rest(&ts::brick((0.2, 0.5), (0.1, 0.4), (0.0, 2.0), tol()));
+    let cap = cut(&at_rest(&cut(&ball, &below)), &post);
+    let corner = Vec3::new(0.2, 0.1, 0.95_f64.sqrt());
+    let on_corner = File::of(&exported(&cap))
+        .seamless()
+        .placed_on(Some(corner), corner.orthonormal_basis().0);
     for (what, text, says) in [
+        (
+            "the ring turning as the outer bound does",
+            same_way.text(),
+            "a contained ring turning the same way as its container",
+        ),
+        (
+            "a rim beside a ring through a pole",
+            on_corner.text(),
+            "beside one whose own winding is not read",
+        ),
         (
             "the ring stated outer",
             ring_outer(File::of(&text).unstated()),
@@ -447,8 +497,8 @@ fn a_ringed_wall_misstated_refuses_typed() {
 /// places a cut, which is on the boundary of the ball it is swept in. Red if
 /// that cut is left there: the edge then refuses at the band's own top.
 ///
-/// Its marched edges are fitted within ε, so the volume's allowance follows
-/// ε above the default.
+/// Its marched edges are fitted within ε, and each body's volume is known to
+/// its own pad.
 #[test]
 fn two_united_crossing_rods_read_back() {
     let rod = |plane, r: f64, h: f64| {
@@ -472,6 +522,100 @@ fn two_united_crossing_rods_read_back() {
         &rod(run, 0.010, 0.080),
         &rod(SketchPlane::yz(), 0.006, 0.040),
     );
-    let within = tol().get().eps.max(1e-9);
-    reads_back_to(within, "two crossing rods", &native, &exported(&native));
+    let read = reads_back_counted("two crossing rods", &native, &exported(&native));
+    holds_the_volume("two crossing rods", &read, &native);
+}
+
+/// A length of the crossing bodies below, in metres to their unit.
+const CENTI: f64 = 0.01;
+
+/// A rod about `y` of radius `r` and half length `h`, in centimetres.
+fn rod_about_y(r: f64, h: f64) -> AtRestBody<f64> {
+    let (r, h) = (r * CENTI, h * CENTI);
+    turned_about_y(&[(0.0, -h), (r, -h), (r, h), (0.0, h)], Revolution::Full)
+}
+
+/// **Edges on a marched loop read back whichever way the loop is turned to
+/// run with them**: a slotted rod crossing a thicker one, united with it and
+/// bored from it, so that the slot parts each loop of the crossing into two
+/// arcs, one of them across the loop's own start, and the two bodies run
+/// each arc in opposite senses. Red if a foot on a loop is read in the
+/// parameter of the spline it stores where the loop runs that spline back:
+/// the cut then lands inside the edge.
+///
+/// At a coarse ε the bodies refuse at a section read in the band
+/// (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`),
+/// and the refusal is what is held there.
+#[test]
+fn a_split_marched_loop_reads_back_in_either_sense() {
+    let slot = at_rest(&ts::brick(
+        (0.3 * CENTI, 0.7 * CENTI),
+        (-3.0 * CENTI, 3.0 * CENTI),
+        (-0.3 * CENTI, 0.3 * CENTI),
+        tol(),
+    ));
+    let about = Vec3::new(1.0, 0.0, 0.0);
+    let slot = rotated(&rotated(&slot, Vec3::new(0.0, 1.0, 0.0), 0.3), about, 1.3);
+    let slotted = at_rest(&cut(&rotated(&rod_about_y(0.5, 2.5), about, 1.3), &slot));
+    let thick = rod_about_y(1.0, 3.0);
+    for (what, native) in [
+        ("a slotted rod united", joined(&thick, &slotted)),
+        ("a slotted rod bored", cut(&thick, &slotted)),
+    ] {
+        let text = exported(&native);
+        if tol().get().eps > 1e-9 {
+            let said = read(&text).expect_err(what);
+            assert!(
+                said.contains("(step_import::Reading::EdgeSection) lies in the band")
+                    && said.contains("much smaller"),
+                "{what}: {said}"
+            );
+            continue;
+        }
+        let read = reads_back_counted(what, &native, &text);
+        holds_the_volume(what, &read, &native);
+    }
+}
+
+/// **A ball's zone reads back without its seam**: plain, bored, and with
+/// one pocket. Red if the seam the re-mint adds runs from rim to rim the
+/// long way, through both poles.
+#[test]
+fn a_ball_zone_without_a_seam_reads_back() {
+    let ball = at_rest(&ts::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol()));
+    let wide = |z: (f64, f64)| at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), z, tol()));
+    let cap = at_rest(&cut(&ball, &wide((-2.0, -0.5))));
+    let zone = at_rest(&cut(&cap, &wide((0.7, 2.0))));
+    let bar = |x: (f64, f64)| at_rest(&ts::brick(x, (0.1, 0.4), (0.1, 0.4), tol()));
+    let plain = cut(&cap, &wide((0.7, 2.0)));
+    let text = File::of(&exported(&plain)).ball_seamless();
+    reads_back("a plain zone", &plain, &text.text());
+    for (what, native) in [
+        ("a bored zone", cut(&zone, &bar((-2.0, 2.0)))),
+        ("a zone with one pocket", cut(&zone, &bar((0.5, 2.0)))),
+    ] {
+        reads_back_seamless(what, &native);
+    }
+}
+
+/// **A ring all but the whole way round a wall leaves room for a seam**,
+/// which the range of azimuth each of its edges sweeps is known well enough
+/// to find: a pocket 5.8 rad wide.
+#[test]
+fn a_seam_finds_the_gap_a_wide_ring_leaves() {
+    let wedge = turned_about_y(
+        &[(0.8, 1.0), (1.2, 1.0), (1.2, 1.5), (0.8, 1.5)],
+        Revolution::Partial(5.8),
+    );
+    let native = cut(&pipe(), &rotated(&wedge, Vec3::new(0.0, 1.0, 0.0), 0.24));
+    reads_back_seamless("a pocket 5.8 rad wide", &native);
+}
+
+/// A body's volume read back within the two bodies' own pads.
+fn holds_the_volume(what: &str, read: &Body<f64>, native: &Body<f64>) {
+    let ((got, a), (want, b)) = (measured(read), measured(native));
+    assert!(
+        (got - want).abs() <= a + b,
+        "{what}: volume {got} ± {a} against the native {want} ± {b}"
+    );
 }

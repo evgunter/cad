@@ -169,8 +169,9 @@
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
 //! A NURBS face with more than one bound refuses typed (a spline chart
-//! has no closed-form inverse to read how a bound winds), as do spline sub-types the writer never emits
-//! (knots-implied `QUASI_UNIFORM_CURVE` and kin).
+//! has no closed-form inverse to read how a bound winds), as do spline
+//! sub-types the writer never emits (knots-implied `QUASI_UNIFORM_CURVE`
+//! and kin).
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
 //! loft/sweep skin's chord-length fit drifts unit weights on any
@@ -268,7 +269,7 @@ mod snap;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildRead, BuiltEntity, SingularityBand, StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
@@ -444,15 +445,15 @@ pub enum NormalizationKind {
     /// rim, and the generator again reversed — the seam edge used
     /// twice, exactly what a natively revolved wall carries. Interior
     /// rings the file states stay rings of that face. The generator
-    /// stands at the surface's u_ref azimuth, or, where a ring spans
-    /// that azimuth, at the middle of the widest azimuth range the
-    /// rings leave clear; rings that leave none refuse typed. Where a
+    /// stands at the surface's u_ref azimuth, or, where that does not
+    /// read clear of every ring, at the clearest middle of the gaps
+    /// between them; rings that leave none refuse typed. Where a
     /// rim has no vertex there it is split first, and the split
     /// propagates to every face sharing that rim. The face's winding
     /// is DERIVED (each rim's chart-u direction against `same_sense`);
     /// an orientation-inverted cylinder, cone or sphere band refuses
-    /// typed pre-body, and a torus band's winding × sense pair selects which of the
-    /// two v-intervals between its rims the face covers.
+    /// typed pre-body, and a torus band's winding × sense pair selects
+    /// which of the two v-intervals between its rims the face covers.
     SeamlessPeriodicBand,
     /// **A net side the file states one point, made exactly that
     /// point** (`[import]` healing, `[extensibility]`): every control

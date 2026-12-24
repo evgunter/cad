@@ -91,12 +91,18 @@ pub(crate) enum OuternessRefusal {
 }
 
 impl OuternessRefusal {
-    /// Whether the geometry decided against every bound as the outer one,
-    /// so that a bound the file states outer is contradicted. Every other
-    /// refusal is a reading not taken, which a statement answers.
-    pub(crate) fn decided(self) -> bool {
+    /// Whether the geometry decided against every bound as the outer one on
+    /// `surface`, so that a bound the file states outer is contradicted.
+    /// Every other refusal is a reading not taken, which a statement
+    /// answers. On a sphere or a torus, closed surfaces, bounds none of
+    /// which holds another may bound the one region outside them all, and
+    /// any of them is its outer bound.
+    pub(crate) fn decided(self, surface: &Surface<f64>) -> bool {
         match self {
-            Self::NoUniqueOuter | Self::OrientationContradicts => true,
+            Self::NoUniqueOuter => {
+                !matches!(surface, Surface::Sphere { .. } | Surface::Torus { .. })
+            }
+            Self::OrientationContradicts => true,
             Self::NotOnChart
             | Self::SeamDependent
             | Self::UndecidableAtEps(_)

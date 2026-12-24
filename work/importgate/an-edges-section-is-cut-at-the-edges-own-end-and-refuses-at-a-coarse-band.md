@@ -15,10 +15,11 @@ the edge's farthest points. The sweep's cuts now stand off that boundary
 band is wide beside the edge:
 
 - the march's exit: "whether the traced branch has left the domain's slab is
-  undecided";
+  undecided" (`BuildRead::SectionExit`, whose lever is a smaller tolerance);
 - a sweep cell (`ruling_cut`) where the loop runs within the band along the
   boundary for the whole cell, so that every angle `cut_at` offers is in the
-  band. The refusal's number is then the band's edge, not a distance.
+  band. The refusal's number is then the band's edge, not a distance, so it
+  offers no ε_in to try (`Refusal::SectionInBand`).
 
 Measured on two files of the wild corpus, both of which get past these edges
 at ε 1e-9 and at 1e-12:
@@ -27,6 +28,9 @@ at ε 1e-9 and at 1e-12:
 |---|---|---|
 | `odri/motor_antigravity_4004_custom_shaft.step`, a hole of radius 0.1 mm | `#43`, the march's exit | `#33`, `ruling_cut` (pinned in `tier_gate.rs`) |
 | `low_cost_robot/gripper_trigger.step` | `#345`, the march's exit | `#351`, the march's exit |
+
+The shaft also refuses at the march's exit at a run ε of 1e-8 (measured by
+the review of PR 10265).
 
 Tried and taken out: the importer handing the sweep the edge's ball widened
 by an eighth. It cured the gripper at both ε and not the shaft, and it made
@@ -41,5 +45,4 @@ refuses at the march's exit.
 ## Done when
 
 Both files get past these edges at ε 1e-7 and 1e-6 with the pose levers
-still read off the edge's own region, or the refusal says what is undecided
-without reporting the band's edge as a distance.
+still read off the edge's own region.

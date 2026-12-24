@@ -18,7 +18,13 @@ is a face a sound file may state, and each refuses typed. No file of the
   The seam the import adds is a straight ruling or meridian
   (`normalize.rs`, `band_seam_azimuth`; `normalize/singularity.rs`,
   `spoke_azimuth`), and none is clear. A seam running round the rings, or
-  through one, would do.
+  through one, would do. Each ring edge's azimuths are bounded by balls that
+  hold it (`chart::swept`), so a gap narrower than those balls are wide, a
+  few hundredths of a radian, refuses here too.
+- **A band or a cap with a ring that runs to the surface's axis**, whose
+  azimuths no ball bounds (a ring through a sphere's pole).
+- **A sphere's rim beside a ring through its pole**, whose winding is not
+  read.
 - **A torus band between two circles of the tube**, stated without its seam.
   The re-mint reads rims about the torus's axis only.
 - **A face with more than one bound on a spline surface** that recognition

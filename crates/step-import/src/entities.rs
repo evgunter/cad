@@ -1713,7 +1713,7 @@ impl<'a> Resolver<'a> {
             // answer: the file said it, and refusing there would narrow the
             // subset the kernel's own writer emits. One the geometry
             // decides against is a contradiction as above.
-            (Some(s), Err(refusal)) if !refusal.decided() => Ok(s),
+            (Some(s), Err(refusal)) if !refusal.decided(surface) => Ok(s),
             (_, Err(refusal)) => Err(refusal.refused(id, self.budget())),
         }
     }

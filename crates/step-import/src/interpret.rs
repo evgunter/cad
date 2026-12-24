@@ -678,7 +678,8 @@ pub enum Refusal {
     /// the band the file is read at, where how they meet is not decided. It
     /// is no gap between two statements of the file, so no ε_in at least it
     /// makes them one, and it may be a length of the band's own, so none
-    /// below it is known to decide it either: neither is offered.
+    /// just below it is known to decide it either. A band small beside the
+    /// edge does, so a smaller one is offered, and no value for it.
     SectionInBand {
         /// The reading (its decision).
         reading: Reading,
@@ -949,8 +950,13 @@ impl Refusal {
                 finer(step / k, eps_in, run_eps),
                 Readable(gap)
             ),
-            Self::SectionInBand { .. } => {
-                format!("Recourse: {lever} with the edge's two surfaces crossing more plainly")
+            Self::SectionInBand { run_eps, .. } => {
+                let levers = match () {
+                    () if eps_in > run_eps => "import with a much smaller ε_in",
+                    () if eps_in < run_eps => "import at a much smaller tolerance",
+                    () => "import with a much smaller ε_in and tolerance",
+                };
+                format!("Recourse: {levers}, so that the band is small beside the edge")
             }
             Self::InvalidRoot { .. } | Self::HalfAngle { .. } => {
                 format!("Recourse: {lever} from a valid model")

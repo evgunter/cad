@@ -202,7 +202,8 @@ pub(crate) fn normalize_shell(
 ///
 /// The minted seam generator is a ruling of the cylinder or the cone (a
 /// line segment) or a meridian of the sphere or the torus (an arc): NEW
-/// carriers, not sub-arcs of file-stated ones — the same license as the edge-free sphere's minted meridians (module docs).
+/// carriers, not sub-arcs of file-stated ones — the same license as the
+/// edge-free sphere's minted meridians (module docs).
 fn band_seam(
     solid: &mut SolidSpec,
     file: FileBand,

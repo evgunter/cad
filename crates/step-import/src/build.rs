@@ -497,6 +497,7 @@ fn escalated_at(
     StepImportError::BuildEscalated {
         entity,
         id,
+        read: crate::error::BuildRead::Meeting,
         source,
         file: geom_core::FileCoincidence::new(file.eps_in()),
     }
@@ -506,11 +507,6 @@ fn escalated_at(
 fn pair_names(a: &Surface<f64>, b: &Surface<f64>) -> String {
     format!("its {} and its {}", a.kind().name(), b.kind().name())
 }
-
-/// The lane an edge on a marched section loop across the loop's start
-/// waits on.
-const MARCHED_LANE: &str = "an edge's interval read across a marched section loop's start \
-                            (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`)";
 
 /// The lane an edge between two records of one surface that
 /// `crate::one_record` does not join waits on.
@@ -1024,6 +1020,19 @@ fn served_pair(
             return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
         }
         return Err(match carried {
+            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
+                geom_brep::SsiError::Escalated { decision, cause },
+            ))) => StepImportError::BuildEscalated {
+                entity: BuiltEntity::Edge,
+                id,
+                read: match decision {
+                    geom_brep::TraceDecision::BranchOpenEnd => crate::error::BuildRead::SectionExit,
+                    _ => crate::error::BuildRead::Meeting,
+                },
+                source: cause,
+                file: geom_core::FileCoincidence::new(file.eps_in()),
+            },
+            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source),
             Err(e) => unbuilt(
                 file,
                 id,
@@ -2826,14 +2835,12 @@ fn params(
     let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
     let (t0, t1) = (at(p_start)?, at(p_end)?);
     if t1 <= t0 {
-        return Err(unbuilt(
-            file,
+        return Err(StepImportError::Topology {
             id,
-            "a built spline carrier whose end reads at or before its start (an edge across \
-             a marched loop's start)"
-                .to_owned(),
-            MARCHED_LANE,
-        ));
+            what: "an edge whose printed curve runs against its own ends: its end reads at \
+                   or before its start on the curve the import builds, which runs with the \
+                   printed one. Recourse: re-export the file",
+        });
     }
     if whole {
         return Ok((carrier, t0, t1));

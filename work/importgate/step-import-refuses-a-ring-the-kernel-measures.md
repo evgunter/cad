@@ -62,7 +62,8 @@ a sphere is a cap's rim, and any of the three may hold rings. A spline face
 with more than one bound still refuses, and so do bounds that name no one
 region. `crates/step-import/tests/a_ringed_curved_face_reads_back.rs` reads
 back ringed cylinder, cone, sphere and torus walls the kernel built, each
-stated several ways.
+stated several ways, and a ball's zone without its seam, plain, bored and
+pocketed.
 
 The eight files, against Open CASCADE (`BRepGProp::VolumePropertiesGK`,
 cadquery-ocp 8.0.1.1):

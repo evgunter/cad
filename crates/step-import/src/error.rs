@@ -58,6 +58,43 @@ impl fmt::Display for AdoptionCandidate {
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
+/// Which reading of the build [`StepImportError::BuildEscalated`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildRead {
+    /// Where an edge's surfaces meet, or its ends.
+    Meeting,
+    /// Whether the march of an edge's section has left the ball it is
+    /// marched in, which ends at the edge's own ends.
+    SectionExit,
+}
+
+impl BuildRead {
+    /// What the reading asks, and how its undecided arm ends.
+    fn asks(self) -> (&'static str, SizedDecision) {
+        match self {
+            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
+            Self::SectionExit => (
+                "whether the march of the section of an edge's surfaces has gone past the \
+                 edge's own end",
+                SECTION_EXIT_READING,
+            ),
+        }
+    }
+}
+
+/// **Whether a section's march has left the edge's own ball, read at the
+/// run's band**. Where a march lands is its own, no size of the geometry, so
+/// it offers no value: a tolerance small beside the edge decides it, since
+/// the march then steps clear of the end.
+const SECTION_EXIT_READING: SizedDecision = SizedDecision {
+    lever: "import at a tolerance smaller beside the edge \
+            (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band.md`)",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::AnySign,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
 /// call (two surfaces nearly tangent, an end nearly at a third surface)
@@ -510,6 +547,8 @@ pub enum StepImportError {
         entity: BuiltEntity,
         /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
         id: u64,
+        /// Which reading it is.
+        read: BuildRead,
         /// The escalated reading.
         source: Indeterminate,
         /// The file's ε_in, the import door the refusal is read at.
@@ -722,15 +761,20 @@ impl StepImportError {
             Self::BuildEscalated {
                 entity,
                 id,
+                read,
                 source,
                 file,
             } => {
-                let ending =
-                    door(file).map(|at| BUILD_READING.recourse(RefusedArm::Undecided(source), at));
+                let (subject, reading) = read.asks();
+                let arm = match read {
+                    BuildRead::Meeting => RefusedArm::Undecided(source),
+                    BuildRead::SectionExit => RefusedArm::SignCertain(None),
+                };
+                let ending = door(file).map(|at| reading.recourse(arm, at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",
-                    geom_brep::recourse::undecided_at(source, BUILD_SUBJECT, ending)
+                    geom_brep::recourse::undecided_at(source, subject, ending)
                 )
             }
             Self::TierInvalid {
