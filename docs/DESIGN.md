@@ -505,9 +505,7 @@ decided wherever it holds.
   2: at K ≤ 2, two pieces decided at least K·ε apart can both lie within
   ε of one point, and a reading that names the piece a point lies on
   would not be unique. K = 10 is the ratified default
-  (`docs/K-REPORT.md`), configured per run like ε. *Not yet enforced:*
-  the run still admits K ≤ 2
-  (`work/onecopy/ks-admitted-floor-rises-above-2.md`).
+  (`docs/K-REPORT.md`), configured per run like ε.
 - **A coincidence is a margined verdict.** Zero glues, definite keeps
   the cells apart, and in band refuses. Nothing is declared; whether
   each coincidence also holds structurally is the `unproven-coincidence`

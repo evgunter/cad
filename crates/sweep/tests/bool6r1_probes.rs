@@ -69,7 +69,7 @@ fn stacking_verdicts(run: impl FnOnce()) -> Vec<Sign> {
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == sweep::LoftRead::Stacking.key())
+        .filter(|v| v.predicate == sweep::LoftRead::Stacking.erased())
         .map(|v| v.sign)
         .collect()
 }
