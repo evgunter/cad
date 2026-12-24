@@ -976,7 +976,7 @@ fn overlap<T: Decide>(
         Picture::turn(a, p, k.outward, b, rd.into()).ok() == Some(Sign::Positive)
     };
     // `W` as the `last` part of both fans, or the first.
-    let shared = |last: bool| {
+    let part = |last: bool| {
         let end = |k: &Sector<T, Dir<T>>| {
             Some(if last {
                 k.wedges.last()?.1
@@ -1018,7 +1018,7 @@ fn overlap<T: Decide>(
         let rest = vec![rest_i, rest_j];
         Some(one_wedge(link, [i, j], wedge, ends, rest, rd))
     };
-    shared(true).or_else(|| shared(false))
+    part(true).or_else(|| part(false))
 }
 
 /// **Sector `i` less a pair's wedge**, as the remainder holds it
