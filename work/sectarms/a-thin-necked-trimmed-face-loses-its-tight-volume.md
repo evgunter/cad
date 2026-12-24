@@ -58,26 +58,22 @@ Degree (2, 2), weights 1, 22 × 4 control points, flux −2.4273606088578.
 - Trim, a closed polygon of straight chart chords, `(u, v)`: (0.99, 0.51)
   (2.09, 0.8) (2.53, 0.8) (2.53, 0.2) (2.09, 0.2) (0.99, 0.49).
 
-## Bodies beside a seam read wider too, for another reason
+## Bodies cut beside a seam: working as asked
 
-Measured on the way (2026-12-24, ε 1e-9): the half-width of the solid's
-volume. The bulging wall is degree 2 × 2, a ring of 16 parabolas, radius 1, cut into two
-faces at `u` = 0.2 and 0.7, and the half space is above `y = d`. "Before" has
-no PR 10039; the last column is main with PR 10496 merged in.
+A bulging closed wall cut 1 and 5 mm beside its seam read its volume 30 to
+460 times wider since PR 10039, at ε 1e-9 (2026-12-24). It was the question
+and not a loss: the driver asked for 1024 ε (1e-6 m of mean displacement), and
+round 0 meets that and stops. The older, narrower figures came from cuts at
+every stored knot, more than was asked. Asked for 1e-8 m, main reads each of
+the six in 2 to 8 s:
 
-| `d` | operation | before | main | with PR 10496 |
-| --- | --- | --- | --- | --- |
-| 1 mm | subtract | 1.4e-8 | 1.2e-6 | 1.2e-6 |
-| 1 mm | common | 1.2e-8 | 4.1e-6 | 4.1e-6 |
-| 1 mm | unite | 1.4e-8 | 4.6e-6 | 4.6e-6 |
-| 5 mm | subtract | 5.0e-8 | 1.5e-6 | 1.5e-6 |
-| 5 mm | common | 4.4e-8 | 1.3e-6 | 1.3e-6 |
-| 5 mm | unite | 5.0e-8 | 2.3e-5 | 2.3e-5 |
+| `d` | subtract | common | unite |
+| --- | --- | --- | --- |
+| 1 mm | 2.8e-8 | 2.4e-8 | 3.0e-7 |
+| 5 mm | 3.5e-8 | 3.1e-8 | 4.0e-7 |
 
-PR 10496 stands a cut on a trim curve's corner, which gives the faces above
-their volume back and changes no digit of these. Where these spend their
-budget has not been traced. A straight wall's widths are the same in all
-three, 6e-9.
+The unite's body has a volume of 56 and the area of a 6 × 3 × 3 brick, and
+each of these is inside what 1e-8 m of its own area allows.
 
 ## Done when
 

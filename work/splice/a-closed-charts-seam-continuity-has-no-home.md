@@ -61,3 +61,6 @@ the volume in its bracket, and so does a cut at `y = 0.2`, which shortens the ar
 So the end of the section above holds for an image inside one period and not
 for one carried past a seam. Raised from P3: any face split evenly about its
 wall's seam meets it, and the seam is tangent continuous.
+No verb makes a wall that closes on itself today (a loft writes four quarter
+walls; what is left is `FaceSurface::New` and a STEP file), so this is P1
+and not P0.
