@@ -23,7 +23,11 @@
 //!   margin ([`ZeroVerdict`]): a coincidence (the sphere's centre on the
 //!   cylinder's axis) is a record its consumer keeps (D10), and a
 //!   tangency is classification data that refuses toward C7 wherever a
-//!   carrier is wanted;
+//!   carrier is wanted. An arm that lists its tangent locus over the
+//!   region (a tangent ruling, a touch point, a cone pair's touch on its
+//!   rulings) keeps the tangency only where the region reaches that
+//!   locus: one the region is decided clear of lies past every face the
+//!   operation holds, so the pair cannot meet there;
 //! - **its components, where a closed form counts them**
 //!   ([`Components::Counted`]): each a loop, a point, or a curve or region
 //!   that reaches a surface's chart boundary ([`ComponentShape`]),
@@ -2275,7 +2279,9 @@ impl<T: Decide> PairSection<T> {
         &self.pose
     }
 
-    /// Every `Zero` verdict that chose the arm.
+    /// Every `Zero` verdict that chose the arm, less a tangency whose
+    /// locus the arm lists over the region and the region is decided
+    /// clear of (module docs).
     pub fn decided(&self) -> &[ZeroVerdict] {
         &self.decided
     }

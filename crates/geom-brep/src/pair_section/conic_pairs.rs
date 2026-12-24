@@ -284,7 +284,9 @@ pub(super) fn sphere_sphere<T: Decide>(pose: SphereSpherePose<T>) -> PairSection
 
 /// **The plane × cylinder arm over its decided pose**, listed over the
 /// region: a loop clear of it is not listed, and each ruling is the
-/// span of its line the region holds, where it reaches it. A loop winds
+/// span of its line the region holds, where it reaches it. The tangent
+/// ruling's tangency is among the verdicts only where the region reaches
+/// the ruling ([`PairSection::decided`]). A loop winds
 /// about the wall and names no witness: it is cleared on the wall's
 /// face by its winding (W2), never by a point read in a face's trim
 /// (`work/inside/a-seamless-bands-trim-reads-a-point-inside-it-out.md`).
@@ -327,7 +329,15 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
         PlaneCylinderSection::TangentLine(l) => ruling(l, &tangent).into_iter().collect(),
         PlaneCylinderSection::Empty => Vec::new(),
     };
-    let decided = pose.tangent.map(|(row, margin)| tangency(row, margin));
+    // The tangency is the tangent ruling's, and stands among the
+    // verdicts only where the region reaches that ruling: past it the
+    // pair cannot meet inside the region, and lists nothing.
+    let reached =
+        !matches!(pose.section, PlaneCylinderSection::TangentLine(_)) || !components.is_empty();
+    let decided = pose
+        .tangent
+        .filter(|_| reached)
+        .map(|(row, margin)| tangency(row, margin));
     PairSection {
         lever: crate::uniform_curvature_arm(&pose.cylinder),
         pose: PairPose::PlaneCylinder(pose),

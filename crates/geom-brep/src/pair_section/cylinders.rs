@@ -865,7 +865,8 @@ fn radical_foot<T: Real>(
 
 /// **The cylinder pair's section over its decided pose** (module docs),
 /// listed over the domain ([`placement`]): a closed form clear of the
-/// region is not listed, and one the region cuts is carried whole, its
+/// region is not listed, nor is its tangency among the verdicts
+/// ([`PairSection::decided`]), and one the region cuts is carried whole, its
 /// carrier exact past the region, flagged cut; the crossing loops are
 /// none where the region is clear of the pair's ball, and otherwise
 /// counted and cut by the region in the ruling sweep ([`ruling`]): each
@@ -1087,7 +1088,21 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             }),
         },
     };
-    decided.extend(pose.tangency());
+    // A tangency stands among the verdicts only where the region reaches
+    // its locus, which the listing holds wherever it does: the tangent
+    // ruling, the outer touch, the pinch's lobes (its node on the pair's
+    // ball), and the bisector's nodes. Past the region the pair cannot
+    // meet inside it.
+    let reached = match pose.stance {
+        CcStance::Crossing {
+            node: Some(CcNode::Bisector { .. }),
+            ..
+        } => !nodes.is_empty(),
+        CcStance::Parallel { .. } | CcStance::Crossing { .. } => {
+            !matches!(&components, Components::Counted(listed) if listed.is_empty())
+        }
+    };
+    decided.extend(pose.tangency().filter(|_| reached));
     let node_sets = match &components {
         Components::Counted(listed) => node_joined(listed, nodes.len(), set_winds),
         Components::Marched | Components::Reaching(_) => Vec::new(),
