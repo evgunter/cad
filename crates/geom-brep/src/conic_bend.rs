@@ -12,7 +12,7 @@
 use crate::enters::{EntersMaterial, ReferenceNormal};
 use geom_core::NonzeroSign;
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Real, Sign, Vec3};
 
 geom_core::decisions! {
     /// Which side of a plane a conic edge bends to, where its tangent
@@ -215,7 +215,7 @@ impl<T: Decide> ConicBend<T> {
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] of `geom_brep::ConicBendRead::Bend` or `geom_brep::ConicBendRead::Side`: a
+/// The escalation of `geom_brep::ConicBendRead::Bend` or `geom_brep::ConicBendRead::Side`: a
 /// bend the band does not separate from the residue, and every spiric
 /// section, whose curvature carries no bound here.
 pub fn conic_bend_side<T: Decide>(
@@ -224,7 +224,7 @@ pub fn conic_bend_side<T: Decide>(
     bend: ConicBend<T>,
     reference_normal: ReferenceNormal<T>,
     band: Band,
-) -> Result<EntersMaterial, Indeterminate> {
+) -> Result<EntersMaterial, Escalation<ConicBendRead>> {
     let n = reference_normal.vec();
     // The first-order residue at arc length `x`: the departure's unit
     // component along `n̂`, times `x`.
@@ -262,15 +262,12 @@ pub fn conic_bend_side<T: Decide>(
         ConicBendRead::Bend,
         Margin::of(lift.abs() - residue(l).abs()),
         band,
-    )
-    .map_err(Escalation::erased)?;
+    )?;
     // The signed lift is the one that just cleared, so its sign is
     // decided wherever the margin was; the arm refuses rather than
     // trusting that.
     Ok(
-        match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band)
-            .map_err(Escalation::erased)?
-        {
+        match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band)? {
             NonzeroSign::Negative => EntersMaterial::Enters,
             NonzeroSign::Positive => EntersMaterial::Exits,
         },

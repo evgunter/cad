@@ -107,12 +107,12 @@ fn line_along_y(x: f64, z: f64) -> Curve3<f64> {
 fn in_band_why() -> CrossWhy {
     CrossWhy::Pose(PoseRefusal::InBand {
         rung: PoseRung::Discriminant,
-        diag: geom_core::Indeterminate {
+        diag: geom_brep::curve_face::PoseMargin::fixture(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band().zero() + band().escalate()) / 2.0),
             band: band(),
             predicate: Some(geom_brep::EdgeFacePose::Disc.erased()),
             terminal_sliver: false,
-        },
+        }),
     })
 }
 
