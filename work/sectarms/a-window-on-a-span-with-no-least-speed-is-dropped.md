@@ -1,7 +1,7 @@
 ---
 id: a-window-on-a-span-with-no-least-speed-is-dropped
 kind: issue
-title: geom-brep: a curve meeting a surface at a light end reads as missing it: a window on a span whose least speed is not positive is dropped
+title: geom-brep: a curve meeting a surface reads as missing it: a window on a span whose least speed is not positive is dropped
 status: review
 opened: 2026-12-24
 priority: P1
@@ -15,9 +15,11 @@ the same on main `ab74f757f`.
 
 ## What goes wrong
 
-`curve_face::cross` answers `Ok(Isolated)` with no meeting for a curve
-whose two ends lie exactly on the plane and leave it tangentially, when
-an end weight is light. The clamped cubic on knots
+On a span with no positive least speed, `curve_face::cross` drops every
+window that its walk could not settle, with any meeting inside it, and
+answers `Ok(Isolated)`. It was found on a curve whose two ends lie
+exactly on the plane and leave it tangentially, when an end weight is
+light. The clamped cubic on knots
 `0,0,0,0,0.4,1,1,1,1` with `z = [0, 0, 0.3, 0, 0]`, at zeros 1e-6, 1e-9
 and 1e-12:
 
