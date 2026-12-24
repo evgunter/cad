@@ -169,7 +169,7 @@ fn a_piece_whose_side_flips_leaves_its_reads_table_diagnosed_as_a_predicate_flip
                 ..
             } => assert_eq!(
                 predicate,
-                topo::SplitClassifyRead::VertexSide.key(),
+                topo::SplitClassifyRead::VertexSide.erased(),
                 "the split's own classification of the riser's vertices"
             ),
             other => panic!("the upper half's read: a predicate flip, not {other:?}"),

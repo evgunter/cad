@@ -937,7 +937,8 @@ fn winding(z: [f64; 5], w: [f64; 5]) -> Curve3<f64> {
 /// **A spline whose whole net is in a plane lies in it, and nothing less
 /// says so**: a net within the band's zero, rational or not, is
 /// [`Pose::Lies`] with no meeting. One control point in the band's gap, or
-/// past it, is not, though every other stands in the plane; and no
+/// past it, on either side, is not, though every other stands in the plane;
+/// and no
 /// analytic surface but a plane is read by the net.
 #[test]
 fn a_spline_lies_in_a_plane_where_its_net_does() {
@@ -960,7 +961,7 @@ fn a_spline_lies_in_a_plane_where_its_net_does() {
             matches!(&got, Ok(Crossings { pose: Pose::Lies(_), meetings }) if meetings.is_empty()),
             "it meets the plane nowhere apart from lying in it: {got:?}"
         );
-        for off in [gap(), 2.0 * k, 1e-3] {
+        for off in [gap(), 2.0 * k, 1e-3].into_iter().flat_map(|d| [d, -d]) {
             for i in 0..5 {
                 let mut z = [0.0; 5];
                 z[i] = off;
@@ -979,7 +980,9 @@ fn a_spline_lies_in_a_plane_where_its_net_does() {
 /// apart**: weighed at `1e-6`, a control point `1e-3` up lifts the net
 /// past the band and the curve by less than `1e-9`, so the curve lies
 /// within the zero of the plane while its net says nothing. The pose does
-/// not read it lying there, and the crossing door refuses it.
+/// not read it lying there, and the crossing door refuses it. The light
+/// weight here is the middle one: at an end the crossing door is not held
+/// to a refusal.
 #[test]
 fn a_spline_its_light_control_point_lifts_no_net_reads_is_refused() {
     let c = winding([0.0, 0.0, 1e-3, 0.0, 0.0], [1.0, 1.0, 1e-6, 1.0, 1.0]);
