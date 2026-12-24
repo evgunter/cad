@@ -2,11 +2,11 @@
 id: the-canonical-composite-is-spelled-five-times
 kind: issue
 title: A surface's canonical form composed along a curve is spelled five times, each with its own polynomial kit
-status: dispatched
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P1
 cost: M
-branch: onecopy/one-composite
 ---
 
 
@@ -65,3 +65,18 @@ What stays apart, and is held by that row alone:
 Left to do: `ssi/residual.rs`'s `ImplicitForm::value`, `implicit_composite`
 (its cone and torus arms have no production caller), and `implicit.rs`'s
 `ConicForm` and `ConicTorusForm`. The second PR of this row takes them.
+
+## Closed, 2026-12-24
+
+The four readers left are on the home. `ImplicitForm::value` reads the
+forms over a box (`OverBox`); `implicit_composite` reads the wall's and the
+sphere's, and its cone and torus arms are deleted; `ConicForm` and
+`ConicTorusForm` read them over `ConicPoly`, whose coefficients are
+`Rounded`. A carrier with no weight says so by type
+(`canonical_form::Unweighted`), since a product by a weight of one is
+charged at `Rounded`. Each reader still forms its own sums in its own
+order, and every one of the four reads bit for bit what it did.
+
+Still apart, and said so above: `implicit_residual` and the line's
+quadratics. `work/onecopy/an-axis-quadric-is-coefficients-in-three-types.md`
+has the coefficients about an axis, which is another copy of another thing.

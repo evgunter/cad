@@ -3,8 +3,8 @@
 //! test-local code to certification substrate. Given a NURBS curve's
 //! structure and ring-lifted control data, build the ring-coefficient
 //! Bernstein form of polynomial composites — products of coordinate
-//! splines, linear functionals, and the quadric-family implicit
-//! composites (plane, sphere, cylinder, cone, torus — the torus is
+//! splines, linear functionals, and the implicit composites (plane,
+//! sphere, cylinder, cone, torus — the torus is
 //! degree 4 in the point, still polynomial) — and read **certified
 //! sup-norm bounds** off their coefficient hulls. Data in, bounds out:
 //! nothing here evaluates or samples anything (C2.2, OQ2: hull bounds
@@ -35,8 +35,9 @@
 //! # Scaling conventions (what the bound means)
 //!
 //! With unit `normal`/`axis` data the composites are the standard
-//! signed residuals: meters for [`ImplicitSurface::Plane`], meters² for
-//! sphere/cylinder/cone, meters⁴ for the torus. Axis normalization for
+//! signed residuals: meters for the plane, meters² for
+//! sphere/cylinder/cone, meters⁴ for the torus. In world coordinates
+//! ([`ImplicitSurface`]) axis normalization for
 //! the quadratic terms is **exact in certification arithmetic** — `(Q·a)²` enters as
 //! `T²/|a|²` with `|a|²` a certification enclosure — so a non-unit axis changes
 //! nothing for those terms; the plane's linear normalization would need
@@ -54,7 +55,7 @@
 
 use super::hull::SplineCoeffs;
 use super::knots::{KnotVector, SplineError};
-use crate::canonical_form::{Along, CanonicalSurface, TorusPose};
+use crate::canonical_form::{Along, CanonicalSurface, Over, TorusPose, round};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::linalg::Vec3;
@@ -924,29 +925,6 @@ pub enum ImplicitSurface {
         /// The radius `r` in meters.
         radius: f64,
     },
-    /// `f(P) = |Q|² − (1 + tan²γ)·(Q·â)²` with `Q = P − apex`
-    /// (meters²) — zero on the double cone of half-angle `γ` about the
-    /// axis through the apex.
-    Cone {
-        /// The apex.
-        apex: [f64; 3],
-        /// The axis direction `a` (any nonzero length).
-        axis: [f64; 3],
-        /// `tan γ` of the half-angle.
-        tan_half_angle: f64,
-    },
-    /// `f(P) = (|Q|² + R² − r²)² − 4R²·(|Q|² − (Q·â)²)` with
-    /// `Q = P − c` (meters⁴) — degree 4 in the point, still polynomial.
-    Torus {
-        /// The torus center `c`.
-        center: [f64; 3],
-        /// The axis direction `a` (any nonzero length).
-        axis: [f64; 3],
-        /// The major radius `R` in meters.
-        major_radius: f64,
-        /// The minor radius `r` in meters.
-        minor_radius: f64,
-    },
 }
 
 /// `Σ_d a_d²` as a certification enclosure (ascending `d`, `acc + p·p`).
@@ -1030,13 +1008,13 @@ pub fn implicit_composite(
         }
         ImplicitSurface::Sphere { center, radius } => {
             let g = shifted(center);
-            let w2 = ch_mul(&w, &w);
+            let w2 = Over(ch_square(&w));
             let r = Interval::point(*radius);
             let r2 = r.sqr();
             let s = sum_of_squares(&g);
             CompositeForm {
-                num: ch_sub(&s, &ch_scale_left(r2, &w2)),
-                den: w2,
+                num: round(r2, &s, &w2),
+                den: w2.0,
             }
         }
         ImplicitSurface::Cylinder {
@@ -1045,64 +1023,17 @@ pub fn implicit_composite(
             radius,
         } => {
             let g = shifted(point);
-            let w2 = ch_mul(&w, &w);
+            let w2 = Over(ch_square(&w));
             let a2 = axis_norm2(axis);
             let r = Interval::point(*radius);
-            let r2 = r.sqr();
             let s = sum_of_squares(&g);
             let t = dot_channel(&g, axis);
-            // (A2·S − T·T) − (r²·A2)·W², over A2·W².
-            let num = ch_sub(
-                &ch_sub(&ch_scale_left(a2, &s), &ch_mul(&t, &t)),
-                &ch_scale_left(r2 * a2, &w2),
-            );
+            // The wall's form with the squared distance from the axis scaled
+            // by A2: (A2·S − T·T) − (r²·A2)·W², over A2·W².
+            let radial = ch_scale_left(a2, &s).minus(&t.squared());
             CompositeForm {
-                num,
-                den: ch_scale_left(a2, &w2),
-            }
-        }
-        ImplicitSurface::Cone {
-            apex,
-            axis,
-            tan_half_angle,
-        } => {
-            let g = shifted(apex);
-            let w2 = ch_mul(&w, &w);
-            let a2 = axis_norm2(axis);
-            let tg = Interval::point(*tan_half_angle);
-            let k = Interval::one() + tg.sqr();
-            let s = sum_of_squares(&g);
-            let t = dot_channel(&g, axis);
-            // A2·S − k·(T·T), over A2·W².
-            let num = ch_sub(&ch_scale_left(a2, &s), &ch_scale_left(k, &ch_mul(&t, &t)));
-            CompositeForm {
-                num,
-                den: ch_scale_left(a2, &w2),
-            }
-        }
-        ImplicitSurface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-        } => {
-            let g = shifted(center);
-            let w2 = ch_mul(&w, &w);
-            let a2 = axis_norm2(axis);
-            let rr = Interval::point(*major_radius);
-            let rm = Interval::point(*minor_radius);
-            let c1 = rr.sqr() - rm.sqr(); // R² − r²
-            let c4 = Interval::point(4.0) * rr.sqr(); // 4R²
-            let s = sum_of_squares(&g);
-            let t = dot_channel(&g, axis);
-            // A2·(S + (R²−r²)·W²)² − 4R²·(A2·S − T·T)·W², over A2·W⁴.
-            let s2 = ch_add(&s, &ch_scale_left(c1, &w2));
-            let term1 = ch_scale_left(a2, &ch_mul(&s2, &s2));
-            let inner = ch_sub(&ch_scale_left(a2, &s), &ch_mul(&t, &t));
-            let term2 = ch_scale_left(c4, &ch_mul(&inner, &w2));
-            CompositeForm {
-                num: ch_sub(&term1, &term2),
-                den: ch_scale_left(a2, &ch_mul(&w2, &w2)),
+                num: round(r.sqr() * a2, &radial, &w2),
+                den: ch_scale_left(a2, &w2.0),
             }
         }
     };
@@ -1322,6 +1253,31 @@ impl ComposedSpans {
     }
 }
 
+/// A channel's every span, each read as [`SpanCoeffs`] reads one: the
+/// function is the channel over the whole domain. Channels of two degrees
+/// or two span counts refuse.
+impl Along<Interval> for BernsteinSpans {
+    fn plus(&self, other: &Self) -> Self {
+        ch_add(self, other)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        ch_sub(self, other)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        ch_mul(self, other)
+    }
+
+    fn squared(&self) -> Self {
+        ch_square(self)
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        ch_scale_left(c, self)
+    }
+}
+
 /// One span's Bernstein row in certification arithmetic: each coefficient
 /// encloses the exact one, so the row's hull encloses the function over
 /// the span. Its products are [`bern_mul_row`]'s.
@@ -1387,7 +1343,7 @@ fn composite_along(
                 }
                 _ => TorusPose::Centre,
             };
-            let (num, den) = surface.along([&x, &y, &z], &w, pose);
+            let (num, Over(den)) = surface.along([&x, &y, &z], &Over(w), pose);
             (num.0, den.0)
         })
         .unzip();
@@ -2145,7 +2101,8 @@ mod tests {
 
     #[test]
     fn cone_composite_vanishes_on_a_ruling_line() {
-        // Line through the apex at half-angle γ: exactly on the cone.
+        // Line through the apex at half-angle γ: exactly on the cone, whose
+        // form here is the canonical one over cos²γ.
         let kv = KnotVector::clamped(vec![0.0, 0.0, 3.0, 3.0], 1).unwrap();
         let (tg, l) = (0.75, 4.0);
         let coords = vec![
@@ -2156,15 +2113,13 @@ mod tests {
         let w = vec![1.0, 1.0];
         let ring = lift(&coords);
         let data = CurveCertData::new(&kv, &w, &ring).unwrap();
-        let cone = ImplicitSurface::Cone {
-            apex: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            tan_half_angle: tg,
+        let cone = CanonicalSurface::Cone {
+            cos2: Interval::one(),
+            sin2: Interval::point(tg).sqr(),
         };
-        let form = implicit_composite(&data, &cone).unwrap();
+        let form = canonical_composite(&data, &cone).unwrap();
         let worst = assert_sound(&form, &kv, &w, &coords, |p| {
-            let q2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
-            q2 - (1.0 + tg.powi(2)) * p[2] * p[2]
+            p[0] * p[0] + p[1] * p[1] - tg.powi(2) * p[2] * p[2]
         });
         assert!(form.sup_bound() < 1e-12, "bound {:e}", form.sup_bound());
         assert!(worst <= form.sup_bound());
@@ -2216,13 +2171,11 @@ mod tests {
         let (kv, w, coords) = circle_fixture(big_r + small_r);
         let ring = lift(&coords);
         let data = CurveCertData::new(&kv, &w, &ring).unwrap();
-        let torus = ImplicitSurface::Torus {
-            center: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 2.0], // non-unit on purpose
-            major_radius: big_r,
-            minor_radius: small_r,
+        let torus = CanonicalSurface::Torus {
+            major: Interval::point(big_r),
+            minor: Interval::point(small_r),
         };
-        let form = implicit_composite(&data, &torus).unwrap();
+        let form = canonical_composite(&data, &torus).unwrap();
         assert_sound(&form, &kv, &w, &coords, |p| {
             let q2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
             let c = q2 + big_r.powi(2) - small_r.powi(2);

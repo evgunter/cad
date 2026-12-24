@@ -2,7 +2,7 @@
 //! (review verdict APPROVE-WITH-FIX-PASS): randomized falsification of
 //! the direct fit bound (F1), projection fuzz + poison/plateau probes
 //! (F2), a Householder-QR differential against `linalg::lsq` (F3),
-//! pointwise composite exactness/containment across all five implicit
+//! pointwise composite exactness/containment across the three world implicit
 //! surfaces plus a hand-derived degree-1 sphere check and the
 //! binomials' exactness pin (`pieces::binomial`, F4), worked-example and loose-tolerance
 //! probes (F6), and the F9 end-to-end: cylinder fit -> project ->
@@ -565,30 +565,6 @@ fn implicit_value(surface: &ImplicitSurface, p: &[f64]) -> f64 {
             let qa: f64 = (0..3).map(|d| q[d] * axis[d]).sum();
             q2 - qa * qa / a2 - radius * radius
         }
-        ImplicitSurface::Cone {
-            apex,
-            axis,
-            tan_half_angle,
-        } => {
-            let a2: f64 = axis.iter().map(|a| a * a).sum();
-            let q: Vec<f64> = (0..3).map(|d| p[d] - apex[d]).collect();
-            let q2: f64 = q.iter().map(|x| x * x).sum();
-            let qa: f64 = (0..3).map(|d| q[d] * axis[d]).sum();
-            q2 - (1.0 + tan_half_angle * tan_half_angle) * qa * qa / a2
-        }
-        ImplicitSurface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-        } => {
-            let a2: f64 = axis.iter().map(|a| a * a).sum();
-            let q: Vec<f64> = (0..3).map(|d| p[d] - center[d]).collect();
-            let q2: f64 = q.iter().map(|x| x * x).sum();
-            let qa: f64 = (0..3).map(|d| q[d] * axis[d]).sum();
-            let c = q2 + major_radius * major_radius - minor_radius * minor_radius;
-            c * c - 4.0 * major_radius * major_radius * (q2 - qa * qa / a2)
-        }
     }
 }
 
@@ -633,17 +609,6 @@ fn f4_compose_exactness_and_containment_all_surfaces() {
                 point: [0.0, 0.1, -0.3],
                 axis: [rng.range(0.5, 2.0), 0.4, 1.1],
                 radius: rng.range(0.5, 2.0),
-            },
-            ImplicitSurface::Cone {
-                apex: [0.5, -0.5, 0.0],
-                axis: [0.2, 1.3, rng.range(0.5, 1.5)],
-                tan_half_angle: rng.range(0.2, 1.5),
-            },
-            ImplicitSurface::Torus {
-                center: [-0.2, 0.3, 0.1],
-                axis: [0.1, rng.range(0.5, 1.5), 0.9],
-                major_radius: rng.range(1.0, 2.5),
-                minor_radius: rng.range(0.2, 0.9),
             },
         ];
         for surface in &surfaces {

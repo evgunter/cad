@@ -55,7 +55,7 @@
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
-use geom_core::canonical_form::{Along, CanonicalSurface, Powers};
+use geom_core::canonical_form::{Along, CanonicalSurface, Over, Powers};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -288,7 +288,7 @@ pub(super) fn composite<T: Decide>(
     let (a, b, c) = (x.at(0), y.at(0), z.at(0));
     let middle = geom_core::interval::middle_of::<T>;
     let pose = form.pose([&[middle(a)], &[middle(b)], &[middle(c)]], &[1.0], middle);
-    let (n, _) = form.along([&x, &y, &z], &local.w, pose);
+    let (n, _) = form.along([&x, &y, &z], &Over(local.w.clone()), pose);
     let two = T::from_f64(2.0);
     let gradient = match form {
         CanonicalSurface::Plane => T::one(),

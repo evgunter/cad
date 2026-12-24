@@ -166,18 +166,12 @@ fn on_a_net(
     let data = CurveCertData::new(&kv, &weights, &world)
         .unwrap()
         .with_breaks(&share_cut);
-    out.push((
-        "implicit_composite",
-        at_the_cut(
-            implicit_composite(&data, &world_form(s))
-                .unwrap()
-                .break_values(),
-        ) * match *s {
-            // That form's cone is this one's over `cos²α`.
-            Surface::Cone { half_angle, .. } => half_angle.get().cos().powi(2),
-            _ => 1.0,
-        },
-    ));
+    if let Some(form) = world_form(s) {
+        out.push((
+            "implicit_composite",
+            at_the_cut(implicit_composite(&data, &form).unwrap().break_values()),
+        ));
+    }
 
     let rows = coords
         .each_ref()
@@ -238,36 +232,26 @@ fn at_f64(form: &CanonicalSurface) -> CanonicalSurface<f64> {
     }
 }
 
-fn world_form(s: &Surface<f64>) -> ImplicitSurface {
+/// The form in world coordinates, where the kind has one.
+fn world_form(s: &Surface<f64>) -> Option<ImplicitSurface> {
     let frame = s.frame().unwrap();
     let (o, a) = (raw(frame.origin()), frame.axis());
     let axis = [a.x, a.y, a.z];
     match *s {
-        Surface::Plane { .. } => ImplicitSurface::Plane {
+        Surface::Plane { .. } => Some(ImplicitSurface::Plane {
             point: o,
             normal: axis,
-        },
-        Surface::Cylinder { radius, .. } => ImplicitSurface::Cylinder {
+        }),
+        Surface::Cylinder { radius, .. } => Some(ImplicitSurface::Cylinder {
             point: o,
             axis,
             radius: radius.get(),
-        },
-        Surface::Sphere { radius, .. } => ImplicitSurface::Sphere {
+        }),
+        Surface::Sphere { radius, .. } => Some(ImplicitSurface::Sphere {
             center: o,
             radius: radius.get(),
-        },
-        Surface::Cone { half_angle, .. } => ImplicitSurface::Cone {
-            apex: o,
-            axis,
-            tan_half_angle: half_angle.get().tan(),
-        },
-        Surface::Torus { ring, .. } => ImplicitSurface::Torus {
-            center: o,
-            axis,
-            major_radius: ring.major_radius(),
-            minor_radius: ring.minor_radius(),
-        },
-        _ => panic!("no canonical form"),
+        }),
+        _ => None,
     }
 }
 

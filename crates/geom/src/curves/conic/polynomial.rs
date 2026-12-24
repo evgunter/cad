@@ -28,6 +28,7 @@
 //! extremes and roots, posed by the placement's own rule. Every band,
 //! sign, meter and refusal is the caller's.
 
+use geom_core::canonical_form::{Along, Constants};
 use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
@@ -403,6 +404,38 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for ConicPoly<T> {
 impl<T: Real> core::fmt::Debug for ConicPoly<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ConicPoly").finish_non_exhaustive()
+    }
+}
+
+/// A polynomial along a conic, its coefficients carried with their
+/// rounding: a form over it encloses the form's value along the conic in
+/// that bound. Operands about two placements refuse
+/// ([`ConicPoly::one_placement`]).
+impl<T: Real> Along<Rounded<T>> for ConicPoly<T> {
+    fn plus(&self, other: &Self) -> Self {
+        self.sum(other)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.difference(other)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        self.product(other)
+    }
+
+    fn squared(&self) -> Self {
+        self.square()
+    }
+
+    fn scaled(&self, c: Rounded<T>) -> Self {
+        ConicPoly::times(*self, c)
+    }
+}
+
+impl<T: Real> Constants<Rounded<T>> for ConicPoly<T> {
+    fn raised(&self, c: Rounded<T>) -> Self {
+        ConicPoly::plus(*self, c)
     }
 }
 

@@ -41,7 +41,9 @@
 //! `‖∇f‖` over the region it is read on ([`ImplicitForm::gradient_sup`]).
 
 use geom::{Surface, SurfaceKind};
-use geom_core::canonical_form::CanonicalSurface;
+use geom_core::canonical_form::{
+    Along, CanonicalSurface, Constants, TorusPose, Unweighted, four_major2, torus_by_centre,
+};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::Magnitude;
@@ -150,6 +152,41 @@ impl Form {
             Self::Sphere { radius } => Meters::Sphere { radius },
             Self::Torus { major, minor } => Meters::Torus { major, minor },
         }
+    }
+}
+
+/// **A function of a frame box, as the bracket of its values over it**:
+/// each operation brackets the operation of the functions, so a form over
+/// it brackets the form over the box. A coordinate read twice is two
+/// readings of it, and the bracket is wider for it.
+#[derive(Clone, Copy, Debug)]
+struct OverBox(Interval);
+
+impl Along<Interval> for OverBox {
+    fn plus(&self, other: &Self) -> Self {
+        Self(self.0 + other.0)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        Self(self.0 - other.0)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        Self(self.0 * other.0)
+    }
+
+    fn squared(&self) -> Self {
+        Self(self.0.sqr())
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        Self(c * self.0)
+    }
+}
+
+impl Constants<Interval> for OverBox {
+    fn raised(&self, c: Interval) -> Self {
+        Self(self.0 + c)
     }
 }
 
@@ -355,15 +392,12 @@ impl ImplicitForm {
 
     /// `f` over the frame box `q`.
     pub(crate) fn value(&self, q: Vec3<Interval>) -> Interval {
-        let radial = q.x.sqr() + q.y.sqr();
         match self.form {
-            Form::Plane => q.z,
-            Form::Cylinder { radius } => radial - radius.sqr(),
-            Form::Cone { sin, cos } => cos.sqr() * radial - sin.sqr() * q.z.sqr(),
-            Form::Sphere { radius } => radial + q.z.sqr() - radius.sqr(),
             Form::Torus { major, minor } => {
-                let shifted = radial + q.z.sqr() + major.sqr() - minor.sqr();
-                let expanded = shifted.sqr() - Interval::point(4.0) * major.sqr() * radial;
+                let radial = OverBox(q.x.sqr() + q.y.sqr());
+                let shifted = OverBox(radial.0 + q.z.sqr() + major.sqr() - minor.sqr());
+                let OverBox(expanded) =
+                    torus_by_centre(four_major2(major), &shifted, &radial, &Unweighted);
                 // The same quartic as `(D² − r²)(D′² − r²)`, `D` and `D′`
                 // the distances to the core circle's near and far points
                 // in the box's meridian plane. The expanded form cancels
@@ -374,11 +408,16 @@ impl ImplicitForm {
                 // their meet does, and the expanded one is the tighter
                 // over a box thin across the meridian. Over a box with an
                 // uncertified component the meet refuses.
-                let rho = radial.sqrt();
+                let rho = radial.0.sqrt();
                 let cross = q.z.sqr() - minor.sqr();
                 let near = (rho - major).sqr() + cross;
                 let far = (rho + major).sqr() + cross;
                 expanded.meet(near * far)
+            }
+            _ => {
+                let [x, y, z] = [q.x, q.y, q.z].map(OverBox);
+                let form = self.form.canonical();
+                form.along([&x, &y, &z], &Unweighted, TorusPose::Centre).0.0
             }
         }
     }

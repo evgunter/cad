@@ -78515,19 +78515,16 @@ mod torus_carrier_rows {
         }
     }
 
-    /// **The quartic's three spellings agree**: `Trig::psi`'s (read at a
-    /// point of a curve held at that point, times its divisor),
-    /// `geom_core`'s `ImplicitSurface::Torus` and `CanonicalSurface::Torus`
-    /// (each composed along a degree-1 curve at the point), and the
-    /// closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
+    /// **The quartic's two spellings agree**: `Trig::psi`'s (read at a
+    /// point of a curve held at that point, times its divisor) and
+    /// `geom_core`'s `CanonicalSurface::Torus` (composed along a degree-1
+    /// curve at the point), with the closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
     /// outside the tube, to 1e-9 relative. Red if the certificate's
-    /// coefficients drift from the polynomial both of the others spell.
+    /// coefficients drift from the polynomial.
     #[test]
-    fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+    fn the_torus_quartic_reads_alike_in_its_two_spellings() {
         use geom_core::canonical_form::CanonicalSurface;
-        use geom_core::spline::compose::{
-            CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
-        };
+        use geom_core::spline::compose::{CurveCertData, canonical_composite};
         let psi = upright();
         let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");
         let weights = [1.0, 1.0];
@@ -78550,17 +78547,6 @@ mod torus_carrier_rows {
             let coords: Vec<Vec<Interval>> =
                 [q.x, q.y, q.z].iter().map(|&x| vec![iv0(x); 2]).collect();
             let data = CurveCertData::new(&kv, &weights, &coords).expect("a curve at the point");
-            let implicit = implicit_composite(
-                &data,
-                &ImplicitSurface::Torus {
-                    center: [0.0; 3],
-                    axis: [0.0, 0.0, 1.0],
-                    major_radius: BIG,
-                    minor_radius: SMALL,
-                },
-            )
-            .expect("composes")
-            .bound();
             let canonical = canonical_composite(
                 &data,
                 &CanonicalSurface::Torus {
@@ -78572,10 +78558,8 @@ mod torus_carrier_rows {
             .bound();
             let near = |x: f64| (x - closed.abs()).abs() <= 1e-9 * closed.abs().max(1.0);
             assert!(
-                near(trig)
-                    && near(implicit.lo().abs().max(implicit.hi().abs()))
-                    && near(canonical.lo().abs().max(canonical.hi().abs())),
-                "at {q:?}: closed {closed}, Trig::psi {trig}, ImplicitSurface {implicit:?}, \
+                near(trig) && near(canonical.lo().abs().max(canonical.hi().abs())),
+                "at {q:?}: closed {closed}, Trig::psi {trig}, \
                  CanonicalSurface {canonical:?}"
             );
         }
