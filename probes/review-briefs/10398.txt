@@ -1,0 +1,22 @@
+You are the one full reviewer of evgunter/cad PR 10398 (a Rust B-rep CAD kernel), frozen head 704e184a5352932a9122a457b3d28467e935c397 (`git fetch origin refs/pull/10398/head`), base `main`. Check out that exact commit. This is a FULL review: the claims below to falsify, and the style lane. Don't read the commit log. Take the diff with `git fetch origin main && git diff origin/main...704e184a53`.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10398 --jq .body`); `crates/topo/README.md` ("The embedding question", with "A side is read at the order of contact" and "Whose tangency is it?"); then in `crates/topo/src/injective.rs` `tied_apart`, `sides_parted`, `opening`, `on_its_tie`, `tied_side`, `tied_curve`, `arcs_through`, `TiedArc`, `tied_at_vertex`, `tied_at_a_limit`, `Curved` (`run`, `next`) and `NextImage::held`.
+
+Background. The embedding question asks whether any two faces of a solid meet off what they share. Where two faces share one vertex alone and a rim of each leaves it along one ray, the tied-vertex arm reads them at second order, by how the two rims bend apart. A certificate for a pair that does meet is the worst fault here. This PR lets the arm read a rim that passes the vertex from one stored arc into another (a "run"), as two arcs.
+
+Falsify:
+1. **Nothing assumes the two arcs are one curve**, and each is held to all that a lone arc is held to: on the tie's plane at the band, passing the vertex at the band, leaving along the ray at the band, on the right side. Look for a condition a lone arc had that the second arc is not asked, and for an arc whose span in the cell starts or ends short of the vertex.
+2. **The two arcs together hold all of the face's boundary in the cell on that side**: a run of three arcs, a second arc that ends inside the cell, one that turns back, a next edge on another carrier or that is a line.
+3. **The step where they meet** is no more than the arm already concedes; say from the code what bounds it and that it is not spent twice.
+4. **Every arc of one face is read against every arc of the other**, whichever face comes first, with runs in both.
+5. **A tie on either arc names the side rightly** (`on_its_tie`): a tie on the second arc whose side is the other one.
+6. **The guard** (`tied_at_a_limit`, PR 9990) refuses at the root only what the arm would refuse in every cell.
+7. **Bodies that cross are not certified.** The PR has no must-refuse body and says why. Try to build one: a rod cut by two planes that meet in a line through the touch, so that its rim is a run at the vertex, against a second rod or a boss that dips across it on one arc only; and two walls on one side of the cut whose rims are stored as two arcs. Use an oracle of your own by direct geometry.
+8. **The rows** go red without what they guard: rerun some of the body's mutants and add your own.
+9. Docs, comments, tracker rows and PR body say what is true.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the base before you count it; main has a few known ones.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10398-*`. Don't run whole suites beyond topo's fast set, and build `sweep` only for the PR's own rows and the bodies of claim 7. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10398". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
