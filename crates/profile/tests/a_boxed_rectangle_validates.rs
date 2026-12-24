@@ -11,6 +11,7 @@
 
 use core::f64::consts::FRAC_PI_2;
 
+use super::common::plane_differential as plane;
 use geom_core::sym::with_session_rules;
 use geom_core::{Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
@@ -19,6 +20,19 @@ use profile::{
 };
 
 type Lane = Sym<Interval>;
+
+/// Where the plane instance and `profile::seg` differ on this suite's pairs
+/// today ([`plane::Difference`], which says who is right).
+const KNOWN: plane::Known = &[
+    (
+        "a_cornered_rectangle_with_a_boxed_width_validates_at_interval",
+        plane::Shows::These(&["InstanceRefuses geom::CarrierRead::Gap", "InstanceRefuses geom_brep::MeetRead::PairGap"]),
+    ),
+    (
+        "a_square_with_a_boxed_corner_validates_at_interval",
+        plane::Shows::These(&["InstanceRefuses geom::CarrierRead::Gap", "InstanceRefuses geom_brep::MeetRead::PairGap"]),
+    ),
+];
 
 fn tol() -> Tol {
     Tol::witness()
@@ -40,6 +54,11 @@ fn param(c: f64, h: f64) -> Lane {
 }
 
 fn validate<T: Decide>(lp: ConstructedLoop<T>) -> Result<ValidatedProfile<T>, ProfileError> {
+    plane::compare_at_a_lane(
+        std::slice::from_ref(&lp),
+        KNOWN,
+        geom_core::Band::linear(tol()).expect("the run's band"),
+    );
     ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol())
 }
 
@@ -206,4 +225,17 @@ fn far_from_the_origin_an_adjacent_pairs_shared_vertex_decides_at_f64() {
             other.map(|_| "validated")
         ),
     }
+}
+
+/// Every pair and every ray of every row here, and every difference that a
+/// row lists still there: one that is mended comes off the list.
+#[test]
+fn every_row_shows_the_differences_it_lists() {
+    super::common::every_plane_row!(KNOWN,
+        a_rectangle_with_a_boxed_width_validates_at_sym_interval,
+        a_cornered_rectangle_with_a_boxed_width_validates_at_interval,
+        a_pen_rectangle_turned_by_a_rounded_quarter_cannot_order_its_start,
+        a_square_with_a_boxed_corner_validates_at_interval,
+        far_from_the_origin_an_adjacent_pairs_shared_vertex_decides_at_f64,
+    );
 }

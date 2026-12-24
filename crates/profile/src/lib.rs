@@ -158,13 +158,13 @@ mod stride;
 // `seg`'s randomized pair sweep, in a module of its own so the per-file test
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
-mod plane_first_check;
+mod seg_reach_fuzz;
+// `seg`'s pair and ray readers against the plane instance. The comparison is
+// a file that the integration suites share, so it names this crate as they do.
 #[cfg(test)]
 extern crate self as profile;
 #[cfg(test)]
 mod plane_differential;
-#[cfg(test)]
-mod seg_reach_fuzz;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]

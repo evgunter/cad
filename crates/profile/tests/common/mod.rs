@@ -1634,3 +1634,11 @@ pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitP
 pub fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
+
+/// [`plane_differential::still_there`] on every row named.
+macro_rules! every_plane_row {
+    ($known:expr, $($row:ident),* $(,)?) => {
+        $($crate::common::plane_differential::still_there($known, stringify!($row), $row);)*
+    };
+}
+pub(crate) use every_plane_row;

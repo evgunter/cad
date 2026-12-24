@@ -15,36 +15,49 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::any::Any;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom::StoresFoot;
 use geom_brep::SketchLine;
 use geom_brep::curve_pair::{InOnePlane, MeetFault, SketchSpan};
-use geom_core::{Arc2, Band, Interval, Point2, Sym, UnitVec2, Vec2};
-use profile::test_support::{CarrierAsRead, PairAsRead, RayAsRead, SegmentAsRead};
+use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol, UnitVec2, Vec2};
+use profile::test_support::{
+    CarrierAsRead, PairAsRead, RayAsRead, SegmentAsRead, pairs_and_rays_as_read,
+};
+use profile::{ConstructedLoop, ConstructedProfile, Profile, SketchPlane};
 
 type P = (f64, f64);
 
 /// A scalar that both readers run at.
 pub trait Lane: StoresFoot {
+    /// How many pairs and rays a test compares at this scalar
+    /// where it reads them for its own sake. [`still_there`] compares all.
+    const AS_IT_RUNS: usize;
     /// Its value, or the middle of what encloses it.
     fn mid(self) -> f64;
 }
 
 impl Lane for f64 {
+    const AS_IT_RUNS: usize = 40;
+
     fn mid(self) -> f64 {
         self
     }
 }
 
 impl Lane for Interval {
+    const AS_IT_RUNS: usize = 12;
+
     fn mid(self) -> f64 {
         geom_core::interval::middle_of(self)
     }
 }
 
 impl Lane for Sym<Interval> {
+    const AS_IT_RUNS: usize = 2;
+
     fn mid(self) -> f64 {
         self.value().mid()
     }
@@ -514,13 +527,20 @@ pub type Known = &'static [(&'static str, Shows)];
 pub enum Shows {
     /// These, by name ([`Difference::name`]), and each of them.
     These(&'static [&'static str]),
+    /// These, where the run's ε is under the default's, and none elsewhere.
+    TheseAtAFinerBand(&'static [&'static str]),
     /// Any that has a ruling: the pairs are drawn afresh in each run.
     Drawn,
 }
 
-fn shows(known: Known, case: &str) -> Shows {
-    let listed = known.iter().find(|(name, _)| *name == case);
-    listed.map_or(Shows::These(&[]), |&(_, shows)| shows)
+/// The names that `case` lists at the run's ε, `None` where it draws.
+fn listed(known: Known, case: &str) -> Option<&'static [&'static str]> {
+    match known.iter().find(|(name, _)| *name == case).map(|k| k.1) {
+        Some(Shows::These(names)) => Some(names),
+        Some(Shows::TheseAtAFinerBand(names)) if Tol::witness().eps() < 1e-9 => Some(names),
+        Some(Shows::TheseAtAFinerBand(_)) | None => Some(&[]),
+        Some(Shows::Drawn) => None,
+    }
 }
 
 thread_local! {
@@ -529,6 +549,23 @@ thread_local! {
     static CASE: RefCell<(Option<&'static str>, BTreeSet<String>)> = const {
         RefCell::new((None, BTreeSet::new()))
     };
+}
+
+thread_local! {
+    /// How many each scalar has compared so far, by its name, and whether
+    /// that is limited.
+    static COMPARED: RefCell<(BTreeMap<&'static str, usize>, bool)> = const {
+        RefCell::new((BTreeMap::new(), true))
+    };
+}
+
+/// Whether the running test compares one more at `T`, which counts it.
+pub fn one_more<T: Lane>() -> bool {
+    COMPARED.with_borrow_mut(|(compared, limited)| {
+        let compared = compared.entry(T::NAME).or_default();
+        *compared += 1;
+        !*limited || *compared <= T::AS_IT_RUNS
+    })
 }
 
 /// **Holds what [`judge_pair`] says of a pair to what `known` lists for the
@@ -542,7 +579,7 @@ pub fn hold(known: Known, judged: Result<Option<Difference>, String>) {
         let thread = std::thread::current();
         let named = thread.name().and_then(|n| n.rsplit("::").next());
         let case = case.or(named).unwrap_or_default();
-        if let Shows::These(listed) = shows(known, case) {
+        if let Some(listed) = listed(known, case) {
             assert!(
                 listed.contains(&&*name),
                 "{case} does not list this difference: {name}"
@@ -552,13 +589,55 @@ pub fn hold(known: Known, judged: Result<Option<Difference>, String>) {
     });
 }
 
-/// **Runs `case` and asserts that it shows every difference it lists**, so
-/// that a mend takes it off the list.
+/// **Compares every pair and every ray of `p`**, as many as the running
+/// test takes, each pair held to `known`.
+pub fn compare<T: Lane>(p: &Profile<T>, known: Known, band: Band) {
+    if !one_more::<T>() {
+        return;
+    }
+    let (pairs, rays) = pairs_and_rays_as_read(p, band);
+    for pair in pairs.iter().filter(|_| one_more::<T>()) {
+        hold(known, judge_pair(pair, band));
+    }
+    for ray in rays.iter().filter(|_| one_more::<T>()) {
+        if let Err(wrong) = judge_ray(ray, band) {
+            panic!("{wrong}");
+        }
+    }
+}
+
+/// [`compare`] on `loops`, where `T` is a [`Lane`]: a helper that a suite
+/// calls at every scalar asks this.
+pub fn compare_at_a_lane<T: Decide + 'static>(
+    loops: &[ConstructedLoop<T>],
+    known: Known,
+    band: Band,
+) {
+    fn at<T: Lane>(loops: &dyn Any, known: Known, band: Band) {
+        if let Some(loops) = loops.downcast_ref::<Vec<ConstructedLoop<T>>>() {
+            let built = ConstructedProfile::new(SketchPlane::xy(), loops.clone());
+            compare(&built.into_profile(), known, band);
+        }
+    }
+    let loops = loops.to_vec();
+    // Set aside and dropped: a suite reads the decisions that its own build
+    // took, and these are not that build's.
+    let ((), record) = geom_core::sym::aside(|| {
+        at::<f64>(&loops, known, band);
+        at::<Interval>(&loops, known, band);
+        at::<Sym<Interval>>(&loops, known, band);
+    });
+    record.discard();
+}
+
+/// **Runs `case`, all its pairs and rays compared, and asserts that it
+/// shows every difference it lists**, so that a mend takes it off the list.
 pub fn still_there(known: Known, case: &'static str, run: fn()) {
     CASE.set((Some(case), BTreeSet::new()));
+    COMPARED.with_borrow_mut(|c| c.1 = false);
     run();
     let (_, shown) = CASE.take();
-    if let Shows::These(listed) = shows(known, case) {
+    if let Some(listed) = listed(known, case) {
         let listed: BTreeSet<String> = listed.iter().map(|&name| name.to_owned()).collect();
         assert_eq!(shown, listed, "{case}: shown against listed");
     }

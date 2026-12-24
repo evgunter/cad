@@ -12,10 +12,11 @@
     clippy::float_cmp
 )]
 
+use super::common::plane_differential as plane;
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Arc2, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec2,
+    Arc2, Band, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec2,
 };
 use profile::test_support::arc_verb_loop;
 use profile::{
@@ -23,11 +24,21 @@ use profile::{
     ProfileError, ProfileLoop, Segment, SketchPlane, Start, ValidatedProfile,
 };
 
+/// Where the plane instance and `profile::seg` differ on this suite's pairs
+/// today ([`plane::Difference`], which says who is right).
+const KNOWN: plane::Known = &[
+    (
+        "a_circles_radials_are_exactly_plus_and_minus_x_over_a_box",
+        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::OneCurve"]),
+    ),
+];
+
 fn tol() -> Tol {
     Tol::witness()
 }
 
 fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+    plane::compare_at_a_lane(&loops, KNOWN, Band::linear(tol()).expect("the run's band"));
     ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates")
@@ -2317,4 +2328,39 @@ fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
             }
         });
     }
+}
+
+/// Every pair and every ray of every row here, and every difference that a
+/// row lists still there: one that is mended comes off the list.
+#[test]
+fn every_row_shows_the_differences_it_lists() {
+    super::common::every_plane_row!(KNOWN,
+        a_circles_radials_are_exactly_plus_and_minus_x_over_a_box,
+        a_reversed_loop_swaps_its_radials_and_negates_its_directors,
+        a_rectangles_directors_are_the_axes_over_a_box,
+        a_directed_leg_records_its_director_and_a_hop_its_true_width,
+        bulge_and_tangent_arcs_record_their_centre_to_vertex_radials,
+        a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates,
+        a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs,
+        a_hop_along_an_axis_mints_its_director_with_no_width,
+        each_verb_records_what_it_holds_on_the_loop,
+        a_value_coincident_hop_takes_one_branch_at_every_valuation,
+        an_identity_that_rounds_mints_its_axis_at_every_valuation,
+        the_slabs_side_is_proved_in_every_session_and_never_escalates,
+        a_max_in_a_corner_is_no_identity_the_mint_proves,
+        the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses,
+        a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient,
+        a_radial_takes_one_branch_at_every_valuation,
+        at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign,
+        each_arc_verbs_stored_arc_is_exact_over_a_box,
+        the_value_channel_keeps_an_arcs_radials_at_their_own_ends,
+        a_chord_with_no_length_is_refused_in_every_lane,
+        the_axis_sign_is_read_at_the_least_band,
+        an_earlier_ask_does_not_move_the_branch,
+        a_graph_built_outside_its_session_stores_the_quotient,
+        a_bulge_of_zero_records_the_hops_minted_director,
+        a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds,
+        a_line_line_fillets_radials_are_its_legs_directors_turned,
+        an_endpoint_free_legs_radials_are_its_tangents_turned,
+    );
 }

@@ -11,14 +11,13 @@
 #[path = "../tests/common/plane_differential.rs"]
 mod reads;
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol};
 use test_utils::fuzz;
 
 pub(crate) use reads::Lane;
-use reads::{Difference, Known, Shows, hold, in_session, judge_pair, still_there};
+use reads::{Difference, Known, Shows, hold, in_session, judge_pair, one_more, still_there};
 
 use crate::Segment;
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
@@ -160,35 +159,31 @@ const KNOWN: Known = &[
         "a_pair_reads_a_touch_near_its_shared_end_only_within_the_band_of_it",
         Shows::Drawn,
     ),
+    (
+        "an_end_at_the_band_edge_touches_escalates_or_clears",
+        Shows::TheseAtAFinerBand(&["InstanceRefuses geom::CarrierRead::Gap"]),
+    ),
+    (
+        "arcs_crossing_at_unequal_radii_never_read_no_contact",
+        Shows::TheseAtAFinerBand(&["InstanceRefuses geom_brep::MeetRead::PairGap"]),
+    ),
 ];
-
-/// How many pairs a row of `seg`'s compares as it runs. Its whole corpus
-/// is [`every_row_shows_the_differences_it_lists`]'s.
-const AS_IT_RUNS: usize = 100;
-
-thread_local! {
-    /// How many more pairs the running row compares.
-    static LEFT: Cell<usize> = const { Cell::new(AS_IT_RUNS) };
-}
 
 /// **Compares a pair that one of `seg`'s own rows reads**: its
 /// `pair_contacts` and `collinear_overlap` there call this first.
 pub(crate) fn tap<T: Lane>(s1: &Seg<T>, s2: &Seg<T>, shared: Option<SharedEnds>, band: Band) {
-    let left = LEFT.get();
-    if left == 0 {
+    if !one_more::<T>() {
         return;
     }
-    LEFT.set(left - 1);
     let read = PairAsRead::of(s1, s2, shared.is_some(), shared, band).expect("a line's direction");
     hold(KNOWN, judge_pair(&read, band));
 }
 
-/// Every pair of the rows that show a difference, and every difference
-/// that they list, still there: one that is mended comes off the list.
+/// Every pair of every row, and every difference that a row lists still
+/// there: one that is mended comes off the list.
 #[test]
 fn every_row_shows_the_differences_it_lists() {
-    for (row, run) in crate::seg::pair_contact_tests::every_row() { println!("ROW {row}"); let t = std::time::Instant::now();
-        LEFT.set(usize::MAX);
-        still_there(KNOWN, row, run); println!("T {:?} {row}", t.elapsed());
+    for (row, run) in crate::seg::pair_contact_tests::every_row() {
+        still_there(KNOWN, row, run);
     }
 }

@@ -116,7 +116,7 @@ fn to_shape(q: P, s: Shape) -> f64 {
 /// The closed-form distance between two shapes, one of them an arc: the
 /// least of each endpoint's distance to the other shape, the common
 /// normals both shapes hold, and zero where they cross.
-pub(crate) fn oracle(s1: Shape, s2: Shape) -> f64 {
+fn oracle(s1: Shape, s2: Shape) -> f64 {
     let mut best = f64::INFINITY;
     for (p, q) in [(s1, s2), (s2, s1)] {
         for e in p.ends() {
@@ -508,7 +508,7 @@ fn band_edge(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
 
 /// The most the oracle's `f64` arithmetic can be off by on a pair: a
 /// few ulps of the largest coordinate or radius it reads.
-pub(crate) fn oracle_slack(s1: Shape, s2: Shape) -> f64 {
+fn oracle_slack(s1: Shape, s2: Shape) -> f64 {
     let scale = [s1, s2]
         .into_iter()
         .map(|s| match s {
@@ -682,7 +682,7 @@ pub(crate) fn rivals(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
 }
 
 /// What validation's pair judgement read of a joint's two arcs.
-pub(crate) enum Judged {
+enum Judged {
     /// No contact but the shared vertex's.
     Clear,
     /// A contact it refused, or an escalation.
@@ -694,7 +694,7 @@ pub(crate) enum Judged {
 /// Judges the arcs `s1` into the joint `v` and `s2` out of it as one
 /// loop's adjacent pair (`validate::judge_pair`, the shared-vertex
 /// discount included), the loop closed by a line.
-pub(crate) fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
+fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
     use crate::{ProfileLoop, RawLoop};
     let pt = |p: P| Point2::new(T::from_f64(p.0), T::from_f64(p.1));
     let arc = |s: Shape| match s {
