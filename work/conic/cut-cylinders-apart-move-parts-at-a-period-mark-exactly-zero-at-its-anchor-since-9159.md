@@ -67,3 +67,5 @@ with an apart-to-parting row holding coverage up to decision 971, as
 `plate_param` has. But that row would hold at the default ε only.
 
 Band P1 → P3 (2026-12-24, tracker clean-up): what is wrong is the reach of a test instrument at one ε, and no wrong answer is known. The same class on four other documents is `work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`, at P3. They stay two rows, since this one has its cause and its pin cites it.
+
+**The mark is a step off the record (BOXFINISH foot-reading lane, 2026-12-24).** The instrument now reads a question's steps apart from the record, so the turned `PeriodRow::NearMark` no longer parts the builds: all 2,479 decisions are in step at the default ε, under the apart move. The row still cannot hold there. Past the mark the two builds walk another copy of the period, and some 400 margins differ in their last bits, 8.9e-16 at most, which reads as a laundering. The pin at the default ε stops on that now, and not on the fallback to the in-step move. What is owed above stands.

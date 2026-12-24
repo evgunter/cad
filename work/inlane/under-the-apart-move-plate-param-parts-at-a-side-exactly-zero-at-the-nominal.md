@@ -25,3 +25,5 @@ solid-rays lane, 2026-12-23)
 ## Closed (2026-12-24, tracker clean-up): merged into `under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane`
 
 The same question about the same instrument: whether a margin that is exactly zero at the nominal is an authored tie or a decision that should not reach a sign.
+
+**2026-12-24:** the instrument counts a question's steps apart from the record, so the row reads 3,960 decisions in step where it read 4,415. The parting is the same.

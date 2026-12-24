@@ -23,3 +23,5 @@ Both flips are `geom-core/src/period.rs`' `period_near_mark` on a margin of exac
 **Owed.** Decide whether `boss_union` owes these two flips, and name them in the row's owed list with the reason, or whether a parameter standing on a period's mark should not turn on that last place. Why the default ε does not show them is part of the answer.
 
 **Pinned** (PR 6934): `revalue_boss_union` is a standalone test under `test_utils::pinned_red::row` at 1e-6 and 1e-12, on the two flips with their margins and without their indices. Take the pin off with the decision.
+
+**The pin is off (BOXFINISH foot-reading lane, 2026-12-24), and the two marks still turn.** Both are steps off the record, which the instrument now reads apart, and no decision on the record turns with them. So `revalue_boss_union` runs as written at every ε. The four steps after the two marks are what it leaves unread at 1e-6 and 1e-12, against none at the default ε, and it pins those counts. Whether a parameter on a period's mark should turn on its last place stays open.
