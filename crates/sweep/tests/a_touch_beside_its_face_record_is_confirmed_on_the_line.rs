@@ -454,15 +454,21 @@ fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
             let curve = body.get_curve_geom(curve).unwrap().certified().unwrap();
             let (t0, t1) = curve.params();
             let point = |t: f64| curve.carrier().eval(t);
+            let n = 257;
+            let step = (t1 - t0) / f64::from(n);
+            let samples: Vec<_> = (0..=n).map(|i| point(t0 + step * f64::from(i))).collect();
             at.extend(
-                [t0, t1]
-                    .map(point)
+                [samples[0], point(t1)]
                     .into_iter()
                     .filter(|&p| on(p))
                     .map(|p| p.z),
             );
-            let n = 257;
-            let step = (t1 - t0) / f64::from(n);
+            // A crossing right on a sample; an edge along the ruling has none.
+            for w in samples.windows(3) {
+                if w[0].y * w[2].y < 0.0 && on(w[1]) {
+                    at.push(w[1].z);
+                }
+            }
             for i in 0..n {
                 let (mut a, mut b) = (t0 + step * f64::from(i), t0 + step * f64::from(i + 1));
                 if point(a).y * point(b).y < 0.0 {
@@ -486,9 +492,11 @@ fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
 }
 
 /// **`body` records a touch at each of `ends` on the ruling `x = 1`,
-/// `y = 0`, and at no other point of it**: each record but a face–face one
-/// is of two cells that both pass one of them, a vertex's own point where
-/// it holds one.
+/// `y = 0`, and at no other point of it**. A record is placed by the
+/// vertex it holds, else by what its two edges both pass, else by where
+/// the inside of its edge passes the ruling. The face of a record is not
+/// read, nor the edge beside a vertex, and a face–face record places
+/// nothing: whether a record's two cells meet is the gate's reading.
 fn bounded_at(what: &str, body: &AtRestBody<f64>, ends: &[f64]) {
     let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let mut found: Vec<f64> = Vec::new();
@@ -518,20 +526,26 @@ fn bounded_at(what: &str, body: &AtRestBody<f64>, ends: &[f64]) {
     assert!(same, "{what}: records at {found:?}, for ends at {ends:?}");
 }
 
+/// The upright cylinder of radius `r` about `(x, 0)`, its seam at the
+/// angle `seam`, from `z` up by `h`.
+fn round(x: f64, r: f64, seam: f64, (z, h): (f64, f64)) -> AtRestBody<f64> {
+    let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+    done(extruded(at, vec![circle((x, 0.0), r, seam)], h, tol()))
+}
+
 /// The unions of the unit disc with what touches it along `x = 1`,
 /// `y = 0`, each with the touch's two ends: another disc, the boss with
 /// its rim's vertices off the ruling and on it, in both orders, and a
 /// square-ended rod.
 fn touching() -> Vec<(&'static str, AtRestBody<f64>, [f64; 2])> {
     let wall = done(disc(1.0));
-    let beside = |x: f64, r: f64, (z, h): (f64, f64)| {
-        let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
-        done(extruded(at, vec![circle((x, 0.0), r, PI / 2.0)], h, tol()))
-    };
     let (off, on) = [0.0, PI / 2.0]
         .map(|seam| done(boss(vec![rim(seam)], 1.0)))
         .into();
-    let (other, rod) = (beside(2.0, 1.0, (0.0, 1.0)), beside(1.25, 0.25, (0.2, 0.6)));
+    let (other, rod) = (
+        round(2.0, 1.0, PI / 2.0, (0.0, 1.0)),
+        round(1.25, 0.25, PI / 2.0, (0.2, 0.6)),
+    );
     [
         ("two discs", &wall, &other, [0.0, 1.0]),
         ("the boss", &wall, &off, [0.2, 0.8]),
@@ -669,20 +683,16 @@ fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
 /// end on each side** (C3). A slanted plane leaves walls whose halves the
 /// split merges, so the seam that the touch was recorded on goes, and the
 /// cut's vertex with it into the section's edge. Two discs with the seam
-/// on the ruling in one wall and in both, and the boss and the rod beside
-/// a disc, in each order of the union: each side holds its old end and the
-/// new one. A cap that touches a disc along the disc's own seam does not
+/// on the ruling in one wall and in both, the boss beside a disc, and the
+/// rod beside a disc with the seam in neither wall and in each, in each
+/// order of the union: each side holds its old end and the new one. A cap that touches a disc along the disc's own seam does not
 /// read once the seam is gone, and refuses.
 ///
 /// Mutant: an edge's minted vertices read off its pieces' ends on each
-/// side, red: neither side of the discs records the cut, their seams'
-/// pieces being face by then.
+/// side, red: neither side of the discs records the cut. The merge has
+/// taken the seam's two pieces, so there is no end left to read.
 #[test]
 fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
-    let round = |x: f64, r: f64, seam: f64, (z, h): (f64, f64)| {
-        let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
-        done(extruded(at, vec![circle((x, 0.0), r, seam)], h, tol()))
-    };
     let (on, off, all) = (0.0, PI / 2.0, (0.0, 1.0));
     let part = (0.2, 0.6);
     let boss = done(boss(vec![rim(0.0)], 1.0));
@@ -714,6 +724,13 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
         ("the boss", &plain, &boss, [0.2, 0.8], &[0.5]),
         ("the rod", &plain, &beside[2], [0.2, 0.8], &[0.5]),
         ("the rod's seam", &plain, &beside[3], [0.2, 0.8], &[0.5]),
+        (
+            "the rod, the disc's seam",
+            &seamed,
+            &beside[2],
+            [0.2, 0.8],
+            &[0.5],
+        ),
     ] {
         for (order, a, b) in [("disc first", a, b), ("disc second", b, a)] {
             let touching = union(a, b);

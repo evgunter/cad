@@ -391,12 +391,9 @@ pub struct SplitReduction<T: Real> {
     /// The pinches the ON verdicts decided, in ON-vertex order, keyed in
     /// the operand ([`crate::coincidence`]).
     pub coincidences: ReducedRows,
-    /// Each piece a crossing split minted, `(new edge, divided-from
-    /// edge)` in mint order, checked as each was minted.
-    pub edge_pieces: crate::lineage::SplitEdgeDivisions,
-    /// The vertex each of those splits minted, one per row of
-    /// [`Self::edge_pieces`] and in its order.
-    pub edge_cuts: Vec<VertexKey>,
+    /// Each edge a crossing split and the vertex and piece it minted, in
+    /// mint order, checked as each was minted.
+    pub edge_pieces: crate::lineage::EdgeSplits,
 }
 
 /// **The reduce's coincidence rows** (D10): what a split records, on the
@@ -794,7 +791,7 @@ pub enum SplitReduceError {
     /// certified-interiority refusals and escalations).
     Euler(EulerOpError),
     /// The crossing insertion's edge division list refused a row where
-    /// a split added it ([`crate::lineage::SplitEdgeDivisions`]): a
+    /// a split added it ([`crate::lineage::EdgeSplits`]): a
     /// kernel defect, since each split records the piece it just
     /// minted.
     LineageRow(crate::lineage::RowRefusal),
@@ -1208,7 +1205,6 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         classify::classify_vertices_margined(&body, plane, &tips, band)?;
     let classify::CrossingSplits {
         pieces: edge_pieces,
-        cuts: edge_cuts,
         lies,
     } = classify::insert_crossings(
         &mut body,
@@ -1270,7 +1266,6 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
             one_run,
         },
         edge_pieces,
-        edge_cuts,
     })
 }
 

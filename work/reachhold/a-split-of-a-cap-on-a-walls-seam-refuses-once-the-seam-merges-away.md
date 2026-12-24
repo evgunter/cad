@@ -4,7 +4,7 @@ kind: issue
 title: A slanted split of a cap touching a wall along its seam refuses Unread once the seam merges away
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P1
 cost: E
 ---
 
@@ -19,6 +19,17 @@ boss (r 0.3) with its flat cap tangent there, its rim's vertices off the
 ruling. The union builds. Split by a plane through `(1, 0, 0.5)` with
 normal `(0, 1, 1)/√2`, it refuses `Carry { Unread }` on the rim and a
 wall, in either order of the union. A right split is refused.
+
+**The reach**, measured by the review over 15 planes (six directions of
+tilt, steep, nearly level, level, through and near each end):
+
+- The rim's vertices off the ruling: 10 refuse, which is every plane that
+  cuts the ruling and merges the seam. The other five leave each side its
+  whole wall, so the seam stays.
+- The rim's vertices on the ruling: 7 refuse, the tilts along `±y`, one
+  oblique and the steep one.
+- A second cut can refuse where the first built: a cut leaning along `x`,
+  and then its lower part again.
 
 ## Why
 

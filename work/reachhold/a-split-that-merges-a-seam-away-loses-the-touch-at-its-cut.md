@@ -46,12 +46,16 @@ The cause was as "Why" has it, and it was not a matter of seams. The
 split recorded the pieces it cut each edge into and not the vertex
 between them, and its lineage looked for that vertex at the ends of the
 pieces that were left. Now it records the vertex where the split mints it
-(`SplitNaming::edge_cuts`), and names it by what the merges and joins
-made of it. With the seam gone that is the section's edge.
+(`SplitNaming::edge_pieces`), and names it by what the merges and joins
+made of it: the cut's vertex where it is still there, and the section's
+edge where a merge has taken it. The record is of whichever two cells
+those are on the two walls, each pair confirmed on the geometry.
 
-What "Owed" asks for lands for one seam. Where both walls have a seam on
-the ruling, the cut's two vertices are still there, and the record is
-theirs.
+**The class was wider than two discs.** The review found the same loss in
+a square-ended rod beside a disc with the seam in either wall, a rod in a
+bore, a block on a disc's seam, and the round boss with its rim's vertices
+on the ruling, on the disc's seam, for cuts leaning along `x`. All record
+both ends now.
 
 **The boolean does not lose one this way.** It records the vertex of each
 split beside the division (`boolean::Mints`), and reads it through its

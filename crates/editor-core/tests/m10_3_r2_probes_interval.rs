@@ -41,9 +41,10 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box, var
 use editor_core::drive::{
     BudgetKind, DriveConfig, ReasonClass, RefusalReason, VerdictVector, drive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
-    Node, ProfileDoc, ProfileProgram, VarName, evaluate,
+    Node, ProfileDoc, ProfileProgram, VarName,
 };
 use geom_core::{Interval, Tol};
 

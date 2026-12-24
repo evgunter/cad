@@ -80,6 +80,7 @@ pub(crate) mod carrier_pair;
 mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
+mod faces_first;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
 pub use carrier_pair::CarrierWitnessRead;
@@ -87,23 +88,25 @@ pub use carrier_touch::CarrierTouchRead;
 pub use combine::PlacedGraftError;
 pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
-pub use fan::FanRead;
+pub use fan::{FanNappeRead, FanRead, FanUnraisedRead};
 pub use insert::InsertRead;
-pub use join::GermJoinRead;
-pub use node::NodeRead;
+pub use join::{GermJoinRead, GermJoinUnraisedRead};
+pub use node::{NodeRead, NodeUnraisedRead};
 pub use ops::BooleanOpsRead;
 pub use ops::interior_cuts::InteriorCutRead;
 pub use overlap::OverlapRead;
 pub use point_touch::PairTouchRead;
 pub use recl::ReclassifyRead;
-pub use reduce::ReduceRead;
-pub use reduce::factored_crossing::FactoredCrossingRead;
+pub use reduce::factored_crossing::{CrossingsApartRead, FactoredCrossingRead};
+pub use reduce::{
+    ConeNappeRead, JunctionRead, ReduceUnraisedRead, TouchSheetsRead, VertexFaceRead,
+};
 pub use section_cert::SectionCertRead;
-pub use sectors::SectorPairRead;
+pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
-pub use vtxfac::VertexGlueRead;
+pub use vtxfac::{VertexGlueRead, VertexGlueUnraisedRead};
 pub use zip::ZipRead;
 
 geom_core::decisions! {
@@ -223,6 +226,7 @@ pub(crate) mod recl;
 pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
+use refusal_routes::loop_turn_refused;
 pub use refusal_routes::{
     BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
     Settling, SphereQuestion, WallRung,
@@ -367,7 +371,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         .iter()
         .find(|reading| reading.predicate.erased() == predicate)
     {
-        return Some(reading.coincide.subject());
+        use refusal_routes::OneQuestion as _;
+        return Some(reading.predicate.question().subject());
     }
     // `geom_core`'s lever on a dimensionless direction, which the narrow
     // phase's normals read.
@@ -439,6 +444,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::Reach => "whether a body lies inside the session box",
             R::Point => "whether a point of a body lies past the session box",
+            R::StoredReach => {
+                "whether a carrier's stored extent lies in the box the rounding reach reads"
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -484,12 +492,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use geom_brep::WallRead as R;
         return Some(match read {
-            // Where an edge leaving a shared vertex goes past it against a face
-            // of the other solid (`curve_face::carrier_distance::departure`), and
-            // which way the face's carrier faces there.
-            R::Departure => Coincide::SectorSide.subject(),
             R::Kind => Coincide::Sectors.subject(),
-            R::Frame => return None,
+            R::Frame | R::WindowAtEnd => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -656,28 +660,17 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::boolean::reduce::ReduceRead as R;
+        use crate::boolean::reduce::VertexFaceRead as R;
         return Some(match read {
-            // The coincidences these names decide.
-            R::VertexFaceSide => Coincide::VertexOnFace.subject(),
-            R::SheetsPart => Coincide::Sectors.subject(),
-            R::InPlaneCornerSide
-            | R::SheetsPartStraddle
-            | R::SplineSheetOffCarrier
-            | R::JunctionWhich
-            | R::JunctionBoundaryAtEnd
-            | R::JunctionBoundarySplit
-            | R::JunctionBoundaryClear
-            | R::JunctionCornerVertex
-            | R::JunctionCorner
-            | R::JunctionCornerStraight
-            | R::JunctionOnRim
-            | R::JunctionSide
-            | R::JunctionReach
-            | R::JunctionRimReach
-            | R::JunctionWindowsApart
-            | R::ConeRootNappe
-            | R::TouchInStretch => return None,
+            R::Plane | R::Curved | R::Covered => Coincide::VertexOnFace.subject(),
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of(predicate) {
+        use crate::boolean::reduce::TouchSheetsRead as R;
+        return Some(match read {
+            // The coincidence this name decides.
+            R::Part => Coincide::Sectors.subject(),
+            R::Straddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -685,7 +678,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace.subject(),
             R::InBisector => Coincide::EdgeOnCurvedFace.subject(),
-            R::CrossingsApart => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -704,17 +696,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::boolean::vtxfac::VertexGlueRead as R;
+        use crate::boolean::vtxfac::VertexGlueUnraisedRead as R;
         return Some(match read {
             R::HeldCarrierDatum => {
                 "whether a face lies on the carrier of a face its pierce point's vertex bounds"
             }
-            R::NodeCapLine
-            | R::NodeEdgeSector
-            | R::NodeRimWedge
-            | R::GermLine
-            | R::HeldPierceCurved
-            | R::PierceApexPlane => return None,
+            R::PierceApexPlane => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -743,16 +730,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::sectors::SectorPairRead as R;
         return Some(match read {
-            R::DepartureSense => Coincide::SectorSide.subject(),
-            R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend => {
+            // Where an edge leaving a shared vertex goes past it against a face
+            // of the other solid (`curve_face::carrier_distance::departure`), and
+            // which way the face's carrier faces there.
+            R::FaceDeparture | R::DepartureSense => Coincide::SectorSide.subject(),
+            R::Wall | R::WallDeparture | R::CutOnRay | R::RunsIntoBend => {
                 Coincide::Sectors.subject()
             }
-            R::EntersRise
-            | R::LumpSenses
-            | R::JunctionSite
-            | R::JunctionBoundRidesRim
-            | R::BoundSideOfLocus
-            | R::GermTiePlane
+            R::GermTiePlane
             | R::CrescentAcross
             | R::Crescent
             | R::RunAhead
@@ -760,55 +745,58 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::EdgesCollinear => return None,
         });
     }
+    if let Some(sectors::SectorUnaskedRead::DividerSection) =
+        geom_core::decision::Decision::of(predicate)
+    {
+        return Some(Coincide::Sectors.subject());
+    }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::sector_shape::ApexSectorRead as R;
+        use crate::sector_shape::WithinSectorRead as R;
         return Some(match read {
             R::Within => Coincide::Sectors.subject(),
-            R::Tilt
-            | R::TiltStraddle
-            | R::Window
-            | R::WindowStraddle
-            | R::PartnerTilt
-            | R::PartnerTiltStraddle
-            | R::WithinStraddle => return None,
+            R::PartnerTilt | R::PartnerTiltStraddle | R::WithinStraddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::insert::InsertRead as R;
         return Some(match read {
             R::MovedRay => Coincide::Sectors.subject(),
-            R::BesideFlush | R::SharedCutOrder => return None,
+            R::BesideFlush | R::SharedCutOrder | R::GermLine => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::fan::FanRead as R;
         return Some(match read {
-            R::Side | R::Nappe | R::Coaxial | R::OneCone | R::Meet | R::BoundsAlong => {
+            R::Side | R::Coaxial | R::OneCone | R::Meet | R::BoundsAlong => {
                 Coincide::Sectors.subject()
             }
-            R::Parallel | R::ShareApex | R::PlaneNormal => return None,
+            R::Parallel | R::SheetsParallel | R::ShareApex => return None,
         });
+    }
+    if let Some(fan::FanNappeRead::Nappe) = geom_core::decision::Decision::of(predicate) {
+        return Some(Coincide::Sectors.subject());
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::join::GermJoinRead as R;
         return Some(match read {
             R::ApexCoaxial => Coincide::Sectors.subject(),
-            R::PlaneNormal => geom_core::DIRECTION_LENGTH_SUBJECT,
             R::FootSpeed
             | R::Chord
             | R::FootTravel
             | R::LineTravel
             | R::Nearest
             | R::OnRuling
-            | R::ConeApexPlane
+            | R::ShareApex
             | R::FootHeading
             | R::FootAhead
             | R::EdgeHeading
-            | R::Facing
-            | R::SeamGermSide
-            | R::SeamGermOnPlane
-            | R::RunCornerOnChord => return None,
+            | R::Facing => return None,
         });
+    }
+    if let Some(join::GermJoinUnraisedRead::PlaneNormal) =
+        geom_core::decision::Decision::of(predicate)
+    {
+        return Some(geom_core::DIRECTION_LENGTH_SUBJECT);
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::rows::FateRead as R;
@@ -923,6 +911,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::AlignedAxialOverlap => {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
+            R::InTouchArc => "whether a point of an edge of the body is within the arc of a touch",
+            R::TouchNormal => {
+                "whether a face of the body faces the way the plane of a touch on it is read about"
+            }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
@@ -1002,7 +994,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            R::Vertex
+            R::PlaneCarrier
+            | R::Vertex
             | R::EdgeLength
             | R::Edge
             | R::EdgeSide
@@ -1405,23 +1398,16 @@ pub(crate) struct EdgeSplit {
 /// **Where a Boolean reduction minted each vertex off its operands'
 /// cells**, each operand's: on an edge it split ([`EdgeSplit`]), or
 /// inside a face where a held pierce stands
-/// (`vtxfac::faces_holding_pierce`). The splits are in split order, their
-/// `(child, parent)` rows checked where each is recorded
-/// ([`crate::lineage::EdgeDivisions`]), and beside each row the vertex
-/// the split minted between them. A split mints its child, so the rows
-/// cannot cycle, and the walk from a piece back to the operand edge it
-/// lies on ([`Self::root`]) ends.
+/// (`vtxfac::faces_holding_pierce`). The splits are in split order, checked
+/// where each is recorded ([`crate::lineage::EdgeSplits`]). A split mints
+/// its child, so the rows cannot cycle, and the walk from a piece back to
+/// the operand edge it lies on ([`Self::root`]) ends.
 #[derive(Clone, Debug)]
 pub(crate) struct Mints {
-    divisions: [crate::lineage::EdgeDivisions; 2],
-    /// Each operand's vertices minted on edges, one per row of its
-    /// divisions and in the same order, each beside the cell of the other
-    /// operand whose crossing minted it ([`EdgeSplit::by`]):
-    /// [`Self::push`] is the one writer of both, and pushes the vertex
-    /// only once the division's row is in, so the `i`-th vertex is the
-    /// one minted between the `i`-th row's two edges (asserted where
-    /// they are read together, [`Self::of`]).
-    vertices: [Vec<(VertexKey, Cell)>; 2],
+    splits: [crate::lineage::EdgeSplits; 2],
+    /// The cell of the other operand whose crossing minted each vertex a
+    /// split minted on an operand's edge ([`EdgeSplit::by`]).
+    by: [std::collections::BTreeMap<VertexKey, Cell>; 2],
     /// Each operand's vertices minted inside faces, each with its face.
     in_faces: [Vec<(VertexKey, FaceKey)>; 2],
 }
@@ -1434,13 +1420,13 @@ pub(crate) struct SplitMark(usize);
 impl Default for Mints {
     fn default() -> Self {
         let of = |operand| {
-            crate::lineage::EdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(Some(
+            crate::lineage::EdgeSplits::new(crate::lineage::LineageRows::EdgeDivisions(Some(
                 operand,
             )))
         };
         Self {
-            divisions: [of(Operand::A), of(Operand::B)],
-            vertices: [Vec::new(), Vec::new()],
+            splits: [of(Operand::A), of(Operand::B)],
+            by: Default::default(),
             in_faces: [Vec::new(), Vec::new()],
         }
     }
@@ -1455,8 +1441,8 @@ impl Mints {
     /// split minted: an earlier split names it.
     pub(crate) fn push(&mut self, split: EdgeSplit) -> Result<(), crate::lineage::RowRefusal> {
         let side = split.operand.index();
-        self.divisions[side].push((split.child, split.parent))?;
-        self.vertices[side].push((split.vertex, split.by));
+        self.splits[side].push((split.parent, split.vertex, split.child))?;
+        self.by[side].insert(split.vertex, split.by);
         Ok(())
     }
 
@@ -1466,17 +1452,7 @@ impl Mints {
         operand: Operand,
     ) -> impl Iterator<Item = (crate::entity::EdgeKey, VertexKey, crate::entity::EdgeKey)> + '_
     {
-        let side = operand.index();
-        debug_assert_eq!(
-            self.divisions[side].rows().len(),
-            self.vertices[side].len(),
-            "one minted vertex per edge division row"
-        );
-        self.divisions[side]
-            .rows()
-            .iter()
-            .zip(&self.vertices[side])
-            .map(|(&(child, parent), &(vertex, _))| (parent, vertex, child))
+        self.splits[operand.index()].splits()
     }
 
     /// The edge of `operand`'s input the piece `edge` of its clone lies
@@ -1487,7 +1463,7 @@ impl Mints {
         operand: Operand,
         edge: crate::entity::EdgeKey,
     ) -> crate::entity::EdgeKey {
-        self.divisions[operand.index()].root(edge)
+        self.splits[operand.index()].root(edge)
     }
 
     /// The edge of `operand`'s clone the piece `edge` was split from,
@@ -1497,7 +1473,7 @@ impl Mints {
         operand: Operand,
         edge: crate::entity::EdgeKey,
     ) -> Option<crate::entity::EdgeKey> {
-        self.divisions[operand.index()].from(edge)
+        self.splits[operand.index()].from(edge)
     }
 
     /// Records `v`, minted inside face `face` of `operand`'s clone.
@@ -1527,16 +1503,13 @@ impl Mints {
     /// The cell of the other operand's clone whose crossing minted `v`
     /// on an edge of `operand`'s, where a split minted it.
     pub(crate) fn minted_by(&self, operand: Operand, v: VertexKey) -> Option<Cell> {
-        self.vertices[operand.index()]
-            .iter()
-            .find(|&&(w, _)| w == v)
-            .map(|&(_, by)| by)
+        self.by[operand.index()].get(&v).copied()
     }
 
     /// Where `operand`'s splits stand now: [`Self::pieces_since`] reads
     /// the splits made after it.
     pub(crate) fn mark(&self, operand: Operand) -> SplitMark {
-        SplitMark(self.vertices[operand.index()].len())
+        SplitMark(self.splits[operand.index()].rows().len())
     }
 
     /// The pieces of `edge` as it stood at `mark`, in order along it: the
@@ -6047,6 +6020,42 @@ impl BooleanError {
         }
     }
 
+    /// The raise of a coincidence's reading: which coincidence is the
+    /// reading's own ([`refusal_routes::CoincidenceQuestion`]), and `read`
+    /// is what the site read of the pair's declaration ahead of it, `None`
+    /// where the site takes no declaration.
+    pub(in crate::boolean) fn with_read<D: refusal_routes::CoincidenceQuestion>(
+        escalation: geom_core::Escalation<D>,
+        read: Option<DeclarationRead>,
+    ) -> Self {
+        Self::coincidence(
+            escalation.decision().coincidence(),
+            read.unwrap_or(DeclarationRead::Moot),
+            escalation.erased(),
+        )
+    }
+
+    /// [`Self::with_read`], the read looked up by `read` under the
+    /// reading's own coincidence, for a site that reads the declaration
+    /// only to refuse on it: the site names no coincidence.
+    pub(in crate::boolean) fn reading<D: refusal_routes::CoincidenceQuestion>(
+        escalation: geom_core::Escalation<D>,
+        read: impl FnOnce(Coincide) -> DeclarationRead,
+    ) -> Self {
+        let which = escalation.decision().coincidence();
+        Self::with_read(escalation, Some(read(which)))
+    }
+
+    /// A refusal escalated on `diag` under the question `decision`, for a
+    /// row that compares or renders one without running the operation that
+    /// raises it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn escalated_on(decision: BooleanDecision, diag: Indeterminate) -> Self {
+        Self::Escalated { decision, diag }
+    }
+
     /// An escalation of the coincidence `which` between parts of the two
     /// solids, at a site whose door read the pair's declaration as
     /// `read` ahead of it ([`BooleanDecision::Coincidence`]): the refusal
@@ -6875,8 +6884,8 @@ impl BooleanError {
                 match refusal {
                     ContainError::EmptyLoop(_) => write!(
                         f,
-                        "{preamble}: one of the face's loops is a lone vertex, which bounds \
-                         no region"
+                        "{preamble}: one of the face's loops is a single point or not \
+                         drawn yet, so it bounds no region"
                     ),
                     ContainError::LoopUnreadable(_) => write!(
                         f,

@@ -280,7 +280,7 @@ pub struct Span<'a, T: Real> {
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
     ended: bool,
-    lo: InfSpeed<T>,
+    /// The carrier's greatest speed.
     hi: SupSpeed<T>,
 }
 
@@ -802,26 +802,24 @@ enum Side {
 }
 
 impl<'a, T: Decide> Span<'a, T> {
-    /// The span of `carrier` over `(t0, t1)`, its rate bounds
-    /// ([`geom::carrier_speed::speed_range`]) and its end points read
+    /// The span of `carrier` over `(t0, t1)`, its greatest speed
+    /// ([`geom::carrier_speed::speed_sup`]) and its end points read
     /// once.
     pub fn new(carrier: &'a Curve3<T>, (t0, t1): (T, T)) -> Self {
-        let (lo, hi) = geom::carrier_speed::speed_range(carrier);
         Self {
             carrier,
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
             ended: true,
-            lo,
-            hi,
+            hi: geom::carrier_speed::speed_sup(carrier),
         }
     }
 
     /// **The same span on its carrier run back**: `back` is a carrier whose
     /// point at `t` is this one's at `−t`. A span's parameters rise, so its
     /// start there is this span's stop, and its stop this span's start; the
-    /// rate bounds are this span's own.
+    /// greatest speed is this span's own.
     pub(super) fn run_back<'c>(&self, back: &'c Curve3<T>) -> Span<'c, T> {
         Span {
             carrier: back,
@@ -829,7 +827,6 @@ impl<'a, T: Decide> Span<'a, T> {
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
             ended: self.ended,
-            lo: self.lo,
             hi: self.hi,
         }
     }
@@ -942,7 +939,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// The gap is `t − t0` from the start and `t1 − t` from the stop, so it
     /// is positive inside the span and negative past that end. It is
     /// metered at a bound on the carrier's speed over the gap itself
-    /// ([`geom::carrier_speed::speed_between`]), never at the speed at `t`
+    /// ([`geom::carrier_speed::speed_inf_between`] and its twin above), never at the speed at `t`
     /// alone, which bounds no arc over the gap. Which bound is the reader's
     /// to name:
     /// - [`GapMeter::Clear`] meters at the inf: it under-reads the arc, so
@@ -987,16 +984,22 @@ impl<'a, T: Decide> Span<'a, T> {
                 (at, at - t)
             }
         };
-        let (inf, sup) = geom::carrier_speed::speed_between(self.carrier, t, at);
+        use geom::carrier_speed::{speed_inf_between, speed_sup_between};
         match meter {
-            GapMeter::Clear => Margin::metered(gap, inf),
-            GapMeter::Within => Margin::metered_sup(gap, sup),
+            GapMeter::Clear => Margin::metered(gap, speed_inf_between(self.carrier, t, at)),
+            GapMeter::Within => Margin::metered_sup(gap, speed_sup_between(self.carrier, t, at)),
         }
     }
 
-    /// The carrier's least and greatest speed.
-    pub fn speeds(&self) -> (InfSpeed<T>, SupSpeed<T>) {
-        (self.lo, self.hi)
+    /// The carrier's least speed, read when asked: few readers of a span
+    /// ask it, and on a spline it is a pass over the net of its own.
+    pub fn speed_inf(&self) -> InfSpeed<T> {
+        geom::carrier_speed::speed_inf(self.carrier)
+    }
+
+    /// The carrier's greatest speed.
+    pub fn speed_sup(&self) -> SupSpeed<T> {
+        self.hi
     }
 
     /// **Where on the span a meeting with a member can lie**: an
@@ -1202,7 +1205,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let ends = (self.t0, self.t1);
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::proved(SpanRead::Near, Margin::of(spare), why)
+            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why).shows_positive()
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
             if within(distance, "a span not proved near is read past the band") {
@@ -1880,27 +1883,23 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **Whether the ball of `radius` metres about `q` is clear of the
     /// span**, in metres: the span's own piece walk
-    /// ([`Curve3::clear_by`]), its record spliced where it clears and
-    /// superseded where it does not, since no answer then rests on it. An
+    /// ([`Curve3::clear_by`]), its record kept where it clears, and nothing
+    /// of it where it does not: `false` is "not shown", and what the caller
+    /// reads then holds of a ball that is clear too. An
     /// endless span is its whole carrier, which no ball about a point of
     /// it is clear of, and is not walked.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a carrier cleared by a radius: spliced where it clears, superseded where the span's next reading answers instead"
-    )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
             return false;
         }
-        let (got, record) =
-            k_stats::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
-        let clear = matches!(got, Ok(Clearance::Clear));
-        if clear {
-            k_stats::splice(record);
-        } else {
-            k_stats::supersede(record, "a ball not cleared is no answer");
-        }
-        clear
+        k_stats::step(
+            "a ball not shown clear is read as one that is not, which holds either way",
+            || {
+                let read = self.carrier.clear_by(q, (self.t0, self.t1), radius, band);
+                matches!(read, Ok(Clearance::Clear))
+            },
+            |clear| !clear,
+        )
     }
 
     /// **Whether the window's run lies past the span**

@@ -538,8 +538,9 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 /// and the edge leaves `face`'s carrier there with a relative curvature
 /// clear of zero ([`leaves`]), in band otherwise. Stale where `face`'s
 /// trim leaves out every such meeting, and where the edge meets the line
-/// at its ends alone: the touch there is its end vertex's. The line is read where the two faces share no stretch of it
-/// too: two pieces of a cut touch may not, and the trim answers for them.
+/// at its ends alone: the touch there is its end vertex's. The line is
+/// read where the two faces share no stretch of it too: two pieces of a
+/// cut touch may not, and the trim answers for them.
 ///
 /// `None` where this reading says nothing: the two derive no tangent
 /// line, or the edge does not meet it, runs along it, or does not read

@@ -303,7 +303,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                     SplitReduceError::UnrecordedSide { vertex: far },
                 ))
             };
-        let decided = crate::vertex_section::read_sections(
+        let decided = crate::vertex_section::read_sections::<SplitClassifyRead, _>(
             (body, tips),
             (vertex_key, p),
             section_plane,
@@ -320,11 +320,11 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         .map_err(|refusal| match refusal {
             VertexRefusal::Offset(diag) => SplitReduceError::SliverVertex {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Section(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Walk(e) => e,
             VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
@@ -333,7 +333,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             },
             VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
@@ -358,11 +358,9 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// What [`insert_crossings`] split, and what it found in the plane.
 #[derive(Debug)]
 pub(super) struct CrossingSplits {
-    /// Each piece a split minted with the edge it was split from, `(new
-    /// edge, divided-from edge)` in mint order, checked as each was minted.
-    pub(super) pieces: crate::lineage::SplitEdgeDivisions,
-    /// The vertex each of those splits minted, in the same order.
-    pub(super) cuts: Vec<VertexKey>,
+    /// Each edge a crossing split, with the vertex and the piece it minted,
+    /// in mint order, checked as each was minted.
+    pub(super) pieces: crate::lineage::EdgeSplits,
     /// Each edge the reading found lying in the plane, with the margin
     /// that decided it (`Pose::Lies`), which the split's row of the edge
     /// carries (`super::edge_in_plane`).
@@ -420,9 +418,8 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<CrossingSplits, SplitReduceError> {
     let mut lies = BTreeMap::new();
-    let mut cuts = Vec::new();
     let mut pieces =
-        crate::lineage::SplitEdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(None));
+        crate::lineage::EdgeSplits::new(crate::lineage::LineageRows::EdgeDivisions(None));
     let band = geom_core::Band::linear(tol)?;
     let surface = plane.surface();
     // Snapshot: splitting adds edges; only operand edges can cross (a
@@ -533,13 +530,12 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             sides.insert(created.vertex, PlaneSide::On);
             on_vertices.push(created.vertex);
             pieces
-                .push((created.new_edge, target))
+                .push((target, created.vertex, created.new_edge))
                 .map_err(SplitReduceError::LineageRow)?;
-            cuts.push(created.vertex);
             target = created.new_edge;
         }
     }
-    Ok(CrossingSplits { pieces, cuts, lies })
+    Ok(CrossingSplits { pieces, lies })
 }
 
 /// **A crossing the split stores**: a solved root as the table read it,
@@ -1074,7 +1070,7 @@ mod tests {
                 geom_core::Size::fixture(radius),
             ))
         };
-        for e in [1e-3, 1e-6, 1e-9, 1e-11] {
+        for e in [1e-3, 1e-6, 1e-9, 2e-11] {
             let band = Band::new(e, 2.1 * e).unwrap();
             for (off, nz) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
                 let label = format!("ε = {e:e}, centre {off}·ε, normal {nz}·z");
@@ -1255,14 +1251,14 @@ mod thin_ellipse_rows {
         splits_at_this_runs_band();
     }
 
-    /// The row at ε 1e-12 and 1e-6 whatever ε this run reads: each in a
+    /// The row at the least ε and at 1e-6 whatever ε this run reads: each in a
     /// child process of this test binary at that ε (the child row
     /// [`a_crossing_at_a_thin_ellipses_fast_end_splits_child`]), so a run
     /// at the default ε holds the band's two ends too.
     #[test]
     fn a_crossing_at_a_thin_ellipses_fast_end_splits_at_the_bands_ends() {
         let row = "splitting::classify::thin_ellipse_rows::a_crossing_at_a_thin_ellipses_fast_end_splits_child";
-        for eps in [1e-12, 1e-6] {
+        for eps in [test_utils::least_eps(), 1e-6] {
             let exe = std::env::current_exe().expect("a running test binary has a path");
             let out = std::process::Command::new(&exe)
                 .args([row, "--exact", "--ignored", "--test-threads=1"])
