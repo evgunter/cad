@@ -538,8 +538,8 @@ fn a_point_beside_a_creased_seam_has_its_foot_on_the_nearer_branch() {
 /// **A point of a wall has its foot at itself, whatever the wall's
 /// parametrisation**, and one within some band of it a foot as near: at
 /// half, nine tenths and eleven tenths of the run's ε off, and a hundredth
-/// of the wall's size off. Farther, the foot is the nearest to nine
-/// tenths. A cubic wall whose weights and knots change its speed many
+/// of the wall's size off. Farther, the foot is the nearest to a
+/// hundredth. A cubic wall whose weights and knots change its speed many
 /// times over beside the seam, where Newton steps the wrong way, the same
 /// wall left open, and a unit
 /// sphere beside the side collapsed at its pole.
@@ -558,7 +558,7 @@ fn a_point_of_a_wall_has_its_foot_at_itself() {
         let wall = extruded(&teardrop(angle), 3, &[0.07, 0.2, 0.55, 0.57, 0.6], &weights);
         let mut wrong = missed(&wall, &beside, &near, 0.0);
         wrong.extend(missed(&wall, &beside, &[0.02], 0.0));
-        wrong.extend(missed(&wall, &beside, &[0.1, -0.3], 1.0 / 9.0));
+        wrong.extend(missed(&wall, &beside, &[0.1, -0.3], 1.0 / 99.0));
         assert!(wrong.is_empty(), "{angle} degrees:\n{}", wrong.join("\n"));
     }
     let ring = teardrop(180.0);

@@ -59,6 +59,7 @@ pub mod approx;
 pub mod boxes;
 pub mod half_angle;
 pub mod inversion;
+mod nearest;
 pub mod nurbs;
 pub mod projection;
 pub mod radius;

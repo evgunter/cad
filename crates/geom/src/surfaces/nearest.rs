@@ -1,0 +1,390 @@
+//! **Whether a surface comes nearer to a point than a place already
+//! found on it** ([`NurbsSurface::nearest_from`]): the reading by which
+//! [`NurbsSurface::project`]'s foot is the nearest, to a share of its
+//! distance.
+//!
+//! A branch and bound over the chart. A piece of the surface lies in the hull
+//! of its control points, so along any direction `n` it is no nearer to the
+//! point than the least of `n·(q − p)` over them; `n` is taken toward the
+//! middle of the piece. A piece no nearer so than [`NEARER_SHARE`] of the
+//! distance found is dropped, and any other is cut across the way it runs
+//! farther in space. Where a corner of one is nearer than that share, Newton
+//! is run from there and what is found kept, so the bound only falls.
+//!
+//! What is left is proved: with every piece dropped, no point of the surface
+//! is nearer than that share of the distance. Pieces need be no smaller than
+//! the distance itself, whatever the chart does there: round a side collapsed
+//! to a point, along a seam, and for a point about as far from all of the
+//! surface.
+//!
+//! Which pieces are cut and where Newton starts is `f64` structure (C6). What
+//! is dropped is decided on enclosures.
+
+use geom_core::interval::{dot, norm_sq};
+use geom_core::{Bounds, CertifiedBounds, Ends, Interval, Point3, Real, SpanLocate};
+
+use crate::projection_policy::{mid, mutant};
+use crate::surfaces::inversion::{Hom, KnotCell, knot_cells, restricted};
+use crate::surfaces::{NurbsSurface, SurfaceProjectionRun};
+
+/// The share of its distance to which a foot is the nearest (module docs,
+/// D9): a point about as far from much of the surface, as on a sphere's
+/// centre, is read in pieces whose number goes as the inverse of what is
+/// left of one.
+const NEARER_SHARE: f64 = 0.99;
+
+/// What a distance is read to: this share of the largest coordinate of the
+/// point and the net (D9), some rounding steps of it. A foot may be farther
+/// than the nearest by that much more.
+const RESOLVED: f64 = 1.0 / (1u64 << 46) as f64;
+
+/// The most pieces read (D9), past which nothing is answered.
+pub(super) const NEAREST_MAX_PIECES: usize = 1 << 16;
+
+/// What is still to be read: a block of knot cells (index ranges into each
+/// direction's), or part of one cell.
+enum Piece {
+    Block(core::ops::Range<usize>, core::ops::Range<usize>),
+    Part([KnotCell; 2], [(f64, f64); 2]),
+}
+
+/// A lower bound on the distance from the origin to the hull of `points`
+/// (module docs), zero or less where the hull may hold it. `None` where a
+/// point is no number.
+fn clear(points: &[[Interval; 3]]) -> Option<f64> {
+    let mut sum = [0.0; 3];
+    for q in points {
+        for (s, x) in sum.iter_mut().zip(q) {
+            *s += x.middle().unwrap_or(f64::NAN);
+        }
+    }
+    if !sum.iter().all(|s| s.is_finite()) {
+        return None;
+    }
+    let toward = sum.map(|s| Interval::from_bounds(s, s));
+    let reached = points
+        .iter()
+        .map(|q| dot(&toward, q).ends().map(Ends::lo))
+        .try_fold(f64::INFINITY, |least, at| Some(least.min(at?)))?;
+    let bound = Interval::from_bounds(reached, reached) / norm_sq(&toward).sqrt();
+    Some(bound.ends().map_or(0.0, Ends::lo))
+}
+
+impl<T: CertifiedBounds> NurbsSurface<T> {
+    /// **`run`, or a nearer run where the surface has one**, and whether the
+    /// one returned was proved the nearest to [`NEARER_SHARE`]
+    /// ([`SurfaceProjectionRun::nearest`]; module docs), reading `most`
+    /// pieces at most. Returned with the count of pieces read.
+    pub(super) fn nearest_from(
+        &self,
+        p: Point3<T>,
+        mut run: SurfaceProjectionRun<T>,
+        most: usize,
+    ) -> (SurfaceProjectionRun<T>, usize) {
+        let mut read = 0usize;
+        let Some(mut off) = run.best.map(|b| mid(b.distance)) else {
+            return (run, read);
+        };
+        let lift = |x: T| Interval::from_certified(x);
+        let from = [lift(p.x), lift(p.y), lift(p.z)];
+        // The net from the point.
+        let points: Vec<[Interval; 3]> = (self.control().iter())
+            .map(|q| {
+                [
+                    lift(q.x) - from[0],
+                    lift(q.y) - from[1],
+                    lift(q.z) - from[2],
+                ]
+            })
+            .collect();
+        let lifted: Vec<Hom> = (points.iter().zip(self.weights()))
+            .map(|(q, w)| {
+                let w = lift(*w);
+                [q[0] * w, q[1] * w, q[2] * w, w]
+            })
+            .collect();
+        let largest = |q: &Point3<T>| mid(q.x).abs().max(mid(q.y).abs()).max(mid(q.z).abs());
+        let size = (self.control().iter().map(largest)).fold(largest(&p), f64::max);
+        if !(off.is_finite() && size.is_finite()) {
+            return (run, read);
+        }
+        let wanted = |off: f64| off * NEARER_SHARE - RESOLVED * size;
+        let degrees = [self.knot_values_u().degree(), self.knot_values_v().degree()];
+        let (_, nv) = self.control_counts();
+        let cells = [
+            knot_cells(self.knot_values_u()),
+            knot_cells(self.knot_values_v()),
+        ];
+        let mut stack = vec![Piece::Block(0..cells[0].len(), 0..cells[1].len())];
+        while let Some(piece) = stack.pop() {
+            read += 1;
+            if read > most {
+                return (run, read);
+            }
+            match piece {
+                Piece::Block(iu, iv) => {
+                    let rows = cells[0][iu.start].span - degrees[0]..=cells[0][iu.end - 1].span;
+                    let columns = cells[1][iv.start].span - degrees[1]..=cells[1][iv.end - 1].span;
+                    let hull: Vec<_> = rows
+                        .flat_map(|i| columns.clone().map(move |j| i * nv + j))
+                        .map(|at| points[at])
+                        .collect();
+                    let Some(bound) = clear(&hull) else {
+                        return (run, read);
+                    };
+                    if bound >= wanted(off) {
+                        continue;
+                    }
+                    if iu.len() == 1 && iv.len() == 1 {
+                        let (cu, cv) = (cells[0][iu.start], cells[1][iv.start]);
+                        stack.push(Piece::Part([cu, cv], [(cu.a, cu.b), (cv.a, cv.b)]));
+                    } else if iu.len() >= iv.len() {
+                        let half = iu.start + iu.len() / 2;
+                        stack.push(Piece::Block(half..iu.end, iv.clone()));
+                        stack.push(Piece::Block(iu.start..half, iv));
+                    } else {
+                        let half = iv.start + iv.len() / 2;
+                        stack.push(Piece::Block(iu.clone(), half..iv.end));
+                        stack.push(Piece::Block(iu, iv.start..half));
+                    }
+                }
+                Piece::Part(of, at) => {
+                    let Some(net) = self
+                        .window(of[0].span, of[1].span)
+                        .and_then(|win| restricted(win, &lifted, at[0], at[1]))
+                    else {
+                        return (run, read);
+                    };
+                    let hull: Vec<[Interval; 3]> = (net.iter().flatten())
+                        .map(|h| [h[0] / h[3], h[1] / h[3], h[2] / h[3]])
+                        .collect();
+                    let Some(bound) = clear(&hull) else {
+                        return (run, read);
+                    };
+                    if bound >= wanted(off) {
+                        continue;
+                    }
+                    let place = |k: usize, l: usize| {
+                        hull[k * (degrees[1] + 1) + l].map(|x| x.middle().unwrap_or(f64::NAN))
+                    };
+                    for (k, u) in [(0, at[0].0), (degrees[0], at[0].1)] {
+                        for (l, v) in [(0, at[1].0), (degrees[1], at[1].1)] {
+                            let far = place(k, l).map(|x| x.powi(2)).iter().sum::<f64>().sqrt();
+                            if far < wanted(off) && !mutant("nearer-unread") {
+                                let there = self.run_from(p, (u, v));
+                                if let Some(b) = there.best.filter(|b| mid(b.distance) < off) {
+                                    (off, run) = (mid(b.distance), there);
+                                }
+                            }
+                        }
+                    }
+                    // How far the piece runs each way: its longest control
+                    // polygon, no shorter than any of its iso-curves.
+                    let step = |a: [f64; 3], b: [f64; 3]| {
+                        (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f64>().sqrt()
+                    };
+                    let along_u = |l| (0..degrees[0]).map(move |k| ((k, l), (k + 1, l)));
+                    let along_v = |k| (0..degrees[1]).map(move |l| ((k, l), (k, l + 1)));
+                    let length =
+                        |legs: &mut dyn Iterator<Item = ((usize, usize), (usize, usize))>| {
+                            legs.map(|(a, b)| step(place(a.0, a.1), place(b.0, b.1)))
+                                .sum::<f64>()
+                        };
+                    let runs = [
+                        (0..=degrees[1])
+                            .map(|l| length(&mut along_u(l)))
+                            .fold(0.0, f64::max),
+                        (0..=degrees[0])
+                            .map(|k| length(&mut along_v(k)))
+                            .fold(0.0, f64::max),
+                    ];
+                    let half = at.map(|(a, b)| crate::mid_param(a, b));
+                    let cuts = |k: usize| at[k].0 < half[k] && half[k] < at[k].1;
+                    let across = match (cuts(0), cuts(1)) {
+                        (true, true) => usize::from(runs[1] > runs[0]),
+                        (true, false) => 0,
+                        (false, true) => 1,
+                        // The chart tells nothing finer apart.
+                        (false, false) => return (run, read),
+                    };
+                    for part in [(half[across], at[across].1), (at[across].0, half[across])] {
+                        let mut at = at;
+                        at[across] = part;
+                        stack.push(Piece::Part(of, at));
+                    }
+                }
+            }
+        }
+        run.nearest = true;
+        (run, read)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use geom_core::KnotVector;
+
+    /// `n` quarters of a circle, or a straight leg.
+    fn knots(quarters: usize) -> KnotVector {
+        if quarters == 0 {
+            return KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        }
+        let n = f64::from(u8::try_from(quarters).unwrap());
+        let inner = (1..quarters).flat_map(|k| [f64::from(u8::try_from(k).unwrap()) / n; 2]);
+        let all = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+        KnotVector::clamped(all, 2).unwrap()
+    }
+
+    /// The `(r, z)` profile turned round the `z` axis, its corners between
+    /// quarters weighted as a circle's.
+    fn turned(profile: &[(f64, f64)], quarters: usize) -> NurbsSurface<f64> {
+        let at = |i: usize| {
+            let (y, x) = f64::sin_cos(core::f64::consts::FRAC_PI_4 * i as f64);
+            let r = if i % 2 == 1 { 2f64.sqrt() } else { 1.0 };
+            ((r * x).round(), (r * y).round())
+        };
+        let weight = |i: usize| if i % 2 == 1 { 0.5f64.sqrt() } else { 1.0 };
+        let up = |j: usize| if quarters == 0 { 1.0 } else { weight(j) };
+        let round = |i: usize| profile.iter().map(move |&(r, z)| (at(i), r, z));
+        NurbsSurface::new(
+            knots(4),
+            knots(quarters),
+            (0..9)
+                .flat_map(round)
+                .map(|((x, y), r, z)| Point3::new(r * x, r * y, z))
+                .collect(),
+            (0..9)
+                .flat_map(|i| (0..profile.len()).map(move |j| weight(i) * up(j)))
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    /// The unit sphere, both its poles collapsed sides.
+    fn sphere() -> NurbsSurface<f64> {
+        turned(
+            &[(0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            2,
+        )
+    }
+
+    /// The cone `r + z = 1`, `0 ≤ z ≤ 1`, its apex a collapsed side.
+    fn cone() -> NurbsSurface<f64> {
+        turned(&[(1.0, 0.0), (0.0, 1.0)], 0)
+    }
+
+    /// The projection of `p`, by the pieces it reads.
+    fn read(wall: &NurbsSurface<f64>, p: Point3<f64>) -> (SurfaceProjectionRun<f64>, usize) {
+        let first = wall.project_across(p, wall.project_seed(p), [true; 2]).0;
+        wall.nearest_from(p, first, NEAREST_MAX_PIECES)
+    }
+
+    /// That `p`'s foot is read for the nearest and stands at `least`, to the
+    /// share.
+    fn nearest(wall: &NurbsSurface<f64>, p: Point3<f64>, least: f64) -> usize {
+        let (run, pieces) = read(wall, p);
+        let off = run.best.unwrap().distance;
+        assert!(run.nearest, "{p:?}: not read for the nearest");
+        assert!(
+            off <= least / NEARER_SHARE + 4.0 * RESOLVED,
+            "{p:?}: {off:e}, not {least:e}"
+        );
+        pieces
+    }
+
+    /// **A point beside a collapsed side costs what one beside a regular
+    /// point does**: a sphere's pole and a cone's apex, from ten picometres
+    /// to a millimetre, off the wall, inside it and on it, against the
+    /// sphere's equator. The number of pieces is held, and no time.
+    ///
+    /// *Breaks if* pieces round the side are cut finer than the distance
+    /// asks, or across the way they run shorter.
+    #[test]
+    fn a_collapsed_side_costs_what_a_regular_point_does() {
+        let (sphere, cone) = (sphere(), cone());
+        let (mut regular, mut beside) = (0, 0);
+        for k in [13, 11, 9, 7, 5, 3] {
+            let d = 10f64.powi(-k);
+            for lift in [d, -d] {
+                let out = 1.0 + lift;
+                let p = Point3::new(0.6 * out, 0.0, 0.8 * out);
+                regular = regular.max(nearest(&sphere, p, d));
+            }
+            for turn in [0.0, 0.3, 1.0, 3.0] {
+                let (s, c) = f64::sin_cos(turn);
+                let (rho, up) = (d * s, d * c);
+                let p = Point3::new(0.6 * rho, 0.8 * rho, 1.0 + up);
+                let off = (rho.hypot(1.0 + up) - 1.0).abs();
+                beside = beside.max(nearest(&sphere, p, off));
+                // Past the apex's normals the nearest is the apex.
+                let off = if rho > up {
+                    (rho + up).abs() / 2f64.sqrt()
+                } else {
+                    d
+                };
+                beside = beside.max(nearest(&cone, p, off));
+            }
+            beside = beside.max(nearest(&sphere, sphere.eval(0.3, 1.0 - d), 0.0));
+            beside = beside.max(nearest(&cone, cone.eval(0.3, 1.0 - d), 0.0));
+        }
+        assert!(
+            beside <= 3 * regular && regular < 500,
+            "{beside} pieces, and {regular} at a regular point"
+        );
+    }
+
+    /// **A point off the wall beside a smooth seam is answered**, however
+    /// near the seam's own plane: round a torus, a cylinder and a sphere, on
+    /// the seam and from a rounding step to a hundredth past either side of
+    /// it. The feet on the two sides are one place there, and either is the
+    /// nearest.
+    ///
+    /// *Breaks if* two feet as near leave the reading unanswered.
+    #[test]
+    fn a_point_off_a_seam_is_answered() {
+        let (s, r) = (1.0, 0.3);
+        let ring = [
+            (s + r, 0.0),
+            (s + r, r),
+            (s, r),
+            (s - r, r),
+            (s - r, 0.0),
+            (s - r, -r),
+            (s, -r),
+            (s + r, -r),
+            (s + r, 0.0),
+        ];
+        let walls = [
+            ("torus", turned(&ring, 4), 1.3),
+            ("cylinder", turned(&[(1.0, -1.0), (1.0, 1.0)], 0), 1.0),
+            ("sphere", sphere(), 1.0),
+        ];
+        for (what, wall, out) in &walls {
+            for past in [0.0, 1e-16, 1e-12, 1e-9, 1e-5, 1e-2] {
+                for (y, x) in [f64::sin_cos(past), f64::sin_cos(-past)] {
+                    for lift in [1e-10, 1e-6, 1e-3, 2e-2] {
+                        let p = Point3::new((out + lift) * x, (out + lift) * y, 0.0);
+                        let pieces = nearest(wall, p, lift);
+                        assert!(pieces < 1000, "{what} at {past:e}: {pieces}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **What is left unread is not answered**: a reading stopped short of
+    /// the pieces it needs, with the foot it had.
+    #[test]
+    fn a_reading_stopped_short_answers_nothing() {
+        let (sphere, p) = (sphere(), Point3::new(0.0, 0.3, 0.2));
+        let first = sphere
+            .project_across(p, sphere.project_seed(p), [true; 2])
+            .0;
+        let (whole, pieces) = sphere.nearest_from(p, first, NEAREST_MAX_PIECES);
+        let (short, _) = sphere.nearest_from(p, first, pieces - 1);
+        assert!(whole.nearest && !short.nearest);
+        assert!(short.best.is_some());
+    }
+}
