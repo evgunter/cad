@@ -27,3 +27,37 @@ Suspects, unmeasured:
 PR 5624 makes rung 1 prove these rows without the replay, so no row depends on this today.
 
 **Done when** a plane pose read off an extruded cap has, in the `Sym` replay, a normal on which `|n|² − 1` discharges, or the reason it cannot is stated with its site.
+
+## 2026-12-23: on a turned face the Newell normal freezes at the coefficient cap
+
+Measured from PR 10004, on `prism_ops` faces (`topo` test support, whose
+planes are minted by Newell's method too), at `Sym<Interval>` with one
+corner moving by ±1e-4, the prism turned about `z` by a sine and a cosine
+taken as `f64` numbers. Four starting corners for each pose:
+
+| sine, cosine | `n·n − 1` | `u·v` (`v = n × u`) | a shared edge's side, true value zero |
+|---|---|---|---|
+| `0, 1` and `0.5, 0.5` and `0.625, 0.75` | zero, all four | zero | zero |
+| `0.6`, `0.8` rounded to 24 bits | undecided, all four (±3.7e-7) | undecided from two | undecided from two |
+| `0.6, 0.8`, and `sin`, `cos` of `0.7` | undecided, all four (±3.7e-7) | undecided, all four | undecided from two |
+
+`u·u − 1` is zero in every case. With `rational::COEFF_BITS` (256) at 2048
+and nothing else changed, every entry of the table is zero. A larger term
+and degree budget (4096, 64) changed none of the undecided sides.
+
+So here the normal is lost to the coefficient cap: Newell's sum and its
+length multiply several 53-bit coordinates. That is the second suspect
+above, a frozen node on the Newell sum. It was not measured on this row's
+own probe, which reads an axis-aligned box; the pose read normalises the
+normal once more there.
+
+What it costs: over a box, on a face turned off the axes, a reading that
+rests on `v` or `n` being a unit keeps an enclosure of zero. The chart
+region's side readings are one (8 of 32 arrangements of a side-by-side
+pair at ±1e-4).
+
+Two ways out, neither tried: a normal minted from the frame the body was
+swept in, whose unit relation needs no such product
+(`work/lathe/an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame.md`);
+or a wider ring, which is known to cost time and to lose other discharges
+(`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).

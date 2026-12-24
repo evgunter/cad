@@ -60,6 +60,10 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_beside_a_lemon_unites.rs"]
+mod a_ball_beside_a_lemon_unites;
+#[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
+mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
@@ -78,6 +82,8 @@ mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
 mod a_boxed_fillets_joints_are_read_by_the_census;
+#[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
+mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -224,8 +230,12 @@ mod a_pyramid_apex_touching_a_spline_wall;
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
+#[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
+mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
+#[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
+mod a_reversed_bodys_stated_images_are_its_own;
 #[path = "a_revolve_takes_a_profile_on_either_side_of_its_axis.rs"]
 mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
 #[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]
@@ -268,6 +278,8 @@ mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
+#[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
+mod a_sphere_or_spindle_cover_holds_its_face;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -434,6 +446,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "finishing_a_finished_body_again.rs"]
+mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]
 mod four_crossings_on_one_section_circle;
 #[path = "general_circle_octant_dual.rs"]
@@ -717,6 +731,8 @@ mod blend_band_reach_rows;
 mod blend_bore_two_rims;
 #[path = "blend_carrier_frames_refuse.rs"]
 mod blend_carrier_frames_refuse;
+#[path = "blend_decision_endings.rs"]
+mod blend_decision_endings;
 #[path = "blend_dual_tangent.rs"]
 mod blend_dual_tangent;
 #[path = "blend_margin_payload_interval.rs"]
@@ -909,8 +925,6 @@ mod reach_split_gate_window;
 mod reach_wall_chord_rows;
 #[path = "readback_doors.rs"]
 mod readback_doors;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_4704_r1_probes.rs"]
 mod review_4704_r1_probes;
 #[path = "review_4781_r1_probes.rs"]

@@ -147,7 +147,7 @@ The axis is drawn by PR 8981 (`ux/viewport`). The re-seat on a datum,
 which waits on nothing, is its own row,
 `a-profile-cannot-be-re-seated-on-a-datum`. What is left here (the
 axis as a line of the profile, its pick, re-pointing, no default axis)
-waits on SELFREF's chain ending in
+waits on SELFREF's
 `work/selfref/a-revolves-axis-line-holds-a-point2-and-a-direction2.md`,
 so the row is parked on it.
 
@@ -165,3 +165,13 @@ picked, and hidden with the profile's outline.
 
 Still open: the axis as a line of the profile (the design above), the
 kernel half, and the pick.
+
+## Asked for again (2026-12-23)
+
+A person making a sphere from a half disc: "you can't (as far as i can
+tell) select the axis to rotate around by just clicking the straight
+part of the semicircle, and instead have to figure out where it is".
+That click is this row's `Along { piece }`.
+
+The kernel half no longer waits for the whole SELFREF chain: U7 is
+worked first (its row says why). The viewer's pick follows it.

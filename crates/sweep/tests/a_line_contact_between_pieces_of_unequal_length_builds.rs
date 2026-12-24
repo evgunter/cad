@@ -523,3 +523,91 @@ fn a_cap_closing_in_a_horn_of_two_arcs_finishes_at_interval() {
         assert_eq!(built.body.solids().count(), 1, "{what}: one solid");
     }
 }
+
+/// **A kiss is one line record whichever pieces' seams lie on it**: both
+/// orders of the union record one line contact, of two edges where both
+/// seams lie on the line, two faces where neither does, and the seam's
+/// edge in the other wall where one does. The fillet names it and adds
+/// one volume whatever the seams; it refuses
+/// [`ContactUnbuilt::RunsOnASeam`] where the piece that runs on past an
+/// end has its seam there.
+#[test]
+fn a_kiss_records_one_line_whichever_seams_lie_on_it() {
+    const ON: f64 = 0.0;
+    const OFF: f64 = PI / 2.0;
+    let tube = |seam| slab_over(vec![circle((0.0, 0.0), 1.0, seam)], 0.0, 1.0);
+    let bore = |seam| {
+        let block = rect(-2.0, -2.0, 2.0, 2.0);
+        slab_over(vec![block, circle((0.0, 0.0), 1.0, seam)], 0.0, 1.0)
+    };
+    let round = |c, r, seam, z0, h| slab_over(vec![circle((c, 0.0), r, seam)], z0, h);
+    type Piece<'a> = &'a dyn Fn(f64) -> AtRestBody<f64>;
+    let poses: [(&str, Piece<'_>, Piece<'_>, bool); 5] = [
+        (
+            "tubes of radius 1 and 1/2",
+            &tube,
+            &|s| round(1.5, 0.5, s, 0.0, 1.0),
+            false,
+        ),
+        (
+            "a rod in a bore",
+            &bore,
+            &|s| round(0.5, 0.5, s, 0.0, 1.0),
+            false,
+        ),
+        (
+            "equal tubes",
+            &tube,
+            &|s| round(2.0, 1.0, s, 0.0, 1.0),
+            false,
+        ),
+        (
+            "a tube over [0, 0.6]",
+            &tube,
+            &|s| round(2.0, 1.0, s, 0.0, 0.6),
+            true,
+        ),
+        (
+            "a tube over [0.3, 0.6]",
+            &tube,
+            &|s| round(2.0, 1.0, s, 0.3, 0.3),
+            true,
+        ),
+    ];
+    for (pose, a, b, a_runs_on) in poses {
+        let mut added = Vec::new();
+        for (sa, sb) in [(ON, ON), (ON, OFF), (OFF, ON), (OFF, OFF)] {
+            let (x, y) = (a(sa), b(sb));
+            for (order, body) in [("a, b", union(pose, &x, &y)), ("b, a", union(pose, &y, &x))] {
+                let what = format!("{pose}, seams at {sa} and {sb} ({order})");
+                let c = the_line(&what, &body);
+                assert!(
+                    match c.kind() {
+                        ContactKind::EdgeEdge(..) => (sa, sb) == (ON, ON),
+                        ContactKind::EdgeFace(..) => (sa == ON) != (sb == ON),
+                        ContactKind::FaceFace(..) => (sa, sb) == (OFF, OFF),
+                        _ => false,
+                    },
+                    "{what}: the record's cells follow the seams: {c:?}"
+                );
+                let (o, bad) = fillet(&what, &body, &[Meet::Contact(c)], 0.05);
+                assert!(bad.is_empty(), "{what}: lineage: {bad:?}");
+                match o {
+                    Outcome::Built(built, dv) => {
+                        assert!(!(a_runs_on && sa == ON), "{what}: built past the seam");
+                        assert_eq!(built.solids().count(), 1, "{what}: one solid");
+                        added.push(dv);
+                    }
+                    Outcome::Refused(v) => assert!(
+                        a_runs_on && sa == ON && v == "ContactUnbuilt::RunsOnASeam",
+                        "{what}: refused {v}"
+                    ),
+                }
+            }
+        }
+        assert!(
+            added.iter().all(|&dv| dv > 0.0 && close(dv, added[0])),
+            "{pose}: the seams add one volume: {added:?}"
+        );
+    }
+}
