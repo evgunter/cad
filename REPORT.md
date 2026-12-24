@@ -73,7 +73,7 @@ Others:
 - Probes in `crates/sweep/tests/review_10256_r1_probes.rs`, mutants in `REVIEW-10256-MUTANTS.patch`, both on `shell/review-10256-r1`. Expected volumes come from rebuilding the cavity as its own rounded solid, or from the section's area; the outer and cavity volumes use the kernel's own mass properties.
 - The creased bar at ten angles, three walls, with and without a second round: 24 of 24 vanished rounds refuse; the other 36 give 34 right and 2 escalations. My probe's first printout says WRONG on 23 of the 34: its threshold was an absolute 1e-15 on volumes near 10. All agree to 3e-15 relative, and I corrected the threshold.
 - topo lib rows matching `offset|replace_face|shell`, unmutated, on 610abdf34: 258 passed.
-- sweep rows matching `shell|offset|axial`, unmutated, on 610abdf34: of 442 rows, one failed and one (`encl_curved_loft_shell::shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three`) had not finished when I wrote this; the rest did not fail. The failure is `a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders`, the one the first body reported as red on main.
+- sweep rows matching `shell|offset|axial`, unmutated, on 610abdf34: of 442 rows, 4 are marked ignored, one failed and one (`encl_curved_loft_shell::shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three`) had not finished when I wrote this; the other 436 passed. The failure is `a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders`, the one the first body reported as red on main.
 - Not run: main, the Python suite, clippy, the whole sweep and topo suites, the wide sweep rows under any mutant.
 - Isolation: no other `shell/review-*` branch, `analysis/` or review log was opened.
 
