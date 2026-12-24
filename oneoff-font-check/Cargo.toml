@@ -1,0 +1,11 @@
+[workspace]
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2024"
+[lib]
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+text-outlines = { path = "../crates/text-outlines" }
+native-check = { path = "../font-readers/native-check" }
+sha2 = "0.10"

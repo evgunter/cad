@@ -1,0 +1,50 @@
+# One-off, for the branch newverbs/font-reader only. It does not merge.
+name: oneoff-font-check
+on:
+  push:
+    branches: [newverbs/font-reader]
+    paths: [".github/workflows/oneoff-font-check.yml", "oneoff-font-check/**"]
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: font-readers/check.sh
+  answers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-dejavu-core fonts-cantarell fonts-unifont fonts-lato fonts-liberation fonts-ebgaramond
+      - run: |
+          set -o pipefail
+          uname -m
+          (cd oneoff-font-check && cargo build --locked --release -q)
+          (cd font-readers/native-check && cargo test --locked -q && cargo build --locked --release -q)
+          cargo test --locked -q -p text-outlines
+          find /usr/share/fonts \( -name '*.ttf' -o -name '*.otf' \) | sort > fonts
+          split -n l/4 fonts part.
+          for p in part.*; do (xargs oneoff-font-check/target/release/probe < $p > out.$p; xargs font-readers/native-check/target/release/native-check < $p > nat.$p) & done; wait
+          grep -h differ nat.*
+          sort -u out.* > digests.txt; wc -l digests.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: "digests-${{ matrix.os }}", path: digests.txt }
+  compare:
+    needs: answers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: |
+          cut -d' ' -f1-2 digests-ubuntu-24.04/digests.txt | sort -u > x
+          cut -d' ' -f1-2 digests-ubuntu-24.04-arm/digests.txt | sort -u > a
+          join x a | awk '{n++; if ($2!=$3) d++} END {print "VERDICT " n " fonts on both machines, " d+0 " differ"; exit d>0}'
+          wc -l x a
