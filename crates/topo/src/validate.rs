@@ -407,6 +407,7 @@ use geom_brep::recourse::{
     defect_ending,
 };
 use geom_brep::{CertCheck, CertifyError, SideLength};
+use geom_core::k_stats::{CandidateRead, read_candidate};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
@@ -3982,11 +3983,17 @@ const TWO_SHEETS: &str = "two sheets of its spline face are farther apart than t
      and both within the tolerance band's reach of the curve, so which sheet the curve lies on \
      is not fixed";
 
+/// Why an edge has no image on its spline face whose refinement reached a
+/// cap of the kernel's, on every door that reads one.
+const IMAGE_SPENT: &str =
+    "the kernel ran out of work before its spline face's image of the curve was fine enough";
+
 /// Why a wall has no image of a curve, by where the image stopped
 /// (`geom_brep::WallImageStop`): off every sheet of the face is `off`,
 /// the caller's word for a curve its description misplaces; off the
 /// sheet its path followed, with a stretch of the face's search left
-/// unsettled, is undecided.
+/// unsettled, is undecided; and an image whose work ran out is the
+/// kernel's limit, which says nothing of where the curve lies.
 fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'static str {
     match stop {
         geom_brep::WallImageStop::OffWall {
@@ -3996,6 +4003,7 @@ fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'st
             every_sheet: false, ..
         } => geom_core::undecided!("whether another sheet of its spline face holds the curve"),
         geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
+        geom_brep::WallImageStop::Spent(_) => IMAGE_SPENT,
     }
 }
 
@@ -4076,6 +4084,7 @@ pub(crate) fn classify_certify(
         // An incidence refusal, decided or escalated, reads its reason
         // off the one table, by what was read.
         CertifyError::Incidence(refusal) => incidence_reason(refusal.read()),
+        CertifyError::ImageSpent { .. } => IMAGE_SPENT,
         CertifyError::NoGeneralLane { .. } => {
             "it is on its face but is none of the face's own curves, and the kernel cannot yet \
              write where such a curve sits on that face"
@@ -4277,6 +4286,7 @@ pub(crate) fn classify_certify(
             | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
             | CertifyError::StatedImageUnsettled
+            | CertifyError::ImageSpent { .. }
             | CertifyError::NoGeneralLane { .. }
             | CertifyError::Incidence(_)
             | CertifyError::ResidualExceeded { .. }
@@ -6183,15 +6193,7 @@ impl ValidationError {
                 "a solid holds {outer} separate pieces of material, and a solid is one piece{defect}"
             ),
             Self::VolumeSignUnresolved { limit, volume, .. } => {
-                write!(
-                    f,
-                    "the sign of a solid's volume cannot be read: {}",
-                    limit.words()
-                )?;
-                if let Some((lo, hi)) = volume {
-                    write!(f, "; the volume lies in [{lo:e}, {hi:e}] m³")?;
-                }
-                write!(f, ". {}", limit.ending())
+                limit.unread_volume(f, *volume, limit.ending())
             }
             Self::ShellRoleUndecided { error, .. } => {
                 f.write_str("a solid's shells cannot be wound: ")?;
@@ -10571,22 +10573,40 @@ pub(crate) fn tier3_local_checks_marked<
             }
         }
         for (i, j) in ring_pairs(body, &face.rings, band) {
-            // A lone vertex has no edge for the arms to read, so it is
-            // the `ring` read against `other`'s edges.
-            let (ring, other) = match (face.rings[i], face.rings[j]) {
-                (ring, other) if lone_vertex(body, other).is_some() => (other, ring),
-                pair => pair,
-            };
-            let read = if lone_vertex(body, other).is_some() {
-                lone_rings_contact(body, ring, other, band)
-            } else {
-                ring_outer_contact_about_as(body, other, ring, normal, band)
-            };
-            if let Some(refused) = read.against_ring(face_key, ring, other) {
-                errors.push(refused);
-            } else if let Some(plane) = plane {
-                errors.extend(ring_pair_nesting(body, face_key, ring, other, plane, band));
-            }
+            read_candidate(RING_PAIRS, [i, j], || {
+                // A lone vertex has no edge for the arms to read, so it is
+                // the `ring` read against `other`'s edges.
+                let (ring, other) = match (face.rings[i], face.rings[j]) {
+                    (ring, other) if lone_vertex(body, other).is_some() => (other, ring),
+                    pair => pair,
+                };
+                let read = if lone_vertex(body, other).is_some() {
+                    lone_rings_contact(body, ring, other, band)
+                } else {
+                    ring_outer_contact_about_as(body, other, ring, normal, band)
+                };
+                let refused = match (read.against_ring(face_key, ring, other), plane) {
+                    (Some(refused), _) => Some(refused),
+                    (None, Some(plane)) => {
+                        ring_pair_nesting(body, face_key, ring, other, plane, band)
+                    }
+                    // Off the plane this search asks whether the two meet,
+                    // and the arms decided it: which side of each other they
+                    // lie on is `one_region`'s, read cycle by cycle below.
+                    (None, None) => None,
+                };
+                let read = match &refused {
+                    None => CandidateRead::Clear,
+                    Some(
+                        ValidationError::RingMeetsRing { .. }
+                        | ValidationError::RingInsideRing { .. },
+                    ) => CandidateRead::Stands,
+                    // An escalation, or a reading not built.
+                    Some(_) => CandidateRead::Unread,
+                };
+                errors.extend(refused);
+                (read, ())
+            });
         }
         pinch_corner_errors(body, face_key, facts, band, &mut errors);
         if let Some(plane) = plane {
@@ -10699,8 +10719,10 @@ pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
         .collect()
 }
 
-/// [`ring_pairs`]' query.
-const RING_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+/// [`ring_pairs`]' search. A pair is of one face's rings, so its places are
+/// that face's alone: the search opens again for each face, and its place in
+/// the record tells two faces' pairs apart.
+const RING_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSite::new(
     "validate_ring_pairs",
     "the rings whose boxes meet a ring's",
 );
@@ -10758,7 +10780,7 @@ fn ring_pairs<T: Decide + geom_core::Bounds>(
     let tree = bvh::Bvh::build(&boxes);
     let mut pairs = Vec::new();
     for (k, ring_box) in boxes.iter().enumerate() {
-        for m in tree.overlapping(RING_PAIRS, ring_box) {
+        for m in tree.searched(RING_PAIRS, ring_box) {
             if m < k {
                 pairs.push((index[k], index[m]));
             }
@@ -23717,7 +23739,7 @@ mod certify_escalation_rows {
                         operand: geom::SurfaceKind::Torus,
                         bound: 2.0e-8,
                         margin: geom_core::MarginDiag::value(2.0e-8),
-                        stop: geom_brep::HullStop::Stall,
+                        stop: geom_brep::BoundStop::Stall,
                         width: 2.0e-15,
                         extent: 3.0,
                     },

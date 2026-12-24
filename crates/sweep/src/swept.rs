@@ -152,9 +152,8 @@ impl<T: Real> Placing<T> {
     /// A sketch direction carried by the station's frame: the `u` of
     /// the station's frame turned onto `d` ([`RigidMotion::spun_onto`],
     /// then carried by the turn), so it is [`Self::frame_onto`]'s `u`
-    /// by one rule: within its rounding `(d, 0)` through the
-    /// placement's linear part, then turned, bit for bit; past it,
-    /// squared with its frame. The placement and the turn are rigid, so
+    /// by one rule, each move taken to its nearest rotation with its
+    /// frame. The placement and the turn are rigid, so
     /// a unit direction comes out unit, and the result carries that as
     /// its type ([`Unit3`]); nothing is re-derived from placed points.
     pub(crate) fn direction(self, d: UnitVec2<T>) -> Unit3<T> {
@@ -164,8 +163,7 @@ impl<T: Real> Placing<T> {
     /// **The station's frame**: the rigid frame this placing's
     /// placement is ([`RigidMotion::to_affine`] of it), carried by the
     /// turn where there is one ([`RigidMotion::carried_by`]). A rigid
-    /// image of a rigid frame, so nothing is decided; the image is
-    /// measured, and re-squared only past its rounding.
+    /// image of a rigid frame, so nothing is decided.
     pub(crate) fn frame(self) -> RigidMotion<T> {
         self.carry_frame(self.motion)
     }

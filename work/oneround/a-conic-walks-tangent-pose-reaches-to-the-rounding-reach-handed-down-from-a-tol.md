@@ -2,13 +2,13 @@
 id: a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol
 kind: unit
 title: The conic doors' root slacks go, since a crossing's root is placed and its place is not tested
-status: parked
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-blocked_on: [world-difference-chains-exceed-the-admission-floor-at-the-diagonal]
 refs: [9001]
+branch: oneround/conic-root-slacks
 ---
 
 
