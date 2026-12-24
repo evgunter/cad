@@ -2,9 +2,9 @@
 
 Read `CLAUDE.md` first, and `docs/prompts/reviewer-style-lane.md` in full: that page is the second half of this review, beside the claims below.
 
-**PR @@PR@@**, `embed/a-heads-side-is-asked-once`, at the frozen head `@@HEAD@@`, on main.
+**PR evgunter/cad#10484**, `embed/a-heads-side-is-asked-once`, at the frozen head `7c7df848727`, on main.
 
-Read the PR body; its tracker row; and in `crates/topo/src/clearance/part_distance.rs` all of the head's reading: from `head_to` down, `course`, `run_off`, `gives_up`, `leave`, `piece_within`, and `Feet` whole with the chart search it calls. Then the rows, `clearance/path_rows.rs` and `clearance/head_end_rows.rs`.
+Read the PR body; its tracker row; `witness`, `side_of_station`, `chart_clearance` and `path_on_face` in `crates/topo/src/cell_region.rs`; and in `crates/topo/src/clearance/part_distance.rs` all of the head's reading: from `head_to` down, `course`, `run_off`, `gives_up`, `leave`, `piece_within`, and `Feet` whole with the chart search it calls. Then the rows, `clearance/path_rows.rs` and `clearance/head_end_rows.rs`.
 
 **Terms.** An edge that ends on a face, or leaves it, has a **head**: the stretch at that end which stays within a level of the face (11 ε). A head's length is found by a guess in plain values and then certified piece by piece, each piece by a **stratum** of the face: one of its vertices, one edge, or a **path** of its chart between the two **feet** of the piece's ends. What is left of the edge past its heads is its **rest**, which another reading shows clear of the face. Nothing on main asks for a head yet: evgunter/cad#10220 wires it, and each head that ends too early leaves a rest that cannot clear, and a valid body refused.
 
@@ -18,10 +18,12 @@ Hypotheses about the tree, not findings. A correction to one is a finding.
 2. **A head never ends early for want of a foot**, beside a collapsed side: edges that leave it at all angles, in the chart's interior directions and along its two neighbouring sides; collapsed at the start and the end of either parameter; both sides collapsed; a side nearly collapsed (1e-9, 1e-7 and 1e-5 long).
 3. **Feet beside a crease, a seam, and a cone's apex read as before.** The change is meant for sides that are points. What else goes through the new starts and leads?
 4. **The side of the trim is asked only where the answer hangs on it**, and where it is skipped the end is the same as if it had been asked. A foot off the face, taken for one on it, ends a head at the wrong place.
-5. **More leads for a path cost nothing where the first one serves.** Time heads beside planes, cylinders and ordinary splines, before and after.
-6. **The rows can go red**: mutate each new choice yourself, and each constant (how many leads, where the search starts again).
-7. **The docs, the tracker row, and the PR body** say what is true on this head.
-8. **Would you have built it so?** In particular: is a side that is a point handled where the chart is described, or patched at each reader? How many places in `topo` now ask whether a side has collapsed?
+5. **A spline station placed in its chart is placed right, also where a stop of the trim has no certified error** (`witness`; before, such a face's station went to the point door). This is certified reading, and the walk on main reads by it: a wrong side here is a silent wrong verdict today. Look for a station that the chart places and that lies on the other side, or in the band of the trim: an edge whose chart image is fitted, a trim that runs along a seam, a closed chart, a chart folded or slanted, a side that is a point. Then the other way: a station the point door placed and the chart leaves undecided.
+6. **A chain of paths is one connected path** and none of its links crosses a stop: straight on, and along either axis, from either end, up to 32 links, across a seam, and beside the side that is a point, where every place along it is one point in space. A link that passes over a hole of the trim between two readings would be a wrong inside.
+7. **More leads for a path cost nothing where the first one serves.** Time heads beside planes, cylinders and ordinary splines, before and after.
+8. **The rows can go red**: mutate each new choice yourself, and each constant (how many leads, where the search starts again).
+9. **The docs, the tracker row, and the PR body** say what is true on this head.
+10. **Would you have built it so?** In particular: is a side that is a point handled where the chart is described, or patched at each reader? How many places in `topo` now ask whether a side has collapsed?
 
 ## Runs
 
