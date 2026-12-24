@@ -2,10 +2,11 @@
 id: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 kind: issue
 title: Foot::on_carrier, the point-in-solid rays and the Boolean's pair walk each try readings in turn outside the reader door, so their routes are on a leaf's record
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: M
+branch: attempts/pose-router
 ---
 
 
@@ -412,3 +413,15 @@ them were not bisected. (BOXFINISH read-door lane)
   `Foot::on_carrier`, `Span::read` and `Span::place` each record their
   answer once, and `splitting::containment`'s `hit` reads the carrier no
   more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.
+
+- 2026-12-24 — **Cut in two (ATTEMPTS).** The pair walk is
+  `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`.
+  This row keeps the readers that catch an undecided reading outside the
+  door: the pose router (`curve_pair/pose.rs` `route`), the line and
+  conic pose's `first_road`, `splitting::containment`'s held arc runs in
+  `read`, `profile::seg::read_back_arc` (F24), `census::span_charge`
+  (F25), and the census's region callers (`pair_verified`,
+  `same_side_overlap` and its caller). "The door has no form for it" was
+  written before `k_stats::read_in_turn_with`, which records an answer
+  that is more than a sign. **Letter M, single and full**: each site is
+  small, but whether its answer is recorded whole takes more than reading.
