@@ -1026,13 +1026,19 @@ fn a_member_of_a_groups_family_is_taken_out_alone() {
     let _ = session.perform(add(Some(1)));
     assert!(session.committed_doc().bit_eq(&stood), "it is in already");
 
-    // Each taken out, the first asked back is the one that comes: the list
-    // keeps its last entry, which comes with it.
+    // Each taken out, the group's list keeps its last entry, which comes
+    // back with the one asked for. The button names both.
     for at in 0..4 {
         assert!(session.perform(op(across, at)).refusal.is_none(), "{at}");
         session.pump();
     }
     assert_eq!(session.committed_doc().product(), None);
+    let act = session.tried_out(|session| session.product_act(across, Some(0)));
+    let label = act.answer.expect("the add").label;
+    for (at, named) in [(0, true), (1, false), (2, false), (3, true)] {
+        let said = label.contains(&format!("[{at}]"));
+        assert_eq!(said, named, "the button names what comes: {label}");
+    }
     assert!(session.perform(add(Some(0))).refusal.is_none());
     session.pump();
     let doc = session.committed_doc();

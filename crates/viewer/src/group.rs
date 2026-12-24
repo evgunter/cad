@@ -283,6 +283,42 @@ impl Group {
         }))
     }
 
+    /// **`bodies` of the group by name**, once `asked` is in it: a family of
+    /// which the group's `⊔` leaves members out is named by the members that
+    /// are in, or, where more are in than out, by those that are not.
+    pub(crate) fn said(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        bodies: &[VarId],
+        (asked, body): (VarId, Option<u32>),
+    ) -> String {
+        let entries = self.list.map(|list| crate::lists::entries(doc, list));
+        let some_of = |var: VarId| -> Option<Vec<String>> {
+            let of = (self.list?, &entries.as_ref()?[..]);
+            let drawn = drawn_as(doc, var);
+            let is_it = |held| drawn_as(doc, held) == drawn;
+            let (count, mut shown) = crate::lists::members_shown(doc, of, var, &is_it)?;
+            if drawn_as(doc, asked) == drawn {
+                shown.extend(body.and_then(|body| crate::lists::member_at(doc, var, body)));
+            }
+            let member = |&at: &u32| member_named_at(doc, var, at);
+            let out: Vec<u32> = (0..count).filter(|at| !shown.contains(at)).collect();
+            if shown.is_empty() || out.is_empty() {
+                None
+            } else if shown.len() <= out.len() {
+                shown.iter().map(member).collect()
+            } else {
+                let out: Vec<String> = out.iter().map(member).collect::<Option<_>>()?;
+                Some(vec![format!("{} but {}", named(doc, &[var]), joined(&out))])
+            }
+        };
+        let said: Vec<String> = bodies
+            .iter()
+            .flat_map(|&var| some_of(var).unwrap_or_else(|| vec![named(doc, &[var])]))
+            .collect();
+        joined(&said)
+    }
+
     /// Every body of the group, those its `⊔` lists first.
     pub fn members(&self) -> impl Iterator<Item = VarId> + '_ {
         self.listed
@@ -411,6 +447,11 @@ pub fn named(doc: &Doc<ProfileProgram>, bodies: &[VarId]) -> String {
             crate::nodes::said_in(doc, &crate::combine::operand_said(doc, &read))
         })
         .collect();
+    joined(&said)
+}
+
+/// `said` as a sentence lists it: "A, B and C".
+fn joined(said: &[String]) -> String {
     match said.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
         _ => said.concat(),
@@ -546,9 +587,15 @@ pub(crate) fn member_said(
     var: VarId,
     body: Option<u32>,
 ) -> Option<String> {
-    let at = usize::try_from(crate::lists::member_at(doc, var, body?)?).ok()?;
+    member_named_at(doc, var, crate::lists::member_at(doc, var, body?)?)
+}
+
+/// The member at `at` of the family `var` reads, by name.
+fn member_named_at(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<String> {
     let family = doc.operation_of(doc.through_sources(var).read)?;
-    let key = crate::world::members_of(doc, family)?.into_iter().nth(at)?;
+    let key = crate::world::members_of(doc, family)?
+        .into_iter()
+        .nth(usize::try_from(at).ok()?)?;
     let read = crate::combine::member_read(Operand::Var(var), &key);
     Some(crate::nodes::said_in(
         doc,

@@ -262,11 +262,11 @@ impl Door {
     /// ([`crate::combine::into_words`]), the bodies it brings that the
     /// product does not hold, and each member it replaces with what that
     /// has become; `read` is the body it was asked of.
-    fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
+    fn says(&self, doc: &Doc<ProfileProgram>, (read, body): (VarId, Option<u32>)) -> String {
         let then = match self {
             Self::Add(_) => format!("add {} to the product", group::named(doc, &[read])),
             Self::IntoWorld { .. } | Self::Place(_) => "add to the product".to_owned(),
-            Self::Group(group) => added_as_one(doc, group),
+            Self::Group(group) => added_as_one(doc, group, (read, body)),
         };
         crate::combine::into_words(doc, &self.relations(doc), &then)
     }
@@ -300,7 +300,7 @@ fn members_placed(
 
 /// What a press on `group` does to the product, once its bodies are in the
 /// world.
-fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
+fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group, asked: (VarId, Option<u32>)) -> String {
     let product = world::product_reads(doc);
     let held = matches!(&group.in_world, InWorld::Copies { one, .. }
         if product.contains(one));
@@ -327,7 +327,7 @@ fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
     let mut words = if added == group.entering(doc) {
         format!("add to the product{changed}")
     } else {
-        let added = group::named(doc, &added);
+        let added = group.said(doc, &added, asked);
         format!("add {added} to the product{changed}")
     };
     if !swapped.is_empty() {
@@ -695,7 +695,7 @@ impl Bench {
         }
         let door = Door::of(doc, &self.standing, &world::product_reads(doc), read);
         let named = match &door {
-            Ok(door) => door.says(doc, read),
+            Ok(door) => door.says(doc, (read, body)),
             Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
         let label = match &door {
