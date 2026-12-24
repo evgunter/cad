@@ -177,6 +177,55 @@ fn a_refusal_names_the_end_that_no_smaller_box_decides() {
     }
 }
 
+/// **An end in the gap at every member speaks before one that some member
+/// brings past the band**, whichever is asked first: a smaller box may
+/// decide the second and never the first. The line stands `4ε` off at one
+/// end and from `2ε` to `54ε` at the other. Red where the two rank alike.
+#[test]
+fn an_end_in_the_gap_speaks_before_one_a_smaller_box_may_decide() {
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let rise = Interval::from_bounds(-0.2 * eps, 5.0 * eps);
+    let (near, far) = (point(0.0), point(10.0));
+    for params in [(near, far), (far, near)] {
+        let (read, log) = over_the_floor((point(4.0 * eps), rise, point(0.0)), params);
+        assert!(matches!(read, Err(BandRefusal::Gap(_))), "{read:?}");
+        assert_eq!(slivers(&log), [true], "{log:?}");
+    }
+}
+
+/// **A height that the algebra proves zero reads within, however wide its
+/// number**: a wall built on a boxed vector `v`, square to `u` and `v`,
+/// and the line along `v` from the wall's origin. Red where the end is
+/// decided by its magnitude, a root that the algebra does not see through.
+#[test]
+fn a_line_along_a_boxed_vector_lies_on_the_wall_built_on_it() {
+    type S = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (read, _) = geom_core::sym::with_session(budget, || {
+        let lit = S::from_f64;
+        let rise = S::param(ParamSymbol::new(1), Interval::from_bounds(0.95, 1.05));
+        let (cos, sin) = (lit(0.4_f64.cos()), lit(0.4_f64.sin()));
+        let along = Vec3::new(lit(5e-7), S::zero() - sin * rise, cos * rise);
+        let across = Vec3::new(S::one(), S::zero(), S::zero()).cross(along);
+        let unit = |v: Vec3<S>| v * (S::one() / v.norm());
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                unit(across),
+                Vec3::new(S::one(), S::zero(), S::zero()),
+            ),
+        };
+        let line = Curve3::line(Point3::origin(), UnitVec3::checked(unit(along)));
+        let span = (S::zero(), along.norm());
+        S::within_band(Reader::EdgeOperand, &line, span, &plane, band())
+    });
+    assert!(matches!(read, Ok(BandReading::Within { .. })), "{read:?}");
+}
+
 /// **Each of the two ways an end's height is read is needed**
 /// ([`super::line_height`]). Both lines lie in their plane at every member.
 ///

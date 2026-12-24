@@ -421,22 +421,28 @@ struct OpenEnd {
 }
 
 impl End {
-    /// The end at the signed `height` over the plane, by its distance.
+    /// The end at the signed `height` over the plane. The height is what is
+    /// decided, so that one the algebra proves zero reads within: its
+    /// magnitude is a root, which the algebra does not always see through.
+    /// What is told of an end that is not within is its distance.
     // bounds: within-band — PR 7898 (2026-11-30), the within-band reader: the floor of an end's
     // distance, by which an undecided one is a measured gap or an upper bound
     fn read<T: Decide + CertifiedBounds>(height: T, band: Band) -> Result<Self, OpenEnd> {
-        let distance = height.abs();
         let ends = |x: T| Interval::from_certified(x).ends();
-        let decided = decide_reported(WithinBandRead::LineEnd, Margin::of(distance), band)
-            .map_err(|e| OpenEnd {
-                cause: e.erased(),
-                floor: ends(distance).map_or(0.0, |d| d.lo()),
-                reach: ends(distance).map_or(f64::NAN, |d| d.hi()),
-                width: ends(height).map_or(f64::NAN, Ends::width),
+        let decided =
+            decide_reported(WithinBandRead::LineEnd, Margin::of(height), band).map_err(|e| {
+                let mut cause = e.erased();
+                cause.margin = cause.margin.distance();
+                OpenEnd {
+                    cause,
+                    floor: ends(height.abs()).map_or(0.0, |d| d.lo()),
+                    reach: ends(height.abs()).map_or(f64::NAN, |d| d.hi()),
+                    width: ends(height).map_or(f64::NAN, Ends::width),
+                }
             })?;
         Ok(match decided.sign {
             Sign::Zero => Self::Within(decided.margin),
-            Sign::Positive | Sign::Negative => Self::Off(decided.margin),
+            Sign::Positive | Sign::Negative => Self::Off(decided.margin.distance()),
         })
     }
 }

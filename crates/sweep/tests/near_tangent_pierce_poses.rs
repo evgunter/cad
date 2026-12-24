@@ -518,13 +518,7 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     (
         1e-6,
         ("Lmirror", 1, 0.0, -1e-6),
-        &[
-            "prism ∪ cube",
-            "prism ∩ cube",
-            "cube ∩ prism",
-            "prism ∖ cube",
-            "cube ∖ prism",
-        ],
+        &["prism ∪ cube", "cube ∩ prism", "prism ∖ cube"],
     ),
     (
         1e-6,

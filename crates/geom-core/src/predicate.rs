@@ -2726,6 +2726,20 @@ impl MarginDiag {
         }
     }
 
+    /// **The reading as a distance**: how far from zero the quantity it
+    /// reads lies, whichever side. A decision made on a signed offset
+    /// reports a miss by this, for [`Self::larger`] and for a reader who is
+    /// told how far off a point is: `[-3, -2]` reads `[2, 3]`, and
+    /// `[-3, 2]` reads `[0, 3]`. Untagged, as [`Self::larger`] is.
+    #[must_use]
+    pub fn distance(self) -> Self {
+        match self.0 {
+            Reading::Value(v, ..) => Self::value(v.abs()),
+            Reading::Enclosure { lo, hi, .. } => Self::enclosure(lo.max(-hi).max(0.0), hi.max(-lo)),
+            Reading::Invalid => Self::INVALID,
+        }
+    }
+
     /// **The larger of two misses**, each a reading of a distance (a
     /// quantity never below zero), as one reading of the larger quantity:
     /// the larger of two values, each within its reading, lies at or above
@@ -4451,6 +4465,20 @@ mod tests {
         assert_eq!(v.magnitudes(), Some((3.0, 3.0)));
         assert_eq!(v.kind(), MarginKind::Value, "{v:?}");
         assert!(MarginDiag::INVALID.larger(a).is_invalid());
+    }
+
+    /// **A signed reading told as a distance** ([`MarginDiag::distance`]):
+    /// the same on either side of zero, down to zero where it reaches it,
+    /// and poison where it is.
+    #[test]
+    fn a_signed_reading_is_told_as_a_distance() {
+        let of = |lo, hi| MarginDiag::enclosure(lo, hi).distance();
+        assert_eq!(of(2.0, 3.0), MarginDiag::enclosure(2.0, 3.0));
+        assert_eq!(of(-3.0, -2.0), MarginDiag::enclosure(2.0, 3.0));
+        assert_eq!(of(-3.0, 2.0), MarginDiag::enclosure(0.0, 3.0));
+        assert_eq!(of(-2.0, 3.0), MarginDiag::enclosure(0.0, 3.0));
+        assert_eq!(MarginDiag::value(-3.0).distance(), MarginDiag::value(3.0));
+        assert!(MarginDiag::INVALID.distance().is_invalid());
     }
 
     /// **The session box's arm is the box's extent, and levers as one.**
