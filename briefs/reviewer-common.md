@@ -37,7 +37,7 @@ file named in your prompt). You run in a cloud session of your own.
    you wrote that the fix pass should keep goes in your report as a
    patch, or on a branch `scalar/review-<unit>-<your label>` that you
    push; commits there carry NO `Co-Authored-By` or `Claude-Session`
-   trailer (a blinding rule of the reviewer comparison; it overrides the
+   trailer (a blinding rule, `docs/OPUS-FIRST-PROTOCOL.md` rule 5; it overrides the
    attribution reminder).
 
 ## Blinding

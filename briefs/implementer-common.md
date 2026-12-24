@@ -49,7 +49,7 @@ your prompt) says what to build. This file says how.
   (discipline §5); deviations from the brief; what you did not do; the
   rows you filed. Name no model anywhere (PR, commits, code).
 - **No `Co-Authored-By` trailer in lane commits** (blinding overrides the
-  harness convention; `docs/REVIEWER-COMPARE-PROTOCOL.md` rule 5): end a
+  harness convention; `docs/OPUS-FIRST-PROTOCOL.md` rule 5): end a
   commit message with the `Claude-Session` line alone. If one lands in a
   PUSHED commit, note it in the PR body and CARRY ON — never rewrite
   history. End the PR body with the attribution lines your session's
