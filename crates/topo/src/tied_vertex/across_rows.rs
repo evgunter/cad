@@ -949,6 +949,39 @@ fn faces_tangent_at_a_vertex_inside_an_edge_are_embedded_by_their_tie() {
     }
 }
 
+/// **A vertex off its foot, or along the edge from the touch, is read within the
+/// band**: a drum standing inside the unit circle, its floor and the unit
+/// drum's wall, its vertex inside the unit rim's edge. Moved off the rim's plane by nine
+/// tenths of the band's zero it is embedded by its ties, the foot being the
+/// rim's own point and the distance counted. Moved past the zero it keeps no
+/// tie and is not. Moved along the rim by half the zero, or by three of it, it
+/// stands on the rim still but the two touch a little aside, and it is embedded:
+/// the foot goes with the vertex. Red if the side is read at the vertex's place
+/// and the distance missed, or if a turned ray is refused.
+#[test]
+fn a_vertex_off_its_foot_is_read_within_the_band() {
+    let zero = band().zero();
+    for (off, embeds) in [
+        ([0.0, 0.0, 0.9 * zero], true),
+        ([0.0, 0.0, 1.1 * zero], false),
+        ([0.0, 0.5 * zero, 0.0], true),
+        ([0.0, 3.0 * zero, 0.0], true),
+    ] {
+        let (body, v, rim) = resting::<f64>(0.5, false, off, 2.0);
+        let start = body.edge(rim).unwrap().record().he_plus;
+        let start = body.half_edges[start].start;
+        let pair = (beside(&body, start)[1], beside(&body, v)[0]);
+        let ties = at_rest_on(&body, &[(v, rim)], true);
+        assert_eq!(!ties.feet.is_empty(), embeds, "{off:?}: a tie");
+        let got = asked_on(&body, ties, embeds, pair);
+        assert_eq!(
+            matches!(got, crate::clearance::Embedding::Embedded),
+            embeds,
+            "{off:?}: {got:?}"
+        );
+    }
+}
+
 /// [`asked`] of `body` with the record ties `ties`.
 fn asked_on(
     body: &Body<f64>,

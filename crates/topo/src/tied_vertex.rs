@@ -948,6 +948,18 @@ struct Stand<T: geom_core::Real> {
 /// the edge's own there. The distance to the vertex is measured from it by
 /// value, decided zero at the band, and counted once against the parting. So
 /// whatever a foot is off by is in the distance: no rate stands in for it.
+/// The side's ray, curvature and arm are all the edge's at that one point, and
+/// a tie carries those alone and no point: its reader stands at the vertex, as
+/// it does at either vertex of a tie across two.
+///
+/// **The angle between the two rays is the reader's**, not given up by the
+/// sagitta here and not decided zero. A vertex `δ` along the edge from where
+/// the two truly touch leaves its foot's ray turned off its own by `δ` times
+/// their relative curvature, `2δ/arm` of the sagitta at the arm, which
+/// [`tied`] admits as it admits any angle below the band there. The question
+/// takes the first derivative it finds at the vertex as a depth and holds that
+/// within ε (`injective::bent`), at a foot as at a vertex.
+///
 /// Between the feet on two edges the distance is foot to foot, so two that
 /// stand within the band of the vertex on two sides of it are read at the
 /// sum. A foot's own two ways leave opposite ways and are no pair.

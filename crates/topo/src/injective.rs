@@ -41443,7 +41443,7 @@ mod presentation_rows {
         let extent = geom_core::test_support::fixture_lever(iv0(1.0));
         let at = (vertex(1), origin());
         let read = |own: &[Tie], brought: &[Tie]| {
-            let b = corner_at_vertex_1([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [2, 3]);
+            let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
             let mut b = tied_at_1(b, own);
             let brought = BTreeMap::from([(vertex(1), brought.to_vec())]);
             b.facts = b.facts.map(|f| f.recording(&brought));
