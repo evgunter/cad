@@ -8601,7 +8601,8 @@ mod the_hollowed_box_through_the_facade {
             &CancelToken::new(),
             &EvalOptions::default(),
             Tol::witness(),
-        );
+        )
+        .expect("nothing stops the run");
         let head = ev.stand(cup);
         let (Err(NodeStanding::Failed { .. }), Some(e)) = (head, ev.node_error(cup)) else {
             panic!("the shell did not refuse at a dual: {head:?}");

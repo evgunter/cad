@@ -1250,7 +1250,10 @@ pub(crate) fn run_checks(
     // The registry's own word for a canceled run; one that ran out of
     // its budget is refused as every whole-document door refuses it.
     if evaluation.canceled_run() {
-        return Err(checks_err(py, &d::ChecksError::Canceled(d::Canceled)));
+        return Err(checks_err(
+            py,
+            &d::ChecksError::Canceled(d::coincide::Canceled),
+        ));
     }
     let ev = evaluation.whole(py)?;
     evaluation

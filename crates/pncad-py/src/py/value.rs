@@ -1741,9 +1741,9 @@ impl Evaluation {
     /// family read whole raises `SelectRefusal` (`reason="family"`),
     /// naming the member read to write, `xs[i]`.
     fn one_body(&self, py: Python<'_>, at: pncad::select::At) -> PyResult<()> {
-        pncad::select::one_body(self.whole(py)?, at).map_err(|refusal| {
-            super::select::select_refusal(py, &refusal, &self.doc, self.whole(py)?)
-        })
+        let run = self.whole(py)?;
+        pncad::select::one_body(run, at)
+            .map_err(|refusal| super::select::select_refusal(py, &refusal, &self.doc, run))
     }
 
     /// **The run, where it finished**: what every door asks that reads
@@ -1971,6 +1971,10 @@ impl Evaluation {
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
         self.value(py, node)?;
+        if self.canceled_run() {
+            let canceled = d::ChecksError::Canceled(d::coincide::Canceled);
+            return Err(super::checks::checks_err(py, &canceled));
+        }
         let ev = self.whole(py)?;
         let Some(value) = ev.value(node.0) else {
             return Ok(Vec::new());
@@ -2072,19 +2076,18 @@ impl Evaluation {
         node: super::doc::SelectAt,
         selector: &super::select::Selector,
     ) -> PyResult<Vec<String>> {
+        let run = self.whole(py)?;
         let found = match node {
             super::doc::SelectAt::Member(read) => {
                 let (at, member) = read.member(&self.doc)?;
-                pncad::select::select_member(self.whole(py)?, at, &member, &selector.0).map_err(
-                    |refusal| {
-                        super::select::select_refusal(py, &refusal, &self.doc, self.whole(py)?)
-                    },
-                )?
+                pncad::select::select_member(run, at, &member, &selector.0).map_err(|refusal| {
+                    super::select::select_refusal(py, &refusal, &self.doc, run)
+                })?
             }
             super::doc::SelectAt::Plain(at) => {
                 let at = at.at();
                 self.one_body(py, at)?;
-                pncad::select::select(self.whole(py)?, at, &selector.0)
+                pncad::select::select(run, at, &selector.0)
             }
         };
         names(py, found)
@@ -3182,8 +3185,8 @@ pub(crate) fn import_step(
 /// Mint a new one per launch, which is what `evaluate` does when no
 /// `cancel=` is passed.
 ///
-/// What a canceled run ANSWERS is `Evaluation.canceled`, and the
-/// answer is a partial result rather than a raise: see that property.
+/// `evaluate` does not raise on a canceled run: what it hands back says
+/// so itself (`Evaluation.canceled`).
 #[pyclass(frozen, module = "pncad")]
 #[derive(Default)]
 pub(crate) struct CancelToken {
@@ -3353,10 +3356,10 @@ pub(crate) fn evaluate(
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;
     let memo = prior.map(|p| match &p.ran {
-        Ok(ev) => ev as &dyn d::PriorRun<f64>,
+        Ok(ev) => ev as &(dyn d::PriorRun<f64> + Sync),
         Err(run) => run,
     });
-    let ran = py.detach(|| d::evaluate::<f64>(recipe, memo, &token, &opts, tol));
+    let ran = py.detach(|| d::evaluate::<f64>(recipe, memo.map(|m| m as _), &token, &opts, tol));
     Evaluation {
         ran,
         params: doc.inner.var_env::<f64>(),

@@ -6638,6 +6638,15 @@ class Evaluation:
     `product_named`. Asking several questions of one
     evaluation costs one gather; asking them of a fresh `evaluate`
     each time costs one apiece.
+
+    A run that stopped, canceled (`canceled`) or out of its member
+    budget (`exhausted`), says so of itself, and answers for the nodes
+    it finished: `value`, `succeeded`, `order` and the counts, and
+    `resolve`, whose answer there is indeterminate. Every other method
+    reads the document's evaluation, which such a run is not, and raises
+    `EvaluationError` with `reason="node_not_evaluated"`, naming the
+    first node the run did not reach. `run_checks` and `coincidences`
+    raise `ChecksError` with `variant="canceled"` of a canceled one.
     """
 
     def value(self, node: NodeId) -> Value: ...
@@ -6882,16 +6891,16 @@ class Evaluation:
         instance was a memo hit: a reused node never asks."""
     @property
     def canceled(self) -> bool:
-        """Whether this run was CANCELED — the kernel's
-        `EvalOutcome.Canceled`; its other stop, running out of member
-        budget, crosses as `exhausted`.
+        """Whether this run was CANCELED. The kernel's other stop,
+        running out of member budget, crosses as `exhausted`.
 
         True means `evaluate`'s `cancel=` token was observed set at a
         yield point. `order()` is still the FULL deterministic order —
-        order is data, not schedule — while the results hold the
-        completed PREFIX only: every node past it answers False from
-        `succeeded` and raises `node_not_evaluated` from `value`. A
-        canceled run is a PARTIAL ANSWER, never a failed one; no node
+        order is data, not schedule — while only the
+        nodes the run finished have results: every other answers False
+        from `succeeded` and raises `node_not_evaluated` from `value`, and
+        so does every method that reads the whole document (see
+        `Evaluation`). A canceled run is a PARTIAL ANSWER, never a failed one; no node
         in it is marked failed by the cancelation.
 
         False with no `cancel=` passed is not a claim worth doubting:
