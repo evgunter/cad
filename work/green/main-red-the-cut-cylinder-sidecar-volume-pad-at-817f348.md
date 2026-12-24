@@ -29,8 +29,7 @@ reads, which is how it stayed out of sight.
 Found by ONEROUND (lane `frame-rotation`, PR 9006); the branch reads the
 same 1405.8347308498753.
 
-**Still red at `0ac14118f` (2026-12-24), on more fields** (EXCH lane
-`undecoded-strings`, PR 10508, whose `step-export` diff is comments only):
+**2026-12-24, main `0c4668fa6`** (ONECOPY's `onecopy/moved-bodies`, on main's own sources). The row now names six fields, and two of them are volumes:
 
     cut_cylinder: want KERNEL_VOLUME_PAD_MM3=1405.834728925489, sidecar has ["1022.370482199146"]
     boss_union: want KERNEL_VOLUME_MM3=16471238898.038467, sidecar has ["16471238898.038471"]

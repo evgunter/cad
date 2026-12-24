@@ -6,10 +6,10 @@
 //!
 //! Values stay close to the wire: numbers keep their raw token (reals
 //! parse downstream with `str::parse::<f64>`, which round-trips the
-//! writer's printer to identical bits), strings keep the bytes the file
-//! wrote ([`UndecodedString`]), and typed parameters
-//! (`LENGTH_MEASURE(1e-9)`) are their own variant. The file is bytes and
-//! need not be UTF-8.
+//! writer's printer to identical bits, `-0.0` aside, which it prints as
+//! `0.0`), strings keep the bytes the file wrote ([`UndecodedString`]),
+//! and typed parameters (`LENGTH_MEASURE(1e-9)`) are their own variant.
+//! The file is bytes and need not be UTF-8.
 //! Errors are typed and carry the 1-based line number. A parameter
 //! nested more than [`MAX_NESTING`] lists deep refuses as a syntax
 //! error at the line where it crosses the bound.

@@ -2,11 +2,12 @@
 id: a-names-characters-refuse-a-whole-file
 kind: issue
 title: step-import: an accented or Japanese name refuses the whole file, though no name is read
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: exch/undecoded-strings
+closed: 2026-12-24
 ---
 
 Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused.
@@ -63,4 +64,15 @@ parser steps over directives for that reason, and reads them no further.
 **`io1-cm-214.stp`'s next obstacle** is a representation that holds a face:
 `a-shape-aspects-own-representation-refuses-the-solids`.
 
-The five swept files are not in the tree, and were not run again.
+**The five swept files, fetched at their pinned commits (each sha256 as
+above) and run at this branch, ε 1e-9.** None refuses for a character:
+
+| File | Now |
+|---|---|
+| `Pipes and tubes/PVC 90d Elbow 32mm.step` | imports, one solid |
+| `oak-ffc-kit/3D_Models/OAK-FFC-6P_adapter.STEP` | imports, one solid |
+| `models/SDRC_I-DEAS/partmold/partmold.stp` | refuses, rightly: it holds product data and no geometry |
+| `data/examples/Schenkel.stp` | refuses at `#3438`, `a-surface-of-linear-extrusion-is-refused-at-import` |
+| `crates/viewer/models/nist_ftc_06.step` | refuses at `#2051`, a `TRIMMED_CURVE` in a wireframe beside its solid: `a-wireframe-beside-a-files-solids-refuses-the-solids` |
+
+Closed by PR 10508.

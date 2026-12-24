@@ -197,7 +197,8 @@
 //! minted at first encounter), hash maps are used for lookup only —
 //! no hash iteration anywhere on the write path — and every real is
 //! printed by the shortest round-trip formatter (`real.rs`): the
-//! printed token parses back to the identical f64 bits. There is no
+//! printed token parses back to the identical f64 bits, a `-0.0` to
+//! `0.0`'s. There is no
 //! wall-clock anywhere: the header timestamp is
 //! [`StepOptions::timestamp`], a fixed string.
 //!
