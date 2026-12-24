@@ -259,8 +259,8 @@ pub enum MassPropsError {
         /// What failed to resolve (static description).
         what: &'static str,
     },
-    /// A face's outer loop is a lone vertex: the face has no outline,
-    /// so no region to measure ([`crate::NoOutline`]).
+    /// A face's outer loop is one point, or a loop of it is not drawn
+    /// yet: the face has no outline, so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// The body's copy at its base scalar, which a dual reads a volume's
     /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
@@ -431,8 +431,8 @@ impl MassPropsError {
             }
             Self::NoOutline(_) => write!(
                 f,
-                "a face's outline is a single vertex, so the face bounds no region to \
-                 measure{}",
+                "a face's outline is a single point or not drawn yet, so the face \
+                 bounds no region to measure{}",
                 geom_brep::recourse::defect_after(
                     // reads-at: at_rest — a stored body is at rest at every run door
                     geom_brep::recourse::at_rest(at)
@@ -3027,13 +3027,10 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         let mut handed = 0usize;
         for part in parts {
             assert!(
-                core::ptr::eq(part.body, body)
-                    && part.band == band
-                    && part.tol == tol
-                    && part.quad.is_some() == quad.is_some(),
-                "a sign certificate assembled from a part derived against another body, band, \
-                 tolerance or lane"
+                core::ptr::eq(part.body, body),
+                "a sign certificate assembled from a part derived against another body"
             );
+            assert_one_reading::<T>((part.band, part.tol, part.quad), (band, tol, quad));
             for run in part.runs {
                 handed += 1;
                 by_face.insert(run.face, run);
@@ -3215,6 +3212,24 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     }
 }
 
+/// **Two certificates' runs sum to one enclosure**: they were taken at one
+/// band and tolerance, and both through a lane or both through none. The
+/// lane is compared by presence ([`SignCertificate::assembled`] says why).
+///
+/// # Panics
+///
+/// Where they were not.
+#[track_caller]
+fn assert_one_reading<T: AtRestPolicy>(
+    a: (Band, Tol, Option<T::QuadLane>),
+    b: (Band, Tol, Option<T::QuadLane>),
+) {
+    assert!(
+        a.0 == b.0 && a.1 == b.1 && a.2.is_some() == b.2.is_some(),
+        "sign certificates put together that were taken at another band, tolerance or lane"
+    );
+}
+
 /// **Check 7's certificate without its borrow of the body**: what a
 /// finished body ([`crate::AtRestBody`]) keeps of its finish, beside the
 /// one body it was derived over, so a reader measures through the rounds
@@ -3260,8 +3275,9 @@ impl<T: AtRestPolicy> KeptSign<T> {
     /// **This certificate in the keys of the graft its body was grafted
     /// into** with `keys` ([`crate::Assembled::graft_finished`]): each run
     /// re-keyed to the face the graft minted for its face, so
-    /// [`SignCertificate::assembled`] reads the arrivals' runs over the
-    /// aggregate and checks they partition its face arena.
+    /// [`SignCertificate::assembled`] reads the arrivals' runs
+    /// ([`Self::join`]) over the aggregate and checks they partition its
+    /// face arena.
     ///
     /// # Panics
     ///
@@ -3287,6 +3303,22 @@ impl<T: AtRestPolicy> KeptSign<T> {
             tol: self.tol,
             quad: self.quad,
         }
+    }
+
+    /// **`arrival`'s runs after these**: two arrivals of one graft, both
+    /// in its keys ([`Self::grafted`]).
+    ///
+    /// # Panics
+    ///
+    /// Where the two were taken at another band or tolerance, or one of
+    /// them through no lane: every arrival was finished by one scalar's
+    /// gate at the run's one tolerance, so that is a kernel bug.
+    pub(crate) fn join(&mut self, arrival: Self) {
+        assert_one_reading::<T>(
+            (self.band, self.tol, self.quad),
+            (arrival.band, arrival.tol, arrival.quad),
+        );
+        self.runs.extend(arrival.runs);
     }
 
     /// Each run's reference point, in run order: where the face's flux is
@@ -6290,7 +6322,7 @@ pub(crate) type FlatLoop<T> = (Vec<LoopEdge<T>>, Vec<HalfEdgeKey>);
 fn flat_loops<T: Decide>(face: FaceView<'_, T>) -> Result<Vec<FlatLoop<T>>, MassPropsError> {
     let mut loops = Vec::new();
     for (lp, _) in area_of(face)?.cycles() {
-        let image = chart_image_edges(lp)?;
+        let image = chart_image_edges(lp.cycle_loop())?;
         if geom_brep::chart_image::bounds_area(&image.0) {
             loops.push(image);
         }
@@ -7163,7 +7195,7 @@ pub(crate) fn seam_region<T: Decide>(
     while let Some(&f) = members.get(i) {
         let view = body.face(f).ok_or(unresolved)?;
         let first = loops.len();
-        // A face with no outline leaves the region unread; a lone ring
+        // A face with no outline leaves the region unread; a point ring
         // bounds no area and holds no edge a seam crosses.
         let area = match view.area_loops_unchecked() {
             Ok(area) => area,
@@ -7173,7 +7205,7 @@ pub(crate) fn seam_region<T: Decide>(
             }
         };
         for (lp, _) in area.cycles() {
-            let hes = lp.cycle();
+            let hes = lp.cycle_loop().cycle();
             let Ok(edges) = run_edges(body, &hes) else {
                 return Ok(None);
             };
@@ -7825,7 +7857,7 @@ fn lifted_exits<T: Decide>(
 
 /// The stored points of the tips of every loop of `face`
 /// ([`crate::surface_boundary::tips`]), each cycle's as
-/// [`image_with_tips`] reads them, and each lone ring's vertex: the
+/// [`image_with_tips`] reads them, and each point ring's point: the
 /// points the face holds that its chart image drops.
 ///
 /// # Errors
@@ -7839,13 +7871,14 @@ pub(crate) fn face_tips<T: Decide>(
     let area = area_of(face)?;
     let mut held = Vec::new();
     for (lp, _) in area.cycles() {
-        let tips =
-            crate::surface_boundary::tips(body, &lp.cycle()).ok_or(LoopEdgesError::Corrupt {
+        let tips = crate::surface_boundary::tips(body, &lp.cycle_loop().cycle()).ok_or(
+            LoopEdgesError::Corrupt {
                 what: "half-edge mate does not resolve",
-            })?;
+            },
+        )?;
         held.extend(tip_points(body, &tips)?);
     }
-    held.extend(area.lone_rings().iter().map(|lone| lone.point));
+    held.extend(area.point_rings().iter().map(|ring| ring.point));
     Ok(held)
 }
 

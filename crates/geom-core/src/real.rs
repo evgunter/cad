@@ -907,9 +907,14 @@ pub trait Real:
     /// first order; the row pins `8u`, judged exactly. Where the inputs'
     /// digits do not fit an exact expansion (an input whose lowest bit
     /// is so fine that `D²`'s deepest monomial, `(s₀·b·w·u·n)²`, falls
-    /// below the least subnormal, or an overflow), it is poison: the
-    /// belly cannot be read to its digits there, and a decision on it
-    /// escalates rather than answering on a plain reading.
+    /// below the least subnormal, or an overflow), the same terms are
+    /// read from their exact dyadic values
+    /// ([`crate::exact::harmonic_belly_dyadic`]): the numerator exact, `A`,
+    /// `B` and `D` each within `2u` of itself, the denominator as above,
+    /// and the quotient within `2u` more, so within the same `7u`. Below
+    /// the normal range no reading holds a relative bound, and the belly is
+    /// within a few subnormal steps of itself. It is poison only where an
+    /// input is not finite or `√(A² + B²) + |D|` overflows.
     ///
     /// **At an enclosure** stated at points the same expansions are
     /// enclosed, each step widened outward by an ulp or two (the row pins
@@ -936,10 +941,12 @@ pub trait Real:
     ///
     /// **At a value scalar** each is its exact expansion over the stored
     /// coefficients ([`crate::exact::quartic_sign_algebra`]) rounded once,
-    /// within `2u` of itself whatever the cancellation; poison where the
+    /// within `2u` of itself whatever the cancellation. Where the
     /// coefficients' digits do not fit an exact expansion (a monomial's
-    /// lowest bit below the least subnormal, or an overflow), so a
-    /// decision on it escalates rather than answering on a plain reading.
+    /// lowest bit below the least subnormal), it is read once from its
+    /// exact dyadic value ([`crate::exact::quartic_sign_algebra_dyadic`]),
+    /// its sign exact. Both are poison where a coefficient is not finite
+    /// or either of the two overflows, and nowhere else.
     /// **At an enclosure** stated at points, the exact expansions
     /// enclosed; anywhere else the plain enclosure, which is sound. A
     /// scalar that carries `T`'s value channel computes it through `T`'s
@@ -3351,34 +3358,39 @@ impl Real for f64 {
 
     /// The double-double reading where it already holds the belly
     /// ([`crate::exact::harmonic_belly_near`]), else the exact expansions,
-    /// each rounded once; poison where they cannot be exact (the trait's
-    /// docs).
+    /// each rounded once, and past their range the exact dyadic values
+    /// ([`crate::exact::harmonic_belly_dyadic`]).
     fn harmonic_belly(curve: StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
-        if !crate::exact::kept_exactly(curve, o, n) {
-            return f64::NAN;
+        if crate::exact::kept_exactly(curve, o, n) {
+            if let Some(belly) = crate::exact::harmonic_belly_near(curve, o, n) {
+                return belly;
+            }
+            if let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) {
+                let [big_a, big_b, d] = parts.map(|e| e.estimate());
+                // `libm`'s `hypot`, not the system's: theirs differ by an
+                // ulp between machines, and the belly is read at the
+                // escalation.
+                let rise = libm::hypot(big_a, big_b) + d.abs();
+                // A zero denominator is `A = B = D = 0`, whose belly is
+                // zero.
+                return if rise == 0.0 {
+                    0.0
+                } else {
+                    squares.estimate() / rise
+                };
+            }
         }
-        if let Some(belly) = crate::exact::harmonic_belly_near(curve, o, n) {
-            return belly;
-        }
-        let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) else {
-            return f64::NAN;
-        };
-        let [big_a, big_b, d] = parts.map(|e| e.estimate());
-        // `libm`'s `hypot`, not the system's: theirs differ by an ulp
-        // between machines, and the belly is read at the escalation.
-        let rise = libm::hypot(big_a, big_b) + d.abs();
-        // A zero denominator is `A = B = D = 0`, whose belly is zero.
-        if rise == 0.0 {
-            return 0.0;
-        }
-        squares.estimate() / rise
+        // A digit under the expansions' range, or a square past it.
+        crate::exact::harmonic_belly_dyadic(curve, o, n).unwrap_or(f64::NAN)
     }
 
-    /// The exact expansions, each rounded once; poison where they cannot
-    /// be exact (the trait's docs).
+    /// The exact expansions, each rounded once, and past their range the
+    /// exact dyadic values ([`crate::exact::quartic_sign_algebra_dyadic`]).
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         crate::exact::quartic_sign_algebra(p, q_hat, s)
-            .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
+            .map(|parts| parts.map(|e| e.estimate()))
+            .or_else(|| crate::exact::quartic_sign_algebra_dyadic(p, q_hat, s))
+            .unwrap_or([f64::NAN; 2])
     }
 
     /// The exact expansions, each rounded once, where every nonzero
@@ -4356,33 +4368,54 @@ mod tests {
         assert_eq!(belly_draw(&draw), Ok(true));
     }
 
-    /// **A belly whose digits no exact expansion keeps is poison, not a
-    /// plain reading** ([`Real::harmonic_belly`]): a normal component of
-    /// `1e-200` puts `D²`'s deepest monomial below the least subnormal, so
-    /// the `f64` reading is NaN (a decision on it escalates), and the
-    /// enclosure falls back to the plain one, which still holds the belly.
+    /// **A belly whose digits no exact expansion keeps is read all the
+    /// same** ([`Real::harmonic_belly`]): entries down to the least
+    /// subnormal, in the normal, the axis and the seam, and on every one of
+    /// them, are within `8u` of the exact belly at `f64`, grazing the plane
+    /// `1e-9` deep, and `Interval`'s plain enclosure holds it. Red where a
+    /// reading past the range is poison.
     #[test]
-    fn a_belly_past_the_exact_range_is_poison() {
+    fn a_belly_past_the_exact_range_is_read_at_its_digits() {
+        use crate::test_support::stored_belly::within;
+        let least = f64::from_bits(1);
+        for tiny in [1e-82, 1e-200, 1e-308, least] {
+            for (axis, u_ref, n) in [
+                ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, tiny, 0.0]),
+                ([tiny, 0.0, 1.0], [1.0, tiny, 0.0], [1.0, -tiny, 0.0]),
+                ([tiny, -tiny, 1.0], [1.0, tiny, -tiny], [1.0, tiny, tiny]),
+            ] {
+                let curve = StoredHarmonic {
+                    at: [-1e6, 0.0, 0.0],
+                    axis,
+                    u_ref,
+                    semi: (1e6, 3e5),
+                    phase: (tiny, 0.0),
+                };
+                let o = [-1e-9, tiny, 0.0];
+                assert!(!crate::exact::kept_exactly(curve, o, n), "{tiny:e}");
+                let got = f64::harmonic_belly(curve, o, n);
+                let slack = 8.0 * (f64::EPSILON / 2.0) * got.abs();
+                assert!(
+                    got > 0.0 && within(curve, o, n, (got - slack, got + slack)),
+                    "{tiny:e}: {got:e}"
+                );
+                let enclosed = crate::Interval::harmonic_belly(
+                    curve.map(crate::Interval::from_f64),
+                    o.map(crate::Interval::from_f64),
+                    n.map(crate::Interval::from_f64),
+                );
+                assert!(within(curve, o, n, (enclosed.lo(), enclosed.hi())));
+            }
+        }
+        // What is left is no real belly.
         let curve = StoredHarmonic {
-            at: [-1e6, 0.0, 0.0],
+            at: [f64::INFINITY, 0.0, 0.0],
             axis: [0.0, 0.0, 1.0],
             u_ref: [1.0, 0.0, 0.0],
-            semi: (1e6, 3e5),
+            semi: (1.0, 1.0),
             phase: (0.0, 0.0),
         };
-        let (o, n) = ([1e-9, 0.0, 0.0], [1.0, 1e-200, 0.0]);
-        assert!(f64::harmonic_belly(curve, o, n).is_nan());
-        let enclosed = crate::Interval::harmonic_belly(
-            curve.map(crate::Interval::from_f64),
-            o.map(crate::Interval::from_f64),
-            n.map(crate::Interval::from_f64),
-        );
-        assert!(crate::test_support::stored_belly::within(
-            curve,
-            o,
-            n,
-            (enclosed.lo(), enclosed.hi())
-        ));
+        assert!(f64::harmonic_belly(curve, [0.0; 3], [1.0, 1e-200, 0.0]).is_nan());
     }
 
     /// The door at `f64`: a total order, sign-blind at the tie, and
