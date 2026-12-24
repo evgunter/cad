@@ -694,29 +694,28 @@ mod rows {
         }
     }
 
-    /// **A loop with a sloped side reads its own area**: `v = sin t` out and
-    /// the chord back, or the other way about, between which the image
-    /// stands above its chord. On a loop of level and upright lines alone
-    /// `Δu·Δv` is nothing on every one, and one symmetric about its middle
-    /// cancels it, so this is what tells a chord's area read at its two
-    /// ends' mean level from one read at its start's.
+    /// **A loop with a sloped side reads its own area**: `v = 1 − cos t` one
+    /// way over `[0, 1]` and its chord the other, which stands above it. A
+    /// chord read at its start's level loses `Δu·Δv`. That is nothing on a
+    /// level or an upright line and cancels round a loop alike about its
+    /// middle, but here it is all of the chord's own area, and turns the
+    /// loop's sign.
     ///
     /// *Breaks if* a chord is read at one end's level.
     #[test]
     fn a_loop_with_a_sloped_side_reads_its_own_area() {
-        let free = |b, l| geom_brep::Channel::Free {
-            c: 0.0,
-            a: 0.0,
-            b,
-            l,
+        let image = |c, a, l| geom_brep::Pcurve::Harmonic {
+            u: geom_brep::Channel::Free {
+                c: 0.0,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
+            v: geom_brep::Channel::Free { c, a, b: 0.0, l },
         };
-        let image = |b, l| geom_brep::Pcurve::Harmonic {
-            u: free(0.0, 1.0),
-            v: free(b, l),
-        };
-        for (out, sense) in [(true, FaceSense::AGAINST), (false, FaceSense::ALONG)] {
-            let curve = Some(((0.0, 1.0), image(1.0, 0.0), out));
-            let chord = Some(((0.0, 1.0), image(0.0, 1.0_f64.sin()), !out));
+        for (out, sense) in [(true, FaceSense::ALONG), (false, FaceSense::AGAINST)] {
+            let curve = Some(((0.0, 1.0), image(1.0, -1.0, 0.0), out));
+            let chord = Some(((0.0, 1.0), image(0.0, 0.0, 1.0 - 1.0_f64.cos()), !out));
             let steps = if out {
                 vec![curve, chord]
             } else {
