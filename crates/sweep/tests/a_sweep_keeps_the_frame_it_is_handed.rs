@@ -1213,6 +1213,12 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 /// gate (the uncancelled product in `v · v` is proved zero and spelled
 /// so), every wall's `u_ref` is exact, and every wall's normal and strut
 /// hold every member's within [`SLACK`] of the members' spread.
+///
+/// At ε 1e-6, and at no smaller ε that the suites run, it is also the
+/// guard on what a line's end against a plane is decided by
+/// (`geom_brep`'s `within_band`): a strut's height over its wall is proved
+/// zero, and its magnitude is not, so the box is refused where the
+/// magnitude is what is decided.
 #[test]
 fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
     let (lo, hi) = (0.95, 1.05);

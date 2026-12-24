@@ -273,7 +273,7 @@ gate() {
   esac
   check_list mint "$MINT_RE" "${MINT_ALLOWLIST[@]}" || rc=$?
   case $rc in
-    1) gate_error "$(gate_name): a valued MarginDiag minted outside the allowlisted sites (this file's header says what a site owes). A reading minted in production code is a comparand an equality can decide on; report what the classifier saw instead, or add the site here with its reason"
+    1) gate_error "$(gate_name): a valued MarginDiag minted outside the allowlisted sites (this file's header says what a site owes). A reading minted in production code is a comparand an equality can decide on; report what the classifier saw instead, or add the site here with its reason. To tell a signed quantity as a distance, decide the quantity as it is signed and report MarginDiag::distance of its reading: deciding its .abs() is another decision, one that a zero the algebra proves may not pass"
        exit 1 ;;
     2) gate_error "$(gate_name): an allowlisted mint site's count moved. Move the pin in the change that carries the argument"
        exit 1 ;;
