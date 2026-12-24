@@ -1561,6 +1561,7 @@ fn passed_on(v: &serde_json::Value, chain: &BTreeSet<String>, strict: bool) -> s
             let mut m = m.clone();
             let path = m["path"].as_array().unwrap().clone();
             if let Some(f) = path[0].get("From")
+                && !chain.contains(&format!("gathers {}", m["node"]))
                 && chain.contains(&f["read"].to_string())
                 && !(strict && path.len() > 1)
             {
@@ -1838,6 +1839,131 @@ fn i_two_operations_in_both_orders() {
                     println!("      only {side}: {:?} {}", v.0, clip(k, 230));
                 }
             }
+        }
+    }
+}
+
+/// A union in the run: what the proposal, which leaves a union's `From`
+/// alone, does for a selection made after it.
+#[test]
+fn j_a_union_in_the_run() {
+    #[derive(Clone)]
+    struct Run {
+        b: Bench,
+        unions: Vec<RecipeNodeId>,
+        steps: Vec<RecipeNodeId>,
+    }
+    fn unite(r: &mut Run, of: &[RecipeNodeId]) -> RecipeNodeId {
+        let id = r.b.insert(
+            "union",
+            Node::Union {
+                members: Bodies::spelled(
+                    of.iter()
+                        .map(|&n| BodyRead::plain(Operand::Node(n)))
+                        .collect(),
+                ),
+            },
+        );
+        r.unions.push(id);
+        r.b.cuts.push(id);
+        id
+    }
+    // plate, cut A, cut B, [union with a boss], cut C, cut D.
+    let build = |edit: &str, with_union: bool| -> Run {
+        let mut r = Run {
+            b: chain_of(0),
+            unions: vec![],
+            steps: vec![],
+        };
+        let xs = [2.0, 3.0, 4.0, 5.0, 8.0, 9.0, 10.0];
+        for (i, x) in xs.iter().enumerate() {
+            let (_, t) = r.b.tool(&format!("t{i}"), *x, 2.0, 0.2);
+            r.b.tools.push(t);
+        }
+        // A boss is the same rod, longer than the plate is thick.
+        let t = r.b.tools.clone();
+        let plate = r.b.plate;
+        let mut from = plate;
+        let mut cut = |r: &mut Run, from, i: usize| {
+            let id = r.b.cut(&format!("cut{i}"), from, t[i]);
+            r.b.cuts.push(id);
+            r.steps.push(id);
+            id
+        };
+        if edit == "a cut first" {
+            from = cut(&mut r, from, 4);
+        }
+        from = cut(&mut r, from, 0);
+        from = cut(&mut r, from, 1);
+        if edit == "a cut just before the union" {
+            from = cut(&mut r, from, 4);
+        }
+        if with_union {
+            let mut of = vec![from, r.b.tools[5]];
+            if edit == "a boss added to the union's list" {
+                of.push(r.b.tools[6]);
+            }
+            from = unite(&mut r, &of);
+        }
+        from = cut(&mut r, from, 2);
+        if edit == "a second union between two cuts" {
+            let boss = r.b.tools[6];
+            from = unite(&mut r, &[from, boss]);
+        }
+        from = cut(&mut r, from, 3);
+        r.steps.push(from);
+        r
+    };
+    let named = |r: &Run| -> (String, String) {
+        let ev = eval(&r.b.doc);
+        let end = *r.steps.last().unwrap();
+        let n = one_on(&ev, end, EntityKind::Edge, TOP_FRONT);
+        let mut chain = chain_reads(&r.b);
+        for &u in &r.unions {
+            chain.insert(format!("gathers {}", serde_json::to_value(u).unwrap()));
+        }
+        let v = passed_on(&serde_json::to_value(&n).unwrap(), &chain, false).to_string();
+        // Built afresh each time, so ids are told by what they are.
+        let mut s = v;
+        let label = &r.b.label;
+        for &n in label.keys() {
+            let id = serde_json::to_value(n).unwrap().to_string();
+            if let Some(var) = r.b.doc.read_of_node(n) {
+                let var = serde_json::to_value(var).unwrap().to_string();
+                s = s.replace(
+                    &format!("\"read\":{var}"),
+                    &format!("\"read\":<{}>", label[&n]),
+                );
+            }
+            s = s.replace(
+                &format!("\"node\":{id}"),
+                &format!("\"node\":<{}>", label[&n]),
+            );
+        }
+        (s, format!("{:?}", r.b.maintenance))
+    };
+    for with_union in [false, true] {
+        println!(
+            "\n== J. a run {} a union",
+            if with_union { "with" } else { "without" }
+        );
+        let (was, _) = named(&build("", with_union));
+        println!("  the top front edge: {was}");
+        for edit in [
+            "a cut first",
+            "a cut just before the union",
+            "a boss added to the union's list",
+            "a second union between two cuts",
+        ] {
+            let (is, _) = named(&build(edit, with_union));
+            println!(
+                "  {edit}: {}",
+                if is == was {
+                    "the same name".to_owned()
+                } else {
+                    format!("RENAMED {is}")
+                }
+            );
         }
     }
 }
