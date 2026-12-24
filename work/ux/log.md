@@ -4725,3 +4725,12 @@ review, and my own read of the fixes and of the one conflict with PR 10160).
   the rest of the class.
 - Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
   two other P1 rows that this PR opens want a design first.
+
+**2026-12-24 06:54Z. A cut no longer warns of its own crossing** (PR 10277, a kernel fix
+for a person's report; a dual review, and my own read of the last shape).
+
+- **Class: a value read back as a finding.** A crossing put a vertex on a face,
+  a later pass measured that vertex against the same face, read zero, and called
+  it a coincidence. What an operation makes is not evidence about the document.
+- Five pins held such rows as right, one of them on purpose. **A pin that counts
+  warnings says what each of them is**, or it holds the false ones too.
