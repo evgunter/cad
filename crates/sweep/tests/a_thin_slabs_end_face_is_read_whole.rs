@@ -193,14 +193,14 @@ enum Placed<T: topo::AtRestPolicy> {
     /// Its finish refuses, with these findings: the body, where the extrude
     /// door hands one on that its taker finishes (`Interval`) and it can be
     /// asked, and none where the door finishes it itself (`f64`).
-    Refused(Option<Body<T>>, Vec<ValidationError>),
+    Refused(Option<Box<Body<T>>>, Vec<ValidationError>),
 }
 
 impl<T: topo::AtRestPolicy> Placed<T> {
     fn body(&self) -> Option<&Body<T>> {
         match self {
             Self::Finished(body) => Some(body),
-            Self::Refused(body, _) => body.as_ref(),
+            Self::Refused(body, _) => body.as_deref(),
         }
     }
 
@@ -272,9 +272,9 @@ macro_rules! placed {
             Pose::Mirrored => Some(Isometry::Improper(mirror)),
             Pose::AsBuilt | Pose::ExtrudedTurned | Pose::Far | Pose::OffGrid => None,
         };
-        let refused = |body, found: NotFinished| -> Placed<$t> {
+        let refused = |body: Option<Body<$t>>, found: NotFinished| -> Placed<$t> {
             assert_eq!(height, Height::AtTheBand, "{pose:?} finishes: {found:?}");
-            Placed::Refused(body, found.as_slice().to_vec())
+            Placed::Refused(body.map(Box::new), found.as_slice().to_vec())
         };
         match extrude(&profile, Extrusion::Vector(along), tol) {
             Err(ExtrudeError::NotFinished { findings }) => Ok(refused(None, findings)),

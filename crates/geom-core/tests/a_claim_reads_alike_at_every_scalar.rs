@@ -12,7 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::interval::Interval;
-use geom_core::k_stats::{self, Kept, decide, decide_bound};
+use geom_core::k_stats::{Kept, decide, decide_bound};
 use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::scope::Bracket;
 use geom_core::sym::with_session;
