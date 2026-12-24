@@ -561,3 +561,44 @@ fn a_run_ending_on_an_arc_is_cut_off_through_the_arcs_axis() {
         -truth,
     );
 }
+
+/// **Whether an end face holds the axis is decided at the section's own
+/// reach**: a quarter disc's arc ends at a wall turned `h` off its axis,
+/// whose section stands within `0.25` of the turning vertex. A turn that
+/// moves the section by less than the tolerance builds, one in band
+/// escalates naming the reading, and one past the band refuses.
+#[test]
+fn a_wall_a_hair_off_the_axis_decides_by_what_it_moves() {
+    use sweep::blend::BlendDecision;
+    let eps = tol().eps();
+    // The fillet's reach is `0.1·(√2 + 1)` and the chamfer's `0.1·√2`. The
+    // turn that builds also reads zero to the volume, which levers it at
+    // the arc's own radius, and escalates there where it does not.
+    for (moved, verdict) in [(0.1, "builds"), (4.0, "escalates"), (100.0, "refuses")] {
+        let h = moved * eps / 0.241;
+        let body = outline::<f64>(
+            &[
+                (1.0, 0.0, (PI / 8.0).tan()),
+                (0.0, 1.0, 0.0),
+                (0.0, -h, 0.0),
+            ],
+            0.0,
+            0.5,
+        );
+        let arc = edges_at(&body, 0.5, |x, y| x > 0.1 && y > 0.1);
+        assert_eq!(arc.len(), 1, "the quarter disc's arc");
+        for verb in [Verb::Fillet, Verb::Chamfer] {
+            let got = blend(verb, &body, &arc, 0.1);
+            let read = match &got {
+                Ok(_) => "builds",
+                Err(BlendError::Escalated {
+                    decision: BlendDecision::CapTransverse,
+                    ..
+                }) => "escalates",
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace { .. })) => "refuses",
+                Err(_) => "another refusal",
+            };
+            assert_eq!(read, verdict, "{verb:?}, {moved} eps: got {got:?}");
+        }
+    }
+}
