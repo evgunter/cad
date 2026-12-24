@@ -958,7 +958,11 @@ fn one_spline_run<T: geom::StoresFoot>(
     );
     let mut run = Found::default();
     run.read_pair(a, b, witness, places, band);
-    let mut met = run.finish(a, b, Some(super::Sense::Same), band)?;
+    let one = super::Shared {
+        sense: super::Sense::Same,
+        over: super::OneOver::Run,
+    };
+    let mut met = run.finish(a, b, Some(one), band)?;
     let (mut beside, mut fault) = (Vec::new(), None);
     for (own, other, first) in [(a, b, true), (b, a, false)] {
         let (points, refused) = beside_the_run(own, other, over, band);

@@ -185,7 +185,7 @@ fn two_lines_cross_miss_or_are_one() {
     assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
     let back = line([3.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     let m = meets((&x, (0.0, 2.0)), (&back, (0.0, 2.0))).unwrap();
-    assert_eq!(m.shared, Some(Sense::Opposite));
+    assert_eq!(m.shared.map(|s| s.sense), Some(Sense::Opposite));
     assert!(interiors_meet(&m), "overlapping runs of one line: {m:?}");
     let m = meets((&x, (0.0, 1.0)), (&back, (0.0, 1.5))).unwrap();
     assert!(!interiors_meet(&m), "disjoint runs of one line: {m:?}");
@@ -1500,7 +1500,7 @@ fn a_gap_along_one_line_past_the_band_meets_nowhere() {
     );
     let m = meets((&x, (0.0, 1.0)), (&within, (0.5, 1.5))).unwrap();
     assert!(
-        m.shared == Some(Sense::Same) && interiors_meet(&m),
+        m.shared.map(|s| s.sense) == Some(Sense::Same) && interiors_meet(&m),
         "overlapping within: {m:?}"
     );
     let m = meets((&x, (0.0, 1.0)), (&within, (1.0 + 0.5 * ZERO, 2.0))).unwrap();

@@ -19421,7 +19421,10 @@ mod tests {
         };
         // A meeting beside a shared run is one too.
         let beside = || Box::from([at]);
-        let run = Some(geom_brep::curve_pair::Sense::Same);
+        let run = Some(geom_brep::curve_pair::Shared {
+            sense: geom_brep::curve_pair::Sense::Same,
+            over: geom_brep::curve_pair::OneOver::Run,
+        });
         for (name, met) in [
             ("found", Err(refused(unsettled, vec![at]))),
             (

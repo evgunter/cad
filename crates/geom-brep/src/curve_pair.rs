@@ -64,7 +64,9 @@ pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
 pub use pose::PairWindowRead;
-pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
+pub use pose::{
+    Candidate, OneOver, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose,
+};
 pub use span::SpanRead;
 pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
@@ -190,16 +192,31 @@ pub struct Meeting<T: geom_core::Real> {
     pub on_b: Hit<T>,
 }
 
+/// **Two spans read as one curve** ([`Meetings::shared`]): how it runs
+/// along them, and over how much of them that is claimed. Every reader of
+/// a run may read `sense`; one whose answer rests on the two being one
+/// curve over the whole of both spans asks for [`OneOver::Spans`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shared {
+    /// How the two parameters run.
+    pub sense: Sense,
+    /// Over both whole spans, or only over the run.
+    pub over: OneOver,
+}
+
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the pose read the carriers as one curve, or the walk
-    /// read two spans of one spline sharing parameters: the spans'
-    /// meeting is then the shared run of that curve. `points` are the
-    /// run's witnesses that read on both spans. Where the spans share no
+    /// `Some` where the spans are one curve: over both whole spans where
+    /// the pose read the carriers so ([`OneOver::Spans`]), or over the run
+    /// alone where two lines are within the zero of each other all along
+    /// their overlap, or two spans of one spline share parameters
+    /// ([`OneOver::Run`]). The spans' meeting is then the shared run of that
+    /// curve. `points` are the run's witnesses, a point or more inside
+    /// both spans. Where the spans share no
     /// run of the curve ([`Self::shares_a_run`]) they are the ends that
     /// meet, or none.
-    pub shared: Option<Sense>,
+    pub shared: Option<Shared>,
     /// The meetings at a point, each read on both spans and each the one
     /// meeting of its stretch: a candidate nearer a found meeting than
     /// the band's escalation width is not read again, and a stretch
@@ -458,7 +475,7 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// As [`Meetings::shared`]: `Some` where the pose, or the walk on two
     /// spans of one spline, read one curve, so `found` holds the run's
     /// witnesses.
-    pub shared: Option<Sense>,
+    pub shared: Option<Shared>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
     /// the refusal.
     pub beside: Box<[Meeting<T>]>,
@@ -522,16 +539,39 @@ fn closed<T: geom::StoresFoot>(
         beside: Box::default(),
     })?;
     match pose {
+        Pose::Run {
+            sense,
+            over,
+            at,
+            margin,
+        } => {
+            // Inside both spans by the length the pose decided, so its
+            // place is not read again.
+            let on = |span: &Span<'_, T>, t: T| Hit::On {
+                t: span.branch(t),
+                margin,
+            };
+            let sides = (at.point, on(a, at.ta), on(b, at.tb));
+            Ok(Meetings {
+                shared: Some(Shared { sense, over }),
+                points: vec![tangent::meeting((a, b), at.root, sides, band)],
+                beside: Box::default(),
+            })
+        }
         Pose::Coincident { sense, witnesses } => {
+            let one = Some(Shared {
+                sense,
+                over: OneOver::Spans,
+            });
             let mut run = Found::default();
             for c in witnesses {
                 run.read(a, b, c, band);
             }
-            if a_run(Some(sense), &run.points) {
-                return run.finish(a, b, Some(sense), band);
+            if a_run(one, &run.points) {
+                return run.finish(a, b, one, band);
             }
             found.join((a, b), run, band);
-            found.finish(a, b, Some(sense), band)
+            found.finish(a, b, one, band)
         }
         Pose::Tangent(c) => {
             posed(&mut found, a, b, c, band);
@@ -711,7 +751,7 @@ fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = P
 
 /// **Whether a pair read as one curve shares a run of positive length**: a
 /// meeting among `points` lies inside both spans, clear of all four ends.
-fn a_run<T: geom_core::Real>(shared: Option<Sense>, points: &[Meeting<T>]) -> bool {
+fn a_run<T: geom_core::Real>(shared: Option<Shared>, points: &[Meeting<T>]) -> bool {
     let inside = |m: &Meeting<T>| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }));
     shared.is_some() && points.iter().any(inside)
 }
@@ -1104,7 +1144,7 @@ impl<T: Decide> Found<T> {
         self,
         a: &Span<'_, T>,
         b: &Span<'_, T>,
-        shared: Option<Sense>,
+        shared: Option<Shared>,
         band: Band,
     ) -> Result<Meetings<T>, MeetRefusal<T>>
     where

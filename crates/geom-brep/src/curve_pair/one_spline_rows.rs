@@ -73,7 +73,11 @@ fn is_a_run<T: StoresFoot>(met: &Met<T>, label: &str) {
     let Ok(met) = met else {
         panic!("{label}: the copies' run is read: {met:?}")
     };
-    assert_eq!(met.shared, Some(Sense::Same), "{label}: one curve");
+    assert_eq!(
+        met.shared.map(|s| s.sense),
+        Some(Sense::Same),
+        "{label}: one curve"
+    );
     assert!(
         met.points
             .iter()
@@ -207,7 +211,11 @@ fn a_part_beside_a_run_is_read_over_an_enclosed_cut() {
                 Ok(met) => (met.shared, met.beside, true),
                 Err(why) => (why.shared, why.beside, false),
             };
-            assert_eq!(shared, Some(Sense::Same), "{label}: one curve");
+            assert_eq!(
+                shared.map(|s| s.sense),
+                Some(Sense::Same),
+                "{label}: one curve"
+            );
             assert!(settled || w == 1e-10, "{label}: settles");
             assert!(!settled || beside.len() == 1, "{label}: {beside:?}");
             for m in &beside {
@@ -544,7 +552,11 @@ fn a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses() {
             panic!("a loop at some members only refuses: {met:?}")
         };
         assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
-        assert_eq!(shared, Some(Sense::Same), "the run is read");
+        assert_eq!(
+            shared.map(|s| s.sense),
+            Some(Sense::Same),
+            "the run is read"
+        );
         assert!(beside.is_empty(), "no member is answered for: {beside:?}");
     }
     let near = |met: Met<_>| is_alone(&met, "loops within the zero");
@@ -717,7 +729,11 @@ fn a_refused_part_keeps_the_other_parts_crossing() {
             panic!("a loop at the band's edge refuses: {met:?}")
         };
         assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
-        assert_eq!(shared, Some(Sense::Same), "the run is read");
+        assert_eq!(
+            shared.map(|s| s.sense),
+            Some(Sense::Same),
+            "the run is read"
+        );
         assert_eq!(beside.len(), 1, "the far loop's crossing: {beside:?}");
     }
 }
