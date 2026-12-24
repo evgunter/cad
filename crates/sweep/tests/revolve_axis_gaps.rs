@@ -188,7 +188,7 @@ fn the_c_profile_revolves_to_a_column_with_a_cavity() {
     assert!(
         verdicts
             .iter()
-            .any(|v| v.predicate == sweep::RevolveRead::AxisGap.key()),
+            .any(|v| v.predicate == sweep::RevolveRead::AxisGap.erased()),
         "the gap order is decided through the funnel"
     );
     assert_all_tiers(&t.body);

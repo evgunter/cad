@@ -529,6 +529,20 @@ fn derive_with<T: AtRestPolicy>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SeamSide<'s, T: Real>(geom_brep::SeamFace<'s, T>);
 
+impl<T: Decide> SeamSide<'_, T> {
+    /// The interior crease run of a spline face's chart its place lies on
+    /// ([`geom_brep::interior_crease_at`]); `None` on an analytic face,
+    /// which has none.
+    pub(crate) fn interior_crease(&self, band: Band) -> Option<geom_brep::CreaseReading> {
+        match self.0 {
+            geom_brep::SeamFace::Analytic(_) => None,
+            geom_brep::SeamFace::Spline { chart, uv, .. } => {
+                geom_brep::interior_crease_at(chart, uv, band)
+            }
+        }
+    }
+}
+
 impl<'s, T: Real> SeamSide<'s, T> {
     /// The face as the seam's dihedral reads it.
     #[cfg(test)]
@@ -584,24 +598,8 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
-/// witness ([`SeamSide`]), the face `surface` bounded by
-/// `half_edge`, whose edge's curve is `curve`: an analytic face at the
-/// witness; a spline face at the witness's parameters on its own chart,
-/// read off an image of the edge in that chart ([`pcurve_of`]) at the
-/// edge's own parameter of the witness, the middle of its interval.
-/// The image is the stored one where the half-edge has it, and otherwise
-/// the one the chart's description derives, an iso row or arc rim of the
-/// chart. Either is the edge on the face's own sheet, where a projection
-/// foot of the witness could land on another sheet of the chart; a
-/// stored `Pcurve::Fitted` image was itself fitted through the chart's
-/// feet of a trace, placed on the face's sheet when it was minted.
-///
-/// `None`, unplaced, on a spline face with no image of the edge in its
-/// chart to read the witness's parameters off, or on a null edge (no
-/// `curve`). A null edge's witness could be placed off its neighbour in
-/// the face's loop, but no class would follow: its zero-length chord gives
-/// the wedge no reach, so its dihedral escalates at the arm whatever the
-/// faces read.
+/// witness, the middle of its interval ([`seam_face_at`]). A null edge
+/// (no `curve`) has none.
 pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
@@ -609,15 +607,47 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     curve: Option<&geom_brep::EdgeCurve<T>>,
     band: Band,
 ) -> Option<SeamSide<'s, T>> {
+    let middle = curve.map(|curve| {
+        let (t0, t1) = curve.params();
+        geom::mid_param(t0, t1)
+    });
+    seam_face_at(body, half_edge, surface, middle, band)
+}
+
+/// **A face of a seam edge, as its dihedral reads it** at the edge's
+/// own parameter `at` ([`SeamSide`]), the face `surface` bounded by
+/// `half_edge`: an analytic face at the point; a spline face at the
+/// point's parameters on its own chart, read off an image of the edge in
+/// that chart ([`pcurve_of`]) at `at`.
+/// The image is the stored one where the half-edge has it, and otherwise
+/// the one the chart's description derives, an iso row or arc rim of the
+/// chart. Either is the edge on the face's own sheet, where a projection
+/// foot of the point could land on another sheet of the chart; a
+/// stored `Pcurve::Fitted` image was itself fitted through the chart's
+/// feet of a trace, placed on the face's sheet when it was minted.
+///
+/// `None`, unplaced, on a spline face with no image of the edge in its
+/// chart to read the point's parameters off, or on a null edge (no
+/// `at`). A null edge's witness could be placed off its neighbour in
+/// the face's loop, but no class would follow: its zero-length chord gives
+/// the wedge no reach, so its dihedral escalates at the arm whatever the
+/// faces read.
+pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
+    body: &Body<T>,
+    half_edge: HalfEdgeKey,
+    surface: &'s Surface<T>,
+    at: Option<T>,
+    band: Band,
+) -> Option<SeamSide<'s, T>> {
     let Some(chart) = surface.spline_chart() else {
         return Some(SeamSide(geom_brep::SeamFace::Analytic(surface)));
     };
-    let (t0, t1) = curve?.params();
+    let at = at?;
     // A refusal here, a picked arc rim's certificate's among them, ends
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
     let image = pcurve_of(body, half_edge, band).ok()?;
-    let uv = image.eval(geom::mid_param(t0, t1));
+    let uv = image.eval(at);
     // A fit's point is charged its allowance: the arm decides.
     let allowance = geom_brep::FitAllowance::of_image(&image, band);
     #[cfg(test)]
