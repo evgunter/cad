@@ -536,10 +536,11 @@ means only that the case is not shown. Its consumer is one of two kinds,
 and says which.
 
 A **lane choice** picks a form for one certified statement the body has
-either way: a pcurve row's class, an edge's rest locus, a section
-curve's formula where both answers give the same cells. Zero takes the
-closed form; in band and definite take the general lane, whose
-certificate does not rest on the answer.
+either way: a pcurve row's class, an edge's rest locus, the kind a wall
+or a profile's leg is stored as where one is a special case of the other
+([surfaces]), a section curve's formula where both answers give the same
+cells. Zero takes the closed form; in band and definite take the general
+lane, whose certificate does not rest on the answer.
 
 - It makes no cells one, so it is no coincidence and no finding. But the
   form holds only while the Zero does, so a proof that reads the form
@@ -770,8 +771,10 @@ Conversely, a file the kernel exports from a finished body imports, at
 the tolerance the body was built at, to a body within ε of it. *Not
 yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
-and a prism folded just past the band
+a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+and a pipe whose two bends have nearly equal rings
+(`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
 refuse.
 
 **ε belongs to the document.** A document records the ε it was authored

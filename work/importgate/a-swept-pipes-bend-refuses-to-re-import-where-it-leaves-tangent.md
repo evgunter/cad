@@ -2,8 +2,10 @@
 id: a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent
 kind: issue
 title: A pipe with a bend, exported and imported again, refuses at the circle where the bend starts
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10467
 priority: P0
 cost: M
 branch: importgate/pipe-bends
