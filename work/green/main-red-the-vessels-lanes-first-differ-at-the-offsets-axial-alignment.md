@@ -2,10 +2,12 @@
 id: main-red-the-vessels-lanes-first-differ-at-the-offsets-axial-alignment
 kind: issue
 title: Main red (slow set): the vessel's two lanes first differ at the offset's axial alignment, not at the listed decision
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-24
+pr: 10439
 ---
 
 `crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs:119`,
@@ -24,3 +26,10 @@ is the cause is not checked.
 
 Done when the merge is named, and the row lists the difference that stands
 or the lanes agree there.
+
+## What closed it
+
+The listed read was inside the shell's lift, which moved an opened face's
+counterpart back out after the cavity was built. An opened face now stays
+where it is (PR 10439) and the lift is gone. The lanes first differ at the
+glue's `RingVertexGap`, as the cup's do, and the row lists it.

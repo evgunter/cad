@@ -121,7 +121,7 @@
 //! [`VoidContainment::Carried`] with [`Sign::Positive`] — the RING
 //! pattern, one dimension up from a profile's hole-inside-outer margin.
 //! A shell with a designated face is not strictly inside: its counterpart
-//! of that face lies on it. It is passed as [`VoidContainment::Opening`],
+//! of that face lies on it. It is carried as touching, [`Sign::Zero`],
 //! and the rim stage makes the two one before the body leaves this verb.
 //!
 //! **What that carries, stated exactly.** It is a per-face (LOCAL)
@@ -1974,14 +1974,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             .shells()
             .map(|(k, shell)| {
                 let opens = shell.faces.iter().any(|f| open_faces.contains(f));
-                let claim = if opens {
-                    VoidContainment::Opening
-                } else {
-                    VoidContainment::Carried {
-                        sign: Sign::Positive,
-                    }
-                };
-                (k, claim)
+                let sign = if opens { Sign::Zero } else { Sign::Positive };
+                (k, VoidContainment::Carried { sign })
             })
             .collect(),
     };
