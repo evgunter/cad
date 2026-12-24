@@ -372,7 +372,7 @@ impl<T: Decide> Body<T> {
             let slot = SurfaceSlot::certify_by(spec, |description, fit, window| {
                 lane.remap(description, fit, window, tol)
             })
-            .map_err(|error| refused(band, support, Some(error)))?;
+            .map_err(|error| refused(band, support, Some(Box::new(error))))?;
             restated.push((key, slot));
         }
         Ok(restated)

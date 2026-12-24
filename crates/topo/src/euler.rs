@@ -1580,7 +1580,7 @@ pub enum EulerOpError {
         /// where it was not asked: another face along the same foot stays
         /// on the record it wears, or the scalar certifies no fit
         /// ([`crate::AtRestPolicy::offset_fit_lane`]).
-        error: Option<geom_brep::OffsetFitError>,
+        error: Option<Box<geom_brep::OffsetFitError>>,
     },
 }
 
