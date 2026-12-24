@@ -269,10 +269,12 @@ fn table(angle: f64, from: UnitVec2<f64>, sweep: f64) -> ProfileLoop<f64> {
     RawLoop::new([(ellipse.on_phase(from), Segment::Ellipse(ellipse))])
 }
 
-/// **What `ellipse` draws lifts back bit for bit**: the four values, where
-/// the direction was written as a unit vector, and the loop, at any.
+/// **The loop `ellipse` draws lifts back bit for bit**, and so do its
+/// centre and both semi-axes. The loop holds the direction normalized, so
+/// a direction written as a unit vector comes back to its rounding, and
+/// one of another length comes back as the unit vector along it.
 #[test]
-fn it_lifts_back_bit_for_bit() {
+fn its_loop_lifts_back_bit_for_bit() {
     for k in 0..40 {
         let angle = 0.37 * f64::from(k);
         let unit = UnitVec2::<f64>::of_angle(angle).get();

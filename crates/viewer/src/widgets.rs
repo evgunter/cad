@@ -3372,6 +3372,24 @@ pub(crate) fn combo(
         .width(least)
 }
 
+/// **`combo`'s list, open as far as `height`** before it scrolls. `egui`
+/// lays a new popup out in the style's `default_area_size`, 400 points
+/// tall, and [`egui::ComboBox::height`] only ever lowers that. So the
+/// default is `height` while this list is laid out, and no other popup's.
+pub(crate) fn tall_list<R>(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    height: f32,
+    list: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let ctx = ui.ctx().clone();
+    let room = ctx.global_style().spacing.default_area_size.y;
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = height);
+    let shown = combo.height(height).show_ui(ui, list);
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = room);
+    shown
+}
+
 /// **A fold under `heading`**, its words whole: a heading longer than a
 /// line of the pane goes on to the next, which egui's own does not.
 pub(crate) fn fold(ui: &egui::Ui, heading: impl Into<egui::WidgetText>) -> egui::CollapsingHeader {
