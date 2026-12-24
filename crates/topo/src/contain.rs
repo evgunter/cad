@@ -22,7 +22,7 @@ use crate::body::Body;
 use crate::containment::placement_sized;
 use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
-use crate::live::{AreaLoops, CycleLoop, proven};
+use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing, proven};
 use crate::region::RegionRefusal;
 use crate::validate::decide;
 use crate::{Escalation, LoopDecision, Uncrossable};
@@ -43,6 +43,8 @@ geom_core::decisions! {
         ArcEndVertex,
         /// The point is on the face's carrier.
         CurvedCarrier,
+        /// The point is on a planar face's plane.
+        PlaneCarrier,
         /// The point is a one-vertex loop's vertex.
         Vertex,
         /// A straight edge has a length.
@@ -111,7 +113,7 @@ pub enum ContainDecision {
     /// circles, folding centres, radii and axes. One circle and clearly
     /// different circles are both read.
     OneCircle,
-    /// Whether the point lies on a curved face's surface. Its pass set is
+    /// Whether the point lies on a face's surface. Its pass set is
     /// the caller's: off the surface is a definite `Out` where the caller
     /// asks whether the face holds the point, and a contradiction where
     /// the caller placed the point on the surface (a certified root at
@@ -316,8 +318,9 @@ pub enum ContainError {
     RayExhausted(LoopKey),
     /// The face the caller passed does not resolve in this body.
     StaleFace(FaceKey),
-    /// A loop of the face is a lone vertex: it bounds no region a
-    /// point could be placed against. Its standing is the crate's one
+    /// A loop of the face has no extent (a single point, or a self-loop
+    /// whose curve has not arrived): it bounds no region a point could be
+    /// placed against. Its standing is the crate's one
     /// lone-loop standing (`live::LONE_LOOP_REFUSAL`).
     EmptyLoop(LoopKey),
     /// The in-plane walk refused a loop
@@ -470,8 +473,8 @@ impl ContainError {
             }
             Self::EmptyLoop(lp) => write!(
                 f,
-                "contfp: loop {lp} of the face is a lone vertex, which bounds no region \
-                 to place a point against"
+                "contfp: loop {lp} of the face is a single point or not drawn yet, so \
+                 it bounds no region to place a point against"
             ),
             Self::LoopUnreadable(lp) => write!(
                 f,
@@ -580,11 +583,11 @@ pub(crate) fn loop_placement<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<FaceContainment, ContainError> {
-    let cycle = body.cycle_loop(r#loop).map_err(|miss| match miss {
-        crate::live::NoCycle::Stale | crate::live::NoCycle::Torn => {
-            ContainError::LoopUnreadable(r#loop)
+    let cycle = body.area_cycle(r#loop).map_err(|miss| match miss {
+        crate::live::NoArea::Torn => ContainError::LoopUnreadable(r#loop),
+        crate::live::NoArea::Point | crate::live::NoArea::Undescribed => {
+            ContainError::EmptyLoop(r#loop)
         }
-        crate::live::NoCycle::Lone(_) => ContainError::EmptyLoop(r#loop),
     })?;
     let read = match cycles_pre_pass(&[cycle], &[], q, band)? {
         PrePass::On(on, _) => return Ok(on),
@@ -790,24 +793,28 @@ fn boundary_pre_pass<T: geom::StoresFoot>(
     q: Point3<T>,
     band: Band,
 ) -> Result<PrePass<T>, ContainError> {
-    let cycles: Vec<CycleLoop<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
-    cycles_pre_pass(&cycles, loops.lone_rings(), q, band)
+    let cycles: Vec<AreaCycle<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
+    cycles_pre_pass(&cycles, loops.point_rings(), q, band)
 }
 
-/// [`boundary_pre_pass`] over `cycles` and the lone-vertex rings `lone`,
+/// [`boundary_pre_pass`] over `cycles` and the point rings `points`,
 /// whatever face they bound: a face's whole boundary, or one loop of it
 /// ([`loop_placement`]).
 fn cycles_pre_pass<T: geom::StoresFoot>(
-    cycles: &[CycleLoop<'_, T>],
-    lone: &[crate::live::LoneRing<T>],
+    cycles: &[AreaCycle<'_, T>],
+    points: &[PointRing<T>],
     q: Point3<T>,
     band: Band,
 ) -> Result<PrePass<T>, ContainError> {
     let vertices = cycles
         .iter()
-        .flat_map(|&lp| loop_cycle_points(lp))
+        .flat_map(|&lp| loop_cycle_points(lp.cycle_loop()))
         .map(|(v, _, p)| (v, p))
-        .chain(lone.iter().map(|lone| (lone.vertex, lone.point)));
+        .chain(
+            points
+                .iter()
+                .flat_map(|ring| ring.vertices.iter().map(|&v| (v, ring.point))),
+        );
     for (v, p) in vertices {
         // question-mark: which — the answer names which vertex holds the point.
         if let Some(margin) = one_vertex_at(q, p, band)
@@ -987,21 +994,36 @@ pub(crate) fn face_placement_charted<N: geom_core::decision::Names, T: geom_brep
     band: Band,
     on_plane: N,
 ) -> Result<(CurvedPlacement, Option<(f64, f64)>), PlacementError> {
-    if let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() {
-        let (origin, normal) = (frame.origin(), frame.axis());
-        match decide(
-            on_plane,
-            Margin::of(geom::plane_offset(origin, normal, q)),
-            band,
-        ) {
-            Ok(Sign::Zero) => {}
-            Ok(Sign::Positive | Sign::Negative) => return Ok((CurvedPlacement::OffCarrier, None)),
-            Err(diag) => return Err(PlacementError::OnPlane(N::erase(diag))),
-        }
+    if off_its_plane(body, face, q, band, on_plane).map_err(PlacementError::OnPlane)? {
+        return Ok((CurvedPlacement::OffCarrier, None));
     }
     placement_unheld(body, face, q, band)
         .map(|(at, _, foot)| (at, foot.map(|f| f.uv)))
         .map_err(PlacementError::Door)
+}
+
+/// **Whether `q` is definitely off a planar `face`'s plane**, by `on_plane`
+/// (the caller's predicate): what [`face_placement`] and
+/// [`placement_region_first`] ask, each in its own order. Never of a
+/// curved face, whose door reads its carrier itself.
+///
+/// # Errors
+///
+/// The offset reads in band.
+fn off_its_plane<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    on_plane: N,
+) -> Result<bool, Indeterminate> {
+    let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() else {
+        return Ok(false);
+    };
+    let offset = Margin::of(geom::plane_offset(frame.origin(), frame.axis(), q));
+    decide(on_plane, offset, band)
+        .map(|sign| sign != Sign::Zero)
+        .map_err(N::erase)
 }
 
 /// **Where a point the caller holds on `face`'s carrier lies against
@@ -1072,6 +1094,59 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
                 .map(|(at, margin)| (CurvedPlacement::Trim(Some(at)), margin, None))
         }
         _ => curved_face_placement_decided(body, face, q, band),
+    }
+}
+
+/// **Where a point no one holds on `face`'s carrier lies against the
+/// face, its region read first**: a planar face's plane is asked of a point
+/// the region places strictly inside, and of one the region refuses.
+/// Definitely off it is `OffCarrier` at both; so the region's refusal
+/// stands only for a point that may be on the plane. A point the region
+/// places outside is never refused for its offset, however far the plane is
+/// carried to reach it. One on the boundary is there by its distance in
+/// space from an edge or a vertex, and asks no more. A curved door reads
+/// its carrier itself.
+///
+/// [`face_placement`] is the other order, where the offset decides first.
+///
+/// # Errors
+///
+/// The containment door's own refusal, and [`ContainDecision::Carrier`]
+/// where the offset of a point inside the region reads in band.
+pub(crate) fn placement_region_first<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    use geom_core::k_stats::step;
+    body.face(face).ok_or(ContainError::StaleFace(face))?;
+    let off = || off_its_plane(body, face, q, band, ContainRead::PlaneCarrier);
+    let mut off_plane = false;
+    let placed = step(
+        "a point definitely off the plane is off the face, whatever its region reads",
+        || placement_unheld(body, face, q, band),
+        |placed| {
+            off_plane = placed.is_err()
+                && step(
+                    "the region has refused already, and its refusal is the answer",
+                    off,
+                    Result::is_err,
+                ) == Ok(true);
+            off_plane
+        },
+    );
+    if off_plane {
+        return Ok(CurvedPlacement::OffCarrier);
+    }
+    let (at, _, _) = placed?;
+    if at != CurvedPlacement::Trim(Some(FaceContainment::In)) {
+        return Ok(at);
+    }
+    match off() {
+        Ok(false) => Ok(at),
+        Ok(true) => Ok(CurvedPlacement::OffCarrier),
+        Err(diag) => Err(ContainError::on(ContainDecision::Carrier, diag)),
     }
 }
 
@@ -1492,6 +1567,77 @@ mod tests {
     use crate::entity::LoopBoundary;
     use geom_core::Tol;
 
+    /// **The region first, then the plane** ([`placement_region_first`]):
+    /// over a unit square, a point on its plane is inside, one definitely
+    /// off the plane is off the carrier though its projection is inside,
+    /// and one in band of the plane refuses. Beside the square each of
+    /// those offsets reads outside. Over an edge or a corner the region
+    /// refuses the projection: a point definitely off the plane is off the carrier, with
+    /// nothing left undecided on the log, and one in band of the plane keeps
+    /// the region's refusal.
+    ///
+    /// Red where the offset is not read (the second and the third are
+    /// inside, and the points over the boundary refuse), or is read first (the
+    /// last of the points beside refuses).
+    #[test]
+    fn a_planes_offset_is_read_only_of_a_point_its_region_holds() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let unit = (0.0, 1.0);
+        let body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        let up = |f| {
+            crate::face_normal::face_outward_normal(&body, f)
+                .unwrap()
+                .vec()
+                .z
+                > 0.5
+        };
+        let top = body.faces().map(|(f, _)| f).find(|&f| up(f)).unwrap();
+        let at = |x: f64, off: f64| {
+            placement_region_first(&body, top, Point3::new(x, 0.5, 1.0 + off), band)
+        };
+        let in_band = 3.0 * band.zero();
+        assert_eq!(
+            at(0.5, 0.0).unwrap(),
+            CurvedPlacement::Trim(Some(FaceContainment::In))
+        );
+        assert_eq!(at(0.5, 0.5).unwrap(), CurvedPlacement::OffCarrier);
+        assert!(matches!(
+            at(0.5, in_band),
+            Err(ContainError::Escalated {
+                decision: Some(ContainDecision::Carrier),
+                ..
+            })
+        ));
+        for off in [0.0, 0.5, in_band] {
+            let beside = at(5.0, off).unwrap();
+            assert_eq!(
+                beside,
+                CurvedPlacement::Trim(Some(FaceContainment::Out)),
+                "{off}"
+            );
+        }
+        // Its projection on an edge, and in band of a corner: the second
+        // leaves the region's ray undecided on the log.
+        let inside = 1.0 - in_band;
+        let logged = [(1.0, 0.5), (inside, inside)].map(|(x, y)| {
+            let q = Point3::new(x, y, 1.5);
+            let refused = geom_core::k_stats::Bracket::open();
+            assert!(placement_unheld(&body, top, q, band).is_err(), "{x} {y}");
+            let logged = !refused.finish().escalations.is_empty();
+            let answered = geom_core::k_stats::Bracket::open();
+            let at = placement_region_first(&body, top, q, band).unwrap();
+            assert_eq!(at, CurvedPlacement::OffCarrier, "{x} {y}");
+            assert!(answered.finish().escalations.is_empty(), "{x} {y}");
+            logged
+        });
+        assert_eq!(logged, [false, true]);
+        let over = Point3::new(1.0, 0.5, 1.0 + 0.5 * band.escalate() + 0.5 * band.zero());
+        let region = placement_unheld(&body, top, over, band).unwrap_err();
+        let kept = placement_region_first(&body, top, over, band).unwrap_err();
+        assert_eq!(format!("{kept:?}"), format!("{region:?}"));
+    }
+
     /// **A sheet's carrier distance is the distance to its arc**
     /// ([`TorusCarrier::elevation`], [`geom::sheet_distance`]): on the
     /// sheet zero; at a point of the axis whose nearest point of the
@@ -1793,6 +1939,11 @@ mod tests {
     #[test]
     fn contfp_tags_a_point_in_band_of_an_edge_as_the_boundary_question() {
         use geom_brep::recourse::Reading;
+        // At the least ε only the valued tighten stands down.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "contfp_tags_a_point_in_band_of_an_edge_as_the_boundary_question",
+        );
         let body = crate::fixtures::ops_holed_box(Tol::witness()).body;
         let band = Band::linear(Tol::witness()).unwrap();
         let m = 0.5 * (band.zero() + band.escalate());
@@ -1825,8 +1976,9 @@ mod tests {
         );
         assert_eq!(escalation, Escalation::Margin);
         let ending = placement_ending(decision, escalation, &diag, Reading::AtRest);
-        assert!(
+        assert_eq!(
             ending.contains("if this distance is intended, tighten the tolerance below"),
+            offers,
             "{ending}"
         );
     }
@@ -1897,7 +2049,9 @@ mod tests {
             for (lp, _) in f.area_loops().expect("an outline").cycles() {
                 loops += 1;
                 assert!(
-                    loop_circle(lp, band).expect("the box walks").is_none(),
+                    loop_circle(lp.cycle_loop(), band)
+                        .expect("the box walks")
+                        .is_none(),
                     "a straight-edged loop bounds no disc"
                 );
             }

@@ -143,9 +143,10 @@ pub(crate) fn judge(
 /// origin along the pose's own in-plane normal `m`, the question's
 /// direction: the belly's change with `m` is levered by the graze's
 /// distance from the line's origin, metres, not `far`. A meeting counts
-/// as definite only where it is decided with no window, and an `Apart`
-/// only where it is not the router's (`EdgePairPose::StandsApart`), which
-/// reads the line off the conic's plane and not the belly.
+/// as definite only where it is decided with no window. An `Apart` counts,
+/// but for one the router answers (`EdgePairPose::StandsApart`): that is the
+/// line's stand off the conic's plane, or past its extent, and says nothing
+/// of the belly.
 ///
 /// `placed` counts apart, out of `wrong`, the poses answered `Apart`
 /// whose exact belly lies within the band's zero. There the belly reads

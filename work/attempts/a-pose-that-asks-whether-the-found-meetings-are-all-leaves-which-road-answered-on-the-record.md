@@ -33,7 +33,7 @@ different ones.
    `Place::Past` (`Span::place_param`). A reading in the gap at every
    member answers no for both, since each is asked about one edge of the
    band: `Indeterminate::in_band` and `edge_reach` tell it from a straddle.
-   The router's `past_far_edge` is that reading (PR 10567).
+   `curve_pair::BandEdge` is that reading (PR 10567).
 2. **A margin that is zero by structure**: `RootSide` is the one found. Its
    product of sines is zero where a meeting stands exactly at an extreme.
    `owed` asks it last, after the two extremes' `TouchZero`, which such a
@@ -54,8 +54,8 @@ answered on the record, so two roads that both hold still part. Asked as
 **one question of the reader door**, whether the found meetings are all of
 them, the roads are its readings: yes by any one, no where each is decided
 no, and the question's own escalation where some member may stand on each
-side, the pair then solved for the rest as today. `route`'s `asked` has this
-form. `owed` and `an_end_answers` are where the answer is put together, and
+side, the pair then solved for the rest as today. `pose.rs`'s `put` and
+`yes_or_no` have this form. `owed` and `an_end_answers` are where the answer is put together, and
 `owed`'s third answer (`Owed::Other`) says which root is offered, so it is a
 part of what is recorded.
 

@@ -2,10 +2,13 @@
 id: a-part-readings-cells-are-halved-on-the-longer-parameter-radians-against-metres
 kind: issue
 title: A part's reading halves a cell on its longer parameter range, so radians are compared with metres and the cuts go to the wrong side
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+closed: 2026-12-23
+pr: 10220
+branch: embed/rest-ask-wired
 ---
 
 
@@ -40,3 +43,10 @@ reading takes 3,392 cuts (`a-longer-coil-may-run-a-parts-reading-out-of-its-cuts
 a part, so it needs its own run of the readings' costs.
 `rows::an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget` pins the small
 cylinder's budget, and goes red when this is fixed.
+
+## Fixed (2026-12-23, `embed/rest-ask-wired`)
+
+Every walk of a face's cells in `part_distance.rs` has one cut, `cell_halves`,
+across the side longer in space (`longer_side`). It was not only a cost: with
+an edge's rest asked, a valid 10 mm countersunk disc was refused in 6 of 8
+poses. The row is now `rows::an_arc_on_a_wall_is_read_at_the_band_at_any_size`.
