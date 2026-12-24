@@ -300,7 +300,7 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
     }
 }
 
-/// **`fillet3_chain_arm` tells one story on its band-decided arms**
+/// **`BlendDecision::ChainArm` tells one story on its band-decided arms**
 /// (D4 ¶1 (iv)): a junction arm decided zero ends as an in-band one
 /// does — the chain lever and the tolerance its own reading gives — and
 /// neither reads as an unreadable margin. The ending is pinned whole,

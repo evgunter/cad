@@ -79,3 +79,13 @@ certified bound. There is no way through yet". The rung-3 offset read
 (`pcurve_cache::projected::offset_rounds`) takes analytic operands, so
 neither arm is shown to reach it; that is not proved, which is why the
 fold is recorded here rather than made `unreachable!`.
+
+## Merged from `describe-maps-every-chart-pcurve-escalation-to-chart-image` and `chart-image-unavailable-folds-uncovered-and-off-chart`
+
+`mint_refusal` (`crates/geom-brep/src/certify.rs`) folds escalations too.
+`ChartClass` and `GeneralLane` keep their own check, and an incidence
+refusal is lifted out whole with its `why` and margin. Every other
+`Escalated { check, .. }` becomes `CertCheck::ChartImage`, which ends in
+the defect ending, so an azimuth or tube headroom in band ends sized at
+the pcurve door and as a defect through the edge certifier. Carry the
+`PcurveCheck` through, or nest the refusal.

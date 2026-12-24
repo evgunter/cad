@@ -2556,6 +2556,9 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
 pub(crate) struct ChartWindow {
     /// The padded window, in chart units.
     pub(crate) rect: UvRect,
+    /// The run's (or the span's) hull, unpadded: it holds the pcurve
+    /// over `ends`.
+    pub(crate) hull: UvRect,
     /// The run's (or the span's) parameter midpoint.
     pub(crate) mid: f64,
     /// The run's (or the span's) parameter ends.
@@ -2733,6 +2736,7 @@ fn chart_tube_over<T: geom_core::CertifiedBounds>(
                     u: (c.0 - h.0, c.0 + h.0),
                     v: (c.1 - h.1, c.1 + h.1),
                 },
+                hull: hulls[k].hull,
                 mid: hulls[k].mid,
                 ends: hulls[k].ends,
                 node: true,
@@ -2765,6 +2769,7 @@ fn chart_tube_over<T: geom_core::CertifiedBounds>(
         }
         out.push(ChartWindow {
             rect: hull.widened(pads),
+            hull,
             mid: geom::mid_param(ends.0, ends.1),
             ends,
             node: false,
@@ -2788,6 +2793,7 @@ fn span_windows<T: geom_core::CertifiedBounds>(
             .into_iter()
             .map(|SpanHull { hull, mid, ends }| ChartWindow {
                 rect: hull.widened(pad),
+                hull,
                 mid,
                 ends,
                 node: false,
@@ -3042,15 +3048,6 @@ fn window_tangent<T: Decide + Bounds + CertifiedEnclosure>(
             .min_by(|a, b| (a.mid - w.mid).abs().total_cmp(&(b.mid - w.mid).abs()))
             .and_then(|s| chart_tangent(pcurve, s.mid))
     })
-}
-
-/// Test-only: how many chart-lane rungs `read` reads whole
-/// ([`probe_tube_chart`]).
-#[cfg(test)]
-pub(crate) fn chart_probes(read: impl FnOnce()) -> usize {
-    tests::CHART_PROBES.with(|n| n.set(0));
-    read();
-    tests::CHART_PROBES.with(core::cell::Cell::get)
 }
 
 /// How much of a rung's chain limb 3 reads ([`climb_tube`]).
@@ -3747,31 +3744,35 @@ fn chart_ladder<T: Decide>(
     (widest, extent): (f64, T),
     band: Band,
     windows: impl Fn(f64, ChartLayout) -> Option<Vec<ChartWindow>>,
-    refuses: impl Fn(UvRect) -> bool,
+    refuses: impl Fn(&ChartWindow) -> bool,
     mut probe: impl FnMut(f64, ChartLayout, ChainRead) -> Result<Option<Rung>, SsiError>,
 ) -> Result<(Rung, f64), SsiError> {
     // The last window refused, across both layouts: its piece is a
     // reading of the window alone.
-    let mut last: Option<(f64, UvRect)> = None;
+    let mut last: Option<ChartWindow> = None;
     let mut climbed = |layout| {
         climb_tube(
             (widest, extent),
             band,
             ChainRead::ToStraddle,
             |radius, read| {
-                if let (ChainRead::ToStraddle, Some((mid, rect))) = (read, last) {
+                if let (ChainRead::ToStraddle, Some(refused)) = (read, last) {
                     let over = windows(radius, layout).and_then(|ws| {
                         ws.into_iter()
-                            .find(|w| !w.node && w.ends.0 <= mid && mid <= w.ends.1)
+                            .find(|w| !w.node && w.ends.0 <= refused.mid && refused.mid <= w.ends.1)
                     });
-                    if let Some(w) = over.filter(|w| w.rect == rect || refuses(w.rect)) {
-                        last = Some((mid, w.rect));
+                    let same = |w: &ChartWindow| w.rect == refused.rect && w.hull == refused.hull;
+                    if let Some(w) = over.filter(|w| same(w) || refuses(w)) {
+                        last = Some(ChartWindow {
+                            mid: refused.mid,
+                            ..w
+                        });
                         return Ok(Probed::PassedBy);
                     }
                 }
                 let rung = probe(radius, layout, read)?;
                 if let Some(w) = rung.and_then(|r| r.refused_window) {
-                    last = Some((w.mid, w.rect));
+                    last = Some(w);
                 }
                 Ok(Probed::Read(rung))
             },
@@ -4073,6 +4074,8 @@ fn limb_three<T: Decide>(
 }
 
 /// What a probe made of a rung ([`climb_tube`]).
+// Matched as soon as it is answered, and never stored.
+#[allow(clippy::large_enum_variant)]
 enum Probed {
     /// The rung, read.
     Read(Option<Rung>),
@@ -4796,7 +4799,8 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     });
                     Some(laid.collect::<Option<Vec<_>>>()?.concat())
                 };
-                let refuses = |rect| super::one_arc::refuses_window(n.boxes(), phi, rect, band);
+                let refuses =
+                    |w: &ChartWindow| super::one_arc::refuses_window(n.boxes(), phi, w, band);
                 chart_ladder(
                     (widest, extent),
                     band,
@@ -7337,6 +7341,10 @@ mod tests {
                 u: (0.0, w),
                 v: (0.0, 1.0),
             },
+            hull: UvRect {
+                u: (0.0, 0.0),
+                v: (0.0, 1.0),
+            },
             mid: 0.5,
             ends: (0.0, 1.0),
             node: false,
@@ -7346,7 +7354,7 @@ mod tests {
             (1.0, 1.0),
             band,
             |radius, _| Some(vec![window(radius)]),
-            |rect| refuses(rect.u.1),
+            |w| refuses(w.rect.u.1),
             |radius, layout, _| {
                 read.push((radius, layout));
                 let refused = radius > upto;

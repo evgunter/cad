@@ -1684,6 +1684,7 @@ Ev said go.
 
 - 2026-12-23 — (survey session, on request in chat) `an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement` went P0 and H, re-titled for its everyday witness, shelling a pipe tee.
 
+- 2026-12-23 — (SECTCONE, `sectcone/elsewhere-cone-poses`) **Seam note on the closed doors** (SHELL's `the-elsewhere-pairs-are-spelled-three-times`). `geom_brep::ClosedDoor` gains `ConeConeParallel` (two cones of one aperture on parallel axes, which `Unclassified` held with two cones through one apex): its `read` refuses `RoutesToGeneralRung` naming `cones::CONES_PARALLEL`, and `offset_derive::closed_candidates` maps it to `SectionVerdict::Unclassified` as it mapped the shared variant, so `route_pose`, the offset lane and step-import answer as before. New `ClosedDoor::on_the_value` (`pair_section/door_value.rs`) lists the coaxial doors' circles and the parallel cones' plane conic as a `PairSection` (`PairPose::Door`) for the Boolean's section table; `ClosedDoor::read` and `ClosedSection` are unchanged, and `cone_sphere_section` / `cone_torus_section` answer as before (their rows are read once more by crate-private `_read` twins). (SECTCONE implementer)
 ## 2026-12-23 21:25Z — SHELL picked up; four P0/P1 rows dispatched
 
 - Dispatched, each to an implementer in its own cloud session:
