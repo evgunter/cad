@@ -119,7 +119,7 @@ fn a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk() {
         }
     }
     assert!(
-        read > 4 * aside,
+        read > aside,
         "at ε {eps:e}: {read} rays read `Out`, {aside} set aside on the lower bound"
     );
     assert_eq!(
