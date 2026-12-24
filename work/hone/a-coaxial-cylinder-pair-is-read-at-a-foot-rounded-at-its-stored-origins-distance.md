@@ -24,7 +24,7 @@ stands off the line by about an ulp of the stored origin's distance.
 origin, and rounds again at that one's distance.
 
 A cylinder face read its stored rims against a foot slid the same way,
-and a good rod tilted 30° with its origin 10 km up its axis was refused
+and a good rod tilted 30° with its origin 1 km up its axis was refused
 in band at ε 1e-12. A coaxial pair whose two records state their origins
 far apart along such an axis would read its offset with the same noise,
 and could escalate where the two records are one carrier.
