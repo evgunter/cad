@@ -5,7 +5,8 @@
 //!
 //! Every decision the kernel makes goes through one funnel, [`decide`]:
 //! it notes the predicate's static name in a thread-local, classifies
-//! the margin through the one sanctioned door ([`Decide::sign_within`]),
+//! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
+//! for a margin marked [`HullBound`](crate::HullBound)),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a
@@ -1665,7 +1666,7 @@ pub fn decide<T: Decide, A: MarginTerms, N: Names>(
         .map_err(|e| name.escalation(e, Mint(())))
 }
 
-/// **[`decide`] for a decision on a size the user may intend that
+/// **[`decide_reported`] for a decision on a size the user may intend that
 /// passes only `passes`**: the same classification and record, with an
 /// undecided reading tagged with the pass set, so its sized ending
 /// offers a tighter tolerance only on the side a smaller tolerance
@@ -1680,9 +1681,8 @@ pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
     margin: Margin<T, A>,
     band: Band,
     passes: SizedPass,
-) -> Result<Sign, N::Escalation> {
+) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band)
-        .map(|d| d.sign)
         .map_err(|e| name.escalation(e.undecided_passing(passes), Mint(())))
 }
 

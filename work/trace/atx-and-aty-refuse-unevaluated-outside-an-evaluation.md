@@ -22,7 +22,7 @@ Verify before fixing.
 ## Note (2026-11-18, DOCTAIL)
 
 The consequence named above is gone: after #7075 neither the edit door
-nor the strand report resolves a program (they ask
-`ProfileProgram::lattice` and `partition`, values erased). The
+nor the strand report resolves a program (the edit door judges no order
+of steps, and the strand report asks `partition`, values erased). The
 cause stands for the callers that still resolve outside an evaluation,
 `ProfileProgram::pieces` among them.
