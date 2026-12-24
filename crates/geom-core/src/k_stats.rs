@@ -3013,6 +3013,25 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
     one_sided(name, margin, Band::least(), why)
 }
 
+/// **Whether `margin` is proved positive** ([`prove`]), for a question of
+/// two ways that is asked one way and then the other: which way two curves
+/// run, which side of an arc a point is on. The sign shown is on the record,
+/// since the answer is read off it, and an undecided one is not: "not
+/// proved" either way is the caller's to say, and `why` says what is asked
+/// then. A test that only prunes a search is [`prove_one_sided`].
+pub fn proved<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    why: &'static str,
+) -> bool {
+    let read = prove_one_sided(name, margin, why);
+    let shown = read.shows_positive();
+    if read.undecided().is_none() {
+        let _ = read.rests();
+    }
+    shown
+}
+
 /// **Appends a recording's channels to this thread's open frame**, for
 /// a pass the caller does not run because it knows what that pass
 /// decides: the frame then holds what running it would have recorded,
@@ -3702,6 +3721,18 @@ impl Real for Probe {
             height: Self(foot.height),
             offset: Self(foot.offset),
         }
+    }
+
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        Self(f64::tube_stand(rho.0, f(at), f(o), f(k), major.0, minor.0))
     }
 
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {

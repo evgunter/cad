@@ -9,10 +9,11 @@ cost: M
 ---
 
 
-Found in PR 10499's review. `geom_core::k_stats` has six ways to take a
+Found in PR 10499's review. `geom_core::k_stats` has seven ways (six when this was filed; `proved`
+gained callers on main and stayed) to take a
 reading and leave some of it off the caller's frame. Each says what it drops
 in its own doc, and nothing says how they differ from one another. K samples
-reach the sink under all six.
+reach the sink under all of them.
 
 | Door | Verdicts | Escalations | What the site gives |
 |---|---|---|---|
@@ -22,6 +23,7 @@ reach the sink under all six.
 | `splice_superseded`, and `supersede` with a reason | kept | dropped | nothing, or a `why` |
 | `step` | dropped where settled, kept otherwise | the same | a `why` |
 | `one_sided`, `prove_one_sided` | dropped until `rests` | dropped until `rests` | a `why` |
+| `proved`, a question asked one way and then the other | kept | dropped | a `why` |
 
 Two things are wrong with that:
 
@@ -38,4 +40,4 @@ two exits, `rests()`, which puts the reading on the record, and
 and a reading that is neither is a compiler warning. `OneSided` has the first
 exit and not the second: a test read and let fall says nothing where it falls.
 
-Not built, and the sites of the six doors were not swept for a wrong pick.
+Not built, and the sites of these doors were not swept for a wrong pick.

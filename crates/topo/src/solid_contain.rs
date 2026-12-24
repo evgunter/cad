@@ -1314,9 +1314,11 @@ pub(crate) struct FaceReach<'b, T: geom_brep::ScalarLanes> {
     body: &'b Body<T>,
     faces: &'b [FaceKey],
     /// Each planar face's direction along which every face has a claim
-    /// to make, with the selection's support along it.
+    /// to make, with the selection's span along it from `about`.
     fixed: Vec<(UnitVec3<T>, (T, T))>,
     anchor: Option<Point3<T>>,
+    /// The point `fixed` is read from: the anchor, where there is one.
+    about: Point3<T>,
     band: Band,
 }
 
@@ -1325,16 +1327,19 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
         use crate::separating::{self, Item};
         let items = || faces.iter().map(|&f| Item::Face(f));
+        let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
+        let about = anchor.unwrap_or_else(Point3::origin);
+        let span = |dir| separating::support_along(body, items(), about, dir, band);
         let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band)
             .into_iter()
-            .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
+            .filter_map(|dir| Some((dir, span(dir)?)))
             .collect();
-        let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
         Self {
             body,
             faces,
             fixed,
             anchor,
+            about,
             band,
         }
     }
@@ -1346,8 +1351,9 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         use crate::separating::{self, Item};
         let band = self.band;
         let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-        let past_along = |dir: UnitVec3<T>, (lo, hi): (T, T)| {
-            let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
+        // `at` is `q`'s own height along the direction, from the point the
+        // span is read from.
+        let past_along = |at: T, (lo, hi): (T, T)| {
             let past = |m: T| {
                 matches!(
                     decide(SolidPointRead::PastEveryReach, Margin::of(m - pad), band),
@@ -1359,7 +1365,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         if self
             .fixed
             .iter()
-            .any(|&(dir, support)| past_along(dir, support))
+            .any(|&(dir, span)| past_along((q - self.about).dot(dir.get()), span))
         {
             return true;
         }
@@ -1370,7 +1376,8 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
             return false;
         };
         let items = self.faces.iter().map(|&f| Item::Face(f));
-        separating::support_along(self.body, items, dir, band).is_some_and(|s| past_along(dir, s))
+        separating::support_along(self.body, items, q, dir, band)
+            .is_some_and(|span| past_along(T::zero(), span))
     }
 }
 
@@ -1504,7 +1511,7 @@ fn boundary_point<T: Decide>(
             crate::live::AreaMiss::NoOutline(no) => no_outline(no),
             crate::live::AreaMiss::Torn(_) => corrupt,
         })?;
-    let Some(first) = area.outer().edges().first().map(|m| m.point) else {
+    let Some(first) = area.outer().cycle_loop().edges().first().map(|m| m.point) else {
         unreachable!("a cycle loop has a member")
     };
     Ok(first)
@@ -1599,10 +1606,10 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
         .face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?;
     let area = f.area_loops().map_err(no_outline)?;
-    // A lone ring vertex bounds no area and is a point of the boundary:
-    // a hit on it, or in its band, is a graze.
-    for lone in area.lone_rings() {
-        if !matches!(crate::contain::one_vertex_at(p, lone.point, band), Ok(None)) {
+    // A point ring bounds no area and is a point of the boundary: a hit
+    // on it, or in its band, is a graze.
+    for ring in area.point_rings() {
+        if !matches!(crate::contain::one_vertex_at(p, ring.point, band), Ok(None)) {
             return Ok(None);
         }
     }
@@ -1624,8 +1631,8 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
     Ok(Some(true))
 }
 
-/// **A face with no outline, refused** ([`crate::NoOutline`]): its outer
-/// loop is a lone vertex, which the loop walk refuses as
+/// **A face with no outline, refused** ([`crate::NoOutline`]): the loop
+/// that leaves it none has no extent, which the loop walk refuses as
 /// [`PointInLoopError::LoneLoop`], the crate's one lone-loop standing.
 pub(crate) fn no_outline(no: crate::NoOutline) -> PointInSolidError {
     PointInSolidError::Loop(PointInLoopError::LoneLoop { r#loop: no.r#loop })
@@ -2406,7 +2413,6 @@ fn ray_passes_beside<N: geom_core::decision::Names, T: Decide>(
         .map_err(|e| RayFault::Fatal(PointInSolidError::Loop(e)))?;
     let m = normal.cross(d.get());
     let m = m.normalize();
-    let base = (q - Point3::origin()).dot(m);
     let (mut above, mut below) = (None::<T>, None::<T>);
     // Each part's least height above the plane, and least depth below it:
     // a vertex's own, an edge's cover's support either way.
@@ -2415,8 +2421,8 @@ fn ray_passes_beside<N: geom_core::decision::Names, T: Decide>(
         (h, T::zero() - h)
     };
     let edge = |c: &geom::cover::Cover<T>| {
-        let (lo, hi) = c.range_along(m);
-        (lo - base, base - hi)
+        let (lo, hi) = c.range_along(q, m);
+        (lo, T::zero() - hi)
     };
     for (a, b) in verts.into_iter().map(vertex).chain(covers.iter().map(edge)) {
         above = Some(above.map_or(a, |x| x.min(a)));
@@ -5817,6 +5823,45 @@ mod waiting_rows;
 
 #[cfg(test)]
 mod partial_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod passes_beside_rows {
+    use super::*;
+    use crate::FinishedBody as _;
+
+    /// **A ray in a disc's plane passes beside it only off the disc**,
+    /// wherever the disc stands: a drum's top cap, a unit disc about
+    /// `(-4, 0, 1)` whose rim's one vertex is `(-5, 0, 1)`, and rays along
+    /// `y` in its plane. At `x = -3.5` the ray crosses the disc past its
+    /// vertex, so the rim's arc alone says so; at `-2.5` and `-5.5` it
+    /// passes beside.
+    ///
+    /// Red where the rim's range is read from the world's origin and not
+    /// from the ray: the arc then stands to one side of every ray, and the
+    /// one across the disc is told it passes.
+    #[test]
+    fn a_ray_across_a_disc_past_its_vertex_does_not_pass_beside_it() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let drum: Body<f64> = crate::test_support_fixtures::seamless_drum(1.0, 1.0, tol);
+        let drum = crate::test_support::finished("the drum", drum, tol);
+        let across = crate::Reflection::across(Point3::new(-2.0, 0.0, 0.0), Vec3::unit_x(), tol)
+            .expect("a mirror");
+        let body = drum.mirrored(&across, tol).expect("the drum mirrored");
+        let cap = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let along = geom_core::UnitVec3::exact_y();
+        for (x, beside) in [(-3.5, false), (-2.5, true), (-5.5, true)] {
+            let ray = geom::Ray::starting(Point3::new(x, -5.0, 1.0), along, 0.0);
+            let read = ray_passes_beside(&body, cap, &ray, Vec3::unit_z(), band, SCHEDULE_ROWS);
+            assert!(
+                matches!(read, Ok(read) if read == beside),
+                "the ray at x = {x} passes beside the disc: {:?}, not {beside}",
+                read.ok()
+            );
+        }
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

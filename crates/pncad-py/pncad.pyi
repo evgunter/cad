@@ -17,10 +17,12 @@ ATTRIBUTES, never as prose to be parsed.
 Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
-`circle_split`, `rectangle`) plus the straight-segment shortcut `Node.polygon`;
+`circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
+`Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`).
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
 answer a whole kind, and `Evaluation.select` / `select_where` narrow
@@ -1511,7 +1513,8 @@ class ClosedLoop:
     @property
     def step(self) -> AuthoredStep:
         """The handle of the loop's last step — the closing verb's, or
-        the one step of a `circle`, `circle_split` or `rectangle`."""
+        the one step of a `circle`, `circle_split`, `ellipse` or
+        `rectangle`."""
 
 class OpenPath:
     """An ended path: the open chain and the program that produced it."""
@@ -1570,6 +1573,22 @@ class Center(Generic[_T]):
 
     def __init__(
         self, c: tuple[Length, Length], winding: ArcSweep, p: _T
+    ) -> None: ...
+
+class Stretched(Generic[_T]):
+    """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
+    the circle about `c` through the tip, stretched by `factor` along
+    `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
+    is checked, never moved. A factor whose ellipse the tolerance reads
+    as a circle refuses: `arc_to` writes one."""
+
+    def __init__(
+        self,
+        c: tuple[Length, Length],
+        along: tuple[float, float],
+        factor: float,
+        winding: ArcSweep,
+        p: _T,
     ) -> None: ...
 
 class Radius:
@@ -1762,6 +1781,12 @@ class PathPoint:
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
     @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
+    @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
     def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
@@ -1823,6 +1848,12 @@ class PathDirectedPoint:
     def arc_to(self, spec: _PointLeg) -> PathDirectedPoint: ...
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
     @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
@@ -1904,6 +1935,12 @@ class PathDirected:
     def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
     @overload
     def tangent_arc_to(self, target: _Close) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
 
 Start: Final[StartToken]
 
@@ -1923,6 +1960,20 @@ def circle_split(
     """The circle as `n` arcs of equal sweep, the first vertex at
     `phase` from x. Its arguments are read as `circle`'s are; `n` is
     structural, a plain integer."""
+def ellipse(
+    centre: tuple[_LengthArg, _LengthArg],
+    along: tuple[_ScalarArg, _ScalarArg],
+    a: _LengthArg,
+    b: _LengthArg,
+) -> ClosedLoop:
+    """The whole ellipse as one step: its semi-axis `a` lies along
+    `along`, and `b` across it, either the longer. Only the ratio of
+    `along` is read, but its length is checked as a length in metres is:
+    one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
+    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
+    refuse, naming `circle`. Its arguments are read as `circle`'s are.
+    Not yet: a profile of an ellipse and another loop refuses, and so
+    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -2032,7 +2083,7 @@ class Role:
     @staticmethod
     def piece(k: int) -> Role:
         """Piece `k` of a complete-loop form (`circle`, `circle_split`,
-        `rectangle`)."""
+        `ellipse`, `rectangle`)."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -2355,8 +2406,8 @@ class Node:
     @staticmethod
     def path(path: OpenPath) -> Node:
         """The path an ended PATHS chain authors, drawn on its own xy:
-        one open chain of line and arc legs. Built from the chain's
-        RECORDED program, as `Node.profile` is from a closed loop's. A
+        one open chain of line, arc and ellipse arc legs. Built from the
+        chain's RECORDED program, as `Node.profile` is from a closed loop's. A
         path builds no body; `Node.sweep` reads it."""
     @staticmethod
     def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
@@ -6679,6 +6730,18 @@ class Evaluation:
     `product_named`. Asking several questions of one
     evaluation costs one gather; asking them of a fresh `evaluate`
     each time costs one apiece.
+
+    A run that stopped, canceled (`canceled`) or out of its member
+    budget (`exhausted`), says so of itself, and `order` and the counts
+    answer of it. A method that asks about one node answers as in a
+    whole run where that node had settled, and raises `EvaluationError`
+    with `reason="node_not_evaluated"`, naming it, where it had not;
+    `succeeded` answers False there, and `resolve` indeterminate.
+    `product`, `product_named` and `subject_body` ask about the one node
+    that holds the body. `run_checks` reads the whole document, so it
+    raises the same, naming the first node the run did not reach.
+    `run_checks` and `coincidences` raise `ChecksError` with `variant="canceled"` of a
+    canceled run.
     """
 
     def value(self, node: NodeId) -> Value: ...
@@ -6721,8 +6784,11 @@ class Evaluation:
         what it answers, because a recipe holds no live selection.
 
         A node with no value (one that failed, say) answers an empty
-        list and raises nothing, as every materializer does. `value`
-        raises that node's refusal.
+        list and raises nothing, as every materializer does; `value`
+        raises that node's refusal. A node that a run stopped before,
+        canceled or out of its member budget, is not known to have none:
+        every materializer raises EvaluationError, reason
+        `node_not_evaluated`, for it.
 
         Each string is an OPAQUE identifier. Its internal structure is
         not API — it may change without notice — so the supported
@@ -6923,17 +6989,17 @@ class Evaluation:
         instance was a memo hit: a reused node never asks."""
     @property
     def canceled(self) -> bool:
-        """Whether this run was CANCELED — the kernel's
-        `EvalOutcome.Canceled`; its other stop, running out of member
-        budget, crosses as `exhausted`.
+        """Whether this run was CANCELED. The kernel's other stop,
+        running out of member budget, crosses as `exhausted`.
 
         True means `evaluate`'s `cancel=` token was observed set at a
         yield point. `order()` is still the FULL deterministic order —
-        order is data, not schedule — while the results hold the
-        completed PREFIX only: every node past it answers False from
-        `succeeded` and raises `node_not_evaluated` from `value`. A
-        canceled run is a PARTIAL ANSWER, never a failed one; no node
-        in it is marked failed by the cancelation.
+        order is data, not schedule — while only the nodes the run
+        finished have results: every other answers False
+        from `succeeded` and raises `node_not_evaluated` from `value`, and
+        so does every method that reads the whole document (see
+        `Evaluation`). A canceled run is a PARTIAL ANSWER, never a
+        failed one; no node in it is marked failed by the cancelation.
 
         False with no `cancel=` passed is not a claim worth doubting:
         `evaluate` mints a fresh token nobody can reach, so a run
@@ -6946,7 +7012,7 @@ class Evaluation:
         charged, and the budget (`evaluate`'s `member_budget=`).
 
         Such a run is a PARTIAL ANSWER as a canceled one is: the results
-        hold the prefix before `at`, and `at` and every node after it
+        hold every node before `at`, and `at` and every node after it
         raise `node_not_evaluated` from `value`. Unlike a cancel, the
         same document at the same budget runs out at the same family
         again; the recourse is a larger `member_budget=` or a smaller
@@ -7039,15 +7105,15 @@ def evaluate(
     evaluation without one is never canceled. A canceled run is a
     PARTIAL ANSWER and not a raise: it returns normally with
     `Evaluation.canceled` true, the full `order()`, and results for
-    the completed prefix only.
+    the nodes that had settled.
 
     `member_budget` is the run's MEMBER BUDGET: the listing steps every
     family of the run may take together, one per index value bound
     while a family's members are listed, charged in the schedule's
     order before anything is built. `None` is the kernel's one
     default. A run that runs out is a partial answer too:
-    `Evaluation.exhausted` names where, and the results hold the
-    prefix before it.
+    `Evaluation.exhausted` names where, and the results hold every
+    node before it.
 
     `work_factor` is what the run lets each of the kernel's questions
     spend: a whole number, at least 1 (`None` is 1), times every cap it
@@ -7484,7 +7550,12 @@ class MateFault:
 
 class SolvedPoses:
     """The document's solved poses: each placement's pose in its
-    space, and the per-placement refusals."""
+    space, and the per-placement refusals.
+
+    Where `solve_document`'s run ran out of its member budget, every
+    door here raises EvaluationError, reason `node_not_evaluated`, for a
+    placement the run did not reach: neither its pose nor its fault is
+    known. Every other placement answers as in a whole run."""
 
     def fault(self, placement: NodeId) -> Optional[MateFault]:
         """The placement's recorded fault. Recorded against the
@@ -7524,7 +7595,12 @@ class SolvedPoses:
         document as it was solved; an EvaluationError's are read off
         `doc`, and spoken from it."""
 
-def solve_document(doc: Doc, *, resolver: Optional[Workspace] = None) -> SolvedPoses:
+def solve_document(
+    doc: Doc,
+    *,
+    resolver: Optional[Workspace] = None,
+    member_budget: Optional[int] = None,
+) -> SolvedPoses:
     """Solve the document's bundles: each placement's constraints
     folded into the coset they pin its copy to.
 
@@ -7537,7 +7613,12 @@ def solve_document(doc: Doc, *, resolver: Optional[Workspace] = None) -> SolvedP
     levered over the mated bodies' own extent. So `resolver` is the
     document seam `evaluate(doc, resolver=)` crosses: without one, a
     placement over a part's instance refuses in the resolver's own
-    voice (`part_no_resolver`) rather than reading nothing."""
+    voice (`part_no_resolver`) rather than reading nothing.
+
+    `member_budget` is `evaluate`'s, and so is its default. A document
+    past it is solved as far as the run got, and a placement the run did
+    not reach raises when the `SolvedPoses` is asked for it; the recourse
+    is a larger `member_budget=` or a smaller count."""
 
 def relative_freedom_components(doc: Doc) -> list[list[NodeId]]:
     """The relative-freedom partition: the recipe's components over
@@ -7644,13 +7725,15 @@ def product(doc: Doc, evaluation: Evaluation) -> Body:
     `empty_product` for a slot reading nothing, `stranded_product`
     naming the read whose body is gone, `product_outside_world` the
     read an edit moved out of the world, a failed or poisoned
-    operation, a graft or validity refusal."""
+    operation, a graft or validity refusal. Raises EvaluationError,
+    reason `node_not_evaluated`, where a run that stopped had not settled
+    the operation the slot reads."""
 
 def product_named(doc: Doc, evaluation: Evaluation) -> tuple[Body, list[str]]:
     """The product with the stable names its entities answer to —
     same gather, one more field. The names are the product's own
     alphabet, so "the third post's top cap" is one name rather than a
-    coordinate. Raises ProductError, typed."""
+    coordinate. Raises as `product` does."""
 
 class AtRestEvidence:
     """Why the at-rest check could not look: one `AtRest` finding,
@@ -8487,7 +8570,7 @@ def run_checks(
     `evaluation` must be an evaluation OF `doc` that ran to completion:
     the bodies counted are each `⊔`'s arrivals and the product, so one
     that failed or was poisoned refuses `placement_without_value` rather
-    than reporting over a partial evaluation.
+    than leaving it out of the report.
 
     Raises ChecksError, typed, when the checks could not RUN. A check
     that ran and disagreed is a finding, never an exception."""
@@ -8517,7 +8600,9 @@ def subject_body(
 
     `None` where `body` is no operation's output, its operation has no
     value, or it holds no body there: `member` is empty or absent for one
-    body, and names one member of a family.
+    body, and names one member of a family. Raises EvaluationError,
+    reason `node_not_evaluated`, where a run that stopped had not settled
+    the operation.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an

@@ -1,7 +1,8 @@
 //! The extrude operation: a validated profile swept into a closed solid
-//! along an extrusion vector `w` the direction gates hold to its sketch
-//! plane's normal — exactly on the `Distance` door, within a tilt of
-//! `1/K` on the `Vector` door (M2 PR 4).
+//! along an extrusion vector `w`: the sketch plane's normal exactly on
+//! the `Distance` door, and on the `Vector` door a vector out of the
+//! plane that leans as far as the profile lets it
+//! ([`Extrusion::Vector`]).
 //!
 //! Algorithm (Mäntylä §12.3's translational sweep, re-derived under our
 //! counterclockwise convention — see the crate docs for the direction
@@ -128,16 +129,28 @@ const SIDE_COSURFACE: CosurfaceRows = crate::swept::SIDE_COSURFACE;
 /// How far (and which way) to extrude — the operation's second input.
 #[derive(Clone, Copy, Debug)]
 pub enum Extrusion<T: Real> {
-    /// An explicit extrusion vector in world meters. The two direction
-    /// gates admit it when its in-plane component is definitely zero
-    /// (at most ε) AND its normal component is definitely nonzero (at
-    /// least `K·ε`) — which is a bound on the tilt, `1/K`, not
-    /// parallelism: an admitted vector may part from the sketch
-    /// normal, by more at a smaller K. A definite in-plane component
-    /// is [`ExtrudeError::ObliqueExtrusion`] (oblique extrusion is
-    /// deferred past M2, crate docs); a sliver-normal one is
-    /// [`ExtrudeError::DegenerateExtrusion`]; either in the band is
+    /// An explicit extrusion vector in world meters, out of the sketch
+    /// plane.
+    ///
+    /// **A profile of lines leans freely; one that holds an arc does not
+    /// lean.** Where every segment of every loop is a line, each wall is
+    /// the plane holding its segment and the vector, and each cap stays
+    /// parallel to the sketch plane, so the volume is the region's area
+    /// times the vector's normal component. Where any loop holds an arc
+    /// the in-plane component must be definitely zero (at most ε), which
+    /// bounds the tilt by `1/K`: a definite one is
+    /// [`ExtrudeError::ObliqueExtrusion`], one in the band
     /// [`ExtrudeError::ExtrusionEscalated`].
+    ///
+    /// The normal component must be definitely nonzero (at least `K·ε`)
+    /// for either: a vector in the sketch plane is
+    /// [`ExtrudeError::DegenerateExtrusion`], one in the band
+    /// [`ExtrudeError::ExtrusionEscalated`].
+    ///
+    /// The shallower a vector is against the plane, the closer its walls
+    /// stand. A corner whose walls close refuses at its join
+    /// ([`ExtrudeError::SliverJoin`]); walls that share no corner are the
+    /// finish's to read ([`ExtrudeError::NotFinished`]).
     Vector(Vec3<T>),
     /// A depth along one side of the sketch plane (meters): the
     /// extrusion vector is `n · depth` along [`ExtrudeSide::Along`] and
@@ -380,10 +393,11 @@ pub enum ExtrudeError {
         /// at the interval lane), for the sentence only.
         depth: geom_core::MarginDiag,
     },
-    /// The extrusion vector has a definite in-plane component: oblique
-    /// extrusion is deferred past M2 (under shear, arc segments sweep
-    /// elliptic cylinders, which the D3 surface set does not carry) and
-    /// refused rather than approximated.
+    /// The vector leans further than the profile lets it
+    /// ([`Extrusion::Vector`]): an arc swept along a lean is an elliptic
+    /// cylinder, *not yet* built
+    /// (`work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`)
+    /// and refused rather than approximated.
     ObliqueExtrusion,
     /// The extrusion-vector classification escalated: the normal or
     /// in-plane component landed in the sliver band or was poisoned
@@ -413,7 +427,9 @@ pub enum ExtrudeError {
     /// certifiable as neither a corner nor a smooth join (D2's ratified
     /// text — a conventional description is not an escape hatch from
     /// ill-conditioned geometry), or, past the class, a corner's sign or
-    /// a smooth join's pairing, bend or end (its `escalation`'s rung).
+    /// a smooth join's pairing, bend or end (its `escalation`'s rung). A
+    /// corner definite in the sketch reads so under a vector shallow
+    /// enough against its plane.
     SliverJoin {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -434,7 +450,8 @@ pub enum ExtrudeError {
     /// times the cap–wall dihedral's sine is the extrusion's height,
     /// which the direction gate decides past `K·ε`
     /// (`review_fillet_h6_r1_probes` and `review_blend_k_rk_probes`
-    /// pin the worst admitted tilt on the shortest admitted rim). Kept
+    /// pin a tilt of `1/K` at the least height the gate passes, on the
+    /// shortest rim the profile does). Kept
     /// or retired by `work/hone/the-arms-the-faces-lever-left-without-a-row.md`.
     SliverRim {
         /// Canonical index of the loop.
@@ -529,15 +546,21 @@ impl ExtrudeError {
                 side.flipped().noun()
             ),
             Self::ObliqueExtrusion => f.write_str(
-                "the extrusion leans definitely off the sketch plane's normal, and an \
-                 oblique extrusion is not supported (arcs would sweep elliptic cylinders). \
-                 Recourse: extrude along the plane's normal",
+                "the extrusion leans definitely off the sketch plane's normal, and a leaning \
+                 extrusion takes a profile of straight segments only: this one holds an arc, \
+                 which would sweep an elliptic cylinder. Recourse: extrude along the plane's \
+                 normal, or draw the profile in straight segments",
             ),
             Self::ExtrusionEscalated { source } => write!(
                 f,
                 "{}",
                 source.undecided(
-                    "whether the extrusion leaves the sketch plane",
+                    if source.predicate == Some(ExtrusionRead::Obliquity.erased()) {
+                        "whether the extrusion leans off the sketch plane's normal, as only a \
+                         profile of straight segments may,"
+                    } else {
+                        "whether the extrusion leaves the sketch plane"
+                    },
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
                 )
             ),
@@ -725,9 +748,10 @@ enum Course<T: Real> {
         /// normalized once.
         dir: Unit3<T>,
         /// The vector's in-plane part per unit of its travel along the
-        /// signed normal, a ratio the two gates hold under `1/K`: zero
-        /// for a vector normal to the sketch, whose direction and walls
-        /// are then the sketch frame's.
+        /// signed normal: unbounded for an all-line profile, and under
+        /// `1/K` for one that holds an arc. Zero for a vector normal to
+        /// the sketch, whose direction and walls are then the sketch
+        /// frame's.
         lean: Vec3<T>,
         /// `dir` points against the sketch normal.
         reversed: bool,
@@ -835,7 +859,7 @@ geom_core::decisions! {
         /// sweep.
         NormalComponent,
         /// The vector's part in the sketch plane, zero for a normal
-        /// extrusion.
+        /// extrusion: asked only of a profile that holds an arc.
         Obliquity,
     }
 }
@@ -877,6 +901,17 @@ fn depth_sweep<T: Decide>(
             Ok((normal * (-depth), depth, Course::Normal { reversed: true }))
         }
     }
+}
+
+/// Whether every segment of the profile, holes included, is a line, so
+/// that every wall is a plane whichever way the sweep leans. Structure,
+/// read off the segments' kinds.
+fn sweeps_planes_alone<T: Real>(profile: &ValidatedProfile<T>) -> bool {
+    profile
+        .loops()
+        .iter()
+        .flat_map(ValidatedLoop::segments)
+        .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
 }
 
 /// **Each loop's swept traversal with its wall runs collapsed** to one
@@ -1046,10 +1081,9 @@ fn mint_loop<T: Decide + topo::AtRestPolicy>(
 //
 // The must-carry arm: no admitted input is known to reach a smooth rim
 // (kept or retired by
-// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). The
-// direction gates admit a tilt of `w` off the sketch normal of up to
-// `1/K`; a LINE leg's wall is the plane through the quad swept along
-// `w`, so it leans against the cap's `±n` by that tilt, and the wedge is
+// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). A LINE
+// leg's wall is the plane through the quad swept along `w`, so it leans
+// against the cap's `±n` by `w`'s tilt, however far, and the wedge is
 // levered at the faces' extent, at least the wall's distance to its far
 // rim, whose product with the dihedral's sine is the extrusion's height,
 // past `K·ε`. An ARC leg's wall is a cylinder whose axis is `±n` on both
@@ -1092,8 +1126,9 @@ fn rim_refused(
 ///
 /// # Errors
 ///
-/// [`ExtrudeError`] — closed and typed: degenerate/oblique/sliver
-/// extrusion vectors, sliver dihedrals at joins, escalated cosurface
+/// [`ExtrudeError`] — closed and typed: degenerate or sliver extrusion
+/// vectors, a leaning one where the profile holds an arc, sliver
+/// dihedrals at joins, escalated cosurface
 /// decisions, and every operator/certification
 /// refusal (D4 ¶2 reports surface inside
 /// [`EulerOpError::DescriptionUncertified`]).
@@ -1130,13 +1165,12 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 Sign::Positive => false,
                 Sign::Negative => true,
             };
-            // In-plane component: must be coincident with zero (normal
-            // extrusion only at M2 — crate docs). It is read as the
-            // vector's sketch coordinates, so no part of `v` along the
-            // normal is subtracted back out of it, and a coordinate its
-            // expression proves zero is spelled zero: over a box the
-            // products of a boxed rise with the frame's components cancel
-            // in the expression and not in the value. The Zeros such a
+            // In-plane component: read as the vector's sketch
+            // coordinates, so no part of `v` along the normal is
+            // subtracted back out of it, and a coordinate its expression
+            // proves zero is spelled zero: over a box the products of a
+            // boxed rise with the frame's components cancel in the
+            // expression and not in the value. The Zeros such a
             // coordinate rested on are the vector's and the frame's, and
             // `lean` still reads both.
             let (su, sv) = (place.u().get(), place.v().get());
@@ -1145,15 +1179,21 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 None => c,
             };
             let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
-            match decide(
-                ExtrusionRead::Obliquity,
-                Margin::norm2(Vec2::new(a, b)),
-                band,
-            )
-            .map_err(extrusion_escalated)?
-            {
-                Sign::Zero => {}
-                Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
+            // Only an arc's wall asks whether the vector leans: a line's
+            // is the plane holding the line and the vector at any lean,
+            // the shallowest included, so an all-line profile decides
+            // nothing here.
+            if !sweeps_planes_alone(profile) {
+                match decide(
+                    ExtrusionRead::Obliquity,
+                    Margin::norm2(Vec2::new(a, b)),
+                    band,
+                )
+                .map_err(extrusion_escalated)?
+                {
+                    Sign::Zero => {}
+                    Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
+                }
             }
             // The travel along the signed normal, decided positive above:
             // the one length divided by, and only to lean the direction.
@@ -1597,14 +1637,18 @@ mod tests {
     #[test]
     fn an_extrude_escalation_ends_by_its_decisions_kind() {
         use crate::swept::undecided_fixtures::{LEVER, SIZED, expected, readings};
-        for name in [
-            ExtrusionRead::NormalComponent.erased(),
-            ExtrusionRead::Obliquity.erased(),
-        ] {
-            for (source, text) in readings(name).into_iter().zip(expected(
+        for (name, question) in [
+            (
+                ExtrusionRead::NormalComponent.erased(),
                 "whether the extrusion leaves the sketch plane",
-                SIZED,
-            )) {
+            ),
+            (
+                ExtrusionRead::Obliquity.erased(),
+                "whether the extrusion leans off the sketch plane's normal, as only a profile \
+                 of straight segments may,",
+            ),
+        ] {
+            for (source, text) in readings(name).into_iter().zip(expected(question, SIZED)) {
                 assert_eq!(
                     ExtrudeError::ExtrusionEscalated { source }
                         .render(geom_brep::recourse::Reading::Build),
