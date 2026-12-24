@@ -5,7 +5,7 @@
 1. **Merge `origin/main` first,** then commit. The gate's result is about one head, so run it on the head you will hand over.
 2. **Ask what the gate selects:** `python3 scripts/ci-filter.py --base origin/main`. It prints which jobs run (`run_*`), the packages in scope, and any slow tests your diff names.
 3. **Run the steps of each selected job** as `.github/workflows/ci.yml` writes them, with that job's `env` block (its opt levels; the `ci` profile). For a viewer diff that is:
-   - lint: `cargo fmt --all --check`, clippy over the scope with `--all-targets --all-features`, `scripts/run-gates.sh`, `python3 scripts/payload-rung-sweep.py --check`, `python3 scripts/work.py lint`;
+   - lint: `cargo fmt --all --check`, and the same in every other cargo root that you touched (`demos/tour`, `demos/wild`, `benches`, `tools/*`: `--all` stops at the workspace), `python3 scripts/check-python-lint.py` with the ruff that `ci.yml` pins where you touched Python, clippy over the scope with `--all-targets --all-features`, `scripts/run-gates.sh`, `python3 scripts/payload-rung-sweep.py --check`, `python3 scripts/work.py lint`;
    - test: `cargo nextest run --profile ci` over the scope, the extra eps rows if the filter names any, and the slow tests it names;
    - viewer: clippy with `--features app --all-targets`, `cargo nextest run --profile ci -p viewer --features app`, its slow step, and the wasm32 clippy;
    - any other job the filter turns on (python, demos, mesh budget and so on).
