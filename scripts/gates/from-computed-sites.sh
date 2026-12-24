@@ -288,14 +288,13 @@ FROM_COMPUTED_FOUND_STEPS=(
 
 # The net entry's callers, `path:fn`, and its certificates, `path:Type`.
 NET_ENTRY_CALLERS=(
-  crates/geom-brep/src/edge_nurbs.rs:residual_nurbs_limbs
+  crates/geom-brep/src/edge_nurbs.rs:limbs_on
   crates/geom-brep/src/edge_nurbs.rs:plane_nurbs_incidence
-  crates/geom-brep/src/edge_nurbs.rs:nurbs_pair_limbs
+  crates/geom-brep/src/edge_nurbs.rs:pair_limbs
   crates/geom-brep/src/pcurve_cache.rs:admit_fit
 )
 NET_CERTIFICATES=(
   crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsIncidence
-  crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsLimbs
   crates/geom-brep/src/ssi/certify.rs:SsiCertificate
   crates/geom-brep/src/pcurve_cache.rs:RowAdmitted
   crates/geom-core/src/test_support.rs:TestCertificate
