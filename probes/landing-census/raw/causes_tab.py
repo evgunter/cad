@@ -172,7 +172,7 @@ import csv as _csv
 P='/home/user/cad/probes/landing-census/'; Q=collections.OrderedDict()
 for x in _csv.DictReader(open(P+'passes-over-a-refusal.tsv'),delimiter='\t',quoting=_csv.QUOTE_NONE): Q.setdefault(x['cause'],[]).append(x)
 def cell(v):
-    k=collections.Counter(x['valid'].split(' ')[0] for x in v)
+    k=collections.Counter(x['valid'].split(' ')[0].rstrip(':') for x in v)
     return f"{len(v)} tests, {sum(int(x['refusals inside']) for x in v)} refusals; valid {k['valid']}, not {k['not']}, unknown {k['unknown']}"
 T=[l.rstrip('\n').split('\t') for l in open(P+'causes.tsv')]; n=len(T[0]); out=[T[0]+['passes-over-a-refusal']]
 for r in T[1:]: out.append((r+['']*n)[:n]+[cell(Q.pop(r[0])) if r[0] in Q else ''])

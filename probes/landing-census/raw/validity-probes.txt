@@ -1,0 +1,111 @@
+== near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses
+
+running 1 test
+		f64	16		BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(2.0, 0.5, 1.0)", why: PieceInBand }
+		f64	16		BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(2.0, 0.5, 1.0)", why: PieceInBand }
+		f64	14	FaceKey(13v1)=Plane FaceKey(20v3)=Plane EdgeKey(13v1)=Line	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(13v1), b: FaceKey(20v3), shared: Edge(EdgeKey(13v1)), arm: Departure }, width: Cell } @@ no-separator FaceKey(13v1):ok@0 FaceKey(20v3):ok@0 n=2 cell=[0.2857142807157264, 0.8571428538104843, -0.7000000000000001, 0.30000000000000004, 1.0077822185373209, 2.0155644370746417, -0.5000000000000012, 0.5000000000000019] holds=[1, 0, 3, 2] @@ unpresented FaceKey(13v1):Local@11386 FaceKey(20v3):Local@11386 n=113 cell=[0.9922768699690208, 0.992279049796036, 0.5364845275878907, 0.5364883422851563, 0.015563988921159365, 0.015565911113196065, 0.49999618530273626, 0.5000000000000019] 
+		f64	13	FaceKey(6v1)=Plane FaceKey(7v11)=Plane EdgeKey(4v1)=Line	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(6v1), b: FaceKey(7v11), shared: Edge(EdgeKey(4v1)), arm: Departure }, width: Cell } @@ unpresented FaceKey(6v1):Local@11386 FaceKey(7v11):Local@11386 n=3 cell=[-6.661338147750939e-16, 2.000000000000004, -2.0000000000000098, 0.0, -2.000000000000004, 2.000000000000005, -2.0000000000000084, -8.881784197001252e-16] holds=[5, 4, 10, 8] @@ unpresented FaceKey(6v1):Local@12282 FaceKey(7v11):Local@12282 n=4 cell=[-6.661338147750939e-16, 2.000000000000004, -2.0000000000000098, -1.0000000000000049, 4.440892098500626e-16, 2.000000000000005, -2.0000000000000084, -8.881784197001252e-
+VAL vee300 nt e0 a0 d1e-8, prism ∪ cube | tier3 None | volume Some(68.60288524354921)
+VAL3 vee300 nt e0 a0 d1e-8, prism ∪ cube: [BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(2.0, 0.5, 1.0)", why: PieceInBand }]
+VAL vee300 nt e0 a0 d1e-8, cube ∪ prism | tier3 None | volume Some(68.6028852435492)
+VAL3 vee300 nt e0 a0 d1e-8, cube ∪ prism: [BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(2.0, 0.5, 1.0)", why: PieceInBand }]
+VAL vee300 nt e0 a0 d1e-8, prism ∩ cube | tier3 None | volume Some(4.397114756450828)
+VAL3 vee300 nt e0 a0 d1e-8, prism ∩ cube: [CensusUndecidable { a: Solid(SolidKey(1v1)), b: Solid(SolidKey(2v1)), what: "they touch, and whether they overlap there is undecided. There is no way through yet for a designed resting contact; otherwise move them until their bounding boxes no longer overlap", reason: MayOverlap }]
+VAL vee300 nt e0 a0 d1e-8, cube ∩ prism | tier3 None | volume Some(4.397114756450828)
+VAL3 vee300 nt e0 a0 d1e-8, cube ∩ prism: [CensusUndecidable { a: Solid(SolidKey(1v1)), b: Solid(SolidKey(2v1)), what: "they touch, and whether they overlap there is undecided. There is no way through yet for a designed resting contact; otherwise move them until their bounding boxes no longer overlap", reason: MayOverlap }]
+VAL vee300 nt e0 a0 d1e-8, prism ∖ cube | tier3 None | volume Some(4.602885243549171)
+VAL3 vee300 nt e0 a0 d1e-8, prism ∖ cube: []
+VAL vee300 nt e0 a0 d1e-8, cube ∖ prism | tier3 None | volume Some(59.602885243549224)
+VAL3 vee300 nt e0 a0 d1e-8, cube ∖ prism: []
+		f64	16	FaceKey(12v1)=Plane FaceKey(15v3)=Plane	EmbeddingUncertified { refusal: Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(12v1), b: FaceKey(15v3) }, width: Cell } @@ no-separator FaceKey(12v1):ok@0 FaceKey(15v3):ok@0 n=64987 cell=[0.4489397366654793, 0.449079245593644, -0.41435546875000007, -0.41411132812500007, 6.661338147750939e-16, 0.00012207031250066643, -0.9052734375000042, -0.9050292968750042] holds=[1, 0, 0, 0] @@ unpresented FaceKey(12v1):Local@11386 FaceKey(15v3):Local@11386 n=50 cell=[-0.28571427904954017, 0.5714285755940374, -1.7000000000000002, -0.2, -0.24999999999999994, 6.661338147750939e-16, -1.2500000000000058, 0.5758755501432573] holds=[3, 2, 4, 3] @@ unpre
+test near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses has been running for over 60 seconds
+		f64	16	FaceKey(2v1)=Plane FaceKey(15v1)=Plane	EmbeddingUncertified { refusal: Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(2v1), b: FaceKey(15v1) }, width: Cell } @@ no-separator FaceKey(2v1):ok@0 FaceKey(15v1):ok@0 n=64991 cell=[6.661338147750939e-16, 0.00012207031250066643, -0.9047851562500042, -0.9045410156250042, 0.44866071880915015, 0.44880022773731476, -0.41484374999999996, -0.41459960937499996] holds=[0, 0, 1, 0] @@ unpresented FaceKey(2v1):Local@11386 FaceKey(15v1):Local@11663 n=1 cell=[-0.24999999999999994, 6.661338147750939e-16, -1.2500000000000058, 0.575875550143257, -0.28571427904953994, 0.5714285755940376, -1.7, -0.1999999999999999] holds=[4, 3, 3, 2] @@ unpresen
+VAL vee300 nt e0 a0 d-1e-8, prism ∪ cube | tier3 None | volume Some(68.60288524349487)
+VAL3 vee300 nt e0 a0 d-1e-8, prism ∪ cube: []
+VAL vee300 nt e0 a0 d-1e-8, cube ∪ prism | tier3 None | volume Some(68.60288524349485)
+VAL3 vee300 nt e0 a0 d-1e-8, cube ∪ prism: []
+VAL vee300 nt e0 a0 d-1e-8, prism ∩ cube | tier3 None | volume Some(4.397114756505171)
+VAL3 vee300 nt e0 a0 d-1e-8, prism ∩ cube: []
+VAL vee300 nt e0 a0 d-1e-8, cube ∩ prism | tier3 None | volume Some(4.397114756505171)
+VAL3 vee300 nt e0 a0 d-1e-8, cube ∩ prism: []
+VAL vee300 nt e0 a0 d-1e-8, prism ∖ cube | tier3 None | volume Some(4.602885243494829)
+VAL3 vee300 nt e0 a0 d-1e-8, prism ∖ cube: []
+VAL vee300 nt e0 a0 d-1e-8, cube ∖ prism | tier3 None | volume Some(59.60288524349486)
+VAL3 vee300 nt e0 a0 d-1e-8, cube ∖ prism: []
+test near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4807 filtered out; finished in 88.79s
+
+== germ_torus_doors::a_rod_inside_the_tube_is_not_passed_silently
+
+running 1 test
+		f64	12	FaceKey(4v1)=Torus FaceKey(10v1)=Plane EdgeKey(18v1)=Nurbs	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(4v1), b: FaceKey(10v1), shared: Edge(EdgeKey(18v1)), arm: Departure }, width: Cell } @@ stuck-together-no-lens FaceKey(4v1):Structural@21817 FaceKey(10v1):Structural@13492 n=1 cell=[3.7774336822808436, 3.77743667833707, 0.5715995910964362, 0.5716235595462473, -5.00000400993628e-6, 5.00000000053236e-6, -0.14441156679572817, -0.14437956597505863] holds=[2, 1, 3, 2] @@ unpresented FaceKey(4v1):Local@9468 FaceKey(10v1):Structural@9468 n=50 cell=[3.7774336822808436, 3.7774396743932965, 0.5715995910964362, 0.5716235595462473, -5.00000400993628e-6, 5.00000000053236e-6, -0.144
+VAL donut and rod, union | tier3 None | volume Some(9.869604401573566)
+VAL operand donut volume 9.869604401089358
+VAL operand rod volume 0.0000000008100000000414829
+test germ_torus_doors::a_rod_inside_the_tube_is_not_passed_silently ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4807 filtered out; finished in 10.90s
+
+== a_circle_of_one_radius_elsewhere_is_no_rim::crossing_washers_with_radii_in_band_are_no_rim
+
+running 1 test
+VAL operand volume 0.28588493147667116
+VAL operand volume 0.17278759491071308
+		f64	8	FaceKey(3v1)=Cylinder FaceKey(17v5)=Cylinder EdgeKey(40v1)=Nurbs	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(3v1), b: FaceKey(17v5), shared: Edge(EdgeKey(40v1)), arm: Departure }, width: Cell } @@ no-separator FaceKey(3v1):ok@0 FaceKey(17v5):ok@0 n=1 cell=[-5e-324, 1.5707963267948968, -4.85722573273506e-16, 0.10000000000000073, 1.5707963267948968, 3.1415926535897936, -4.0245584642661944e-16, 0.10000000000054535] holds=[2, 0, 2, 0] @@ stuck-together-no-lens FaceKey(3v1):ok@0 FaceKey(17v5):Structural@9468 n=1 cell=[5.203262832508095, 5.252350217720435, -4.85722573273506e-16, 0.012499999999999666, 3.73064127613788, 3.7797286613502203, 0.0750000000004089, 0.08750000000047713
+VAL union | tier3 None | volume 0.44968807021296947
+		f64	12	FaceKey(3v1)=Cylinder FaceKey(8v5)=Cylinder EdgeKey(40v1)=Nurbs	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(3v1), b: FaceKey(8v5), shared: Edge(EdgeKey(40v1)), arm: Departure }, width: Cell } @@ stuck-together-no-lens FaceKey(3v1):Structural@21817 FaceKey(8v5):ok@0 n=1 cell=[5.203262832508095, 5.227806525114265, 0.012499999999999666, 0.024999999999999818, 3.6815538909255396, 3.73064127613788, 0.09147864047959237, 0.10000000000054535] holds=[2, 1, 2, 1] @@ unpresented FaceKey(3v1):Local@8681 FaceKey(8v5):Local@8681 n=1 cell=[3.1415926535897936, 6.283185307179587, -4.85722573273506e-16, 0.10000000000000073, 3.1415926535897936, 6.283185307179587, 0.0829572809586394, 0.1000
+VAL less | tier3 None | volume 0.2769004753022565
+		f64	16	FaceKey(9v1)=Cylinder FaceKey(16v5)=Cylinder EdgeKey(39v1)=Nurbs	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(9v1), b: FaceKey(16v5), shared: Edge(EdgeKey(39v1)), arm: Departure }, width: Cell } @@ no-separator FaceKey(9v1):ok@0 FaceKey(16v5):ok@0 n=15 cell=[5.216790026370015, 5.216791524398128, 0.01812402985221863, 0.018124306411407026, 3.6963109658683733, 3.6963124638964864, 0.09999973994929043, 0.10000000000054535] holds=[1, 0, 2, 0] @@ unpresented FaceKey(9v1):Local@9468 FaceKey(16v5):Local@9468 n=19 cell=[5.203262832508095, 5.227806525114265, 0.009062291485297544, 0.01812458297059542, 3.70609758353171, 3.73064127613788, 0.0829572809586394, 0.09147864047959237] holds
+VAL meet | tier3 None | volume 0.008984456174414795
+		f64	8	FaceKey(12v5)=Cylinder FaceKey(14v1)=Cylinder EdgeKey(39v1)=Nurbs	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(12v5), b: FaceKey(14v1), shared: Edge(EdgeKey(39v1)), arm: Departure }, width: Cell } @@ no-separator FaceKey(12v5):ok@0 FaceKey(14v1):ok@0 n=1 cell=[-5e-324, 1.5707963267948968, -4.85722573273506e-16, 0.10000000000000073, 1.5707963267948968, 3.1415926535897936, -4.0245584642661944e-16, 0.1000000000007488] holds=[2, 0, 2, 0] @@ stuck-together-no-lens FaceKey(12v5):ok@0 FaceKey(14v1):Structural@9468 n=1 cell=[5.203262832508095, 5.252350217720435, -4.85722573273506e-16, 0.012499999999999666, 3.73064127613788, 3.7797286613502203, 0.07500000000056149, 0.0875000000006
+VAL union | tier3 None | volume 0.44968807021296936
+		f64	12	FaceKey(13v5)=Cylinder FaceKey(14v1)=Cylinder EdgeKey(39v1)=Nurbs	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(13v5), b: FaceKey(14v1), shared: Edge(EdgeKey(39v1)), arm: Departure }, width: Cell } @@ stuck-together-no-lens FaceKey(13v5):ok@0 FaceKey(14v1):Structural@21321 n=1 cell=[5.203262832508095, 5.252350217720435, -3.3306690738754696e-16, 0.009062291485690805, 3.73064127613788, 3.7797286613502203, 0.07500000000056149, 0.08750000000065514] holds=[2, 1, 2, 1] @@ unpresented FaceKey(13v5):Local@9468 FaceKey(14v1):Local@9468 n=26 cell=[5.203262832508095, 5.252350217720435, -3.3306690738754696e-16, 0.018124582971381944, 3.6815538909255396, 3.73064127613788, 0.08750000000
+VAL less | tier3 None | volume 0.16380313873629823
+		f64	16	FaceKey(1v9)=Cylinder FaceKey(9v7)=Cylinder EdgeKey(38v1)=Nurbs	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(1v9), b: FaceKey(9v7), shared: Edge(EdgeKey(38v1)), arm: Departure }, width: Cell } @@ no-separator FaceKey(1v9):ok@0 FaceKey(9v7):ok@0 n=9 cell=[3.696318456008939, 3.696510203607424, 0.0998668537582324, 0.0999334268794906, 5.216685164402094, 5.216876912000579, 0.01805378381914998, 0.01808918339526596] holds=[1, 0, 1, 0] @@ unpresented FaceKey(1v9):Local@9468 FaceKey(9v7):Local@9468 n=18 cell=[3.70609758353171, 3.73064127613788, 0.08295728095865074, 0.09147864047969977, 5.203262832508095, 5.252350217720435, 0.009062291485690805, 0.018124582971381944] holds=[2, 1, 
+VAL meet | tier3 None | volume 0.008984456174414833
+test a_circle_of_one_radius_elsewhere_is_no_rim::crossing_washers_with_radii_in_band_are_no_rim ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4807 filtered out; finished in 18.29s
+
+== section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation
+
+running 1 test
+VAL (0.3, 0, 1e-5, 0.5) above | tier3 None | volume 0.9799219123570362 of 3.141592653589793
+VAL (0.3, 0, 1e-5, 0.5) below | tier3 None | volume 2.1616707412327565 of 3.141592653589793
+VAL (0.3, 4, 3e-5, 0.3) above | tier3 None | volume 0.9799333596597397 of 3.141592653589793
+VAL (0.3, 4, 3e-5, 0.3) below | tier3 None | volume 2.161659293930053 of 3.141592653589793
+VAL (0.7, 2, 3e-5, 0.3) above | tier3 None | volume 0.29550741000905884 of 3.141592653589793
+VAL (0.7, 2, 3e-5, 0.3) below | tier3 None | volume 2.8460852435807347 of 3.141592653589793
+VAL (0.95, 1, 3e-5, 0.3) above | tier3 None | volume 0.02092677170408983 of 3.141592653589793
+VAL (0.95, 1, 3e-5, 0.3) below | tier3 None | volume 3.120665881885703 of 3.141592653589793
+VAL (0.7, 7, 0.0001, 0.5) above | tier3 None | volume 0.2954988410029741 of 3.141592653589793
+VAL (0.7, 7, 0.0001, 0.5) below | tier3 None | volume 2.846093812586819 of 3.141592653589793
+VAL (0.95, 2, 0.0001, 0.5) above | tier3 None | volume 0.020923026902959985 of 3.141592653589793
+VAL (0.95, 2, 0.0001, 0.5) below | tier3 None | volume 3.120669626686832 of 3.141592653589793
+VAL (0.7, 3, 0.0003, 0.3) above | tier3 None | volume 0.2955845482060297 of 3.141592653589793
+VAL (0.7, 3, 0.0003, 0.3) below | tier3 None | volume 2.8460081053837634 of 3.141592653589793
+VAL (0.95, 3, 0.0003, 0.5) above | tier3 None | volume 0.020923047185867214 of 3.141592653589793
+VAL (0.95, 3, 0.0003, 0.5) below | tier3 None | volume 3.1206696064039257 of 3.141592653589793
+VAL (0.3, 0, 3e-6, 0.5) above | tier3 None | volume 0.9799219123546511 of 3.141592653589793
+VAL (0.3, 0, 3e-6, 0.5) below | tier3 None | volume 2.161670741235142 of 3.141592653589793
+VAL (0.3, 3, 1e-6, 0.5) above | tier3 None | volume 0.9799219123544415 of 3.141592653589793
+VAL (0.3, 3, 1e-6, 0.5) below | tier3 None | volume 2.1616707412353513 of 3.141592653589793
+VAL (0.3, 7, 3e-6, 0.5) above | tier3 None | volume 0.9799219123546514 of 3.141592653589793
+VAL (0.3, 7, 3e-6, 0.5) below | tier3 None | volume 2.161670741235142 of 3.141592653589793
+		f64	4	FaceKey(8v3)=Cylinder FaceKey(10v3)=Plane EdgeKey(20v1)=Ellipse	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(8v3), b: FaceKey(10v3), shared: Edge(EdgeKey(20v1)), arm: Departure }, width: Cell } @@ no-separator FaceKey(8v3):ok@0 FaceKey(10v3):ok@0 n=8 cell=[1.1000000000000003, 1.8953998103797345, 0.4999999995925464, 1.0000000033760443, -0.20000000186865005, 0.30000069999932594, -0.7141442151273699, -6.861366773636135e-7] holds=[2, 1, 2, 1] @@ unpresented FaceKey(8v3):Local@9468 FaceKey(10v3):Local@9468 n=40 cell=[0.3046001896202661, 0.30460170672500697, -4.190951585769653e-9, 9.4948337203693e-7, 0.29999879264801566, 0.30000069999932594, 0.7141414807333315, 0.71414284285401
+		f64	4	FaceKey(3v1)=Cylinder FaceKey(9v1)=Plane EdgeKey(14v3)=Ellipse	EmbeddingUncertified { refusal: Uncertified { a: FaceKey(3v1), b: FaceKey(9v1), shared: Edge(EdgeKey(14v3)), arm: Departure }, width: Cell } @@ no-separator FaceKey(3v1):ok@0 FaceKey(9v1):ok@0 n=2 cell=[1.8953984101000296, 4.241592653589794, -4.190951585769653e-9, 1.0000000033760443, -0.700000703736626, 0.30000069999932594, -0.7141428428540152, 0.7141442151273704] holds=[3, 2, 4, 4] @@ unpresented FaceKey(3v1):Local@9468 FaceKey(9v1):Local@9468 n=41 cell=[6.587784659574366, 6.587786897079558, -4.190951585769653e-9, 1.9031576956596297e-6, 0.29999879264801566, 0.30000069999932594, -0.7141428428540152, -0.7141401186126479] h
+VAL (0.7, 1, 1e-6, 0.3) above | tier3 None | volume 0.29549912584340204 of 3.141592653589793
+VAL (0.7, 1, 1e-6, 0.3) below | tier3 None | volume 2.846093527746391 of 3.141592653589793
+VAL (0.7, 4, 3e-6, 0.3) above | tier3 None | volume 0.29549969715864344 of 3.141592653589793
+VAL (0.7, 4, 3e-6, 0.3) below | tier3 None | volume 2.84609295643115 of 3.141592653589793
+VAL (0.7, 7, 1e-5, 0.3) above | tier3 None | volume 0.29550169676960475 of 3.141592653589793
+VAL (0.7, 7, 1e-5, 0.3) below | tier3 None | volume 2.846090956820188 of 3.141592653589793
+VAL (0.95, 1, 1e-6, 0.3) above | tier3 None | volume 0.020923149267932928 of 3.141592653589793
+VAL (0.95, 1, 1e-6, 0.3) below | tier3 None | volume 3.12066950432186 of 3.141592653589793
+VAL (0.95, 4, 1e-6, 0.3) above | tier3 None | volume 0.020923149267932983 of 3.141592653589793
+VAL (0.95, 4, 1e-6, 0.3) below | tier3 None | volume 3.12066950432186 of 3.141592653589793
+test section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4807 filtered out; finished in 5.41s
+

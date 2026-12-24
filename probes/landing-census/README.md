@@ -64,9 +64,12 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `slow-set-tip-1of2.tsv`: half 1 of 2 of topo's and sweep's slow set on the gate tip
   `be8ea023f5`, default ε, opt 2, 900 s a test, one row a test: the verdict, the seconds,
   the refusal, and the bodies refused inside a test that passes.
-- `passes-over-a-refusal.tsv`: the tests of that half that pass while the gate refuses a
+- `passes-over-a-refusal.tsv`: the tests of both halves that pass while the gate refuses a
   body in them, with its cause and whether the body is valid. 14 more are left out by their
   name or doc, which want the refusal. `causes.tsv`'s last column sums it by cause.
+  Validity is read on merge 4 with the gate's refusal logged and let through, so that the
+  test's own check judges the body: good evidence, no proof of embedding. The four tests
+  with no such check have theirs printed in `raw/validity-probes.txt`.
 - `slow-set-tip.tsv`: both halves joined, 2,492 tests, with the refusals named alike
   (`raw/join2.py`); `slow-set-tip-2of2*.tsv` are the gate lane's own files.
 - `landing-table.tsv`: a line a cause over the 242 reds and 8 no-verdicts of both halves:
