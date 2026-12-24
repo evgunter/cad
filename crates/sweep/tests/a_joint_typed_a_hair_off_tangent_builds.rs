@@ -451,7 +451,7 @@ fn an_undecided_joint_refuses_the_reader_of_its_class_alone() {
         let refused = sweep::blend::fillet_edges(&body, &[joint], 1e-3, tol)
             .map(|_| ())
             .expect_err("a fillet needs the class")
-            .render(tol);
+            .render(geom_brep::recourse::Reading::Build);
         assert!(
             refused.contains(sweep::blend::FILLET3_WEDGE_RECOURSE),
             "{refused}"
