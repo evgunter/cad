@@ -7,7 +7,7 @@ use geom_core::{Point2, RigidMotion, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{finished, stacked_at};
 use topo::test_support::pinned_volume;
-use topo::{AtRestBody, BooleanError, BooleanResult};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, LeverArm};
 
 type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
 
@@ -112,10 +112,11 @@ fn two_square_lofts_stacked_almost_smoothly_unite() {
 /// The walls run on into one another smoothly but for `d` of the upper
 /// loft's middle half-width, a rounding in one order and a hundredth of ε
 /// in the other. The corner edges of the two then meet at the rim's
-/// vertices at an angle no reading tells from none, and the union is not
-/// refused at a meeting there. What it stops at past them is not this
-/// row's: a side two spline walls share and a smooth seam between them have
-/// readings of their own.
+/// vertices at an angle no reading tells from none. The union is not
+/// refused at a meeting there (`CurvedPierceEscalated`): it comes as far as
+/// the seam the two walls share, which reads smooth, and is refused there
+/// for want of a second order between two splines
+/// (`work/splice/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
 #[test]
 fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
     let low = loft([1.0, 1.2, 1.0], [0.0, 0.5, 1.0]);
@@ -128,7 +129,13 @@ fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
         };
         let got = topo::union(a, b, tol());
         assert!(
-            !matches!(got, Err(BooleanError::CurvedPierceEscalated { .. })),
+            matches!(
+                got,
+                Err(BooleanError::Escalated {
+                    decision: BooleanDecision::LeverArm(LeverArm::Seam),
+                    ..
+                })
+            ),
             "at {d:e}, low first {low_first}: {got:?}"
         );
     }

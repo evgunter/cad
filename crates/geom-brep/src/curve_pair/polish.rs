@@ -77,8 +77,8 @@ pub(super) type Hold<T> = Option<(T, T)>;
 /// may leave a wider gap, where the bound is read again. Neither step
 /// moves the pair where neither has a finite bracket `keep` accepts, and
 /// the search ends where it stands: the next would be the same. A
-/// closed-form pose's polish (`Polish::closest`) reaches a singular system only at an
-/// enclosing scalar, where `nn` straddles zero at rounding: it starts at
+/// closed-form pose's polish (`Polish::closest`) reaches a singular
+/// system only at an enclosing scalar, where `nn` straddles zero at rounding: it starts at
 /// a crossing of the other carrier's plane, where a line is never
 /// parallel to an in-plane tangent, and two conics' tangents are parallel
 /// only where their gap is across them, so the least-norm step (`û·w`) is

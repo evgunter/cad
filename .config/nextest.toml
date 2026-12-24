@@ -62,7 +62,7 @@ failure-output = "immediate-final"
 #   10.9 s  sweep::all straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_almost_smoothly_unite
 #   10.1 s  sweep::all straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_at_a_crease_unite
 #   0.46 s  sweep::all straight_lofts_stacked_on_a_shared_rim::square_lofts_whose_rims_are_apart_refuse
-#   35 s    sweep::all straight_lofts_stacked_on_a_shared_rim::square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices
+#   2.7 s   sweep::all straight_lofts_stacked_on_a_shared_rim::square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices
 # A lofted barrel cut in two and its halves united in both orders, and a half
 # against bricks flush with its cut (this box, opt 0, alone):
 #  190   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves
