@@ -1896,7 +1896,7 @@ mod edge_in_plane_rows {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
         geom_core::k_stats::decide_reported(
-            "split_edge_in_plane_rows",
+            geom_core::test_support::StandIn::Reading,
             Margin::of(k * tol.eps()),
             band,
         )

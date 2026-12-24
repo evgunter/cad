@@ -205,7 +205,7 @@ fn an_apex_cap_refuses_a_rim_that_does_not_close() {
         assert_eq!(
             require_iso_rectangle(&cone(), &edges, band()),
             Err(PropsError::NotIsoRectangle {
-                what: geom_brep::ConeFaceRead::RimOnlyClosed.key()
+                what: geom_brep::ConeFaceRead::RimOnlyClosed.erased()
             }),
             "{name}: the shape door's closure guard is what must refuse it"
         );
@@ -449,7 +449,7 @@ fn a_sum_that_makes_a_turn_is_not_a_cover() {
         assert_eq!(
             require_iso_rectangle(&cone(), &edges, band()),
             Err(PropsError::NotIsoRectangle {
-                what: geom_brep::ConeFaceRead::RimOnlyJoin.key()
+                what: geom_brep::ConeFaceRead::RimOnlyJoin.erased()
             }),
             "{name}: the tiling half of the shape door's guard is what must refuse it"
         );

@@ -225,7 +225,7 @@ fn r1_certify_turn_is_sound_against_the_true_defect_length() {
                             }
                             // The old rule: (τ − Δt)·b decided alone.
                             let old = geom_core::k_stats::decide(
-                                "r1_old",
+                                geom_core::test_support::StandIn::Reading,
                                 geom_core::Margin::metered(TAU - (t1 - t0), InfSpeed::new(b)),
                                 band,
                             );
@@ -362,7 +362,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                         let new = (|| {
                             let rate = Exact::new(r);
                             let extent = match Extent::forward(
-                                geom_brep::IntervalSpan::Forward.key(),
+                                geom_brep::IntervalSpan::Forward.erased(),
                                 t0,
                                 t1,
                                 InfSpeed::new(r),
@@ -383,7 +383,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                                 }
                             };
                             let got = Period::new(TAU).turn(
-                                TurnRows::exact(geom_brep::IntervalSpan::Winding.key()),
+                                TurnRows::exact(geom_brep::IntervalSpan::Winding.erased()),
                                 extent,
                                 rate,
                                 band,

@@ -204,7 +204,7 @@ fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, o
             _ => unreachable!("an op of the six"),
         };
         let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
-            && format!("{out:?}").contains(geom_brep::WallRead::Departure.key());
+            && format!("{out:?}").contains(geom_brep::WallRead::Departure.erased());
         assert!(
             refused,
             "{pose}, {op}: pinned to refuse Escalated on geom_brep::WallRead::Departure ({DEPARTURE_ITEM}), \
@@ -291,7 +291,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
                             topo::ValidationError::Pcurve { finding }
                                 if crate::common::frame_cost::pcurve_escalates(
                                     finding,
-                                    geom_brep::EnvelopeRead::Envelope.key(),
+                                    geom_brep::EnvelopeRead::Envelope.erased(),
                                     PLAIN_ENVELOPE,
                                 )
                         ))

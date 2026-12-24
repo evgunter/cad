@@ -318,8 +318,8 @@ mod apart_sine {
         ) -> Result<Self, SinePose> {
             let decided = geom_brep::decide_at_lever(
                 (
-                    crate::vertex_section::VertexSectionRead::Sine.key(),
-                    crate::vertex_section::VertexSectionRead::SineStraddle.key(),
+                    crate::vertex_section::VertexSectionRead::Sine.erased(),
+                    crate::vertex_section::VertexSectionRead::SineStraddle.erased(),
                 ),
                 lever,
                 |arm| Margin::levered(sine, arm),

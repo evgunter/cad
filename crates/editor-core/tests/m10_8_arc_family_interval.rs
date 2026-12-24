@@ -180,7 +180,7 @@ impl Split {
     }
 }
 
-fn split_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<&'static str, Split> {
+fn split_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, Split> {
     let mut out: BTreeMap<&'static str, Split> = BTreeMap::new();
     for s in shapes {
         out.entry(s.predicate).or_default().add(s.outcome);

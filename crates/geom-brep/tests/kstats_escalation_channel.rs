@@ -48,7 +48,7 @@ fn sole_escalation(recorded: &Recorded) -> (&'static str, ErrorTextReading, Opti
 }
 
 /// The verdicts, as `(predicate, sign)` pairs.
-fn verdicts(recorded: &Recorded) -> Vec<(&'static str, Sign)> {
+fn verdicts(recorded: &Recorded) -> Vec<(geom_core::Predicate, Sign)> {
     recorded
         .verdicts
         .iter()
@@ -90,13 +90,13 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     );
     assert_eq!(
         verdicts(&recorded),
-        [(geom_brep::EntersRead::EntersArm.key(), Sign::Zero)],
+        [(geom_brep::EntersRead::EntersArm.erased(), Sign::Zero)],
         "the frame still holds the funnel's definite verdict"
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::EntersRead::EntersArm.key(),
+            geom_brep::EntersRead::EntersArm.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         ),
@@ -124,12 +124,12 @@ fn the_order2_sector_arm_gate_records_its_escalation() {
     );
     assert_eq!(
         verdicts(&recorded),
-        [(geom_brep::EntersRead::SectorOrder2Arm.key(), Sign::Zero)]
+        [(geom_brep::EntersRead::SectorOrder2Arm.erased(), Sign::Zero)]
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::EntersRead::SectorOrder2Arm.key(),
+            geom_brep::EntersRead::SectorOrder2Arm.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )
@@ -163,12 +163,12 @@ fn the_dihedral_arm_gate_records_its_escalation() {
     );
     assert_eq!(
         verdicts(&recorded),
-        [(geom_brep::WedgeRead::Arm.key(), Sign::Zero)]
+        [(geom_brep::WedgeRead::Arm.erased(), Sign::Zero)]
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::WedgeRead::Arm.key(),
+            geom_brep::WedgeRead::Arm.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )
@@ -221,13 +221,13 @@ fn the_dihedral_sign_gate_records_its_escalation() {
         .collect();
     assert_eq!(
         signs,
-        [(geom_brep::WedgeRead::Sign.key(), Sign::Zero)],
+        [(geom_brep::WedgeRead::Sign.erased(), Sign::Zero)],
         "the fold stops at the first"
     );
     assert_eq!(
         sole_escalation(&recorded),
         (
-            geom_brep::WedgeRead::Sign.key(),
+            geom_brep::WedgeRead::Sign.erased(),
             ErrorTextReading::Value(0.0),
             Some(Sign::Zero)
         )

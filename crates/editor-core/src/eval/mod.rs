@@ -2999,7 +2999,7 @@ pub enum NodeErrorKind {
         /// The second operand's carrier class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// The measured expression has no closed form for the carrier pair
     /// it was asked about (E3's honest v1 scope).

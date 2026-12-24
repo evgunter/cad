@@ -392,7 +392,7 @@ fn split_and_check(
         origin: map.transform_point(Point3::new(n.x * d, n.y * d, n.z * d)),
         normal: UnitVec3::new(
             map.transform_vec(n),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             band(),
         )
         .unwrap(),

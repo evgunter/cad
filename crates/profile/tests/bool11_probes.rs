@@ -321,18 +321,18 @@ fn the_in_band_continuation_escalations_offer_only_a_conditional_tighten() {
         .expect_err("a leg in band of zero");
     for (want, recourse, err) in [
         (
-            profile::Gate::PathContinuationTargetOffset.key(),
+            profile::Gate::PathContinuationTargetOffset.erased(),
             "move the target onto the run's line",
             off,
         ),
         (
-            profile::Gate::PathLegLength.key(),
+            profile::Gate::PathLegLength.erased(),
             "author a longer leg",
             short,
         ),
     ] {
         let msg = err.to_string();
-        assert!(format!("{err:?}").contains(want), "{err:?}");
+        assert!(format!("{err:?}").contains(want.name()), "{err:?}");
         // A tighten the run admits is offered conditionally; below the
         // least ε the run admits, the floor note says none decides it.
         let tightened = msg.contains(&format!(

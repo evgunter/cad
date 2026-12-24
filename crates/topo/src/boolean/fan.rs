@@ -430,7 +430,8 @@ pub(super) fn one_cone<T: Decide>(
 ) -> Result<Coaxial<T>, BooleanError> {
     let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     if let geom_brep::AxesPose::Apart(axes) =
-        geom_brep::ApartAxes::posed(FanRead::Coaxial.key(), (a, b), arm, band).map_err(escalate)?
+        geom_brep::ApartAxes::posed(FanRead::Coaxial.erased(), (a, b), arm, band)
+            .map_err(escalate)?
     {
         return Ok(Coaxial::Apart(axes));
     }

@@ -455,8 +455,8 @@ fn iso_lane_gate_and_span_margins_are_reparametrization_invariant() {
                 .margin
         };
         (
-            get(geom_brep::PcurveInterval::Meter.key()),
-            get(geom_brep::PcurveInterval::Forward.key()),
+            get(geom_brep::PcurveInterval::Meter.erased()),
+            get(geom_brep::PcurveInterval::Forward.erased()),
         )
     };
     let (gate1, fwd1) = margins(1.0);

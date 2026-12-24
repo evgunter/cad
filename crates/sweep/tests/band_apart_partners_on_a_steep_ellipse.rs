@@ -235,7 +235,7 @@ fn build_at_the_closed_form() {
             assert!(
                 escalated.iter().all(|e| {
                     matches!(e, topo::ValidationError::CensusEscalated { .. })
-                        && format!("{e:?}").contains(geom::CarrierRead::Gap.key())
+                        && format!("{e:?}").contains(geom::CarrierRead::Gap.erased())
                 }),
                 "k = {k}, {op}: tier 3′ escalates at the carrier gap alone: {escalated:?}"
             );

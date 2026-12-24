@@ -113,7 +113,7 @@ fn fixed_bracket_loop(tol: Tol) -> ProfileLoop<Probe> {
 }
 
 /// The decision whose margin #99 read.
-const LINE_CIRCLE: &str = Gate::CarrierLineCircle.key();
+const LINE_CIRCLE: &str = Gate::CarrierLineCircle.erased();
 
 /// The supported ε rows, as (band_zero, band_escalate) with the
 /// ratified K = 10 — the bands the sweep would record at each row

@@ -559,8 +559,12 @@ fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
     let b = band();
     let mid = f64::midpoint(b.zero(), b.escalate());
     for (what, d, row) in [
-        ("the tube", -(1.0 - mid), geom::RadiusMint::Offset.key()),
-        ("the ring half", 1.0 - mid, geom::RingConvention::Ring.key()),
+        ("the tube", -(1.0 - mid), geom::RadiusMint::Offset.erased()),
+        (
+            "the ring half",
+            1.0 - mid,
+            geom::RingConvention::Ring.erased(),
+        ),
     ] {
         match offset_surface(&torus(2.0, 1.0), d, b) {
             Err(OffsetError::Escalated { source }) => {
@@ -571,12 +575,13 @@ fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
     }
     let log = geom_core::k_stats::Bracket::open();
     offset_surface(&torus(2.0, 1.0), 0.25, b).expect("a ring past the band");
-    let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
+    let rows: Vec<geom_core::Predicate> =
+        log.finish().verdicts.iter().map(|v| v.predicate).collect();
     assert_eq!(
         rows,
         [
-            geom::RadiusMint::Offset.key(),
-            geom::RingConvention::Ring.key()
+            geom::RadiusMint::Offset.erased(),
+            geom::RingConvention::Ring.erased()
         ]
     );
 }

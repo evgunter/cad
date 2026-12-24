@@ -322,13 +322,13 @@ impl TangentRow {
     #[must_use]
     pub const fn predicate(self) -> &'static str {
         match self {
-            Self::SensesAligned => ContactVerifyRead::Opposed.key(),
-            Self::Independent => ContactVerifyRead::Independent.key(),
-            Self::Parallel => ContactVerifyRead::Parallel.key(),
-            Self::Overlap => ContactVerifyRead::Overlap.key(),
-            Self::Gap => ContactVerifyRead::Gap.key(),
-            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst.key(),
-            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond.key(),
+            Self::SensesAligned => ContactVerifyRead::Opposed.erased(),
+            Self::Independent => ContactVerifyRead::Independent.erased(),
+            Self::Parallel => ContactVerifyRead::Parallel.erased(),
+            Self::Overlap => ContactVerifyRead::Overlap.erased(),
+            Self::Gap => ContactVerifyRead::Gap.erased(),
+            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst.erased(),
+            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond.erased(),
         }
     }
 }

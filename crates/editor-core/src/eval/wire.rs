@@ -1709,11 +1709,11 @@ geom_core::decisions! {
 /// (`crate::decision::words` reads them).
 pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     (
-        EvalRead::DirectionNorm.key(),
+        EvalRead::DirectionNorm.erased(),
         geom_core::DIRECTION_LENGTH_SUBJECT,
     ),
     (
-        EvalRead::RevolveFullTurn.key(),
+        EvalRead::RevolveFullTurn.erased(),
         "whether the revolve makes a full turn",
     ),
 ];
@@ -1894,7 +1894,7 @@ fn pose_unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, DirectionRefusal> {
-    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band)
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band)
         .map_err(|error| DirectionRefusal { role, error })
 }
 
@@ -1917,7 +1917,7 @@ pub(crate) fn frame_axes<T: Decide>(
         origin,
         u_raw,
         v_raw,
-        topo::PoseQueryRead::UnitNorm.key(),
+        topo::PoseQueryRead::UnitNorm.erased(),
         band,
     )
     .map_err(|e| DirectionRefusal {

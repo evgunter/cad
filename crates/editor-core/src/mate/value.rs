@@ -579,7 +579,7 @@ impl<T: SolveScalar> Chart<T> {
             }))
         };
         let unit = |v: Vec3<T>| {
-            UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).map_err(|_| degenerate())
+            UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).map_err(|_| degenerate())
         };
         let from = copy_d
             .signed_permutation(orient.signed_permutation())
@@ -622,7 +622,7 @@ impl<T: SolveScalar> Chart<T> {
                 // norm's width, and decides each direction as the value lane
                 // does.
                 least
-                    .renormalized(topo::PoseQueryRead::UnitNorm.key(), band)
+                    .renormalized(topo::PoseQueryRead::UnitNorm.erased(), band)
                     .map_err(|_| degenerate())?
             }
         };
@@ -778,7 +778,7 @@ impl<T: SolveScalar> Chart<T> {
         read: Option<(crate::pose::AxisLine<T>, T)>,
     ) -> Result<Heading<T>, NoChartWhy> {
         let unit = |v: Vec3<T>, why: NoChartWhy| {
-            UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), self.band)
+            UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), self.band)
                 .map(|u| Heading {
                     dir: u.get(),
                     frame: false,
@@ -2368,7 +2368,7 @@ mod tests {
     fn the_sum_on_a_tilted_planes_carried_axes_is_the_projection_bit_for_bit() {
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
         let unit =
-            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).unwrap();
+            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).unwrap();
         let d = unit(Vec3::new(0.3, -0.2, 0.9));
         let chart = Chart::charted(
             d,
@@ -2464,7 +2464,7 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
         let unit =
-            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).unwrap();
+            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).unwrap();
         let d = unit(Vec3::new(0.3, -0.2, 0.9));
         let chart = Chart::charted(
             d,
@@ -2553,7 +2553,7 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
         let unit =
-            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).unwrap();
+            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).unwrap();
         let d = UnitVec3::exact_z();
         let (a, b) = (0.031, -0.0175);
         let mut landed_at_small_s = false;
@@ -2644,7 +2644,7 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
         let unit =
-            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).unwrap();
+            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).unwrap();
         let d = UnitVec3::exact_z();
         let (a, b) = (0.031, -0.0175);
         let mut read = 0;
@@ -2741,7 +2741,7 @@ mod tests {
         let band = Band::linear(tol).expect("a band");
         let copy_d = UnitVec3::new(
             Vec3::new(1.0, 1.0, 0.0),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             band,
         )
         .unwrap();
@@ -2827,7 +2827,7 @@ mod tests {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("a band");
         let unit =
-            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).unwrap();
+            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).unwrap();
         let d = UnitVec3::exact_z();
         let edge = tol.k() * tol.eps() / geom_core::tolerance::SESSION_BOX_EXTENT;
         let (mut placed, mut refused) = (0, 0);
@@ -3009,7 +3009,7 @@ mod tests {
     fn an_oblique_charts_carried_slide_moves_its_value_along_its_part_in_the_plane() {
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
         let unit =
-            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).unwrap();
+            |v: Vec3<f64>| UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).unwrap();
         let d = unit(Vec3::new(0.0, 0.0, 1.0));
         let copy_d = unit(Vec3::new(1.0, 1.0, 1.0));
         let chart = Chart::charted(
@@ -3106,7 +3106,8 @@ mod tests {
         };
         let zero = d(0.0, 0.0);
         let unit = |v| {
-            UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).expect("a unit direction")
+            UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band)
+                .expect("a unit direction")
         };
         let copy = unit(Vec3::new(d(1.0, 0.0), zero, zero));
         let target = unit(Vec3::new(d(1.0, 0.0), d(0.0, 1.0), zero));
@@ -3146,7 +3147,7 @@ mod tests {
                     T::from_computed(v.y),
                     T::from_computed(v.z),
                 ),
-                topo::PoseQueryRead::UnitNorm.key(),
+                topo::PoseQueryRead::UnitNorm.erased(),
                 band,
             )
             .expect("a unit direction")

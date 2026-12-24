@@ -887,7 +887,7 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
             holds(label, lo, hi);
         }
         fn posed_refusal(r: &impl std::fmt::Debug) -> bool {
-            format!("{r:?}").contains(CompositeRead::Posed.key())
+            format!("{r:?}").contains(CompositeRead::Posed.erased())
         }
         (
             placed.is_some(),

@@ -2512,7 +2512,7 @@ mod beside_end_index_rows {
     /// The end-rule refusal over the root at `t`, its window `(lo, hi)`.
     fn placed(line: &Curve3<f64>, t: f64, (lo, hi): (f64, f64)) -> Placed<f64> {
         let diag = geom_core::k_stats::decide(
-            "curve_face_end_window_row",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Margin::of(5e-9),
             band(),
         )

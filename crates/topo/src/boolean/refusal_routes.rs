@@ -1749,8 +1749,7 @@ pub(in crate::boolean) mod tests {
         Indeterminate {
             margin,
             band: band(),
-            // UNDECIDED-NAME: the cause diag_of hands every route this suite walks
-            predicate: Some("routing_probe"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2632,7 +2631,7 @@ pub(in crate::boolean) mod tests {
                 let problems = short_of_the_guard(&text, &[]);
                 assert!(problems.is_empty(), "{label}: {problems:?}: {text}");
                 assert!(
-                    !text.contains("routing_probe"),
+                    !text.contains(geom_core::test_support::StandIn::Reading.key()),
                     "{label}: the routing name stays out: {text}"
                 );
                 let readable = !margin.is_invalid();
@@ -2737,8 +2736,7 @@ pub(in crate::boolean) mod tests {
                 let diag = Indeterminate {
                     margin,
                     band: band(),
-                    // UNDECIDED-NAME: the cause each escalation's viewer sentence is budgeted under
-                    predicate: Some("side_of_plane"),
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                     terminal_sliver: false,
                 };
                 let text = format!(
@@ -2899,7 +2897,7 @@ pub(in crate::boolean) mod tests {
         };
         type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
         let rows: [(&str, &str, Carrier); 1] = [(
-            geom::EllipseFrame::Basis.key(),
+            geom::EllipseFrame::Basis.erased(),
             "whether the ellipse's frame has a basis",
             frame,
         )];
@@ -3040,7 +3038,7 @@ pub(in crate::boolean) mod tests {
     fn assert_the_gate_refuses_poison(
         body: &crate::body::Body<f64>,
         want: PoisonedDatum,
-        predicate: &str,
+        predicate: geom_core::Predicate,
         clause: &str,
     ) {
         let err = super::super::reduce::gate_maximal_faces(
@@ -3087,7 +3085,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Coincidence,
-            geom_brep::PlaneEqRead::Offset.key(),
+            geom_brep::PlaneEqRead::Offset.erased(),
             "the coincidence of two faces of the first operand is measured on a datum that is \
              not finite",
         );
@@ -3110,7 +3108,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Normal,
-            geom_brep::PlaneEqRead::Parallel.key(),
+            geom_brep::PlaneEqRead::Parallel.erased(),
             "two faces of the first operand are compared on a plane normal that is not finite",
         );
     }
@@ -3786,11 +3784,11 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn the_storing_doors_decisions_have_their_words() {
         for name in [
-            geom_brep::StoredRootRead::ConicOn.key(),
-            geom_brep::StoredRootRead::SplineFaceOn.key(),
-            geom_brep::StoredRootRead::ConicBracket.key(),
-            geom_brep::LiftRead::Slope.key(),
-            FaceReadingRead::RunBoxApart.key(),
+            geom_brep::StoredRootRead::ConicOn.erased(),
+            geom_brep::StoredRootRead::SplineFaceOn.erased(),
+            geom_brep::StoredRootRead::ConicBracket.erased(),
+            geom_brep::LiftRead::Slope.erased(),
+            FaceReadingRead::RunBoxApart.erased(),
         ] {
             let words = super::super::decision_words(name);
             assert!(

@@ -212,8 +212,8 @@ fn parallel_tori_every_class_against_the_trace() {
 #[test]
 fn level_ends_with_the_node_inside_refuse_as_a_tangency() {
     for (h, row) in [
-        (0.0, geom_brep::TorusPairRead::ToriGap.key()),
-        (1.0, geom_brep::TorusPairRead::ToriGap.key()),
+        (0.0, geom_brep::TorusPairRead::ToriGap.erased()),
+        (1.0, geom_brep::TorusPairRead::ToriGap.erased()),
     ] {
         let s = classify(
             &torus(p(0.0, 0.0, 0.0), 2.0, 0.5),
@@ -325,10 +325,10 @@ fn level_slabs_within_the_sheets_sum_of_the_node_do_not_read_none() {
 fn a_level_end_off_level_refuses_within_its_neck_and_reads_past_it() {
     let esc = band().escalate();
     let s = esc.sqrt();
-    let top: &[&str] = &[geom_brep::TorusArmRead::ToriTop.key()];
-    let gap: &[&str] = &[
-        geom_brep::TorusPairRead::ToriGap.key(),
-        geom_brep::TorusPairRead::ToriGapBudget.key(),
+    let top: &[geom_core::Predicate] = &[geom_brep::TorusArmRead::ToriTop.erased()];
+    let gap: &[geom_core::Predicate] = &[
+        geom_brep::TorusPairRead::ToriGap.erased(),
+        geom_brep::TorusPairRead::ToriGapBudget.erased(),
     ];
     for (what, r2, h, rows) in [
         ("both ends", 0.5, 0.9 * esc, top),
@@ -439,7 +439,7 @@ fn the_lilys_pair_either_side_of_its_tangencies() {
     let [stem, arch] = lily(3.9 + 0.008, 0.0);
     assert_eq!(
         tangent(&classify(&stem, &arch)),
-        geom_brep::TorusPairRead::ToriGap.key(),
+        geom_brep::TorusPairRead::ToriGap.erased(),
         "the meridian circles tangent at the fork refuse R-tan"
     );
     let [stem, arch] = lily(3.9, 0.2);
@@ -447,7 +447,7 @@ fn the_lilys_pair_either_side_of_its_tangencies() {
     let [stem, arch] = lily(3.9, 0.112);
     assert_eq!(
         tangent(&classify(&stem, &arch)),
-        geom_brep::TorusPairRead::ToriGap.key(),
+        geom_brep::TorusPairRead::ToriGap.erased(),
         "slabs touching refuse R-tan"
     );
 }
@@ -516,7 +516,7 @@ fn a_tilt_within_the_band_routes_parallel_and_the_gap_reads_the_operands() {
         );
         assert!(
             tangent(&classify(&f, &partner(3.0, t)))
-                .starts_with(geom_brep::TorusPairRead::ToriGap.key()),
+                .starts_with(geom_brep::TorusPairRead::ToriGap.erased()),
             "tilted by {t}: the gap in the band"
         );
     }

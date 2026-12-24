@@ -782,7 +782,7 @@ fn tangent_pass<T: Decide>(
             SecondArm::LocusOnly | SecondArm::Sliver(_) => None,
         };
         let reading = geom_brep::gradient_alignment(
-            ContactVerifyRead::Opposed.key(),
+            ContactVerifyRead::Opposed.erased(),
             s1,
             s2,
             p,
@@ -1327,7 +1327,10 @@ mod tests {
                     log.escalations.iter().any(|e| e.source == diag),
                     "the rejection the refusal quotes is on the log: {diag:?}"
                 );
-                assert_eq!(diag.predicate, Some(ContactVerifyRead::SecondOrder.erased()));
+                assert_eq!(
+                    diag.predicate,
+                    Some(ContactVerifyRead::SecondOrder.erased())
+                );
             }
             other => panic!("the whole circle osculates at the poles: {other:?}"),
         }
@@ -1476,7 +1479,7 @@ mod tests {
         match lifted_cylinder_on_plane(0.0, 11.0 * eps) {
             TangentVerdict::Ruled(TangentRuling::Row { row, by }) => {
                 assert_eq!(row, TangentRow::Off(PairSide::First), "{by:?}");
-                assert_eq!(row.predicate(), ContactVerifyRead::OffFirst.key());
+                assert_eq!(row.predicate(), ContactVerifyRead::OffFirst.erased());
             }
             other => panic!("a witness 11ε off is ruled out on its residual: {other:?}"),
         }
@@ -1572,7 +1575,10 @@ mod tests {
         let TangentVerdict::InBand(diag) = out else {
             panic!("an in-band κ_rel escalates: {out:?}");
         };
-        assert_eq!(diag.predicate, Some(ContactVerifyRead::SecondOrder.erased()));
+        assert_eq!(
+            diag.predicate,
+            Some(ContactVerifyRead::SecondOrder.erased())
+        );
         assert_eq!(
             escalations,
             vec![diag],

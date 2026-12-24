@@ -48,7 +48,7 @@ enum Read {
     Touch(usize),
     /// The first segment's pair with either other, or the first two's
     /// joint, escalated on this predicate.
-    Undecided(&'static str),
+    Undecided(geom_core::Predicate),
     Other(String),
 }
 
@@ -87,7 +87,7 @@ fn verdict<T: geom_core::Decide>(p: &Profile<T>) -> Read {
             source,
             ..
         }) if [pair, (sref(1), sref(0)), (sref(0), sref(2))].contains(&(first, second)) => {
-            Read::Undecided(source.predicate.unwrap_or("none"))
+            Read::Undecided(source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
         }
         Err(e) => Read::Other(format!("{e}")),
     }

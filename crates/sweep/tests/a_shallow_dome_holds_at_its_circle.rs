@@ -296,7 +296,7 @@ fn a_shallow_dome_holds_along_its_circle_at_interval() {
                 matches!(
                     &got,
                     Err(topo::ShellError::Face { error, .. })
-                        if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.key())
+                        if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.erased())
                 ),
                 "{v:?} at Interval: the shell's inward offset refuses, so no hollow is read; \
                  it now answers {got:?}, so complete this row with the hollow at Interval"

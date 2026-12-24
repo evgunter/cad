@@ -956,8 +956,12 @@ mod tests {
                 .unwrap_err()
         };
         let read = |m: f64| {
-            crate::dihedral::decide_positive("enters_material_rise", Margin::of(m), band)
-                .unwrap_err()
+            crate::dihedral::decide_positive(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band,
+            )
+            .unwrap_err()
         };
         let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let unchanged = [

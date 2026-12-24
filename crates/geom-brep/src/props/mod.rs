@@ -177,8 +177,8 @@ pub use loop_area::{
 /// Whether `predicate` is decided by a face's mass-properties reading:
 /// a name of a family declared in this module or under it.
 #[must_use]
-pub fn decided_by_props(predicate: &str) -> bool {
-    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
+pub fn decided_by_props(predicate: geom_core::Predicate) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: geom_core::Predicate) -> bool {
         D::of(predicate).is_some()
     }
     [
@@ -1600,22 +1600,22 @@ mod tests {
         vec![
             PropsError::Unimplemented,
             PropsError::NotIsoRectangle {
-                what: RimRead::Level.key(),
+                what: RimRead::Level.erased(),
             },
             PropsError::OffSurface {
-                what: RimRead::Fit.key(),
+                what: RimRead::Fit.erased(),
             },
             PropsError::SpanUncertified {
-                what: RimRead::SpanWinding.key(),
+                what: RimRead::SpanWinding.erased(),
             },
             PropsError::Defect {
-                what: MeridianRead::Radial.key(),
+                what: MeridianRead::Radial.erased(),
             },
             PropsError::SphereLoop {
-                what: SphereFaceRead::LoopCusp.key(),
+                what: SphereFaceRead::LoopCusp.erased(),
             },
             PropsError::ConeLoop {
-                what: ConeFaceRead::LoopVertex.key(),
+                what: ConeFaceRead::LoopVertex.erased(),
             },
             PropsError::HolesExceedFace,
             PropsError::SenseContradicted,

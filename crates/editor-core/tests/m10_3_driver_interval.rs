@@ -1328,7 +1328,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
         assert_eq!(
             turns,
             [(
-                profile::Gate::PathJunctionTurn.key(),
+                profile::Gate::PathJunctionTurn.erased(),
                 geom_core::Sign::Positive,
                 geom_core::Sign::Negative
             )],
@@ -1459,7 +1459,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
         .collect();
     assert_eq!(
         slivers.first(),
-        Some(&topo::PoseQueryRead::UnitNorm.key()),
+        Some(&topo::PoseQueryRead::UnitNorm.erased()),
         "classes were {:?}",
         v.refused()
             .iter()

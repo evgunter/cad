@@ -383,11 +383,11 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         })
         .collect();
     assert!(
-        named
-            .iter()
-            .any(|(p, from, to)| *p == profile::Gate::PathJunctionTurn.erased()
+        named.iter().any(
+            |(p, from, to)| *p == profile::Gate::PathJunctionTurn.erased()
                 && *from == geom_core::Sign::Positive
-                && *to == geom_core::Sign::Negative),
+                && *to == geom_core::Sign::Negative
+        ),
         "the flip was not named: {named:?}"
     );
 }
@@ -559,8 +559,8 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::resolve::VerdictVe
     let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
         .expect("the evaluation is of the document");
     let representation = [
-        profile::Gate::CanonicalOrderX.key(),
-        profile::Gate::CanonicalOrderY.key(),
+        profile::Gate::CanonicalOrderX.erased(),
+        profile::Gate::CanonicalOrderY.erased(),
     ];
     for row in &mut vector.rows {
         row.verdicts

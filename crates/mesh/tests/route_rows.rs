@@ -144,7 +144,7 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
                 measured
                     && matches!(e, topo::BooleanError::Escalated { .. })
                     && read.contains("SectorSide")
-                    && read.contains(geom_brep::WallRead::Departure.key()),
+                    && read.contains(geom_brep::WallRead::Departure.erased()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
                  x0 0.3 turned 0.3 at ε 1e-6, escalated on geom_brep::WallRead::Departure; got {e:?}",
                 Tol::witness().eps()

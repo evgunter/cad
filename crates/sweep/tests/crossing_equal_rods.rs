@@ -299,7 +299,7 @@ fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
     );
     let decided = |name: &str| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
     assert!(
-        decided(geom_brep::EdgeFacePose::PlaneOffset.key()),
+        decided(geom_brep::EdgeFacePose::PlaneOffset.erased()),
         "the bisector plane's offset is decided"
     );
 }

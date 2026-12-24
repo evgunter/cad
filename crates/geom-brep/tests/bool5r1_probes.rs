@@ -245,7 +245,7 @@ fn probe_two_full_circle_meridians_are_the_non_simple_residual() {
         )
         .map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopCusp.key()
+            what: geom_brep::SphereFaceRead::LoopCusp.erased()
         })
     );
 }

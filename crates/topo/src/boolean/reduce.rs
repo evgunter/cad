@@ -3265,9 +3265,9 @@ fn junction_side_premises<T: Decide>(spread: T, rim_radius: T, reach: T) -> bool
     let proven =
         |name, m: T| geom_core::k_stats::prove(name, Margin::sign_of(m)) == Ok(Sign::Positive);
     proven(
-        ReduceRead::JunctionReach.key(),
+        ReduceRead::JunctionReach.erased(),
         reach * T::from_f64(0.5) - spread,
-    ) && proven(ReduceRead::JunctionRimReach.key(), rim_radius - spread)
+    ) && proven(ReduceRead::JunctionRimReach.erased(), rim_radius - spread)
 }
 
 /// The rest of `[t0, t1]` past the window at `end`, which ends at `at`.
@@ -5433,7 +5433,7 @@ fn spline_off_carrier<T: Decide>(
                 .map(|&(fu, fv)| sheet.eval(at(u[0], u[1], fu), at(v[0], v[1], fv)))
                 .collect();
             matches!(
-                variety.read_piece(&points, ReduceRead::SplineSheetOffCarrier.key(), band),
+                variety.read_piece(&points, ReduceRead::SplineSheetOffCarrier.erased(), band),
                 Ok(Piece::Off)
             )
         })
@@ -11853,7 +11853,7 @@ mod touch_sheets_part_rows {
         );
         assert_eq!(
             read(-small).unwrap_err().source().predicate,
-            Some(super::TOUCH_SHEETS_PART.straddle.key()),
+            Some(super::TOUCH_SHEETS_PART.straddle.erased()),
             "a Zero over a Negative straddles"
         );
     }

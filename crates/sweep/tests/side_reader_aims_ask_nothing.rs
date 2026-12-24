@@ -121,8 +121,8 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
 /// period's half-turn marks.
 #[cfg(feature = "probe")]
 const FOOT: [&str; 2] = [
-    geom::AzimuthCut::Near.key(),
-    geom_core::period::PeriodRow::NearMark.key(),
+    geom::AzimuthCut::Near.erased(),
+    geom_core::period::PeriodRow::NearMark.erased(),
 ];
 
 /// **No aim at a cylinder wall takes a circle foot**: on the rod and on

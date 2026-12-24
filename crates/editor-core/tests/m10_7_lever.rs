@@ -321,7 +321,7 @@ fn a_large_tilt_still_refuses_typed() {
     let e = measures(10.0e-3, std::f64::consts::FRAC_PI_4)
         .expect_err("two planes at 45 degrees are not parallel");
     assert!(
-        e.contains(geom_brep::PoseRead::PlanesParallel.key()),
+        e.contains(geom_brep::PoseRead::PlanesParallel.erased()),
         "the refusal names the predicate that decided it: {e}"
     );
 }
@@ -370,7 +370,7 @@ fn a_tilt_only_the_extent_can_decide_is_decided() {
         ),
     };
     assert!(
-        e.contains(geom_brep::PoseRead::PlanesParallel.key()),
+        e.contains(geom_brep::PoseRead::PlanesParallel.erased()),
         "the refusal names the predicate that decided it: {e}"
     );
 }

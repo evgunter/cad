@@ -122,7 +122,7 @@ fn corner_tag_dependent_normals_refuses_definitely() {
             let margin = margin.expect("the decided refusal carries its margin");
             assert_eq!(
                 margin.predicate,
-                sweep::blend::BlendDecision::CornerIndependence.key()
+                sweep::blend::BlendDecision::CornerIndependence.erased()
             );
             assert_eq!(margin.sign, Sign::Zero, "|det| = 0 decides Zero");
             assert_eq!(
@@ -535,7 +535,7 @@ fn trio_convexity_sign() {
     assert_eq!(link.convexity, Convexity::Convex);
     assert_eq!(
         link.convexity_margin.predicate,
-        geom_brep::WedgeRead::Sign.key()
+        geom_brep::WedgeRead::Sign.erased()
     );
     assert_eq!(link.convexity_margin.sign, Sign::Positive);
     // The sign decides which body the blend builds, so the blend records
@@ -831,7 +831,7 @@ fn assert_coaxiality_carried(miss: PairMiss, departure: f64, verb: &str) {
     };
     assert_eq!(
         margin.predicate,
-        sweep::blend::BlendDecision::SupportCoaxiality.key(),
+        sweep::blend::BlendDecision::SupportCoaxiality.erased(),
         "{verb}"
     );
     assert_eq!(margin.sign, Sign::Positive, "{verb}: decided off the axis");

@@ -620,7 +620,7 @@ fn revolve_tau_door_is_margined_not_raw() {
         "got {e}"
     );
     assert!(
-        e.contains(editor_core::eval::EvalRead::RevolveFullTurn.key()),
+        e.contains(editor_core::eval::EvalRead::RevolveFullTurn.erased()),
         "predicate must be k_stats-named: {e}"
     );
     // Definite partial: strictly less volume.

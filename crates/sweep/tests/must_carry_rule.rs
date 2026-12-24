@@ -901,8 +901,8 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     // second-order pass read on the smooth pair only.
     let first_order = |samples: &[geom_core::k_stats::MarginSample]| {
         [
-            geom_brep::WedgeRead::Arm.key(),
-            geom_brep::WedgeRead::Wedge.key(),
+            geom_brep::WedgeRead::Arm.erased(),
+            geom_brep::WedgeRead::Wedge.erased(),
         ]
         .map(|name| samples.iter().filter(|s| s.predicate == name).count())
     };
@@ -1011,7 +1011,7 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     );
     let finish = crate::contact_edge_must_carry::finish_spend(
         &body,
-        geom_brep::WedgeRead::SecondOrder.key(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         Tol::witness(),
     );
     assert_eq!(

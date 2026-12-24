@@ -1830,7 +1830,7 @@ mod tests {
     /// take one route, so a logged route would not part them here.
     #[test]
     fn the_census_reads_a_curved_meeting_off_the_log() {
-        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
+        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<geom_core::Predicate> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
             verdicts
                 .filter(|p| geom_brep::curve_pair::decided_by_curve_pair(p))

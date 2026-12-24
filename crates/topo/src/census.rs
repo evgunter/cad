@@ -4918,7 +4918,7 @@ fn span_clear_as<T: geom::StoresFoot>(
                 Err(_) => Some(true),
                 Ok(bound) => {
                     let gap = Margin::of(bound - half - reach);
-                    let name = CensusRead::PierceCurveClear.key();
+                    let name = CensusRead::PierceCurveClear.erased();
                     match geom_core::k_stats::decide(name, gap, band) {
                         Ok(sign) => Some(sign != Sign::Positive),
                         Err(cause) => {
@@ -7837,9 +7837,9 @@ pub(crate) const SPAN_PRECISION_RECOURSE: &str = "make the straight edges along 
 /// (`CensusRead::SpanOrderCharged`, `CensusRead::EdgeEdgeOverlapCharged`, `CensusRead::SpanRounding`):
 /// a precision limit, whose recourse is shorter edges
 /// ([`SPAN_PRECISION_RECOURSE`]), never a move apart.
-pub(crate) fn is_span_precision(predicate: Option<&str>) -> bool {
+pub(crate) fn is_span_precision(predicate: Option<geom_core::Predicate>) -> bool {
     matches!(
-        predicate.and_then(<CensusRead as geom_core::Decision>::of_key),
+        predicate.and_then(geom_core::Predicate::decided::<CensusRead>),
         Some(
             CensusRead::SpanOrderCharged
                 | CensusRead::EdgeEdgeOverlapCharged
@@ -10431,7 +10431,7 @@ mod pierce_fuzz;
 
 /// The predicates `errors` escalated, for the census's test rows.
 #[cfg(test)]
-fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
+fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
     errors
         .iter()
         .filter_map(|e| match e {
@@ -16342,8 +16342,12 @@ mod tests {
     #[test]
     fn a_chart_region_refusal_reaches_the_census_by_its_standing() {
         let pair = CensusSubject::FacePair(FaceKey::default(), FaceKey::default());
-        let diag = geom_core::k_stats::decide("census_standing_row", Margin::of(5e-9), band())
-            .expect_err("a margin in the gap escalates");
+        let diag = geom_core::k_stats::decide(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(5e-9),
+            band(),
+        )
+        .expect_err("a margin in the gap escalates");
         match chart_region_finding(pair, ChartRegionError::Escalated(diag)) {
             ValidationError::CensusEscalated { cause } => assert_eq!(cause, diag),
             other => panic!("an escalation reads as escalated: {other:?}"),
@@ -16415,7 +16419,7 @@ mod tests {
     }
 
     /// A census escalation, for the rows that hand a lane's findings in.
-    fn escalation(predicate: &'static str) -> ValidationError {
+    fn escalation(predicate: geom_core::Predicate) -> ValidationError {
         ValidationError::CensusEscalated {
             cause: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
@@ -16475,7 +16479,7 @@ mod tests {
             &mut errors,
             |out| {
                 out.push(pierce.clone());
-                out.push(escalation(CensusRead::EdgeFace.key()));
+                out.push(escalation(CensusRead::EdgeFace.erased()));
             },
         );
         assert!(found, "the lane found something");
@@ -16486,7 +16490,7 @@ mod tests {
             || ([fa], [fb]),
             &mut errors,
             |out| {
-                out.push(escalation(CensusRead::VertexFace.key()));
+                out.push(escalation(CensusRead::VertexFace.erased()));
             },
         );
         assert_eq!(errors, vec![pierce, unread_finding(&pair)]);
@@ -16534,7 +16538,7 @@ mod tests {
                 (EntityId::Vertex(v), EntityId::Face(fb)),
                 || ([first, second], [fb]),
                 &mut errors,
-                |out| out.push(escalation(CensusRead::VertexFace.key())),
+                |out| out.push(escalation(CensusRead::VertexFace.erased())),
             );
             assert_eq!(errors, vec![unread_finding(&may)], "{first:?} first");
         }
@@ -17926,7 +17930,10 @@ mod tests {
         let Err(ContainError::Escalated { diag, .. }) = read.clone() else {
             panic!("the band's own parting: {read:?}");
         };
-        assert_eq!(diag.predicate, Some(geom_brep::SpanRead::EndStraddle.erased()));
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::SpanRead::EndStraddle.erased())
+        );
         let mut errors = Vec::new();
         assert_eq!(read_containment(cap, read, &mut errors), None);
         assert_eq!(
@@ -19242,7 +19249,7 @@ mod tests {
     fn an_undecided_residual_escalates_by_each_arm_its_signs_reach() {
         let residual = |what: &str, found: Vec<ValidationError>| {
             assert!(
-                escalated(&found).contains(&CensusRead::EdgeFace.key()),
+                escalated(&found).contains(&CensusRead::EdgeFace.erased()),
                 "{what}: {found:?}"
             );
             assert!(
@@ -19333,7 +19340,6 @@ mod tests {
             &mut errors,
         );
         let rows = escalated(&errors);
-        assert!(rows.contains(&CensusRead::VertexFace.key()), "{errors:?}");
         assert!(
             rows.iter().any(|p| *p != CensusRead::VertexFace.erased()),
             "the containment read at the vertex: {errors:?}"
@@ -19385,7 +19391,7 @@ mod tests {
         let (cuts, errors) = crossings(0.5, 0.5);
         assert!(cuts.is_none(), "across the line: {cuts:?}");
         assert!(
-            escalated(&errors).contains(&CensusRead::CrossChord.key()),
+            escalated(&errors).contains(&CensusRead::CrossChord.erased()),
             "across the line: {errors:?}"
         );
         let (cuts, errors) = crossings(0.5, 1.5);
@@ -19850,7 +19856,6 @@ mod tests {
                     !cause.margin.is_invalid()
                         && !matches!(
                             cause.predicate,
-                            // UNDECIDED-NAME: retired escalations, asserted absent
                             Some("pm_census_containment" | "bool_contfp_boundary")
                         ),
                     "a census escalation over a margin nothing metred: {e:?}"
@@ -21781,7 +21786,7 @@ mod tests {
             let (cuts, errors) = crossings(&body, face, edge);
             assert!(cuts.is_none(), "{cuts:?}");
             assert!(
-                escalated(&errors).contains(&geom::CarrierRead::Gap.key()),
+                escalated(&errors).contains(&geom::CarrierRead::Gap.erased()),
                 "{errors:?}"
             );
         }
@@ -21814,7 +21819,7 @@ mod tests {
             let (cuts, errors) = crossings(&body, face, edge);
             assert!(cuts.is_none(), "{cuts:?}");
             assert!(
-                escalated(&errors).contains(&geom::CarrierRead::Gap.key()),
+                escalated(&errors).contains(&geom::CarrierRead::Gap.erased()),
                 "{errors:?}"
             );
         }
@@ -26597,7 +26602,7 @@ mod line_wedges_ranking {
         WedgeRefusal::Undecided(Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         })
     }

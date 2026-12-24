@@ -361,7 +361,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
 
 /// The predicate the rod's subtract stops on: the departure reading of a
 /// bound's side of the box face.
-const SECTOR_SIDE: &str = geom_brep::WallRead::Departure.key();
+const SECTOR_SIDE: geom_core::Predicate = geom_brep::WallRead::Departure.erased();
 
 /// The site label of a rod row: its scale and the tilt's index in the
 /// row's sines.

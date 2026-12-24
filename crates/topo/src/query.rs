@@ -668,7 +668,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let refused = UnitVec3::new(
             Vec3::new(1e-180, 0.0, 0.0),
-            PoseQueryRead::UnitNorm.key(),
+            PoseQueryRead::UnitNorm.erased(),
             band,
         )
         .expect_err("a direction with no measurable length is refused");

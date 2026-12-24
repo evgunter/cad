@@ -201,7 +201,7 @@ impl<T: Decide> Picture<T> for Point3<T> {
     }
 
     fn turn_zero(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Unsettled<T> {
-        Unsettled::Zero(LinkRead::Wedge.key(), wedge_distance(p, m, self, x, rd))
+        Unsettled::Zero(LinkRead::Wedge.erased(), wedge_distance(p, m, self, x, rd))
     }
 
     fn ahead(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
@@ -209,7 +209,7 @@ impl<T: Decide> Picture<T> for Point3<T> {
     }
 
     fn ahead_zero(self, p: Point3<T>, x: Self, rd: Reading<T>) -> Unsettled<T> {
-        Unsettled::Zero(LinkRead::Ahead.key(), ahead_distance(p, self, x, rd))
+        Unsettled::Zero(LinkRead::Ahead.erased(), ahead_distance(p, self, x, rd))
     }
 
     fn side_along(self, p: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
@@ -327,7 +327,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let rd = self.against_plane(p, s, rd);
         Dir::side(
             self,
-            (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+            (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
             s.outward,
             rd,
         )
@@ -346,7 +346,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let rd = rd.over(self.apart(x));
         Dir::turn(
             self,
-            (LinkRead::Wedge.key(), LinkRead::WedgeStraddle.key()),
+            (LinkRead::Wedge.erased(), LinkRead::WedgeStraddle.erased()),
             m,
             x,
             rd,
@@ -357,7 +357,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     fn turn_zero(self, _: Point3<T>, m: Vec3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
         let across = m.cross(self.unit().get());
         Unsettled::Zero(
-            LinkRead::Wedge.key(),
+            LinkRead::Wedge.erased(),
             Distance::of_dirs(self, across, x, geom_brep::LeverSide::Above),
         )
     }
@@ -367,7 +367,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let rd = rd.over(self.apart(x));
         Dir::ahead(
             self,
-            (LinkRead::Ahead.key(), LinkRead::AheadStraddle.key()),
+            (LinkRead::Ahead.erased(), LinkRead::AheadStraddle.erased()),
             x,
             rd,
         )
@@ -376,7 +376,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     fn ahead_zero(self, _: Point3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
         Unsettled::Zero(
-            LinkRead::Ahead.key(),
+            LinkRead::Ahead.erased(),
             Distance::of_dirs(self, self.unit().get(), x, geom_brep::LeverSide::Above),
         )
     }
@@ -389,7 +389,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let rd = rd.over(self.apart(x));
         Dir::against(
             self,
-            (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+            (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
             m,
             x,
             rd,
@@ -499,7 +499,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let name = arc.name();
         let rd = rd.over(self.apart(w));
         let d = metric::settle_at_sides(
-            (name, LinkRead::ArcStraddle.key()),
+            (name, LinkRead::ArcStraddle.erased()),
             &[self.spreads(), w.spreads()],
             |side| (Distance::of_chord(self, w, side), rd),
         )?;

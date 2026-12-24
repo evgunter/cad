@@ -569,7 +569,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
         for seed in [0.0, PI / 3.0, PI, 5.0 * PI / 3.0, TAU, mid] {
             k_stats::start_recording();
             let got = span.contact(centre, p(seed), band());
-            let names: Vec<&str> = k_stats::take_samples()
+            let names: Vec<geom_core::Predicate> = k_stats::take_samples()
                 .iter()
                 .map(|s| s.predicate)
                 .collect();
@@ -584,7 +584,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
             assert!(placed.is_empty(), "{label}: a side was read: {placed:?}");
             assert!(
-                names.contains(&geom::CarrierRead::Gap.key()),
+                names.contains(&geom::CarrierRead::Gap.erased()),
                 "{label}: the carrier's reading is not recorded: {names:?}"
             );
         }

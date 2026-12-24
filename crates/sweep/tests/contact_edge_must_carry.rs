@@ -778,7 +778,7 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
     );
     let finish = crate::contact_edge_must_carry::finish_spend(
         &out.body,
-        geom_brep::WedgeRead::SecondOrder.key(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         tol(),
     );
     assert_eq!(
@@ -867,7 +867,7 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
 #[cfg(feature = "probe")]
 pub(crate) fn finish_spend(
     body: &Body<geom_core::Probe>,
-    predicate: &str,
+    predicate: geom_core::Predicate,
     tol: geom_core::Tol,
 ) -> usize {
     geom_core::k_stats::start_recording();

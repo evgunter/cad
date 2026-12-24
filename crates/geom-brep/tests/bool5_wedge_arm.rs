@@ -307,7 +307,7 @@ fn a_coplanar_slit_refuses_typed_in_both_senses() {
             )
             .map(|_| ()),
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::LoopCusp.key()
+                what: geom_brep::SphereFaceRead::LoopCusp.erased()
             }),
             "sense = {sense}"
         );

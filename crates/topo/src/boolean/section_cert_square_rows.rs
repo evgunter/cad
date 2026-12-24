@@ -297,22 +297,22 @@ fn square_wall_tangencies_refuse() {
         (
             "tangent to the top edge",
             (1.0, 0.3, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "tangent to the bottom edge",
             (1.0, -0.3, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "touching T₊ from outside",
             (2.7, 0.0, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "touching T₊ from inside",
             (2.3, 0.0, 0.2),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
     ] {
         let w = wall(k);

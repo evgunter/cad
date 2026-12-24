@@ -1401,7 +1401,7 @@ mod tests {
         let band = Band::new(1e-6, 1e-3).expect("a well-ordered band");
         let p = Point3::new(3.0, 4.0, -2.0);
         let at = |v| PoseValue::Plane {
-            normal: UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band)
+            normal: UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band)
                 .expect("a vector with a length"),
             offset: 0.0,
         };
@@ -1416,7 +1416,7 @@ mod tests {
         let band = Band::new(1e-6, 1e-3).expect("a well-ordered band");
         let up = UnitVec3::new(
             Vec3::new(0.0, 0.0, 1.0),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             band,
         )
         .expect("a unit z");

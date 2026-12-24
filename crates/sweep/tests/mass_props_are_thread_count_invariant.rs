@@ -458,7 +458,7 @@ fn the_roster_records_the_props_lanes_own_verdicts() {
         "the described-spline body carries no quadrature pad — the roster no longer reaches \
          the quadrature lane: {measured:?}"
     );
-    let props: Vec<&str> = log
+    let props: Vec<geom_core::Predicate> = log
         .verdicts
         .iter()
         .map(|v| v.predicate)

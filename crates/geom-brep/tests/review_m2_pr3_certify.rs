@@ -647,9 +647,9 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
 fn sub_eps_arm_quotes() -> &'static str {
     let b = band();
     if b.offer_deciding(0.5 * eps()).is_some() {
-        geom_brep::WedgeRead::ArmWedge.key()
+        geom_brep::WedgeRead::ArmWedge.erased()
     } else {
-        geom_brep::WedgeRead::Arm.key()
+        geom_brep::WedgeRead::Arm.erased()
     }
 }
 

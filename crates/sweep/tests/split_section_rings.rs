@@ -1559,7 +1559,7 @@ fn the_anchors_interval_loss(scalar: &str, refusal: &impl core::fmt::Debug) -> b
     scalar == "Interval"
         && tol().eps() == 1e-12
         && text.contains("EndpointEnd")
-        && text.contains(geom_brep::CertifyRead::EndpointEnd.key())
+        && text.contains(geom_brep::CertifyRead::EndpointEnd.erased())
         && text.contains("hi: 1.1102627088379286e-12")
 }
 

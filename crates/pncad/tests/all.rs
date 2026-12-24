@@ -800,11 +800,14 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            // UNDECIDED-NAME: an enclosure cause built to read its escalation sentence
-            predicate: Some("face_orientation"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }),
-        (band, Some("face_orientation"), "enclosure")
+        (
+            band,
+            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            "enclosure"
+        )
     );
     assert_eq!(
         escalation_is_readable(&Indeterminate {
@@ -5939,7 +5942,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
             .filter(|v| {
                 pncad::geom::RadiusMint::ALL
                     .iter()
-                    .any(|m| m.key() == v.predicate)
+                    .any(|m| m.erased() == v.predicate)
             })
             .count(),
         Err(_) => 0,
@@ -8379,14 +8382,14 @@ mod unit_vector_witness_through_the_facade {
         let origin = Point3::new(1.0, 2.0, 3.0);
         let normal = UnitVec3::new(
             Vec3::new(0.0, 0.0, 2.5),
-            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm.erased(),
             band,
         )
         .unwrap();
         let ao = Point3::origin();
         let dir = UnitVec3::new(
             Vec3::new(3.0, 4.0, 0.0),
-            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm.erased(),
             band,
         )
         .unwrap();
@@ -8453,7 +8456,7 @@ mod unit_vector_witness_through_the_facade {
         assert_eq!(
             UnitVec3::new(
                 Vec3::new(0.0, 0.0, 0.0),
-                pncad::topo::PoseQueryRead::UnitNorm.key(),
+                pncad::topo::PoseQueryRead::UnitNorm.erased(),
                 band
             )
             .err(),
@@ -8630,14 +8633,14 @@ mod the_hollowed_box_through_the_facade {
 
 /// The three consistency checks D1 puts on a stored arc.
 const CONSISTENCY: [&str; 4] = [
-    Gate::ArcRadius.key(),
-    Gate::ArcStartOnCarrier.key(),
-    Gate::ArcLanding.key(),
-    Gate::ArcSweepRange.key(),
+    Gate::ArcRadius.erased(),
+    Gate::ArcStartOnCarrier.erased(),
+    Gate::ArcLanding.erased(),
+    Gate::ArcSweepRange.erased(),
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
-fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {
+fn consistency_asked(run: impl FnOnce()) -> Vec<geom_core::Predicate> {
     let bracket = pncad::geom_core::k_stats::Bracket::open();
     run();
     let recorded = bracket.finish();
@@ -8737,7 +8740,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
         let _ = Profile::new(SketchPlane::xy(), vec![far_d_shape(tol).into()]).validate(tol);
     });
     assert!(
-        asked.contains(&Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.erased()),
         "the table decides the checks: {asked:?}"
     );
 }
@@ -8779,7 +8782,7 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
         pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
     });
     assert!(
-        asked.contains(&Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.erased()),
         "the tables decide the checks: {asked:?}"
     );
 }

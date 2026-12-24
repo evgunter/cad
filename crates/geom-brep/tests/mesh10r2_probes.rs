@@ -99,7 +99,7 @@ fn m10r2_a_gap_between_same_id_pieces_refuses_at_the_contiguity_test() {
         ctl.flux, ctl.area
     );
     let meet = PropsError::SpanUncertified {
-        what: geom_brep::MeridianRead::PiecesMeet.key(),
+        what: geom_brep::MeridianRead::PiecesMeet.erased(),
     };
     assert_eq!(door, Err(meet.clone()));
     assert_eq!(flux.map(|_| ()), Err(PropsError::ChartLoopOpen));

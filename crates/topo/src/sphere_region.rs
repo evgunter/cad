@@ -550,7 +550,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let corner = self.center + (a * cos + side * sin) * self.radius;
         let end = End {
             place: first.arc(corner),
-            row: SphereRegionRead::Corner.key(),
+            row: SphereRegionRead::Corner.erased(),
             open: false,
         };
         // The parallel about `a` through the corner, starting along

@@ -1114,7 +1114,7 @@ fn coaxiality_is_decided_by_the_measured_distance() {
         let (decided, margin) = s.coincidence().expect("the coaxiality is recorded");
         assert_eq!(
             decided.name(),
-            geom_brep::CsDecision::Coaxial.key(),
+            geom_brep::CsDecision::Coaxial.erased(),
             "{label}"
         );
         let geom_core::ErrorTextReading::Value(d) = margin.diagnostic_f64_for_error_text() else {
@@ -1710,7 +1710,10 @@ fn cc_axes_parallel_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::CcDecision::Parallel.erased()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::CcDecision::Parallel.erased())
+    );
 }
 
 /// `geom_brep::CcDecision::Coaxial` in-band: parallel equal-radius cylinders 3ε apart are
@@ -1735,7 +1738,10 @@ fn cc_coaxial_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::CcDecision::Coaxial.erased()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::CcDecision::Coaxial.erased())
+    );
 }
 
 /// `geom_brep::SectionPoseRead::PlaneConeApexSection` in-band: an apex-through plane whose two-line
@@ -2341,7 +2347,7 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
             (ring.major_radius().to_bits(), ring.minor_radius().to_bits()),
         );
     }
-    let ring_rows: Vec<&str> = recorded
+    let ring_rows: Vec<geom_core::Predicate> = recorded
         .verdicts
         .iter()
         .map(|v| v.predicate)
@@ -2876,13 +2882,13 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
             "aperture sin",
             &cone_at(s.asin()),
             cyl_r(0.5),
-            geom_brep::SectionPoseRead::ConeCylinderSin.key(),
+            geom_brep::SectionPoseRead::ConeCylinderSin.erased(),
         ),
         (
             "aperture cos",
             &cone_at(s.acos()),
             cyl_r(0.5),
-            geom_brep::SectionPoseRead::ConeCylinderCos.key(),
+            geom_brep::SectionPoseRead::ConeCylinderCos.erased(),
         ),
     ] {
         let err = cone_cylinder_section(cone, &cyl, ExtentBall::fixture(apex, 1.0), band())

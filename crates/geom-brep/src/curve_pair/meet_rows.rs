@@ -2376,7 +2376,10 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
 }
 
 /// The verdicts `rec` holds on `predicate`, in order.
-fn verdicts_on(rec: &geom_core::k_stats::Detached, predicate: &str) -> Vec<geom_core::Sign> {
+fn verdicts_on(
+    rec: &geom_core::k_stats::Detached,
+    predicate: geom_core::Predicate,
+) -> Vec<geom_core::Sign> {
     rec.recorded()
         .verdicts
         .iter()
@@ -2427,13 +2430,13 @@ fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
         panic!("the walk reads the joint: {got:?}")
     };
     assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.key());
+    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.erased());
     assert!(
         !held.is_empty() && held.iter().all(|&s| s == geom_core::Sign::Positive),
         "every pair held at the joint proves its one-sided basin: {held:?}"
     );
     assert!(
-        !verdicts_on(&rec, PairWalkRead::Basin.key()).contains(&geom_core::Sign::Positive),
+        !verdicts_on(&rec, PairWalkRead::Basin.erased()).contains(&geom_core::Sign::Positive),
         "the two-sided basin proves nowhere at the joint"
     );
 }
@@ -3220,7 +3223,7 @@ fn a_segment_across_a_thin_ellipses_vertex_meets_it_at_a_root() {
             ("ellipse first", meet(&sb, &sa, tight)),
         ] {
             let slant = MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::SlantTight.key(),
+                row: EdgePairPose::SlantTight.erased(),
             });
             if slanted {
                 assert!(
@@ -3297,7 +3300,7 @@ fn a_segment_slanted_over_a_thin_ellipses_vertex_refuses_at_a_tight_band() {
     ] {
         assert!(
             matches!(&got, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::SlantTight.key(),
+                row: EdgePairPose::SlantTight.erased(),
             })),
             "{order}: the slant refused: {got:?}"
         );

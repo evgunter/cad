@@ -413,31 +413,31 @@ fn ellipse_stretched(c: &Cone, d: f64) -> Spec {
 
 const PERTURBED: [Perturbed; 7] = [
     Perturbed {
-        name: geom_brep::RimRead::Fit.key(),
+        name: geom_brep::RimRead::Fit.erased(),
         build: rim_too_wide,
     },
     Perturbed {
-        name: geom_brep::ConeFaceRead::CircleTilt.key(),
+        name: geom_brep::ConeFaceRead::CircleTilt.erased(),
         build: rim_tilted,
     },
     Perturbed {
-        name: geom_brep::ConeFaceRead::CircleOffAxis.key(),
+        name: geom_brep::ConeFaceRead::CircleOffAxis.erased(),
         build: rim_off_axis,
     },
     Perturbed {
-        name: geom_brep::MeridianRead::OnSurface.key(),
+        name: geom_brep::MeridianRead::OnSurface.erased(),
         build: generator_turned,
     },
     Perturbed {
-        name: geom_brep::MeridianRead::OnSurface.key(),
+        name: geom_brep::MeridianRead::OnSurface.erased(),
         build: generator_turned_far,
     },
     Perturbed {
-        name: geom_brep::MeridianRead::OnSurface.key(),
+        name: geom_brep::MeridianRead::OnSurface.erased(),
         build: generator_off_apex,
     },
     Perturbed {
-        name: geom_brep::ConeFaceRead::EllipseOnCone.key(),
+        name: geom_brep::ConeFaceRead::EllipseOnCone.erased(),
         build: ellipse_stretched,
     },
 ];
@@ -498,7 +498,7 @@ fn the_needle_generator_refuses_by_its_own_name() {
             assert_eq!(
                 got,
                 Err(PropsError::OffSurface {
-                    what: geom_brep::MeridianRead::OnSurface.key()
+                    what: geom_brep::MeridianRead::OnSurface.erased()
                 }),
                 "{c:?} {lane}"
             );
@@ -555,7 +555,7 @@ fn an_ellipse_arc_past_a_period_refuses_by_name() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
+                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.erased()
                 }),
                 "{c:?} {lane}"
             );
@@ -593,7 +593,7 @@ fn an_ellipse_span_is_metered_at_its_smaller_semi_axis() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
+                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.erased()
                 }),
                 "{c:?} {lane}: an overrun past the bound"
             );
@@ -800,8 +800,8 @@ mod between_samples {
     /// refusal or escalation naming the nappe or the on-cone bound.
     fn incidence_passed(r: &Result<(), PropsError>) -> bool {
         let named = format!("{r:?}");
-        !(named.contains(geom_brep::ConeFaceRead::EllipseOnCone.key())
-            || named.contains(geom_brep::ConeFaceRead::EllipseNappe.key()))
+        !(named.contains(geom_brep::ConeFaceRead::EllipseOnCone.erased())
+            || named.contains(geom_brep::ConeFaceRead::EllipseNappe.erased()))
     }
 
     #[test]
@@ -820,7 +820,7 @@ mod between_samples {
                     "ratio {ratio} from {t0}: the fixture is only {off:e} off the cone"
                 );
                 let want = Err(PropsError::OffSurface {
-                    what: geom_brep::ConeFaceRead::EllipseOnCone.key(),
+                    what: geom_brep::ConeFaceRead::EllipseOnCone.erased(),
                 });
                 assert_eq!(
                     verdict::<f64>(&p, t0, t1),
@@ -906,7 +906,7 @@ mod between_samples {
     #[test]
     fn an_ellipse_through_the_apex_plane_refuses_as_off_its_nappe() {
         let want = Err(PropsError::OffSurface {
-            what: geom_brep::ConeFaceRead::EllipseNappe.key(),
+            what: geom_brep::ConeFaceRead::EllipseNappe.erased(),
         });
         for e in [
             El {

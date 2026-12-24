@@ -138,9 +138,9 @@ pub(super) fn near_cells(
 /// bounds such a refusal.
 pub(super) fn region_cut(row: &str) -> bool {
     const ROWS: [&str; 3] = [
-        geom_brep::RulingRead::Cut.key(),
-        geom_brep::RulingRead::Monotone.key(),
-        geom_brep::RulingRead::Branch.key(),
+        geom_brep::RulingRead::Cut.erased(),
+        geom_brep::RulingRead::Monotone.erased(),
+        geom_brep::RulingRead::Branch.erased(),
     ];
     ROWS.iter()
         .any(|r| row == *r || row.strip_suffix("Straddle") == Some(*r))

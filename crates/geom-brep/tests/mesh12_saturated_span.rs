@@ -35,13 +35,13 @@ const TAU: f64 = core::f64::consts::TAU;
 /// The sphere under every row: R = 10 mm about +Z at the origin.
 const RS: f64 = 0.010;
 /// The winding decide the doors refuse under.
-const NAME: &str = geom_brep::MeridianRead::SpanWinding.key();
+const NAME: geom_core::Predicate = geom_brep::MeridianRead::SpanWinding.erased();
 /// The forward decide the doors refuse under.
-const FORWARD: &str = geom_brep::MeridianRead::SpanForward.key();
+const FORWARD: geom_core::Predicate = geom_brep::MeridianRead::SpanForward.erased();
 /// The winding decide the flux lane and the material sign refuse under.
-const ARC_NAME: &str = geom_brep::SphereFaceRead::ArcSpanWinding.key();
+const ARC_NAME: geom_core::Predicate = geom_brep::SphereFaceRead::ArcSpanWinding.erased();
 /// The forward decide the flux lane and the material sign refuse under.
-const ARC_FORWARD: &str = geom_brep::SphereFaceRead::ArcSpanForward.key();
+const ARC_FORWARD: geom_core::Predicate = geom_brep::SphereFaceRead::ArcSpanForward.erased();
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()

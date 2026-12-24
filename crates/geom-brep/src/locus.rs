@@ -75,7 +75,7 @@ pub enum TangentLocusError {
         /// `true`: definite clearance; `false`: definite crossing.
         apart: bool,
         /// The row whose definite verdict refused the tangency.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// That row's reading.
         decided: Decided,
     },
@@ -419,7 +419,7 @@ fn plane_cylinder_locus<T: Decide>(
     frame: &RuledFrame<T>,
     band: Band,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
-    let gap = SectionPoseRead::PlaneCylinderGap.key();
+    let gap = SectionPoseRead::PlaneCylinderGap.erased();
     let (parallel, axis_log) = geom_core::k_stats::detached(|| ruled_parallel(frame, band));
     let parallel = match parallel {
         Ok(parallel) => {
@@ -658,12 +658,8 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `r·|a × n|`: the wall's reach across the locus, a length.
-        let across = UnitVec3::new(
-            pc.a.get().cross(pc.n) * pc.r.get(),
-            LocusRead::Across.key(),
-            band,
-        )
-        .ok()?;
+        let across =
+            UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), LocusRead::Across, band).ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
             at: across.get().dot(frame.o - Point3::origin()),
@@ -690,7 +686,7 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `|a1 × d_vec| = |d_vec|`, the axes' offset, a length.
-        let across = UnitVec3::new(a1.cross(axes.d_vec), LocusRead::Across.key(), band).ok()?;
+        let across = UnitVec3::new(a1.cross(axes.d_vec), LocusRead::Across, band).ok()?;
         let foot2 = axes.foot1 + axes.d_vec;
         let turn = (a1 - a2).norm().min((a1 + a2).norm());
         Some(Self {
@@ -773,7 +769,7 @@ impl<T: Decide> Section<T> {
 fn definite_over_in_band(
     diag: Indeterminate,
     axis_log: geom_core::k_stats::Detached,
-    refute: impl FnOnce() -> Option<(bool, &'static str, Decided)>,
+    refute: impl FnOnce() -> Option<(bool, geom_core::Predicate, Decided)>,
 ) -> TangentLocusError {
     let (refuted, gap_log) = geom_core::k_stats::detached(refute);
     match refuted {
@@ -804,7 +800,7 @@ enum CylinderGap {
     /// and its reading.
     NotTangent {
         apart: bool,
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         decided: Decided,
     },
 }
@@ -834,14 +830,16 @@ fn parallel_cylinder_gaps<T: Decide>(
         }
         (Sign::Positive, _) => {}
     }
-    let internal = LocusRead::InternalGap.key();
+    let internal = LocusRead::InternalGap.erased();
     Ok(
         match decide_across_reported(
-            [internal, LocusRead::InternalGapFloor.key()],
+            [LocusRead::InternalGap, LocusRead::InternalGapFloor],
             (radii.0 - radii.1).abs() - d,
             swing,
             band,
-        )? {
+        )
+        .map_err(geom_core::Escalation::erased)?
+        {
             (Sign::Zero, gap) => CylinderGap::Internal(gap),
             // d < |r1 − r2|: one cylinder nested strictly inside the
             // other, their least distance definitely positive.
@@ -1140,7 +1138,11 @@ mod tests {
                     decided,
                 }) => {
                     assert_eq!(apart, want_apart, "{why}");
-                    assert_eq!(predicate, SectionPoseRead::PlaneCylinderGap.key(), "{why}");
+                    assert_eq!(
+                        predicate,
+                        SectionPoseRead::PlaneCylinderGap.erased(),
+                        "{why}"
+                    );
                     assert_eq!(
                         decided.sign == Sign::Negative,
                         want_apart,
@@ -1180,8 +1182,8 @@ mod tests {
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (y, want, why) in [
-            (3.0, (true, CcDecision::ParallelGap.key()), "clear"),
-            (1.0, (false, LocusRead::InternalGap.key()), "crossing"),
+            (3.0, (true, CcDecision::ParallelGap.erased()), "clear"),
+            (1.0, (false, LocusRead::InternalGap.erased()), "crossing"),
         ] {
             match tangent_locus(&along(0.0, 0.0), &along(y, theta), ten, band) {
                 Err(TangentLocusError::NotTangent {
@@ -1248,7 +1250,7 @@ mod tests {
                 decided,
             }) => {
                 assert!(apart, "clear");
-                assert_eq!(predicate, LocusRead::FaceClear.key());
+                assert_eq!(predicate, LocusRead::FaceClear.erased());
                 assert_eq!(decided.sign, Sign::Positive, "the clearance: {decided:?}");
             }
             other => panic!("the face off the ruling is no tangency: {other:?}"),
@@ -1258,7 +1260,7 @@ mod tests {
             [w, p]
         }) {
             Err(TangentLocusError::NotTangent { predicate, .. }) => {
-                assert_eq!(predicate, LocusRead::FaceClear.key(), "either order");
+                assert_eq!(predicate, LocusRead::FaceClear.erased(), "either order");
             }
             other => panic!("the face off the ruling, cylinder first: {other:?}"),
         }
@@ -1314,10 +1316,14 @@ mod tests {
         for (other, gap_row, why) in [
             (
                 along(2.0 + g, 1.0),
-                CcDecision::ParallelGap.key(),
+                CcDecision::ParallelGap.erased(),
                 "outside",
             ),
-            (along(0.8 - g, 0.2), LocusRead::InternalGap.key(), "inside"),
+            (
+                along(0.8 - g, 0.2),
+                LocusRead::InternalGap.erased(),
+                "inside",
+            ),
         ] {
             let first = along(0.0, 1.0);
             match tangent_locus_of_faces(&first, &other, reach, band, across((0.1, 0.2))) {
@@ -1327,7 +1333,7 @@ mod tests {
                     decided,
                 }) => {
                     assert!(apart, "{why}");
-                    assert_eq!(predicate, LocusRead::FaceClear.key(), "{why}");
+                    assert_eq!(predicate, LocusRead::FaceClear.erased(), "{why}");
                     assert_eq!(decided.sign, Sign::Positive, "{why}: {decided:?}");
                 }
                 other => panic!("{why}: the face off the ruling is no tangency: {other:?}"),
@@ -1392,7 +1398,7 @@ mod tests {
             }
             match read(a, b, z_across, which, s_at(25.5 * eps)) {
                 Err(TangentLocusError::NotTangent { predicate, .. }) => {
-                    assert_eq!(predicate, LocusRead::FaceClear.key(), "{why}");
+                    assert_eq!(predicate, LocusRead::FaceClear.erased(), "{why}");
                 }
                 other => panic!("{why}: a face clear of the wall is no tangency: {other:?}"),
             }

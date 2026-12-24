@@ -555,7 +555,7 @@ pub(super) fn parallel_roots<T: Decide>(
             Ok(Sign::Zero | Sign::Negative) => {}
             Ok(Sign::Positive) | Err(_) => {
                 return Err(Unsettled::Meter {
-                    row: CircleTorusRead::RootSlack.key(),
+                    row: CircleTorusRead::RootSlack.erased(),
                 }
                 .into());
             }

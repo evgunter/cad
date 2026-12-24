@@ -126,7 +126,7 @@ pub(super) enum ArmRefusal {
     /// `Zero` ([`Pinch::undecided`]).
     Unordered {
         /// The reading.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The diagnostics, where the side was undecided.
         undecided: Option<Indeterminate>,
     },
@@ -143,7 +143,7 @@ impl From<Pinch> for ArmRefusal {
 #[derive(Clone, Copy, Debug)]
 pub struct Pinch {
     /// The row, or the predicate left undecided.
-    pub name: &'static str,
+    pub name: geom_core::Predicate,
     /// The margin's place in the list [`signs_as`] decided.
     pub index: usize,
     /// The diagnostics, where the margin was undecided.

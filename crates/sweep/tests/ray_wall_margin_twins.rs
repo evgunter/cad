@@ -34,8 +34,8 @@ use topo::point_in_solid;
 
 /// The predicates whose firing makes this pin a claim about the wall.
 const WALL_RUNGS: [&str; 2] = [
-    geom_brep::EdgeFacePose::AxisParallel.key(),
-    geom_brep::EdgeFacePose::Disc.key(),
+    geom_brep::EdgeFacePose::AxisParallel.erased(),
+    geom_brep::EdgeFacePose::Disc.erased(),
 ];
 
 /// A pipe of radius `scale` about `z`, `z ∈ [−2, 2]·scale`, and probes
@@ -92,7 +92,7 @@ fn the_wall_arms_margins_scale_linearly_with_the_model() {
         "the ray-wall twins",
         &[
             "the twins must fire the same predicate set",
-            topo::SideAtInfinityRead::MetEdgeRepresents.key(),
+            topo::SideAtInfinityRead::MetEdgeRepresents.erased(),
         ],
         the_wall_arms_margins_scale_linearly_with_the_model_row,
     );
@@ -226,7 +226,7 @@ fn the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales() {
 
 /// The row [`the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales`] runs.
 fn the_bores_carrier_directions_row() {
-    for name in [topo::GermJoinRead::PlaneNormal.key()] {
+    for name in [topo::GermJoinRead::PlaneNormal.erased()] {
         for scale in [1e-3, 1.0] {
             let margins = bore_margins(scale, name);
             assert!(!margins.is_empty(), "the bore decides {name} at {scale:e}");

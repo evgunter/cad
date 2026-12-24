@@ -7771,7 +7771,7 @@ mod spline_corner {
             );
         }
         let diag = geom_core::k_stats::decide(
-            "offset_band_corner_row",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Margin::of(0.5e-9),
             Band::new(1e-10, 1e-9).unwrap(),
         )

@@ -15,7 +15,7 @@ const QUERY: QuerySite = QuerySite::new("hand_query", "the faces whose boxes mee
 type Record = (Vec<Verdict>, Vec<Mark>);
 
 /// `predicate` decided `sign` in `role`.
-fn decided(predicate: &'static str, sign: Sign, role: Role) -> Verdict {
+fn decided(predicate: geom_core::Predicate, sign: Sign, role: Role) -> Verdict {
     Verdict {
         predicate,
         sign,
@@ -24,12 +24,12 @@ fn decided(predicate: &'static str, sign: Sign, role: Role) -> Verdict {
 }
 
 /// A choice of `predicate`, positive where `plus`.
-fn choice(predicate: &'static str, plus: bool) -> Verdict {
+fn choice(predicate: geom_core::Predicate, plus: bool) -> Verdict {
     decided(predicate, sign(plus), Role::Choice)
 }
 
 /// A check of `predicate`, positive where `plus`.
-fn check(predicate: &'static str, plus: bool) -> Verdict {
+fn check(predicate: geom_core::Predicate, plus: bool) -> Verdict {
     decided(predicate, sign(plus), Role::Check)
 }
 
@@ -63,7 +63,7 @@ fn compared(old: &Record, new: &Record) -> Comparison {
 }
 
 /// `predicate` answered plus, then minus.
-fn turned(predicate: &'static str) -> FirstTurn {
+fn turned(predicate: geom_core::Predicate) -> FirstTurn {
     FirstTurn::Turned(VerdictFlip {
         predicate,
         from: Sign::Positive,

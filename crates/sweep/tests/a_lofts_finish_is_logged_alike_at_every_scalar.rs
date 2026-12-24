@@ -48,7 +48,7 @@ fn a_straight_lofts_finish_logs_alike_at_every_scalar() {
     assert!(
         at_f64
             .iter()
-            .any(|v| v.starts_with(geom_brep::ContactRead::Crossing.key())),
+            .any(|v| v.starts_with(geom_brep::ContactRead::Crossing.erased())),
         "the walls' edges are read as crossings"
     );
     let same = |what: &str, got: Vec<String>| {

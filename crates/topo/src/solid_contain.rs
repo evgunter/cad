@@ -1359,7 +1359,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         }
         let Some(dir) = self
             .anchor
-            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis.key(), band).ok())
+            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis.erased(), band).ok())
         else {
             return false;
         };
@@ -4958,7 +4958,7 @@ fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInS
 /// The side-at-infinity decision's name, which its escalation carries;
 /// the side reader's door keeps its attempts, this one among them, off
 /// the record.
-const AT_INFINITY: &str = SolidPointRead::AtInfinityEnclosure.key();
+const AT_INFINITY: geom_core::Predicate = SolidPointRead::AtInfinityEnclosure.erased();
 
 /// **A face holding the point answers past a face read in band**
 /// ([`point_in_faces`]'s pre-pass climbs its faces): `OnBoundary` is the
@@ -5370,7 +5370,7 @@ mod per_solid_entry_tests {
                 !matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
                 ),
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
@@ -5487,7 +5487,7 @@ mod per_solid_entry_tests {
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
                 );
                 assert!(
                     !pair && !matches!(got, Ok(Some(Strict::Out))),
@@ -6422,7 +6422,12 @@ mod spline_crossing_rows {
             0.6 * zero + 0.4 * escalate,
             0.4 * zero + 0.6 * escalate,
         );
-        let diag = decide("test_sliver", Margin::of(at), band).unwrap_err();
+        let diag = decide(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(at),
+            band,
+        )
+        .unwrap_err();
         assert!(diag.terminal_sliver, "{diag:?}");
         let face = FaceKey::default();
         let terminal = |fault: RayFault<PointInSolidError>| match fault {

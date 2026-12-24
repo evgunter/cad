@@ -170,7 +170,7 @@ fn two_vertices_at_the_apex_refuse_from_every_start() {
             .collect();
         assert_eq!(
             measured(&turned),
-            refused(ConeFaceRead::ApexVertices.key()),
+            refused(ConeFaceRead::ApexVertices.erased()),
             "start {start}"
         );
     }
@@ -203,7 +203,7 @@ fn sectors_side_by_side_measure_their_sum_either_way_round() {
 }
 
 fn covers_other_than_once(edges: &[LoopEdge<f64>]) {
-    assert_eq!(measured(edges), refused(ConeFaceRead::ApexLobes.key()));
+    assert_eq!(measured(edges), refused(ConeFaceRead::ApexLobes.erased()));
 }
 
 /// **Sectors whose wedges overlap cover the apex twice, and refuse**
@@ -264,7 +264,10 @@ fn a_lobe_sweeping_past_a_turn_refuses() {
         line(d, APEX),
     ];
     let edges = chain(past, sector(0.4, PI, 1.25 * PI, (5, 6)));
-    assert_eq!(measured(&edges), refused(ConeFaceRead::ApexLoopSweep.key()));
+    assert_eq!(
+        measured(&edges),
+        refused(ConeFaceRead::ApexLoopSweep.erased())
+    );
 }
 
 /// **Two lobes meeting off the apex refuse**
@@ -278,7 +281,7 @@ fn lobes_meeting_off_the_apex_refuse() {
     );
     assert_eq!(
         measured(&edges),
-        refused(ConeFaceRead::ApexLobeVertex.key())
+        refused(ConeFaceRead::ApexLobeVertex.erased())
     );
 }
 
@@ -335,7 +338,7 @@ fn a_thin_sector_beside_a_short_lobe_reads_at_each_pairs_own_reach() {
             let wanted = if (delta - d * d).abs() <= 1e-12 * delta {
                 Err(PropsError::DegenerateFace)
             } else {
-                refused(ConeFaceRead::ApexLobes.key())
+                refused(ConeFaceRead::ApexLobes.erased())
             };
             for (start, turned) in every_start(&notch) {
                 assert_eq!(
@@ -409,7 +412,7 @@ fn rulings_chained_within_the_band_refuse_from_every_start() {
             for (start, turned) in every_start(&edges) {
                 assert_eq!(
                     measured(&turned),
-                    refused(ConeFaceRead::ApexLobeSide.key()),
+                    refused(ConeFaceRead::ApexLobeSide.erased()),
                     "δ {delta}, d {d}, {order}, start {start}"
                 );
             }

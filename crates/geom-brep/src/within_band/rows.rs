@@ -230,7 +230,7 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     );
     assert_eq!(
         decided,
-        [(WithinBandRead::Within.key(), Sign::Positive)],
+        [(WithinBandRead::Within.erased(), Sign::Positive)],
         "the trail is the reader's answer"
     );
     println!("the measured miss ruled the crossing circle out in {took:?}");

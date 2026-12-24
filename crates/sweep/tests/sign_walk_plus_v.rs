@@ -625,7 +625,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
         }
         // A round that leaves the sign open records an escalation, the
         // round that decides it a verdict: both are reads.
-        let name = topo::AtRestRead::VolumeExact.key();
+        let name = topo::AtRestRead::VolumeExact.erased();
         recorded
             .verdicts
             .iter()

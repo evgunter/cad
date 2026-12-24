@@ -4249,13 +4249,13 @@ fn require_rim_only_closed<T: Decide>(
     arm: T,
     band: Band,
 ) -> Result<(), PropsError> {
-    let name = ConeFaceRead::RimOnlyClosed.key();
+    let name = ConeFaceRead::RimOnlyClosed;
     match Period::angle().whole_turn(TurnRows::exact(name), du, Exact::new(arm), band) {
         Ok(true) => {}
-        Ok(false) => return Err(Premise::Inventory.refusal(name)),
+        Ok(false) => return Err(Premise::Inventory.refusal(name.key())),
         Err(undecided) => {
             return Err(PropsError::Escalated {
-                cause: undecided.diag,
+                cause: undecided.diag.erased(),
                 check: Premise::Inventory.check(),
             });
         }
@@ -6655,7 +6655,7 @@ fn torus_chart<T: Decide>(
 /// to within `≈ Kε/minor`, half a turn clear of either mark, and the
 /// marks decide; a gap on a mark is no rim's.
 fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i32, T), PropsError> {
-    let name = TorusFaceRead::LiftTurns.key();
+    let name = TorusFaceRead::LiftTurns;
     let period = Period::angle();
     period
         .decide(
@@ -6670,7 +6670,7 @@ fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i3
                 cause,
                 check: PropsCheck::Inventory,
             },
-            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name },
+            BranchMiss::OnMark(_) => PropsError::NotIsoRectangle { what: name.key() },
         })
 }
 
@@ -7495,10 +7495,7 @@ fn fold_chain<T: Decide>(
             (lo.edge.t0, hi.edge.t1),
             minor,
             band,
-            [
-                MeridianRead::PiecesForward.key(),
-                MeridianRead::PiecesWinding.key(),
-            ],
+            [MeridianRead::PiecesForward, MeridianRead::PiecesWinding],
             |what| PropsError::SpanUncertified { what },
         )?;
     }
@@ -7558,20 +7555,15 @@ fn torus_meridian_orient<T: Decide>(
                 what: UnitDirection::Arm.key(),
             },
         })?;
-    let frame = RigidMotion::from_aim_and_reference(
-        center,
-        aim,
-        c_c - center,
-        MeridianRead::Radial.key(),
-        band,
-    )
-    .map_err(|e| {
-        torus_frame_refused(
-            e.error,
-            MeridianRead::Radial.key(),
-            "torus meridian radial length not measurable",
-        )
-    })?;
+    let frame =
+        RigidMotion::from_aim_and_reference(center, aim, c_c - center, MeridianRead::Radial, band)
+            .map_err(|e| {
+                torus_frame_refused(
+                    e.error,
+                    MeridianRead::Radial.key(),
+                    "torus meridian radial length not measurable",
+                )
+            })?;
     let tau = frame.v().get();
     let orient = classify_as(
         MeridianRead::Orient,
@@ -7723,7 +7715,7 @@ mod torus_lift_rows {
                     .unwrap_or_else(|e| panic!("k = {k}: {e:?}"));
                 assert_eq!(turns, k, "k = {k}: the lift's whole turns");
                 decide(
-                    "torus_lift_row",
+                    geom_core::test_support::StandIn::Reading,
                     Margin::of(level - (b + Sym::from_f64(f64::from(k)) * Sym::tau())),
                     band,
                 )
@@ -8421,7 +8413,7 @@ mod ruling_on_wall_rows {
                 for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                     let q = x * r;
                     let d = geom_core::k_stats::decide_reported(
-                        "ruling_on_wall_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(segment_off_cylinder(q, q, radius)),
                         band,
                     )
@@ -8482,7 +8474,7 @@ mod ruling_on_wall_rows {
                 ];
                 for (name, chart, p) in charts {
                     let d = geom_core::k_stats::decide_reported(
-                        "iso_chart_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(chart.distance(p)),
                         band,
                     )

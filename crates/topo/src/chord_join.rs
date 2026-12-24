@@ -6505,8 +6505,12 @@ mod side_ladder_rows {
     fn an_unreadable_side_refuses_ahead_of_an_earlier_in_band_one() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = |m: f64| {
-            crate::validate::decide("test_side", Margin::of(m), band)
-                .map(|sign| (sign != Sign::Zero).then_some(sign))
+            crate::validate::decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band,
+            )
+            .map(|sign| (sign != Sign::Zero).then_some(sign))
         };
         let side = |margins: [f64; 3]| {
             climb(Answering::Any, margins, |m| Rung::of_reading(read(m))).into_reading()
@@ -6547,8 +6551,12 @@ mod side_ladder_rows {
             let mut next = margins.into_iter();
             super::paths_rung(super::Carrier::Quadric(quadric).paths(ends, band), |_| {
                 let m = next.next().unwrap();
-                Ok(crate::validate::decide("test_side", Margin::of(m), band)
-                    .map(|sign| (sign != Sign::Zero).then_some(sign))?)
+                Ok(crate::validate::decide(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(m),
+                    band,
+                )
+                .map(|sign| (sign != Sign::Zero).then_some(sign))?)
             })
         };
         assert_eq!(
@@ -6601,10 +6609,12 @@ mod side_ladder_rows {
                 offers.iter().map(|&ends| carrier.paths(ends, band)),
                 |paths| {
                     super::paths_rung(paths, |_| {
-                        Ok(
-                            crate::validate::decide("test_side", Margin::of(margin), band)
-                                .map(|sign| (sign != Sign::Zero).then_some(sign))?,
+                        Ok(crate::validate::decide(
+                            geom_core::test_support::StandIn::Reading,
+                            Margin::of(margin),
+                            band,
                         )
+                        .map(|sign| (sign != Sign::Zero).then_some(sign))?)
                     })
                 },
             )
@@ -7391,7 +7401,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = 3e-9_f64.sign_within(band).unwrap_err();
         let straddle = geom_core::k_stats::straddle(
-            "rh_straddle",
+            geom_core::test_support::StandIn::Reading,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
@@ -7558,7 +7568,10 @@ mod tests {
         let JoinError::Escalated { diag, .. } = err else {
             panic!("expected an escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some(ChordJoinRead::ArcLeaveSection.erased()));
+        assert_eq!(
+            diag.predicate,
+            Some(ChordJoinRead::ArcLeaveSection.erased())
+        );
     }
 
     #[test]
@@ -8794,14 +8807,14 @@ mod apex_section_standing_rows {
         );
         assert_eq!(
             table(geom_brep::SectionError::ConeAtTheBand {
-                what: geom_brep::SectionPoseRead::PlaneConeSin.key()
+                what: geom_brep::SectionPoseRead::PlaneConeSin.erased()
             }),
             Ok(Refusal::InBand),
             "a cone on its convention's edge"
         );
         assert_eq!(
             table(geom_brep::SectionError::DegenerateOperand {
-                what: geom_brep::SectionPoseRead::PlaneConeCos.key()
+                what: geom_brep::SectionPoseRead::PlaneConeCos.erased()
             }),
             Err(Aborts),
             "a cone outside its convention"

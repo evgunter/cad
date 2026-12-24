@@ -271,7 +271,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::RingClearance.key(),
+        sweep::blend::BlendDecision::RingClearance.erased(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);
@@ -322,7 +322,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::RingClearance.key(),
+        sweep::blend::BlendDecision::RingClearance.erased(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);

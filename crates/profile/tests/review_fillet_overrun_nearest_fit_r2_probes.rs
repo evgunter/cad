@@ -134,7 +134,8 @@ fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
         let _ = arc_arc(OFF_LATTICE_PICK_CHANGES, OFF_LATTICE_PICK_CHANGES_R);
     });
     let r = rec.recorded();
-    let count = |name: &str| r.verdicts.iter().filter(|v| v.predicate == name).count();
+    let count =
+        |name: geom_core::Predicate| r.verdicts.iter().filter(|v| v.predicate == name).count();
     assert_eq!(r.escalations.len(), 0);
     let reach: Vec<Sign> = r
         .verdicts
@@ -152,7 +153,7 @@ fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
         "the corner has a candidate past it, or the row reads nothing"
     );
     assert_eq!(
-        count(profile::Gate::FilletLegFit.key()),
+        count(profile::Gate::FilletLegFit.erased()),
         2 * corner_side,
         "fit on both legs of each corner-side candidate only"
     );

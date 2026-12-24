@@ -175,7 +175,7 @@ fn assert_endpoint_escalation<T: Scalar>(what: &str, got: Result<Blended<T>, Ble
     assert!(
         text.contains("trimline mef")
             && text.contains("Escalated { check: EndpointEnd")
-            && text.contains(geom_brep::CertifyRead::EndpointEnd.key()),
+            && text.contains(geom_brep::CertifyRead::EndpointEnd.erased()),
         "{what}: at Interval at ε 1e-12 the trimline's endpoint escalates, got {text}"
     );
 }

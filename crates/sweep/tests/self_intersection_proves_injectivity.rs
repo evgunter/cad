@@ -1281,12 +1281,12 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 fn a_revolved_sheet_is_decided_once_at_its_wall() {
     use geom_core::k_stats::{Bracket, margin_watch};
     let ends = [
-        geom::SpindleEnd::Tube.key(),
-        geom::SpindleEnd::Far.key(),
-        geom::SpindleEnd::Sphere.key(),
-        geom::SpindleEnd::Horn.key(),
+        geom::SpindleEnd::Tube.erased(),
+        geom::SpindleEnd::Far.erased(),
+        geom::SpindleEnd::Sphere.erased(),
+        geom::SpindleEnd::Horn.erased(),
     ];
-    let rows = |log: Bracket| -> Vec<&'static str> {
+    let rows = |log: Bracket| -> Vec<geom_core::Predicate> {
         log.finish()
             .verdicts
             .iter()
@@ -2786,7 +2786,7 @@ fn a_two_arc_lune_turned_then_hollowed_holds() {
     let moves = crate::common::charts::hollow_moves(&twin, Interval::from_f64(0.05));
     let refused = topo::offset_charts_together(&mut twin, &moves, band(), tol());
     assert!(
-        matches!(&refused, Err(error) if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.key())),
+        matches!(&refused, Err(error) if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.erased())),
         "the Interval axial door refuses at its offset's axial pole: {:?}",
         refused.err()
     );
@@ -5380,7 +5380,7 @@ fn generic_poses() -> [(&'static str, Pose); 4] {
 /// (`work/onehome/the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion`).
 /// Any other refusal, or that one at another ε, is a failure.
 fn envelope_at_the_tightest_eps(refusal: &str) -> bool {
-    band().zero() < 1e-11 && refusal.contains(geom_brep::EnvelopeRead::Envelope.key())
+    band().zero() < 1e-11 && refusal.contains(geom_brep::EnvelopeRead::Envelope.erased())
 }
 
 /// **A rim band whose foot parallel is split at the wall's seams holds
@@ -9399,7 +9399,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     else {
         panic!("the gap refuses by its bracket: {:?}", report.verdict)
     };
-    assert_eq!(predicate, topo::ClearanceRead::SelfGap.key());
+    assert_eq!(predicate, topo::ClearanceRead::SelfGap.erased());
     let band = geom_core::Band::linear(tol()).expect("the witness band");
     assert!(
         band.zero() < lo && lo <= band.escalate(),
@@ -9512,8 +9512,8 @@ fn posed<T: Scalar>(
                     kind && !named.is_empty()
                         && named.iter().all(|p| {
                             [
-                                geom_brep::ChartIncidence::Line.key(),
-                                geom_brep::ChartIncidence::Cylinder.key(),
+                                geom_brep::ChartIncidence::Line.erased(),
+                                geom_brep::ChartIncidence::Cylinder.erased(),
                             ]
                             .contains(p)
                         })
@@ -9934,7 +9934,7 @@ fn cones_far_from_the_origin_hold_across_their_apexes() {
             assert!(
                 tol().eps() < 1e-11
                     && refusal.contains("EnvelopeTerm(FidelityV)")
-                    && refusal.contains(geom_brep::EnvelopeRead::Envelope.key()),
+                    && refusal.contains(geom_brep::EnvelopeRead::Envelope.erased()),
                 "{long}: the Interval twin is unbuilt at ε = {:e}: {refusal}",
                 tol().eps()
             );
@@ -11129,7 +11129,7 @@ fn try_split_cone<T: Scalar>(
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
         normal: geom_core::UnitVec3::new(
             normal.map(T::from_f64),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             band(),
         )
         .expect("a cut normal has a length"),
@@ -12456,7 +12456,7 @@ fn pencil_cut<T: Scalar>(
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
         normal: geom_core::UnitVec3::new(
             normal.map(T::from_f64),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             band(),
         )
         .expect("a cut normal has a length"),

@@ -288,7 +288,7 @@ fn every_plane_cone_pose_lists_its_components() {
                 assert_eq!(
                     section.tangency().map(|z| z.decision.name()),
                     (listed == Listed::Tangent)
-                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.key()),
+                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.erased()),
                     "{what}: the decided tangency"
                 );
                 match listed {

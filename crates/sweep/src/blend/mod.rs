@@ -436,13 +436,13 @@ impl BlendDecision {
     #[must_use]
     pub const fn predicate(self) -> &'static str {
         match self {
-            Self::ConvexitySign => geom_brep::WedgeRead::Sign.key(),
-            Self::MaterialSide => geom_brep::WedgeRead::MaterialSide.key(),
-            Self::LinkBend | Self::ContactSecondOrder => geom_brep::WedgeRead::SecondOrder.key(),
-            Self::KnifeEnd => geom_brep::WedgeRead::CuspSide.key(),
-            Self::ContactArm => geom_brep::WedgeRead::Arm.key(),
-            Self::ContactWedge => geom_brep::WedgeRead::Wedge.key(),
-            Self::ContactSpan => geom_brep::WedgeChartRead::Span.key(),
+            Self::ConvexitySign => geom_brep::WedgeRead::Sign.erased(),
+            Self::MaterialSide => geom_brep::WedgeRead::MaterialSide.erased(),
+            Self::LinkBend | Self::ContactSecondOrder => geom_brep::WedgeRead::SecondOrder.erased(),
+            Self::KnifeEnd => geom_brep::WedgeRead::CuspSide.erased(),
+            Self::ContactArm => geom_brep::WedgeRead::Arm.erased(),
+            Self::ContactWedge => geom_brep::WedgeRead::Wedge.erased(),
+            Self::ContactSpan => geom_brep::WedgeChartRead::Span.erased(),
             Self::MitreSection => "cylinder_cylinder_section",
             Self::Size
             | Self::RadiusHeadroom
@@ -659,7 +659,7 @@ impl BlendDecision {
     /// `sin θ · arm` it re-quotes under `geom_brep::WedgeRead::PairingWedge`
     /// (`geom_brep::Tangency::pairing`). A smaller tolerance
     /// decides that one positive, and reads the edge as a crease.
-    fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
+    fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(geom_core::Predicate, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
                 if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.erased()) =>
@@ -822,7 +822,7 @@ pub struct ClassifiedMargin {
     /// The `k_stats` name of the predicate that classified it — the
     /// same name the telemetry corpus carries, and the same one an
     /// escalation out of that door reports.
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// What the classifier saw: the value at the `f64` scalar, the
     /// enclosure at the interval scalar. Never a projection to one end
     /// of a bracket.
@@ -864,7 +864,11 @@ impl fmt::Display for ClassifiedMargin {
 impl ClassifiedMargin {
     /// What `predicate` decided, judged against `band`: the one place
     /// this module's deciders turn a verdict into a refusal payload.
-    pub(crate) fn of(predicate: &'static str, decided: geom_core::Decided, band: Band) -> Self {
+    pub(crate) fn of(
+        predicate: geom_core::Predicate,
+        decided: geom_core::Decided,
+        band: Band,
+    ) -> Self {
         Self {
             predicate,
             reading: decided.margin,

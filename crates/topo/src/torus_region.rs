@@ -394,7 +394,7 @@ impl<T: Decide> TorusFaceRegion<T> {
             // leg stops, as at a corner, the lever and the metre the same.
             end: self.apex_ahead(forward).map(|apex| End {
                 place: course.arc(apex),
-                row: TorusRegionRead::Corner.key(),
+                row: TorusRegionRead::Corner.erased(),
                 open: true,
             }),
         })
@@ -495,7 +495,7 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         };
         let end = End {
             place: first.course.arc(corner.at()),
-            row: TorusRegionRead::Corner.key(),
+            row: TorusRegionRead::Corner.erased(),
             open: false,
         };
         if let Some(apex) = first.end {

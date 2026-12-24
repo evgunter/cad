@@ -504,7 +504,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
 
 /// An in-band margin with a named predicate — the shape a selection
 /// refusal carries out of the funnel.
-fn in_band(predicate: &'static str) -> geom_core::Indeterminate {
+fn in_band(predicate: geom_core::Predicate) -> geom_core::Indeterminate {
     geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
@@ -525,7 +525,7 @@ fn select_refusal_display_names_its_content_not_its_struct() {
             SelectRefusal::InBand {
                 name: Box::new(face_name()),
                 read: editor_core::SelectionRead::PlaneDistance,
-                source: in_band(editor_core::SelectionRead::PlaneDistance.key()),
+                source: in_band(editor_core::SelectionRead::PlaneDistance.erased()),
             },
             vec![
                 "the end cap",
@@ -1810,7 +1810,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
             sign_words.as_slice(),
             &[
                 "PredicateFlip",
-                editor_core::names::NameRead::OnMemberEdge.key(),
+                editor_core::names::NameRead::OnMemberEdge.erased(),
             ],
         ]
         .concat(),
@@ -1826,7 +1826,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     .to_string();
     assert!(
         unnamed.starts_with(&format!("the margin of {}", geom_core::UNNAMED_DECISION))
-            && !unnamed.contains(topo::AtRestRead::VolumeExact.key()),
+            && !unnamed.contains(topo::AtRestRead::VolumeExact.erased()),
         "{unnamed}"
     );
 }

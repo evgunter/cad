@@ -2851,7 +2851,9 @@ mod tests {
 
     /// The predicate an escalated refusal names, if the site refused on
     /// one.
-    fn refused_on(got: &Result<(EdgeEdge, FlankRead), BooleanError>) -> Option<&'static str> {
+    fn refused_on(
+        got: &Result<(EdgeEdge, FlankRead), BooleanError>,
+    ) -> Option<geom_core::Predicate> {
         match got {
             Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
             _ => None,
@@ -3351,7 +3353,6 @@ mod tests {
                 "the graze between two Out keys refuses as the bisector's own decision: {got:?}"
             );
         };
-        // UNDECIDED-NAME: the bisector's hand-built Zero, which no door decides (a row)
         assert_eq!(diag.predicate, Some(ReclassifyRead::BisectorSide.erased()));
         assert_eq!(
             diag.margin.rejected_sign(),
@@ -4077,7 +4078,10 @@ mod tests {
         let slack = run(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
-            Some((Some(BooleanSiteRead::CornerSideSlackStraddle.erased()), None)),
+            Some((
+                Some(BooleanSiteRead::CornerSideSlackStraddle.erased()),
+                None
+            )),
             "dipped within the slack, on the face to the orders read: the dip moved by the \
              slack either way straddles the band: {slack:?}"
         );

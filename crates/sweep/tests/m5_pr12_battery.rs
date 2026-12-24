@@ -195,7 +195,7 @@ fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
             margin,
             radius,
         }) => {
-            assert_eq!(margin.predicate, BlendDecision::RadiusHeadroom.key());
+            assert_eq!(margin.predicate, BlendDecision::RadiusHeadroom.erased());
             assert_eq!(
                 query::face_surface_kind(&body, face),
                 Some(SurfaceKind::Cylinder),
@@ -254,7 +254,7 @@ fn p2_face_clearance_refuses_when_two_blends_meet_across_a_face() {
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
-            assert_eq!(margin.predicate, BlendDecision::FaceClearance.key());
+            assert_eq!(margin.predicate, BlendDecision::FaceClearance.erased());
             assert!(
                 margin
                     .reading
@@ -315,7 +315,7 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
     };
     match run_battery(&req, band()) {
         Err(BlendError::SpineIrregular { margin, radius }) => {
-            assert_eq!(margin.predicate, BlendDecision::SpineRegularity.key());
+            assert_eq!(margin.predicate, BlendDecision::SpineRegularity.erased());
             assert!(
                 margin
                     .reading
@@ -384,16 +384,16 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
                     .count()
         };
         assert!(
-            decided(BlendDecision::SpineRegularity.key()) >= 1,
+            decided(BlendDecision::SpineRegularity.erased()) >= 1,
             "r = {r}: predicate 3 decided the spine"
         );
         assert_eq!(
-            decided(geom::RadiusMint::TorusTube.key()),
+            decided(geom::RadiusMint::TorusTube.erased()),
             0,
             "r = {r}: the tube is not decided again"
         );
         assert_eq!(
-            decided(geom::RingConvention::Ring.key()) > 0,
+            decided(geom::RingConvention::Ring.erased()) > 0,
             regular,
             "r = {r}: the ring half is decided at the token, after predicate 3 passes"
         );
@@ -690,7 +690,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
     };
     match run_battery(&req, band()) {
         Err(BlendError::ChainNotG1 { margin, arm, .. }) => {
-            assert_eq!(margin.predicate, BlendDecision::ChainG1.key());
+            assert_eq!(margin.predicate, BlendDecision::ChainG1.erased());
             assert!(
                 margin
                     .reading

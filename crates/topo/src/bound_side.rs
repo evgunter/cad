@@ -620,7 +620,7 @@ pub(crate) struct Tie<T: geom_core::Real> {
     /// What made the tie.
     pub by: TiedBy,
     /// The predicate that decided the tie.
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// The Zero, with the margin it was decided on (the charge's, for a
     /// tie the charge made); or, for a tie the slack made, the sign the
     /// band decided.
@@ -792,11 +792,12 @@ fn first_order_as<T: Decide>(
     let lever = reach.lever();
     // The two rows the support picks between, spelled where the census
     // reads them.
-    const BOOL_ENTERS_MATERIAL: &str = geom_brep::EntersRead::Enters.key();
+    const BOOL_ENTERS_MATERIAL: geom_core::Predicate = geom_brep::EntersRead::Enters.erased();
     let (predicate, d) = match reach {
-        BoundSupport::Chord { base, far } => {
-            (BoundSideRead::ChordSide.key(), Distance::of(far, base, n))
-        }
+        BoundSupport::Chord { base, far } => (
+            BoundSideRead::ChordSide.erased(),
+            Distance::of(far, base, n),
+        ),
         BoundSupport::Extent(_) | BoundSupport::Conic { .. } | BoundSupport::Bisector { .. } => {
             geom_brep::departure_arm(lever, rd.band).map_err(|escalation| {
                 ReadFault::Departure {
@@ -1354,7 +1355,7 @@ impl<T: Decide> Tie<T> {
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: &str = geom_brep::EntersRead::SectorOrder2.key();
+const TANGENT_SECTOR_ORDER2: geom_core::Predicate = geom_brep::EntersRead::SectorOrder2.erased();
 
 /// Whether the classifier's escalation is the gap: a point margin it
 /// read between the zero band and the escalation band, or an enclosure
@@ -1581,7 +1582,7 @@ mod tests {
             };
             assert_eq!(
                 tie.predicate,
-                BoundSideRead::ChordSide.key(),
+                BoundSideRead::ChordSide.erased(),
                 "the chord's tie"
             );
             assert_eq!(tie.descend().unwrap(), want, "{bend:?}");

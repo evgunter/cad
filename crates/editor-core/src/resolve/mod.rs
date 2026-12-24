@@ -415,7 +415,7 @@ pub enum Diagnosis {
     /// pillar's promise.
     PredicateFlip {
         /// The flipped predicate's k_stats name.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// Its sign in the last-good run.
         from: Sign,
         /// Its sign now.
@@ -655,7 +655,7 @@ pub enum UpstreamCause {
     /// A recorded verdict flip (read out of both runs' logs).
     PredicateFlip {
         /// The flipped predicate's k_stats name.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The node whose log recorded the flip.
         at: RecipeNodeId,
         /// Its sign in the last-good run.

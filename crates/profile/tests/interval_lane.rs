@@ -137,7 +137,7 @@ fn a_circle_hole_the_first_ray_grazes_over_a_box_validates_with_no_escalation() 
             let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), loops)
                 .validate(tol())
                 .expect("a square with a circle hole over a radius box validates");
-            let escalations: Vec<&'static str> = bracket
+            let escalations: Vec<geom_core::Predicate> = bracket
                 .finish()
                 .escalations
                 .iter()

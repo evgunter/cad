@@ -310,15 +310,15 @@ fn same_circle<T: Decide>(
     match read_identity(
         [
             (
-                RimWedgeRead::Radius.key(),
+                RimWedgeRead::Radius.erased(),
                 Margin::of(ra.radius() - rb.radius()),
             ),
             (
-                RimWedgeRead::Center.key(),
+                RimWedgeRead::Center.erased(),
                 Margin::norm3(ra.center() - rb.center()),
             ),
             (
-                RimWedgeRead::AxisParallel.key(),
+                RimWedgeRead::AxisParallel.erased(),
                 // The tilt pinned at `ra`'s centre, levered at both
                 // circles' far distance from there: their union's.
                 Margin::levered(
@@ -998,8 +998,8 @@ fn reach_as<T: Decide>(
             };
             let cos = along.dot(tangent) / (along.norm() * tangent.norm());
             let name = match locus {
-                Locus::Rim(_) => RimWedgeRead::RimTraversal.key(),
-                Locus::Line(_) => RimWedgeRead::LineTraversal.key(),
+                Locus::Rim(_) => RimWedgeRead::RimTraversal.erased(),
+                Locus::Line(_) => RimWedgeRead::LineTraversal.erased(),
             };
             // A riding edge runs the locus one way or the other: a
             // traversal decided square to it has no direction to read.
@@ -1322,7 +1322,7 @@ pub(crate) fn rides<T: Decide>(
             read_identity(
                 [t0, t1].map(|t| {
                     let off = line.distance(curve.carrier().eval(t));
-                    (RimWedgeRead::LineCollinear.key(), Margin::of(off))
+                    (RimWedgeRead::LineCollinear.erased(), Margin::of(off))
                 }),
                 band,
             )
@@ -2310,7 +2310,7 @@ mod boundary_midpoint_rows {
     /// geometry's answer `clear`.
     fn assert_rows(
         got: [Result<Departure, RimUnread>; 3],
-        predicate: &str,
+        predicate: geom_core::Predicate,
         clear: Departure,
         what: &str,
     ) {
@@ -2380,7 +2380,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 arc,
-                geom::CarrierRead::Gap.key(),
+                geom::CarrierRead::Gap.erased(),
                 Departure::Untouched,
                 &format!("tangent arc, theta {theta}"),
             );
@@ -2408,7 +2408,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 turn,
-                ContainRead::Edge.key(),
+                ContainRead::Edge.erased(),
                 Departure::Opposite,
                 &format!("shallow corner, theta {theta}"),
             );
@@ -2520,7 +2520,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 got,
-                geom::CarrierRead::Gap.key(),
+                geom::CarrierRead::Gap.erased(),
                 Departure::Untouched,
                 &format!("tangent circle, alpha {alpha}"),
             );

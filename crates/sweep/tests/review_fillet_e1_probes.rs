@@ -177,7 +177,7 @@ fn a_positive_size_under_the_bands_zero_refuses_at_both_doors() {
         };
         assert_eq!(
             margin.predicate,
-            sweep::blend::BlendDecision::Size.key(),
+            sweep::blend::BlendDecision::Size.erased(),
             "{door}: {margin:?}"
         );
         assert_eq!(margin.sign, Sign::Zero, "{door}: {margin:?}");
@@ -642,7 +642,7 @@ mod recorded {
             );
             assert_eq!(
                 samples.iter().map(|s| s.predicate).collect::<Vec<_>>(),
-                [sweep::blend::BlendDecision::Size.key()],
+                [sweep::blend::BlendDecision::Size.erased()],
                 "{door} at {size}: the size alone is metered"
             );
         }

@@ -11161,8 +11161,7 @@ mod shell_role_refusal_tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            // UNDECIDED-NAME: the bracket's cause read at each decided end
-            predicate: Some("chk_shell_volume_sign"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let esc = |margin| Err(diag(margin));

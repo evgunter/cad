@@ -627,8 +627,8 @@ fn check(p: &Pose) -> (Vec<String>, &'static str) {
             let shallow = *name == geom_brep::TorusArmRead::SquareFoldDrift.erased()
                 && fold_drift(&p.ring, &p.wall) >= b.zero() / 32.0;
             let walk = [
-                geom_brep::TorusArmRead::SquareWalk.key(),
-                geom_brep::TorusArmRead::SquareOrder.key(),
+                geom_brep::TorusArmRead::SquareWalk.erased(),
+                geom_brep::TorusArmRead::SquareOrder.erased(),
             ]
             .contains(name)
                 && near(deg.nearest());

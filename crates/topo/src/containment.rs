@@ -1874,10 +1874,10 @@ fn certify_plane<T: Decide>(
         data.extend(
             margins
                 .into_iter()
-                .map(|m| (LoopRead::Plane.key(), m, cause)),
+                .map(|m| (LoopRead::Plane.erased(), m, cause)),
         );
     }
-    data.push((LoopRead::Query.key(), off(q), OffPlaneCause::Query));
+    data.push((LoopRead::Query.erased(), off(q), OffPlaneCause::Query));
     match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
         IdentityLadder::Zero(_) => Ok(()),
         IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
@@ -2346,7 +2346,11 @@ mod tests {
         );
         let lever = |gap: f64| {
             matches!(
-                decide("containment_test_gap", Margin::of(gap - r), band),
+                decide(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(gap - r),
+                    band
+                ),
                 Ok(Sign::Positive)
             )
         };
@@ -2383,7 +2387,7 @@ mod tests {
         band: Band,
     ) -> Result<Option<ConicArc<T>>, ConicArcError> {
         let extent = Extent::forward(
-            "test_conic_extent",
+            geom_core::test_support::StandIn::Reading,
             t0,
             t1,
             geom_core::InfSpeed::new(T::one()),
@@ -2401,7 +2405,7 @@ mod tests {
         band: Band,
     ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
         let extent = Extent::forward(
-            "test_conic_extent",
+            geom_core::test_support::StandIn::Reading,
             t0,
             t1,
             geom_core::InfSpeed::new(T::one()),
@@ -3095,8 +3099,8 @@ mod tests {
                 recorded,
                 (
                     LoopDecision::Boundary,
-                    geom::CarrierRead::Straddle.key(),
-                    geom_brep::SpanRead::On.key(),
+                    geom::CarrierRead::Straddle.erased(),
+                    geom_brep::SpanRead::On.erased(),
                 ),
                 bounds,
                 label,
@@ -3472,7 +3476,7 @@ mod tests {
         assert!(
             matches!(
                 Extent::forward(
-                    "t_reversed",
+                    geom_core::test_support::StandIn::Reading,
                     reversed.0,
                     reversed.1,
                     geom_core::InfSpeed::new(1.0),

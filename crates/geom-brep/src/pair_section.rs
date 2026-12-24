@@ -514,7 +514,7 @@ impl<T: Decide> CylinderSpherePose<T> {
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         let tangent = |decision: CsDecision, d: Decided| {
             (d.sign == Sign::Zero).then_some(ZeroVerdict {
-                decision: SectionDecision::Tangency(decision.key()),
+                decision: SectionDecision::Tangency(decision.erased()),
                 margin: d.margin,
             })
         };
@@ -570,16 +570,16 @@ pub enum Coincident {
 }
 
 impl Coincident {
-    /// The decision's K-funnel name.
+    /// The decision, erased.
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub const fn name(self) -> geom_core::Predicate {
         match self {
-            Self::CylinderSphere => CsDecision::Coaxial.key(),
-            Self::SphereTorus => TorusPairRead::SphereCoaxial.key(),
-            Self::CylinderTorus | Self::TorusTorus => TorusPairRead::AxesOffset.key(),
-            Self::CylinderRadii => CcDecision::RadiusEquality.key(),
-            Self::CylinderAxesMeet => CcDecision::AxesMeet.key(),
-            Self::ConeApex => ConeDecision::ApexOnPartner.key(),
+            Self::CylinderSphere => CsDecision::Coaxial.erased(),
+            Self::SphereTorus => TorusPairRead::SphereCoaxial.erased(),
+            Self::CylinderTorus | Self::TorusTorus => TorusPairRead::AxesOffset.erased(),
+            Self::CylinderRadii => CcDecision::RadiusEquality.erased(),
+            Self::CylinderAxesMeet => CcDecision::AxesMeet.erased(),
+            Self::ConeApex => ConeDecision::ApexOnPartner.erased(),
         }
     }
 }
@@ -592,13 +592,13 @@ pub enum SectionDecision {
     /// A tangency, by the row that decided it: a cylinder × sphere
     /// reach, a torus pair's critical gap, or a coaxial pose's
     /// closed-form tube row.
-    Tangency(&'static str),
+    Tangency(geom_core::Predicate),
 }
 
 impl SectionDecision {
-    /// The decision's K-funnel name.
+    /// The decision, erased.
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub const fn name(self) -> geom_core::Predicate {
         match self {
             Self::Coincidence(c) => c.name(),
             Self::Tangency(row) => row,

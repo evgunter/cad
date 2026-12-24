@@ -282,12 +282,12 @@ pub(super) fn lex_cmp_as<T: Decide>(
     let (wp, wq) = (*p - *origin, *q - *origin);
     for (name, a, b) in [
         (
-            SplitOrderRead::OrderU.key(),
+            SplitOrderRead::OrderU.erased(),
             wp.dot(frame.0),
             wq.dot(frame.0),
         ),
         (
-            SplitOrderRead::OrderV.key(),
+            SplitOrderRead::OrderV.erased(),
             wp.dot(frame.1),
             wq.dot(frame.1),
         ),

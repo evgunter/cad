@@ -571,7 +571,7 @@ fn circle_frame<T: Decide>(
         center,
         axis,
         u_ref,
-        TraceRead::CircleFrame.key(),
+        TraceRead::CircleFrame.erased(),
         band,
     )
     .map(|motion| geom::Frame::of_motion(&motion))

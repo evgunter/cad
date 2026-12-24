@@ -304,7 +304,7 @@ fn a_hairline_wedge_and_a_slit_refuse_as_cusps() {
             )
             .map(|_| ()),
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::LoopCusp.key()
+                what: geom_brep::SphereFaceRead::LoopCusp.erased()
             }),
             "theta = {theta}"
         );
@@ -324,7 +324,7 @@ fn meridian_arcs_that_never_reach_the_poles_refuse_as_an_open_loop() {
     assert_eq!(
         curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopClosed.key()
+            what: geom_brep::SphereFaceRead::LoopClosed.erased()
         })
     );
 }

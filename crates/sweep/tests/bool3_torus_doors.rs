@@ -717,13 +717,14 @@ fn a_boolean_on_a_torus_decides_no_ring() {
     // enclosure whose bounds may sit a rounding off it, and the readers
     // at `Interval` have rows at their own doors.
     let watched = [ring.major_radius() - ring.minor_radius()];
-    let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<&'static str> {
+    let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<geom_core::Predicate> {
         log.finish()
             .verdicts
             .iter()
             .map(|v| v.predicate)
             .filter(|&p| {
-                p == geom::RadiusMint::TorusTube.erased() || p == geom::RingConvention::Ring.erased()
+                p == geom::RadiusMint::TorusTube.erased()
+                    || p == geom::RingConvention::Ring.erased()
             })
             .collect()
     };
@@ -779,7 +780,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // allowance is that predicate on the crossing brick, read at most
         // twice (the circle's belly against the plane, once per side of
         // the cut), and a third read is a reader of the ring.
-        let named = [geom_brep::OnSurfaceRead::CircleFrame.key()];
+        let named = [geom_brep::OnSurfaceRead::CircleFrame.erased()];
         let is_belly = |h: &&margin_watch::Hit| {
             crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.erased()
         };

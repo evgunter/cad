@@ -28,19 +28,19 @@ use common::brick;
 use geom_core::k_stats::{self, Probe};
 use topo::{BooleanResult, subtract};
 
-const FIXED: &[&str] = &[
-    geom_brep::RimRead::Side.key(),
-    topo::GermJoinRead::Facing.key(),
-    topo::GermOrderRead::Order.key(),
-    geom_brep::PlaneEqRead::Orient.key(),
-    topo::CensusRead::EdgesParallel.key(),
-    topo::LoopRead::PolygonArm.key(),
-    topo::SplitOrderRead::FrameArm.key(),
-    topo::SplitJoinRead::SectionArea.key(),
+const FIXED: &[geom_core::Predicate] = &[
+    geom_brep::RimRead::Side.erased(),
+    topo::GermJoinRead::Facing.erased(),
+    topo::GermOrderRead::Order.erased(),
+    geom_brep::PlaneEqRead::Orient.erased(),
+    topo::CensusRead::EdgesParallel.erased(),
+    topo::LoopRead::PolygonArm.erased(),
+    topo::SplitOrderRead::FrameArm.erased(),
+    topo::SplitJoinRead::SectionArea.erased(),
     // The F4 unit's site. `geom_brep::CertifyRead::WitnessAtMid` rides along as a
     // CONTROL: its own samples are coincident residuals.
-    topo::LoopWindingRead::RingRun.key(),
-    geom_brep::CertifyRead::WitnessAtMid.key(),
+    topo::LoopWindingRead::RingRun.erased(),
+    geom_brep::CertifyRead::WitnessAtMid.erased(),
 ];
 
 #[test]
@@ -90,7 +90,7 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     // coincident mid-parameter residual, so a nonzero one would mean
     // some other margin is riding under this name.
     let witness = counts
-        .get(geom_brep::CertifyRead::WitnessAtMid.key())
+        .get(geom_brep::CertifyRead::WitnessAtMid.erased())
         .copied()
         .expect("geom_brep::CertifyRead::WitnessAtMid fires in these configs");
     assert_eq!(
@@ -165,10 +165,10 @@ fn silent_fixed_predicates_scale_linearly() {
     // The first three are the sites this probe exists to pin, so a
     // silence there is a red; `germ_order` stays optional (header).
     for (pred, required) in [
-        (geom_brep::PlaneEqRead::Orient.key(), true),
-        (topo::SplitOrderRead::FrameArm.key(), true),
-        (topo::SplitJoinRead::SectionArea.key(), true),
-        (topo::GermOrderRead::Order.key(), false),
+        (geom_brep::PlaneEqRead::Orient.erased(), true),
+        (topo::SplitOrderRead::FrameArm.erased(), true),
+        (topo::SplitJoinRead::SectionArea.erased(), true),
+        (topo::GermOrderRead::Order.erased(), false),
     ] {
         match (mm.get(pred), m.get(pred)) {
             (Some(a), Some(b)) => {

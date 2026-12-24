@@ -581,7 +581,11 @@ fn each_branch_astride_the_walks_mark_is_tried() {
 fn first_within_answers_the_first_deferred_cause() {
     let margins = [3e-9, 7e-9];
     let out = geom_brep::first_within("first_within_row", margins, band(), |&m| Margin::of(m));
-    let want = decide("first_within_row", Margin::of(margins[0]), band());
+    let want = decide(
+        geom_core::test_support::StandIn::Reading,
+        Margin::of(margins[0]),
+        band(),
+    );
     let got = out.err().map(|cause| format!("{:?}", cause.margin));
     let first = want.err().map(|cause| format!("{:?}", cause.margin));
     assert!(first.is_some(), "the first margin is in band");
@@ -614,7 +618,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     );
     assert!(
         matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                if cause.predicate == Some("undecided_mark_row")),
+                if cause.predicate == Some(geom_core::test_support::StandIn::Reading.erased())),
         "the marks' own escalation: {out:?}"
     );
 }

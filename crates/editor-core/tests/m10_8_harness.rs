@@ -145,7 +145,7 @@ pub(crate) fn ceiling_with(
 /// discharged and the wrong shape for a claim about what BLOCKED:
 /// [`blocked`] is that table, and the two are siblings over the same
 /// `shapes` rather than one table with a column nobody reads.
-pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<&'static str, [u64; 2]> {
+pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
     let mut table: BTreeMap<&'static str, [u64; 2]> = BTreeMap::new();
     for s in shapes {
         let row = table.entry(s.predicate).or_default();
@@ -167,7 +167,9 @@ pub(crate) fn split(shapes: &[DecisionShape]) -> BTreeMap<&'static str, [u64; 2]
 /// The `all` column is what keeps a zero honest: a replay escalates at
 /// its first blocked predicate and STOPS, so an `invalid` of zero is
 /// zero over the decisions that were seen, not over the document.
-pub(crate) fn blocked(shapes: &[DecisionShape]) -> BTreeMap<&'static str, (usize, usize, usize)> {
+pub(crate) fn blocked(
+    shapes: &[DecisionShape],
+) -> BTreeMap<geom_core::Predicate, (usize, usize, usize)> {
     let mut table: BTreeMap<&'static str, (usize, usize, usize)> = BTreeMap::new();
     for s in shapes {
         let row = table.entry(s.predicate).or_default();
@@ -271,7 +273,7 @@ pub(crate) fn assert_split(
 /// were over the band, and how many it made in all.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OverBand {
-    pub(crate) predicate: &'static str,
+    pub(crate) predicate: geom_core::Predicate,
     pub(crate) enclosure: (f64, f64),
     pub(crate) over: usize,
     pub(crate) all: usize,

@@ -341,7 +341,8 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
                         diag,
                     }) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
                         && diag.predicate
-                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()) => {}
+                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()) => {
+                    }
                     Err(e @ BooleanError::Join(_))
                         if wall_first.is_none()
                             && matches!(
@@ -508,7 +509,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         topo::ValidationError::Pcurve { finding }
                             if crate::common::frame_cost::pcurve_escalates(
                                 finding,
-                                geom_brep::EnvelopeRead::MapResidual.key(),
+                                geom_brep::EnvelopeRead::MapResidual.erased(),
                                 margin,
                             )
                     ))
@@ -803,7 +804,7 @@ fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<
                 Err(BooleanError::Join(j))
                     if h == 0.0
                         && matches!(j.error(), JoinError::RingHoming(e)
-                            if format!("{e:?}").contains(topo::LoopRead::Plane.key())) => {}
+                            if format!("{e:?}").contains(topo::LoopRead::Plane.erased())) => {}
                 got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }

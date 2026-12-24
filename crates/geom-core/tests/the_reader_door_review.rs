@@ -13,6 +13,21 @@ use geom_core::k_stats::{
 };
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        ReviewAbandoned,
+        ReviewAfter,
+        ReviewCaught,
+        ReviewFaulting,
+        ReviewInner,
+        ReviewOuter,
+        ReviewStep,
+        ReviewTerminal,
+        ReviewWorkerCheck,
+    }
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -22,11 +37,11 @@ fn in_band(b: Band) -> f64 {
     f64::midpoint(b.zero(), b.escalate())
 }
 
-fn names(r: &Recorded) -> Vec<&'static str> {
+fn names(r: &Recorded) -> Vec<geom_core::Predicate> {
     r.verdicts.iter().map(|v| v.predicate).collect()
 }
 
-fn escalated(r: &Recorded) -> Vec<&'static str> {
+fn escalated(r: &Recorded) -> Vec<geom_core::Predicate> {
     r.escalations.iter().map(|e| e.predicate()).collect()
 }
 
@@ -45,13 +60,15 @@ fn claims(read: Result<Sign, AttemptEnd>) -> Read {
 fn a_door_inside_an_attempt_leaves_its_caught_reading_and_not_its_answer() {
     let b = band();
     let scope = Bracket::open();
-    let read = read_in_turn("review_outer", [()], |()| {
-        let inner = read_in_turn("review_inner", [0, 1], |i| {
+    let read = read_in_turn(Asked::ReviewOuter, [()], |()| {
+        let inner = read_in_turn(Asked::ReviewInner, [0, 1], |i| {
             if i == 0 {
                 // Abandoned: nothing of it anywhere.
-                claims(decide("review_abandoned", Margin::of(in_band(b)), b).map_err(Into::into))
+                claims(
+                    decide(Asked::ReviewAbandoned, Margin::of(in_band(b)), b).map_err(Into::into),
+                )
             } else {
-                let _ = check_unlogged("review_caught", in_band(b), b, "F23");
+                let _ = check_unlogged(Asked::ReviewCaught, in_band(b), b, "F23");
                 claims(Ok(Sign::Negative))
             }
         });
@@ -59,8 +76,8 @@ fn a_door_inside_an_attempt_leaves_its_caught_reading_and_not_its_answer() {
     });
     let log = scope.finish();
     assert_eq!(read, Ok(Ok(Sign::Negative)));
-    assert_eq!(names(&log), ["review_outer"], "{log:?}");
-    assert_eq!(escalated(&log), ["review_caught"], "{log:?}");
+    assert_eq!(names(&log), [Asked::ReviewOuter.erased()], "{log:?}");
+    assert_eq!(escalated(&log), [Asked::ReviewCaught.erased()], "{log:?}");
 }
 
 /// **An inner question nobody answered ends the outer attempt on its
@@ -71,10 +88,10 @@ fn a_door_inside_an_attempt_leaves_its_caught_reading_and_not_its_answer() {
 fn an_unanswered_inner_door_is_the_outer_attempts_ending() {
     let b = band();
     let scope = Bracket::open();
-    let read = read_in_turn("review_outer", [()], |()| {
+    let read = read_in_turn(Asked::ReviewOuter, [()], |()| {
         let inner: Result<Result<Sign, Unanswered<()>>, ()> =
-            read_in_turn("review_inner", [()], |()| {
-                claims(decide("review_step", Margin::of(in_band(b)), b).map_err(Into::into))
+            read_in_turn(Asked::ReviewInner, [()], |()| {
+                claims(decide(Asked::ReviewStep, Margin::of(in_band(b)), b).map_err(Into::into))
             });
         assert!(matches!(inner, Ok(Err(Unanswered::Escalated { .. }))));
         // The outer attempt says it read nothing; its frame says otherwise.
@@ -85,7 +102,7 @@ fn an_unanswered_inner_door_is_the_outer_attempts_ending() {
         matches!(read, Ok(Err(Unanswered::Escalated { .. }))),
         "{read:?}"
     );
-    assert_eq!(escalated(&log), ["review_outer"], "{log:?}");
+    assert_eq!(escalated(&log), [Asked::ReviewOuter.erased()], "{log:?}");
     assert!(log.verdicts.is_empty(), "{log:?}");
 }
 
@@ -102,10 +119,10 @@ fn an_unanswered_inner_door_is_the_outer_attempts_ending() {
 fn a_check_on_a_worker_inside_an_attempt_reaches_the_record() {
     let b = band();
     let scope = Bracket::open();
-    let read = read_in_turn("review_outer", [()], |()| {
+    let read = read_in_turn(Asked::ReviewOuter, [()], |()| {
         let items: Vec<usize> = (0..64).collect();
         for (caught, run) in map_detached(&items, |_| {
-            check_unlogged("review_worker_check", in_band(b), b, "F23").is_err()
+            check_unlogged(Asked::ReviewWorkerCheck, in_band(b), b, "F23").is_err()
         }) {
             assert!(caught, "the job's reading is undecided");
             splice(run);
@@ -114,14 +131,18 @@ fn a_check_on_a_worker_inside_an_attempt_reaches_the_record() {
     });
     let log = scope.finish();
     assert_eq!(read, Ok(Ok(Sign::Positive)));
-    assert_eq!(names(&log), ["review_outer"]);
+    assert_eq!(names(&log), [Asked::ReviewOuter.erased()]);
     let escalated = escalated(&log);
     assert_eq!(
         escalated.len(),
         64,
         "every worker's caught check is beside the answer: {log:?}"
     );
-    assert!(escalated.iter().all(|&p| p == "review_worker_check"));
+    assert!(
+        escalated
+            .iter()
+            .all(|&p| p == Asked::ReviewWorkerCheck.erased())
+    );
 }
 
 /// **An attempt that unwinds closes the door behind it**: its frame is
@@ -134,13 +155,13 @@ fn an_attempt_that_unwinds_leaves_no_attempt_open() {
     let scope = Bracket::open();
     let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _: Result<Result<Sign, Unanswered<()>>, ()> =
-            read_in_turn("review_outer", [()], |()| {
-                decide("review_step", Margin::of(1.0f64), b).unwrap();
+            read_in_turn(Asked::ReviewOuter, [()], |()| {
+                decide(Asked::ReviewStep, Margin::of(1.0f64), b).unwrap();
                 panic!("the attempt unwinds")
             });
     }));
     assert!(unwound.is_err());
-    let _ = check_unlogged("review_after", in_band(b), b, "F23");
+    let _ = check_unlogged(Asked::ReviewAfter, in_band(b), b, "F23");
     assert_eq!(scope.finish(), Recorded::default());
 }
 
@@ -156,23 +177,23 @@ fn a_fault_records_the_faulting_attempts_readings_alone() {
     let b = band();
     let scope = Bracket::open();
     let read: Result<Result<Sign, Unanswered<()>>, &str> =
-        read_in_turn("review_outer", [0, 1], |i| {
-            decide("review_step", Margin::of(1.0f64), b).unwrap();
+        read_in_turn(Asked::ReviewOuter, [0, 1], |i| {
+            decide(Asked::ReviewStep, Margin::of(1.0f64), b).unwrap();
             if i == 0 {
-                let e = decide("review_abandoned", Margin::of(in_band(b)), b).unwrap_err();
+                let e = decide(Asked::ReviewAbandoned, Margin::of(in_band(b)), b).unwrap_err();
                 Ok(Err(Ended {
                     ending: e.into(),
                     report: (),
                 }))
             } else {
-                let _ = decide("review_faulting", Margin::of(in_band(b)), b);
+                let _ = decide(Asked::ReviewFaulting, Margin::of(in_band(b)), b);
                 Err("a fault")
             }
         });
     let log = scope.finish();
     assert_eq!(read, Err("a fault"));
     assert!(log.verdicts.is_empty(), "no attempt's step: {log:?}");
-    assert_eq!(escalated(&log), ["review_faulting"], "{log:?}");
+    assert_eq!(escalated(&log), [Asked::ReviewFaulting.erased()], "{log:?}");
 }
 
 /// **An ending that did not settle keeps the question refinable, whatever
@@ -188,10 +209,11 @@ fn an_unsettled_ending_over_a_terminal_reading_is_not_terminal() {
     let b = band();
     let inside = in_band(b);
     let wholly = Interval::from_bounds(inside * 0.9, inside * 1.1);
-    let read: Result<Result<Sign, Unanswered<()>>, ()> = read_in_turn("review_outer", [()], |()| {
-        let _ = decide("review_terminal", Margin::of(wholly), b);
-        claims(Err(AttemptEnd::Unsettled))
-    });
+    let read: Result<Result<Sign, Unanswered<()>>, ()> =
+        read_in_turn(Asked::ReviewOuter, [()], |()| {
+            let _ = decide(Asked::ReviewTerminal, Margin::of(wholly), b);
+            claims(Err(AttemptEnd::Unsettled))
+        });
     let Ok(Err(Unanswered::Escalated { escalation, .. })) = read else {
         panic!("{read:?}")
     };
@@ -226,15 +248,15 @@ fn an_unanswered_questions_flag_is_the_same_in_every_order() {
     ] {
         let scope = Bracket::open();
         let read: Result<Result<Sign, Unanswered<()>>, ()> =
-            read_in_turn("review_outer", order, |i| match endings[i] {
-                Some(m) => claims(decide("review_step", Margin::of(m), b).map_err(Into::into)),
+            read_in_turn(Asked::ReviewOuter, order, |i| match endings[i] {
+                Some(m) => claims(decide(Asked::ReviewStep, Margin::of(m), b).map_err(Into::into)),
                 None => claims(Err(AttemptEnd::Unread)),
             });
         let log = scope.finish();
         let Ok(Err(Unanswered::Escalated { escalation, .. })) = read else {
             panic!("{order:?}: {read:?}")
         };
-        assert_eq!(escalated(&log), ["review_outer"], "{order:?}");
+        assert_eq!(escalated(&log), [Asked::ReviewOuter.erased()], "{order:?}");
         assert!(!escalation.terminal_sliver, "{order:?}: {escalation:?}");
     }
 }

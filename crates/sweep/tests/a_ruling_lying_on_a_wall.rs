@@ -878,7 +878,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 );
             } else {
                 let first = op.starts_with('t');
-                let meeting = |res: &Result<_, BooleanError>, predicate: &str| {
+                let meeting = |res: &Result<_, BooleanError>, predicate: geom_core::Predicate| {
                     let Err(e @ BooleanError::CurvedPierceEscalated { decision, diag, .. }) = res
                     else {
                         panic!("{label}: the meeting escalates, located: {res:?}");
@@ -905,12 +905,12 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (80, true) => escalated(
                         &res,
                         coincidence(Coincide::SectorSide),
-                        geom_brep::ConicBendRead::Bend.key(),
+                        geom_brep::ConicBendRead::Bend.erased(),
                     ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
                     (80, false) if tol.eps() == 1e-12 => {
-                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key());
+                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased());
                     }
                     // The walk's clear reading decides zero there: main's frontier.
                     (80, false) => assert!(
@@ -920,10 +920,10 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (200, true) => escalated(
                         &res,
                         coincidence(Coincide::VertexOnFace),
-                        topo::ReduceRead::VertexFaceSide.key(),
+                        topo::ReduceRead::VertexFaceSide.erased(),
                     ),
-                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.key()),
-                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key()),
+                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.erased()),
+                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased()),
                 }
             }
         }

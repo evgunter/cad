@@ -32,9 +32,9 @@ use crate::intersect::{
 };
 
 /// **The tangency a pose's row decided**, where it read `Zero`.
-fn tangency<N: geom_core::decision::Names>(row: N, margin: MarginDiag) -> ZeroVerdict {
+fn tangency(row: geom_core::Predicate, margin: MarginDiag) -> ZeroVerdict {
     ZeroVerdict {
-        decision: SectionDecision::Tangency(row.predicate()),
+        decision: SectionDecision::Tangency(row),
         margin,
     }
 }
@@ -77,7 +77,7 @@ pub struct PlaneSpherePose<T: Real> {
     sphere: Surface<T>,
     plane_first: bool,
     section: PlaneSphereSection<T>,
-    row: (&'static str, Decided),
+    row: (geom_core::Predicate, Decided),
 }
 
 impl<T: Decide> PlaneSpherePose<T> {
@@ -132,7 +132,7 @@ pub struct SphereSpherePose<T: Real> {
     first: Surface<T>,
     second: Surface<T>,
     section: SphereSphereSection<T>,
-    row: (&'static str, Decided),
+    row: (geom_core::Predicate, Decided),
 }
 
 impl<T: Decide> SphereSpherePose<T> {
@@ -187,7 +187,7 @@ pub struct PlaneCylinderPose<T: Real> {
     plane_first: bool,
     region: ExtentBall<T>,
     section: PlaneCylinderSection<T>,
-    tangent: Option<(&'static str, MarginDiag)>,
+    tangent: Option<(geom_core::Predicate, MarginDiag)>,
 }
 
 impl<T: Decide> PlaneCylinderPose<T> {
@@ -392,7 +392,7 @@ mod rows {
     }
 
     /// The tangency the section decided, by its row.
-    fn tangent_row(s: &PairSection<f64>) -> Option<&'static str> {
+    fn tangent_row(s: &PairSection<f64>) -> Option<geom_core::Predicate> {
         s.tangency().map(|z| z.decision.name())
     }
 

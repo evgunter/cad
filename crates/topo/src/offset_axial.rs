@@ -1263,8 +1263,8 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             let pair = CapPair::of(old_a.0, old_b.0, frame);
             match crate::validate::decide_levered(
                 (
-                    OffsetAxialRead::MeetingLine.key(),
-                    OffsetAxialRead::MeetingLineStraddle.key(),
+                    OffsetAxialRead::MeetingLine.erased(),
+                    OffsetAxialRead::MeetingLineStraddle.erased(),
                 ),
                 pair.sine.abs(),
                 frame.region.reach_from(frame.axis.origin),
@@ -2335,8 +2335,8 @@ fn cap_pair_corner<T: Decide>(
     for &arm in arms {
         match crate::validate::decide_levered(
             (
-                OffsetAxialRead::CapPair.key(),
-                OffsetAxialRead::CapPairStraddle.key(),
+                OffsetAxialRead::CapPair.erased(),
+                OffsetAxialRead::CapPairStraddle.erased(),
             ),
             sine.abs(),
             arm,
@@ -2382,8 +2382,8 @@ fn cap_pair_corner<T: Decide>(
     for &arm in arms {
         match crate::validate::decide_levered(
             (
-                OffsetAxialRead::Corner.key(),
-                OffsetAxialRead::CornerStraddle.key(),
+                OffsetAxialRead::Corner.erased(),
+                OffsetAxialRead::CornerStraddle.erased(),
             ),
             det.abs(),
             arm,
@@ -2634,8 +2634,8 @@ fn solve_pairs<T: Decide>(
         for &arm in arms {
             match crate::validate::decide_levered(
                 (
-                    OffsetAxialRead::Corner.key(),
-                    OffsetAxialRead::CornerStraddle.key(),
+                    OffsetAxialRead::Corner.erased(),
+                    OffsetAxialRead::CornerStraddle.erased(),
                 ),
                 det.abs(),
                 arm,
@@ -3463,8 +3463,8 @@ fn latitude_posture<T: Decide>(
     let tilt = axis.get().normalize().cross(frame.axis.dir.get()).norm();
     match crate::validate::decide_levered(
         (
-            OffsetAxialRead::LatitudeTilt.key(),
-            OffsetAxialRead::LatitudeTiltStraddle.key(),
+            OffsetAxialRead::LatitudeTilt.erased(),
+            OffsetAxialRead::LatitudeTiltStraddle.erased(),
         ),
         tilt,
         frame.region.reach_from(center),
@@ -5330,7 +5330,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("keep_turn_row", Margin::of(kept - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(kept - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),
@@ -5373,7 +5377,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("forward_window_row", Margin::of(t1 - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(t1 - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),

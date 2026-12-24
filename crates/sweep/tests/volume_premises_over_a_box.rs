@@ -160,8 +160,8 @@ const WALLS: [Wall; 3] = [Wall::Cylinder, Wall::Torus, Wall::Sphere];
 /// The premise the closed form run again loses over a box on `wall`.
 fn lost(wall: Wall) -> &'static str {
     match wall {
-        Wall::Cylinder | Wall::Torus => geom_brep::RimRead::Fit.key(),
-        Wall::Sphere => geom_brep::SphereFaceRead::CircleOn.key(),
+        Wall::Cylinder | Wall::Torus => geom_brep::RimRead::Fit.erased(),
+        Wall::Sphere => geom_brep::SphereFaceRead::CircleOn.erased(),
     }
 }
 
@@ -503,16 +503,16 @@ fn a_false_premise_is_refused_at_every_scalar() {
     // at the symbolic one, where it is read there.
     for (named, at_interval, at_symbolic) in [
         (
-            geom_brep::RimRead::Fit.key(),
+            geom_brep::RimRead::Fit.erased(),
             Some("Escalated"),
             Some("OffSurface"),
         ),
         (
-            geom_brep::CylinderFaceRead::CircleOffAxis.key(),
+            geom_brep::CylinderFaceRead::CircleOffAxis.erased(),
             None,
             Some("OffSurface"),
         ),
-        (geom_brep::MeridianRead::OnSurface.key(), None, None),
+        (geom_brep::MeridianRead::OnSurface.erased(), None, None),
     ] {
         let (body, hits) = false_premise::<f64>(named, R, tol);
         assert!(hits > 0, "{named}: the table restated nothing");
@@ -601,7 +601,7 @@ fn a_rim_that_fits_only_at_the_nominal_is_not_accepted_over_a_box() {
         };
         let text = format!("{refusal:?}");
         assert!(
-            text.contains("Escalated") && text.contains(geom_brep::RimRead::Fit.key()),
+            text.contains("Escalated") && text.contains(geom_brep::RimRead::Fit.erased()),
             "refused, but not as an open geom_brep::RimRead::Fit: {text}"
         );
     });

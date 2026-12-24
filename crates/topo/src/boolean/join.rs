@@ -2995,7 +2995,7 @@ fn cone_apex_plane<T: Decide>(
     // Coaxial at the band, the rulings have no plane to span: no frame
     // is read.
     let axes = match geom_brep::ApartAxes::posed(
-        GermJoinRead::ApexCoaxial.key(),
+        GermJoinRead::ApexCoaxial.erased(),
         (b1, b2),
         reach.lever_from(apex),
         band,
@@ -3598,7 +3598,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 /// The gap of a site off its component's carrier, read in band: on a
 /// stood-in circle, the circle's miss off the section
 /// ([`carried_site_refusal`]).
-const SITE_GAP: &str = geom::CarrierRead::Gap.key();
+const SITE_GAP: geom_core::Predicate = geom::CarrierRead::Gap.erased();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
@@ -6447,7 +6447,7 @@ mod self_check_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: &str) {
+    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: geom_core::Predicate) {
         assert!(
             matches!(
                 err,
@@ -6527,7 +6527,7 @@ mod self_check_rows {
         assert_defect(
             &err,
             SelfCheck::RingWinding,
-            crate::loop_winding::LoopWindingRead::RingRun.key(),
+            crate::loop_winding::LoopWindingRead::RingRun.erased(),
         );
     }
 

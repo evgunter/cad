@@ -68,9 +68,9 @@ fn the_tangent_graze_resolves_past_first_order() {
     let v = bracket.finish().verdicts;
     // The second-order lane ran, by name (telemetry from birth).
     for name in [
-        geom_brep::ConicBendRead::Bend.key(),
-        geom_brep::ConicBendRead::Side.key(),
-        topo::SplitRuleRead::Osculation.key(),
+        geom_brep::ConicBendRead::Bend.erased(),
+        geom_brep::ConicBendRead::Side.erased(),
+        topo::SplitRuleRead::Osculation.erased(),
     ] {
         assert!(
             v.iter().any(|x| x.predicate == name),

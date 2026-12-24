@@ -3337,7 +3337,10 @@ mod tests {
             frame: geom::Frame::new(c0, r(Vec3::new(0.0, -1.0, 0.0)), r(Vec3::unit_x())),
         };
         let p = c0 + r(Vec3::new(0.0, 0.0, 0.3));
-        assert_eq!(quoted(&cyl, &pl, p), (Some(WedgeRead::Arm.erased()), extent));
+        assert_eq!(
+            quoted(&cyl, &pl, p),
+            (Some(WedgeRead::Arm.erased()), extent)
+        );
         assert_eq!(
             classify_dihedral(
                 &cyl,
@@ -3584,7 +3587,8 @@ mod tests {
         let generator = along(geom::stated_direction(ruling));
         let bend = ask(&cone, &tangent, &generator, (100.0, 100.0 + len));
         assert!(
-            bend.starts_with("Err(Escalated(Bend, ") && bend.contains(WedgeRead::SecondOrder.key()),
+            bend.starts_with("Err(Escalated(Bend, ")
+                && bend.contains(WedgeRead::SecondOrder.erased()),
             "an in-band sagitta escalates as the bend: {bend}"
         );
 
@@ -4053,7 +4057,11 @@ mod tests {
             assert_eq!(reading.alignment(), alignment, "{what}");
             match (reading.pairing(), pairing) {
                 (Ok(got), Some(want)) => assert_eq!(got, want, "{what}"),
-                (Err(refused), None) => assert_eq!(refused.predicate, Some("t"), "{what}"),
+                (Err(refused), None) => assert_eq!(
+                    refused.predicate,
+                    Some(geom_core::test_support::StandIn::Reading.erased()),
+                    "{what}"
+                ),
                 (got, want) => panic!("{what}: {got:?}, not {want:?}"),
             }
         }

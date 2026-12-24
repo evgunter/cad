@@ -792,7 +792,7 @@ pub(crate) fn select_refusal(
                 Err(failed) => return failed,
             };
             fill(&mut fields, "name", text(&name));
-            fill(&mut fields, "predicate", text(read.key()));
+            fill(&mut fields, "predicate", text(read.erased()));
             err.spoken(doc, evaluation).to_string()
         }
         R::TiedDisagrees {

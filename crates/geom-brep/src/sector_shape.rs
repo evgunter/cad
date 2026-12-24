@@ -146,7 +146,7 @@ geom_core::decisions! {
 /// What the rung named `predicate` decides, in the words a flip report
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
-pub fn rung_words(predicate: &str) -> Option<&'static str> {
+pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     Some(match geom_core::decision::Decision::of(predicate)? {
         SectorRead::Arm | SectorRead::ArmStraddle => SectorRung::Arm.subject(),
         SectorRead::Reflex | SectorRead::ReflexStraddle => "whether a corner is convex or reflex",
@@ -495,7 +495,7 @@ pub fn sector_shape<T: Decide>(
     // margin is definite whenever the first is not).
     let n = normal.vec();
     let reflex = arm.decide_levered(
-        (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
+        (SectorRead::Reflex, SectorRead::ReflexStraddle),
         b.cross(a).dot(n),
         band,
     );
@@ -509,10 +509,7 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    (
-                        SectorRead::Straight.key(),
-                        SectorRead::StraightStraddle.key(),
-                    ),
+                    (SectorRead::Straight, SectorRead::StraightStraddle),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -553,7 +550,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     }
     let decided = arm
         .decide(
-            (SectorRead::Arm.key(), SectorRead::ArmStraddle.key()),
+            (SectorRead::Arm, SectorRead::ArmStraddle),
             |l| Margin::levered(T::one(), l),
             band,
         )
@@ -1029,7 +1026,10 @@ mod tests {
         );
         assert_eq!(
             arm.decide_levered(
-                (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
+                (
+                    SectorRead::Reflex.erased(),
+                    SectorRead::ReflexStraddle.erased()
+                ),
                 t,
                 band
             )
@@ -1419,12 +1419,12 @@ mod tests {
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 0.0),
-                SectorRead::Arm.key(),
+                SectorRead::Arm.erased(),
             ),
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
-                SectorRead::Straight.key(),
+                SectorRead::Straight.erased(),
             ),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();

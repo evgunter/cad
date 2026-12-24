@@ -78,22 +78,22 @@ fn probe_records_margin_distributions_without_changing_decisions() {
     }
     // The suite's expected predicates all fired.
     for name in [
-        profile::Gate::VertexSeparation.key(),
-        profile::Gate::SegmentStraightness.key(),
-        profile::Gate::ArcDiameterClearance.key(),
-        profile::Gate::CarrierCirclesIdentity.key(),
-        profile::Gate::CarrierCirclesInternal.key(),
-        profile::Gate::ArcSpan.key(),
-        profile::Gate::ArcApexIdentity.key(),
-        profile::Gate::ContactAtSharedVertex.key(),
-        profile::Gate::RaySide.key(),
-        profile::Gate::RayAdvance.key(),
-        profile::Gate::CarrierLineCircle.key(),
-        profile::Gate::LoopOrientation.key(),
-        profile::Gate::CanonicalOrderX.key(),
-        profile::Gate::CanonicalOrderY.key(),
-        profile::Gate::ChordSide.key(),
-        profile::Gate::LineSpan.key(),
+        profile::Gate::VertexSeparation.erased(),
+        profile::Gate::SegmentStraightness.erased(),
+        profile::Gate::ArcDiameterClearance.erased(),
+        profile::Gate::CarrierCirclesIdentity.erased(),
+        profile::Gate::CarrierCirclesInternal.erased(),
+        profile::Gate::ArcSpan.erased(),
+        profile::Gate::ArcApexIdentity.erased(),
+        profile::Gate::ContactAtSharedVertex.erased(),
+        profile::Gate::RaySide.erased(),
+        profile::Gate::RayAdvance.erased(),
+        profile::Gate::CarrierLineCircle.erased(),
+        profile::Gate::LoopOrientation.erased(),
+        profile::Gate::CanonicalOrderX.erased(),
+        profile::Gate::CanonicalOrderY.erased(),
+        profile::Gate::ChordSide.erased(),
+        profile::Gate::LineSpan.erased(),
     ] {
         assert!(
             samples.iter().any(|s| s.predicate == name),
@@ -183,13 +183,13 @@ fn probe_records_every_arc_fillet_gate() {
     .expect("the arc×arc fillet constructs at Probe");
     let samples = k_stats::take_samples();
     for name in [
-        profile::Gate::FilletCornerArm.key(),
-        profile::Gate::FilletCornerTurn.key(),
-        profile::Gate::FilletOffsetLineCircle.key(),
-        profile::Gate::FilletOffsetCirclesExternal.key(),
-        profile::Gate::FilletOffsetCirclesInternal.key(),
-        profile::Gate::FilletLegReach.key(),
-        profile::Gate::FilletLegFit.key(),
+        profile::Gate::FilletCornerArm.erased(),
+        profile::Gate::FilletCornerTurn.erased(),
+        profile::Gate::FilletOffsetLineCircle.erased(),
+        profile::Gate::FilletOffsetCirclesExternal.erased(),
+        profile::Gate::FilletOffsetCirclesInternal.erased(),
+        profile::Gate::FilletLegReach.erased(),
+        profile::Gate::FilletLegFit.erased(),
     ] {
         assert!(
             samples.iter().any(|s| s.predicate == name),

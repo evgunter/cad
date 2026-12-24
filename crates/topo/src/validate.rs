@@ -8292,7 +8292,7 @@ impl crate::ray_walk::AttemptRefusal for WalkUnread {
 /// re-derivation, which reads the exact value of the stored geometry; at
 /// one whose sums are enclosures, the walk's own sum; at a dual, its
 /// base's.
-pub(crate) const PLUS_V_SIGN: &str = AtRestRead::VolumeExact.key();
+pub(crate) const PLUS_V_SIGN: geom_core::Predicate = AtRestRead::VolumeExact.erased();
 
 /// **Check 7's verdict off the role walk** ([`crate::props::role_walk`]):
 /// a positive volume passes, a negative one refuses; where the walk
@@ -11179,7 +11179,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             let Some(op) = vertex_point(body, ov) else {
                 continue;
             };
-            if coincides!(AtRestRead::RingVertexGap.key(), (rp - op).norm()) {
+            if coincides!(AtRestRead::RingVertexGap.erased(), (rp - op).norm()) {
                 return RingOuterVerdict::Contact(RingContact::Vertex {
                     ring_vertex: rv,
                     outer_vertex: ov,
@@ -15011,8 +15011,7 @@ mod tests {
                 source: Indeterminate {
                     margin,
                     band: Band::enclosure_sign(),
-                    // UNDECIDED-NAME: the shell-volume cause the at-rest file names
-                    predicate: Some("chk_shell_volume_sign"),
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                     terminal_sliver: false,
                 },
             };
@@ -15501,8 +15500,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            // UNDECIDED-NAME: the cause each own-close ending is read for
-            predicate: Some("a_margin"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let in_band = diag(MarginDiag::value(5e-9));
@@ -15991,7 +15989,7 @@ mod tests {
             Ok(SeamCover::Once),
             Ok(SeamCover::MixedSense),
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::RegionCoverUntiled.key(),
+                what: geom_brep::SphereFaceRead::RegionCoverUntiled.erased(),
             }),
         ] {
             assert_eq!(census_finding(face, quiet), None);
@@ -21584,7 +21582,7 @@ mod offset_fit_door_rows {
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.key()),
+                predicate: Some(meter.erased()),
                 terminal_sliver: false,
             },
         };
@@ -21768,8 +21766,7 @@ mod certify_escalation_rows {
             cause: Indeterminate {
                 margin,
                 band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                // UNDECIDED-NAME: the certify cause escalated() wraps for these routes
-                predicate: Some("a_probe"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -22062,8 +22059,7 @@ mod certify_escalation_rows {
                     cause: Indeterminate {
                         margin: MarginDiag::value(5.0e-9),
                         band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                        // UNDECIDED-NAME: the cause a certify refusal's sentence is rendered for
-                        predicate: Some("a_probe"),
+                        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                         terminal_sliver: false,
                     },
                 })),

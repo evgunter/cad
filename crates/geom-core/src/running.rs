@@ -374,6 +374,13 @@ pub fn weighted_bound<T: Real, const N: usize>(terms: [(T, Rounded<T>); N]) -> T
 mod tests {
     use super::*;
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum Asked {
+            RunningTestDivisor,
+        }
+    }
+
     /// **[`DIRECTION_UNITS`]'s guard.** A unit direction computed by
     /// `Vec3::normalize` from exact inputs is off the true one by at most
     /// `DIRECTION_UNITS·u` in each component: its norm (three squares, two
@@ -444,18 +451,18 @@ mod tests {
             (at(-0.25, 0.25), "exactly at its bound"),
         ] {
             assert!(
-                d.divisor("running_test_divisor").is_none(),
+                d.divisor(Asked::RunningTestDivisor).is_none(),
                 "{label}: {d:?} is no divisor"
             );
         }
-        let q = at(1.0, 0.0).quotient(at(2.0, 1.0).divisor("running_test_divisor").unwrap());
+        let q = at(1.0, 0.0).quotient(at(2.0, 1.0).divisor(Asked::RunningTestDivisor).unwrap());
         assert_eq!(q.value, 0.5, "the value is the plain quotient's");
         assert!(
             (q.error - (0.5 + 0.5 * UNIT_ROUNDOFF)).abs() <= f64::EPSILON,
             "the bound is the operands' share over the room: {q:?}"
         );
         assert!(
-            at(-3.0, 1.0).divisor("running_test_divisor").is_some(),
+            at(-3.0, 1.0).divisor(Asked::RunningTestDivisor).is_some(),
             "a negative divisor clear of its bound"
         );
     }

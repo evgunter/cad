@@ -535,7 +535,7 @@ fn rungs() -> [SymRetry; 2] {
 }
 
 /// Per predicate, the decisions `run` proves that `none` leaves numeric.
-fn gained(none: &[DecisionShape], run: &[DecisionShape]) -> BTreeMap<&'static str, u64> {
+fn gained(none: &[DecisionShape], run: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, u64> {
     assert_eq!(
         run.len(),
         none.len(),
@@ -622,8 +622,8 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
 
 /// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
 const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [
-    (profile::Gate::ArcSpan.key(), 1),
-    (geom_brep::CertifyRead::MappedSource.key(), 4),
+    (profile::Gate::ArcSpan.erased(), 1),
+    (geom_brep::CertifyRead::MappedSource.erased(), 4),
 ];
 
 /// **The bracket's leaf needs no rung.** R2's filleted bracket at

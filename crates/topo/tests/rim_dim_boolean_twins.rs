@@ -71,16 +71,16 @@ use topo::{BooleanResult, subtract};
 /// docs record what retired them), and F2's ray-caster denominators
 /// until they were levered by the selection's reach. These bricks have no curved wall, so the wall arm's two rungs
 /// are pinned by `sweep`'s `ray_wall_margin_twins`, on a pipe.
-const KNOWN_NONLINEAR: &[&str] = &[
+const KNOWN_NONLINEAR: &[geom_core::Predicate] = &[
     // A length against the fixed session-box extent, not the model's
     // geometry (`docs/predicate-dimension-audit.md` note N10).
-    geom_brep::SessionBoxRead::Reach.key(),
+    geom_brep::SessionBoxRead::Reach.erased(),
     // A known defect, listed until its fix: the cosine of two unit
     // directions (a carrier's normal at a vertex and the face's outward
     // normal), read against the length band unlevered, 1 at both scales
     // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
     // Its fix takes it off this list.
-    topo::SectorPairRead::DepartureSense.key(),
+    topo::SectorPairRead::DepartureSense.erased(),
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
@@ -215,7 +215,7 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     assert!(
         nonconforming
             .iter()
-            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.key())),
+            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.erased())),
         "topo::SectorPairRead::DepartureSense scales with the model now: take it off \
          KNOWN_NONLINEAR and close its row"
     );
@@ -238,11 +238,11 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     // every incumbent comparison ties at exactly 0. Swap the two names
     // and the nonzero-margin assertion below goes red.
     for fixed in [
-        topo::GermJoinRead::Chord.key(),
-        topo::GermJoinRead::Facing.key(),
-        topo::CensusRead::EdgesParallel.key(),
-        topo::LoopWindingRead::RingRun.key(),
-        topo::SolidPointRead::Denom.key(),
+        topo::GermJoinRead::Chord.erased(),
+        topo::GermJoinRead::Facing.erased(),
+        topo::CensusRead::EdgesParallel.erased(),
+        topo::LoopWindingRead::RingRun.erased(),
+        topo::SolidPointRead::Denom.erased(),
     ] {
         assert!(
             mm.contains_key(fixed),

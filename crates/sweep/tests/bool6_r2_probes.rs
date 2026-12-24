@@ -252,7 +252,7 @@ fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
             .count();
         (v, e)
     };
-    let count = |run: &dyn Fn()| count_of(sweep::LoftRead::Stacking.key(), run);
+    let count = |run: &dyn Fn()| count_of(sweep::LoftRead::Stacking.erased(), run);
     let tol = Tol::witness();
     let five = vec![loft_prism_sections()[0].clone(); 5];
     assert_eq!(
@@ -279,7 +279,7 @@ fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
     };
     assert_eq!(count(&in_band), (2, 0));
     assert_eq!(
-        count_of(sweep::LoftRead::CornerPinned.key(), &in_band),
+        count_of(sweep::LoftRead::CornerPinned.erased(), &in_band),
         (4, 1)
     );
 }

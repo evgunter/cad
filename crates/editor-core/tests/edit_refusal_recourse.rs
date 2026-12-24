@@ -278,9 +278,9 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // model question to put in words.
         "tier 3, at the boolean door",
         &[
-            geom_brep::ChartIncidence::Line.key(),
-            geom_brep::ChartIncidence::Point.key(),
-            topo::AtRestRead::VolumeExact.key(),
+            geom_brep::ChartIncidence::Line.erased(),
+            geom_brep::ChartIncidence::Point.erased(),
+            topo::AtRestRead::VolumeExact.erased(),
         ],
     ),
     (
@@ -289,7 +289,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // pre-pass — so no one decision's words are true of it
         // (`topo::decision_words`).
         "one name, two decisions",
-        &[topo::ContainRead::Vertex.key()],
+        &[topo::ContainRead::Vertex.erased()],
     ),
     (
         // Raised by the loop-winding lane for every caller that asks a
@@ -298,7 +298,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // boolean door — so, as above, no one decision's words are true
         // of it.
         "one name, several decisions",
-        &[topo::LoopWindingRead::RingRun.key()],
+        &[topo::LoopWindingRead::RingRun.erased()],
     ),
     (
         // `geom_brep::parting_side`'s two gates, raised by every
@@ -307,39 +307,39 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // against a plane, so no one decision's words are true of them.
         "one parting, several decisions",
         &[
-            geom_brep::EntersRead::SectorOrder2.key(),
-            geom_brep::EntersRead::SectorOrder2Arm.key(),
+            geom_brep::EntersRead::SectorOrder2.erased(),
+            geom_brep::EntersRead::SectorOrder2Arm.erased(),
         ],
     ),
     (
         // Filed: work/doctail/flip-reports-name-no-decision-for-most-predicates.md.
         "no words yet",
         &[
-            topo::BoundSideRead::ChordSide.key(),
-            topo::ContainRead::Edge.key(),
-            topo::ContainRead::EdgeLength.key(),
-            topo::StarCutRead::Line.key(),
-            topo::GermJoinRead::Chord.key(),
-            topo::GermJoinRead::Facing.key(),
-            topo::GermJoinRead::Nearest.key(),
-            topo::BoundSideRead::SectorSideCurved.key(),
-            geom_brep::CertifyRead::EndpointEnd.key(),
-            geom_brep::CertifyRead::EndpointStart.key(),
-            geom_brep::CertifyRead::MappedSource.key(),
-            geom_brep::CertifyRead::OnSurface1.key(),
-            geom_brep::CertifyRead::OnSurface2.key(),
-            geom_brep::WedgeRead::Arm.key(),
-            geom_brep::WedgeRead::Sign.key(),
-            geom_brep::WedgeRead::Wedge.key(),
-            geom_brep::EntersRead::Enters.key(),
-            geom_brep::EntersRead::EntersArm.key(),
-            sweep::ExtrusionRead::NormalComponent.key(),
-            geom_brep::IntervalSpan::Forward.key(),
-            sweep::CosurfaceRead::SidePlanes.key(),
-            geom_brep::WithinBandRead::Within.key(),
-            geom_brep::CertifyRead::WitnessAtMid.key(),
-            geom_brep::CertifyRead::WitnessOnSurface1.key(),
-            geom_brep::CertifyRead::WitnessOnSurface2.key(),
+            topo::BoundSideRead::ChordSide.erased(),
+            topo::ContainRead::Edge.erased(),
+            topo::ContainRead::EdgeLength.erased(),
+            topo::StarCutRead::Line.erased(),
+            topo::GermJoinRead::Chord.erased(),
+            topo::GermJoinRead::Facing.erased(),
+            topo::GermJoinRead::Nearest.erased(),
+            topo::BoundSideRead::SectorSideCurved.erased(),
+            geom_brep::CertifyRead::EndpointEnd.erased(),
+            geom_brep::CertifyRead::EndpointStart.erased(),
+            geom_brep::CertifyRead::MappedSource.erased(),
+            geom_brep::CertifyRead::OnSurface1.erased(),
+            geom_brep::CertifyRead::OnSurface2.erased(),
+            geom_brep::WedgeRead::Arm.erased(),
+            geom_brep::WedgeRead::Sign.erased(),
+            geom_brep::WedgeRead::Wedge.erased(),
+            geom_brep::EntersRead::Enters.erased(),
+            geom_brep::EntersRead::EntersArm.erased(),
+            sweep::ExtrusionRead::NormalComponent.erased(),
+            geom_brep::IntervalSpan::Forward.erased(),
+            sweep::CosurfaceRead::SidePlanes.erased(),
+            geom_brep::WithinBandRead::Within.erased(),
+            geom_brep::CertifyRead::WitnessAtMid.erased(),
+            geom_brep::CertifyRead::WitnessOnSurface1.erased(),
+            geom_brep::CertifyRead::WitnessOnSurface2.erased(),
         ],
     ),
 ];
@@ -362,7 +362,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
         },
     );
     let ev = run(&doc, &editor_core::EvalOptions::default());
-    let logged: BTreeSet<&'static str> = doc
+    let logged: BTreeSet<geom_core::Predicate> = doc
         .ids()
         .iter()
         .filter_map(|id| ev.value(*id))

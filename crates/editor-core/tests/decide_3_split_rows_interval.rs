@@ -161,7 +161,9 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // by, and the normal form is in lowest terms. The trade
                 // `work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`
                 // measured is not on this tree (its dated note).
-                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::MappedSource.erased() => {
+                ("r2_filleted_bracket", p)
+                    if p == geom_brep::CertifyRead::MappedSource.erased() =>
+                {
                     Some(([333, 0], [333, 0]))
                 }
                 ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.erased() => {
@@ -210,7 +212,7 @@ fn decide_3_which_dial_moves_the_links_split() {
         println!(
             "  {name}: total {:?}, geom_brep::CertifyRead::OnSurface2 {:?}",
             total(&t),
-            t.get(geom_brep::CertifyRead::OnSurface2.key())
+            t.get(geom_brep::CertifyRead::OnSurface2.erased())
                 .copied()
                 .unwrap_or([0; 2])
         );

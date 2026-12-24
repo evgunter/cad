@@ -560,9 +560,9 @@ impl Apex {
     /// The reach predicate that decides the bound.
     fn row(self) -> &'static str {
         match self {
-            Self::Point => geom_brep::SectionPoseRead::PlaneConeApexPoint.key(),
-            Self::Pair => geom_brep::SectionPoseRead::PlaneConeApexPair.key(),
-            Self::Tangent => geom_brep::SectionPoseRead::PlaneConeApexTangent.key(),
+            Self::Point => geom_brep::SectionPoseRead::PlaneConeApexPoint.erased(),
+            Self::Pair => geom_brep::SectionPoseRead::PlaneConeApexPair.erased(),
+            Self::Tangent => geom_brep::SectionPoseRead::PlaneConeApexTangent.erased(),
         }
     }
 }

@@ -39,7 +39,7 @@ fn a_revolved_torus_holds_the_ring_its_wall_decided() {
     let bracket = geom_core::k_stats::Bracket::open();
     let built = sweep::revolve(&vp, axis, sweep::Revolution::Full, tol).unwrap();
     let verdicts = bracket.finish().verdicts;
-    let rows: Vec<&str> = verdicts
+    let rows: Vec<geom_core::Predicate> = verdicts
         .iter()
         .map(|v| v.predicate)
         .filter(|&p| {
@@ -50,8 +50,8 @@ fn a_revolved_torus_holds_the_ring_its_wall_decided() {
         !rows.is_empty()
             && rows.chunks(2).all(|w| w
                 == [
-                    geom::RadiusMint::TorusTube.key(),
-                    geom::RingConvention::Ring.key()
+                    geom::RadiusMint::TorusTube.erased(),
+                    geom::RingConvention::Ring.erased()
                 ]),
         "each wall decides its tube, then its ring: {rows:?}"
     );

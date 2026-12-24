@@ -1120,7 +1120,7 @@ fn the_family_meet_spans_the_intersection_in_general_position() {
     let unit = |x: f64, y: f64, z: f64| {
         UnitVec3::new(
             Vec3::new(x, y, z),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             band,
         )
         .unwrap()

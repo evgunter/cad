@@ -281,7 +281,7 @@ pub(crate) fn apart_by<T: Decide>(
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> bool {
     let between = match (anchor(x, xi), anchor(y, yi)) {
-        (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis.key(), band).ok(),
+        (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis.erased(), band).ok(),
         _ => None,
     };
     // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair

@@ -265,7 +265,7 @@ pub struct Refuted {
     /// point of the box that the tier calls an identity is a kernel
     /// defect (an algebra, enclosure or registrant one), and each entry
     /// is `(predicate, node)`.
-    pub zeros: Vec<(&'static str, SymId)>,
+    pub zeros: Vec<(crate::decision::Predicate, SymId)>,
 }
 
 /// **The test instrument for the refuter** (DESIGN `[simple.checks]`: no
@@ -319,6 +319,15 @@ mod tests {
     use crate::predicate::{Band, Margin, Sign};
     use crate::spline::SpanLocate;
     use crate::tolerance::Tol;
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum Asked {
+            PointTest,
+            ProbeId,
+            ProbeM1,
+        }
+    }
 
     type S = Sym<Interval>;
 
@@ -381,7 +390,7 @@ mod tests {
     fn asked(m: S) -> (Option<Sign>, usize) {
         let before = forms_built();
         let band = Band::linear(Tol::witness()).expect("a linear band");
-        let sign = crate::k_stats::decide("point_test", Margin::of(m), band).ok();
+        let sign = crate::k_stats::decide(Asked::PointTest, Margin::of(m), band).ok();
         (sign, forms_built() - before)
     }
 
@@ -975,7 +984,7 @@ mod tests {
             let m = x * x - Sym::<Dual<Interval>>::from_f64(0.01);
             let before = forms_built();
             let band = Band::linear(Tol::witness()).expect("a linear band");
-            let sign = crate::k_stats::decide("point_test", Margin::of(m), band).ok();
+            let sign = crate::k_stats::decide(Asked::PointTest, Margin::of(m), band).ok();
             (sign, forms_built() - before)
         });
         assert_eq!(forms, 0, "refuted at the dual's witness");
@@ -1010,9 +1019,9 @@ mod tests {
                 if climb_first {
                     let _ = discharge_in(m1.node(), Path::Decision);
                 } else {
-                    let _ = crate::k_stats::decide("probe_m1", Margin::of(m1), band());
+                    let _ = crate::k_stats::decide(Asked::ProbeM1, Margin::of(m1), band());
                 }
-                crate::k_stats::decide("probe_id", Margin::of(identity()), band())
+                crate::k_stats::decide(Asked::ProbeId, Margin::of(identity()), band())
             })
         };
         let (head, hc) = run(false);

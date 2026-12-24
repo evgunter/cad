@@ -1441,7 +1441,7 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
                             .0,
                         band,
                     ) == Err(geom_brep::props::PropsError::NotIsoRectangle {
-                        what: geom_brep::RimRead::Level.key(),
+                        what: geom_brep::RimRead::Level.erased(),
                     })
             })
             .count();

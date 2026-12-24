@@ -325,7 +325,7 @@ fn read<T: crate::ScalarLanes>(
             // The monotone verdict is read only where its own pose holds.
             if !posed(slope_lever(&piece, &slope)) {
                 return Err(Unsettled::Meter {
-                    row: CompositeRead::Posed.key(),
+                    row: CompositeRead::Posed.erased(),
                 }
                 .into());
             }
@@ -335,7 +335,7 @@ fn read<T: crate::ScalarLanes>(
                 // and is not the model's: no pose reads there.
                 if !posed(far) {
                     return Err(Unsettled::Meter {
-                        row: CompositeRead::Posed.key(),
+                        row: CompositeRead::Posed.erased(),
                     }
                     .into());
                 }
@@ -899,9 +899,9 @@ fn closed<T: Decide>(
         }
     }
     let row = if shallow {
-        CompositeRead::BracketBand.key()
+        CompositeRead::BracketBand.erased()
     } else {
-        CompositeRead::BracketSide.key()
+        CompositeRead::BracketSide.erased()
     };
     // The sign at `lo`, and the end a joined bracket keeps.
     let (start, kept) = match (&l, &r) {
@@ -1735,7 +1735,7 @@ fn settle<T: Decide>(
             (Ok(_), false) => walked.push_window((
                 held,
                 MeetFault::Unsettled(Unsettled::Meter {
-                    row: CompositeRead::RootOn.key(),
+                    row: CompositeRead::RootOn.erased(),
                 }),
             )),
             // An end's point in the gap: the end's own meeting is

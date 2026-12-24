@@ -130,7 +130,7 @@ fn located(edges: &[LoopEdge<f64>]) -> Vec<Located<f64>> {
 }
 
 /// The predicate props refuses the loop on, in band or Zero.
-fn props_refusal(edges: &[LoopEdge<f64>]) -> Option<&'static str> {
+fn props_refusal(edges: &[LoopEdge<f64>]) -> Option<geom_core::Predicate> {
     match boundary_material_sign(&unit_sphere(), edges, band()) {
         Err(PropsError::Escalated { cause, .. }) => cause.predicate,
         Err(PropsError::SphereLoop { what }) => Some(what),

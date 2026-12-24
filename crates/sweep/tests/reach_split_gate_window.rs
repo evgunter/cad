@@ -319,7 +319,7 @@ fn posed_plane(map: Affine3<f64>, n: Vec3<f64>, d: f64) -> SplitPlane<f64> {
         origin: map.transform_point(Point3::new(n.x * d, n.y * d, n.z * d)),
         normal: UnitVec3::new(
             map.transform_vec(n),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             band(),
         )
         .unwrap(),

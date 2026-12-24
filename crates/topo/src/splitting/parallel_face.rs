@@ -234,7 +234,7 @@ pub(super) fn face_alignment<T: Decide>(
     let outward = reach.normal;
     let at = |arm| {
         geom_brep::normal_alignment(
-            SplitFaceRead::Coplanar.key(),
+            SplitFaceRead::Coplanar.erased(),
             plane_normal.get(),
             outward,
             arm,

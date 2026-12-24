@@ -354,7 +354,7 @@ pub use voids::{
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
 #[must_use]
-pub fn decision_words(predicate: &str) -> Option<&'static str> {
+pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(words) = geom_brep::sector_shape::rung_words(predicate) {
         return Some(words);
     }
@@ -363,7 +363,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     }
     if let Some(reading) = refusal_routes::PARALLELISMS
         .iter()
-        .find(|reading| reading.predicate.key() == predicate)
+        .find(|reading| reading.predicate.erased() == predicate)
     {
         return Some(reading.coincide.subject());
     }
@@ -1185,7 +1185,7 @@ pub struct EdgeInBand {
     /// where a side was needed. `None` where no gate's margin refused (the
     /// distance between two vertices moved a decided reading, an arc's
     /// crossing was left unplaced, or no reference read).
-    pub predicate: Option<&'static str>,
+    pub predicate: Option<geom_core::Predicate>,
 }
 
 /// A coincident vertex pair in the reduction's working set (`sonvv`):
@@ -11316,7 +11316,7 @@ mod tests {
     /// `predicate`, or at any where `None`.
     fn refused_in_band(
         read: &Result<DistinctGlue<f64>, TangencyFailure>,
-        predicate: Option<&str>,
+        predicate: Option<geom_core::Predicate>,
     ) -> bool {
         matches!(
             read,
@@ -13754,7 +13754,7 @@ mod result_refused_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-            predicate: Some("contact_gap"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let faces = ValidationError::CensusUnsupported {

@@ -1066,7 +1066,7 @@ pub(super) fn loop_free(
             cut_ends: None,
         });
         verdicts.push(super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.erased()),
             margin: c.margin,
         });
     }
@@ -1375,7 +1375,7 @@ fn listed(
     let verdicts = decided
         .iter()
         .map(|c| super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.erased()),
             margin: c.margin,
         })
         .collect();
@@ -1617,8 +1617,8 @@ mod tests {
         };
         assert_eq!(crossing_refused(sliver), pinched);
         for predicate in [
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
         ] {
             assert_eq!(
                 crossing_refused(escalated(predicate)),
@@ -1626,7 +1626,7 @@ mod tests {
                 "{predicate}"
             );
         }
-        let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.key();
+        let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.erased();
         assert_eq!(
             crossing_refused(escalated(in_band)),
             SectionError::Escalated(cause(in_band))

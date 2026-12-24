@@ -3718,7 +3718,7 @@ impl<T: Decide> Body<T> {
             into,
         }) = run
         {
-            moved = self.require_run_of(members.iter().map(|m| m.key()), from, extent, killed);
+            moved = self.require_run_of(members.iter().map(|m| m.erased()), from, extent, killed);
             joins = match into {
                 KillInto::Kept(r#loop) => Some(r#loop),
                 KillInto::Minted(_) => None,

@@ -1217,7 +1217,7 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
             0.5,
             (-0.2, 0.4),
             (0.2, -0.2),
-            Err(profile::Gate::ArcSpan.key()),
+            Err(profile::Gate::ArcSpan.erased()),
         ),
         (17.0, -0.5, (-0.2, 0.4), (0.2, -0.2), Ok(tangent())),
         (17.0, 0.5, (0.1, 0.4), (0.3, 0.05), Ok(crossing())),
@@ -1228,14 +1228,14 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
             -0.5,
             (0.1, 0.4),
             (0.3, 0.05),
-            Err(profile::Gate::CircleSide.key()),
+            Err(profile::Gate::CircleSide.erased()),
         ),
         (
             17.0,
             -0.5,
             (-0.3, 0.2),
             (-0.05, -0.25),
-            Err(profile::Gate::CircleSide.key()),
+            Err(profile::Gate::CircleSide.erased()),
         ),
         (34.0, 0.9, (0.05, 0.1), (0.12, 0.08), Ok(touch())),
     ] {
@@ -1363,25 +1363,25 @@ fn a_compound_joint_escalates_only_where_its_readings_disagree() {
             0.5,
             0.9,
             cusp,
-            Some(Err(profile::Gate::CarrierCirclesChord.key())),
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
         ),
         (
             0.1,
             0.2,
             cusp,
-            Some(Err(profile::Gate::CarrierCirclesChord.key())),
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
         ),
         (
             0.1,
             0.9,
             cusp,
-            Some(Err(profile::Gate::CarrierCirclesChord.key())),
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
         ),
         (
             0.01,
             0.03,
             cusp,
-            Some(Err(profile::Gate::CarrierCirclesChord.key())),
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
         ),
         (0.01, 0.2, cusp, Some(Ok(crossing()))),
     ] {
@@ -1422,10 +1422,10 @@ fn a_tangent_cusps_far_end_draws_its_line() {
         (0.1, Err(Ok(touch.clone()))),
         (0.15, Err(Ok(touch.clone()))),
         (0.2, Err(Ok(touch.clone()))),
-        (0.3, Err(Err(profile::Gate::LineSpan.key()))),
-        (0.5, Err(Err(profile::Gate::LineSpan.key()))),
-        (0.7, Err(Err(profile::Gate::LineSpan.key()))),
-        (1.0, Err(Err(profile::Gate::CircleSide.key()))),
+        (0.3, Err(Err(profile::Gate::LineSpan.erased()))),
+        (0.5, Err(Err(profile::Gate::LineSpan.erased()))),
+        (0.7, Err(Err(profile::Gate::LineSpan.erased()))),
+        (1.0, Err(Err(profile::Gate::CircleSide.erased()))),
         (1.3, Ok(())),
         (1.4, Ok(())),
         (1.5, Ok(())),
@@ -1730,7 +1730,10 @@ fn nan_bulge_poisons_to_a_typed_error() {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
             assert_eq!(source.margin, MarginDiag::INVALID);
-            assert_eq!(source.predicate, Some(profile::Gate::ArcSweepLength.erased()));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::ArcSweepLength.erased())
+            );
         }
         other => panic!("expected poison escalation, got {other:?}"),
     }

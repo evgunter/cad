@@ -2671,17 +2671,17 @@ mod tests {
         let rows = [
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(geom_brep::PlaneEqRead::Offset.key()),
+                    cause: cause(geom_brep::PlaneEqRead::Offset.erased()),
                 },
                 CensusDecision::Touch,
-                geom_brep::PlaneEqRead::Offset.key(),
+                geom_brep::PlaneEqRead::Offset.erased(),
             ),
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(crate::census::CensusRead::SpanRounding.key()),
+                    cause: cause(crate::census::CensusRead::SpanRounding.erased()),
                 },
                 CensusDecision::SpanOverlap,
-                crate::census::CensusRead::SpanRounding.key(),
+                crate::census::CensusRead::SpanRounding.erased(),
             ),
             (
                 unsupported(Cause::ContactLane(
@@ -3276,7 +3276,7 @@ pub(crate) mod standing_tests {
         let straddle = Indeterminate {
             margin: MarginDiag::enclosure(5e-9, 2e-8),
             band,
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert!(!geom_core::ladder::in_band(&straddle));

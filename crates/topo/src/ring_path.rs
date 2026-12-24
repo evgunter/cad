@@ -645,7 +645,7 @@ fn parallel<T: Decide>(
 ) -> Result<CircleArc<T>, PathRefusal> {
     let u = decided_direction(from - centre, RingPathRead::ParallelSeam, band)?.get();
     let radius = geom_core::Size::new(radius).map_err(|refusal| PathRefusal::Frame {
-        site: RingPathRead::ParallelSeam.key(),
+        site: RingPathRead::ParallelSeam.erased(),
         cause: match refusal {
             geom_core::SizeRefusal::Zero { .. } | geom_core::SizeRefusal::Negative { .. } => {
                 UnitVec3Error::Degenerate
@@ -4513,7 +4513,7 @@ mod frame_cause_rows {
         assert_eq!(
             on_axis,
             Some(PathRefusal::Frame {
-                site: RingPathRead::ParallelSeam.key(),
+                site: RingPathRead::ParallelSeam.erased(),
                 cause: UnitVec3Error::Degenerate,
             }),
             "a parallel from its centre"
@@ -4543,7 +4543,7 @@ mod frame_cause_rows {
         assert_eq!(
             got,
             Err(PathRefusal::Frame {
-                site: RingPathRead::CrestRadial.key(),
+                site: RingPathRead::CrestRadial.erased(),
                 cause: UnitVec3Error::Degenerate,
             }),
             "a meridian centred on the core line"

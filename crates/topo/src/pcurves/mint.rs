@@ -855,7 +855,7 @@ pub(crate) fn side_image_of<T: Decide>(
             .into_iter()
             .flat_map(|x| [(v0, v1), (v1, v0)].map(|v| Pcurve::iso_column(x, v, (t0, t1))));
         probe_pick(
-            PcurveMintRead::SharedSide.key(),
+            PcurveMintRead::SharedSide.erased(),
             carrier,
             (t0, span),
             wall,
@@ -1316,7 +1316,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             } else {
                 Vec::new()
             };
-            iso_schedule(PcurveMintRead::WallSeam.key(), stated)
+            iso_schedule(PcurveMintRead::WallSeam.erased(), stated)
         }
         // **A row of both walls' charts, stated as one** (D2's
         // structural selector). Its image on this chart leads the
@@ -1344,7 +1344,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 // wall-seam arm offers another chart's.
                 None => row.images().iter().find_map(column).unwrap_or_default(),
             };
-            iso_schedule(PcurveMintRead::SharedRow.key(), stated)
+            iso_schedule(PcurveMintRead::SharedRow.erased(), stated)
         }
         // **The boundary-iso arms: an INTERSECTION seam, and any other
         // carrier but a circle in every form but a tangency — a LINE rim,
@@ -1392,7 +1392,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
             if !carrier.is_curved() =>
         {
-            iso_schedule(PcurveMintRead::LineRim.key(), Vec::new())
+            iso_schedule(PcurveMintRead::LineRim.erased(), Vec::new())
         }
         // Every other curved carrier, an ellipse among them, is the same
         // question about the carrier in every form: an `OnPair` names the
@@ -1402,7 +1402,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
         | geom_brep::EdgeDescription::Chart(_)
         | geom_brep::EdgeDescription::Scaffold(_) => {
-            iso_schedule(PcurveMintRead::SeamColumn.key(), Vec::new())
+            iso_schedule(PcurveMintRead::SeamColumn.erased(), Vec::new())
         }
         // A tangency has no lane written, a capability gap reached only
         // behind the chart's incidence read: a carrier shown off the wall,

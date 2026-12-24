@@ -317,7 +317,7 @@ impl crate::spoken::Say for SelectRefusal {
                 ") is in or out of the selection",
                 format_args!(
                     "{}",
-                    source.undecided("", crate::decision::ending(Some(read.key()), source))
+                    source.undecided("", crate::decision::ending(Some(read.erased()), source))
                 )
             ),
             Self::TiedDisagrees {

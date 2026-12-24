@@ -617,9 +617,9 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
             escalated.iter().all(|e| {
                 let said = format!("{e:?}");
                 matches!(e, topo::ValidationError::CensusEscalated { .. })
-                    && (said.contains(geom::CarrierRead::PieceClear.key())
-                        || said.contains(geom::CarrierRead::Gap.key())
-                        || said.contains(geom_brep::SpanRead::EndSide.key()))
+                    && (said.contains(geom::CarrierRead::PieceClear.erased())
+                        || said.contains(geom::CarrierRead::Gap.erased())
+                        || said.contains(geom_brep::SpanRead::EndSide.erased()))
             }),
             "{} | {op}: tier 3′ escalates the seam against the caps alone: {escalated:?}",
             pose.label
@@ -743,7 +743,7 @@ fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
         &[
             "the tipped rod is not a finished body",
             "VolumeUncomputable",
-            geom_brep::CylinderFaceRead::CircleOffAxis.key(),
+            geom_brep::CylinderFaceRead::CircleOffAxis.erased(),
         ],
         a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row,
     );

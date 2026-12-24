@@ -2588,7 +2588,7 @@ mod undecided_text {
     }
 
     /// The undecided escalation at `margin`, read by `predicate`.
-    fn diag(predicate: &'static str, margin: MarginDiag) -> Indeterminate {
+    fn diag(predicate: geom_core::Predicate, margin: MarginDiag) -> Indeterminate {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
@@ -2615,14 +2615,14 @@ mod undecided_text {
     fn the_booleans_undecided_join_ends_once() {
         let regularity = |margin| {
             boolean_text(JoinReading::Regularity(diag(
-                geom_brep::WedgeRead::Arm.key(),
+                geom_brep::WedgeRead::Arm.erased(),
                 margin,
             )))
         };
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
                 geom_brep::IsoFamilyRefusal::Undecided(diag(
-                    geom_brep::ChartClass::RadialMoving.key(),
+                    geom_brep::ChartClass::RadialMoving.erased(),
                     margin,
                 )),
             ))
@@ -3833,7 +3833,7 @@ mod at_rest_standing {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let readings = [

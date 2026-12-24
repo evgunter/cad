@@ -544,7 +544,7 @@ fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
             ) if r >= 0.5 => {
                 assert_eq!(
                     margin.predicate,
-                    sweep::blend::BlendDecision::BallRoom.key(),
+                    sweep::blend::BlendDecision::BallRoom.erased(),
                     "r = {r}"
                 );
                 assert!(close(*radius, r), "r = {r}: the refusal names the request");
@@ -605,7 +605,7 @@ fn r2_the_rules_stations_scale_with_the_contact_edge_count() {
         );
         let finish = crate::contact_edge_must_carry::finish_spend(
             &out.body,
-            geom_brep::WedgeRead::SecondOrder.key(),
+            geom_brep::WedgeRead::SecondOrder.erased(),
             tol(),
         );
         assert_eq!(

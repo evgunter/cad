@@ -38,7 +38,7 @@ type TangentLink<T> = Link<T, Dir<T>>;
 /// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
 fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
     metric::rise_sign(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+        (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
         arm,
         (v, n),
         rd,
@@ -62,7 +62,7 @@ fn parting_sign<T: Decide>(
     band: Band,
 ) -> Option<Sign> {
     metric::settle_at_arm(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+        (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
         arm,
         |l| Distance::parting_at(u, w, n, l),
         Reading::plain(band),
@@ -82,8 +82,8 @@ fn second<T: Decide>(
 ) -> Result<Sign, metric::Refusal> {
     metric::settle_charged_at_arm(
         (
-            LinkRead::SecondOrder.key(),
-            LinkRead::SecondOrderStraddle.key(),
+            LinkRead::SecondOrder.erased(),
+            LinkRead::SecondOrderStraddle.erased(),
         ),
         arm,
         rd.band,

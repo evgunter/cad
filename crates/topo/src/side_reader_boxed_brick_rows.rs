@@ -415,7 +415,7 @@ fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
                             "{what}: the side no member has: {boxed}"
                         );
                         let at_the_edge = boxed.starts_with("Ok(SetAside(Crossing(")
-                            && boxed.contains(SideAtInfinityRead::Edge.key());
+                            && boxed.contains(SideAtInfinityRead::Edge.erased());
                         assert_eq!(
                             at_the_edge,
                             door == "shut",

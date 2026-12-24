@@ -4889,7 +4889,7 @@ mod tests {
     pub(super) fn gate_rejected(
         what: &str,
         got: Result<ChartOverlap, ChartRegionError>,
-        predicate: &str,
+        predicate: geom_core::Predicate,
         sign: Sign,
         kind: geom_core::MarginKind,
     ) {
@@ -5044,7 +5044,7 @@ mod tests {
         gate_rejected(
             "a ring swallowing the band",
             band_overlap(&ringed, &thin, ba, bt, r, band()),
-            ChartRegionRead::CylinderBandArea.key(),
+            ChartRegionRead::CylinderBandArea.erased(),
             Sign::Negative,
             geom_core::MarginKind::Value,
         );
@@ -5456,7 +5456,7 @@ mod tests {
                 false,
                 band(),
             ),
-            ChartRegionRead::Area.key(),
+            ChartRegionRead::Area.erased(),
             Sign::Negative,
             geom_core::MarginKind::Value,
         );
@@ -5468,7 +5468,7 @@ mod tests {
                 false,
                 band(),
             ),
-            ChartRegionRead::Area.key(),
+            ChartRegionRead::Area.erased(),
             Sign::Negative,
             geom_core::MarginKind::Enclosure,
         );
@@ -5492,7 +5492,7 @@ mod tests {
                 CarrierPremise::Decided,
                 Band::new(10.0, 100.0).unwrap(),
             ),
-            ChartRegionRead::CylinderAxisSense.key(),
+            ChartRegionRead::CylinderAxisSense.erased(),
             Sign::Zero,
             geom_core::MarginKind::Value,
         );
@@ -6235,7 +6235,7 @@ mod tests {
             gate_rejected(
                 "a needle narrower than the zero band",
                 overlap_of_regions(&a, &needle, false, band()),
-                ChartRegionRead::CrossOrder.key(),
+                ChartRegionRead::CrossOrder.erased(),
                 Sign::Zero,
                 geom_core::MarginKind::Value,
             );
@@ -7359,7 +7359,7 @@ mod period_fold_rows {
                         panic!("k = {k}: a gap of whole periods sits on no mark");
                     };
                     crate::validate::decide(
-                        "period_fold_row",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(shift - Sym::from_f64(k) * Sym::tau()),
                         band,
                     )

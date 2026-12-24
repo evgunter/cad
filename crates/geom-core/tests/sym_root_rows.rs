@@ -27,6 +27,15 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::{DriveMemo, with_session_rules};
 use geom_core::{Decide, Interval, ParamSymbol, Real, Sym, SymBudget, SymCounts, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymRootRows,
+        SymRootRowsFirst,
+        SymRootRowsSecond,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -54,11 +63,11 @@ fn over(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
 /// How the tier answered, as one word: `proven` where it discharged,
 /// the sign where the numeric channel answered, and the refusal
 /// otherwise.
-fn label(out: Result<Sign, geom_core::predicate::Indeterminate>, c: SymCounts) -> String {
+fn label(out: Result<Sign, geom_core::Escalation<Asked>>, c: SymCounts) -> String {
     match out {
         Ok(Sign::Zero) if c.symbolic > 0 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
-        Err(e) => format!("refused {:?}", e.margin),
+        Err(e) => format!("refused {:?}", e.source().margin),
     }
 }
 
@@ -68,7 +77,7 @@ fn how(rules: SymRules, build: impl FnOnce() -> Sym<Interval>) -> (String, Optio
     let ((out, value), counts) = with_session_rules(budget(), rules, || {
         let m = build();
         (
-            geom_core::k_stats::decide("sym_root_rows", Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
             m.value(),
         )
     });
@@ -168,12 +177,12 @@ fn an_earlier_decisions_root_licenses_no_split() {
             // Refused by clause 1 — `sqrt(x)` has no real value here —
             // exactly as a document that goes on to be Invalid would.
             let first = geom_core::k_stats::decide(
-                "sym_root_rows_first",
+                Asked::SymRootRowsFirst,
                 Margin::of(x.sqrt() - x.sqrt()),
                 band(),
             );
             let second = geom_core::k_stats::decide(
-                "sym_root_rows_second",
+                Asked::SymRootRowsSecond,
                 Margin::of(adversary(x)),
                 band(),
             );
@@ -327,7 +336,7 @@ fn the_registrys_forms_and_the_walks_are_one_atom() {
         let _ = left.register_equal(right, Tol::witness());
         let m = left - right;
         (
-            geom_core::k_stats::decide("sym_root_rows", Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
             m.value(),
         )
     });
@@ -587,7 +596,7 @@ fn the_order_read_signs_a_minus_b_and_a_refused_difference_picks_no_arm() {
         let ((out, value), counts) = with_session_rules(tiny, s, || {
             let m = build();
             (
-                geom_core::k_stats::decide("sym_root_rows", Margin::of(m), band()),
+                geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
                 m.value(),
             )
         });
@@ -940,7 +949,7 @@ fn a_cancellation_above_a_frozen_read_is_refused_with_the_read_on() {
             let q = over("u", 1.0, 2.0) + over("v", 1.0, 2.0);
             let m = (x + z(x)).max(p) * q - x.max(p) * q;
             (
-                geom_core::k_stats::decide("sym_root_rows", Margin::of(m), band()),
+                geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
                 m.value(),
             )
         });
@@ -991,7 +1000,7 @@ fn the_doors_zero_beside_the_read_is_proven() {
                 );
                 let m = build(sq, x);
                 (
-                    geom_core::k_stats::decide("sym_root_rows", Margin::of(m), band()),
+                    geom_core::k_stats::decide(Asked::SymRootRows, Margin::of(m), band()),
                     m.value(),
                 )
             });

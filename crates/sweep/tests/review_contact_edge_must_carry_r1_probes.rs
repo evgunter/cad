@@ -258,7 +258,7 @@ fn r1_the_screened_ratio_scaled_into_the_band_is_refused_at_the_mill() {
     let r = 0.5 * b.escalate() / 0.2717;
     match rod_with_flat_at(1.1 * r, r, 10.0 * r, 2.2 * r, tol()) {
         Err(text) => assert!(
-            text.contains(geom_brep::SectionPoseRead::PlaneCylinderGap.key()),
+            text.contains(geom_brep::SectionPoseRead::PlaneCylinderGap.erased()),
             "the mill escalates the belly graze at the glue door: {text}"
         ),
         Ok(body) => {
@@ -453,7 +453,7 @@ fn r1_the_die_spends_the_rules_stations_once_per_contact_edge_beside_the_certifi
     assert_eq!(contact, 48, "the die's 24 trimlines and 24 corner arcs");
     let finish = crate::contact_edge_must_carry::finish_spend(
         &out.body,
-        geom_brep::WedgeRead::SecondOrder.key(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         tol(),
     );
     assert_eq!(

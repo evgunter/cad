@@ -2008,8 +2008,7 @@ mod display_tests {
         Indeterminate {
             margin: MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-6).unwrap(),
-            // UNDECIDED-NAME: the invalid-margin cause escalation() wraps; its name is never routed
-            predicate: Some("side_of_plane"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2170,7 +2169,7 @@ mod display_tests {
         let (face0, face1) = (pair.0.to_string(), pair.1.to_string());
         let edges = two_edges();
         let (edge0, edge1) = (edges.0.to_string(), edges.1.to_string());
-        let rows: Vec<(NamingError, Vec<&str>)> = vec![
+        let rows: Vec<(NamingError, Vec<geom_core::Predicate>)> = vec![
             (
                 NamingError::Duplicate {
                     name: Box::new(name.clone()),

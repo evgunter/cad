@@ -360,11 +360,11 @@ fn the_planar_dumbbell_refuses_at_the_planar_gate() {
 fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
     let engine = |p: &str| {
         [
-            topo::ClearanceRead::SelfGap.key(),
-            topo::ClearanceRead::SupportGap.key(),
-            topo::ClearanceRead::DepthGap.key(),
-            topo::ClearanceRead::RadialGap.key(),
-            topo::ClearanceRead::Margin.key(),
+            topo::ClearanceRead::SelfGap.erased(),
+            topo::ClearanceRead::SupportGap.erased(),
+            topo::ClearanceRead::DepthGap.erased(),
+            topo::ClearanceRead::RadialGap.erased(),
+            topo::ClearanceRead::Margin.erased(),
         ]
         .contains(&p)
             || <topo::CellRegionRead as geom_core::decision::Decision>::of(p).is_some()

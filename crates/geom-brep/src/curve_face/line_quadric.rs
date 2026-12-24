@@ -219,7 +219,7 @@ pub(super) fn line_method<T: Decide>(
                     walked.windows.push((
                         (t - slack, t + slack),
                         MeetFault::Unsettled(Unsettled::Meter {
-                            row: LineQuadricRead::ConeRootSlack.key(),
+                            row: LineQuadricRead::ConeRootSlack.erased(),
                         }),
                         None,
                     ));
@@ -1073,7 +1073,7 @@ fn cone_roots<T: Decide>(
         Ok(read.map(|(t, slack, _)| (t, slack)))
     } else {
         Err(Unsettled::Meter {
-            row: LineQuadricRead::ConeRootSlack.key(),
+            row: LineQuadricRead::ConeRootSlack.erased(),
         })
     }
 }

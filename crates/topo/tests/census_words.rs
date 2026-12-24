@@ -13,7 +13,7 @@ use topo::{Body, CensusRead, CensusSpeedRead, PointTouchRead};
 
 /// Whether `predicate` is a decision of a census pass. The containment
 /// backstop's two readings are no pass's.
-fn census_pass(predicate: &str) -> bool {
+fn census_pass(predicate: geom_core::Predicate) -> bool {
     CensusRead::of(predicate).is_some_and(|read| {
         !matches!(
             read,
@@ -25,7 +25,7 @@ fn census_pass(predicate: &str) -> bool {
 
 /// The census passes' predicates tier 3′ logs over `body`, its census
 /// among them.
-fn logged(body: &Body<f64>) -> BTreeSet<&'static str> {
+fn logged(body: &Body<f64>) -> BTreeSet<geom_core::Predicate> {
     let tol = Tol::witness();
     let (_, log) = geom_core::k_stats::detached(|| {
         topo::validate_pseudomanifold(body, &Default::default(), tol)
@@ -59,8 +59,8 @@ fn every_census_predicate_on_the_log_has_words() {
     ];
     let logged: BTreeSet<&str> = bodies.iter().flat_map(logged).collect();
     for p in [
-        topo::CensusRead::EdgeFace.key(),
-        topo::CensusRead::EdgesParallel.key(),
+        topo::CensusRead::EdgeFace.erased(),
+        topo::CensusRead::EdgesParallel.erased(),
     ] {
         assert!(logged.contains(p), "the census logs no {p}: {logged:?}");
     }
@@ -82,10 +82,10 @@ fn every_census_predicate_on_the_log_has_words() {
 fn every_census_decision_has_words() {
     let passes = CensusRead::ALL
         .iter()
-        .map(|read| read.key())
+        .map(|read| read.erased())
         .filter(|p| census_pass(p))
-        .chain(CensusSpeedRead::ALL.iter().map(|read| read.key()))
-        .chain(PointTouchRead::ALL.iter().map(|read| read.key()));
+        .chain(CensusSpeedRead::ALL.iter().map(|read| read.erased()))
+        .chain(PointTouchRead::ALL.iter().map(|read| read.erased()));
     let wordless: Vec<&str> = passes
         .filter(|p| topo::decision_words(p).is_none())
         .collect();

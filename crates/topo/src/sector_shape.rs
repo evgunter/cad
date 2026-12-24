@@ -177,8 +177,8 @@ fn ruling_chord<T: Decide>(
     let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
         (
-            ApexSectorRead::Window.key(),
-            ApexSectorRead::WindowStraddle.key(),
+            ApexSectorRead::Window.erased(),
+            ApexSectorRead::WindowStraddle.erased(),
         ),
         x,
         band,
@@ -312,8 +312,8 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     if arm
         .decide_levered(
             (
-                ApexSectorRead::Tilt.key(),
-                ApexSectorRead::TiltStraddle.key(),
+                ApexSectorRead::Tilt.erased(),
+                ApexSectorRead::TiltStraddle.erased(),
             ),
             n_r.norm() * apex.half_angle.sin(),
             band,
@@ -387,8 +387,8 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
     if arm.decide_levered(
         (
-            ApexSectorRead::PartnerTilt.key(),
-            ApexSectorRead::PartnerTiltStraddle.key(),
+            ApexSectorRead::PartnerTilt.erased(),
+            ApexSectorRead::PartnerTiltStraddle.erased(),
         ),
         tilt.norm(),
         band,
@@ -403,8 +403,8 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
         let inside = |a: Vec3<T>, b: Vec3<T>| {
             arm.decide_levered(
                 (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key(),
+                    ApexSectorRead::Within.erased(),
+                    ApexSectorRead::WithinStraddle.erased(),
                 ),
                 a.cross(b).dot(n),
                 band,

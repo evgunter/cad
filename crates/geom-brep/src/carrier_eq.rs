@@ -689,13 +689,13 @@ pub fn pair_door_reading_over<T: Decide>(
 }
 
 /// A margin the ladder reads, by its predicate's name.
-type Datum<T> = (&'static str, Margin<T>);
+type Datum<T> = (CarrierEqRead, Margin<T>);
 
 /// The sphere's data: centre separation, radius difference.
 fn sphere_data<T: Decide>(p1: Point3<T>, r1: T, p2: Point3<T>, r2: T) -> Vec<Datum<T>> {
     vec![
-        (CarrierEqRead::SphereCenter.key(), Margin::norm3(p1 - p2)),
-        (CarrierEqRead::SphereRadius.key(), Margin::of(r1 - r2)),
+        (CarrierEqRead::SphereCenter, Margin::norm3(p1 - p2)),
+        (CarrierEqRead::SphereRadius, Margin::of(r1 - r2)),
     ]
 }
 
@@ -715,9 +715,9 @@ fn cylinder_data<T: Decide>(
         radius,
     } = cylinder_datum((p1, a1, r1), (p2, a2, r2), arm);
     vec![
-        (CarrierEqRead::CylAxisParallel.key(), tilt),
-        (CarrierEqRead::CylAxisOffset.key(), offset),
-        (CarrierEqRead::CylRadius.key(), radius),
+        (CarrierEqRead::CylAxisParallel, tilt),
+        (CarrierEqRead::CylAxisOffset, offset),
+        (CarrierEqRead::CylRadius, radius),
     ]
 }
 
@@ -799,15 +799,12 @@ fn cone_data<T: Decide>(
     arm: geom_core::Lever<T>,
 ) -> Vec<Datum<T>> {
     vec![
-        (CarrierEqRead::ConeApex.key(), Margin::norm3(p1 - p2)),
+        (CarrierEqRead::ConeApex, Margin::norm3(p1 - p2)),
         (
-            CarrierEqRead::ConeAxisParallel.key(),
+            CarrierEqRead::ConeAxisParallel,
             Margin::levered(a1.cross(a2).norm(), arm),
         ),
-        (
-            CarrierEqRead::ConeHalfAngle.key(),
-            Margin::levered(t1 - t2, arm),
-        ),
+        (CarrierEqRead::ConeHalfAngle, Margin::levered(t1 - t2, arm)),
     ]
 }
 
@@ -1455,7 +1452,7 @@ mod tests {
                 ..
             }) => {
                 assert!(
-                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0.key()),
+                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0.erased()),
                     "the sum in band: {diag:?}"
                 );
             }
@@ -1506,7 +1503,7 @@ mod tests {
             Err(CarrierEqError::Undecided {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
-            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0.key()), "{diag:?}"),
+            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0.erased()), "{diag:?}"),
             other => panic!("read over the ball: {other:?}"),
         }
         let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
@@ -1591,7 +1588,11 @@ mod tests {
     fn an_infinite_datum_is_unreadable_and_recorded_as_an_escalation() {
         for poison in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             let bracket = geom_core::k_stats::Bracket::open();
-            let got = CoincidenceMeasure::decide("datum", Margin::of(poison), band());
+            let got = CoincidenceMeasure::decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(poison),
+                band(),
+            );
             let recorded = bracket.finish();
             let Err(CoincidenceMeasure::Unreadable(diag)) = got else {
                 panic!("{poison}: unreadable: {got:?}")

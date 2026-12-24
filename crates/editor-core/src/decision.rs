@@ -19,7 +19,7 @@ use geom_core::{COINCIDENCE_RECOURSE, EndingKind, Indeterminate};
 /// The words for `predicate`, from whichever owner holds them; `None`
 /// when no owner has words for it (the caller then states
 /// `geom_core::UNNAMED_DECISION`).
-pub(crate) fn words(predicate: &str) -> Option<&'static str> {
+pub(crate) fn words(predicate: geom_core::Predicate) -> Option<&'static str> {
     lookup(crate::names::DECISION_WORDS, predicate)
         .or_else(|| lookup(crate::eval::DECISION_WORDS, predicate))
         .or_else(|| lookup(crate::mate::DECISION_WORDS, predicate))
@@ -28,7 +28,7 @@ pub(crate) fn words(predicate: &str) -> Option<&'static str> {
 }
 
 /// The second column of `table`'s row for `predicate`.
-fn lookup<V: Copy>(table: &[(&str, V)], predicate: &str) -> Option<V> {
+fn lookup<V: Copy>(table: &[(&str, V)], predicate: geom_core::Predicate) -> Option<V> {
     table
         .iter()
         .find(|(name, _)| *name == predicate)
@@ -64,7 +64,7 @@ macro_rules! decisions {
             /// The key of the decision it renders.
             pub(crate) const fn name(self) -> &'static str {
                 match self {
-                    $(Self::$variant => $name.key(),)*
+                    $(Self::$variant => $name.erased(),)*
                 }
             }
 
@@ -94,7 +94,7 @@ decisions! {
 
 impl Decision {
     /// The decision made under `predicate`, if this crate renders it.
-    pub(crate) fn named(predicate: &str) -> Option<Self> {
+    pub(crate) fn named(predicate: geom_core::Predicate) -> Option<Self> {
         Self::ALL.iter().copied().find(|d| d.name() == predicate)
     }
 }
@@ -114,7 +114,7 @@ pub(crate) fn subject(source: &Indeterminate) -> &'static str {
 /// its door reports: its [`Decision`]'s kind. A name with no row, and an
 /// escalation with no name, ends as a sized one and says no recourse is
 /// recorded for it ([`geom_core::MissingRecourse`]).
-pub(crate) fn ending(predicate: Option<&str>, source: &Indeterminate) -> String {
+pub(crate) fn ending(predicate: Option<geom_core::Predicate>, source: &Indeterminate) -> String {
     source.ending_by(
         predicate.and_then(Decision::named).map(Decision::ending),
         predicate,
@@ -156,7 +156,7 @@ mod undecided_text {
 
     /// The escalation under `predicate` at `margin`, against the band
     /// `(1e-9, 1e-8)`.
-    fn at(predicate: &'static str, margin: MarginDiag) -> Indeterminate {
+    fn at(predicate: geom_core::Predicate, margin: MarginDiag) -> Indeterminate {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
@@ -174,7 +174,7 @@ mod undecided_text {
         ]
     }
 
-    fn node(predicate: &'static str, margin: MarginDiag) -> String {
+    fn node(predicate: geom_core::Predicate, margin: MarginDiag) -> String {
         NodeErrorKind::Escalated {
             source: at(predicate, margin),
         }
@@ -199,7 +199,7 @@ mod undecided_text {
     fn an_evaluations_undecided_decision_ends_by_its_kind() {
         check(
             "a sized decision",
-            |m| node(crate::names::NameRead::OnMemberEdge.key(), m),
+            |m| node(crate::names::NameRead::OnMemberEdge.erased(), m),
             [
                 "a point's place along an edge is undecided: margin 5e-9 lies inside \
                  the ambiguity band (1e-9, 1e-8). Recourse: move the geometry, or, if this size \
@@ -215,7 +215,7 @@ mod undecided_text {
         );
         check(
             "a lever-only decision",
-            |m| node(crate::eval::EvalRead::RevolveFullTurn.key(), m),
+            |m| node(crate::eval::EvalRead::RevolveFullTurn.erased(), m),
             [
                 "whether the revolve makes a full turn is undecided: margin 5e-9 lies inside the \
                  ambiguity band (1e-9, 1e-8). Recourse: move the geometry",
@@ -251,7 +251,7 @@ mod undecided_text {
     fn the_evaluations_undecided_direction_length_ends_in_the_lever() {
         assert_eq!(
             node(
-                crate::eval::EvalRead::DirectionNorm.key(),
+                crate::eval::EvalRead::DirectionNorm.erased(),
                 MarginDiag::value(5e-9)
             ),
             "whether a direction has any length is undecided: margin 5e-9 lies inside the \
@@ -295,7 +295,7 @@ mod undecided_text {
             "naming",
             |m| {
                 NamingError::Escalated {
-                    source: at(crate::names::NameRead::OnMemberEdge.key(), m),
+                    source: at(crate::names::NameRead::OnMemberEdge.erased(), m),
                 }
                 .to_string()
             },
@@ -330,7 +330,7 @@ mod undecided_text {
                         path: vec![],
                     }),
                     read: crate::SelectionRead::PlaneDistance,
-                    source: at(crate::SelectionRead::PlaneDistance.key(), m),
+                    source: at(crate::SelectionRead::PlaneDistance.erased(), m),
                 }
                 .to_string()
             },

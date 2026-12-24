@@ -241,12 +241,16 @@ fn the_split_reads_a_grazing_vertex() {
                         if offset_in_band {
                             assert_eq!(
                                 predicate,
-                                topo::SplitClassifyRead::VertexSide.key(),
+                                topo::SplitClassifyRead::VertexSide.erased(),
                                 "{label}"
                             );
                             assert_reads(&label, got, -d, 1.0);
                         } else {
-                            assert_eq!(predicate, topo::VertexSectionRead::Side.key(), "{label}");
+                            assert_eq!(
+                                predicate,
+                                topo::VertexSectionRead::Side.erased(),
+                                "{label}"
+                            );
                             assert_reads(&label, got, -d / psi.sin(), psi.sin());
                         }
                         assert!(
@@ -395,7 +399,7 @@ fn the_boolean_reads_a_grazing_vertex() {
                         panic!("{label}: the vertex refuses typed on its section");
                     };
                     let (predicate, got) = reported(&diag);
-                    assert_eq!(predicate, topo::VertexSectionRead::Side.key(), "{label}");
+                    assert_eq!(predicate, topo::VertexSectionRead::Side.erased(), "{label}");
                     assert_reads(&label, got, d / psi.sin(), psi.sin());
                 }
                 Reading::Off => {
@@ -485,7 +489,7 @@ fn a_far_stated_planes_section_reading_is_the_stored_planes() {
                 }
                 Err(SplitError::Reduce(SplitReduceError::SliverSection { diag, .. })) => {
                     let (predicate, got) = reported(diag);
-                    assert_eq!(predicate, topo::VertexSectionRead::Side.key(), "{label}");
+                    assert_eq!(predicate, topo::VertexSectionRead::Side.erased(), "{label}");
                     assert_reads(&label, got, want, psi.sin());
                 }
                 // Past the reading, the join's and the finish's own gates.
@@ -531,7 +535,7 @@ fn a_far_stated_planes_in_band_reading_refuses_on_its_section() {
         match r {
             Err(SplitError::Reduce(SplitReduceError::SliverSection { diag, .. })) => {
                 let (predicate, got) = reported(&diag);
-                assert_eq!(predicate, topo::VertexSectionRead::Side.key(), "{label}");
+                assert_eq!(predicate, topo::VertexSectionRead::Side.erased(), "{label}");
                 assert_reads(&label, got, want, psi.sin());
             }
             other => panic!("{label}: {:?}", other.err()),
@@ -643,7 +647,7 @@ fn the_shallowest_entered_face_decides() {
         panic!("the vertex refuses on the shallower face's section");
     };
     let (predicate, got) = reported(&diag);
-    assert_eq!(predicate, topo::VertexSectionRead::Side.key());
+    assert_eq!(predicate, topo::VertexSectionRead::Side.erased());
     assert_reads("the shallower face", got, -d / shallow, shallow);
 }
 

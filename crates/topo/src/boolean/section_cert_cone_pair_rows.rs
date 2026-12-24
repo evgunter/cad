@@ -178,12 +178,12 @@ fn the_degenerate_cylinder_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cylinder(p(0.0, 0.0, 0.2), Vec3::unit_x(), 0.2),
-        geom_brep::ConeDecision::ApexOnPartner.key(),
+        geom_brep::ConeDecision::ApexOnPartner.erased(),
     );
     refuses(
         &cone,
         &cylinder(p(0.5, 0.0, 0.0), v(1.0, 0.0, 1.0), 0.3),
-        geom_brep::ConeDecision::GeneratorAlongAxis.key(),
+        geom_brep::ConeDecision::GeneratorAlongAxis.erased(),
     );
     let rod = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     for graze in [classify(&cone, &rod), classify(&rod, &cone)] {
@@ -290,7 +290,7 @@ fn two_cones_through_one_apex_meet_in_their_common_rulings() {
     let Section::Touch(t) = s else {
         panic!("not a touch: {s:?}")
     };
-    assert_eq!(t.name, FanRead::ShareApex.key());
+    assert_eq!(t.name, FanRead::ShareApex.erased());
     assert_eq!((t.at - Point3::origin()).norm(), 0.0);
     // Tilted 0.5 off the unit cone's axis, half-angle 0.4: the nappes
     // facing one way cross, `|π/4 − 0.4| < 0.5 < π/4 + 0.4`; the axes
@@ -355,7 +355,7 @@ fn the_degenerate_cone_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), alpha),
-        geom_brep::RulingRead::Discriminant.key(),
+        geom_brep::RulingRead::Discriminant.erased(),
     );
 }
 

@@ -463,6 +463,13 @@ mod tests {
     use super::*;
     use crate::tolerance::Tol;
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum Asked {
+            FrameTestAim,
+        }
+    }
+
     /// The placement map a test reads, from either kind of door.
     trait Placed {
         fn map(&self) -> Affine3<f64>;
@@ -975,11 +982,12 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let render = |margin: f64| {
             let i = crate::k_stats::decide(
-                "frame_test_aim",
+                Asked::FrameTestAim,
                 crate::predicate::Margin::of(margin),
                 band,
             )
-            .unwrap_err();
+            .unwrap_err()
+            .erased();
             FrameError::Degenerate {
                 input: FrameInput::Aim,
                 indeterminate: Some(i),

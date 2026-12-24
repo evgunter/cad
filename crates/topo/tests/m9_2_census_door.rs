@@ -385,7 +385,7 @@ fn r1_probe_nested_clear_cylinders_are_definitely_apart() {
             assert!(apart, "nested surfaces are definitely APART");
             assert_eq!(
                 predicate,
-                geom_brep::LocusRead::InternalGap.key(),
+                geom_brep::LocusRead::InternalGap.erased(),
                 "the internal row refuses"
             );
         }

@@ -3689,7 +3689,7 @@ mod escalation_endings {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = 3e-9_f64.sign_within(band).unwrap_err();
         let straddle = geom_core::k_stats::straddle(
-            "finish_straddle",
+            geom_core::test_support::StandIn::Reading,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
@@ -3786,11 +3786,11 @@ mod edge_on_faces_rows {
         for (check, predicate) in [
             (
                 CertCheck::SurfaceResidual { surface },
-                geom_brep::CertifyRead::OnSurface1.key(),
+                geom_brep::CertifyRead::OnSurface1.erased(),
             ),
             (
                 CertCheck::ChartResidual,
-                geom_brep::EnvelopeRead::MapResidual.key(),
+                geom_brep::EnvelopeRead::MapResidual.erased(),
             ),
         ] {
             for refusal in keyed_or_minted(escalated(check, predicate)) {
@@ -3836,13 +3836,16 @@ mod edge_on_faces_rows {
             },
             escalated(
                 CertCheck::WitnessSurfaceResidual { surface },
-                geom_brep::CertifyRead::WitnessOnSurface1.key(),
+                geom_brep::CertifyRead::WitnessOnSurface1.erased(),
             ),
             escalated(
                 CertCheck::EndpointEnd,
-                geom_brep::CertifyRead::EndpointEnd.key(),
+                geom_brep::CertifyRead::EndpointEnd.erased(),
             ),
-            escalated(CertCheck::Transversality, geom_brep::WedgeRead::Wedge.key()),
+            escalated(
+                CertCheck::Transversality,
+                geom_brep::WedgeRead::Wedge.erased(),
+            ),
         ];
         for error in kernels {
             for refusal in keyed_or_minted(error) {

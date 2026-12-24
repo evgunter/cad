@@ -1262,7 +1262,7 @@ pub enum EngineRefusal {
     /// the band and refinement cannot move it out ([`sliver`]).
     Sliver {
         /// The funnel site that could not decide.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -1293,7 +1293,7 @@ pub enum EngineRefusal {
     ///   the part's.
     BandGap {
         /// The funnel site the bracket was read at.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -1328,7 +1328,7 @@ pub enum EngineRefusal {
     /// enclosure.
     BracketBudget {
         /// The funnel site the bracket was read at.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -2170,7 +2170,7 @@ pub enum CellBudget {
 /// One home for both subdivisions: the sweep here refuses by it, and
 /// so does the parameter-box driver that hands the engine its leaves,
 /// so the two cannot drift apart on what a sliver is.
-pub fn sliver(source: &geom_core::Indeterminate) -> Option<&'static str> {
+pub fn sliver(source: &geom_core::Indeterminate) -> Option<geom_core::Predicate> {
     source
         .terminal_sliver
         .then(|| source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
@@ -4095,14 +4095,14 @@ where
                 ) {
                     Least::Parted => None,
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
-                        predicate: bound.predicate().key(),
+                        predicate: bound.predicate(),
                         a: x.face,
                         b: y.face,
                         separation,
                         near: None,
                     }),
                     Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
-                        predicate: bound.predicate().key(),
+                        predicate: bound.predicate(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
@@ -7788,7 +7788,7 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
         return false;
     };
     depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| definitely_positive(ClearanceRead::DepthGap.key(), lift(gap) - c, band))
+        .any(|gap| definitely_positive(ClearanceRead::DepthGap.erased(), lift(gap) - c, band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -7901,7 +7901,7 @@ fn apart_about_loci(
         let (near_b, far_b) = cb.range_about(&site);
         [near_b - far_a, near_a - far_b]
             .into_iter()
-            .any(|gap| definitely_positive(ClearanceRead::RadialGap.key(), gap - c, band))
+            .any(|gap| definitely_positive(ClearanceRead::RadialGap.erased(), gap - c, band))
     })
 }
 

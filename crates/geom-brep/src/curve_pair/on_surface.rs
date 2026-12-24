@@ -521,8 +521,8 @@ impl<T: Decide> SurfaceCurve<T> {
     /// whose radius the format cannot hold refuses at its size rather than
     /// at its seam's length.
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
-    fn circle<N: geom_core::decision::Names>(
-        name: N,
+    fn circle(
+        name: &'static str,
         chart: Placed<T>,
         family: Family,
         (center, normal): (Point3<T>, Vec3<T>),
@@ -530,7 +530,6 @@ impl<T: Decide> SurfaceCurve<T> {
         start: Point3<T>,
         section: Section<T>,
     ) -> Result<Self, FamilyRefusal> {
-        let name = name.predicate();
         let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
             geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
             refusal => FamilyRefusal::Size {
@@ -542,7 +541,7 @@ impl<T: Decide> SurfaceCurve<T> {
             center,
             normal,
             start - center,
-            OnSurfaceRead::CircleFrame.key(),
+            OnSurfaceRead::CircleFrame,
             Band::least(),
         )
         .map_err(|refused| {

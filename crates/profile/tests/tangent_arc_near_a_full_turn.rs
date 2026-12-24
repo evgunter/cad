@@ -103,25 +103,26 @@ fn f64_replay_or_unresolvable(
         "{what}: pinned to build at ε = {eps:e}, refused: {refusal}"
     );
     let (eps, k) = (tol().get().eps, tol().get().k);
-    let ulps = |read: &str| {
-        if read.starts_with(profile::Gate::PathArcThroughPoint.key())
-            || read.starts_with(profile::Gate::PathArcStartOnCarrier.key())
+    let ulps = |read: geom_core::Predicate| {
+        if read == profile::Gate::PathArcThroughPoint.erased()
+            || read == profile::Gate::PathArcStartOnCarrier.erased()
         {
             Some(profile::READ_BACK_RIM_ULPS)
-        } else if read.starts_with(profile::Gate::PathArcLanding.key())
-            || read.starts_with(profile::Gate::PathArcBranch.key())
+        } else if read == profile::Gate::PathArcLanding.erased()
+            || read == profile::Gate::PathArcBranch.erased()
         {
             Some(profile::READ_BACK_LANDING_ULPS)
         } else {
             None
         }
     };
-    let unresolvable =
-        |read: &str, scale: f64| ulps(read).is_some_and(|u| u * scale * ULP >= k * eps);
+    let unresolvable = |read: geom_core::Predicate, scale: f64| {
+        ulps(read).is_some_and(|u| u * scale * ULP >= k * eps)
+    };
     let answered = match &refusal.kind {
         ReplayErrorKind::Path(source) => match source.refusal() {
             PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
-                unresolvable(read.gate().key(), crate::common::told(scale))
+                unresolvable(read.gate().erased(), crate::common::told(scale))
             }
             PathError::Escalated { source, .. } => {
                 source.predicate.is_some_and(|read| unresolvable(read, r))

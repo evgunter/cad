@@ -154,7 +154,7 @@ fn a_split_pose_refuses_on_the_offset() {
 /// row.
 #[test]
 fn inside_the_band_the_coaxial_reading_serves_across() {
-    let row = geom_brep::TorusPairRead::TubeReach.key();
+    let row = geom_brep::TorusPairRead::TubeReach.erased();
     for side in [1.0, -1.0] {
         let (s, (lo, hi)) = tori(0.4, 0.4, side * (k() + 1.0), band());
         let parallels = (
@@ -190,7 +190,7 @@ fn a_narrow_band_straddles_on_the_offset_floor() {
         let (s, _) = tori(0.95, 0.95, m, narrow);
         assert_eq!(
             tangent(&s),
-            geom_brep::TorusPairRead::AxesOffsetFloor.key(),
+            geom_brep::TorusPairRead::AxesOffsetFloor.erased(),
             "m = {m}: a straddle"
         );
     }
@@ -209,7 +209,7 @@ fn parallel_rows(past: f64) -> [(&'static str, Section<f64>); 1] {
     let e = 2.7 + gap;
     let pin = cylinder(p(e, 0.0, 0.0), tilted(swing / (e + BALL)), 0.2);
     let torus_pin = super::section_cert_rows::classify(&torus(p(0.0, 0.0, 0.0), 2.0, 0.5), &pin);
-    [(geom_brep::TorusArmRead::WallNearOuter.key(), torus_pin)]
+    [(geom_brep::TorusArmRead::WallNearOuter.erased(), torus_pin)]
 }
 
 /// **The parallel rows read on the floor.** `K + 0.35` bands past the
@@ -258,7 +258,7 @@ fn a_wall_a_band_off_the_apex_refuses_on_the_sweep() {
         );
         assert_eq!(
             tangent(&s),
-            geom_brep::RulingRead::Discriminant.key(),
+            geom_brep::RulingRead::Discriminant.erased(),
             "K + {past}"
         );
     }
@@ -305,7 +305,7 @@ fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
             geom_brep::RulingRead::CutStraddle,
             geom_brep::RulingRead::Monotone,
             geom_brep::RulingRead::MonotoneStraddle,
-        ].iter().any(|read| *name == read.key()));
+        ].iter().any(|read| *name == read.erased()));
         let pinned = match measured(r) {
             Some(true) => empty,
             Some(false) => escalated,

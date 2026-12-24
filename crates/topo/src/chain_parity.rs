@@ -538,7 +538,10 @@ mod tests {
             let mut pending = Pending::default();
             for _ in 0..2 {
                 let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
-                let _ = pending.read(|| decide("test_step", margin, band), |r| r.err());
+                let _ = pending.read(
+                    || decide(geom_core::test_support::StandIn::Reading, margin, band),
+                    |r| r.err(),
+                );
             }
             end(pending);
             bracket.finish().escalations.len()

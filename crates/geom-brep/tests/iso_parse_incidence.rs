@@ -108,12 +108,12 @@ fn a_cylinder_rim_tipped_to_second_order_is_on_it_and_not_iso() {
     let theta = (eps() / 20.0).sqrt();
     assert_eq!(
         require_iso_rectangle(&cylinder(), &cylinder_band(theta), band()),
-        not_iso(geom_brep::RimRead::AxisParallel.key()),
+        not_iso(geom_brep::RimRead::AxisParallel.erased()),
         "tipped by {theta:e}"
     );
     assert_eq!(
         require_iso_rectangle(&cylinder(), &cylinder_band(0.05), band()),
-        off_surface(geom_brep::CylinderFaceRead::CircleTilt.key()),
+        off_surface(geom_brep::CylinderFaceRead::CircleTilt.erased()),
     );
 }
 
@@ -126,11 +126,11 @@ fn a_needle_cone_rim_tipped_within_band_is_on_it_and_not_iso() {
     let theta = 20.0 * eps();
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, 0.0, theta), band()),
-        not_iso(geom_brep::RimRead::AxisParallel.key()),
+        not_iso(geom_brep::RimRead::AxisParallel.erased()),
     );
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, 0.0, 0.05), band()),
-        off_surface(geom_brep::ConeFaceRead::CircleTilt.key()),
+        off_surface(geom_brep::ConeFaceRead::CircleTilt.erased()),
     );
 }
 
@@ -143,11 +143,11 @@ fn a_near_flat_cone_rim_off_axis_within_band_is_on_it_and_not_iso() {
     let o = 40.0 * eps();
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, o, 0.0), band()),
-        not_iso(geom_brep::RimRead::CenterOnAxis.key()),
+        not_iso(geom_brep::RimRead::CenterOnAxis.erased()),
     );
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, 0.05, 0.0), band()),
-        off_surface(geom_brep::ConeFaceRead::CircleOffAxis.key()),
+        off_surface(geom_brep::ConeFaceRead::CircleOffAxis.erased()),
     );
 }
 
@@ -257,14 +257,14 @@ fn a_cylinder_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_ruling() {
     parses_to(
         &cyl,
         &cylinder_wall(tipped_ruling(theta, [0.0, 1.0, 0.0])),
-        &not_iso(geom_brep::MeridianRead::Axial.key()),
+        &not_iso(geom_brep::MeridianRead::Axial.erased()),
         "tipped tangentially",
     );
     for toward in [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] {
         parses_to(
             &cyl,
             &cylinder_wall(tipped_ruling(theta, toward)),
-            &off_surface(geom_brep::MeridianRead::OnSurface.key()),
+            &off_surface(geom_brep::MeridianRead::OnSurface.erased()),
             &format!("tipped toward {toward:?}"),
         );
     }
@@ -274,7 +274,7 @@ fn a_cylinder_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_ruling() {
     parses_to(
         &cyl,
         &cylinder_wall(line(Point3::origin() + Vec3::unit_x(), unit(chord), len)),
-        &off_surface(geom_brep::MeridianRead::OnSurface.key()),
+        &off_surface(geom_brep::MeridianRead::OnSurface.erased()),
         "a chord",
     );
 }
@@ -330,14 +330,14 @@ fn a_cone_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_generator() {
     parses_to(
         &cone,
         &cone_wall(alpha, tipped_generator(alpha, theta, tangent)),
-        &not_iso(geom_brep::MeridianRead::Generator.key()),
+        &not_iso(geom_brep::MeridianRead::Generator.erased()),
         "turned tangentially",
     );
     for toward in [normal, -normal] {
         parses_to(
             &cone,
             &cone_wall(alpha, tipped_generator(alpha, theta, toward)),
-            &off_surface(geom_brep::MeridianRead::OnSurface.key()),
+            &off_surface(geom_brep::MeridianRead::OnSurface.erased()),
             &format!("turned toward {toward:?}"),
         );
     }
@@ -351,7 +351,7 @@ fn a_cone_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_generator() {
                 2.0 * ca,
             ),
         ),
-        &off_surface(geom_brep::MeridianRead::OnSurface.key()),
+        &off_surface(geom_brep::MeridianRead::OnSurface.erased()),
         "through both nappes",
     );
 }

@@ -797,7 +797,7 @@ impl<T: Decide> ConeRuledPose<T> {
             SphereTangency::Crossing(margin) => *margin,
         };
         Some(ZeroVerdict {
-            decision: SectionDecision::Tangency(ConeDecision::SphereTangency.key()),
+            decision: SectionDecision::Tangency(ConeDecision::SphereTangency.erased()),
             margin,
         })
     }
@@ -961,7 +961,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             };
             for &(margin, at) in points {
                 decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(ConeDecision::SphereTangency.key()),
+                    decision: SectionDecision::Tangency(ConeDecision::SphereTangency.erased()),
                     margin,
                 });
                 listed.push(point(at, NoCarrier::Tangent));
@@ -973,7 +973,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             let swept = ruling::sweep_about(&pose.ruled, region, band, about)?;
             for t in &swept.touches {
                 decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(RulingRead::Tangency.key()),
+                    decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
                     margin: t.margin,
                 });
                 if !t.crossing && held(t.at) {

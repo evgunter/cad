@@ -1439,77 +1439,77 @@ impl MateFault {
 /// between two runs of a placement reads what turned.
 pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     (
-        MateRead::AxesParallel.key(),
+        MateRead::AxesParallel.erased(),
         "whether a mate's two axes are parallel",
     ),
     (
-        MateRead::AxisNormalPerpendicular.key(),
+        MateRead::AxisNormalPerpendicular.erased(),
         "whether a mate's axis lies across its plane's normal",
     ),
     (
-        MateRead::AxisPointOffset.key(),
+        MateRead::AxisPointOffset.erased(),
         "whether a mate's point lies on its axis",
     ),
     (
-        MateRead::PointHeld.key(),
+        MateRead::PointHeld.erased(),
         "whether a pose the copy could stand at leaves a mated point where the mate holds it",
     ),
     // The `f64` door's rigidity margins (`geom_core::RigidMotion::
     // check_rigid`), asked of a frame a layout or a gesture hands in.
     (
-        geom_core::RigidCheck::Col0Unit.key(),
+        geom_core::RigidCheck::Col0Unit.erased(),
         "whether the map keeps its first axis's length",
     ),
     (
-        geom_core::RigidCheck::Col1Unit.key(),
+        geom_core::RigidCheck::Col1Unit.erased(),
         "whether the map keeps its second axis's length",
     ),
     (
-        geom_core::RigidCheck::Col2Unit.key(),
+        geom_core::RigidCheck::Col2Unit.erased(),
         "whether the map keeps its third axis's length",
     ),
     (
-        geom_core::RigidCheck::Col01Orth.key(),
+        geom_core::RigidCheck::Col01Orth.erased(),
         "whether the map keeps its first two axes square",
     ),
     (
-        geom_core::RigidCheck::Col12Orth.key(),
+        geom_core::RigidCheck::Col12Orth.erased(),
         "whether the map keeps its last two axes square",
     ),
     (
-        geom_core::RigidCheck::Col02Orth.key(),
+        geom_core::RigidCheck::Col02Orth.erased(),
         "whether the map keeps its first and third axes square",
     ),
     (
-        geom_core::RigidCheck::DetPlusOne.key(),
+        geom_core::RigidCheck::DetPlusOne.erased(),
         "whether the map keeps its handedness",
     ),
     (
-        MateRead::ChartPole.key(),
+        MateRead::ChartPole.erased(),
         "whether the mated direction lies opposite to where the orientation puts the copy's",
     ),
     (
-        MateRead::ChartNearest.key(),
+        MateRead::ChartNearest.erased(),
         "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
     ),
     (
-        geom_core::LeastTurn::Conditioning.key(),
+        geom_core::LeastTurn::Conditioning.erased(),
         "whether a chart's least turn is determined at the tolerance by the two directions it turns between",
     ),
     (
-        MateRead::FaceSelectionPole.key(),
+        MateRead::FaceSelectionPole.erased(),
         "whether a face's chart's least turn has an answer over the session box, before what it carries is read",
     ),
     (
-        MateRead::DatumSelectionPole.key(),
+        MateRead::DatumSelectionPole.erased(),
         "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
-        MateRead::ReadSlideWithin.key(),
+        MateRead::ReadSlideWithin.erased(),
         "whether a placement's slide along a read direction stands off what its mates leave by no more than the tolerance",
     ),
     (
-        MateRead::SlidesIndependent.key(),
+        MateRead::SlidesIndependent.erased(),
         "whether a placement's slides, along the directions they name, are independent",
     ),
 ];

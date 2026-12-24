@@ -398,11 +398,11 @@ fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
         )),
         "the wall is the disc's cylinder"
     );
-    let radius_rows: Vec<&str> = recorded
+    let radius_rows: Vec<geom_core::Predicate> = recorded
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
+        .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.erased() == *p))
         .collect();
     assert!(
         !radius_rows.is_empty()

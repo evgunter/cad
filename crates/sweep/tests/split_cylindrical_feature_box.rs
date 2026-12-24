@@ -113,8 +113,12 @@ fn cutaway_plane() -> SplitPlane<f64> {
     let band = Band::linear(tol()).expect("the witness tolerance forms a band");
     SplitPlane {
         origin: Point3::new(1.5, 1.0, 0.75),
-        normal: UnitVec3::new(authored_normal(), topo::PoseQueryRead::UnitNorm.key(), band)
-            .expect("the cutaway normal has a length"),
+        normal: UnitVec3::new(
+            authored_normal(),
+            topo::PoseQueryRead::UnitNorm.erased(),
+            band,
+        )
+        .expect("the cutaway normal has a length"),
     }
 }
 

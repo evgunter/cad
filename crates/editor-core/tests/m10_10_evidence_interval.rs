@@ -139,10 +139,10 @@ fn document_from_env(tol: Tol) -> NamedStudy {
 
 /// The four identity residuals the staged walk names, in its order.
 const THE_FOUR: [&str; 4] = [
-    geom_brep::CertifyRead::MappedSource.key(),
-    geom_brep::CertifyRead::OnSurface2.key(),
-    geom_brep::EnvelopeRead::MapResidual.key(),
-    geom_brep::CertifyRead::WitnessOnSurface2.key(),
+    geom_brep::CertifyRead::MappedSource.erased(),
+    geom_brep::CertifyRead::OnSurface2.erased(),
+    geom_brep::EnvelopeRead::MapResidual.erased(),
+    geom_brep::CertifyRead::WitnessOnSurface2.erased(),
 ];
 
 /// The atom KINDS a rendered form carries, counted by name.

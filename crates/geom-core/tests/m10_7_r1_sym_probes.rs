@@ -12,6 +12,16 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::{with_session, with_session_rules};
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        R1Opaque,
+        R1Outside,
+        R1Probe,
+        R1TwoFrozen,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -32,7 +42,7 @@ fn lit(v: f64) -> Sym<f64> {
 }
 
 fn zero(m: Sym<f64>) -> bool {
-    decide("r1_probe", Margin::of(m), band()) == Ok(Sign::Zero)
+    decide(Asked::R1Probe, Margin::of(m), band()) == Ok(Sign::Zero)
 }
 
 /// Runs `f` in a fresh session and answers (decided zero?, symbolic count).
@@ -393,7 +403,8 @@ fn r1_min_and_max_of_one_form_at_an_exact_witness_are_the_reads_with_a0_shut() {
             0.5,
         )
     }
-    let decided = |m: Sym<Interval>| decide("r1_probe", Margin::of(m), band()) == Ok(Sign::Zero);
+    let decided =
+        |m: Sym<Interval>| decide(Asked::R1Probe, Margin::of(m), band()) == Ok(Sign::Zero);
     for (what, build) in [
         (
             "min(x, x) - x",
@@ -538,7 +549,7 @@ fn r1_a_coefficient_past_the_bit_bound_freezes_and_is_counted() {
             d = d * lit(1.3);
         }
         // c ≠ d numerically, so f64 says Negative; the tier must agree.
-        decide("r1_two_frozen", Margin::of(c * x - d * x), band())
+        decide(Asked::R1TwoFrozen, Margin::of(c * x - d * x), band())
     });
     assert_eq!(out3, Ok(Sign::Negative), "{counts3:?}");
 }
@@ -620,7 +631,7 @@ fn r1_two_opaque_values_are_not_one_indeterminate() {
         let a: Sym<f64> = Sym::opaque(1.0);
         let b: Sym<f64> = Sym::opaque(2.0);
         let d = a - b;
-        decide("r1_opaque", Margin::of(d), band())
+        decide(Asked::R1Opaque, Margin::of(d), band())
     });
     println!("opaque(1) - opaque(2): {out:?} counts={counts:?}");
     assert_eq!(
@@ -639,7 +650,9 @@ fn r1_two_opaque_values_are_not_one_indeterminate() {
 fn r1_session_less_nodes_do_not_collide() {
     let a = p("a", 1.0);
     let b = p("b", 2.0);
-    let (out, _) = with_session(budget(), || decide("r1_outside", Margin::of(a - b), band()));
+    let (out, _) = with_session(budget(), || {
+        decide(Asked::R1Outside, Margin::of(a - b), band())
+    });
     assert_eq!(out, Ok(Sign::Negative));
 }
 

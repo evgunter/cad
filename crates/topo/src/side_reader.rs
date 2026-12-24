@@ -1382,7 +1382,7 @@ mod pre_filter_tests {
     }
 
     /// The predicates an aimed ray logs.
-    fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+    fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         log.verdicts
             .iter()
             .map(|v| v.predicate)
@@ -1522,7 +1522,7 @@ mod pre_filter_tests {
                 .iter()
                 .map(|v| (v.predicate, v.sign))
                 .collect::<Vec<_>>(),
-            [(SideAtInfinityRead::Side.key(), geom_core::Sign::Positive)],
+            [(SideAtInfinityRead::Side.erased(), geom_core::Sign::Positive)],
             "the side read, once"
         );
         assert!(
@@ -1575,8 +1575,7 @@ mod mark_kind_rows {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band")),
-            // UNDECIDED-NAME: a fixture's label; the row reads the mark's kind and margin, not the name
-            predicate: Some("ray_order"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }

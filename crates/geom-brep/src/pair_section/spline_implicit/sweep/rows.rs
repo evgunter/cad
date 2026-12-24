@@ -356,7 +356,7 @@ fn answers(got: &Got, want: &Want) -> bool {
                 v: ChartEnd::Low,
             }))
         }
-        Want::Graze => *got == Got::Pinched(BoundaryRead::Crossing.key()),
+        Want::Graze => *got == Got::Pinched(BoundaryRead::Crossing.erased()),
         Want::Rising(s) if *s <= b.zero() => *got == Got::Coincident,
         Want::Rising(s) if *s < b.escalate() => *got == Got::Escalated,
         Want::Rising(_) => {

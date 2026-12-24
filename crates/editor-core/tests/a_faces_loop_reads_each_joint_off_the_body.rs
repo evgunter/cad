@@ -442,7 +442,7 @@ fn a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume() {
     match over_the_box(&a_filleted_box()) {
         Err(Refused::Node(said)) => assert!(
             said.contains("VolumeUncomputable")
-                && said.contains(geom_brep::ChartLoopRead::JunctionClosed.key()),
+                && said.contains(geom_brep::ChartLoopRead::JunctionClosed.erased()),
             "the fillet refuses at a blend face's chart junction: {said}"
         ),
         other => panic!("the filleted box over its box: {other:?}"),

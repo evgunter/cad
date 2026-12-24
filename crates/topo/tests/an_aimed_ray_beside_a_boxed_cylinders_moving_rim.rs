@@ -212,7 +212,7 @@ fn a_ray_beside_a_moving_rim_is_set_aside_at_the_rim() {
                 "{at}: the side no member has: {boxed}"
             );
             if !(boxed.starts_with("Ok(SetAside(Crossing(")
-                && boxed.contains(geom::CarrierRead::Gap.key()))
+                && boxed.contains(geom::CarrierRead::Gap.erased()))
             {
                 elsewhere.push(format!("{at}: {boxed}"));
             }
@@ -337,7 +337,7 @@ fn no_ray_about_a_boxed_cylinder_reads_the_side_no_member_has() {
             );
             let kind = if r.contains("Side(Out)") {
                 "out"
-            } else if r.contains(geom::CarrierRead::Gap.key()) {
+            } else if r.contains(geom::CarrierRead::Gap.erased()) {
                 "aside at the rim"
             } else {
                 "aside elsewhere"

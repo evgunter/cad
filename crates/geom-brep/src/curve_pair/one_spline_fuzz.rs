@@ -167,19 +167,19 @@ fn crossings((a, sa): (&Curve3<f64>, Run), (b, sb): (&Curve3<f64>, Run)) -> Vec<
 /// The readings a pair of these spans may refuse on, each a point or an end
 /// the band cannot place. A refusal on any other is a new one.
 const IN_BAND: [&str; 13] = [
-    geom::CarrierRead::Gap.key(),
-    geom::CarrierRead::PieceClear.key(),
-    MeetRead::Stretch.key(),
-    MeetRead::Window.key(),
-    EdgePairPose::Closest.key(),
-    SpanRead::EndChord.key(),
-    SpanRead::EndSide.key(),
-    SpanRead::EndStraddle.key(),
-    PairWalkRead::FootClear.key(),
-    PairWalkRead::OneSpline.key(),
-    PairWalkRead::PairGap.key(),
-    PairWalkRead::Part.key(),
-    PairWalkRead::Return.key(),
+    geom::CarrierRead::Gap.erased(),
+    geom::CarrierRead::PieceClear.erased(),
+    MeetRead::Stretch.erased(),
+    MeetRead::Window.erased(),
+    EdgePairPose::Closest.erased(),
+    SpanRead::EndChord.erased(),
+    SpanRead::EndSide.erased(),
+    SpanRead::EndStraddle.erased(),
+    PairWalkRead::FootClear.erased(),
+    PairWalkRead::OneSpline.erased(),
+    PairWalkRead::PairGap.erased(),
+    PairWalkRead::Part.erased(),
+    PairWalkRead::Return.erased(),
 ];
 
 /// Two copies of one net over two spans, and what the grid finds of them.

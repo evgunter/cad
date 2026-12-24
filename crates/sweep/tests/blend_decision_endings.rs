@@ -255,7 +255,7 @@ const TWO_SIDED: &[BlendDecision] = &[
 fn a_decision_no_tolerance_decides_passing_is_offered_none() {
     for decision in NO_TOLERANCE {
         for (m, _) in in_band_readings() {
-            for name in [decision.predicate(), geom_brep::WedgeRead::Wedge.key()] {
+            for name in [decision.predicate(), geom_brep::WedgeRead::Wedge.erased()] {
                 let text = BlendError::Escalated {
                     site: BlendSite::Chain,
                     decision: *decision,
@@ -395,7 +395,7 @@ fn the_material_side_offer_names_the_margin_it_carries() {
     let below = mid / b.k();
     for (name, size) in [
         (BlendDecision::MaterialSide.predicate(), "length"),
-        (geom_brep::WedgeRead::PairingWedge.key(), "wedge opening"),
+        (geom_brep::WedgeRead::PairingWedge.erased(), "wedge opening"),
     ] {
         let text = rendered(BlendDecision::MaterialSide, Some(name));
         assert!(

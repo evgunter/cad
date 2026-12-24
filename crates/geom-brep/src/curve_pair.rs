@@ -80,8 +80,8 @@ use crate::roots::{RootRefusal, Unsettled};
 /// Whether `predicate` is decided by the curve-pair reader: a name of a
 /// family declared in this module or under it.
 #[must_use]
-pub fn decided_by_curve_pair(predicate: &str) -> bool {
-    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
+pub fn decided_by_curve_pair(predicate: geom_core::Predicate) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: geom_core::Predicate) -> bool {
         D::of(predicate).is_some()
     }
     [
@@ -1172,7 +1172,7 @@ fn window_off<T: geom::StoresFoot>(
         (_, _, Some(diag)) | (Err(diag), _, None) | (Ok(_), Err(diag), None) => diag,
         (Ok(_), Ok(_), None) => {
             return Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: MeetRead::WindowContact.key(),
+                row: MeetRead::WindowContact.erased(),
             }));
         }
     }))

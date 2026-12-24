@@ -946,7 +946,7 @@ fn read_refusal<T: Decide>(fault: ReadFault<T>, band: Band) -> BooleanError {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct OnReading {
     /// The predicate that decided the tie.
-    pub(super) predicate: &'static str,
+    pub(super) predicate: geom_core::Predicate,
     /// The Zero, with the margin it was decided on; or, for a tie a
     /// reading's slack made, the sign the band decided and the slack
     /// refused ([`crate::bound_side::Tie::decided`]).
@@ -4712,7 +4712,7 @@ mod tests {
             );
             assert_eq!(
                 diag.predicate,
-                Some(reading.predicate.key()),
+                Some(reading.predicate.erased()),
                 "the caller's predicate"
             );
         }
@@ -4797,7 +4797,11 @@ mod tests {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
             assert_eq!(*decision, BooleanDecision::DirectionSense, "{arm:e}");
-            assert_eq!(diag.predicate, Some(GermOrderRead::Sense.erased()), "{arm:e}");
+            assert_eq!(
+                diag.predicate,
+                Some(GermOrderRead::Sense.erased()),
+                "{arm:e}"
+            );
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
                 Some(arm),
@@ -4858,7 +4862,7 @@ mod tests {
                     .map(|v| (v.predicate, v.sign))
                     .collect::<Vec<_>>(),
                 if decided {
-                    vec![(GermOrderRead::Sense.key(), Sign::Zero)]
+                    vec![(GermOrderRead::Sense.erased(), Sign::Zero)]
                 } else {
                     vec![]
                 },
@@ -4970,7 +4974,7 @@ mod tests {
             geom_core::test_support::fixture_lever(arm),
         );
         assert_eq!(
-            decide("arm", at_the_arm, b).unwrap(),
+            decide(geom_core::test_support::StandIn::Reading, at_the_arm, b).unwrap(),
             Sign::Zero,
             "at the arm"
         );
@@ -6194,7 +6198,10 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::EntersArm.erased()));
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::EntersRead::EntersArm.erased())
+        );
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert!(

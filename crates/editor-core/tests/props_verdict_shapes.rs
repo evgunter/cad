@@ -43,6 +43,17 @@ use fixture::on_frame;
 use geom_core::k_stats::{Role, Verdict};
 use geom_core::{Sign, Tol};
 
+geom_core::decisions! {
+    /// What these logs' rows are decided under.
+    enum Asked {
+        ACheck,
+        AChoice,
+        Orientation,
+        SideOf,
+        ZChoice,
+    }
+}
+
 /// A frame and a profile drawn on it (two nodes), evaluated at f64.
 /// The geometry is irrelevant — what the rows need is one node with a
 /// value whose log they can set.
@@ -67,18 +78,18 @@ fn run() -> (Evaluation<f64>, RecipeNodeId) {
 }
 
 /// A choice.
-fn v(predicate: &'static str, sign: Sign) -> Verdict {
+fn v(predicate: Asked, sign: Sign) -> Verdict {
     Verdict {
-        predicate,
+        predicate: predicate.erased(),
         sign,
         role: Role::Choice,
     }
 }
 
 /// A check.
-fn c(predicate: &'static str, sign: Sign) -> Verdict {
+fn c(predicate: Asked, sign: Sign) -> Verdict {
     Verdict {
-        predicate,
+        predicate: predicate.erased(),
         sign,
         role: Role::Check,
     }
@@ -122,13 +133,13 @@ fn assert_silent_engine_moved_key(a: &Evaluation<f64>, b: &Evaluation<f64>) {
 #[test]
 fn a_real_sign_change_is_named_and_moves_the_vector_key() {
     let (a, b) = pair(
-        vec![v("side_of", Sign::Negative)],
-        vec![v("side_of", Sign::Positive)],
+        vec![v(Asked::SideOf, Sign::Negative)],
+        vec![v(Asked::SideOf, Sign::Positive)],
     );
     assert_eq!(
         named(&a, &b),
         VerdictFlip {
-            predicate: "side_of",
+            predicate: Asked::SideOf.erased(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -142,12 +153,12 @@ fn a_real_sign_change_is_named_and_moves_the_vector_key() {
 fn permuted_log_names_no_flip_and_moves_the_vector_key() {
     let (a, b) = pair(
         vec![
-            v("side_of", Sign::Negative),
-            v("orientation", Sign::Positive),
+            v(Asked::SideOf, Sign::Negative),
+            v(Asked::Orientation, Sign::Positive),
         ],
         vec![
-            v("orientation", Sign::Positive),
-            v("side_of", Sign::Negative),
+            v(Asked::Orientation, Sign::Positive),
+            v(Asked::SideOf, Sign::Negative),
         ],
     );
     assert_silent_engine_moved_key(&a, &b);
@@ -158,16 +169,16 @@ fn permuted_log_names_no_flip_and_moves_the_vector_key() {
 fn checks_trading_signs_name_no_flip_and_move_the_vector_key() {
     let (a, b) = pair(
         vec![
-            v("side_of", Sign::Negative),
-            c(geom_brep::WedgeRead::Sign.key(), Sign::Positive),
-            c(geom_brep::WedgeRead::Sign.key(), Sign::Positive),
-            v("orientation", Sign::Positive),
+            v(Asked::SideOf, Sign::Negative),
+            c(geom_brep::WedgeRead::Sign.erased(), Sign::Positive),
+            c(geom_brep::WedgeRead::Sign.erased(), Sign::Positive),
+            v(Asked::Orientation, Sign::Positive),
         ],
         vec![
-            v("side_of", Sign::Negative),
-            c(geom_brep::WedgeRead::Sign.key(), Sign::Negative),
-            v("orientation", Sign::Positive),
-            c(geom_brep::WedgeRead::Sign.key(), Sign::Negative),
+            v(Asked::SideOf, Sign::Negative),
+            c(geom_brep::WedgeRead::Sign.erased(), Sign::Negative),
+            v(Asked::Orientation, Sign::Positive),
+            c(geom_brep::WedgeRead::Sign.erased(), Sign::Negative),
         ],
     );
     assert_silent_engine_moved_key(&a, &b);
@@ -179,20 +190,20 @@ fn checks_trading_signs_name_no_flip_and_move_the_vector_key() {
 fn the_first_choice_in_decision_order_is_named() {
     let (a, b) = pair(
         vec![
-            c("a_check", Sign::Positive),
-            v("z_choice", Sign::Negative),
-            v("a_choice", Sign::Positive),
+            c(Asked::ACheck, Sign::Positive),
+            v(Asked::ZChoice, Sign::Negative),
+            v(Asked::AChoice, Sign::Positive),
         ],
         vec![
-            c("a_check", Sign::Negative),
-            v("z_choice", Sign::Positive),
-            v("a_choice", Sign::Negative),
+            c(Asked::ACheck, Sign::Negative),
+            v(Asked::ZChoice, Sign::Positive),
+            v(Asked::AChoice, Sign::Negative),
         ],
     );
     assert_eq!(
         named(&a, &b),
         VerdictFlip {
-            predicate: "z_choice",
+            predicate: Asked::ZChoice.erased(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -203,8 +214,11 @@ fn the_first_choice_in_decision_order_is_named() {
 #[test]
 fn a_log_ending_first_names_no_flip() {
     let (a, b) = pair(
-        vec![v("side_of", Sign::Negative)],
-        vec![v("side_of", Sign::Negative), v("side_of", Sign::Positive)],
+        vec![v(Asked::SideOf, Sign::Negative)],
+        vec![
+            v(Asked::SideOf, Sign::Negative),
+            v(Asked::SideOf, Sign::Positive),
+        ],
     );
     assert_silent_engine_moved_key(&a, &b);
 }
@@ -214,13 +228,19 @@ fn a_log_ending_first_names_no_flip() {
 #[test]
 fn sign_exchange_within_one_node_names_its_first_turn() {
     let (a, b) = pair(
-        vec![v("side_of", Sign::Negative), v("side_of", Sign::Positive)],
-        vec![v("side_of", Sign::Positive), v("side_of", Sign::Negative)],
+        vec![
+            v(Asked::SideOf, Sign::Negative),
+            v(Asked::SideOf, Sign::Positive),
+        ],
+        vec![
+            v(Asked::SideOf, Sign::Positive),
+            v(Asked::SideOf, Sign::Negative),
+        ],
     );
     assert_eq!(
         named(&a, &b),
         VerdictFlip {
-            predicate: "side_of",
+            predicate: Asked::SideOf.erased(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -262,7 +282,7 @@ fn marked(
 /// only after the same candidates.
 #[test]
 fn a_turn_after_other_candidates_is_no_flip() {
-    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.key(), sign)];
+    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.erased(), sign)];
     let (a, b) = marked(
         (log(Sign::Zero), vec![mark(0, Some(0)), mark(0, None)]),
         (log(Sign::Positive), vec![mark(0, None)]),
@@ -288,7 +308,7 @@ fn a_turn_after_other_candidates_is_no_flip() {
 /// differ only among checks: the turn is still named.
 #[test]
 fn a_check_scoped_query_parts_nothing() {
-    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.key(), sign)];
+    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.erased(), sign)];
     let check_mark = |item| geom_core::k_stats::Mark {
         role: Role::Check,
         ..mark(0, item)

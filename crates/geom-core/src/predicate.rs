@@ -3574,7 +3574,7 @@ impl Indeterminate {
     /// name would erase which decision actually went indeterminate.
     pub fn with_predicate(self, name: crate::Predicate) -> Self {
         Self {
-            predicate: Some(name),
+            predicate: Some(name.into()),
             ..self
         }
     }
@@ -4062,6 +4062,14 @@ mod tests {
     use crate::interval::certification::Certification;
     use crate::tolerance::{EPS_MIN, Tol};
     use proptest::prelude::*;
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum Asked {
+            SideOfPlane,
+            Transversality,
+        }
+    }
 
     /// The band door at each scalar: the width at `f64`, its point at an
     /// interval, one literal at `Sym` and no tangent at a dual; and a
@@ -5697,18 +5705,16 @@ mod tests {
             .expect_err("mid-band margin must be indeterminate");
         assert_eq!(err.predicate, None);
 
-        let named = err.with_predicate("side_of_plane");
-        // UNDECIDED-NAME: the name with_predicate attaches, any name the test reads back
-        assert_eq!(named.predicate, Some("side_of_plane"));
+        let named = err.with_predicate(Asked::SideOfPlane);
+        assert_eq!(named.predicate, Some(Asked::SideOfPlane.erased()));
         // Margin and band pass through untouched.
         assert_eq!(named.margin, err.margin);
         assert_eq!(named.band, err.band);
 
         // Re-attaching replaces: the outermost predicate wins.
         assert_eq!(
-            named.with_predicate("transversality").predicate,
-            // UNDECIDED-NAME: the name with_predicate replaces the first with, read back
-            Some("transversality")
+            named.with_predicate(Asked::Transversality).predicate,
+            Some(Asked::Transversality.erased())
         );
     }
 
@@ -5738,7 +5744,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate("side_of_plane");
+            .with_predicate(Asked::SideOfPlane);
         assert_eq!(
             named.to_string(),
             format!(
@@ -5757,7 +5763,7 @@ mod tests {
         let invalid = f64::NAN
             .sign_within(band)
             .expect_err("NaN margin must be indeterminate")
-            .with_predicate("transversality");
+            .with_predicate(Asked::Transversality);
         // An unreadable margin names no tolerance — no smaller one
         // reads it — and the input check it wants first joins the levers
         // under the one label.
@@ -5776,8 +5782,7 @@ mod tests {
         let enclosure = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band,
-            // UNDECIDED-NAME: the enclosure cause Display's golden string is pinned on
-            predicate: Some("side_of_plane"),
+            predicate: Some(Asked::SideOfPlane.erased()),
             terminal_sliver: false,
         };
         // An enclosure straddling zero names no tolerance either (no
@@ -5966,7 +5971,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate("side_of_plane");
+            .with_predicate(Asked::SideOfPlane);
         let text = named
             .undecided("whether S", format_args!("Recourse: {}", "R"))
             .to_string();

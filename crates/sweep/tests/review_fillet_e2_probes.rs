@@ -148,7 +148,7 @@ fn the_ring_recourse_reaches_the_front_door_off_the_sample_lattice_and_is_follow
     );
     assert_eq!(
         margin.predicate,
-        sweep::blend::BlendDecision::RingClearance.key()
+        sweep::blend::BlendDecision::RingClearance.erased()
     );
     assert!(
         margin

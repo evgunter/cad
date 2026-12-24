@@ -407,10 +407,10 @@ fn a_face_crossing_the_apex_refuses_by_name() {
         let v = verdicts(&loops);
         assert!(
             v.contains(&(
-                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                geom_brep::ConeFaceRead::Nappe.erased().to_string(),
                 Sign::Negative
             )) && v.contains(&(
-                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                geom_brep::ConeFaceRead::Nappe.erased().to_string(),
                 Sign::Positive
             )),
             "the refusal is geom_brep::ConeFaceRead::Nappe's, both ends decided: {v:?}"
@@ -494,7 +494,7 @@ fn an_edge_off_the_cone_refuses_as_incidence() {
         "rims replaced by chords",
         &[chords],
         &PropsError::OffSurface {
-            what: geom_brep::MeridianRead::OnSurface.key(),
+            what: geom_brep::MeridianRead::OnSurface.erased(),
         },
     );
     let (s, c) = ALPHA.sin_cos();
@@ -515,7 +515,7 @@ fn an_edge_off_the_cone_refuses_as_incidence() {
         "a rim 10% too wide",
         &[wide],
         &PropsError::OffSurface {
-            what: geom_brep::RimRead::Fit.key(),
+            what: geom_brep::RimRead::Fit.erased(),
         },
     );
     let mut missing = good;
@@ -533,7 +533,7 @@ fn an_edge_off_the_cone_refuses_as_incidence() {
         "a generator that misses the apex",
         &[missing],
         &PropsError::OffSurface {
-            what: geom_brep::MeridianRead::OnSurface.key(),
+            what: geom_brep::MeridianRead::OnSurface.erased(),
         },
     );
 }
@@ -565,7 +565,7 @@ fn the_slit_cap_sweeping_exactly_a_turn_measures_exactly() {
 #[test]
 fn a_loop_through_the_apex_sweeping_past_a_turn_refuses_by_name() {
     let want = PropsError::ConeLoop {
-        what: geom_brep::ConeFaceRead::ApexLoopSweep.key(),
+        what: geom_brep::ConeFaceRead::ApexLoopSweep.erased(),
     };
     for du in [TAU + 0.1, TAU + 2.0, TAU + 2.9] {
         let verts = vec![
@@ -600,10 +600,10 @@ fn a_loop_through_the_apex_sweeping_past_a_turn_refuses_by_name() {
 #[test]
 fn a_loop_meeting_itself_at_a_vertex_refuses_by_name() {
     let want = PropsError::ConeLoop {
-        what: geom_brep::ConeFaceRead::LoopVertex.key(),
+        what: geom_brep::ConeFaceRead::LoopVertex.erased(),
     };
     let lobes_meet = PropsError::ConeLoop {
-        what: geom_brep::ConeFaceRead::ApexLobeVertex.key(),
+        what: geom_brep::ConeFaceRead::ApexLobeVertex.erased(),
     };
     let eight = [
         (0.0, 1.0),
@@ -700,7 +700,7 @@ fn a_hole_cornered_on_the_seam_measures_where_the_seam_is_one_edge() {
         "the seam's traversals stated as two edges",
         &[outer(None), top],
         &PropsError::ConeLoop {
-            what: geom_brep::ConeFaceRead::LoopVertex.key(),
+            what: geom_brep::ConeFaceRead::LoopVertex.erased(),
         },
     );
 }
@@ -720,7 +720,7 @@ fn a_hole_cornered_on_the_seam_measures_where_the_seam_is_one_edge() {
 #[test]
 fn a_doubled_seamed_wall_and_an_identified_figure_eight_refuse() {
     let want = PropsError::ConeLoop {
-        what: geom_brep::ConeFaceRead::LoopVertex.key(),
+        what: geom_brep::ConeFaceRead::LoopVertex.erased(),
     };
     let id = |k| Some(geom_brep::props::CarrierId::minted(k));
     let with_id = |mut e: LoopEdge<f64>, k| {
@@ -1041,7 +1041,7 @@ fn a_rim_off_or_tilted_against_the_axis_refuses_as_incidence() {
         "a rim off the axis",
         &[off],
         &PropsError::OffSurface {
-            what: geom_brep::ConeFaceRead::CircleOffAxis.key(),
+            what: geom_brep::ConeFaceRead::CircleOffAxis.erased(),
         },
     );
     let mut tilted = unit_wall();
@@ -1050,7 +1050,7 @@ fn a_rim_off_or_tilted_against_the_axis_refuses_as_incidence() {
         "a rim tilted against the axis",
         &[tilted],
         &PropsError::OffSurface {
-            what: geom_brep::ConeFaceRead::CircleTilt.key(),
+            what: geom_brep::ConeFaceRead::CircleTilt.erased(),
         },
     );
 }

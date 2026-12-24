@@ -697,7 +697,7 @@ impl<T: Decide> RuledFaceRegion<T> {
             course: LegShape::Ruling(Line::on(region::built(curve)?)),
             end: end.map(|place| End {
                 place,
-                row: RuledRegionRead::End.key(),
+                row: RuledRegionRead::End.erased(),
                 open: true,
             }),
         })
@@ -822,7 +822,7 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             first,
             End {
                 place: end,
-                row: RuledRegionRead::End.key(),
+                row: RuledRegionRead::End.erased(),
                 open: false,
             },
             then,

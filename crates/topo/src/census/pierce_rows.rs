@@ -441,7 +441,7 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     );
     let (got, rows) = half_disc_read::<f64>(centre, radius, origin, (x, y));
     assert!(
-        got == Found::Refused && rows == [CensusRead::PierceCurveClear.key()],
+        got == Found::Refused && rows == [CensusRead::PierceCurveClear.erased()],
         "read {got:?}, refused by {rows:?}"
     );
 }
@@ -705,7 +705,7 @@ fn a_span_standing_past_its_reach_off_the_plane_is_refused_by_its_height() {
             && !rows.is_empty()
             && rows
                 .iter()
-                .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
+                .all(|r| r.starts_with(CensusRead::PierceHeight.erased())),
         "a span reaching {reach}ε read {got:?}, refused by {rows:?}"
     );
     let (reach, got, _) = read(21.0);
@@ -752,7 +752,7 @@ fn a_spans_reach_counts_the_band_and_the_slope() {
                 && !rows.is_empty()
                 && rows
                     .iter()
-                    .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
+                    .all(|r| r.starts_with(CensusRead::PierceHeight.erased())),
             "h = {height}ε, σ = {slope}: read {read:?}, refused by {rows:?}"
         );
     }

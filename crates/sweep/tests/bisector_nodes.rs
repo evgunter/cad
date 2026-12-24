@@ -2233,7 +2233,7 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order() {
         "the glued rod",
         &[
             "Coincidence(Section, Moot)",
-            geom::CarrierRead::Straddle.key(),
+            geom::CarrierRead::Straddle.erased(),
             "Enclosure",
         ],
         a_rod_glued_in_its_bore_answers_alike_in_either_order_row,
@@ -2469,7 +2469,7 @@ fn at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders() {
             let text = format!("{:?}", r.map(|_| ()));
             assert!(
                 text.contains("Coincidence(Section, Moot)")
-                    && text.contains(geom::CarrierRead::Straddle.key())
+                    && text.contains(geom::CarrierRead::Straddle.erased())
                     && text.contains("Enclosure"),
                 "along y, 1e-8°, {op} ({order}): escalates its section straddle on an enclosure, got {text}"
             );
@@ -2735,7 +2735,7 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                         && r.as_ref().is_err_and(|e| {
                             matches!(e, topo::BooleanError::ResultInvalid { .. })
                                 && format!("{e:?}")
-                                    .contains(geom_brep::ChartLoopRead::JunctionClosed.key())
+                                    .contains(geom_brep::ChartLoopRead::JunctionClosed.erased())
                         });
                     if unmeasured {
                         continue;

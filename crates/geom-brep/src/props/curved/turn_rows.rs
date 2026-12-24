@@ -108,18 +108,18 @@ fn old_span_as<T: Decide>(
 fn the_circle_span_doors_agree_with_the_old_pair() {
     let band = band();
     let names = [
-        [RimRead::SpanForward.key(), RimRead::SpanWinding.key()],
+        [RimRead::SpanForward.erased(), RimRead::SpanWinding.erased()],
         [
-            MeridianRead::SpanForward.key(),
-            MeridianRead::SpanWinding.key(),
+            MeridianRead::SpanForward.erased(),
+            MeridianRead::SpanWinding.erased(),
         ],
         [
-            SphereFaceRead::ArcSpanForward.key(),
-            SphereFaceRead::ArcSpanWinding.key(),
+            SphereFaceRead::ArcSpanForward.erased(),
+            SphereFaceRead::ArcSpanWinding.erased(),
         ],
         [
-            MeridianRead::PiecesForward.key(),
-            MeridianRead::PiecesWinding.key(),
+            MeridianRead::PiecesForward.erased(),
+            MeridianRead::PiecesWinding.erased(),
         ],
     ];
     let radius = 2.5;
@@ -183,8 +183,8 @@ fn cone_ellipse(span: (f64, f64), band: Band) -> Outcome {
 fn the_cone_ellipse_door_agrees_with_the_old_pair() {
     let band = band();
     let names = [
-        ConeFaceRead::EllipseSpanForward.key(),
-        ConeFaceRead::EllipseSpanWinding.key(),
+        ConeFaceRead::EllipseSpanForward.erased(),
+        ConeFaceRead::EllipseSpanWinding.erased(),
     ];
     // (side, the rate the defect is a multiple of, k)
     let escalates: [(&str, f64, f64); 6] = [
@@ -264,7 +264,7 @@ fn the_cone_ellipse_door_agrees_with_the_old_pair() {
 /// **The oracle**: the apex loop's sweep as it was spelled, the headroom
 /// `(τ − |total|)·arm` not definitely negative.
 fn old_apex_loop_as<T: Decide>(total: T, arm: T, band: Band) -> Outcome {
-    let name = ConeFaceRead::ApexLoopSweep.key();
+    let name = ConeFaceRead::ApexLoopSweep.erased();
     match decide(
         name,
         Margin::metered(T::tau() - total.abs(), InfSpeed::new(arm)),
@@ -306,10 +306,10 @@ fn the_apex_loop_sweep_agrees_with_the_old_test() {
     }
     let eps = band.zero();
     for (total, want) in [
-        (0.0, Outcome::Refused(ConeFaceRead::ApexLoopNet.key())),
+        (0.0, Outcome::Refused(ConeFaceRead::ApexLoopNet.erased())),
         (
             0.5 * eps / arm,
-            Outcome::Refused(ConeFaceRead::ApexLoopNet.key()),
+            Outcome::Refused(ConeFaceRead::ApexLoopNet.erased()),
         ),
     ] {
         assert_eq!(
@@ -330,7 +330,7 @@ fn the_apex_loop_sweep_agrees_with_the_old_test() {
 /// **The oracle**: `ConeFaceRead::RimOnlyClosed` as it was spelled, the excess
 /// `(Δu − τ)·arm` within the zero band.
 fn old_rim_only_closed_as<T: Decide>(du: T, arm: T, band: Band) -> Outcome {
-    let name = ConeFaceRead::RimOnlyClosed.key();
+    let name = ConeFaceRead::RimOnlyClosed.erased();
     match decide(
         name,
         Margin::metered(du - T::tau(), InfSpeed::new(arm)),
@@ -375,7 +375,7 @@ fn the_rim_only_closure_agrees_with_the_old_excess() {
 /// **The oracle**: `SphereFaceRead::PoleArcFull` as it was spelled, the
 /// headroom `(τ − span)·r` within the zero band.
 fn old_pole_arc_full_as<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Outcome> {
-    let name = SphereFaceRead::PoleArcFull.key();
+    let name = SphereFaceRead::PoleArcFull.erased();
     decide(
         name,
         Margin::metered(T::tau() - span, InfSpeed::new(radius)),

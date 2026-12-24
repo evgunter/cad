@@ -1462,7 +1462,7 @@ impl<T: Decide> Unread<T> {
 
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
-    pub(crate) fn predicate(&self) -> Option<&'static str> {
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
             Unsettled::InBand(why) => why.predicate,
             Unsettled::Zero(name, _) => Some(name),
@@ -2019,8 +2019,8 @@ impl ArcReach {
     /// The K row the arc's clearance is read under.
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::Near => LinkRead::Arc.key(),
-            Self::Out => LinkRead::ArcReach.key(),
+            Self::Near => LinkRead::Arc.erased(),
+            Self::Out => LinkRead::ArcReach.erased(),
         }
     }
 
@@ -7962,7 +7962,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert_eq!(

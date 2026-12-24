@@ -221,8 +221,8 @@ mod tests {
         assert_eq!(
             arm.decide_levered(
                 (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key()
+                    ApexSectorRead::Within.erased(),
+                    ApexSectorRead::WithinStraddle.erased()
                 ),
                 t,
                 band
@@ -234,8 +234,8 @@ mod tests {
         let straddle = arm
             .decide_levered(
                 (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key(),
+                    ApexSectorRead::Within.erased(),
+                    ApexSectorRead::WithinStraddle.erased(),
                 ),
                 9.5e-11,
                 tight,

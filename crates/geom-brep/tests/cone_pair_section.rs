@@ -612,7 +612,7 @@ fn a_rod_grazing_the_cone_is_decided_tangent() {
     let tangency = section.tangency().expect("the graze is decided a tangency");
     assert_eq!(
         tangency.decision,
-        SectionDecision::Tangency(geom_brep::RulingRead::Tangency.key())
+        SectionDecision::Tangency(geom_brep::RulingRead::Tangency.erased())
     );
     assert_eq!(section.nodes().len(), 2, "a node at each crossing");
     for node in section.nodes() {
@@ -1044,12 +1044,12 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 Vec3::new(theta.sin(), 0.0, theta.cos()),
                 1.0,
             ),
-            geom_brep::SectionPoseRead::ConeCylinderParallel.key(),
+            geom_brep::SectionPoseRead::ConeCylinderParallel.erased(),
         ),
         (
             "offset",
             cylinder(p(3.0 * zero, 0.0, 0.0), Vec3::unit_z(), 1.0),
-            geom_brep::SectionPoseRead::ConeCylinderCoaxial.key(),
+            geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased(),
         ),
     ];
     for (what, wall, predicate) in &rows {
@@ -2643,7 +2643,7 @@ fn a_ball_touching_a_generator_is_decided_tangent() {
             let tangency = section.tangency().expect("decided a tangency");
             assert_eq!(
                 tangency.decision,
-                SectionDecision::Tangency(geom_brep::ConeDecision::SphereTangency.key())
+                SectionDecision::Tangency(geom_brep::ConeDecision::SphereTangency.erased())
             );
             let [point] = section.counted().unwrap() else {
                 panic!("one point: {:?}", section.counted())

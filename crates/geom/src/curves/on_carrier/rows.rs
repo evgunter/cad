@@ -348,7 +348,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
             .recorded()
             .escalations
             .iter()
-            .filter(|e| e.predicate().starts_with(CarrierRead::Piece.key()))
+            .filter(|e| e.predicate() == CarrierRead::Piece.erased())
             .count();
         assert_eq!(
             name(read),
@@ -1178,7 +1178,7 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
         "off",
         "the centre is off the circle at Interval"
     );
-    let off = vec![(CarrierRead::On.key(), geom_core::Sign::Positive)];
+    let off = vec![(CarrierRead::On.erased(), geom_core::Sign::Positive)];
     assert_eq!(logged(&at_f64), off, "the answer, once, at f64");
     assert_eq!(logged(&at_box), off, "the answer, once, over a box");
     assert!(
@@ -1392,7 +1392,12 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
     let at = |x: Boxed, y: f64, z: f64| Point3::new(x, f(y), f(z));
     let up = Vec3::new(f(0.0), f(0.0), f(1.0));
     let along = Vec3::new(f(1.0), f(0.0), f(0.0));
-    let line = |origin, dir| Curve3::line(origin, UnitVec3::new(dir, "rows", band()).unwrap());
+    let line = |origin, dir| {
+        Curve3::line(
+            origin,
+            UnitVec3::new(dir, geom_core::test_support::StandIn::Reading, band()).unwrap(),
+        )
+    };
     let budget = SymBudget {
         max_terms: 64,
         max_degree: 8,

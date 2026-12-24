@@ -73,7 +73,7 @@ fn a_directions_side_is_agreed_at_both_bounds_of_its_arm() {
     let rd = Reading::plain(band());
     let side = |t: f64| {
         Dir::at(unit(1.0, 0.0, t), between(1.0, 2.0)).side(
-            (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+            (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
             n,
             rd,
         )
@@ -112,7 +112,7 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
     );
     assert_eq!(
         long.turn(
-            (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+            (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
             m,
             short,
             rd
@@ -123,7 +123,7 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
     assert_eq!(
         short
             .turn(
-                (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+                (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
                 m,
                 long,
                 rd

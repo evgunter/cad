@@ -435,7 +435,7 @@ fn ring_clearance_trio_definite_pass_definite_refuse_in_band_escalate() {
         sweep::blend::BlendError::RingClearance { margin, .. } => {
             assert_eq!(
                 margin.predicate,
-                sweep::blend::BlendDecision::RingClearance.key()
+                sweep::blend::BlendDecision::RingClearance.erased()
             );
             assert!(
                 margin

@@ -80,6 +80,6 @@ pub fn split_carrier_gate<T: geom_brep::ScalarLanes>(
     ),
     crate::SplitReduceError,
 > {
-    tier_two_clean(SplitLeverRead::CarrierGate.key(), body);
+    tier_two_clean(SplitLeverRead::CarrierGate.erased(), body);
     crate::splitting::carrier_gate_and_sides(body, plane, tol)
 }

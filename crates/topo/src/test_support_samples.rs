@@ -91,8 +91,7 @@ fn diags() -> [Indeterminate; 3] {
     let with = |margin| Indeterminate {
         margin,
         band: band(),
-        // UNDECIDED-NAME: the in-band cause diags() hands every ValidationError sample
-        predicate: Some("side_of_plane"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     };
     [
@@ -117,7 +116,7 @@ fn zero_verdict(margin: f64) -> Refused {
 
 /// A positive-passing gate's rejection of a reading past the band on
 /// the refused side.
-fn rejected_negative_as(predicate: &'static str) -> Indeterminate {
+fn rejected_negative_as(predicate: geom_core::Predicate) -> Indeterminate {
     geom_core::k_stats::decide_positive(predicate, geom_core::Margin::of(-1e-3), band())
         .expect_err("a definitely negative reading is the gate's rejection")
 }
@@ -845,7 +844,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::TransversalityArm,
             sample: 4,
-            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.key()),
+            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.erased()),
         },
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,
@@ -1150,10 +1149,10 @@ fn props_errors() -> Vec<PropsError> {
         },
         PropsError::NappeSpanning,
         PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopClosed.key(),
+            what: geom_brep::SphereFaceRead::LoopClosed.erased(),
         },
         PropsError::ConeLoop {
-            what: geom_brep::ConeFaceRead::ApexLoopSweep.key(),
+            what: geom_brep::ConeFaceRead::ApexLoopSweep.erased(),
         },
         PropsError::HolesExceedFace,
         PropsError::SenseContradicted,
@@ -1173,10 +1172,10 @@ fn props_errors() -> Vec<PropsError> {
             what: "a rim circle that is not on the cylinder",
         },
         PropsError::SpanUncertified {
-            what: geom_brep::RimRead::SpanWinding.key(),
+            what: geom_brep::RimRead::SpanWinding.erased(),
         },
         PropsError::Defect {
-            what: geom_brep::RimRead::Level.key(),
+            what: geom_brep::RimRead::Level.erased(),
         },
         PropsError::Escalated {
             cause: diag(),
@@ -1316,7 +1315,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.key()),
+            source: diag().with_predicate(Meter::NormalFloor.erased()),
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(

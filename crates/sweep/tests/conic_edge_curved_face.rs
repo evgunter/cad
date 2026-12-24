@@ -39,7 +39,7 @@ pub(crate) fn drum_lower() -> AtRestBody<f64> {
         origin: Point3::new(0.0, 0.0, 0.5),
         normal: UnitVec3::new(
             Vec3::new(TILT.sin(), 0.0, TILT.cos()),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm.erased(),
             Band::linear(tol).expect("the witness tolerance forms a band"),
         )
         .expect("a cut normal has a length"),

@@ -49,44 +49,44 @@ const FAMILIES: &[fn(&str) -> bool] = &[
 ];
 
 /// The Boolean's decisions in a family it shares with another door.
-const SHARED: &[&str] = &[
-    topo::FaceNormalRead::OnChart.key(),
-    topo::FaceNormalRead::OnCone.key(),
-    topo::FaceNormalRead::OnSpline.key(),
-    topo::LoopWindingRead::RingRun.key(),
-    topo::ApexSectorRead::PartnerTilt.key(),
-    topo::ApexSectorRead::PartnerTiltStraddle.key(),
-    topo::ApexSectorRead::Within.key(),
-    topo::ApexSectorRead::WithinStraddle.key(),
-    topo::BoundSideRead::ChordSide.key(),
-    topo::BoundSideRead::SectorSideCurved.key(),
-    topo::ReduceRead::VertexFaceSide.key(),
-    topo::ReduceRead::InPlaneCornerSide.key(),
-    topo::ReduceRead::SheetsPart.key(),
-    topo::ReduceRead::SheetsPartStraddle.key(),
-    topo::ReduceRead::SplineSheetOffCarrier.key(),
-    topo::ReduceRead::ConeRootNappe.key(),
-    topo::SectorPairRead::DividerSection.key(),
-    topo::SectorPairRead::BoundSideOfLocus.key(),
-    topo::SectorPairRead::Wall.key(),
-    topo::SectorPairRead::GermTiePlane.key(),
-    topo::SectorPairRead::RunsIntoBend.key(),
-    topo::SectorPairRead::CrescentAcross.key(),
-    topo::SectorPairRead::Crescent.key(),
-    topo::SectorPairRead::RunAhead.key(),
-    topo::SectorPairRead::CutOnRay.key(),
-    topo::SectorPairRead::DepartureSense.key(),
-    topo::BooleanSiteRead::CornerSideSlackStraddle.key(),
-    topo::BooleanSiteRead::TangentLineRun.key(),
+const SHARED: &[geom_core::Predicate] = &[
+    topo::FaceNormalRead::OnChart.erased(),
+    topo::FaceNormalRead::OnCone.erased(),
+    topo::FaceNormalRead::OnSpline.erased(),
+    topo::LoopWindingRead::RingRun.erased(),
+    topo::ApexSectorRead::PartnerTilt.erased(),
+    topo::ApexSectorRead::PartnerTiltStraddle.erased(),
+    topo::ApexSectorRead::Within.erased(),
+    topo::ApexSectorRead::WithinStraddle.erased(),
+    topo::BoundSideRead::ChordSide.erased(),
+    topo::BoundSideRead::SectorSideCurved.erased(),
+    topo::ReduceRead::VertexFaceSide.erased(),
+    topo::ReduceRead::InPlaneCornerSide.erased(),
+    topo::ReduceRead::SheetsPart.erased(),
+    topo::ReduceRead::SheetsPartStraddle.erased(),
+    topo::ReduceRead::SplineSheetOffCarrier.erased(),
+    topo::ReduceRead::ConeRootNappe.erased(),
+    topo::SectorPairRead::DividerSection.erased(),
+    topo::SectorPairRead::BoundSideOfLocus.erased(),
+    topo::SectorPairRead::Wall.erased(),
+    topo::SectorPairRead::GermTiePlane.erased(),
+    topo::SectorPairRead::RunsIntoBend.erased(),
+    topo::SectorPairRead::CrescentAcross.erased(),
+    topo::SectorPairRead::Crescent.erased(),
+    topo::SectorPairRead::RunAhead.erased(),
+    topo::SectorPairRead::CutOnRay.erased(),
+    topo::SectorPairRead::DepartureSense.erased(),
+    topo::BooleanSiteRead::CornerSideSlackStraddle.erased(),
+    topo::BooleanSiteRead::TangentLineRun.erased(),
 ];
 
 /// Whether `predicate` is a decision of `D`.
-fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
+fn of<D: geom_core::decision::Decision>(predicate: geom_core::Predicate) -> bool {
     D::of(predicate).is_some()
 }
 
 /// Whether `predicate` is one the crossing pipeline decides.
-pub fn decided_by_crossing(predicate: &str) -> bool {
+pub fn decided_by_crossing(predicate: geom_core::Predicate) -> bool {
     FAMILIES.iter().any(|decided| decided(predicate))
         || SHARED.contains(&predicate)
         || geom_brep::curve_face::decided_by_curve_face(predicate)
