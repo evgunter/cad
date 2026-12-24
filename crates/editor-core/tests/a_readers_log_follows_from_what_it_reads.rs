@@ -219,3 +219,41 @@ fn at_sym() {
     let parted = each_reader_logs_what_it_logs_alone::<Sym<Interval>>("Sym", Some(&drive_table()));
     assert!(parted.is_empty(), "{parted:#?}");
 }
+
+/// **A second landing of one evaluation logs what the first did**: the
+/// product of a body no door assembled is gathered once and kept on the
+/// value, and each landing's log holds what gathering it decided.
+///
+/// Red where the kept gather is handed on without its decisions: the
+/// second landing then logs none.
+#[test]
+fn a_kept_gather_is_logged_at_every_landing() {
+    fn lands_alike<T: editor_core::eval::OwnRecord>(lane: &str) {
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty(editor_core::DocumentId::derive("landed-twice"), tol);
+        let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+        let (doc, _) = insert(
+            doc,
+            crate::fixture::stood(editor_core::BodyRead::plain(body.into())),
+        );
+        let doc = crate::fixture::step(
+            doc,
+            editor_core::DocEdit::SetProduct {
+                product: Some(body.into()),
+            },
+        )
+        .0;
+        let opts = EvalOptions::default();
+        let ev = evaluate::<T>(&doc, None, &CancelToken::new(), &opts, tol);
+        let landing = || {
+            let log = geom_core::k_stats::Bracket::open();
+            editor_core::product_recorded(&doc, &ev, tol).expect("the product gathers");
+            log.finish()
+        };
+        let first = landing();
+        assert!(!first.verdicts.is_empty(), "{lane}: the gather decides");
+        assert_eq!(landing(), first, "{lane}: the second landing's log");
+    }
+    lands_alike::<f64>("f64");
+    lands_alike::<Interval>("Interval");
+}
