@@ -492,7 +492,8 @@ To check before it is built:
     frame order: no reading is asked past a torn arena or any other refusal
     that aborts a ladder, and it is what is reported.
   - **`first_road`** is
-    `a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record`.
+    `a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record`,
+    with the two readings PR 10340 added beside it.
   - **Still marked with this row's id**, and other units' to cure: the
     readings measured inside the side reader's attempts (`solid_contain`,
     `curved_edges`, `on_carrier`, `line_patch`, `spline_face`), `one_foot`'s

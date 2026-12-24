@@ -116,6 +116,18 @@ fn steps() -> Vec<ProgramStep<Formula>> {
             spec2: spec.clone(),
         });
     }
+    for (winding, target) in [
+        (profile::ArcSweep::Ccw, ProgramTarget::Start),
+        (profile::ArcSweep::Cw, point(5.0, 1.0)),
+    ] {
+        steps.push(ProgramStep::EllipseTo {
+            c: len2([5.0, 2.0]),
+            along: [scl(0.0), scl(1.0)],
+            factor: scl(1.6),
+            winding,
+            target,
+        });
+    }
     steps
 }
 

@@ -403,7 +403,7 @@ fn main() {
     let mut answers = Vec::new();
     while answers.len() < 2 {
         if let Some(done) = seam.poll() {
-            answers.push((done.generation, done.evaluation.outcome));
+            answers.push((done.generation, done.evaluation().is_some()));
         }
         if start.elapsed().as_secs() > 120 {
             break;

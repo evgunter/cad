@@ -149,12 +149,12 @@ pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
-    EvalOptions, EvalOutcome, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace,
-    FamilyResult, Framed, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces,
-    PoseValue, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stand,
-    StoodBy, Stop, Stopped, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits,
-    evaluate, failure_notation,
+    EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
+    Framed, Halted, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal,
+    Piece, Pieces, PoseValue, PriorRun, ProfilePieces, Site, SiteEntry, SiteName, SiteOn,
+    SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenLoop,
+    WrittenLoops, WrittenPlace, WrittenUnits, evaluate, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -232,7 +232,7 @@ pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 pub use product::gathers_on_this_thread;
 pub use product::{
     AssembleGather, Product, ProductError, ProductErrorKind, ProductRefusal, assemble_gathers,
-    product, product_named, product_recorded,
+    product, product_named, product_recorded, product_underway,
 };
 pub use program::{
     DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram, ProgramArcData,
@@ -256,7 +256,7 @@ pub use report::{
 pub use resolve::{
     AboutReference, HitTestError, ReadEdit, Resolution, ResolutionFailure, ResolveError,
     ResolveIndeterminate, ResolveRefusal, RunCtx, UnnamedEntity, edge_name, face_name, resolve,
-    stranded_at,
+    resolve_underway, stranded_at,
 };
 
 pub use step_handle::{

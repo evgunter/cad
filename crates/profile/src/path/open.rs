@@ -15,7 +15,7 @@ use crate::path::program::Step;
 use crate::structure::ReplayStructure;
 use crate::{ConstructedSegment, Link};
 
-/// **A planar open chain of line and arc legs**, as a PATHS program
+/// **A planar open chain of line, arc and ellipse-arc legs**, as a PATHS program
 /// that ends at a leg end lowers it.
 ///
 /// It reads as its entry pose ([`Self::start`], [`Self::heading`]),
@@ -46,7 +46,7 @@ pub struct Leg<T: Real> {
     /// Where the leg ends.
     pub to: Point2<T>,
     /// The leg's segment as its construction built it: a line (the
-    /// chord) or an arc's carrier and signed sweep, each with the unit
+    /// chord) or an arc's or ellipse arc's carrier and signed sweep, each with the unit
     /// directions its construction made ([`ConstructedSegment`]).
     pub segment: ConstructedSegment<T>,
 }
@@ -54,12 +54,14 @@ pub struct Leg<T: Real> {
 impl<T: Real> Leg<T> {
     /// The leg's length, read from its stored form: a line's recorded
     /// length ([`crate::Stride`]), an arc's radius times the magnitude
-    /// of its sweep.
+    /// of its sweep. `None` for an ellipse arc, whose length is an
+    /// elliptic integral that its stored form does not give.
     #[must_use]
-    pub fn length(&self) -> T {
+    pub fn length(&self) -> Option<T> {
         match self.segment {
-            ConstructedSegment::Line { stride } => stride.length(),
-            ConstructedSegment::Arc { arc, .. } => arc.radius * arc.sweep.abs(),
+            ConstructedSegment::Line { stride } => Some(stride.length()),
+            ConstructedSegment::Arc { arc, .. } => Some(arc.radius * arc.sweep.abs()),
+            ConstructedSegment::Ellipse { .. } => None,
         }
     }
 }

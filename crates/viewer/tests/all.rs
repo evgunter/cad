@@ -382,6 +382,8 @@ test_utils::every_suite_file_is_aggregated!();
 mod review_10254;
 #[path = "review_10401.rs"]
 mod review_10401;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

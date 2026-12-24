@@ -26,11 +26,12 @@
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
+use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
     Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload, evaluate,
+    StableName, ValuePayload,
 };
 use geom_core::Tol;
 use topo::ContactRecords;
