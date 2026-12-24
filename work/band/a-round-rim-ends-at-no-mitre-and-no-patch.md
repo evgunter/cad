@@ -31,3 +31,10 @@ straight band ends, and where it turns"). Its other ends refuse:
 
 Found while the partial revolve's open rim was built
 (`open-rim-end-corner-of-a-partial-revolve-does-not-classify`).
+
+**Beside this row, and not part of it.** Two round links that meet
+tangentially on a curved face they share (two circles touching on one
+ball) refuse at their junction, `JUNCTION_HOST_CURVED` in
+`crates/sweep/src/blend/junction.rs`, in an open run as in a closed one.
+It was read from the code while this row was written, and no body was
+built for it.
