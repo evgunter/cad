@@ -56,15 +56,23 @@ pub(super) fn sweep_a(
     a: &Body<f64>,
     b: &Body<f64>,
 ) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
-    sweep_a_under(a, b, &crate::boolean::GluedPairs::default())
+    let (x, contacts, _) = sweep_a_under(a, b, &crate::boolean::GluedPairs::default())?;
+    Ok((x, contacts))
 }
 
-/// [`sweep_a`] under the glue `declared`.
+/// [`sweep_a`] under the glue `declared`, and the rows its contacts cite.
 fn sweep_a_under(
     a: &Body<f64>,
     b: &Body<f64>,
     declared: &crate::boolean::GluedPairs<f64>,
-) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
+) -> Result<
+    (
+        Body<f64>,
+        crate::boolean::ReductionContacts,
+        Vec<super::PendingRow>,
+    ),
+    BooleanError,
+> {
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut acc = super::ContactAcc::default();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -82,7 +90,8 @@ fn sweep_a_under(
         &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
-    Ok((x, acc.finish()?.0))
+    let (contacts, pending) = acc.finish()?;
+    Ok((x, contacts, pending))
 }
 
 /// The arc's closed form at `t`.
@@ -427,7 +436,9 @@ fn a_spline_edge_in_a_faces_plane_is_read_by_its_ends() {
 /// sheet of the Bézier arc, its chord a line, against a brick whose top
 /// stands five zero bands under it, in band. Declared one carrier with the
 /// top, the sheet's two edges are read on it by their ends alone and neither
-/// is split; undeclared, the sweep measures them and refuses.
+/// is split; undeclared, the sweep measures them and refuses. Each end's row
+/// quotes the five bands it stands off, which decide nothing. Red where that
+/// reading refuses the end, or where its row says it is on the top exactly.
 #[test]
 fn the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends() {
     use crate::boolean::{Glue, GluedPair, GluedPairs};
@@ -453,10 +464,20 @@ fn the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends() 
     let edges = a.edges().count();
     let got = sweep_a_under(&a, &b, &declared);
     assert!(
-        got.as_ref().is_ok_and(|(x, _)| x.edges().count() == edges),
+        got.as_ref().is_ok_and(|(x, ..)| x.edges().count() == edges),
         "no edge is split: {:?}",
-        got.as_ref().map(|(x, _)| x.edges().count())
+        got.as_ref().map(|(x, ..)| x.edges().count())
     );
+    let (x, contacts, pending) = got.unwrap();
+    assert_eq!(pending.len(), 2, "a row for each end: {pending:?}");
+    for row in &pending {
+        let off = match row.margin.map(|m| m.diagnostic_f64_for_error_text()) {
+            Some(geom_core::ErrorTextReading::Value(off)) => off,
+            other => panic!("the end's own offset: {other:?}"),
+        };
+        assert!((off.abs() + under).abs() < 1e-3 * band.zero(), "{off}");
+    }
+    let got = Ok((x, contacts));
     let mut at: Vec<f64> = on_face(got, top).iter().map(|p| p.x).collect();
     at.sort_by(f64::total_cmp);
     assert_eq!(at, [0.0, 2.0], "the ends, on the top");

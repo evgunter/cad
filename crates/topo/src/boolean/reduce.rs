@@ -10807,6 +10807,32 @@ mod spline_face_rows {
         )
     }
 
+    /// **A quoted offset is a margin whatever it reads**: on the face, in
+    /// band, past it, and one that cannot be read. None of them refuses,
+    /// and none leaves a verdict or an escalation on the log.
+    #[test]
+    fn a_quoted_offset_answers_in_band_past_it_and_unread() {
+        use geom_core::MarginKind;
+        let zero = band().zero();
+        let bracket = geom_core::k_stats::Bracket::open();
+        let kinds = [0.0, 5.0 * zero, 1e6 * zero, f64::NAN]
+            .map(|off| super::quoted(super::VertexFaceRead::Plane, off, band()).kind());
+        let logged = bracket.finish();
+        assert_eq!(
+            kinds,
+            [
+                MarginKind::Value,
+                MarginKind::Value,
+                MarginKind::Value,
+                MarginKind::Invalid
+            ]
+        );
+        assert!(
+            logged.verdicts.is_empty() && logged.escalations.is_empty(),
+            "nothing is logged"
+        );
+    }
+
     /// **A vertex minted on an edge that rides a wall is on it by the
     /// record** ([`MintedRule::Rides`]): a cut of a rim standing five zero
     /// bands off the wall, in band, is placed inside the wall's trim and no
