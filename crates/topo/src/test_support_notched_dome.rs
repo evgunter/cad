@@ -1,6 +1,6 @@
 //! **A solid whose spline face is two faces of one record**
 //! ([`notched_dome`]): the cube with a domed top
-//! ([`crate::test_support_fixtures::domed_cube`]), its top cut along iso
+//! ([`cube_topped_at`] on its [`dome`]), its top cut along iso
 //! lines of the net.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -14,7 +14,7 @@ use geom_core::{Point3, Tol};
 
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary};
-use crate::test_support_fixtures::domed_cube;
+use crate::test_support_fixtures::{cube_topped_at, dome};
 use crate::{Body, SurfaceKey};
 
 /// The dome's iso line from `p` to `q`, which share a coordinate and run
@@ -57,8 +57,8 @@ pub(crate) fn iso(key: SurfaceKey, p: [f64; 2], q: [f64; 2]) -> EdgeCurveSpec<f6
 
 /// The domed cube with its rows dropped, so that its top can be cut and
 /// the whole minted after, and the top face.
-pub(crate) fn unminted_dome() -> (Body<f64>, FaceKey) {
-    let (mut body, top) = domed_cube();
+pub(crate) fn unminted_dome(tol: Tol) -> (Body<f64>, FaceKey) {
+    let (mut body, top) = cube_topped_at(dome(), tol);
     body.pcurves.clear();
     (body, top)
 }
@@ -116,7 +116,7 @@ pub(crate) fn strut(
 /// faces.
 #[must_use]
 pub fn notched_dome(tol: Tol) -> (Body<f64>, [FaceKey; 2]) {
-    let (mut body, top) = unminted_dome();
+    let (mut body, top) = unminted_dome(tol);
     let key = body.get_face(top).unwrap().surface;
     split_front(&mut body, top, 0.75, tol);
     split_front(&mut body, top, 0.25, tol);

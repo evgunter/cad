@@ -2953,8 +2953,8 @@ failure-output = "immediate-final"
 # A notch in a spline wall merged back, finished and its volume read (this box, dev, alone):
 #    3.1 s  topo merge_faces::spline_rows::a_notch_merged_back_is_the_domed_cube_at_rest
 #    3.1 s  topo merge_faces::spline_rows::a_notch_in_an_open_spline_wall_merges_back
-#   30.8 s  topo merge_faces::spline_rows::a_nearly_closed_walls_cut_goes_where_its_sides_are_decided_apart
-#   15.1 s  topo merge_faces::spline_rows::a_wall_whose_sides_meet_at_one_end_merges_whole
+#   33.7 s  topo merge_faces::spline_rows::a_nearly_closed_walls_cut_goes_where_its_sides_are_decided_apart
+#   18.0 s  topo merge_faces::spline_rows::a_wall_whose_sides_meet_at_one_end_merges_whole
 #    2.9 s  mesh::all a_merged_spline_wall_meshes::a_notch_merged_back_meshes_to_the_domed_cube
 # A body whose rim's ends stand either side of ε of a crossing, two built
 # and finished, four refused (local, opt-level 1):

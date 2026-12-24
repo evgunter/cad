@@ -28,7 +28,7 @@ use crate::test_support_notched_dome::{
 /// The domed cube, its top's middle `[¼, ¾]²` a face of its own in a ring,
 /// on one record.
 fn islanded(tol: Tol) -> Body<f64> {
-    let (mut body, top) = unminted_dome();
+    let (mut body, top) = unminted_dome(tol);
     let key = body.get_face(top).unwrap().surface;
     split_front(&mut body, top, 0.25, tol);
     let foot = [0.25, 0.0];
@@ -355,11 +355,11 @@ fn an_edge_where_an_open_net_meets_itself_stays() {
 enum Closed {
     /// One face over everything, its plane holding none of its edges: for
     /// a wall whose sides stand too near for an edge from one to the other.
-    ByOneFace,
+    OneFace,
     /// The planes of its feet, its tops and its two sides.
-    ByPlanes,
+    Planes,
     /// Those, the two sides' feet being one vertex.
-    ByPlanesFromOneFoot,
+    PlanesFromOneFoot,
 }
 
 /// The half-edge of `face`'s outline that starts at `vertex`.
@@ -392,7 +392,7 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(net.eval(0.0, 0.0), FaceSense::ALONG).unwrap();
     // The planes are put under their faces last, once their edges stand.
-    let key = if closed == Closed::ByOneFace {
+    let key = if closed == Closed::OneFace {
         let back = FaceSurface::New {
             surface: plane(0.0, -y),
             sense: FaceSense::ALONG,
@@ -455,7 +455,7 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
         tol,
     )
     .unwrap();
-    let one_foot = closed == Closed::ByPlanesFromOneFoot;
+    let one_foot = closed == Closed::PlanesFromOneFoot;
     let (last, last_foot) = if one_foot {
         let last = body
             .mev(fan(first.he_plus), net.eval(1.0, 1.0), generator(1.0), tol)
@@ -497,7 +497,7 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
             .unwrap();
         on(0.0, -z, feet.face);
     }
-    if closed != Closed::ByOneFace {
+    if closed != Closed::OneFace {
         // Across the sides' plane, along the tops and along the feet.
         let mut across = |from, to, v| {
             let ends = [from, to].map(|v| out_of(&body, seed.face, v));
@@ -536,21 +536,37 @@ fn assert_merged(mut body: Body<f64>, tol: Tol) {
     assert_eq!(counts(&body), [faces - 1, edges - 2, vertices - 1]);
 }
 
-/// **How far a wall is from closing decides whether its cut goes.** Its two
-/// sides `10·ε` apart or more (the middle row `1.3` times that) are decided
-/// apart, and the cut goes; `1.01·ε` apart they are in the band, decided
-/// neither way, and it stays.
+/// A wall [`cut_wall`] cuts, its two sides `gap` times the band's zero
+/// apart at their ends and `1.3` times that in the middle.
+fn nearly_closed(gap: f64, closed: Closed, tol: Tol) -> Body<f64> {
+    let zero = Band::linear(tol).unwrap().zero();
+    cut_wall(&barrel(1.0, gap * zero), closed, tol)
+}
+
+/// **A wall whose sides stand in the band of each other keeps its cut**:
+/// past the band's zero they are not decided one, and until some matched
+/// pair of their control points is past its escalate, ten times that,
+/// they are not decided apart.
 ///
-/// Red where a gap in the band reads as open, and where a kind list keeps
-/// every spline wall's cut.
+/// Red where a gap in the band reads as open.
+#[test]
+fn a_nearly_closed_walls_cut_stays_where_its_sides_are_undecided() {
+    let tol = Tol::witness();
+    for gap in [1.01, 3.0, 7.0] {
+        assert_kept(nearly_closed(gap, Closed::OneFace, tol), tol);
+    }
+}
+
+/// **A nearly closed wall whose sides are decided apart loses its cut**:
+/// just past the band's escalate, and a hundred times that.
+///
+/// Red where a kind list keeps every spline wall's cut.
 #[test]
 fn a_nearly_closed_walls_cut_goes_where_its_sides_are_decided_apart() {
     let tol = Tol::witness();
-    let zero = Band::linear(tol).unwrap().zero();
-    let wall = |gap: f64, closed| cut_wall(&barrel(1.0, gap * zero), closed, tol);
-    assert_kept(wall(1.01, Closed::ByOneFace), tol);
-    assert_merged(wall(10.0, Closed::ByPlanes), tol);
-    assert_merged(wall(1000.0, Closed::ByPlanes), tol);
+    for gap in [10.1, 1000.0] {
+        assert_merged(nearly_closed(gap, Closed::Planes, tol), tol);
+    }
 }
 
 /// **A wall whose two sides meet at their feet alone merges whole**: the
@@ -567,5 +583,5 @@ fn a_wall_whose_sides_meet_at_one_end_merges_whole() {
     let weights = vec![1.0; control.len()];
     let (u, v) = (wall.knot_values_u().clone(), wall.knot_values_v().clone());
     let net = NurbsSurface::new(u, v, control, weights).unwrap();
-    assert_merged(cut_wall(&net, Closed::ByPlanesFromOneFoot, tol), tol);
+    assert_merged(cut_wall(&net, Closed::PlanesFromOneFoot, tol), tol);
 }

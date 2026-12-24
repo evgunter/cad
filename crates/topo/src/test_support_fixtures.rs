@@ -3153,8 +3153,7 @@ pub(crate) fn dome() -> geom::NurbsSurface<f64> {
 }
 
 /// The unit cube with its top on [`dome`], minted, and the top face.
-#[cfg(any(test, feature = "test-support"))]
-#[allow(clippy::unwrap_used)]
+#[cfg(test)]
 pub(crate) fn domed_cube() -> (crate::Body<f64>, crate::FaceKey) {
     cube_topped_by(dome())
 }
@@ -3205,13 +3204,22 @@ fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
 
 /// The unit cube with its top on `top`, a net whose boundary rows lie on
 /// the cube's top edges, minted, and the top face.
+#[cfg(test)]
+pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
+    cube_topped_at(top, geom_core::Tol::witness())
+}
+
+/// [`cube_topped_by`], at the run's tolerance `tol`.
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used)]
-pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
+pub(crate) fn cube_topped_at(
+    top: geom::NurbsSurface<f64>,
+    tol: geom_core::Tol,
+) -> (crate::Body<f64>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
-        geom_core::Tol::witness(),
+        tol,
     );
     let mut body = cube.body;
     // Each top edge, re-described on the side plane it keeps.
@@ -3255,11 +3263,11 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
                 geom_brep::FaceSense::ALONG,
             )],
             &redescriptions,
-            geom_core::Tol::witness(),
+            tol,
         )
     })
     .unwrap();
-    crate::pcurves::mint_pcurves(&mut body, geom_core::Tol::witness()).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, cube.top_face)
 }
 
