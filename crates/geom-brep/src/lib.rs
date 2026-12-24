@@ -415,9 +415,16 @@ pub use within_band::{
 /// PROBE (never merges): `LOFT_PROBE_SLICE` keeps a grid's last u collapse
 /// (0), `LOFT_PROBE_ARM` memoizes the curvature arm's cells (1).
 pub(crate) fn probe_on(which: usize) -> bool {
-    static ON: std::sync::OnceLock<[bool; 2]> = std::sync::OnceLock::new();
-    ON.get_or_init(|| ["LOFT_PROBE_SLICE", "LOFT_PROBE_ARM"].map(|k| std::env::var_os(k).is_some()))
-        [which]
+    static ON: std::sync::OnceLock<[bool; 4]> = std::sync::OnceLock::new();
+    ON.get_or_init(|| {
+        [
+            "LOFT_PROBE_SLICE",
+            "LOFT_PROBE_ARM",
+            "LOFT_PROBE_CELLS",
+            "LOFT_PROBE_CERT",
+        ]
+        .map(|k| std::env::var_os(k).is_some())
+    })[which]
 }
 
 /// PROBE: how often a reader was asked and of how many distinct questions.
