@@ -1226,8 +1226,6 @@ fn first_past(
         if !((near.at < at && at < far.at) || (far.at < at && at < near.at)) {
             break;
         }
-        // question-mark: not-a-search — the halving follows the path between two feet it already
-        //   holds; a foot reached is the next halving's premise.
         let foot = follow(near, at)?;
         if past(&foot) {
             far = foot;
