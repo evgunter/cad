@@ -327,6 +327,16 @@ impl<T: geom_core::Real> BoolSector<T> {
         !matches!(self.start_reach, BoundSupport::Bisector { .. })
     }
 
+    /// The curve behind a bound: its edge, or a divider's section of its
+    /// face; `None` where it has neither or the sector holds no carriers.
+    pub(super) fn curve(&self, which: Which) -> Option<&EdgeRun<T>> {
+        let carried = self.carried.as_deref()?;
+        match which {
+            Which::Start => carried.start.as_ref(),
+            Which::End => carried.end.as_ref(),
+        }
+    }
+
     /// Whether `end` is a real edge.
     pub(super) fn end_edge(&self) -> bool {
         !matches!(self.end_reach, BoundSupport::Bisector { .. })
@@ -2942,7 +2952,13 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     }
     match (other.at_vertex, other.carried.as_deref()) {
         (StarFace::Tangent(normal), Some(_)) => {
-            charged_read(dir, reach, other, normal, Reading::plain(band))
+            // A curve its departure read is on the carrier, and needs no
+            // charge for its bend.
+            let unread = match departure {
+                Some(_) => None,
+                None => s.curve(which),
+            };
+            charged_read((s, which), other, normal, unread, Reading::plain(band))
         }
         (StarFace::Tangent(_), None) => bound_read(dir, reach, other.datum(), Reading::plain(band)),
         (StarFace::Apex(_), _) => super::fan::face_side_code(dir, reach, other, band)
@@ -2953,21 +2969,26 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 /// **A bound's side where no departure reads it**: the bound's direction
 /// against the face's tangent plane, its first order charged for the
 /// face's curvature at the face's lever ([`PierceLever`], as the pierce
-/// lane reads it). A verdict the charge clears stands, and a first-order
+/// lane reads it), and for the bend of `unread`, the curve behind the
+/// bound where its departure was not read ([`bent_lever`]). A verdict the charge clears stands, and a first-order
 /// tie descends; a verdict the charge does not clear is refused
 /// ([`BooleanError::CurvedSectorSideUnsupported`]), never read one order
 /// down: what could bring the bound back is a curve, and a curve's side
 /// is its departure's.
 fn charged_read<T: Decide>(
-    dir: Vec3<T>,
-    reach: BoundSupport<T>,
+    (s, which): (&BoolSector<T>, Which),
     other: &BoolSector<T>,
     normal: OutwardNormal<T>,
+    unread: Option<&EdgeRun<T>>,
     rd: Reading<T::Value>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
+    let (dir, reach) = match which {
+        Which::Start => (s.start, s.start_reach),
+        Which::End => (s.end, s.end_reach),
+    };
     let reach = reach.projected();
-    let lever = charge_lever(other, reach.lever().length())?;
+    let lever = bent_lever(charge_lever(other, reach.lever().length())?, unread);
     let read = bound_read(
         dir.map(geom_core::Real::without_tangent),
         reach,
@@ -2978,7 +2999,52 @@ fn charged_read<T: Decide>(
         read.tie.as_ref().map(|tie| (&tie.on.by, tie.on.decided)),
         band,
     )?;
+    unproved_bend(
+        read.code,
+        read.tie.as_ref().map(|tie| &tie.on),
+        unread,
+        band,
+    )?;
     Ok(read)
+}
+
+/// **A side past a tie is a curve's departure's**: where a curve ties with
+/// the face at first order and its departure was not read, the two bends at
+/// the vertex say which side it turns to and prove no point of it there, so
+/// a side they give is refused. On the face, the tie itself, stands.
+pub(super) fn unproved_bend<T: Decide>(
+    code: SideCode,
+    tie: Option<&OnReading>,
+    unread: Option<&EdgeRun<T>>,
+    band: Band,
+) -> Result<(), BooleanError> {
+    let bent = unread.is_some_and(|e| !matches!(e.carrier, geom::Curve3::Line(_)));
+    match tie {
+        Some(tie) if bent && code != SideCode::On => {
+            Err(BooleanError::CurvedSectorSideUnsupported {
+                verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
+                    margin: tie.decided.margin,
+                    band,
+                }),
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// **The lever a bound is charged at whose own curve no departure read**:
+/// `lever`, the face's radius, taken with the most the curve bends over its
+/// span. How far the two can close on each other is by both bends.
+pub(super) fn bent_lever<T: Decide>(lever: T::Value, curve: Option<&EdgeRun<T>>) -> T::Value {
+    let one = <T::Value as geom_core::Real>::one();
+    match curve {
+        Some(edge) if !matches!(edge.carrier, geom::Curve3::Line(_)) => {
+            let (carrier, (t0, t1)) = (edge.carrier.value_view(), edge.params);
+            let run = (t0.without_tangent(), t1.without_tangent());
+            one / (one / lever + geom::carrier_speed::curvature_hi_over(&carrier, run))
+        }
+        _ => lever,
+    }
 }
 
 /// **A charged reading's tie, where the charge made it, refused**: a
@@ -3017,11 +3083,7 @@ pub(super) fn charge_clears<T: Decide>(
     let (StarFace::Tangent(normal), Some(_)) = (other.at_vertex, other.carried.as_deref()) else {
         return Ok(());
     };
-    let (dir, reach) = match which {
-        Which::Start => (s.start, s.start_reach),
-        Which::End => (s.end, s.end_reach),
-    };
-    match charged_read(dir, reach, other, normal, rd) {
+    match charged_read((s, which), other, normal, s.curve(which), rd) {
         Err(
             refused @ (BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::PierceLeverUnread { .. }
@@ -3194,10 +3256,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     in_band: InBandDeparture,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    let edge = s.carried.as_deref().and_then(|c| match which {
-        Which::Start => c.start.as_ref(),
-        Which::End => c.end.as_ref(),
-    });
+    let edge = s.curve(which);
     let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
     match (edge, face, other.at_vertex) {
         (Some(edge), Some(surface), StarFace::Tangent(normal)) => {

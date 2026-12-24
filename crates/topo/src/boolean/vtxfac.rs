@@ -1041,13 +1041,17 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             },
             _ => None,
         };
+        let unread = match departs {
+            Some(_) => None,
+            None => s.curve(super::sectors::Which::End),
+        };
         let end_reach = s.end_reach.projected();
         let first = pierce_side(
             s.end.map(geom_core::Real::without_tangent),
             end_reach,
             datum.normal,
             datum.bend,
-            datum.lever.within(end_reach.lever().length()),
+            super::sectors::bent_lever(datum.lever.within(end_reach.lever().length()), unread),
             crate::link::metric::Reading::plain(band),
         );
         let side = match departs {
@@ -1063,6 +1067,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             )),
             _ => first.and_then(|(code, on)| {
                 super::sectors::charge_tie(on.as_ref().map(|on| (&on.by, on.decided)), band)?;
+                super::sectors::unproved_bend(code, on.as_ref(), unread, band)?;
                 Ok((code, on))
             }),
         };

@@ -1082,14 +1082,18 @@ pub enum DepartureRefusal {
 /// composite's end stands for); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end), or to the first window
-/// the crossing reading placed nothing in; where that holds the end itself
-/// the departure refuses. No meeting lies inside
+/// the crossing reading placed nothing in. No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
 /// by its [`height`] (`curve_face_departure`): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
 /// the whole of it on the surface.
+///
+/// Where such a window holds the end itself, or the span's pose was not
+/// read, no stretch is known to hold no meeting. The side is then that of a
+/// point off the surface that the whole span up to it is shown to be on or
+/// Zero, and the departure refuses where no such point is found.
 ///
 /// **What stands between the end and the stretch is on the side answered
 /// or Zero.** A joined run is decided on the surface throughout; a touch
@@ -1134,6 +1138,57 @@ fn keeps_to<T: Decide<Value = T>>(
         matches!(on, Ok(Sign::Zero))
     })
 }
+
+/// The departure of a span whose crossings were not read past its end
+/// (`why`): the farthest point of it, halving in from `other`, that stands
+/// clear with the span up to it on that side or Zero. That proves the side
+/// whatever lies past the point. What steers the search decides nothing.
+///
+/// # Errors
+///
+/// [`DepartureRefusal::Cross`] where no point tried is one.
+fn walked_off<T: Decide<Value = T>>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    (end, other): (T, T),
+    why: super::CrossWhy,
+    band: Band,
+) -> Result<Departed<T>, DepartureRefusal> {
+    let (zero, clear) = (band.zero_width().at::<T>(), band.escalate_width().at::<T>());
+    let mut at = other;
+    for _ in 0..WALKED_POINTS {
+        let Some((dist, _)) = height(surface, carrier.eval(at)) else {
+            return Err(DepartureRefusal::Unread);
+        };
+        if at_least(dist.abs(), clear) {
+            let side = if at_least(dist, T::zero()) {
+                NonzeroSign::Positive
+            } else {
+                NonzeroSign::Negative
+            };
+            let most = most_the_other_way(surface, carrier, (end, at), side, band);
+            if most.is_ok_and(|most| at_least(zero, most)) {
+                let stands = decide("curve_face_departure", Margin::of(dist), band)
+                    .map_err(DepartureRefusal::InBand)?;
+                if stands == Sign::Zero {
+                    return Err(DepartureRefusal::Unproved);
+                }
+                one_sided_run(surface, carrier, (end, at), side, band)?;
+                return Ok(Departed::Off {
+                    side,
+                    at,
+                    start: end,
+                });
+            }
+        }
+        at = geom::mid_param(end, at);
+    }
+    Err(DepartureRefusal::Cross(why))
+}
+
+/// The points [`walked_off`] tries: the last is a millionth of the span
+/// from its end.
+const WALKED_POINTS: usize = 21;
 
 /// What a departure rests on ([`departed`]).
 #[derive(Clone, Copy, Debug)]
@@ -1258,7 +1313,7 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
                 start = if forward { w.1 } else { w.0 }.without_tangent();
                 unread = Some((end, start));
             }
-            _ => return Err(DepartureRefusal::Cross(why)),
+            _ => return walked_off(&on, &carrier, (end, other), why, band),
         }
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
@@ -1295,7 +1350,7 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
                 at_least(stop, start)
             })
         {
-            return Err(DepartureRefusal::Cross(why));
+            return walked_off(&on, &carrier, (end, other), why, band);
         }
         // No meeting lies inside the stretch, so a point of it decided off
         // the surface gives its side: its far end where that is the span's

@@ -408,34 +408,36 @@ fn a_closed_span_that_touches_elsewhere_has_a_side_at_both_ends() {
     assert!(matches!(stop, Ok(Leaves::Above)), "{stop:?}");
 }
 
-/// **A closed edge that crosses the surface does not run on it**, where the
-/// crossing reading places nothing past its end: a near miss in the band
-/// far out leaves the whole span one window, so there is no stretch to
-/// read.
+/// **A closed edge leaves each end to its side where the crossing reading
+/// places nothing past it**: a near miss in the band far out leaves the
+/// whole span one window, and the side is that of a point known short of
+/// it.
 #[test]
-fn a_span_with_nothing_read_past_its_end_is_not_on_the_surface() {
+fn a_span_with_no_crossing_read_past_its_end_leaves_to_its_side() {
     let whole = (0.0, std::f64::consts::TAU);
     for gap in [5.0 * ZERO, -5.0 * ZERO] {
         let (cylinder, circle) = across_a_ruling_and_near_the_other(gap);
-        for from in [SpanEnd::Start, SpanEnd::Stop] {
+        for (from, side) in [
+            (SpanEnd::Start, Leaves::Below),
+            (SpanEnd::Stop, Leaves::Above),
+        ] {
             let left = departure(&Span::new(&circle, whole), from, &cylinder, band());
             assert!(
-                matches!(left, Err(DepartureRefusal::Cross(_))),
+                left.is_ok_and(|got| got == side),
                 "{gap:e}, from its {from:?}: {left:?}"
             );
         }
     }
 }
 
-/// **A line or a circle out of a point of a cone leaves to the side it first
-/// stands clear on**: off either nappe, at any tilt off the tangent plane,
-/// bent either way, held to its distance from the nearer generator read
-/// densely along it. A cone has no closed form for that distance past the
-/// plane through its apex, and none of its axis's.
+/// **A line or a circle out of a point of a cone or a torus leaves to the
+/// side it first stands clear on**: off either nappe or any part of the
+/// tube, at any tilt off the tangent plane, bent either way, held to its
+/// distance from the surface read densely along it.
 #[test]
-fn a_departure_off_a_cone_is_its_height_over_the_nearer_nappe() {
+fn a_departure_off_a_cone_or_a_torus_is_its_height_over_it() {
     use test_utils::fuzz;
-    let mut rng = fuzz::start("a_departure_off_a_cone_is_its_height_over_the_nearer_nappe");
+    let mut rng = fuzz::start("a_departure_off_a_cone_or_a_torus_is_its_height_over_it");
     let (mut answered, mut wrong) = (0, Vec::new());
     let cases = fuzz::scaled(400);
     for case in 0..cases {
@@ -443,13 +445,27 @@ fn a_departure_off_a_cone_is_its_height_over_the_nearer_nappe() {
         let alpha = rng.range(0.1, 1.4);
         let (s, c) = alpha.sin_cos();
         let slant = rng.log_uniform(0.05, 20.0) * sign(&mut rng);
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let ring = slant.abs();
+        let tube = ring * rng.range(0.05, 0.95);
+        let on_a_cone = rng.below(2) == 0;
+        let (surface, at, up, ruling) = if on_a_cone {
+            let at = Point3::new(s * ring, 0.0, c * slant);
+            let cone = geom::Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::fixture(alpha),
+            };
+            let up = Vec3::new(c, 0.0, -s * slant.signum());
+            (cone, at, up, (at - Point3::origin()).normalize())
+        } else {
+            let (sv, cv) = rng.range(-PI, PI).sin_cos();
+            let torus = geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(ring, tube, geom_core::Tol::witness()),
+            };
+            let at = Point3::new(ring + tube * cv, 0.0, tube * sv);
+            (torus, at, Vec3::new(cv, 0.0, sv), Vec3::new(-sv, 0.0, cv))
         };
-        let at = Point3::new(s * slant.abs(), 0.0, c * slant);
-        let up = Vec3::new(c, 0.0, -s * slant.signum());
-        let ruling = (at - Point3::origin()).normalize();
         let spin = rng.range(-PI, PI);
         let tilt = match rng.below(3) {
             0 => 0.0,
@@ -473,12 +489,21 @@ fn a_departure_off_a_cone_is_its_height_over_the_nearer_nappe() {
         };
         let height = |t: f64| {
             let q = carrier.eval(t);
-            q.x.hypot(q.y) * c - q.z.abs() * s
+            if on_a_cone {
+                q.x.hypot(q.y) * c - q.z.abs() * s
+            } else {
+                (q.x.hypot(q.y) - ring).hypot(q.z) - tube
+            }
         };
         let first = (1..=40_000)
             .map(|k| height(params.1 * (f64::from(k) / 40_000.0).powi(2)))
             .find(|h| h.abs() > 10.0 * ZERO);
-        let left = departure(&Span::new(&carrier, params), SpanEnd::Start, &cone, band());
+        let left = departure(
+            &Span::new(&carrier, params),
+            SpanEnd::Start,
+            &surface,
+            band(),
+        );
         let side = match left {
             Ok(Leaves::Above) => Some(1.0),
             Ok(Leaves::Below) => Some(-1.0),
