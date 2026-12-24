@@ -280,7 +280,9 @@ pub const CONES_PARALLEL: &str = "two cones of one aperture on parallel axes mee
 struct Carrier<T: Real> {
     apex: Point3<T>,
     axis: Vec3<T>,
-    /// The cone's own seam, squared to its axis.
+    /// The axis as the frame holds it, a witness.
+    axis_unit: geom_core::UnitVec3<T>,
+    /// The cone's own seam, square to its axis by its frame.
     seam: Vec3<T>,
     sc: (T, T),
 }
@@ -340,11 +342,11 @@ fn carrier<T: Decide>(
             Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
         }
     }
-    let square = frame.square();
     Ok(Some(Carrier {
         apex,
-        axis: square.axis,
-        seam: square.u_ref,
+        axis: frame.axis(),
+        axis_unit: frame.axis_unit(),
+        seam: frame.u_ref(),
         sc,
     }))
 }
@@ -780,8 +782,8 @@ impl<T: Decide> ConeRuledPose<T> {
             Form::cone(
                 geom::Line {
                     origin: c.apex,
-                    // `Frame::square`'s axis, a normalization: checked.
-                    dir: geom_core::UnitVec3::checked(c.axis),
+                    // The cone's frame axis, its witness.
+                    dir: c.axis_unit,
                 },
                 c.sc.1,
             )

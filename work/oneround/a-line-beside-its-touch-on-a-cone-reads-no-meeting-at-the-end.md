@@ -6,8 +6,8 @@ status: closed
 priority: P1
 cost: M
 opened: 2026-12-23
-closed: 2026-12-23
-branch: oneround/cone-line-run
+closed: 2026-12-24
+pr: 10698
 ---
 
 Found by the near-tangent-line lane, 2026-12-23, asking what a line's run reads on the surfaces its rule leaves out.

@@ -28,7 +28,7 @@ the header of the module that meets it.
 | C3 surface–surface intersection | `src/ssi.rs`, `src/ssi/` |
 | C4 pcurves | `src/pcurve_cache.rs`, `src/pcurve.rs`; stored, made and walked in `crates/topo/src/pcurves.rs` |
 | C5 surface pairs | `src/intersect.rs` (`route`), `src/pair_section.rs` |
-| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/` |
+| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/`; two spans in one plane, `src/curve_pair/plane.rs` (`InOnePlane`) |
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
@@ -479,7 +479,9 @@ there, and what it leaves is kept in the meeting's reach. A fixed table
 says which curve is met with which one's surface, and a pair with no
 such choice is fixed all the same and escalates in the band. In a plane
 surface no such plane exists, so its curves are met by formulas of the
-plane. So that a curve is really on its surface, a curve on a surface is
+plane (`curve_pair::InOnePlane`; *not yet* a spline or a spiric,
+`work/planar/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
+So that a curve is really on its surface, a curve on a surface is
 built from chart coordinates on a surface record, and a pair on two
 records refuses.
 
@@ -685,6 +687,19 @@ reader.
   means: the lean is the dihedral's sine at its arm, and orders one and
   two are read. A stretch within the band that lies between the ends is
   refused as mixed.
+- **A crease changes sign at a vertex, and only where the faces lie
+  flat.** The sine of the dihedral is also zero where they fold back on
+  each other, and it changes sign without a tangency where one face has
+  no normal (a *pinch*). Past a fold the faces pass through each other,
+  and a pinch is where flat turns to fold, so both refuse. The three are
+  told apart before the edge is cut: each piece is by itself a crease
+  that closes toward its end, so no reading of a piece can tell them
+  apart afterwards. One operation cuts, for whichever door gives the edge
+  its description. It returns the pieces in order and the vertex between
+  them, which is what names them. A crease that goes flat and returns to
+  its own side has not changed, and has no vertex there. *Not yet:* it is
+  not built
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a
@@ -1193,6 +1208,20 @@ says, and it depends on whether the curve is known in advance.
 A curve that belongs to one surface's chart is a `Chart` curve: a seam,
 a row, or a split whose two faces are on one surface. One form covers
 them all, since nothing but the chart defines any of them.
+
+**Which way does a straight edge run?** From its first vertex to its
+second, so a reader takes the chord between them. Over a parameter box the
+chord's direction is as wide as the box over the edge's length, though every
+member's edge may run the same way, and two edges of one line that end at
+different vertices need not read as parallel. Where the edge is the crossing
+of two planes, their normals' cross product says which way it runs too, and
+it stands still where the planes do. So the chord's direction is read off both, and is as
+tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
+the planes' side). Neither is chosen over the other, no carrier is built from
+it, and at a point scalar the line is the chord alone.
+
+*Not yet*: some readers still draw the bare chord or read the stored carrier
+(`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

@@ -2,11 +2,10 @@
 id: a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it
 kind: issue
 title: Where topology says two stored values are one point, each reader that joins there spells the by-key reading for itself: at least seven sites in injective.rs
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: M
-blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -328,3 +327,8 @@ caller hands it (in `props`, `Band::linear` of the `tol` passed to
 
 So "the same band by construction" is not available; the certificate's
 reader states which decision it reads.
+
+## Opened (2026-12-24)
+
+PRs 8537 and 8634, which this row waited on for `injective.rs`, land. The
+three probes of "Read, not built" come first, then the unit's cut.

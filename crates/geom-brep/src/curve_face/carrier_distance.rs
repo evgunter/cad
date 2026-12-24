@@ -83,7 +83,7 @@ geom_core::decisions! {
         Nearest,
         /// Which side of the plane through a cone's apex, square to its
         /// axis, an end of the run stands: a choice between two sound
-        /// readings (ledger row F64).
+        /// readings (ledger row F69).
         Apex,
     }
 }
@@ -666,7 +666,7 @@ impl<T: Decide> ConeLine<T> {
     /// it is on the cone throughout.
     ///
     /// Which of the two readings is taken is a choice
-    /// (`EndRunRead::Apex`), and what rests on it is ledger row F64.
+    /// (`EndRunRead::Apex`), and what rests on it is ledger row F69.
     ///
     /// A line level with the plane, or not told from one, names no
     /// crossing, and is read by its ends where they bound it
@@ -681,7 +681,7 @@ impl<T: Decide> ConeLine<T> {
     ) -> Between {
         let side = |t: T| {
             let height = Margin::of(self.height_at(t));
-            k_stats::choose_at(EndRunRead::Apex, height, "F64", band)
+            k_stats::choose_at(EndRunRead::Apex, height, "F69", band)
         };
         match (side(run.root), side(run.end)) {
             (k_stats::Pick::Positive, k_stats::Pick::Positive) => {
