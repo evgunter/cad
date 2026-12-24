@@ -26,10 +26,10 @@
 //! door reads each cap rim's crease by how far the cap and the wall part,
 //! which here is the wall's height, `Kε`. Extruded anywhere but as built,
 //! the height rounds to either side of the band's edge, and the door
-//! refuses it. As built it is taller than `Kε` by a part of itself
-//! ([`Row::edge`]) past what the reading loses: `2⁻³⁹` at `f64`, for the
-//! rounding of the band itself, and at `Interval` a length past the
-//! enclosure's width, `2⁻²⁷` of itself at `ε = 1e-9`.
+//! refuses it. As built it is taller than `Kε` by a length
+//! ([`Row::edge`]) past what the reading loses: `2⁻²⁸` of itself at
+//! `ε = 1e-9` at `f64`, past the rounding of a point `0.1` out, and at
+//! `Interval` twice that, past the enclosure's width.
 //!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
@@ -160,7 +160,7 @@ struct Row {
 const ROUNDED: f64 = 1.0 / (1_u64 << 39) as f64;
 
 const AT_F64: Row = Row {
-    past: ROUNDED,
+    past: 1.0 / (1_u64 << 28) as f64,
     at_the_band: [
         (Pose::AsBuilt, Reads::Embedded),
         (Pose::Turned, Reads::BandGap),

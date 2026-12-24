@@ -216,6 +216,12 @@ fn two_bands_too_big_for_a_face_are_told_the_size_that_builds() {
 /// **A hole's rim, whose setback is no plane–plane link's, states a size
 /// too**: the 80 × 50 × 6 mm plate with a 10 mm hole, its whole top rim
 /// blended at 22 mm.
+///
+/// A chamfer of 5.99 mm leaves the hole a wall 0.01 mm high. Where the
+/// band's edge is that high, at ε 1e-6, the wall reads a rounding under it
+/// (`work/restfront/a-wall-exactly-the-band-high-reads-in-band-by-its-readings-own-rounding.md`),
+/// and the size stated is a smaller one the search tried, 5.87. A fillet's
+/// wall meets it tangent, and is not asked to be a corner.
 #[test]
 fn a_whole_rim_too_big_for_its_face_states_a_size_that_builds() {
     let (doc, plate, edges) = solid(
@@ -228,8 +234,13 @@ fn a_whole_rim_too_big_for_its_face_states_a_size_that_builds() {
     for chamfer in [false, true] {
         let at = |size| blend((&doc, plate), &top[4..], size, chamfer).2;
         let said = at(22.0).expect("the premise: 22 mm does not fit");
-        assert_eq!(said.size, Some((0, Some(5.99))), "chamfer={chamfer}");
-        assert!(at(5.99).is_none(), "chamfer={chamfer}: 5.99 mm builds");
+        let at_the_band = Tol::witness().k() * Tol::witness().eps() >= 0.99e-5;
+        let builds = if chamfer && at_the_band { 5.87 } else { 5.99 };
+        assert_eq!(said.size, Some((0, Some(builds))), "chamfer={chamfer}");
+        assert!(
+            at(builds).is_none(),
+            "chamfer={chamfer}: {builds} mm builds"
+        );
     }
 }
 

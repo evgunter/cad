@@ -32,9 +32,13 @@ Extruded away from the origin the stored height is itself rounded (up to
 
 ## What it moved
 
-- That slab's fixture builds its band-edge heights past `Kε` by `2⁻³⁹` of
-  themselves at `f64` and by 7.5e-17 at `Interval` (`Row::edge`), and
-  places them after building.
+- That slab's fixture builds its band-edge heights past `Kε` by 3.7e-17
+  at `f64` and by 7.5e-17 at `Interval` (`Row::edge`), and places them
+  after building. At `f64` the reading loses 1.9e-17 at ε 1.37e-12.
+- `crates/editor-core/tests/a_blends_remedy_is_one_that_works.rs`,
+  `a_whole_rim_too_big_for_its_face_states_a_size_that_builds` at ε 1e-6:
+  a 5.99 mm chamfer of a 6 mm plate's hole leaves a wall `Kε` high, so the
+  size it is told is 5.87 mm.
 - `crates/topo/src/tongue_rows/rows.rs` at ε 1e-6: the settings
   `t = 1e-3, y₀ = 1e-2` have walls exactly `Kε` high. One such setting of
   the far corner is no longer read at `f64`, and three at `Interval`.
