@@ -845,7 +845,7 @@ impl ClearanceClaim {
 /// as the place the blend door starts from. The screen promises nothing
 /// of it: what a refusal states of the sizes that pass is the door's,
 /// which keeps a number only where a size it built shows it
-/// (`build::bound_that_holds`).
+/// (`build::answered`).
 #[derive(Default)]
 pub(crate) struct ClearanceScreen {
     failed: Vec<(BlendError, Option<f64>)>,
@@ -858,7 +858,7 @@ impl ClearanceScreen {
     ///
     /// # Errors
     ///
-    /// Another kind of refusal, or, after a kept failure, the first one.
+    /// Another kind of refusal, or, after a kept failure, the binding one.
     pub(crate) fn meter(
         &mut self,
         result: Result<(), BlendError>,
@@ -3859,8 +3859,8 @@ fn consumption_sweep<T: Decide + Bounds>(
                 let (here, there) = (look(*ei, face), look(*ej, face));
                 // The request's one size, where each blended feature's
                 // setback scales with it (a feature the request does not
-                // blend sets back nothing); two chains' setbacks are
-                // the split's to answer, not one size's.
+                // blend sets back nothing); a refusal of two chains is
+                // told by their setbacks together, not by one size.
                 let size = [*ei, *ej]
                     .into_iter()
                     .filter(|e| chain_ix(*e).is_some())
@@ -4045,6 +4045,37 @@ fn strip_decided<T: Decide + Bounds>(
         }
     }
     Ok(decided)
+}
+
+/// **The extent of the least face a request sits on**: over the two
+/// faces of each edge asked for, the least of their boundaries' farthest
+/// two samples. A place to start a search of sizes from, which decides
+/// nothing. `None` where no face of the request reads.
+pub(super) fn least_support_across<T: Decide>(body: &Body<T>, meets: &[super::Meet]) -> Option<T> {
+    let mut faces: Vec<FaceKey> = Vec::new();
+    for meet in meets {
+        if let super::Meet::Edge(edge) = *meet
+            && let Ok(sides) = topo::readback::edge_sides(body, edge)
+        {
+            let (a, b) = sides.faces();
+            faces.extend([a, b]);
+        }
+    }
+    faces.sort_unstable();
+    faces.dedup();
+    faces
+        .into_iter()
+        .filter_map(|face| {
+            let outer = body.get_face(face)?.outer;
+            let edges = screened_loop(body, outer).ok()?;
+            let points: Vec<Point3<T>> = edges.into_iter().flat_map(|(_, _, at)| at).collect();
+            points
+                .iter()
+                .enumerate()
+                .flat_map(|(i, a)| points[i + 1..].iter().map(move |b| (*b - *a).norm()))
+                .reduce(T::max)
+        })
+        .reduce(T::min)
 }
 
 /// One boundary edge as predicate 2 reads it: its key, its certified

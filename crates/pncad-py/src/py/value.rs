@@ -3176,6 +3176,7 @@ pub(crate) fn evaluate(
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
+        remedies: defaults.remedies,
     };
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;

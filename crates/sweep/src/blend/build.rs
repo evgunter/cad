@@ -66,7 +66,7 @@
 
 use geom::Surface;
 use geom_brep::OutwardNormal;
-use geom_core::interval::certified_lo;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Bounds, Decide, Margin, OrthonormalizeError, Point3, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, VertexKey};
 
@@ -167,59 +167,67 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    shown_at_the_door(
-        BlendKind::Fillet,
-        (body, &meets, radius),
-        certified_lo(radius),
-        |body, meets, radius| fillet_edges_inner(body, meets, radius, tol),
-    )
+    fillet_edges_inner(body, &meets, radius, tol).map_err(|error| BlendRefusal {
+        verb: BlendKind::Fillet,
+        error,
+    })
 }
 
-/// **A blend door's one run, and what builds in its place where that is
-/// refused**: `run` over the whole request at the size asked, and where
-/// it is refused, what [`answered`] finds from `asked`, that size in
-/// metres. Each try runs as a trial
-/// (`k_stats::trial`): its verdicts, escalations, marks and its whole
-/// symbolic record are dropped, since the node's record is what its own
-/// request took (NAMING-DESIGN N5), and a try decides a request nobody
-/// made, which the refusal speaks for only through what it states.
-fn shown_at_the_door<T: Decide + topo::AtRestPolicy>(
-    verb: BlendKind,
-    (body, meets, size): (&T::Finished, &[Meet], T),
-    asked: f64,
-    run: impl Fn(&T::Finished, &[Meet], T) -> Result<Blended<T>, BlendError>,
-) -> Result<Blended<T>, BlendRefusal> {
-    run(body, meets, size)
-        .map_err(|error| {
-            answered(
-                error,
-                asked,
-                |order| {
-                    geom_core::k_stats::trial(
-                        &[TRIAL_APART, u64::from(order == Order::Asked)],
-                        || {
-                            one_after_another(body, meets, order, |body, meets| {
-                                run(body, meets, size)
-                            })
-                        },
-                    )
-                },
-                |tried| {
-                    geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], || {
-                        run(body, meets, tried.at()).map(drop)
-                    })
-                },
-            )
-        })
-        .map_err(|error| BlendRefusal { verb, error })
+/// **What builds in a refused blend's place**: `refused`, the refusal a
+/// blend door ([`fillet_edges`], [`chamfer_edges`]) gave the request
+/// `meets` at `size` on `body`, returned with what [`answered`] finds
+/// written on it. The doors do not ask this themselves: it builds blends,
+/// up to [`MOST_EDGES`] edges' worth, and only a caller whose refusal a
+/// person reads has a use for the answer.
+///
+/// `stop` is read before every build: once it says so no other is
+/// started, and the refusal comes back with what was found by then, which
+/// says less than the whole search would. A caller that keeps answers
+/// keeps none of a search it stopped.
+///
+/// Each build is a trial (`k_stats::trial`): its verdicts, escalations,
+/// marks and its whole symbolic record are dropped, since the node's
+/// record is what its own request took (NAMING-DESIGN N5), and a try
+/// decides a request nobody made, which the refusal speaks for only
+/// through what it states.
+pub fn what_builds<F: topo::FinishedBody, M: Into<Meet> + Copy>(
+    body: &F,
+    meets: &[M],
+    size: F::Scalar,
+    refused: BlendRefusal,
+    tol: Tol,
+    stop: impl Fn() -> bool,
+) -> BlendRefusal
+where
+    F::Scalar: Bounds,
+{
+    let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
+    let across = geom_core::k_stats::trial(&[TRIAL_ACROSS], || {
+        super::battery::least_support_across(body, &meets).map(certified_hi)
+    });
+    let BlendRefusal { verb, error } = refused;
+    let (request, sizes) = ((body, &meets[..], size), (certified_lo(size), across));
+    let error = match verb {
+        BlendKind::Fillet => answered(error, request, sizes, stop, |body, meets, radius| {
+            fillet_edges_inner(body, meets, radius, tol)
+        }),
+        BlendKind::Chamfer => answered(error, request, sizes, stop, |body, meets, distance| {
+            chamfer_edges_inner(body, meets, distance, tol)
+        }),
+    };
+    BlendRefusal { verb, error }
 }
+
+/// The word the read of a request's faces names its mint scope by
+/// ([`what_builds`]).
+const TRIAL_ACROSS: u64 = 0x424c_454e_445f_4143;
 
 /// The word a size's try names its mint scope by, beside the size it
-/// tries ([`shown_at_the_door`]).
+/// tries ([`answered`]).
 const TRIAL: u64 = 0x424c_454e_445f_5452;
 
 /// The word a split's try names its mint scope by, beside its order
-/// ([`shown_at_the_door`]).
+/// ([`answered`]).
 const TRIAL_APART: u64 = 0x424c_454e_445f_4150;
 
 /// Which way round a request's parts are blended
@@ -242,12 +250,12 @@ const MOST_PARTS: usize = 4;
 /// run on the body the part before left, its edges followed there
 /// through the lineage. `false` where there is one part, or too many
 /// ([`MOST_PARTS`]), where an edge a later part asks for is gone, or
-/// where a part is refused.
+/// where a part is refused or `run` does not run it.
 fn one_after_another<T: Decide + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
     order: Order,
-    run: impl Fn(&T::Finished, &[Meet]) -> Result<Blended<T>, BlendError>,
+    run: impl Fn(&T::Finished, &[Meet]) -> Option<Blended<T>>,
 ) -> bool {
     let Some(mut parts) = parts(body, meets).filter(|p| (2..=MOST_PARTS).contains(&p.len())) else {
         return false;
@@ -258,7 +266,7 @@ fn one_after_another<T: Decide + topo::AtRestPolicy>(
     let mut left: Option<T::Finished> = None;
     while !parts.is_empty() {
         let part: Vec<Meet> = parts.remove(0).into_iter().map(Meet::Edge).collect();
-        let Ok(out) = run(left.as_ref().unwrap_or(body), &part) else {
+        let Some(out) = run(left.as_ref().unwrap_or(body), &part) else {
             return false;
         };
         let lineage = out.lineage();
@@ -333,11 +341,17 @@ const STEPS_DOWN: [f64; 6] = [1.0, 0.85, 0.7, 0.5, 0.25, 0.1];
 /// half to a quarter, closes to a sixteenth of it, and the others finer.
 const HALVINGS: usize = 3;
 
-/// **The most sizes the door builds for one refusal**: every step and
-/// every halving.
-pub const MOST_TRIES: usize = STEPS_DOWN.len() + HALVINGS;
+/// **The work one answer may take, in edges blended**: every build the
+/// search makes, of a size or of a split's part, is counted at the edges
+/// it blends, and none is started once this many are spent. A blend costs
+/// about its number of edges, so a request of many is tried at fewer
+/// sizes, and never at none: the first size is tried whatever the split
+/// spent. So an answer costs at most this and one more build of the
+/// request, whatever the request. A count and no clock, so the answer is
+/// the same on every machine.
+pub const MOST_EDGES: usize = 24;
 
-/// **What the door built in a refused request's place, and how it
+/// **What was built in a refused request's place, and how it
 /// searched** ([`answered`]), on a clearance refusal
 /// ([`super::ClearanceFit`]). Its fields are this module's: no other
 /// code makes one, so what a refusal states was built.
@@ -350,6 +364,9 @@ pub(crate) struct Search {
     /// The band end that refused it, where one did.
     end: Option<UnbuiltEnd>,
     tries: usize,
+    edges: usize,
+    /// Whether every step was tried or passed over, none building.
+    through: bool,
     landed: Option<usize>,
 }
 
@@ -379,10 +396,23 @@ impl Search {
         self.end.filter(|_| self.built.is_none())
     }
 
-    /// How many sizes were built, at most [`MOST_TRIES`].
+    /// How many sizes were built.
     #[must_use]
     pub(crate) fn tries(&self) -> usize {
         self.tries
+    }
+
+    /// How many edges were blended over every build ([`MOST_EDGES`]).
+    #[must_use]
+    pub(crate) fn edges(&self) -> usize {
+        self.edges
+    }
+
+    /// Whether the search came to its last step and no size built, as
+    /// against stopping at its bound with steps left.
+    #[must_use]
+    pub(crate) fn through(&self) -> bool {
+        self.through && self.built.is_none() && self.refused.is_some()
     }
 
     /// The step of [`STEPS_DOWN`] that first built.
@@ -400,27 +430,34 @@ impl Search {
             refused: none_down_to.map(|(size, _)| size),
             end: none_down_to.and_then(|(_, end)| end),
             tries: 0,
+            edges: 0,
+            through: true,
             landed: None,
         }
     }
 }
 
-/// **What the door builds in a refused request's place, and only that**,
-/// written on a clearance refusal ([`super::ClearanceFit`]); any other
-/// refusal is returned as it came.
+/// **What builds in a refused request's place, and only that**, written
+/// on a clearance refusal ([`super::ClearanceFit`]); any other refusal is
+/// returned as it came.
 ///
 /// - **The split**, where the refusal's two setbacks are two chains': the
 ///   request at the size `asked`, its parts made one after another
-///   ([`one_after_another`], through `apart`), held to build both ways
-///   round, since the refusal does not say which to make first.
-/// - **A size**: from the screen's candidate, its share of the size
-///   `asked` ([`super::ClearanceFit::share`]; where it names none, the
-///   size asked itself), each fraction of it in turn ([`STEPS_DOWN`]), or
-///   a smaller candidate a clearance refusal there names, rounded down
-///   to three figures of a metre and tried at exactly that
-///   ([`ThreeFigures`], through `retry`) until one builds; then between
-///   it and the last size refused, halving ([`HALVINGS`]), the largest
-///   that builds kept.
+///   ([`one_after_another`]), held to build both ways round, since the
+///   refusal does not say which to make first.
+/// - **A size**: from a place to start, each fraction of it in turn
+///   ([`STEPS_DOWN`]), or a smaller candidate a clearance refusal there
+///   names, rounded down to three figures of a metre and tried at exactly
+///   that ([`ThreeFigures`]) until one builds; then between it and the
+///   last size refused, halving ([`HALVINGS`]), the largest that builds
+///   kept. The place to start is read off the body and not off the number
+///   asked, so a request ten times too large is answered as one twice too
+///   large is: the screen's candidate, its share of the size asked
+///   ([`super::ClearanceFit::share`]), which is the room the face has;
+///   and where the screen measured none, `across`, the least face the
+///   blend sits on, where that is under the size asked.
+///
+/// All of it within [`MOST_EDGES`], and `stop` read before every build.
 ///
 /// The refusal states that size and nothing of the sizes under it: the
 /// clearance decision does not fall as the size grows on every body (a
@@ -430,11 +467,12 @@ impl Search {
 /// tried and the band end that refused it, where one did. The refusal
 /// returned is the one the request itself met, with the search on its
 /// fit.
-fn answered(
+fn answered<T: Decide + topo::AtRestPolicy>(
     mut error: BlendError,
-    asked: f64,
-    apart: impl Fn(Order) -> bool,
-    retry: impl Fn(ThreeFigures) -> Result<(), BlendError>,
+    (body, meets, size): (&T::Finished, &[Meet], T),
+    (asked, across): (f64, Option<f64>),
+    stop: impl Fn() -> bool,
+    run: impl Fn(&T::Finished, &[Meet], T) -> Result<Blended<T>, BlendError>,
 ) -> BlendError {
     let BlendError::FaceClearanceUncertified {
         fit, cross_chain, ..
@@ -442,16 +480,42 @@ fn answered(
     else {
         return error;
     };
+    let spent = core::cell::Cell::new(0_usize);
+    let may_build = || spent.get() < MOST_EDGES && !stop();
+    let counted = |body: &T::Finished, meets: &[Meet], size: T| {
+        spent.set(spent.get() + meets.len());
+        run(body, meets, size)
+    };
+    let apart = *cross_chain
+        && [Order::Asked, Order::Reversed].into_iter().all(|order| {
+            let words = [TRIAL_APART, u64::from(order == Order::Asked)];
+            geom_core::k_stats::trial(&words, || {
+                one_after_another(body, meets, order, |body, meets| {
+                    may_build().then(|| counted(body, meets, size).ok())?
+                })
+            })
+        });
+    let retry = |tried: ThreeFigures| {
+        geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], || {
+            counted(body, meets, tried.at()).map(drop)
+        })
+    };
     let share = fit.as_ref().and_then(|fit| fit.share);
     let mut search = Search {
-        apart: *cross_chain && apart(Order::Asked) && apart(Order::Reversed),
+        apart,
         built: None,
         refused: None,
         end: None,
         tries: 0,
+        edges: 0,
+        through: true,
         landed: None,
     };
-    let first = asked * share.unwrap_or(1.0);
+    let first = match (share, across) {
+        (Some(share), _) => asked * share,
+        (None, Some(across)) => asked.min(across),
+        (None, None) => asked,
+    };
     let mut at = first;
     // The least size known refused, which the halvings close from.
     let mut over = ThreeFigures::down(asked).filter(|_| share.is_none());
@@ -461,6 +525,10 @@ fn answered(
         let Some(size) = ThreeFigures::down(at).filter(|size| size.metres() < asked) else {
             continue;
         };
+        if stop() || (search.tries > 0 && !may_build()) {
+            search.through = false;
+            break;
+        }
         search.tries += 1;
         match retry(size) {
             Ok(()) => {
@@ -487,6 +555,9 @@ fn answered(
             let Some(size) = ThreeFigures::down(middle).filter(|s| s.metres() > lo.metres()) else {
                 break;
             };
+            if !may_build() {
+                break;
+            }
             search.tries += 1;
             if retry(size).is_ok() {
                 *lo = size;
@@ -496,6 +567,7 @@ fn answered(
         }
     }
     search.built = under.map(ThreeFigures::metres);
+    search.edges = spent.get();
     fit.get_or_insert_default().search = Some(search);
     error
 }
@@ -894,12 +966,10 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    shown_at_the_door(
-        BlendKind::Chamfer,
-        (body, &meets, distance),
-        certified_lo(distance),
-        |body, meets, distance| chamfer_edges_inner(body, meets, distance, tol),
-    )
+    chamfer_edges_inner(body, &meets, distance, tol).map_err(|error| BlendRefusal {
+        verb: BlendKind::Chamfer,
+        error,
+    })
 }
 
 /// [`chamfer_edges`] behind the door: the whole request, refusing

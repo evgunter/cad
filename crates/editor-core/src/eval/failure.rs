@@ -18,7 +18,7 @@
 use geom_core::Notation;
 use quantity::{UnitDef, UnitQuantity};
 
-use super::{NodeError, NodeErrorKind};
+use super::{NodeError, NodeErrorKind, member_at};
 use crate::node::{RecipeNodeId, SlotId};
 use crate::spoken::{Said, Speaker, ToldText};
 use crate::{Doc, Sentence, program::ProfilePayload};
@@ -169,68 +169,7 @@ impl NodeError {
     /// ([`failure_notation`]).
     #[must_use]
     pub fn failure<P: ProfilePayload>(&self, doc: &Doc<P>, by: Speaker<'_>) -> Failure {
-        let (headline, account, levers) = match &self.kind {
-            NodeErrorKind::Blend { verb, error, .. } => match error.story() {
-                Some(story) => (
-                    crate::sentence!(ToldText::new(story.headline)),
-                    Some(crate::sentence!(ToldText::new(story.account))),
-                    story
-                        .levers
-                        .into_iter()
-                        .map(|lever| blend_lever(self.node, *verb, lever))
-                        .collect(),
-                ),
-                // Its site is drawn on lines of its own beside the value,
-                // so the headline spells none.
-                None => (
-                    crate::sentence!(
-                        format_args!("the {verb} op refused: "),
-                        // reads-at: build — a node's refusal is read at the build that ran it
-                        ToldText::new(error.told_at(geom_brep::recourse::Reading::Build))
-                    ),
-                    None,
-                    Vec::new(),
-                ),
-            },
-            NodeErrorKind::ProfileReplay {
-                loop_,
-                member,
-                error,
-            } => match error.story() {
-                Some(story) => (
-                    crate::sentence!(ToldText::new(story.headline)),
-                    Some(crate::sentence!(ToldText::new(story.account))),
-                    story
-                        .levers
-                        .into_iter()
-                        .map(|lever| match lever {
-                            // A block's member is not a junction of the
-                            // written loop: its cusp is written once for
-                            // every member, so the one-click act is not
-                            // this one, and it is said in words.
-                            profile::PathLever::DeclareCusp if !member.is_empty() => {
-                                FailureLever::Words(
-                                    "declare the cusp in the block's loop, which writes it for \
-                                     every member",
-                                )
-                            }
-                            profile::PathLever::DeclareCusp => FailureLever::DeclareCusp {
-                                profile: self.node,
-                                loop_: *loop_,
-                                step: error.step(),
-                            },
-                            profile::PathLever::Geometry => {
-                                FailureLever::Words(geom_core::move_lever!(
-                                    "so the path turns at the junction rather than reversing"
-                                ))
-                            }
-                        })
-                        .collect(),
-                ),
-                None => whole(&self.kind, by, self.node),
-            },
-            kind => whole(kind, by, self.node),
-        };
+        let (headline, account, levers) = told(self.node, &self.kind, by);
         let lever_slot = levers.iter().find_map(|lever| match lever {
             FailureLever::Slot { node, slot, .. } => Some((*node, *slot)),
             FailureLever::DeclareCusp { .. } | FailureLever::Words(_) => None,
@@ -244,6 +183,90 @@ impl NodeError {
             levers,
             written: failure_notation(doc, self.node, lever_slot),
         }
+    }
+}
+
+/// **What `kind` says of `node`**: its headline, its account where the
+/// decision writes one apart, and its levers in this document.
+fn told(
+    node: RecipeNodeId,
+    kind: &NodeErrorKind,
+    by: Speaker<'_>,
+) -> (Sentence, Option<Sentence>, Vec<FailureLever>) {
+    match kind {
+        NodeErrorKind::Blend { verb, error, .. } => match error.story() {
+            Some(story) => (
+                crate::sentence!(ToldText::new(story.headline)),
+                Some(crate::sentence!(ToldText::new(story.account))),
+                story
+                    .levers
+                    .into_iter()
+                    .map(|lever| blend_lever(node, *verb, lever))
+                    .collect(),
+            ),
+            // Its site is drawn on lines of its own beside the value,
+            // so the headline spells none.
+            None => (
+                crate::sentence!(
+                    format_args!("the {verb} op refused: "),
+                    // reads-at: build — a node's refusal is read at the build that ran it
+                    ToldText::new(error.told_at(geom_brep::recourse::Reading::Build))
+                ),
+                None,
+                Vec::new(),
+            ),
+        },
+        // A blend refused at one member is answered as the blend is: its
+        // size is the node's own slot, whatever the member.
+        NodeErrorKind::MemberRefused { at, source }
+            if matches!(**source, NodeErrorKind::Blend { .. }) =>
+        {
+            let (headline, account, levers) = told(node, source, by);
+            let member = member_at(at, by);
+            (
+                crate::sentence!("the member at ", &member, " refused: ", &headline),
+                account,
+                levers,
+            )
+        }
+        NodeErrorKind::ProfileReplay {
+            loop_,
+            member,
+            error,
+        } => match error.story() {
+            Some(story) => (
+                crate::sentence!(ToldText::new(story.headline)),
+                Some(crate::sentence!(ToldText::new(story.account))),
+                story
+                    .levers
+                    .into_iter()
+                    .map(|lever| match lever {
+                        // A block's member is not a junction of the
+                        // written loop: its cusp is written once for
+                        // every member, so the one-click act is not
+                        // this one, and it is said in words.
+                        profile::PathLever::DeclareCusp if !member.is_empty() => {
+                            FailureLever::Words(
+                                "declare the cusp in the block's loop, which writes it for \
+                                 every member",
+                            )
+                        }
+                        profile::PathLever::DeclareCusp => FailureLever::DeclareCusp {
+                            profile: node,
+                            loop_: *loop_,
+                            step: error.step(),
+                        },
+                        profile::PathLever::Geometry => {
+                            FailureLever::Words(geom_core::move_lever!(
+                                "so the path turns at the junction rather than reversing"
+                            ))
+                        }
+                    })
+                    .collect(),
+            ),
+            None => whole(kind, by, node),
+        },
+        kind => whole(kind, by, node),
     }
 }
 
@@ -268,7 +291,7 @@ fn blend_lever(
     verb: sweep::blend::BlendKind,
     lever: sweep::blend::BlendLever,
 ) -> FailureLever {
-    use sweep::blend::{BlendKind, BlendLever, UnbuiltEnd};
+    use sweep::blend::{BlendKind, BlendLever};
     match lever {
         BlendLever::Size { builds } => FailureLever::Slot {
             node,
@@ -278,27 +301,7 @@ fn blend_lever(
             },
             builds,
         },
-        BlendLever::Geometry => {
-            FailureLever::Words("enlarge the face, or move the face the band reaches clear of it")
-        }
-        BlendLever::Earlier => {
-            FailureLever::Words("blend before the feature it meets, re-picking the edges there")
-        }
-        BlendLever::Split => {
-            FailureLever::Words("split the request into blends made one after another")
-        }
-        // The kernel's own recourse for a seam names the query that lists
-        // the rim's arcs; a person picks them.
-        BlendLever::End(UnbuiltEnd::Seam { .. }) => FailureLever::Words(
-            "pick every edge of this rim, so that the blend goes all the way round it",
-        ),
-        // The kernel's own also offers a smaller size, which this lever
-        // stands beside where none tried builds.
-        BlendLever::End(UnbuiltEnd::FootInsideAFace { .. }) => FailureLever::Words(
-            "pick every edge at the corner where the band ends, or, where its edges round \
-             both ways, the one that rounds unlike the other two alone",
-        ),
-        BlendLever::End(end) => FailureLever::Words(end.recourse()),
+        lever => FailureLever::Words(lever.words()),
     }
 }
 

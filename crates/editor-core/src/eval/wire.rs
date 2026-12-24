@@ -298,6 +298,10 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
+    /// What stops a refused op's search for what builds in its place;
+    /// `None` where the run asks for none
+    /// ([`super::EvalOptions::remedies`]).
+    pub remedies: Option<&'a super::CancelToken>,
     pub parts: &'a super::parts::Reached<T>,
     /// The environments profile geometry is elaborated over.
     pub lane: LaneEnv<'a, T>,
@@ -646,7 +650,7 @@ where
                 &crate::verbs::blend::fillet(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (doc, results),
+                (results, env.remedies),
                 vals,
                 tol,
             )
@@ -657,7 +661,7 @@ where
                 &crate::verbs::blend::chamfer(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (doc, results),
+                (results, env.remedies),
                 vals,
                 tol,
             )
@@ -2717,6 +2721,9 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// the op itself is [`NodeErrorKind::Blend`], carrying
 /// the kernel's error unaltered; the input body is never passed
 /// through, so a blend that did not happen reads as a failed node.
+/// Where the run asks for remedies ([`super::EvalOptions::remedies`]), it
+/// carries what builds in the request's place too
+/// ([`verbs::Blend::what_builds`]).
 /// An operand record the carry onto the blended body refuses is
 /// [`NodeErrorKind::ContactCarry`].
 ///
@@ -2734,7 +2741,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
     id: RecipeNodeId,
     selection: &Selected<topo::EdgeKey>,
-    (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
+    (results, remedies): (&View<'_, T>, Option<&super::CancelToken>),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -2754,8 +2761,15 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // D9 order; the kernel refuses a repeated edge itself.
     let mut edges: Vec<topo::EdgeKey> = selection.ents.iter().map(|&(_, edge)| edge).collect();
     edges.sort_unstable();
-    let out = (verb.build)(edges, size)
+    let blend = (verb.build)(edges, size);
+    let out = blend
         .run(&body, tol)
+        .map_err(|refusal| match (refusal, remedies) {
+            (verbs::VerbError::Blend(refused), Some(cancel)) => verbs::VerbError::Blend(
+                blend.what_builds(&body, refused, tol, || cancel.is_canceled()),
+            ),
+            (refusal, _) => refusal,
+        })
         .map_err(|refusal| match refusal {
             // The kernel names its entities by key; the reader is told
             // each one's name in the operand's table, or that it has none.

@@ -564,9 +564,9 @@ impl BlendDecision {
     /// The decision's own lever: the sentence every refused arm of it
     /// leads with, definite or in band (D4 ¶1 (i)/(iv)).
     ///
-    /// [`BlendError::FaceClearanceUncertified`] alone reads a second
-    /// lever for the same decision, the split one or a band end's, where
-    /// the door has shown it (`clearance_recourse`).
+    /// [`BlendError::FaceClearanceUncertified`] alone ends in its own
+    /// story's levers, which a search for what builds may have changed
+    /// (`clearance_recourse`).
     #[must_use]
     pub fn lever(self) -> &'static str {
         match self {
@@ -1339,24 +1339,53 @@ pub const FILLET3_CONTACT_ARM_RECOURSE: &str = "enlarge the radius, or blend a l
 /// construction's precision against the faces' own.
 pub const FILLET3_CONTACT_WEDGE_RECOURSE: &str = "change the radius, or blend a larger \
      feature, so the band meets every face it touches clearly tangentially";
+/// **A blend lever's words** ([`BlendLever::words`]), as literals: the
+/// one spelling the pane's lever and the text door's sentence
+/// ([`clearance_recourse`]) are both made from.
+macro_rules! lever_words {
+    (size) => {
+        "reduce the blend size"
+    };
+    (geometry) => {
+        "enlarge the face, or move the face the band reaches clear of it"
+    };
+    (earlier) => {
+        "blend before the feature it meets, re-picking the edges there"
+    };
+    (split) => {
+        "blend the edges that touch one another in one blend, and the others in the next, made on \
+         its result"
+    };
+    (rim) => {
+        "pick every edge of this rim, so that the blend goes all the way round it"
+    };
+    (corner) => {
+        "pick every edge at the corner where the band ends, or, where its edges round both ways, \
+         the one that rounds unlike the other two alone"
+    };
+}
+
 /// The recourse for a support face whose survival the clearance screen
 /// cannot certify, or a face the band's material reaches. Both verbs
 /// meter clearance (each on its own setbacks), so the sentence names the
 /// blend size, which is the fillet's radius or the chamfer's setback.
 /// The reorder leg is argued in `crates/sweep/README.md` (predicate 2).
-pub const FILLET3_CLEARANCE_RECOURSE: &str = "reduce the blend size, enlarge the band's support \
-     faces, or move a face the band reaches clear; if that face came after the edge, blend \
-     before it, re-picking the edges there";
-/// The clearance recourse where the door built the request as sequential
-/// calls ([`ClearanceFit::builds_apart`]): the screen meters both
-/// setbacks against the SOURCE face at once, and sequential calls
-/// re-meter each chain against the face the previous carve actually
-/// left, which is exact where the one-call screen is conservative. Where
-/// the geometry really collides the second call refuses too, so the
-/// sentence is not said of a refusal the door has not shown it of.
-pub const FILLET3_CLEARANCE_SPLIT_RECOURSE: &str = "reduce the blend size, enlarge the shared support face, or split the request \
-     into SEQUENTIAL calls (the second on the first's result), since the two setbacks \
-     belong to different chains";
+pub const FILLET3_CLEARANCE_RECOURSE: &str = concat!(
+    lever_words!(size),
+    "; ",
+    lever_words!(geometry),
+    "; or ",
+    lever_words!(earlier)
+);
+
+/// The split's words, where it was built and shown to work
+/// ([`ClearanceFit::builds_apart`]): the screen meters both setbacks
+/// against the SOURCE face at once, and blends made one after another
+/// re-meter each chain against the face the carve before actually left,
+/// which is exact where the one-call screen is conservative. Where the
+/// geometry really collides the second is refused too, so it is not said
+/// of a refusal it has not been shown of.
+pub const FILLET3_CLEARANCE_SPLIT_RECOURSE: &str = lever_words!(split);
 /// The recourse for a convexity sign in band: an edge whose supports
 /// meet neither at a definite angle nor definitely tangent. Both verbs
 /// meter the dihedral, so it speaks of the blend, not the ball.
@@ -1779,8 +1808,8 @@ pub enum BlendError {
         /// chains. The screen metered both setbacks against the SOURCE
         /// face at once, and sequential calls re-meter each chain against
         /// the face the previous carve actually left, so splitting the
-        /// request may build it: the blend door tries that, and only then
-        /// is it named ([`ClearanceFit::builds_apart`]; pinned followably
+        /// request may build it: [`build::what_builds`] tries that, and only
+        /// then is it named ([`ClearanceFit::builds_apart`]; pinned followably
         /// by `blend_tworims::colliding_bands_on_a_shared_wall_refuse_upfront`).
         cross_chain: bool,
     },
@@ -2332,9 +2361,21 @@ impl BlendError {
             | Self::WedgeUnsettled { edge, .. }
             | Self::UnsupportedChain { edge, .. }
             | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }) => vec![EntityId::Edge(*edge)],
-            Self::RadiusHeadroom { face, .. }
-            | Self::FaceClearanceUncertified { face, .. }
-            | Self::RingClearance { face, .. } => vec![EntityId::Face(*face)],
+            // Where a band end is what refuses every smaller size, the
+            // lever is what is picked at that corner, so it is cited
+            // first and the face the size does not fit after it.
+            Self::FaceClearanceUncertified { face, fit, .. } => fit
+                .as_deref()
+                .and_then(ClearanceFit::end_unbuilt)
+                .map(|end| Self::UnbuiltEnd(end).site())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|entry| entry.key)
+                .chain([EntityId::Face(*face)])
+                .collect(),
+            Self::RadiusHeadroom { face, .. } | Self::RingClearance { face, .. } => {
+                vec![EntityId::Face(*face)]
+            }
             Self::ChainNotG1 { vertex, .. }
             | Self::UnbuiltEnd(
                 UnbuiltEnd::Valence { vertex, .. }
@@ -2401,9 +2442,9 @@ impl From<BandError> for BlendError {
 /// **The clearance screen's failure in the blend's own terms**
 /// ([`BlendError::FaceClearanceUncertified`]): what the blend takes from
 /// the face beside the room the face has for it, where the caller that
-/// metered it measured them, and what the blend door found that builds
-/// in the refused request's place ([`ClearanceFit::builds`],
-/// [`ClearanceFit::builds_apart`]).
+/// metered it measured them, and what [`build::what_builds`] found that
+/// builds in the refused request's place, where it was asked
+/// ([`ClearanceFit::builds`], [`ClearanceFit::builds_apart`]).
 #[derive(Clone, Debug, Default)]
 pub struct ClearanceFit {
     /// The blend size the request set, where the setback scales with it.
@@ -2414,29 +2455,29 @@ pub struct ClearanceFit {
     pub measured: Option<(geom_core::Compared, Room)>,
     /// The share of the request's size the screen that refused names as
     /// the place to start from: the least of its failing pairs' own,
-    /// shown by nothing. Only the door reads it, as where its search
-    /// begins ([`build::Search`]).
+    /// shown by nothing. Only the search for what builds reads it, as
+    /// where it begins ([`build::Search`]).
     pub(crate) share: Option<f64>,
-    /// What the blend door built in the refused request's place, and how
-    /// it searched: filled by the door alone (`build::Search` has no
-    /// other maker), so what a refusal offers here was built.
+    /// What was built in the refused request's place, and how it was
+    /// searched for: filled by [`build::what_builds`] alone
+    /// (`build::Search` has no other maker), so what a refusal offers
+    /// here was built. `None` from a blend door, which does not search.
     pub(crate) search: Option<build::Search>,
 }
 
 impl ClearanceFit {
-    /// **A size the blend door built where the requested one was
-    /// refused**: the size tried, three figures of a metre, told as the
+    /// **A size that was built where the requested one was refused**: the size tried, three figures of a metre, told as the
     /// number tried, so typed back it is the size that built. Only that
     /// size: a smaller one can be refused where it builds (a far feature
     /// met only at middling sizes, a ring a larger blend swallows and a
-    /// smaller one crosses). `None` where the door built none, or did
-    /// not search.
+    /// smaller one crosses). `None` where none was built, or none was
+    /// searched for.
     #[must_use]
     pub fn builds(&self) -> Option<Told> {
         Some(length(self.search.as_ref()?.built()?))
     }
 
-    /// **Whether the door built the request, at the size asked, as
+    /// **Whether the request was built, at the size asked, as
     /// blends made one after another**: one for each set of its edges
     /// that share no vertex with the rest, in the order asked and in the
     /// reverse. `false` where it did not try.
@@ -2445,7 +2486,7 @@ impl ClearanceFit {
         self.search.as_ref().is_some_and(build::Search::apart)
     }
 
-    /// **The least size the door tried and was refused at, where none it
+    /// **The least size tried, and refused, where none that was
     /// tried built**.
     #[must_use]
     pub fn none_down_to(&self) -> Option<Told> {
@@ -2463,15 +2504,29 @@ impl ClearanceFit {
             .filter(|end| !matches!(end, UnbuiltEnd::FeetCross { .. }))
     }
 
-    /// **How many sizes the door built in its search**, the refusal's
-    /// own run not counted: at most [`build::MOST_TRIES`]; zero where it
-    /// did not search.
+    /// **How many sizes the search built**, the refusal's own run not
+    /// counted; zero where there was none.
     #[must_use]
     pub fn tries(&self) -> usize {
         self.search.as_ref().map_or(0, build::Search::tries)
     }
 
-    /// **The step of the door's search that first built**, an index
+    /// **How many edges the search blended, over every build it made**,
+    /// of a size or of a split's part: at most [`build::MOST_EDGES`] and
+    /// one more build of the request.
+    #[must_use]
+    pub fn edges_tried(&self) -> usize {
+        self.search.as_ref().map_or(0, build::Search::edges)
+    }
+
+    /// Whether the search tried every size it had to try and none built,
+    /// so that a smaller one is no answer: not where it stopped at its
+    /// bound with sizes left.
+    fn no_size(&self) -> bool {
+        self.search.as_ref().is_some_and(build::Search::through)
+    }
+
+    /// **The step of the search that first built**, an index
     /// into its fractions of the candidate, before any halving; `None`
     /// where none built or it did not search.
     #[must_use]
@@ -2480,7 +2535,7 @@ impl ClearanceFit {
     }
 }
 
-/// A size the door tried, told as the number tried.
+/// A size tried, told as the number tried.
 fn length(metres: f64) -> Told {
     Told::given(&metres, geom_core::Dimension::Length)
 }
@@ -2508,13 +2563,14 @@ impl Room {
 
 /// **What a person changes to answer a blend refusal**: the closed set
 /// of a blend decision's levers ([`geom_core::Story`]), as data each door
-/// spells in its own words and offers with its own controls.
+/// offers with its own controls, and whose words are
+/// [`Self::words`] where it has none.
 #[derive(Clone, Debug)]
 pub enum BlendLever {
     /// The blend size: the fillet's radius or the chamfer's setback,
-    /// with a size the door built in its place, where it built one.
+    /// with a size that was built in its place, where one was.
     Size {
-        /// A size the door built, where it built one
+        /// A size that was built, where one was
         /// ([`ClearanceFit::builds`]).
         builds: Option<Told>,
     },
@@ -2525,18 +2581,38 @@ pub enum BlendLever {
     /// re-picked there.
     Earlier,
     /// The request split into sequential blends, each on the one
-    /// before's result. Named only where the door built it that way
+    /// before's result. Named only where it was built that way
     /// ([`ClearanceFit::builds_apart`]).
     Split,
     /// Which edges are asked for, where a band end is what refuses every
     /// smaller size tried ([`ClearanceFit::end_unbuilt`]):
-    /// [`UnbuiltEnd::recourse`] says what helps.
+    /// what to pick at the end helps.
     End(UnbuiltEnd),
+}
+
+impl BlendLever {
+    /// **The act in words**, for a door with no control for it; the
+    /// refusal's own text ([`BlendError::render`]) is made of the same.
+    #[must_use]
+    pub fn words(&self) -> &'static str {
+        match self {
+            Self::Size { .. } => lever_words!(size),
+            Self::Geometry => lever_words!(geometry),
+            Self::Earlier => lever_words!(earlier),
+            Self::Split => lever_words!(split),
+            // These two ends' own recourses are written for a caller
+            // naming edges by query, and offer a smaller size too, which
+            // has just been tried.
+            Self::End(UnbuiltEnd::Seam { .. }) => lever_words!(rim),
+            Self::End(UnbuiltEnd::FootInsideAFace { .. }) => lever_words!(corner),
+            Self::End(end) => end.recourse(),
+        }
+    }
 }
 
 /// The clearance screen's headline ([`BlendError::story`]): what the
 /// person typed first, the setback it makes where that differs, and
-/// that no smaller size tried builds, where the door found none.
+/// that no smaller size tried builds, where a search found none.
 #[derive(Debug)]
 struct ClearanceHeadline {
     fit: ClearanceFit,
@@ -2580,14 +2656,28 @@ impl Tell for ClearanceHeadline {
                 }
             }
         }
-        match fit.none_down_to() {
-            Some(least) => write!(
-                f,
-                "; no smaller size tried, down to {}, builds either",
-                least.told_in(notation)
-            ),
-            None => Ok(()),
-        }
+        none_builds(fit, notation, f)
+    }
+}
+
+/// That no smaller size tried builds, where none did.
+fn none_builds(fit: &ClearanceFit, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match fit.none_down_to() {
+        Some(least) => write!(
+            f,
+            "; no smaller size tried, down to {}, builds either",
+            least.told_in(notation)
+        ),
+        None => Ok(()),
+    }
+}
+
+/// What the search found of sizes, for a text with no lever to say it
+/// beside: the size that builds, or that none tried does.
+fn size_found(fit: &ClearanceFit, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match fit.builds() {
+        Some(size) => write!(f, "; a {} blend builds", size.told_in(notation)),
+        None => none_builds(fit, notation, f),
     }
 }
 
@@ -2622,15 +2712,57 @@ impl Tell for ClearanceAccount<'_> {
     }
 }
 
-/// The recourse sentence a clearance refusal ends with: the split or the
-/// band end's own where the door has shown it, else the clearance
-/// decision's ([`BlendError::story`]'s levers, for a text door).
-fn clearance_recourse(fit: Option<&ClearanceFit>) -> &'static str {
-    if fit.is_some_and(ClearanceFit::builds_apart) {
-        FILLET3_CLEARANCE_SPLIT_RECOURSE
-    } else {
-        fit.and_then(ClearanceFit::end_unbuilt)
-            .map_or(FILLET3_CLEARANCE_RECOURSE, UnbuiltEnd::recourse)
+/// **What answers a clearance refusal**, the lever that helps first: the
+/// split where it was built; else, where a band end refuses every
+/// smaller size, what to pick there, and nothing beside it; else the
+/// size and the geometry. The size is left out where a search tried
+/// every size it had and none built.
+fn clearance_levers(fit: Option<&ClearanceFit>, cross_chain: bool) -> Vec<BlendLever> {
+    let apart = fit.is_some_and(ClearanceFit::builds_apart);
+    if let (false, Some(end)) = (apart, fit.and_then(ClearanceFit::end_unbuilt)) {
+        return vec![BlendLever::End(end)];
+    }
+    let mut levers = Vec::new();
+    if apart {
+        levers.push(BlendLever::Split);
+    }
+    if !fit.is_some_and(ClearanceFit::no_size) {
+        levers.push(BlendLever::Size {
+            builds: fit.and_then(ClearanceFit::builds),
+        });
+    }
+    levers.push(BlendLever::Geometry);
+    // Two bands of one request collide with each other, and not with a
+    // feature that came after them.
+    if !cross_chain {
+        levers.push(BlendLever::Earlier);
+    }
+    levers
+}
+
+/// The recourse sentence a clearance refusal ends with: the words of its
+/// story's levers ([`clearance_levers`], which makes no other list than
+/// these).
+fn clearance_recourse(levers: &[BlendLever]) -> &'static str {
+    use BlendLever::{Earlier, End, Geometry, Size, Split};
+    match levers {
+        [Size { .. }, Geometry, Earlier] => FILLET3_CLEARANCE_RECOURSE,
+        [Size { .. }, Geometry] => {
+            concat!(lever_words!(size), "; or ", lever_words!(geometry))
+        }
+        [Geometry, Earlier] => {
+            concat!(lever_words!(geometry), "; or ", lever_words!(earlier))
+        }
+        [Split, Size { .. }, Geometry] => concat!(
+            lever_words!(split),
+            "; ",
+            lever_words!(size),
+            "; or ",
+            lever_words!(geometry)
+        ),
+        [Split, Geometry] => concat!(lever_words!(split), "; or ", lever_words!(geometry)),
+        [lever @ (Geometry | End(_))] => lever.words(),
+        other => unreachable!("a clearance refusal offers no such levers: {other:?}"),
     }
 }
 
@@ -2652,8 +2784,8 @@ impl Tell for OwnedAccount {
 
 impl BlendError {
     /// **The decision's story** ([`geom_core::Story`]): its headline in
-    /// the blend's size, its mechanism, and its levers: the split and the
-    /// band end first where the door has shown them, then the size.
+    /// the blend's size, its mechanism, and its levers, the one that helps
+    /// first.
     /// `None` for a decision whose story is not yet written apart from
     /// its sentence ([`BlendError::render`] says it whole).
     #[must_use]
@@ -2667,27 +2799,7 @@ impl BlendError {
                     cross_chain: *cross_chain,
                 }),
                 account: geom_core::Sentence::new(OwnedAccount(fit.as_deref().cloned())),
-                levers: {
-                    let fit = fit.as_deref();
-                    let mut levers = Vec::new();
-                    if fit.is_some_and(ClearanceFit::builds_apart) {
-                        levers.push(BlendLever::Split);
-                    }
-                    let end = fit.and_then(ClearanceFit::end_unbuilt);
-                    levers.extend(end.map(BlendLever::End));
-                    levers.push(BlendLever::Size {
-                        builds: fit.and_then(ClearanceFit::builds),
-                    });
-                    if end.is_none() {
-                        levers.push(BlendLever::Geometry);
-                        // Two bands of one request collide with each other,
-                        // and not with a feature that came after them.
-                        if !*cross_chain {
-                            levers.push(BlendLever::Earlier);
-                        }
-                    }
-                    levers
-                },
+                levers: clearance_levers(fit.as_deref(), *cross_chain),
             }),
             _ => None,
         }
@@ -2724,12 +2836,21 @@ impl BlendError {
         notation: Notation,
     ) -> core::fmt::Result {
         match self {
-            Self::FaceClearanceUncertified { fit, margin, .. } => {
-                let lever = clearance_recourse(fit.as_deref());
+            Self::FaceClearanceUncertified {
+                fit,
+                margin,
+                cross_chain,
+                ..
+            } => {
+                let levers = clearance_levers(fit.as_deref(), *cross_chain);
+                let lever = clearance_recourse(&levers);
                 let ending = door.map(|door| {
                     BlendDecision::FaceClearance.recourse_with(lever, margin.arm(), door)
                 });
                 ClearanceAccount(fit.as_deref()).tell(notation, f)?;
+                if let Some(fit) = fit {
+                    size_found(fit, notation, f)?;
+                }
                 match ending {
                     Some(ending) => f.write_str(". ").and_then(|()| f.write_str(&ending)),
                     None => Ok(()),
@@ -3057,7 +3178,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 35] = [
+pub const ALL_RECOURSES: [(&str, &str); 39] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3066,8 +3187,15 @@ pub const ALL_RECOURSES: [(&str, &str); 35] = [
     ("contact", FILLET3_CONTACT_RECOURSE),
     ("contact-arm", FILLET3_CONTACT_ARM_RECOURSE),
     ("contact-wedge", FILLET3_CONTACT_WEDGE_RECOURSE),
-    ("clearance", FILLET3_CLEARANCE_RECOURSE),
+    // Each clearance lever apart: a clearance refusal ends in the ones
+    // its story offers, `FILLET3_CLEARANCE_RECOURSE` where none was
+    // searched for.
+    ("clearance-size", lever_words!(size)),
+    ("clearance-geometry", lever_words!(geometry)),
+    ("clearance-earlier", lever_words!(earlier)),
     ("clearance-split", FILLET3_CLEARANCE_SPLIT_RECOURSE),
+    ("clearance-rim", lever_words!(rim)),
+    ("clearance-corner", lever_words!(corner)),
     ("wedge", FILLET3_WEDGE_RECOURSE),
     ("knife", FILLET3_KNIFE_RECOURSE),
     ("ball-room", FILLET3_BALL_ROOM_RECOURSE),
@@ -3166,9 +3294,20 @@ mod recourse_tests {
     enum Recourse {
         /// This sentence, and no other.
         Exactly(&'static str),
+        /// These sentences, and no other: a clearance refusal's levers.
+        Each(Vec<&'static str>),
         /// None at all: the variant reports invalid input, or forwards
         /// another error's own text.
         None,
+    }
+
+    /// What [`FILLET3_CLEARANCE_RECOURSE`] is made of.
+    fn clearance() -> Vec<&'static str> {
+        use super::BlendLever::{Earlier, Geometry, Size};
+        [Size { builds: None }, Geometry, Earlier]
+            .iter()
+            .map(super::BlendLever::words)
+            .collect()
     }
 
     /// **The recourse contract, as one exhaustive table.**
@@ -3219,10 +3358,12 @@ mod recourse_tests {
             BlendError::Band(_) => Recourse::None,
             BlendError::ChainNotConnected { .. } => Recourse::Exactly(FILLET3_CHAIN_RECOURSE),
             BlendError::RadiusHeadroom { .. } => Recourse::Exactly(FILLET3_RADIUS_RECOURSE),
-            BlendError::FaceClearanceUncertified { fit, .. } => {
-                Recourse::Exactly(super::clearance_recourse(fit.as_deref()))
-            }
-            BlendError::FaceClearance { .. } => Recourse::Exactly(FILLET3_CLEARANCE_RECOURSE),
+            BlendError::FaceClearanceUncertified { .. } => Recourse::Each(
+                (err.story().expect("a clearance story").levers.iter())
+                    .map(super::BlendLever::words)
+                    .collect(),
+            ),
+            BlendError::FaceClearance { .. } => Recourse::Each(clearance()),
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
@@ -3262,6 +3403,10 @@ mod recourse_tests {
                 decision: BlendDecision::ContactSpan,
                 ..
             } => Recourse::None,
+            BlendError::Escalated {
+                decision: BlendDecision::FaceClearance,
+                ..
+            } => Recourse::Each(clearance()),
             BlendError::Escalated { decision, .. } => Recourse::Exactly(decision.lever()),
             // The surgery's own frontiers (D2 addendum row 2).
             BlendError::UnsupportedChain { .. } => Recourse::Exactly(FILLET3_ASSEMBLY_RECOURSE),
@@ -3321,6 +3466,21 @@ mod recourse_tests {
             1e-3,
             Sign::Positive,
         );
+        // A clearance refusal a search answered so.
+        let searched = |apart, none_down_to, cross_chain| BlendError::FaceClearanceUncertified {
+            face: FaceKey::default(),
+            margin: decided(
+                crate::blend::BlendDecision::FaceClearance,
+                -1e-3,
+                Sign::Negative,
+            ),
+            gap: MarginDiag::value(0.2),
+            fit: Some(Box::new(super::ClearanceFit {
+                search: Some(super::build::Search::stated(apart, none_down_to)),
+                ..super::ClearanceFit::default()
+            })),
+            cross_chain,
+        };
         let mut seeds = vec![
             BlendError::Band(BandError::Empty {
                 zero: 1.0,
@@ -3406,6 +3566,19 @@ mod recourse_tests {
                 })),
                 cross_chain: false,
             },
+            searched(false, Some((0.05, None)), false),
+            searched(false, Some((0.05, None)), true),
+            searched(true, Some((0.05, None)), true),
+            searched(
+                false,
+                Some((
+                    0.05,
+                    Some(UnbuiltEnd::FootInsideAFace {
+                        vertex: VertexKey::default(),
+                    }),
+                )),
+                false,
+            ),
             BlendError::FaceClearance {
                 at: EntityId::Face(FaceKey::default()),
                 chain: Convexity::Convex,
@@ -3803,6 +3976,12 @@ mod recourse_tests {
                     "{seed:?} must carry exactly its own recourse, found {} — {text}",
                     found.len()
                 ),
+                Recourse::Each(mut each) => {
+                    let mut found = found;
+                    each.sort_unstable();
+                    found.sort_unstable();
+                    assert_eq!(found, each, "{seed:?} must carry its levers — {text}");
+                }
                 Recourse::None => assert!(
                     found.is_empty(),
                     "{seed:?} reports invalid input and must give no recourse: \
