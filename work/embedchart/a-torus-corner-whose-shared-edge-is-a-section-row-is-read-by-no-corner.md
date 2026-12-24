@@ -46,25 +46,30 @@ On `B ∖ A` of the ring, cells at two more vertices, 14v1 and 22v1, read both
 faces, each by a run on past the vertex, and still split to the floor. That is
 two runs past one shared edge, not this.
 
-## The common part
+## With PR 10438 (2026-12-24)
 
-A projected row has no form past its vertex: its spline's domain is the edge's
-own span. So a reading that runs the shared curve on past the vertex has
-nothing to run it on by. This is the same in the drum's row, in the row for a
-spiric beside a section row, and here.
+That PR parts a pair with only one of its faces read, so where the torus's
+corner is reflex the partner's convex corner is enough. On it (`8bcd6333d9`)
+with PRs 10151 and 10383, four of the eight bodies are `Embedded` whole, as are
+the drum's two unions of
+`a-drums-cylinder-seam-and-its-edges-with-a-moved-donut-refuse-departure-untraced`.
+**No reading of a reflex corner is wanted for any of them.**
 
-**What one reading could do**, checked on paper to first order only, at these
-four vertices and the drum's two: run the shared row on past the vertex along a
-ray chosen in the chart, and sign it by the partner's carrier.
+The other four stop at two gaps in its reading along the next edge
+(`along_the_next_edge`). Each was shown by a scratch change on
+`embedgate/reflex-exits`, with no row:
 
-- *Convex corner:* one piece. The ray lies past the next edge, so the piece
-  holds the face. The face's own edge leaves the carrier by a sine of 0.08 or
-  more here.
-- *Reflex corner:* two pieces cut by the ray, the second a quadrant with the
-  vertex alone for its zero, parted by a plane through it. Best worse-margin
-  over the ray: 0.09 to 0.75 on the ring, and only **0.03 to 0.04 at 352
-  degrees**, where the ray must lie within a few degrees of straight on. A
-  third piece may be wanted there.
+1. **A corner under a straight angle is typed `Structural` in a coarse cell.**
+   Where the reading along the next edge declines a cell, the chart axes'
+   refusal stands (`present_corner`), though a smaller cell may be read. Two
+   faces so typed are refused with no split. This is the ring's `A ∪ B`, at
+   13v1. Typed `Local` where the corner is decided under a straight angle, the
+   body is `Embedded` in 2,311 splits.
+2. **The shared curve is asked past the far column at its far end alone**
+   (`in_columns`). A curve that crosses the columns and turns back before its
+   end, as one side of a lens does, is then read at no depth. This is the
+   corner body's `A ∪ B`, `A ∖ B` and `B ∖ A`, on `18v1` and `15v1`. Asked at
+   the first of the span's halvings that is past it, all three are `Embedded`,
+   in 4,634, 448 and 3,702 splits.
 
-The second piece needs the partner presented, so on the corner body's reflex
-ops the wall's corner has to be read too. No code was tried.
+With both, all eight bodies are `Embedded` whole.

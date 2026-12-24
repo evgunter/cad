@@ -80,9 +80,7 @@ This is the corner of
 with a second row in the spiric's place. The shared edge is a row in both, and
 that is the part no reading takes.
 
-**A cut would part them, on paper.** Computed from the surfaces at the two
-vertices, first order only: cut the corner by a ray into the face, so both
-pieces are under a straight angle. The piece along the shared row leaves the
-partner's own carrier at the ray (sine 0.28 to 0.77 at the bisector), and a
-plane through the vertex parts the other piece from the partner's corner by a
-margin of 0.20 to 0.45. No code was tried.
+**PR 10438 parts both** (2026-12-24, on `8bcd6333d9` with PRs 10151 and
+10383): it needs only one face of a pair read, and here the drum's corner is
+convex. Placement 3's union is `Embedded` whole in both orders, in 1,753
+splits. No reading of the reflex corner is wanted for it.
