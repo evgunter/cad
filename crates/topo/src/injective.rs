@@ -6434,7 +6434,7 @@ enum Gap {
 
 /// A line that the cell's own side runs along ([`Gap::Strip`]), and how far the
 /// cell's rectangle is run on along it.
-struct RunOn {
+struct SideRun {
     /// The axis the line runs along.
     along: Axis,
     /// The cell's span on that axis, out to the ends of the line's edges that
@@ -9327,7 +9327,7 @@ fn present_chart_in<'a>(
     // corner with a line the cell is outside of, reach the cell's span
     // along the line at most at an end bounds none of it.
     let lines = Lines::of(piece.surface);
-    let mut run_ons: Vec<RunOn> = Vec::new();
+    let mut run_ons: Vec<SideRun> = Vec::new();
     for &(side, line, ei, gap) in &beside {
         let held = side.axis();
         let along = held.other();
@@ -9344,7 +9344,7 @@ fn present_chart_in<'a>(
             clips.push(Clip::line(side, line, vec![ei]));
         }
         if matches!(gap, Gap::Strip) {
-            run_ons.push(RunOn {
+            run_ons.push(SideRun {
                 along,
                 to: run_to(along.of(cell), &ranges, turns),
                 edges: same,
@@ -9424,7 +9424,7 @@ fn present_chart_in<'a>(
     // two readings of that vertex differ by the joint's concession;
     // elsewhere it is another line of the face, which a smaller cell may part.
     let ends = |i: &usize| b.edges.get(*i).map(|e| e.ends).into_iter().flatten();
-    let cut_off = |on: &RunOn| {
+    let cut_off = |on: &SideRun| {
         let r = on.along.of((x, y));
         merged.iter().any(|c| {
             c.side.axis() == on.along
