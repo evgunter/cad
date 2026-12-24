@@ -728,9 +728,6 @@ pub(super) enum About<T: Real> {
 /// ([`geom_brep::curve_pair::at_an_angle`]), the touches of the whole carriers
 /// are asked whether one's arc holds the point ([`touch_holding`]).
 ///
-/// Whole carriers can refuse, or say nothing of the point, where the two edges
-/// lie along each other: the run is the spans' own to say.
-///
 /// Off the verdict log as [`meet_unlogged`] is, its escalations on it where
 /// nothing was decided.
 #[expect(
@@ -738,31 +735,25 @@ pub(super) enum About<T: Real> {
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; its escalations are the node's cue only where no reading decided the point"
 )]
 pub(super) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> About<T> {
-    use geom_brep::curve_pair::{at_an_angle, meet, meet_carriers};
+    use geom_brep::curve_pair::{at_an_angle, carriers_meet};
     let (sa, sb) = (Span::new(&a.curve, a.span), Span::new(&b.curve, b.span));
     let read = || {
         if at_an_angle(&sa, &sb, (a.at, b.at), band) {
             return About::Tangents;
         }
         let rounds = (a.curve.period(), b.curve.period());
-        let whole = meet_carriers((&sa, a.at), (&sb, b.at), band);
-        let (points, shared, settled) = match &whole {
-            Ok(met) => (&met.points, met.shared, met.undecided.is_none()),
-            Err(refused) => (&refused.found, refused.shared, false),
+        let whole = carriers_meet((&sa, a.at), (&sb, b.at), band);
+        let (points, settled) = match &whole {
+            Ok(met) => match met.shared {
+                Some(sense) if met.shares_a_run() => return About::Along(sense),
+                _ => (&met.points, met.undecided.is_none()),
+            },
+            Err(refused) => (&refused.found, false),
         };
-        if let (Ok(met), Some(sense)) = (&whole, shared)
-            && met.shares_a_run()
-        {
-            return About::Along(sense);
-        }
         match touch_holding(points, settled, (a.at, b.at), rounds) {
-            Ok(Some(parting)) => return About::Touch(parting),
-            Ok(None) => return About::Tangents,
-            Err(Unplaced) => {}
-        }
-        match meet(&sa, &sb, band) {
-            Ok(met) if met.shares_a_run() => met.shared.map_or(About::Undecided, About::Along),
-            _ => About::Undecided,
+            Ok(Some(parting)) => About::Touch(parting),
+            Ok(None) => About::Tangents,
+            Err(Unplaced) => About::Undecided,
         }
     };
     geom_core::k_stats::unlogged_but_escalations("F54", read, |read| {

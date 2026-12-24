@@ -7,7 +7,7 @@
 //! touch itself is the two carriers', and [`meet`] of the spans need not name
 //! it: it lies past the end, or the end's own meeting stands for it. So a
 //! reader at an end first asks [`at_an_angle`], and where that is not proved
-//! it reads the touch off [`meet_carriers`], and places the end in its arc by
+//! it reads the touch off [`carriers_meet`], and places the end in its arc by
 //! [`super::Parting::ends`].
 
 use geom_core::{Band, Decide};
@@ -37,7 +37,7 @@ pub fn at_an_angle<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, at: (T, T), band
 /// # Errors
 ///
 /// [`meet`]'s.
-pub fn meet_carriers<T: geom::StoresFoot>(
+pub fn carriers_meet<T: geom::StoresFoot>(
     (a, s): (&Span<'_, T>, T),
     (b, t): (&Span<'_, T>, T),
     band: Band,
@@ -48,7 +48,7 @@ pub fn meet_carriers<T: geom::StoresFoot>(
     }
 }
 
-/// `span`'s carrier whole, about its parameter `at` ([`meet_carriers`]).
+/// `span`'s carrier whole, about its parameter `at` ([`carriers_meet`]).
 fn whole<'a, T: Decide>(span: &Span<'a, T>, at: T, other: &Span<'_, T>, band: Band) -> Span<'a, T> {
     let carrier = span.carrier();
     if carrier.conic().is_some() {
@@ -65,4 +65,61 @@ fn whole<'a, T: Decide>(span: &Span<'a, T>, at: T, other: &Span<'_, T>, band: Ba
     let past = (wide + band.escalate_width().at::<T>()) * four;
     let along = past / geom::carrier_speed::speed_sup(carrier).get();
     Span::new(carrier, (at - along, at + along))
+}
+
+#[cfg(test)]
+mod tests {
+    use core::f64::consts::{PI, TAU};
+
+    use geom::Curve3;
+    use geom_core::Band;
+
+    use super::super::meet_rows::{circle, line};
+    use super::super::{MeetingKind, Span, meet};
+    use super::{at_an_angle, carriers_meet};
+
+    const UP: [f64; 3] = [0.0, 0.0, 1.0];
+
+    /// **The carriers' touch is on their list wherever a span stops**: a small
+    /// circle on a unit one, and a line on it, each stopping short of the
+    /// touch, at it and past it, within the arc. The spans' own list names no
+    /// touch, and neither pair is proved at an angle. A tenth of a radian off
+    /// they are. Red where the carriers are met over the spans.
+    #[test]
+    fn a_touch_past_a_spans_end_is_the_carriers() {
+        for eps in [1e-9, 1e-6] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let unit = circle([0.0; 3], UP, 1.0);
+            // The pairs, each touching at `(0, 1)`, with the second's
+            // parameter there, its rate along `x` and the bend between them.
+            let pairs = [
+                (circle([0.0, 1.4, 0.0], UP, 0.4), 1.5 * PI, 0.4, 3.5),
+                (circle([0.0, 0.6, 0.0], UP, 0.4), 0.5 * PI, -0.4, 1.5),
+                (line([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]), 0.0, 1.0, 1.0),
+            ];
+            for (other, touch, rate, bend) in &pairs {
+                let arc = (1.8 * eps / bend).sqrt();
+                for x in [-arc, 0.0, arc] {
+                    let (s, t) = (0.5 * PI - x, touch + x / rate);
+                    let a = Span::new(&unit, (0.0, PI));
+                    for span in [(t - 1.0, t), (t, t + 1.0)] {
+                        let b = Span::new(other, span);
+                        assert!(!at_an_angle(&a, &b, (s, t), band), "{other:?}, {x:e}");
+                        let touches = |points: &[super::super::Meeting<f64>]| {
+                            (points.iter())
+                                .filter(|m| matches!(m.kind, MeetingKind::Touch { .. }))
+                                .count()
+                        };
+                        let whole = carriers_meet((&a, s), (&b, t), band).unwrap();
+                        assert_eq!(touches(&whole.points), 1, "{other:?}, {x:e}");
+                        let over = meet(&a, &b, band).unwrap();
+                        assert_eq!(touches(&over.points), 0, "{other:?}, {x:e}");
+                    }
+                }
+            }
+            let cross: Curve3<f64> = line([0.0, 1.0, 0.0], [1.0, 0.1, 0.0]);
+            let (a, b) = (Span::new(&unit, (0.0, TAU)), Span::new(&cross, (0.0, 1.0)));
+            assert!(at_an_angle(&a, &b, (0.5 * PI, 0.0), band));
+        }
+    }
 }

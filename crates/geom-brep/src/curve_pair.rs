@@ -82,7 +82,7 @@ pub use span::{
     SpanRefusal, place_nearest,
 };
 pub use walk::PairWalkRead;
-pub use whole::{at_an_angle, meet_carriers};
+pub use whole::{at_an_angle, carriers_meet};
 
 use geom::CurveKind;
 use geom_core::decision::Escalation;
