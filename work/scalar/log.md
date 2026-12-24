@@ -2816,3 +2816,10 @@ step, that the dual has no such door at all.
 ## 2026-12-24 22:44Z: PRs 10672, 10664 and 10693 are held on main
 
 `revalue_cut_cylinder` passes on main (`f5fdd8adbf5`, 56 s), the last run owed for them; the rows at ε 1.37e-12 passed at 22:25Z. Nothing of theirs is open. In the fork, B's second report is in and filed; A and C are at theirs.
+
+## 2026-12-24 22:52Z: part T is in review; the bound fork's third round; an upper bound told as a miss
+
+- **PR 10877** (a stop says which it was, `topo`) is open and frozen at `3d1c51bda40`; its review runs.
+- **PRs 10797, 10833 and 10835** conflict with each other in two places only: test rows at one spot of `line_patch.rs`, and the reached-cap row's list. Both are resolved in a scratch merge, which is being compiled whole.
+- **The fork on a bound inside a margin's arithmetic** is in round 3. Rounds 1 and 2 agreed on the type, the lever and the volume's store. PR 8421's clause 3 (over a parameter box a lane computes at the pair) had been named in no first report, nor in my statement of the question: a statement about a certified lane names what Ev has ruled on lanes.
+- **Filed** `an-upper-bound-past-the-band-is-told-as-a-definite-refusal` (P1): check 4's envelope, past the band, refuses as a definite answer, and by reading a leaf that does so is told as a proven flip and not split.
