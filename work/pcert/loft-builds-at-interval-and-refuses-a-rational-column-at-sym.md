@@ -1,7 +1,7 @@
 ---
 id: loft-builds-at-interval-and-refuses-a-rational-column-at-sym
 kind: issue
-title: A three-section loft builds at Interval and refuses its line seam on a rational chart column at Sym<Interval>, over the same box
+title: A refined degree-1 loft builds at f64 and Interval and refuses its line seam on a rational chart column at Sym<f64>
 status: open
 opened: 2026-10-28
 priority: P2
@@ -69,3 +69,8 @@ It is not pinned as a row: the `Sym` loft costs about five minutes.
   second witness (the refined degree-1 loft at `Sym<f64>`) was not
   re-run.
 
+## Clean-up (2026-12-24)
+
+Retitled: the three-section loft of the first witness builds at
+`Sym<Interval>`. The second witness is what is left, and it was last run at
+PR 6528.

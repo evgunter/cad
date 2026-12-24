@@ -35,13 +35,15 @@
 //!   children); each split strictly shortens spans — termination is
 //!   structural.
 //! - **A coplanar edge-face pair is read at the edge's ends** (a line
-//!   with both endpoints ON the face plane, or a conic lying in it):
+//!   with both endpoints ON the face plane, or a conic or a spline
+//!   lying in it):
 //!   every relevant crossing inside the face is caught when the edge is
 //!   swept against the face's noncoplanar NEIGHBOR faces, where the
 //!   crossing point lands ON the shared boundary edge (the `OnEdge`
 //!   case — tested by the coplanar-overlap acceptance fixture). Each
 //!   piece of such a line the face holds is recorded once both
-//!   directions have split it ([`settle_in_face`]); a conic is not.
+//!   directions have split it ([`settle_in_face`]); a conic or a
+//!   spline is not.
 //! - **Edge-on-edge crossings** are discovered as edge-face events
 //!   landing ON an edge of the face: BOTH edges are split at the
 //!   (bitwise-shared) intersection point — the minted vertices are a
@@ -1630,6 +1632,19 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 )
             };
             let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
+            // The edge lies in the face's plane (the pose's `Lies`): the
+            // line lane's `(Zero, Zero)` posture, both endpoints through
+            // `vertex_on_face`, the interior left to the neighbour faces.
+            let mut in_plane = |y: &mut Body<T>, contacts: &mut ContactAcc| {
+                let mut hit = vertex_on_face(x_is, y, u, pu, face, None, contacts, band, tol)?;
+                if v != u {
+                    hit |= vertex_on_face(x_is, y, v, pv, face, None, contacts, band, tol)?;
+                }
+                if hit && let Some(tr) = trace.as_deref_mut() {
+                    tr.accept_last();
+                }
+                Ok::<(), BooleanError>(())
+            };
             let verdict = if carrier.conic().is_some() {
                 use geom_brep::curve_face::{Crossings, Pose};
                 let answer = geom_brep::curve_face::cross(&span, &surface, band);
@@ -1638,22 +1653,11 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     Ok(Crossings {
                         pose: Pose::Apart, ..
                     }) => continue,
-                    // The conic lies in the face's plane (the pose's
-                    // `Lies`): the line lane's `(Zero, Zero)` posture, both
-                    // endpoints through `vertex_on_face`, the interior left
-                    // to the neighbour faces.
                     Ok(Crossings {
                         pose: Pose::Lies(_),
                         ..
                     }) => {
-                        let mut hit =
-                            vertex_on_face(x_is, y, u, pu, face, None, contacts, band, tol)?;
-                        if v != u {
-                            hit |= vertex_on_face(x_is, y, v, pv, face, None, contacts, band, tol)?;
-                        }
-                        if hit && let Some(tr) = trace.as_deref_mut() {
-                            tr.accept_last();
-                        }
+                        in_plane(y, contacts)?;
                         continue;
                     }
                     answer if touch_at_end.is_none() => Some(span_verdict(
@@ -1700,6 +1704,14 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     band,
                 )?;
                 agree(&span, &answer)?;
+                if let Ok(geom_brep::curve_face::Crossings {
+                    pose: geom_brep::curve_face::Pose::Lies(_),
+                    ..
+                }) = answer
+                {
+                    in_plane(y, contacts)?;
+                    continue;
+                }
                 let answer = if touch_at_end.is_some() {
                     answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
                         found: Vec::new(),
@@ -3512,8 +3524,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let curve = certified(view)?.clone();
     // The curve × face table's door for the pair. A spline face has no
     // residual for the arms below: it is read through the table's
-    // boundary pass alone ([`spline_face`]). The analytic doors are the
-    // arms below, not yet dispatched through the table.
+    // boundary pass alone ([`spline_face`]). The analytic pairs take the
+    // arms below, whose crossings are read by
+    // [`geom_brep::curve_face::cross()`], on the same table.
     let kind = surface.kind();
     if geom_brep::curve_face::route(curve.carrier().kind(), kind).door
         == geom_brep::curve_face::Door::SplineFace
@@ -7708,7 +7721,7 @@ struct Pending {
 /// A face an edge lies in, read at the edge's ends only, and the rule a
 /// vertex a later split mints on the edge is read against it under.
 ///
-/// A conic lying in a face's plane (the pose's `Lies` on a plane) is not
+/// A conic or a spline lying in a face's plane (the pose's `Lies` on a plane) is not
 /// recorded: reading a later split's vertex against that face turns
 /// operations that build sound into refusals
 /// (`a_rim_in_a_face_beside_a_resting_ridge_answers_every_op_as_before`,
@@ -8665,13 +8678,11 @@ mod declaration_order_rows {
         }
     }
 
-    /// **The circle rung's decided arms, under each declaration**
-    /// (`curved-pierce-frontier-tells-one-story-for-several-decisions`):
+    /// **The circle rung's decided arms, under each declaration**:
     /// its `Zero` arm, a sheet of radius `1 + zero/2`, refuses at the
     /// frontier undeclared and is recorded once a `Rest` declaration the
-    /// door verifies calls the two one carrier, so the frontier's
-    /// declare offer is true there; its `Negative` arm, a rim that
-    /// crosses the wall (a sheet whose axis is offset by 0.3), takes no
+    /// door verifies calls the two one carrier; its `Negative` arm, a
+    /// rim that crosses the wall (a sheet whose axis is offset by 0.3), takes no
     /// declaration either: the door refuses `Rest` (the axes are apart).
     /// Undeclared it is the circle × cylinder root lane's pierce, at the
     /// two unit circles' meeting point `(0.15, √(1 − 0.15²))`, and so it

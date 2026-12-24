@@ -264,8 +264,8 @@ fn nets_apart_read_by_the_farthest_pair() {
 }
 
 /// One surface on two nets that no map of the parameters carries to each
-/// other is undecided: a knot inserted, a degree raised, and the weights
-/// scaled along a parameter's change.
+/// other is undecided: a knot inserted, a degree raised, and every weight
+/// scaled by one factor, which no reading compares yet.
 #[test]
 fn one_surface_on_unrelated_nets_is_undecided() {
     let a = wall(true);
@@ -291,26 +291,38 @@ fn one_surface_on_unrelated_nets_is_undecided() {
 }
 
 /// A patch smaller than the band is itself under a map that turns its
-/// normal over, so it has no side and is undecided.
+/// normal over, so it has no side and is undecided: where that map is
+/// decided to fit, and where it is in band.
 ///
-/// *Breaks if* the first map that fits answers alone.
+/// *Breaks if* the first map that fits answers alone, or one left open is
+/// taken not to fit, whichever way it turns the normal.
 #[test]
 fn a_patch_within_the_band_of_itself_folded_is_undecided() {
     let a = wall(false);
     let middle = a.eval(0.5, 0.5);
-    let small = over(
-        &a,
-        |u| u,
-        |v| v,
-        |_, p| middle + (p - middle) * (0.05 * eps()),
-    );
-    assert_eq!(word(one_surface(&small, &small, band())), "folded");
+    for (size, folds_in_band) in [(0.05, false), (0.5, true)] {
+        let small = over(
+            &a,
+            |u| u,
+            |v| v,
+            |_, p| middle + (p - middle) * (size * eps()),
+        );
+        let part = surfaces_part(&small, &small, false).unwrap() / eps();
+        assert_eq!(part > 1.1 && part < 9.0, folds_in_band, "{part}");
+        for b in [small.clone(), small.reversed_u()] {
+            assert_eq!(word(one_surface(&small, &b, band())), "folded", "{size}");
+        }
+    }
 }
 
 /// What the knots' difference is charged is no less than it moves the
-/// surface, and a difference past the band by its charge is not one.
+/// surface, and a difference past the band by its charge is not one. The
+/// last nets are the bound's worst: a light point on a knot beside a short
+/// run, its neighbours heavy and a diagonal away. They move by half the
+/// charge.
 ///
-/// *Breaks if* the charge is dropped, or loses its weight ratio.
+/// *Breaks if* the charge is dropped, or loses its weight ratio, its short
+/// run or its factor.
 #[test]
 fn the_knots_charge_holds_what_they_move() {
     for rational in [false, true] {
@@ -324,12 +336,32 @@ fn the_knots_charge_holds_what_they_move() {
                 let bound = surfaces_part(&a, &b, true).unwrap();
                 let moved = sampled(&a, &b, 40);
                 assert!(moved > 0.0 && moved <= bound, "{moved:e} against {bound:e}");
-                assert!(bound <= 1e3 * moved, "{bound:e} says nothing of {moved:e}");
                 if by > 1e-3 {
                     assert_eq!(word(one_surface(&a, &b, band())), "past");
                 }
             }
         }
+    }
+    let knots = |inner: &[f64]| {
+        let k = [&[0.0, 0.0][..], inner, &[1.0, 1.0]].concat();
+        KnotVector::clamped(k, 1).unwrap()
+    };
+    let (run, heavy) = (0.01, 10.0);
+    let tent = |inner: f64| {
+        let control = [1.0, 0.0, 1.0]
+            .iter()
+            .flat_map(|&x| [0.0, 1e-3].map(|y| Point3::new(x, y, 0.0)))
+            .collect();
+        let weights = [heavy, 1.0, heavy].iter().flat_map(|&w| [w; 2]).collect();
+        NurbsSurface::new(knots(&[inner]), knots(&[]), control, weights).unwrap()
+    };
+    let (a, b) = (tent(run), tent(run + 1e-7));
+    for (a, b) in [(a.clone(), b.clone()), (a.transposed(), b.transposed())] {
+        let bound = surfaces_part(&a, &b, true).unwrap();
+        // The knot is one of the samples.
+        let moved = sampled(&a, &b, 100);
+        assert!(moved <= bound, "{moved:e} against {bound:e}");
+        assert!(bound <= 2.1 * moved, "{bound:e} against {moved:e}");
     }
 }
 

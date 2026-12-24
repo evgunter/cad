@@ -613,8 +613,10 @@ fn spline_pair<T: ScalarLanes>(
         }
         // reader_door: refusal — the pair is undecided; the report says why its nets did not decide it
         Err(Unanswered::Escalated { attempts, .. } | Unanswered::Unrecorded { attempts }) => {
-            let why = attempts.into_iter().find_map(|(_, why)| why);
-            PairVerdict::NetsUndecided(why.unwrap_or(NetsUndecided::NoBasis))
+            match attempts.into_iter().find_map(|(_, why)| why) {
+                Some(why) => PairVerdict::NetsUndecided(why),
+                None => unreachable!("the nets are read first, and end with why"),
+            }
         }
     }
 }
@@ -632,7 +634,8 @@ enum Ask {
 fn nets_end(why: &NetsUndecided) -> AttemptEnd {
     match *why {
         NetsUndecided::InBand(diag) => AttemptEnd::Undecided(diag),
-        // Read off structure, or off decisions definite over the box.
+        // Read off structure, or decided. A fold whose other maps are open
+        // is here too: their escalation is on the attempt's own record.
         NetsUndecided::NoBasis | NetsUndecided::Past(_) | NetsUndecided::Folded(_) => {
             AttemptEnd::Unread
         }
