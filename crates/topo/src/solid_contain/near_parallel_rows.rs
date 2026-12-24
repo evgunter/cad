@@ -370,10 +370,13 @@ fn from_the_edges_line(x: f64) -> Result<Option<Strict>, RayFault<PointInSolidEr
     let d = UnitVec3::squared(Vec3::new(-1.0, lean, -lean));
     if eps < 1e-7 {
         let kept = 10.0 * eps;
-        let straddles =
-            crate::census::line_passes(&body, (q, d, ball.radius() * 2.0), |_, _, _| true)
-                .iter()
-                .any(|p| p.gap[0] < kept && p.along[0] < -kept && p.along[1] > kept);
+        let straddles = crate::census::line_passes(
+            &body,
+            (q, d, ball.radius() * 2.0),
+            body.edges().map(|(e, _)| e),
+        )
+        .iter()
+        .any(|p| p.gap[0] < kept && p.along[0] < -kept && p.along[1] > kept);
         assert!(straddles, "the edge's line is passed about the start");
     }
     cast_ray(&body, &geos, ball, d, band)
