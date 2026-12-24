@@ -566,6 +566,9 @@ The fourth has one question and one answer, for every reader:
   face the reading refuses, and with the end on it the meeting is not
   seen
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+- a conic's or a spline's run on a cone, whose end is read by its chord
+  alone
+  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
@@ -844,9 +847,11 @@ use it. *Not yet*: the intersection search (C3;
 - It inserts, refines and removes knots, raises degrees, projects points
   with a certified residual, and fits: interpolation, skinning by
   columns, and the bounded approximation loop.
-- **A loft or a sweep defines its surface.** The NURBS *is* the wall and
-  approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate. A wall that has a kind of its own is
+- **A loft or a sweep defines its surface.** A NURBS that holds it exactly
+  *is* the wall and approximates nothing, so it owes no residual. Only what
+  is derived from it carries a certificate. A loft's wall whose exact form
+  the kernel cannot read is an `Approx` of the surface that its sections
+  define (`crates/sweep/README.md`, "What a loft's wall is"). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
   wall as a NURBS, a flat one
@@ -1120,17 +1125,18 @@ smoothly, or at what angle:
 other operation that thickens faces calls the same one. The result is as
 closed as any body. What opens is the shape, and not the topology.
 
-*Not yet*: the square end. The cavity is made closed first, and the
-opened face's side of it is moved back out to that face, so every rim
-lies in the opened face, one that has no such rim refuses, and an opened
-face still needs an offset of its own. An opening of several faces that
+*Not yet*: the square end. The cavity is made closed first, and an opened
+face stays where it is in it. The moved walls run up to it, so every rim
+lies in the opened face, and one that the moved walls do not reach
+refuses. An opening of several faces that
 share an edge refuses too. A square end along an edge that is neither
 straight nor a circle, and one that would run into another part of the
 body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
-inside out, two parallel planar walls closer than `2t`
+inside out, two parallel planar walls closer than `2t`, or a wall no
+further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`).
 
