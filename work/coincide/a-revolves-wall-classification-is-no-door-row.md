@@ -2,8 +2,9 @@
 id: a-revolves-wall-classification-is-no-door-row
 kind: issue
 title: A revolve reads a meridian leg as a cylinder (or a plane, or a sphere) from its ends' values, and no door row records it
-status: dispatched
+status: closed
 opened: 2026-10-29
+closed: 2026-12-23
 priority: P1
 cost: H
 branch: coincide/a-proof-answers-for-its-zeros
@@ -80,3 +81,26 @@ until something meets it.
 - The half turn's caps are a recorded Zero no lint reads
   (`a-sweeps-result-cell-row-is-not-named-or-proven-by-the-document`), so
   until that row lands a proof may not lean on it.
+
+## Closed
+
+A number a construction takes from a closed form carries the Zeros that
+form was taken on (`geom_core::sym::resting`, beside the node and only in
+the door's deferring session), and the door calls a row structural only
+where each of them is an identity: `coincide::replay`'s one conjunction,
+over what the row's margins reach and, for two faces read as one carrier,
+over both carriers. A Zero the construction records is not marked, since
+the lint reads it. The geom-core README's EX3 states the rule.
+
+`split_bore`'s bore is unproven in both orders, and so are the stacked
+bushing's two rows called its bores above (one is the bore against its
+slid copy, the other the body's outer wall against its own); a bore whose ends read one variable proves, its slid
+copy included. `one_cylinder`'s rim check and the withholding of the
+one-variable edit are gone: the edit is offered where the row's whole gap,
+its marks included, is one pair's difference.
+
+What the build's sweep left is on its own rows:
+`a-lofts-pinned-corner-is-read-from-values-and-recorded-nowhere`,
+`a-revolve-vertex-read-as-on-the-axis-is-recorded-nowhere`,
+`work/shell/the-offset-doors-held-edge-does-not-name-the-zeros-it-was-kept-on.md`
+and `work/lathe/a-run-classed-by-its-short-leg-refuses-as-a-certification-defect.md`.

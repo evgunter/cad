@@ -988,7 +988,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
-        Refused("internal: a built carrier that does not reverse"),
+        Refused("entity #351:"),
     ),
     (
         "tests/fixtures/wild/zoo/cube.step",
@@ -1012,7 +1012,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/framework/ExpansionCard_SelfTapping.stp",
-        Refused("(step_import::Reading::OneRecord) lies in the band"),
+        Refused("(step_import::Reading::SnapRelation) lies in the band"),
     ),
     (
         "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",

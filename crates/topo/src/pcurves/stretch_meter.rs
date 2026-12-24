@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::{DescribedChart, Singular, chart_u_arm, singular_at, v_meter};
+use crate::pcurves::decision::PcurveJointRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::k_stats::decide;
 use geom_core::spline::KnotVector;
@@ -65,7 +66,7 @@ fn a_stretched_nurbs_chart_meters_its_azimuth_gap_in_metres() {
     let gap = 1e-10;
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, arm),
             band()
         ),
@@ -74,7 +75,7 @@ fn a_stretched_nurbs_chart_meters_its_azimuth_gap_in_metres() {
     );
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, SupSpeed::new(1.0)),
             band()
         ),
@@ -92,7 +93,7 @@ fn a_stretched_nurbs_chart_meters_its_second_channel_in_metres() {
     let gap = 1e-10;
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, meter),
             band()
         ),
@@ -100,7 +101,7 @@ fn a_stretched_nurbs_chart_meters_its_second_channel_in_metres() {
     );
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(gap, SupSpeed::new(1.0)),
             band()
         ),
@@ -144,7 +145,7 @@ fn an_in_band_metred_gap_escalates_rather_than_deciding() {
     let arm = chart_u_arm(chart(&s));
     assert!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(5e-11, arm),
             band()
         )
@@ -153,7 +154,7 @@ fn an_in_band_metred_gap_escalates_rather_than_deciding() {
     );
     assert_eq!(
         decide(
-            "pcurve_loop_continuity",
+            PcurveJointRead::Continuity,
             Margin::metered_sup(5e-12, arm),
             band()
         ),
@@ -232,7 +233,7 @@ fn the_singular_gate_answers_all_three_ways() {
 /// identity. The net's control points are all within the band of
 /// each other below the band, so it also reads closed in `v`
 /// (`chart_v_period`); its `v` reach gates the `v` periods the same
-/// way (`pcurve_loop_v_stretch`).
+/// way (`PcurveJointRead::VStretch`).
 #[test]
 fn a_spline_gate_that_is_undecided_refuses_and_writes_nothing() {
     use super::{PinMiss, decide_plain_joint};
@@ -558,7 +559,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
     ] {
         let gap = turns * tau + side * 0.8 * zero / lever;
         let out = super::lever_periods(
-            "each_branch_row",
+            geom_core::test_support::StandIn::Reading,
             SupSpeed::new(lever),
             gap,
             geom_brep::Period::new(tau),
@@ -567,7 +568,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
         );
         assert!(
             matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                    if cause.predicate == Some("pcurve_loop_pole_gap")),
+                    if cause.predicate == Some(PcurveJointRead::PoleGap.erased())),
             "gap {turns}τ {side:+}·0.8ε/lever: the nearer branch is in band: {out:?}"
         );
     }
@@ -579,15 +580,25 @@ fn each_branch_astride_the_walks_mark_is_tried() {
 #[test]
 fn first_within_answers_the_first_deferred_cause() {
     let margins = [3e-9, 7e-9];
-    let out = geom_brep::first_within("first_within_row", margins, band(), |&m| Margin::of(m));
-    let want = decide("first_within_row", Margin::of(margins[0]), band());
+    let out = geom_brep::first_within(
+        geom_core::test_support::StandIn::Reading,
+        margins,
+        band(),
+        |&m| Margin::of(m),
+    );
+    let want = decide(
+        geom_core::test_support::StandIn::Reading,
+        Margin::of(margins[0]),
+        band(),
+    )
+    .map_err(geom_core::Escalation::erased);
     let got = out.err().map(|cause| format!("{:?}", cause.margin));
     let first = want.err().map(|cause| format!("{:?}", cause.margin));
     assert!(first.is_some(), "the first margin is in band");
     assert_eq!(got, first, "the first in-band candidate's margin");
     assert!(
         matches!(
-            geom_brep::first_within("first_within_row", [7e-9, 0.0], band(), |&m| Margin::of(m)),
+            geom_brep::first_within(geom_core::test_support::StandIn::Reading, [7e-9, 0.0], band(), |&m| Margin::of(m)),
             Ok(Some(m)) if m == 0.0
         ),
         "an in-band candidate does not stop a later Zero"
@@ -604,7 +615,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     let arm = SupSpeed::new(0.5 * band().zero());
     let tau = std::f64::consts::TAU;
     let out = super::lever_periods(
-        "undecided_mark_row",
+        geom_core::test_support::StandIn::Reading,
         arm,
         2.0 * tau,
         geom_brep::Period::new(tau),
@@ -613,7 +624,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     );
     assert!(
         matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                if cause.predicate == Some("undecided_mark_row")),
+                if cause.predicate == Some(geom_core::test_support::StandIn::Reading.erased())),
         "the marks' own escalation: {out:?}"
     );
 }

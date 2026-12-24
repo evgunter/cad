@@ -42,11 +42,12 @@
 //! Serves the ch. 15 boolean pipeline's output stage (M3 PRs 4–5) and
 //! tier 3's check 12.
 
+use crate::loop_winding::LoopWindingRead;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom::SurfaceKind;
-use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
+use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
 use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
@@ -58,8 +59,8 @@ use crate::euler::EulerOpError;
 use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
-use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
-use crate::pcurves::RingPlacementError;
+use crate::loop_winding::LoopWinding;
+use crate::pcurves::{RingPlaceRead, RingPlacementError};
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, PlaneRung};
 
@@ -304,11 +305,6 @@ impl GroupRegime {
     }
 }
 
-/// The question the role pass asks of each slot of a merged sphere or
-/// spindle face ([`Body::curved_outline_ring`]): `Positive` where the
-/// loop in it is the face's outline.
-const OUTLINE_SLOT: &str = "ring_place_outline";
-
 /// What a slot's own lift reads ([`outline_slots`]).
 enum SlotRead {
     /// It places every ring.
@@ -351,7 +347,7 @@ impl SlotRead {
 }
 
 /// **The slots that are the outline**, each of `slots` asked
-/// [`OUTLINE_SLOT`] through the reader door ([`Body::curved_outline_ring`]
+/// [`RingPlaceRead::Outline`] through the reader door ([`Body::curved_outline_ring`]
 /// says why another slot's lift answers for one that does not settle):
 /// `lifted` is a slot's lift placing every ring, or why it does not. Each
 /// slot is lifted once, its run held for its own question's first attempt.
@@ -378,7 +374,7 @@ fn outline_slots(
     let mut outlines = Vec::new();
     for (at, run) in runs.into_iter().enumerate() {
         // Its own lift, then the others'.
-        let read = read_in_turn(OUTLINE_SLOT, [Some(run), None], |own| {
+        let read = read_in_turn(RingPlaceRead::Outline, [Some(run), None], |own| {
             Ok::<_, core::convert::Infallible>(match own {
                 Some(run) => {
                     splice(run);
@@ -714,11 +710,11 @@ pub enum MergeCoplanarError {
 /// [`crate::BooleanError::EdgeUndescribed`]).
 ///
 /// **Not carried by the façade.** Every refusal it rides ends in the
-/// kernel's own ending ([`undescribed_ending`]): the defect ending, or a
-/// fitted carrier's last resort. Neither is a move of the geometry, so
-/// nothing branches on the arm. Falsifier: an arm a move of the geometry
-/// reaches, which would owe its own decision and lever rather than a
-/// carry.
+/// kernel's own ending ([`undescribed_ending`]): the defect ending or the
+/// last resort; or, where the gate measured a size of the two faces in
+/// band, in that decision's lever, which rides `cause` and not this arm. So nothing branches on the arm. Falsifier:
+/// an arm a move of the geometry reaches with no `cause`, which would owe
+/// its own decision and lever rather than a carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDescribeFailure {
     /// The edge carries no certified curve to re-describe, or its
@@ -922,20 +918,36 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
     }
 }
 
-/// The ending of an edge the describer could not describe, at both
-/// doors: the certification table's own, read at a build, where the
-/// description was offered on a fitted carrier, whose miss may be the
-/// fit's limit (`geom_brep::recourse::Unsized::Fit`); otherwise the
-/// defect ending, since the kernel constructed an exact carrier, or its
-/// walk broke.
-pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
+/// The certification refusal of an undescribed edge, where the gate gave
+/// one.
+fn uncertified(cause: Option<&EulerOpError>) -> Option<&geom_brep::CertifyError> {
     match cause {
-        Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
-            // reads-at: build — the merge built the description, so its ending is a build's
-            .ending(Reading::Build)
-            .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
-        _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
+        Some(EulerOpError::DescriptionUncertified { error, .. }) => Some(error),
+        _ => None,
     }
+}
+
+/// The ending of an edge the describer could not describe, at both
+/// doors: the certification's own of a description the kernel built, on a
+/// `fitted` carrier or an exact one
+/// ([`geom_brep::CertifyError::built_ending`]); with no certification
+/// refusal, the defect ending, since the describer's walk broke.
+pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
+    uncertified(cause).map_or_else(
+        || geom_core::KERNEL_DEFECT_ENDING.to_owned(),
+        |error| error.built_ending(fitted),
+    )
+}
+
+/// The class of [`undescribed_ending`] on an exact carrier.
+///
+/// # Errors
+///
+/// [`geom_core::ladder::Aborts`] where it is the defect ending.
+pub(crate) fn undescribed_standing(cause: Option<&EulerOpError>) -> geom_brep::recourse::Standing {
+    uncertified(cause).map_or(Err(geom_core::ladder::Aborts), |error| {
+        error.built_standing(false)
+    })
 }
 
 impl DescribeRefusal {
@@ -3410,7 +3422,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// one is chosen. `Some(i)` is ring `i`; `None` the loop already there.
     ///
     /// **One question per slot, through the reader door**
-    /// ([`OUTLINE_SLOT`]): does this slot place every ring? The slot's own
+    /// ([`RingPlaceRead::Outline`]): does this slot place every ring? The slot's own
     /// lift reads it, and where that does not settle, another slot that
     /// places every ring answers it no. So the record holds one answer per
     /// slot and nothing of the readings, and where no slot answers for one
@@ -3627,11 +3639,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 return Err(MergeCoplanarError::Escalated {
                     decision: MergeDecision::LoopWinding,
                     diag: geom_core::k_stats::gate_rejection(
-                        WINDING_PREDICATE,
+                        LoopWindingRead::RingRun,
                         decided,
                         band,
                         LOOP_WINDING.passes,
-                    ),
+                    )
+                    .erased(),
                 });
             }
             ([], None, Some(r#loop)) => OutlineVerdict::UnsupportedWinding { r#loop },
@@ -4200,7 +4213,7 @@ mod tests {
     /// decided out beside it or none.
     #[test]
     fn an_unsettled_outline_slot_is_answered_by_the_one_that_places_every_ring() {
-        use super::{OUTLINE_SLOT, RingPlacementError as R, outline_slots};
+        use super::{RingPlaceRead, RingPlacementError as R, outline_slots};
         use geom_core::{Band, Margin, Sign, Tol};
         let band = Band::linear(Tol::witness()).unwrap();
         let ring = crate::entity::LoopKey::default();
@@ -4220,9 +4233,14 @@ mod tests {
                     b'c' => Err(R::Copies { ring }),
                     _ => {
                         let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
-                        let cause = crate::validate::decide("test_outline_slot", margin, band)
-                            .map(|sign| panic!("in band, read {sign:?}"))
-                            .unwrap_err();
+                        let cause = crate::validate::decide(
+                            geom_core::test_support::StandIn::Reading,
+                            margin,
+                            band,
+                        )
+                        .map_err(geom_core::Escalation::erased)
+                        .map(|sign| panic!("in band, read {sign:?}"))
+                        .unwrap_err();
                         Err(R::Undecided {
                             ring,
                             cause: crate::pcurves::ChainSideUnread::InBand(cause),
@@ -4236,7 +4254,7 @@ mod tests {
                 .verdicts
                 .iter()
                 .map(|v| {
-                    assert_eq!(v.predicate, OUTLINE_SLOT);
+                    assert_eq!(v.predicate, RingPlaceRead::Outline.erased());
                     v.sign == Sign::Positive
                 })
                 .collect();
@@ -4248,10 +4266,24 @@ mod tests {
         assert_eq!(read(b"pu"), (vec![None], vec![yes, no], vec![]));
         assert_eq!(read(b"up"), (vec![Some(0)], vec![no, yes], vec![]));
         assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
-        assert_eq!(read(b"un"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
+        assert_eq!(
+            read(b"un"),
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
+        );
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
         assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
-        assert_eq!(read(b"cn"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
+        assert_eq!(
+            read(b"cn"),
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
+        );
     }
 
     /// Runs the public door on the split ringed top — whose merge

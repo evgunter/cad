@@ -1238,13 +1238,14 @@ impl Outline {
             // callout stands on the place its refusal names.
             // A lit point is picked as a segment of no length, which
             // measures as the point.
-            OutlineDrawing::StandIn(mark) => {
+            OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => {
                 let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
                 loops.extend(mark.points().map(|[x, y]| {
                     let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
                     vec![at, at]
                 }));
-                (loops, mark.site_on(&profile.plane))
+                let failed = matches!(profile.kind, OutlineDrawing::StandIn(_));
+                (loops, mark.site_on(&profile.plane).filter(|_| failed))
             }
             // A datum's loops are sized where it is measured, so none
             // are kept in metres here.
@@ -3583,6 +3584,35 @@ fn placement(display: &DisplayView, part: &NodePick) -> impl Fn(Point3<f64>) -> 
     move |point| match &map {
         Some(map) => map.transform_point(point),
         None => point,
+    }
+}
+
+impl PickIndex {
+    /// The corners of what is drawn in `spaces`, each part as `display`
+    /// draws it; none of what it hides.
+    pub(crate) fn corners_in_spaces(
+        &self,
+        display: &DisplayView,
+        spaces: &[VarId],
+    ) -> Vec<Point3<f64>> {
+        self.parts()
+            .iter()
+            .filter(|part| {
+                !display.hides(part.node(), part.body())
+                    && self
+                        .spaces
+                        .get(&part.node())
+                        .is_some_and(|space| spaces.contains(space))
+            })
+            .flat_map(|part| {
+                part.mesh()
+                    .positions
+                    .iter()
+                    .copied()
+                    .map(placement(display, part))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 }
 

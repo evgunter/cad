@@ -57,6 +57,14 @@ pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 pub(crate) const EDITS_PLACEMENT: &str =
     "where this copy stands: mates to other parts, offsets and turns";
 
+/// The label on the button that opens a datum's editor, in the words of
+/// that editor's own line ([`crate::placement::PlacementEditor::prompt`]).
+pub(crate) const EDIT_DATUM: &str = "edit datum";
+
+/// What [`EDIT_DATUM`] says on hover, as [`EDITS_PLACEMENT`] does.
+pub(crate) const EDITS_DATUM: &str =
+    "where this datum stands: mates to what it meets, offsets and turns";
+
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
 
@@ -139,7 +147,7 @@ impl ViewerBehavior<'_> {
             ui.strong(name);
         });
         self.stand_in_ui(ui);
-        self.node_status_ui(ui, node);
+        self.node_status_ui(ui, node, false);
     }
 
     /// **The inspector of `selection`**, top to bottom: its name, status
@@ -162,7 +170,8 @@ impl ViewerBehavior<'_> {
             present: true,
         } = &standing
         {
-            self.node_status_ui(ui, *node);
+            let editor = crate::sketch::held_written(self.session.committed_doc(), *node).is_ok();
+            self.node_status_ui(ui, *node, editor);
         }
         // On a row of its own, so it is whole in a narrow pane.
         super::hold::block(ui, "delete", |ui| {
@@ -192,15 +201,16 @@ impl ViewerBehavior<'_> {
             Selection::None => {
                 ui.weak("select a feature");
             }
-            Selection::Node(node) => {
-                let node = *node;
-                // `live()`: a deleted node has no surface because it
-                // has no node, and the header has already said which.
-                if standing.live() {
-                    let surface = self.edit_surface(node);
-                    self.edit_surface_ui(ui, node, surface);
+            Selection::Node(_) | Selection::Body(_) => {
+                if let Some(node) = selection.node(self.session.doc()) {
+                    // `live()`: a deleted node has no surface because it
+                    // has no node, and the header has already said which.
+                    if standing.live() {
+                        let surface = self.edit_surface(node);
+                        self.edit_surface_ui(ui, node, surface);
+                    }
+                    self.relations_ui(ui, node);
                 }
-                self.relations_ui(ui, node);
             }
             // The surface of the feature that MADE the picked entity —
             // the node `slot_groups` itself answered for, so the rows
@@ -215,7 +225,7 @@ impl ViewerBehavior<'_> {
             // edit or to say anything of, and the placement is still this
             // document's to edit.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
-                if let Some(feature) = selection.node()
+                if let Some(feature) = selection.node(self.session.doc())
                     && standing.live()
                 {
                     let held = self.session.committed_doc().node(feature).is_some();
@@ -241,7 +251,7 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
-        if let Some(node) = selection.node() {
+        if let Some(node) = selection.node(self.session.doc()) {
             self.display_fold_ui(ui, node);
         }
     }
@@ -347,9 +357,7 @@ impl ViewerBehavior<'_> {
                 },
             };
         }
-        let placement = doc
-            .node(node)
-            .is_some_and(|held| !crate::nodes::constraint_rows(node, held).is_empty());
+        let placement = doc.node(node).is_some_and(|held| held.bundle().is_some());
         let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
         match (placement, groups.is_empty() && !claim) {
             (true, _) => EditSurface::Placement(groups),
@@ -399,13 +407,6 @@ impl ViewerBehavior<'_> {
         // gesture's scratch shares the committed graph, whose door the
         // commit enters.
         let tol = self.session.tol();
-        // The doors below act on this node, whose own pending outline
-        // they would let go of: they wait for it.
-        let waits = self
-            .drafts
-            .leaving_loses(None)
-            .map(crate::offer::waits_for_the_outline);
-        let waits = waits.as_deref();
         let mut repick = None;
         for (direction, rows) in [
             (Direction::Reads, &related.reads),
@@ -432,14 +433,12 @@ impl ViewerBehavior<'_> {
                         Direction::Reads => crate::combine::RepickTool::aimed(doc, node, slot, tol),
                         Direction::ReadBy => None,
                     };
-                    if let Some(tool) =
-                        relation_rows(ui, doc, direction, rows, self.ops, waits, aim)
-                    {
+                    if let Some(tool) = relation_rows(ui, doc, direction, rows, self.ops, aim) {
                         repick = Some(tool);
                     }
                 });
         }
-        let drawn = drawn_on_ui(ui, self.session, node, tol, waits, self.ops);
+        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
         if let Some(tool) = repick.or(drawn) {
             self.tools
                 .open_repick(tool.reading(self.session.committed_doc(), self.session.evaluation()));
@@ -733,7 +732,7 @@ impl ViewerBehavior<'_> {
     fn source_row_ui(&mut self, ui: &mut egui::Ui, row: &crate::props::SourceRow) {
         let button = self
             .session
-            .repoint_button(row.var, self.session.selection().node());
+            .repoint_button(row.var, self.session.selection().node(self.session.doc()));
         let plural = if row.copies == 1 { "y" } else { "ies" };
         crate::widgets::row(ui, |ui| {
             if crate::widgets::message_link(
@@ -964,15 +963,9 @@ impl ViewerBehavior<'_> {
         };
         match field {
             EntryField::Slot { node, slot } => {
-                let row = match (self.drafts.held_edit(*node), *slot) {
-                    (Some(edit), SlotId::Profile { loop_, step, arg }) => {
-                        let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
-                        edit.held_row(doc, at, arg)
-                    }
-                    _ => props::slot_rows(doc, *node)
-                        .into_iter()
-                        .find(|row| row.slot == *slot),
-                }?;
+                let row = props::slot_rows(doc, *node)
+                    .into_iter()
+                    .find(|row| row.slot == *slot)?;
                 Some(AskedField {
                     dimension: row.dimension,
                     value: NoNumber::or_one(row.value),
@@ -1049,17 +1042,11 @@ impl ViewerBehavior<'_> {
         // Nothing is entered in a field that shows nothing.
         self.asked_field(field)?;
         match field {
-            EntryField::Slot { node, slot } => {
-                let free = self
-                    .drafts
-                    .held_edit(*node)
-                    .is_none_or(|edit| !edit.holds_changes());
-                free.then(|| NamingEntry::Slot {
-                    node: *node,
-                    slot: *slot,
-                    text: text.clone(),
-                })
-            }
+            EntryField::Slot { node, slot } => Some(NamingEntry::Slot {
+                node: *node,
+                slot: *slot,
+                text: text.clone(),
+            }),
             EntryField::Variable(var) => Some(NamingEntry::Variable {
                 var: *var,
                 text: text.clone(),
@@ -1263,6 +1250,7 @@ impl ViewerBehavior<'_> {
         let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
         self.ops.extend(label.map(SessionOp::Follow));
         if standing.live()
+            && let Some(feature) = feature
             && delete_button(
                 ui,
                 self.session,
@@ -1448,13 +1436,10 @@ impl ViewerBehavior<'_> {
             return;
         };
         let doc = self.session.committed_doc();
-        let Some(held) = doc.node(node) else {
+        let Some(held) = doc.node(node).filter(|held| held.bundle().is_some()) else {
             return;
         };
-        let doors = placement_doors(
-            doc,
-            &crate::world::placements_through(doc, node, self.session.selection().entity_name()),
-        );
+        let doors = editor_doors(doc, node, self.session.selection().entity_name());
         let clicks = placement_controls(ui, &crate::nodes::constraint_rows(node, held), &doors);
         let opened = if let Some(mate) = clicks.remove {
             crate::placement::PlacementEditor::edit_striking(doc, mate)
@@ -1804,6 +1789,7 @@ impl ViewerBehavior<'_> {
             FieldShowing {
                 room,
                 unit: unit_in_field(row, *self.notation),
+                stops: None,
                 ..slot_showing(row, None, draft, *self.notation)
             },
             value_gesture(ValueGestureName::Slot {
@@ -1848,36 +1834,25 @@ impl ViewerBehavior<'_> {
     /// row says, under its fields. Each row is the committed
     /// slot's, as the document holds it: the slot every door here acts
     /// on.
-    ///
-    /// **Naming and offers wait on held edits**: naming an argument's
-    /// variable, or taking an offer, makes the slot read a named
-    /// variable in the document, which moves the program the draft was
-    /// loaded from, and the draft would reload over what it holds.
-    /// While the draft is not `untouched` the menu draws no name
-    /// doors, no offers are drawn, and the notes are only readings.
     pub(crate) fn held_slot_doors_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
         rows: &[(SlotRow, String)],
-        untouched: bool,
     ) {
         self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
-        // Offered only while the draft is untouched, so the line comes and
-        // goes with the draft; taking an offer moves no row (README,
+        // On a line of their own, so taking one moves no row (README,
         // `same value as`).
         let tagged: Vec<(&SlotRow, &str)> = (rows.iter())
             .map(|(row, name)| (row, name.as_str()))
             .collect();
-        self.offers_line_ui(ui, node, &tagged, untouched);
+        self.offers_line_ui(ui, node, &tagged, true);
         // The refused text is said by the held row, once, under its
         // fields (`pane::profile`): here, the readings and the naming
         // field.
         for (row, _) in rows {
             self.slot_readings_ui(ui, node, row, RangeShown::Under);
-            if untouched {
-                self.name_field_ui(ui, node, row.slot);
-            }
+            self.name_field_ui(ui, node, row.slot);
         }
     }
 
@@ -1885,15 +1860,13 @@ impl ViewerBehavior<'_> {
     /// menu**: the doors menu's list ([`crate::widgets::doors_list`])
     /// once per dimension the row's fields share, so a unit door writes
     /// only fields it can (a point's two coordinates, not the angle
-    /// beside them). Naming waits on held edits, as
-    /// [`Self::held_slot_doors_ui`] says; the offers stand under the row
-    /// there.
+    /// beside them). The offers stand under the row
+    /// ([`Self::held_slot_doors_ui`]).
     pub(crate) fn held_slot_door_menu_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
         rows: &[(SlotRow, String)],
-        untouched: bool,
     ) {
         let mut dimensions: Vec<Dimension> = Vec::new();
         for (row, _) in rows {
@@ -1907,7 +1880,7 @@ impl ViewerBehavior<'_> {
                 .filter(|(row, _)| row.dimension == dimension)
                 .map(|(row, name)| (row, name.as_str()))
                 .collect();
-            let (doors, writable) = self.value_doors(node, &tagged, untouched);
+            let (doors, writable) = self.value_doors(node, &tagged, true);
             let picked = crate::widgets::doors_list(ui, &doors);
             self.door_picked(ui.ctx(), node, &tagged, &writable, picked);
         }
@@ -1915,20 +1888,18 @@ impl ViewerBehavior<'_> {
 
     /// **A held field's right-click doors**: the doors menu of its one
     /// committed slot, opened from the `field` the profile editor drew
-    /// for it ([`crate::widgets::doors_context`]). Naming waits on held
-    /// edits ([`Self::held_slot_doors_ui`]).
+    /// for it ([`crate::widgets::doors_context`]).
     pub(crate) fn held_slot_context_doors(
         &mut self,
         node: RecipeNodeId,
         (row, name): (&SlotRow, &str),
         field: &egui::Response,
-        untouched: bool,
     ) {
         if !field.secondary_clicked() && !field.context_menu_opened() {
             return;
         }
         let rows = [(row, name)];
-        let (doors, writable) = self.value_doors(node, &rows, untouched);
+        let (doors, writable) = self.value_doors(node, &rows, true);
         let picked = crate::widgets::doors_context(field, &doors);
         self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
@@ -2677,7 +2648,9 @@ pub(crate) struct PlacementClicks {
 pub(crate) struct PlacementDoor {
     pub(crate) placement: RecipeNodeId,
     pub(crate) says: String,
-    /// What the button says on hover: the body copied, by its tag, which
+    /// What the editor is for, on hover.
+    pub(crate) edits: &'static str,
+    /// What the button says on hover besides: the body copied, by its tag, which
     /// tells two of one name apart (G4).
     pub(crate) hover: Option<String>,
 }
@@ -2726,10 +2699,31 @@ pub(crate) fn placement_doors(
                     || EDIT_PLACEMENT.to_owned(),
                     |moves| format!("{EDIT_PLACEMENT} of {moves}"),
                 ),
+                edits: EDITS_PLACEMENT,
                 hover: copied.as_ref().map(crate::nodes::node_hover),
             }
         })
         .collect()
+}
+
+/// **The doors a selection of `node`, through the entity `name`, offers**:
+/// a datum's own editor ([`EDIT_DATUM`]), since it is placed as a copy is
+/// and copies nothing; otherwise those of the placements it stands through
+/// ([`placement_doors`]).
+pub(crate) fn editor_doors(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    name: Option<&pncad::prelude::StableName>,
+) -> Vec<PlacementDoor> {
+    if doc.node(node).is_some_and(Node::is_datum) {
+        return vec![PlacementDoor {
+            placement: node,
+            says: EDIT_DATUM.to_owned(),
+            edits: EDITS_DATUM,
+            hover: None,
+        }];
+    }
+    placement_doors(doc, &crate::world::placements_through(doc, node, name))
 }
 
 /// The doors drawn as buttons, one under another; the placement clicked.
@@ -2739,7 +2733,7 @@ pub(crate) fn placement_door_buttons(
 ) -> Option<RecipeNodeId> {
     let mut clicked = None;
     for door in doors {
-        let button = ui.small_button(&door.says).on_hover_text(EDITS_PLACEMENT);
+        let button = ui.small_button(&door.says).on_hover_text(door.edits);
         let button = match &door.hover {
             Some(hover) => button.on_hover_text(hover),
             None => button,
@@ -2755,19 +2749,15 @@ pub(crate) fn placement_door_buttons(
 /// line per mate of `constraints`, said by its number in the bundle,
 /// with the button that opens the placement editor with it struck out,
 /// then the buttons that open the editor as it stands, one per placement
-/// of `doors`. A value draws
-/// no line: its freedom is always set, so it has no remove, and its
-/// number is the placement's slot row. Nothing for a node that holds
-/// no constraint.
+/// of `doors`. A value draws no line: its freedom is always set, so it has
+/// no remove, and its number is the placement's slot row. A placement
+/// that holds nothing yet has its doors alone.
 pub(crate) fn placement_controls(
     ui: &mut egui::Ui,
     constraints: &[crate::nodes::ConstraintRow],
     doors: &[PlacementDoor],
 ) -> PlacementClicks {
     let mut clicks = PlacementClicks::default();
-    if constraints.is_empty() {
-        return clicks;
-    }
     for mate in constraints.iter().filter(|held| held.is_mate) {
         crate::widgets::row(ui, |ui| {
             ui.label(&mate.said);
@@ -2791,14 +2781,13 @@ pub(crate) fn placement_controls(
 ///
 /// **A row whose seat `aim` opens the re-pick tool on carries the
 /// tool's button** ([`ToolKind::button`]), and the answer is the tool a
-/// click opened. `waits` greys it, with why.
+/// click opened.
 pub(crate) fn relation_rows(
     ui: &mut egui::Ui,
     on_screen: &Doc<ProfileProgram>,
     direction: Direction,
     rows: &[crate::relations::RelationRow],
     ops: &mut Vec<SessionOp>,
-    waits: Option<&str>,
     aim: impl Fn(OperandSlot) -> Option<crate::combine::RepickTool>,
 ) -> Option<crate::combine::RepickTool> {
     if rows.is_empty() {
@@ -2821,9 +2810,12 @@ pub(crate) fn relation_rows(
                 crate::relations::Seat::Part | crate::relations::Seat::Constraint { .. } => None,
             };
             if let Some(tool) = tool
-                && waiting_door(ui, waits, tool.button(), |ui| {
-                    ui.label(tool.hover());
-                })
+                && ui
+                    .small_button(tool.button())
+                    .on_hover_ui(|ui| {
+                        ui.label(tool.hover());
+                    })
+                    .clicked()
             {
                 opened = Some(tool);
             }
@@ -2832,35 +2824,17 @@ pub(crate) fn relation_rows(
     opened
 }
 
-/// **A small button that `waits` greys**, saying why on its hover; drawn
-/// live, it says `hover`. Answers a click.
-fn waiting_door(
-    ui: &mut egui::Ui,
-    waits: Option<&str>,
-    label: impl Into<egui::WidgetText>,
-    hover: impl FnOnce(&mut egui::Ui),
-) -> bool {
-    let button = ui.add_enabled(waits.is_none(), egui::Button::new(label).small());
-    match waits {
-        Some(why) => button.on_disabled_hover_text(why),
-        None => button.on_hover_ui(hover),
-    }
-    .clicked()
-}
-
 /// **Where a profile is drawn**, under its relations, which are folded:
 /// **Draw on…**, which puts it on a face or a datum (a framed profile
 /// has it on its frame's row too), and on a framed profile **Draw
 /// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
 /// hover saying what moves with it ([`crate::combine::moved_with`]).
 /// Nothing for any other node. The answer is the tool a click opened.
-/// `waits` greys both, with why.
 fn drawn_on_ui(
     ui: &mut egui::Ui,
     session: &crate::session::DocSession,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
-    waits: Option<&str>,
     ops: &mut Vec<SessionOp>,
 ) -> Option<crate::combine::RepickTool> {
     let doc = session.committed_doc();
@@ -2874,9 +2848,12 @@ fn drawn_on_ui(
         }
         let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
         if let Some(tool) = tool
-            && waiting_door(ui, waits, tool.button(), |ui| {
-                ui.label(tool.hover());
-            })
+            && ui
+                .small_button(tool.button())
+                .on_hover_ui(|ui| {
+                    ui.label(tool.hover());
+                })
+                .clicked()
         {
             opened = Some(tool);
         }
@@ -2886,12 +2863,13 @@ fn drawn_on_ui(
                 let moves = session.moved_with(node);
                 crate::combine::moves_line(&moves, doc)
             };
-            if waiting_door(ui, waits, DRAW_FREE, |ui| {
+            let free = ui.small_button(DRAW_FREE).on_hover_ui(|ui| {
                 ui.label(format!(
                     "take it off its frame, into its own coordinates; {}",
                     said()
                 ));
-            }) {
+            });
+            if free.clicked() {
                 ops.push(SessionOp::DrawFree { node });
             }
         }
@@ -2922,13 +2900,13 @@ pub(crate) fn related_entry(
 /// **A picked entity's header**: the pick as the chrome says one
 /// ([`PickedName`]), and the node its Delete deletes — the feature the
 /// words name ([`PickedName::feature`]), so the button deletes what the
-/// label names. It is the node [`crate::session::FaceSelection::feature`]
+/// label names, and none is offered where they name none. It is the node [`crate::session::FaceSelection::feature`]
 /// answers too, so the graph marks what the header deletes.
 pub(crate) fn entity_header(
     picked: &PickedName<'_>,
     by: pncad::document::Speaker<'_>,
-) -> (Sentence, RecipeNodeId) {
-    (Said(picked, by).sentence(), picked.feature())
+) -> (Sentence, Option<RecipeNodeId>) {
+    (Said(picked, by).sentence(), picked.feature(by))
 }
 
 /// **What the selection's standing has to SAY, drawn**: the state of a
@@ -3046,6 +3024,7 @@ pub(crate) fn slot_showing(
         standing: draft.is_some(),
         source,
         unit: None,
+        stops: None,
     }
 }
 
@@ -3167,6 +3146,7 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
         standing: false,
         source: None,
         unit: None,
+        stops: None,
     }
 }
 
@@ -3200,6 +3180,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
         standing: false,
         source: Some(row.definition.formula.clone()),
         unit: None,
+        stops: None,
     }
 }
 /// **The two doors a variable's field has**: a bare number is a
@@ -4420,6 +4401,7 @@ mod tests {
         let doors = [super::PlacementDoor {
             placement: NODE,
             says: EDIT_PLACEMENT.to_owned(),
+            edits: super::EDITS_PLACEMENT,
             hover: None,
         }];
         assert_eq!(
@@ -4440,8 +4422,8 @@ mod tests {
             painted_text(|ui| {
                 placement_controls(ui, &[], &doors);
             }),
-            "",
-            "a node that holds no constraint has no placement to edit"
+            EDIT_PLACEMENT,
+            "a placement that holds nothing yet has its editor's door alone"
         );
         let clicked = |target: &str, nth: usize| {
             let asked = Cell::new(PlacementClicks::default());
@@ -4500,11 +4482,16 @@ mod tests {
             node: drawn,
             body: 0,
         };
+        let doc = pncad::document::Doc::empty_derived("no doc", pncad::geom_core::Tol::witness());
         let unclassified = face(Vec::new());
+        let in_doc = pncad::document::Speaker::of(&doc);
         assert_eq!(
-            unclassified.feature(),
-            named,
-            "the graph's feature is the header's"
+            (
+                unclassified.feature(&doc),
+                super::entity_header(&PickedName::face(&unclassified), in_doc).1
+            ),
+            (None, None),
+            "a face no document here holds is of no feature, and none is offered"
         );
         let by = pncad::document::Speaker::TAG;
         let (said, feature) = super::entity_header(&PickedName::face(&unclassified), by);
@@ -4512,7 +4499,7 @@ mod tests {
             (said.to_string(), feature),
             (
                 "the face of node 000000000003, on node 000000000005".to_owned(),
-                named
+                Some(named)
             ),
         );
         let cap = face(vec![RoleSeg::Cap(CapEnd::End)]);
@@ -4521,10 +4508,10 @@ mod tests {
             (said.to_string(), feature),
             (
                 "the end cap of node 000000000003, on node 000000000005".to_owned(),
-                named
+                Some(named)
             ),
         );
-        assert_eq!(cap.feature(), named, "the graph's feature is the header's");
+        assert_eq!(cap.feature(&doc), None);
     }
 
     /// **A click on the body's toggle flips it.**

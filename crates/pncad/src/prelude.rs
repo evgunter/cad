@@ -151,7 +151,7 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 // with no consumer, which is what a curated list does not publish.
 pub use geom_core::{
     Affine3, Band, BandError, Indeterminate, MarginDiag, MarginKind, Mat3, Point2, Point3, Real,
-    RigidMotion, Tol, Tolerance, Vec2, Vec3,
+    RigidMotion, Tol, Tolerance, Vec2, Vec3, decisions,
 };
 // The D6 quantity layer: value types, unit constants
 // (`25.0 * MM`), and the display formatter. NAME DISCIPLINE: this

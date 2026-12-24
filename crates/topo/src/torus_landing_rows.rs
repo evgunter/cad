@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
 
+use crate::contain::ContainRead;
 use geom_core::{Band, Margin, Point3, Sign, Tol, Vec3};
 
 use super::{CurvedPlacement, curved_face_placement};
@@ -194,7 +195,7 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
                 roots += 1;
                 let p = o + d * t;
                 let on_tube = decide(
-                    "bool_curved_contain_carrier",
+                    ContainRead::CurvedCarrier,
                     Margin::of(torus_elevation(
                         geom::Line {
                             origin: center,

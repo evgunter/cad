@@ -69,9 +69,13 @@ pub(crate) struct ImplicitForm {
     lift: Interval,
 }
 
-/// The decision whether a point of a wall is a cone's apex
-/// ([`ImplicitForm::off_apex`]).
-pub(crate) const AT_APEX: &str = "spline_node_at_apex";
+geom_core::decisions! {
+    /// Where a point of a wall stands to its partner's singular point.
+    pub(crate) enum SingularPointRead {
+        /// The point is a cone's apex ([`ImplicitForm::off_apex`]).
+        AtApex,
+    }
+}
 
 /// **The five forms**, their scalars as certification enclosures: the
 /// plane `z`, the cylinder `x² + y² − R²`, the cone
@@ -286,6 +290,18 @@ impl ImplicitForm {
         })
     }
 
+    /// **What a reading over the window `w` seats the wall by**
+    /// ([`super::enclose::NurbsBoxes::seated_at`]), the one home of that
+    /// choice: a reading over a box is taken in the seat of what
+    /// [`Self::turns_with`] names, and a reading at a point in the world's
+    /// frame. A seat tightens a box that sits askew to the axes. A point
+    /// has no box to tighten, so the seat's turn would only add its
+    /// rounding, which a Newton step to a node can carry past ε.
+    pub(crate) fn seated_over(&self, w: super::enclose::UvWindow) -> Option<Turns> {
+        let point = w.u.start() == w.u.end() && w.v.start() == w.v.end();
+        self.turns_with().filter(|_| !point)
+    }
+
     /// **This partner written in `seat`**, a frame that stands on what
     /// [`Self::turns_with`] names: the canonical form on the coordinate
     /// axes, which a wall written there is read against.
@@ -466,7 +482,7 @@ impl ImplicitForm {
     }
 
     /// **How far the frame box `q` stands from the partner's singular
-    /// point**, a cone's apex, decided against the band ([`AT_APEX`]) over
+    /// point**, a cone's apex, decided against the band ([`SingularPointRead::AtApex`]) over
     /// the whole box: at the apex where its farthest point is, past the band
     /// only where its nearest point is (a box holding the apex never), and
     /// escalated between; past the band for a form with no such point.
@@ -486,7 +502,8 @@ impl ImplicitForm {
             return Ok(Magnitude::Positive);
         };
         let distance = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
-        decide_magnitude(AT_APEX, Margin::of(distance), band)
+        decide_magnitude(SingularPointRead::AtApex, Margin::of(distance), band)
+            .map_err(geom_core::Escalation::erased)
     }
 
     /// **A floor in metres** (module docs): `f`'s enclosure over the

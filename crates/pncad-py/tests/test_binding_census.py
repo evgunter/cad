@@ -1159,7 +1159,7 @@ BOUND_AS = {
     "LoftFault": "EditError.inner_variant",
     # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
     # refusal crosses as `not_a_path` at the carrier's second word, and
-    # which fault it was on its own attribute (`closes`, `lattice`, ...).
+    # which fault it was on its own attribute (`loop_count`, `complete_loop`, ...).
     "PathFault": "EditError.path_fault",
     # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
     # refusal crosses as `stray_index_read` at the carrier's second
@@ -2658,6 +2658,13 @@ NOT_BOUND = {
     "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
+    # Whose ids a name is in, from the node it was read at, and what a
+    # sentence keeps to go on saying it: the speaker's own reading, which
+    # every spoken message has made already.
+    "held_within": SHAPE,
+    "PassedOn": SHAPE,
+    "SiteSpeaker": SHAPE,
+    "Spelled": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -3054,6 +3061,10 @@ NOT_BOUND = {
     "write_step": SHAPE,
     # --- behind-a-door --------------------------------------------
     "Band": INTERIOR,
+    # The macro a Rust program declares its own decisions with, to hand a
+    # deciding door. Each door Python calls declares the one it asks
+    # (`Settle`'s constructors: `pncad_py::PyMeasureRead`).
+    "decisions": INTERIOR,
     "BlendKind": INTERIOR,
     # The blend refusal's payload vocabulary, curated at LIB-CUR4 so a
     # prelude-carried `BlendError` is matchable THROUGH the prelude.
@@ -3389,13 +3400,10 @@ NOT_BOUND = {
     "ArcShape": INTERIOR,
     "StepShape": INTERIOR,
     "TargetShape": INTERIOR,
-    # The same shape's readings, and the value-free pen-order judgement
-    # the doors and the editor ask over it: a Python caller meets their
-    # answer as a door's refusal (`EditError`/`PersistError`'s `trace`
-    # word), never the shape itself.
+    # The same shape's readings: a Python caller meets their answer as a
+    # failure's `trace` word, never the shape itself.
     "PenRun": INTERIOR,
     "PenStep": INTERIOR,
-    "pen_fault": INTERIOR,
     "pen_run": INTERIOR,
     "shape_of_recorded": INTERIOR,
     "step_kernel": INTERIOR,
@@ -4171,6 +4179,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Pcurve": "ValidationFinding.variant",
     "ValidationError::RingMeetsOuter": "ValidationFinding.variant",
     "ValidationError::RingContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingContactUnread": "ValidationFinding.variant",
     "ValidationError::RingOutsideOuter": "ValidationFinding.variant",
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
@@ -4178,6 +4187,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingPairContactUnread": "ValidationFinding.variant",
     "ValidationError::RingInsideRing": "ValidationFinding.variant",
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
