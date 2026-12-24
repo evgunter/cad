@@ -68,3 +68,11 @@ Probes: `lever/main-merge-review` (`574820fcf5`),
   `a_shallow_roof_on_a_narrow_bar_is_built`.
 - PR 7948's branch refused all of these before the merge too, the imports
   with another word.
+
+**Operations refuse too** (a designer's probe at ε = 1e-6): a cone of 240
+facets and radius 20 mm imports on both trees. Cut square to its axis, the
+tip kept, main cuts it at a tip radius of 10, 2 and 1.4 mm. The branch
+refuses all three, the first two in band and the last as `ClassUnheld`. On
+main the export of the 1.4 mm tip does not import again (`Unheld`), against
+`[tolerance.boundary]`. So the refusal has no lower end: below ε the
+neighbours chain into one set and no record holds it.
