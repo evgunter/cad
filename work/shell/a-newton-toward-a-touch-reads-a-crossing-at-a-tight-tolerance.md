@@ -26,6 +26,11 @@ to the right volume. With every bottom edge rounded they build at 1e-12 too,
 and so does an L with a right-angled pair rounded. Main at `5b746cae8`
 refuses the same 24, to the same digits.
 
+The size of the part against the tolerance is what counts, so the default 1e-9
+is not safe either. A cup 60 m across, its four leaning corners rounded at 4 m
+and its walls drafted by 2, 5 or 15 degrees, refuses 24 of 24 with the same
+sentence (gaps 1.4e-8 to 7.0e-6 m). The same cup 60 mm across builds 24 of 24.
+
 ## Where it comes from
 
 `analytic_root` in `crates/topo/src/offset_derive.rs`. The round's end on the

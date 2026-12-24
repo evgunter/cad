@@ -102,17 +102,63 @@ because it is not read.
 
 ## How the ends are built
 
-- **The offset doors need no change.** In the copy that becomes the cavity,
-  the opened region is replaced by real faces: on each rim edge its square end,
-  held still, and one far cap to close them. The kept faces then move together
-  through the door they use today. Tried on the box of 60 × 40 × 30 with all
-  twelve edges rounded at 4, opened at `t = 2`: the general door moves it, the
-  result validates at tier 2, and the rim corner lands at (4, 4, 28).
-- **The rim is one ring, then cut.** The copy's moved rim becomes a ring of
-  the opened region's face, and struts from old corners to moved ones cut that
-  annulus, one only where two neighbouring ends lie on different surfaces.
-- **A step's joint plane is held still too**, since it holds both `E` and
-  `E'`. The two ends share one corner before the move and have two after it,
-  and an edge of no length cannot be moved. So the copy starts one end parallel
-  to its place, a little along `E`, with the joint between the two, and the
-  move carries that end back. This has not been tried.
+- **The inner rim is known before anything is solved.** Along a rim edge it is
+  the edge carried by `t` along its own face's normal. No reading of the opened
+  face enters it.
+- **The closed cavity is built as it is today, and its rim is then cut.** At
+  each rim corner the kept walls' moved edge `E'` is ended where the carried
+  rim edge of either wall crosses it, longer or shorter than the closed
+  cavity's. The cavity's face behind the opening is left as the bare region
+  inside that rim, whatever surface it had, and glues to the opened face as a
+  ring. Struts from old corners to moved ones cut the ring into the end faces.
+- **No offset door changes, and no held copy is needed.** Every door that
+  builds a closed cavity serves. The general door alone does not: over the
+  suites' 175 openings that build it loses ten (coaxial cones, a torus elbow,
+  walls drawn from sketch arcs), which the axial door builds.
+- **What still reads the opened face** is that closed cavity, which moves it.
+  It decides no point of the result, but it can refuse: opening a round whose
+  radius is at most `t`.
+
+## What opens today
+
+Every rim edge of every opening that the suites build is a line or a circle
+(sweep, topo, editor-core, verbs, step-import and step-export; `f64` and
+`Interval`). Nearly all are square already: the opened face holds the wall's
+normal, so its end lies in that face and nothing changes. The others are
+circles of one lean, on spheres, cones, cylinders and a torus.
+
+The suites do not open a leaning flat wall or a slanted mouth. Measured at
+`7bce3cf27`, 60 mm parts, `t` = 0.5 and 2 mm, all valid at tier 3:
+
+- a cup drafted by 2, 5 and 15 degrees, widening and narrowing, with sharp
+  corners, with 4 mm rounded corners, and with a rounded floor too: 36 of 36
+  open. A rounded corner's mouth edge is an ellipse on a tilted cylinder;
+- a cylinder and a cone, widening and narrowing, cut at 0, 1, 10 and 30
+  degrees: 24 of 24;
+- a dome cut at 20 degrees, a wedge of a ball's zone and a half-cylinder bar
+  cut at 20 degrees open. A wedge of a cone refuses ("its kind of curve has no
+  exact offset here").
+
+## The end along a conic
+
+On a cylinder of axis `w` and radius `r`, a plane cuts `c0 + r n + h(n) w` with
+`h` affine in the outward normal `n`. A point of the end is that less `s n`, so
+with `n` on the unit arc's rational quadratic the end is one rational patch,
+quadratic along the edge and linear across it. Its inner edge is an ellipse.
+
+On a cone the cut stands at `v = k / (a + b n)` along its generator, so the end
+is one rational patch too, of degree four along the edge. Its inner edge is a
+rational quartic and lies in no plane. A plane cuts a sphere in a circle, whose
+end is a cone, a cylinder or a plane. A torus or a spline cut by a plane is
+none of these, and refuses.
+
+## The steps that are not flat
+
+`VP` and `VQ` are where the joint cuts each end, and `VQ` is the wall's normal
+at `V` only where the two walls run smoothly into each other. Two shapes that
+open today have a step outside two flat ends on a flat joint:
+
+- **a half-cylinder bar with a slanted mouth**: the joint is flat and one end
+  is the conic patch, cut by it along a rational quartic;
+- **a wedge of a ball's zone**: `E` and `E'` are circles on one axis, so the
+  joint is a cone, and the flat end cuts it along a hyperbola.
