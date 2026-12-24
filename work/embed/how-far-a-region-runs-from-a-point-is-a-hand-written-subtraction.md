@@ -1,0 +1,47 @@
+---
+id: how-far-a-region-runs-from-a-point-is-a-hand-written-subtraction
+kind: issue
+title: How far a region runs from a point is read from the world's origin and the point's own height subtracted by hand, in some twenty readers
+status: closed
+opened: 2026-12-24
+closed: 2026-12-24
+priority: P1
+cost: M
+branch: embed/a-covers-range-is-read-from-a-point
+---
+
+
+`Cover::range_along(dir)` (`crates/geom/src/cover.rs`) bounded `x · dir` over a
+region with `x` read from the world's origin, and nearly every reader wanted
+how far the region runs from a point `p`, so it took `p · dir` off afterwards.
+Two numbers as large as the distance out are rounded and then taken from each
+other: the length is out by that distance times the width of `dir`. Where
+`dir` comes from a short piece its width grows as the piece shrinks, and a run
+between two section edges half a metre off the origin read nothing
+(`a-run-between-two-section-edges-reads-nothing-off-the-origin-however-far-it-is-cut`).
+Each new reader copied the subtraction, and `near_run::Chord::curved` held three
+readings of one length, each brought in to mend the one before.
+
+**The mend.** The reading takes the point, `Cover::range_along(p, dir)`, and
+each kind of cover takes `p` off its stored points (a control point, a centre,
+an apex) before it reads them along `dir`. `Cover::support_from(p, dir)` is one
+end of it. The door that read from the origin is gone, and
+`extent::cover_range_from`, which subtracted on its callers' behalf, with it.
+`Chord::curved` reads that range alone where a piece's rate does not certify.
+
+**Who still reads from the origin**, and says so: a comparison of two regions
+along one direction (`separating::span_by`, `clearance`'s `Hull::support`), a
+plane held as `(n, c)` (`offset_axial::supports_scope`), and coordinates
+(`Cover::box_in`, `Cover::support`, the session box).
+
+**What it does not reach.** An arc held at its centre still adds its radius to
+the centre's height, so its rounding is the direction's width times the radius,
+not the arc's own length. That is the form it is stored in
+(`work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md`).
+
+| row | red with |
+|---|---|
+| `geom::cover::tests::range_from_rows::a_covers_range_from_a_point_holds_it_and_is_as_tight_far_out` (17 covers, at `f64` and `Interval`, at the origin and 1e3 and 1e4 out) | any kind read from the origin and the point's height taken off; a kind that leaves the point out |
+| `geom_brep::extent::near_run::rows::an_edge_is_parted_from_its_own_curve_run_on_however_far_out` | the range read from the origin; a piece run back by its own length |
+
+**Review tier: single, full, letter M** (EMBED orchestrator, before the build).

@@ -94,8 +94,8 @@ fn runs_along<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), dir: UnitVec
 }
 
 /// **One piece of an edge read as a segment**: the chord between the
-/// carrier's points at the piece's ends, run on to the piece's cover's
-/// range along it where the piece may turn back ([`Chord::curved`]), with
+/// carrier's points at the piece's ends, run on to where the piece may reach
+/// along it where it may turn back ([`Chord::curved`]), with
 /// the piece's bulge off the chord's line. Every point of the piece is
 /// within `bulge` of the segment `a..b`: its foot on the chord's line lies
 /// between them, and it stands no farther off the line than the cover
@@ -146,7 +146,7 @@ impl<T: SpanLocate> Chord<T> {
     ///
     /// Where the piece runs one way along its chord ([`runs_along`]), its
     /// points' feet on the chord's line lie between its two ends', and the
-    /// segment is the chord itself, run on by nothing. Elsewhere the chord
+    /// segment is the chord itself. Elsewhere the chord
     /// is run on to its cover's range along it, read from the piece's own
     /// start ([`Cover::range_along`]). The direction's width grows as the
     /// piece shrinks, and there it multiplies the cover's own size, not
@@ -1538,23 +1538,25 @@ mod rows {
     /// **An edge is parted from its own curve run on, however far out it
     /// stands**: a stretch of a curve that ends `1.1e-8` short of the next
     /// stretch of the same curve, at the world's origin and one, a hundred
-    /// and ten thousand units out. The low end passes `1.02e-8` in under a
-    /// hundred cuts and stays under the gap. The splines have one span, five,
-    /// 60 and 400, the last two as a boolean's section edge has: the sign of
-    /// a spline's rate along a chord certifies only on a piece well under a
-    /// knot spacing and near the origin, and a piece it does not certify on
-    /// is held by how far it reaches from its own two ends. Those two are read
-    /// to a hundred units: ten thousand out their points' rounding takes more
-    /// than the bar leaves.
+    /// and ten thousand units out. The low end passes `1.02e-8` in a few
+    /// dozen cuts, half as many again as each case takes at the most, and
+    /// stays under the gap. The splines have one span, five, 60 and 400, the
+    /// last two as a boolean's section edge has: the sign of a spline's rate
+    /// along a chord certifies only on a piece well under a knot spacing, and
+    /// elsewhere the piece is run on to its cover's range from its own start.
+    /// The splines of 60 and 400 spans are read to a hundred units:
+    /// ten thousand out their points' rounding takes more than the bar
+    /// leaves.
     ///
     /// Cut on to where no cut is left, the low end never falls: what a
     /// cut proved is kept where the pieces at the cutter's floor read
     /// nothing.
     ///
-    /// Red where a piece is run on by its cover's range from the origin
-    /// alone: that range's rounding grows with the distance out and as the
+    /// Red where the cover's range is read from the world's origin, and the
+    /// start's own height taken off it: its rounding grows with the distance out and as the
     /// piece shrinks, and the spline of 60 spans, a millimetre across and a
-    /// unit out, reads zero after a thousand cuts. Red where a cut
+    /// unit out, reads zero after a thousand cuts. Red where a piece is run
+    /// back by its own length: the same spline takes twice the cuts. Red where a cut
     /// pair's low is not passed to its halves, and where a cut makes a half
     /// with no direction.
     #[test]
@@ -1574,17 +1576,18 @@ mod rows {
             geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
         )
         .unwrap();
-        for (what, curve, at, reach, farthest) in [
-            ("an ellipse", ellipse, 1.571, 1.5, 1e4),
-            ("a spiric oval", spiric, 0.8, 1.0, 1e4),
-            ("a spline", wave(0.0), 0.45, 0.3, 1e4),
-            ("a knotted spline", knotted(), 0.45, 0.3, 1e4),
+        for (what, curve, at, reach, farthest, most) in [
+            ("an ellipse", ellipse, 1.571, 1.5, 1e4, 40),
+            ("a spiric oval", spiric, 0.8, 1.0, 1e4, 120),
+            ("a spline", wave(0.0), 0.45, 0.3, 1e4, 33),
+            ("a knotted spline", knotted(), 0.45, 0.3, 1e4, 46),
             (
                 "a small spline of 60 spans",
                 many_spans(60, 1e-3),
                 0.45,
                 0.3,
                 100.0,
+                24,
             ),
             (
                 "a spline of 400 spans",
@@ -1592,6 +1595,7 @@ mod rows {
                 0.45,
                 0.3,
                 100.0,
+                39,
             ),
         ] {
             for out in [0.0, 1.0, 100.0, 1e4]
@@ -1610,7 +1614,7 @@ mod rows {
                 while run.cuts() < 200 && key_lo(run.low()) < 1.02e-8 && run.step() {}
                 let (low, cuts) = (key_lo(run.low()), run.cuts());
                 assert!(
-                    low >= 1.02e-8 && low <= gap * (1.0 + 1e-3) && cuts < 100,
+                    low >= 1.02e-8 && low <= gap * (1.0 + 1e-3) && cuts <= most,
                     "{what}, {out} out: {low:e} in {cuts} cuts"
                 );
                 let last = cut_to_the_floor(&mut run, 1024, || format!("{what}, {out} out"));

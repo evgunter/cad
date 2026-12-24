@@ -16,7 +16,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use crate::common;
-    use pncad::document::{Axis3, SlotId};
+    use pncad::document::SlotId;
     use viewer::app::drive::{DriveError, Driver};
     use viewer::session::Selection;
 
@@ -236,7 +236,10 @@ mod driven {
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
-        for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
+        for (slot, typed) in [
+            (SlotId::AxisLine(pncad::document::LineMove::SlideX), "0"),
+            (SlotId::AxisLine(pncad::document::LineMove::Spin), "90deg"),
+        ] {
             // The strip has the last node made in view; all of it, then.
             driver.click("Fit", 0).expect("the graph's Fit");
             driver.settle().expect("settles");
@@ -264,7 +267,7 @@ mod driven {
                 .find(|row| row.slot == slot)
                 .expect("the revolve's row");
             // The slot's field is the run just right of its label, on
-            // the label's line (`slot_group_ui`'s scalar row).
+            // the label's line (`slot_row_ui`).
             let label = driver
                 .screen()
                 .iter()
@@ -289,7 +292,7 @@ mod driven {
                     1,
                 )
                 .expect("the slot's field");
-            driver.type_text("0").expect("typed");
+            driver.type_text(typed).expect("typed");
             driver
                 .key(egui::Key::Enter, egui::Modifiers::NONE)
                 .expect("entered");
@@ -633,6 +636,48 @@ mod inspector_surfaces {
         match d.session().selection() {
             Selection::Node(node) => *node,
             other => panic!("the revolve is selected: {other:?}"),
+        }
+    }
+
+    /// **Revolve inserts the profile's y axis slid clear of the profile**,
+    /// and Properties lists the line's numbers before the angle, as the
+    /// rows a person edits it by. A slide of nothing leaves the axis in
+    /// the profile, where the revolve refuses.
+    #[test]
+    fn revolve_turns_about_the_y_axis_slid_clear_and_lists_its_numbers() {
+        use pncad::document::{LineMove, Pose2Def, SketchAxis, SlotId};
+        let mut d = empty("inspector-revolve-axis");
+        let revolve = revolved(&mut d);
+        let doc = d.session().doc();
+        let (_, line) = doc
+            .axis_line(doc.node(revolve).expect("the revolve"))
+            .expect("a revolve reads a line");
+        assert!(
+            matches!(
+                line,
+                Pose2Def::Moved {
+                    axis: SketchAxis::Y,
+                    ..
+                }
+            ),
+            "the y axis: {line:?}"
+        );
+        let rows = viewer::props::slot_rows(doc, revolve);
+        assert_eq!(
+            rows.iter().map(|row| row.slot).collect::<Vec<_>>(),
+            [
+                SlotId::AxisLine(LineMove::SlideX),
+                SlotId::AxisLine(LineMove::SlideY),
+                SlotId::AxisLine(LineMove::Spin),
+                SlotId::RevolveAngle,
+            ]
+        );
+        assert!(
+            d.scene().stats().triangles > 0,
+            "clear of the profile, it makes a ring"
+        );
+        for word in ["axis slide x", "axis slide y", "axis spin", "revolve angle"] {
+            assert!(d.shows(word), "the {word} row is on screen");
         }
     }
 
@@ -2789,5 +2834,58 @@ mod one_reader {
             click(&mut d, press);
         }
         d
+    }
+
+    /// **A unit picked for a row of a profile is one undo step**: the menu
+    /// of a `line to` sets the unit of both coordinates, and one Undo puts
+    /// both back.
+    ///
+    /// *Breaks if* the row's menu writes one step for each number.
+    #[test]
+    fn a_unit_picked_for_a_profile_row_is_one_undo_step() {
+        use pncad::geom_core::Point2;
+        use pncad::profile::{Step, Target};
+        let to = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
+        let tol = pncad::tolerance::witness();
+        let doc = pncad::document::Doc::empty_derived("drive-row-unit", tol);
+        let mut session = common::inline_without_door(doc, tol);
+        let outline = common::shape(&[
+            Step::At(Point2::new(0.0, 0.0)),
+            to(0.02, 0.0),
+            to(0.02, 0.01),
+            Step::LineTo(Target::Start),
+        ]);
+        let loops = vec![outline];
+        common::session_insert(
+            &mut session,
+            viewer::session::SessionOp::AddProfile { loops },
+        );
+        let home = common::tempdir("drive-row-unit");
+        let file = home.join("row.pncad");
+        let saved = session.perform(viewer::session::SessionOp::Save(file.clone()));
+        assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+        let mut d = Driver::start(home.join("prefs.toml"), tol).expect("the app starts");
+        d.open(&file).expect("opens");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        click(&mut d, "Profile");
+        let in_cm = |d: &Driver| {
+            let written = d.screen().iter().filter(|run| run.visible().is_some());
+            written.filter(|run| run.text.ends_with(" cm")).count()
+        };
+        assert_eq!(in_cm(&d), 0, "{}", d.dump());
+        let steps = d.session().history().len();
+        // The third row: the line to (20, 10) mm.
+        d.click("\u{2630}", 2).expect("the row's menu");
+        d.settle().expect("settles");
+        click(&mut d, "unit");
+        click(&mut d, "cm");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("closes the menu");
+        d.settle().expect("settles");
+        assert_eq!(in_cm(&d), 2, "both coordinates: {}", d.dump());
+        assert_eq!(d.session().history().len(), steps + 1, "one step");
+        click(&mut d, "Undo");
+        assert_eq!(in_cm(&d), 0, "one Undo: {}", d.dump());
     }
 }

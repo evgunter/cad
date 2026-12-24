@@ -165,6 +165,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Point,
             VarKind::Direction,
             VarKind::Axis,
+            VarKind::Axis2,
             VarKind::Plane,
             VarKind::Frame,
             VarKind::Body,
@@ -183,6 +184,7 @@ fn var_kind_tags_are_stable() {
             "point",
             "direction",
             "axis",
+            "axis_line",
             "plane",
             "frame",
             "body",
@@ -2144,12 +2146,11 @@ fn every_persist_arm_projects_the_payload_it_carries() {
 }
 
 /// The frame door's `band` arm, by construction: it is the one arm no
-/// Python door can reach.
+/// argument of a Python door reaches.
 ///
 /// Every `Frame` constructor derives its band from the process
-/// tolerance witness, whose invariant is ε finite and strictly
-/// positive with K > 1, so `Band::linear` cannot fail there and no
-/// argument a Python caller can pass changes that. The three
+/// tolerance witness, so `Band::linear` fails there only where the run's
+/// K·ε overflows, and no argument of the constructor changes that. The three
 /// `BandError` arms are therefore pinned here, with the payload each
 /// carries: which threshold (`field`), the rejected number (`value`),
 /// and the attempted pair a band could not be formed from.
@@ -2301,6 +2302,7 @@ fn node_error_tags_are_the_published_words() {
         NoSuchPiece => "no_such_piece",
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
+        AxisPiece => "axis_piece",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2564,9 +2566,8 @@ fn edit_inner_variant_tags_are_stable() {
 fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
-        AttrKind, Axis3, ContentPin, Dimension, DimensionError, Distribution, DocumentId,
-        EditError as E, Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId,
-        StepIdFault, VarName,
+        AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
+        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -2797,12 +2798,12 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
     // and they are tag words rather than prose.
     let mismatch = E::SlotDimensionMismatch {
-        slot: SlotId::Origin(Axis3::Y),
+        slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
     };
     let payload = edit_payload(&mismatch);
-    assert_eq!(payload.slot, Some("origin_y"));
+    assert_eq!(payload.slot, Some("axis_slide_y"));
     assert_eq!(payload.expected, Some("length"));
     assert_eq!(payload.found, Some("count"));
 
@@ -6010,10 +6011,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 15,
+        literals: 16,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the fifteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
