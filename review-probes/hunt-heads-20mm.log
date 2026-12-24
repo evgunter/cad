@@ -1,0 +1,146 @@
+BUILT iodonutz-across-off+ z=0.02 | 7.062 faces 6
+COURSE 0.018s to [1.5624999999945263e-6]
+HEAD 0.035s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.035s; | guess 0.000s in 23 looks, certified 0.035s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.5624999999945263e-6, stop: Some(Leave) }
+COURSE 0.017s to [3.141591091089793]
+HEAD 0.035s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.035s; | guess 0.000s in 23 looks, certified 0.035s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(8v3) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.5624999999945263e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.006s to [1.5624999999945263e-6]
+HEAD 0.012s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.012s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.5624999999945263e-6, stop: Some(Leave) }
+COURSE 0.006s to [3.141591091089793]
+HEAD 0.012s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.012s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(14v3) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.5624999999945263e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.006s to [1.562499999995935e-6]
+HEAD 0.013s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.013s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.562499999995935e-6, stop: Some(Leave) }
+COURSE 0.006s to [3.141591091089793]
+HEAD 0.012s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.012s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(7v7) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.562499999995935e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.017s to [1.562499999995935e-6]
+HEAD 0.038s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.038s; | guess 0.000s in 23 looks, certified 0.038s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.562499999995935e-6, stop: Some(Leave) }
+COURSE 0.021s to [3.141591091089793]
+HEAD 0.038s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.038s; | guess 0.000s in 23 looks, certified 0.038s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(10v5) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.562499999995935e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 2.046s to [0.2996306188499443]
+HEAD 3.963s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.027s; piece_within 1 x 0.000s; side 8 x 3.936s; | guess 0.000s in 23 looks, certified 3.963s, from 2.996302855750082e-1 way Way { from: 0.2996302855750082, to: 0.7974476549446285 } guess Some(0.7974476549446285) Within { reached: 0.2996306188499443, stop: Some(Leave) }
+COURSE 1.792s to [0.7974473216702215]
+HEAD 3.599s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.598s; | guess 0.000s in 23 looks, certified 3.599s, from 7.974476549446285e-1 way Way { from: 0.7974476549446285, to: 0.2996302855750082 } guess Some(0.2996302855750082) Within { reached: 0.7974473216702215, stop: Some(Leave) }
+FEET answered trim_low 1.0324681552230011e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.430745619239616e-4 worst off (read, sampled, piece) Some((0.002334743183544492, 1.0702844860377425e-12, (0.4240847945550136, 0.5485389702600829))) trim 0.000 feet 0.217
+PROBE 0.389s rest EdgeKey(13v1) on [true, true] span (0.2996302855750082, 0.7974476549446285) spline against Torus of 4 cut Rest { span: (0.2996306188499443, 0.7974473216702215), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.000s to [0.33969312326570145]
+HEAD 0.055s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.055s; piece_within 1 x 0.000s; | guess 0.055s in 3 looks, certified 0.000s, from 3.3969257616734705e-1 way Way { from: 0.33969257616734705, to: 5.943492731012239 } guess Some(0.33969312326570145) Within { reached: 0.33969312326570145, stop: Some(Leave) }
+FEET answered trim_low 1.014798009454623e-8 pieces 9 spent 9 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.006896616430579048, 0.006896616430578963, (5.593255255528081, 5.943492731012239))) trim 0.000 feet 0.032
+PROBE 0.092s rest EdgeKey(5v3) on [true, false] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969312326570145, 5.943492731012239), stops: [Some(Leave), None] } read Clear
+COURSE 0.000s to [0.33969312326570145]
+HEAD 0.001s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.001s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 3.3969257616734705e-1 way Way { from: 0.33969257616734705, to: 5.943492731012239 } guess Some(0.33969312326570145) Within { reached: 0.33969312326570145, stop: Some(Leave) }
+FEET answered trim_low 1.015019160085325e-8 pieces 9 spent 9 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.0068966164305790355, 0.006896616430578963, (5.593255255528081, 5.943492731012239))) trim 0.000 feet 0.027
+PROBE 0.068s rest EdgeKey(6v3) on [true, false] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969312326570145, 5.943492731012239), stops: [Some(Leave), None] } read Clear
+COURSE 0.000s to [1.0937499998857547e-8]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 0e0 way Way { from: 0.0, to: 0.02 } guess Some(1.0937499998857547e-8) Within { reached: 1.0937499998857547e-8, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(2v3) on [true, false] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (1.0937499998857547e-8, 0.02), stops: [Some(Leave), None] } read Clear
+COURSE 0.000s to [1.0937499998857547e-8]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 0e0 way Way { from: 0.0, to: 0.02 } guess Some(1.0937499998857547e-8) Within { reached: 1.0937499998857547e-8, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(3v3) on [true, false] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (1.0937499998857547e-8, 0.02), stops: [Some(Leave), None] } read Clear
+COURSE 0.018s to [1.562499999995935e-6]
+HEAD 0.035s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.035s; | guess 0.000s in 23 looks, certified 0.035s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.562499999995935e-6, stop: Some(Leave) }
+COURSE 0.017s to [3.141591091089793]
+HEAD 0.035s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.035s; | guess 0.000s in 23 looks, certified 0.035s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(10v5) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.562499999995935e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.000s to [0.0199999890625]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 2e-2 way Way { from: 0.02, to: 0.0 } guess Some(0.0199999890625) Within { reached: 0.0199999890625, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(2v3) on [false, true] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (0.0, 0.0199999890625), stops: [None, Some(Leave)] } read Clear
+COURSE 0.000s to [0.0199999890625]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 2e-2 way Way { from: 0.02, to: 0.0 } guess Some(0.0199999890625) Within { reached: 0.0199999890625, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(3v3) on [false, true] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (0.0, 0.0199999890625), stops: [None, Some(Leave)] } read Clear
+COURSE 0.006s to [1.562499999995935e-6]
+HEAD 0.012s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.012s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.562499999995935e-6, stop: Some(Leave) }
+COURSE 0.006s to [3.141591091089793]
+HEAD 0.012s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.012s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(7v7) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.562499999995935e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 1.931s to [0.7974479882190346]
+HEAD 3.836s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.027s; piece_within 1 x 0.000s; side 8 x 3.808s; | guess 0.000s in 23 looks, certified 3.836s, from 7.974476549446285e-1 way Way { from: 0.7974476549446285, to: 1.2996302855750081 } guess Some(1.2996302855750081) Within { reached: 0.7974479882190346, stop: Some(Leave) }
+COURSE 1.781s to [1.2996299523000718]
+HEAD 3.563s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.563s; | guess 0.000s in 23 looks, certified 3.563s, from 1.2996302855750081e0 way Way { from: 1.2996302855750081, to: 0.7974476549446285 } guess Some(0.7974476549446285) Within { reached: 1.2996299523000718, stop: Some(Leave) }
+FEET answered trim_low 1.032468053584219e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.4520603714872635e-4 worst off (read, sampled, piece) Some((0.002218853176957877, 7.66170720617465e-12, (0.922993479239294, 1.0485389702595533))) trim 0.000 feet 0.258
+PROBE 0.411s rest EdgeKey(16v1) on [true, true] span (0.7974476549446285, 1.2996302855750081) spline against Torus of 4 cut Rest { span: (0.7974479882190346, 1.2996299523000718), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.000s to [0.33969312326570145]
+HEAD 0.001s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.001s; piece_within 1 x 0.000s; | guess 0.001s in 3 looks, certified 0.000s, from 3.3969257616734705e-1 way Way { from: 0.33969257616734705, to: 5.943492731012239 } guess Some(0.33969312326570145) Within { reached: 0.33969312326570145, stop: Some(Leave) }
+FEET answered trim_low 1.014798009454623e-8 pieces 9 spent 9 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.006896616430579048, 0.006896616430578963, (5.593255255528081, 5.943492731012239))) trim 0.000 feet 0.028
+PROBE 0.068s rest EdgeKey(5v3) on [true, false] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969312326570145, 5.943492731012239), stops: [Some(Leave), None] } read Clear
+COURSE 0.000s to [0.33969312326570145]
+HEAD 0.001s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.001s; piece_within 1 x 0.000s; | guess 0.001s in 3 looks, certified 0.000s, from 3.3969257616734705e-1 way Way { from: 0.33969257616734705, to: 5.943492731012239 } guess Some(0.33969312326570145) Within { reached: 0.33969312326570145, stop: Some(Leave) }
+FEET answered trim_low 1.015019160085325e-8 pieces 9 spent 9 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.0068966164305790355, 0.006896616430578963, (5.593255255528081, 5.943492731012239))) trim 0.000 feet 0.027
+PROBE 0.068s rest EdgeKey(6v3) on [true, false] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969312326570145, 5.943492731012239), stops: [Some(Leave), None] } read Clear
+COURSE 1.812s to [-0.972851428685124]
+HEAD 3.594s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.027s; piece_within 1 x 0.000s; side 8 x 3.566s; | guess 0.000s in 23 looks, certified 3.593s, from -9.728517619597815e-1 way Way { from: -0.9728517619597815, to: -0.4750343948384154 } guess Some(-0.4750343948384154) Within { reached: -0.972851428685124, stop: Some(Leave) }
+COURSE 1.923s to [-0.4750347281130247]
+HEAD 3.848s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.847s; | guess 0.000s in 23 looks, certified 3.847s, from -4.750343948384154e-1 way Way { from: -0.4750343948384154, to: -0.9728517619597815 } guess Some(-0.9728517619597815) Within { reached: -0.4750347281130247, stop: Some(Leave) }
+FEET answered trim_low 1.032471406211253e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.4307456082617307e-4 worst off (read, sampled, piece) Some((0.0023347431859796586, 1.9251961136390605e-12, (-0.7239430783990743, -0.5994889032560495))) trim 0.000 feet 0.204
+PROBE 0.375s rest EdgeKey(18v1) on [true, true] span (-0.9728517619597815, -0.4750343948384154) spline against Torus of 4 cut Rest { span: (-0.972851428685124, -0.4750347281130247), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.000s to [5.943492183913885]
+HEAD 0.055s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.054s; piece_within 1 x 0.000s; | guess 0.054s in 3 looks, certified 0.000s, from 5.943492731012239e0 way Way { from: 5.943492731012239, to: 0.33969257616734705 } guess Some(5.943492183913885) Within { reached: 5.943492183913885, stop: Some(Leave) }
+FEET answered trim_low 1.0149375911883473e-8 pieces 9 spent 11 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.006896616430579044, 0.006896616430578957, (0.33969257616734705, 0.6899300516515057))) trim 0.000 feet 0.033
+PROBE 0.093s rest EdgeKey(5v3) on [false, true] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969257616734705, 5.943492183913885), stops: [None, Some(Leave)] } read Clear
+COURSE 0.000s to [5.943492183913885]
+HEAD 0.001s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.001s; piece_within 1 x 0.000s; | guess 0.001s in 3 looks, certified 0.000s, from 5.943492731012239e0 way Way { from: 5.943492731012239, to: 0.33969257616734705 } guess Some(5.943492183913885) Within { reached: 5.943492183913885, stop: Some(Leave) }
+FEET answered trim_low 1.0149153059678101e-8 pieces 9 spent 11 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.006896616430579032, 0.006896616430578957, (0.33969257616734705, 0.6899300516515057))) trim 0.000 feet 0.028
+PROBE 0.069s rest EdgeKey(6v3) on [false, true] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969257616734705, 5.943492183913885), stops: [None, Some(Leave)] } read Clear
+COURSE 0.000s to [1.0937499998857547e-8]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 0e0 way Way { from: 0.0, to: 0.02 } guess Some(1.0937499998857547e-8) Within { reached: 1.0937499998857547e-8, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(2v3) on [true, false] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (1.0937499998857547e-8, 0.02), stops: [Some(Leave), None] } read Clear
+COURSE 0.000s to [1.0937499998857547e-8]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 0e0 way Way { from: 0.0, to: 0.02 } guess Some(1.0937499998857547e-8) Within { reached: 1.0937499998857547e-8, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(3v3) on [true, false] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (1.0937499998857547e-8, 0.02), stops: [Some(Leave), None] } read Clear
+COURSE 0.018s to [1.5624999999945263e-6]
+HEAD 0.035s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.035s; | guess 0.000s in 23 looks, certified 0.035s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.5624999999945263e-6, stop: Some(Leave) }
+COURSE 0.018s to [3.141591091089793]
+HEAD 0.035s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.035s; | guess 0.000s in 23 looks, certified 0.035s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(8v3) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.5624999999945263e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.000s to [0.0199999890625]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 2e-2 way Way { from: 0.02, to: 0.0 } guess Some(0.0199999890625) Within { reached: 0.0199999890625, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(2v3) on [false, true] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (0.0, 0.0199999890625), stops: [None, Some(Leave)] } read Clear
+COURSE 0.000s to [0.0199999890625]
+HEAD 0.000s edges 2 | foot 4 x 0.000s; off_boundary 3 x 0.000s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 2e-2 way Way { from: 0.02, to: 0.0 } guess Some(0.0199999890625) Within { reached: 0.0199999890625, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(3v3) on [false, true] span (0.0, 0.02) line against Plane of 2 cut Rest { span: (0.0, 0.0199999890625), stops: [None, Some(Leave)] } read Clear
+COURSE 0.006s to [1.5624999999945263e-6]
+HEAD 0.013s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.012s, from 0e0 way Way { from: 0.0, to: 3.141592653589793 } guess Some(3.141592653589793) Within { reached: 1.5624999999945263e-6, stop: Some(Leave) }
+COURSE 0.006s to [3.141591091089793]
+HEAD 0.012s edges 6 | foot 25 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 2 x 0.012s; | guess 0.000s in 23 looks, certified 0.012s, from 3.141592653589793e0 way Way { from: 3.141592653589793, to: 0.0 } guess Some(0.0) Within { reached: 3.141591091089793, stop: Some(Leave) }
+PROBE 0.000s rest EdgeKey(14v3) on [true, true] span (0.0, 3.141592653589793) conic against Cylinder of 6 cut Rest { span: (1.5624999999945263e-6, 3.141591091089793), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 1.793s to [-1.4750340615638065]
+HEAD 3.550s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.027s; piece_within 1 x 0.000s; side 8 x 3.522s; | guess 0.000s in 23 looks, certified 3.549s, from -1.4750343948384155e0 way Way { from: -1.4750343948384155, to: -0.9728517619597815 } guess Some(-0.9728517619597815) Within { reached: -1.4750340615638065, stop: Some(Leave) }
+COURSE 1.894s to [-0.9728520952344397]
+HEAD 3.785s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.784s; | guess 0.000s in 23 looks, certified 3.785s, from -9.728517619597815e-1 way Way { from: -0.9728517619597815, to: -1.4750343948384155 } guess Some(-1.4750343948384155) Within { reached: -0.9728520952344397, stop: Some(Leave) }
+FEET answered trim_low 1.0324713111806014e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.452060382467369e-4 worst off (read, sampled, piece) Some((0.002218851653264723, 2.2386571763011176e-12, (-1.3494885699814647, -1.223943078399123))) trim 0.000 feet 0.169
+PROBE 0.307s rest EdgeKey(9v3) on [true, true] span (-1.4750343948384155, -0.9728517619597815) spline against Torus of 4 cut Rest { span: (-1.4750340615638065, -0.9728520952344397), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 0.000s to [5.943492183913885]
+HEAD 0.001s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.001s; piece_within 1 x 0.000s; | guess 0.001s in 3 looks, certified 0.000s, from 5.943492731012239e0 way Way { from: 5.943492731012239, to: 0.33969257616734705 } guess Some(5.943492183913885) Within { reached: 5.943492183913885, stop: Some(Leave) }
+FEET answered trim_low 1.0149375911883473e-8 pieces 9 spent 11 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.006896616430579044, 0.006896616430578957, (0.33969257616734705, 0.6899300516515057))) trim 0.000 feet 0.027
+PROBE 0.069s rest EdgeKey(5v3) on [false, true] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969257616734705, 5.943492183913885), stops: [None, Some(Leave)] } read Clear
+COURSE 0.000s to [5.943492183913885]
+HEAD 0.001s edges 6 | foot 4 x 0.000s; off_boundary 3 x 0.001s; piece_within 1 x 0.000s; | guess 0.000s in 3 looks, certified 0.000s, from 5.943492731012239e0 way Way { from: 5.943492731012239, to: 0.33969257616734705 } guess Some(5.943492183913885) Within { reached: 5.943492183913885, stop: Some(Leave) }
+FEET answered trim_low 1.0149153059678101e-8 pieces 9 spent 11 cleared held 0 stops 1 cut two-sided 0 feet 4 shortest 3.502374754841586e-1 worst off (read, sampled, piece) Some((0.006896616430579032, 0.006896616430578957, (0.33969257616734705, 0.6899300516515057))) trim 0.000 feet 0.028
+PROBE 0.069s rest EdgeKey(6v3) on [false, true] span (0.33969257616734705, 5.943492731012239) conic against Cylinder of 6 cut Rest { span: (0.33969257616734705, 5.943492183913885), stops: [None, Some(Leave)] } read Clear
+COURSE 1.754s to [-1.4750340615638065]
+HEAD 3.511s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.511s; | guess 0.000s in 23 looks, certified 3.511s, from -1.4750343948384155e0 way Way { from: -1.4750343948384155, to: -0.9728517619597815 } guess Some(-0.9728517619597815) Within { reached: -1.4750340615638065, stop: Some(Leave) }
+COURSE 1.880s to [-0.9728520952344397]
+HEAD 3.763s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.762s; | guess 0.000s in 23 looks, certified 3.762s, from -9.728517619597815e-1 way Way { from: -0.9728517619597815, to: -1.4750343948384155 } guess Some(-1.4750343948384155) Within { reached: -0.9728520952344397, stop: Some(Leave) }
+FEET answered trim_low 1.0324713111806014e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.452060382467369e-4 worst off (read, sampled, piece) Some((0.002218851653264723, 2.2386571763011176e-12, (-1.3494885699814647, -1.223943078399123))) trim 0.000 feet 0.168
+PROBE 0.305s rest EdgeKey(9v3) on [true, true] span (-1.4750343948384155, -0.9728517619597815) spline against Torus of 4 cut Rest { span: (-1.4750340615638065, -0.9728520952344397), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 1.919s to [0.7974479882190346]
+HEAD 3.829s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.828s; | guess 0.000s in 23 looks, certified 3.829s, from 7.974476549446285e-1 way Way { from: 0.7974476549446285, to: 1.2996302855750081 } guess Some(1.2996302855750081) Within { reached: 0.7974479882190346, stop: Some(Leave) }
+COURSE 1.804s to [1.2996299523000718]
+HEAD 3.613s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.612s; | guess 0.000s in 23 looks, certified 3.612s, from 1.2996302855750081e0 way Way { from: 1.2996302855750081, to: 0.7974476549446285 } guess Some(0.7974476549446285) Within { reached: 1.2996299523000718, stop: Some(Leave) }
+FEET answered trim_low 1.032468053584219e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.4520603714872635e-4 worst off (read, sampled, piece) Some((0.002218853176957877, 7.66170720617465e-12, (0.922993479239294, 1.0485389702595533))) trim 0.000 feet 0.175
+PROBE 0.311s rest EdgeKey(16v1) on [true, true] span (0.7974476549446285, 1.2996302855750081) spline against Torus of 4 cut Rest { span: (0.7974479882190346, 1.2996299523000718), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 1.944s to [0.2996306188499443]
+HEAD 3.889s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.888s; | guess 0.000s in 23 looks, certified 3.888s, from 2.996302855750082e-1 way Way { from: 0.2996302855750082, to: 0.7974476549446285 } guess Some(0.7974476549446285) Within { reached: 0.2996306188499443, stop: Some(Leave) }
+COURSE 1.800s to [0.7974473216702215]
+HEAD 3.596s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.595s; | guess 0.000s in 23 looks, certified 3.596s, from 7.974476549446285e-1 way Way { from: 0.7974476549446285, to: 0.2996302855750082 } guess Some(0.2996302855750082) Within { reached: 0.7974473216702215, stop: Some(Leave) }
+FEET answered trim_low 1.0324681552230011e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.430745619239616e-4 worst off (read, sampled, piece) Some((0.002334743183544492, 1.0702844860377425e-12, (0.4240847945550136, 0.5485389702600829))) trim 0.000 feet 0.218
+PROBE 0.372s rest EdgeKey(13v1) on [true, true] span (0.2996302855750082, 0.7974476549446285) spline against Torus of 4 cut Rest { span: (0.2996306188499443, 0.7974473216702215), stops: [Some(Leave), Some(Leave)] } read Clear
+COURSE 1.788s to [-0.972851428685124]
+HEAD 3.573s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.572s; | guess 0.000s in 23 looks, certified 3.573s, from -9.728517619597815e-1 way Way { from: -0.9728517619597815, to: -0.4750343948384154 } guess Some(-0.4750343948384154) Within { reached: -0.972851428685124, stop: Some(Leave) }
+COURSE 1.918s to [-0.4750347281130247]
+HEAD 3.829s edges 4 | foot 31 x 0.000s; off_boundary 2 x 0.000s; piece_within 1 x 0.000s; side 8 x 3.828s; | guess 0.000s in 23 looks, certified 3.829s, from -4.750343948384154e-1 way Way { from: -0.4750343948384154, to: -0.9728517619597815 } guess Some(-0.9728517619597815) Within { reached: -0.4750347281130247, stop: Some(Leave) }
+FEET answered trim_low 1.032471406211253e-8 pieces 43 spent 79 cleared held 4 stops 18 cut two-sided 0 feet 21 shortest 2.4307456082617307e-4 worst off (read, sampled, piece) Some((0.0023347431859796586, 1.9251961136390605e-12, (-0.7239430783990743, -0.5994889032560495))) trim 0.000 feet 0.204
+PROBE 0.374s rest EdgeKey(18v1) on [true, true] span (-0.9728517619597815, -0.4750343948384154) spline against Torus of 4 cut Rest { span: (-0.972851428685124, -0.4750347281130247), stops: [Some(Leave), Some(Leave)] } read Clear
+ROW iodonutz-across-off+ z=0.02 p=0 | on | 68.839 | Embedded
