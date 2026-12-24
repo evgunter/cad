@@ -2,8 +2,9 @@
 id: a-torus-limb-twos-sampled-residual-overshoots-its-span-bound-by-rounding
 kind: issue
 title: A torus carrier's limb-two span bound is overshot by its sampled residual past the test's 1e-9 slack (fuzz seed, red on main)
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-24
 ---
 
 
@@ -49,3 +50,7 @@ Red on SPLITDOOR's PR 6424 at 35eb6409a5. That PR touches no part of `ssi/`. The
 (a cut point again), residual `9.269270029140466e-9` over its bound
 `9.269270008214833e-9`, a spindle torus (minor radius `0.00127` over major
 `0.00098`). It reproduces locally with main's `geom-brep` sources.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 6573 answered the open question on this row's sibling (`main-red-a-torus-carriers-limb-two-residual-exceeds-its-bound-by-rounding`): the bound holds in exact arithmetic, and the sample's own rounding at its distance from the origin was over the test's slack. The slack now charges that rounding. The test is now `a_torus_carriers_limb_two_holds_its_sampled_distance`, and it draws ring tori only.

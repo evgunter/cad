@@ -15,7 +15,7 @@ The node pass mints a cone face's crossing tangency inside both faces (`topo` `b
 
 - default ε (1e-9): `Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, … })))` on the check `EndpointEnd` (sample 8). With `K` first, `ResidualExceeded`, margin `1.54e-8` (past the band's `1e-8`); with `K` second, `Escalated` at `carrier_endpoint_end`, margin `1.09e-9` (in band). Hosted probe 51081677825, all six runs, on the branch with main `7ee36845e52` merged. On the head before that merge the second review read `rod ∖ K` as `ResidualExceeded` too (margin `1.55e-8`).
 - 1e-6: `CurvedPierceEscalated { conic_quadric_sub_side }`, `K`'s base rim against the rod's wall, naming `K`'s operand (probe 51081684857).
-- 1e-12: `Escalated { ruling_tangency }` in the section (probe 51081691125), as the 1e-12 item `a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12` reads elsewhere.
+- 1e-12: `Escalated { ruling_tangency }` in the section (probe 51081691125), as `a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band` reads elsewhere.
 
 None is a kernel invariant by `op_census::kernel_invariant`. Pinned by `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs` `a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order`, per ε as above.
 

@@ -250,10 +250,9 @@ impl<T: Decide> FaceRun<T> {
         at: Point3<T>,
     ) -> Self {
         let climb = offset.dot(axis);
-        let along = climb.unit_sign();
-        let away = axis * along;
+        let away = axis * (climb / climb.abs());
         let base = away.dot(at - Point3::origin());
-        let stretch = offset.norm() / (climb * along);
+        let stretch = offset.norm() / climb.abs();
         let (out, inward) = (
             (cover.support(away) - base) * stretch,
             (cover.support(-away) + base) * stretch,

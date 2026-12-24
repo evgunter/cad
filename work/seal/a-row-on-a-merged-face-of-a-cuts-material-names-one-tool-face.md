@@ -1,11 +1,11 @@
 ---
 id: a-row-on-a-merged-face-of-a-cuts-material-names-one-tool-face
 kind: issue
-title: A row naming a merged face of a cut's material is restated on the first tool face that face holds
+title: A cut by a fused tool spells a merged face, and a seam beside one, by the tool face least in key order, and names no vertex the union minted where outlines cross
 status: open
 opened: 2026-11-12
 priority: P3
-cost: E
+cost: M
 refs: [a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections]
 ---
 
@@ -34,3 +34,11 @@ A row on a merged face of a cut's material is stated by the faces that hold it, 
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`, PR 7602)
 
 The analogue this row cites, `respell_through_cuts` refusing `RechartedRowUnstated` at a sphere re-chart, is gone: that PR retires the re-chart and the refusal with it. `respell_through_cuts` now reads each cell through the cuts' division rows, one cell for one. The row's own shape, a merged face of the material, is unchanged.
+
+## Merged from a-fused-tools-minted-cells-are-spelled-by-arena-order-and-unnamed (2026-12-24, cost E → M for the whole)
+
+From the delta review of PR 6860, read from code and not measured:
+- **The seam's pick.** `seam_faces` takes `first_held` on each side, the least `FaceKey` among the tool faces the material face holds. The faces lie on one plane, so the line lies on the chosen face's carrier, but the chosen face may not reach the seam, and the pick follows arena order, which NS1 forbids a name to read. It needs three or more solids in one fused group, and no fixture builds one.
+- **Crossing vertices.** In `big − cross` (the crossing-outline fixture), the two vertices the union minted where the tool's outlines cross are grafted under the material's keys with no naming row. `crossings` re-spells coincidence rows only. Whether the editor names such vertices from their edges is untested.
+
+Done when a three-solid fused group with a seam beside a merged face is built and the seam is spelled by a face that reaches it, chosen by no arena order, and an editor row names a crossing vertex of a fused cut, stably across a reorder of the tool's pieces.
