@@ -426,3 +426,29 @@ fn a_pinned_square_turned_6_0_is_embedded() {
 fn a_pinned_square_turned_6_2_is_embedded() {
     turned_short_of_a_full_turn(6.2, 4, true);
 }
+
+fn zz_count<T: Scalar>(shape: &str, body: &Body<T>) {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (pose, b) in poses(body) {
+        let mut open = 0;
+        let mut all = 0;
+        for (e, _) in b.edges() {
+            all += 1;
+            let got = topo::edge_wedge(&b, e, band);
+            let unread = !matches!(got, Some(geom_brep::WedgeVerdict::Crease { .. } | geom_brep::WedgeVerdict::Seam { .. } | geom_brep::WedgeVerdict::End { .. }));
+            if unread {
+                open += 1;
+            }
+            println!("ZZ   {shape} {} {pose}: {e:?} unread={unread} {}", T::NAME, format!("{got:?}").chars().take(330).collect::<String>());
+        }
+        println!("ZZ {shape} {} {pose}: {open} of {all} not a class", T::NAME);
+    }
+}
+
+#[test]
+fn zz_table() {
+    zz_count("pinned corner", &pinned_corner::<f64>());
+    zz_count("pinned corner", &pinned_corner::<Interval>());
+    zz_count("lune", &lune::<f64>().unwrap());
+    panic!("ZZ done");
+}
