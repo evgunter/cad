@@ -174,6 +174,7 @@ coincidence, so it names none.
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
 | `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
+| `ContainRead::Vertex` at a short piece's midpoint (now `ReduceUnraisedRead::PieceMidpointAtEnd`) | the piece is read where it leaves a corner |
 | `RimWedgeRead::CoverPiece` (now `RimWedgeUnraisedRead`, as the next) | the stretch has no length and is passed over |
 | `RimWedgeRead::CoverCrossing` | a candidate more, which must still decide on the locus and inside the edge |
 
@@ -203,7 +204,7 @@ escalation of the family that decided it.
   carries it) and `ReadFault`,
   `link::Unread`,
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
-  `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
+  and `DescribeRefusal::OffFace`.
 
 Two of these sites choose the question by comparing the key today:
 `join.rs` (`CcDecision::Parallel` raises `CylinderAxes`) and

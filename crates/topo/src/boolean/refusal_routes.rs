@@ -4018,6 +4018,7 @@ pub(in crate::boolean) mod tests {
             (R::SphereSphereNested, sphere(SphereQuestion::Nested)),
             (R::SharedRecordPoints, BooleanDecision::VertexOnVertex),
             (R::CarriedMintedMeeting, BooleanDecision::VertexOnVertex),
+            (R::OneVertex, BooleanDecision::VertexOnVertex),
             (R::SphereCutHitPole, sphere(SphereQuestion::CutIn)),
             (R::SphereCutVertex, sphere(SphereQuestion::CutIn)),
             (R::SphereCutArcSeam, sphere(SphereQuestion::CutIn)),
