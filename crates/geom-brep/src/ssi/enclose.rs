@@ -1197,7 +1197,7 @@ impl ChartPhi<'_> {
     /// `form`'s `∇f` over the window `w` of the wall, in the frame both
     /// are written in: the form's gradient over the wall's box there (the
     /// plane's unit normal).
-    fn gradient<T: CertifiedBounds>(
+    pub(crate) fn gradient<T: CertifiedBounds>(
         form: &super::residual::ImplicitForm,
         boxes: &NurbsBoxes<'_, T>,
         w: Option<UvWindow>,
@@ -1406,6 +1406,23 @@ impl ChartMargin {
     }
 }
 
+/// `∇φ` along the chart direction `across` over the window `rect`, as
+/// [`chart_transverse_margin`] reads it before its metre scale: zero-free
+/// where that margin is, and its sign is the section's sense along the
+/// direction `across` was turned from.
+pub(super) fn chart_transverse<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    phi: ChartPhi<'_>,
+    rect: UvWindow,
+    across: (f64, f64),
+) -> Interval {
+    let e = [Interval::point(across.0), Interval::point(across.1)];
+    let seated = phi.seat(boxes, Some(rect));
+    let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(rect));
+    let first = seated.boxes.transverse_readings(rect, n, e[0], e[1]);
+    slope_across(boxes, phi, (rect, e), first.along)
+}
+
 #[cfg(test)]
 std::thread_local! {
     /// How many windows' margins this thread has read
@@ -1498,14 +1515,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     let per = certified_hi(Interval::point(stretch) * Interval::point(gradient));
     let least = certified_lo(Interval::point(stretch_inf) * Interval::point(norm_inf(&n)));
     let den = (least > 0.0).then(|| Interval::from_bounds(least.min(per), per));
-    let along = along_at_corners(boxes, phi, (rect, [ex, ey]), along);
-    // The reading about the middle costs several times the first, so a
-    // slope the first holds off zero answers alone.
-    let slope = if super::exhaust::excludes_zero(along) {
-        along
-    } else {
-        met_about(along, phi.about_middle(boxes, rect).as_ref(), [ex, ey])
-    };
+    let slope = slope_across(boxes, phi, (rect, [ex, ey]), along);
     Ok(match tube_margin(slope) {
         None => ChartMargin::Refused,
         Some(Clearance::Clear(i)) => ChartMargin::Read(Clearance::Clear(match den {
@@ -1517,6 +1527,24 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
             None => Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
         })),
     })
+}
+
+/// `first`, `φ`'s slope over the window along the chart direction `e` as
+/// its middle's frame reads it, met with its readings at the corners
+/// ([`along_at_corners`]) and, where it still holds zero, about the middle
+/// ([`met_about`]), which costs several times the first.
+fn slope_across<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    phi: ChartPhi<'_>,
+    (w, e): (UvWindow, [Interval; 2]),
+    first: Interval,
+) -> Interval {
+    let along = along_at_corners(boxes, phi, (w, e), first);
+    if super::exhaust::excludes_zero(along) {
+        along
+    } else {
+        met_about(along, phi.about_middle(boxes, w).as_ref(), e)
+    }
 }
 
 /// The share of a slope's far end its near one must reach for the slope

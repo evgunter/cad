@@ -13,6 +13,7 @@
 //! read field by field.
 
 pub mod collapsed;
+pub mod hairpin;
 pub mod held_arc;
 pub mod walls;
 

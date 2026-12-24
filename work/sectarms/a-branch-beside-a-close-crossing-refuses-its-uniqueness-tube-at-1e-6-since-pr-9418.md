@@ -2,8 +2,9 @@
 id: a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418
 kind: issue
 title: geom-brep: the branch beside a close crossing (gap 1e-4) refuses at 1e-6 since PR 9418: the uniqueness tube's narrowest box holds four boundary solutions
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-23
 priority: P2
 cost: M
 ---
@@ -47,3 +48,14 @@ Reproduce:
       -E 'test(=m5_pr7_ssi::a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature)'
 
 (the pinned row passes; take the pin off to see the refusal)
+
+## Closed (2026-12-23)
+
+The march at gap 1e-4 and 1e-6 first lays a carrier that doubles back
+along its own arc by 5.2 ε. Nothing read how a carrier runs along its
+arc, so that carrier went on to the later steps, and the section refused
+on a box holding four boundary solutions. The certificate now holds a
+carrier to running its arc once
+(`a-spline-carriers-reversal-between-stations-certifies-into-a-finished-body`):
+it refuses the first carrier, and the next one certifies. Both arms
+certify at 1e-6, and the pin is off.

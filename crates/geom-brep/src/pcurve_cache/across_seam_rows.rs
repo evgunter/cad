@@ -112,6 +112,18 @@ macro_rules! at_rest {
     }};
 }
 
+/// Whether an edge's limbs refuse its carrier for coming back past where it
+/// has been.
+fn comes_back(got: &Result<(), PlaneNurbsRefusal>) -> bool {
+    matches!(
+        got,
+        Err(PlaneNurbsRefusal::TubeNotOneArc {
+            cause: crate::ssi::OneArcRefusal::ComesBack { .. },
+            ..
+        })
+    )
+}
+
 /// A span named: its parameters, the image's `u` at its two ends, and how
 /// many seam lines the image crosses.
 type Across = (&'static str, (f64, f64), (f64, f64), usize);
@@ -174,7 +186,9 @@ fn an_image_breaks_on_the_seam_and_is_placed_by_its_middle() {
 
 /// **An edge across a seam certifies at all three limbs**, beside a plane:
 /// at rest at both scalars, on the wall and on the wall with its channels
-/// exchanged, and on domains whose length no double holds.
+/// exchanged, and on domains whose length no double holds. A span longer
+/// than a lap has an image, and is no edge: it runs past its own start, and
+/// is refused as coming back.
 ///
 /// *Breaks if* limb 3 reads the whole image on the one rectangle (it refuses
 /// at the side); if a piece past a seam is not moved into the domain.
@@ -189,6 +203,11 @@ fn an_edge_across_a_seam_certifies_beside_a_plane() {
     for tilt in [(0.0, 0.0), (0.2, 0.1)] {
         for (name, span, _, _) in ACROSS {
             let (carrier, wall) = (section(tilt, span), tube());
+            if span.1 - span.0 > 1.0 {
+                let got = at_rest!(f64, &carrier, span, tilt, &wall).map(drop);
+                assert!(comes_back(&got), "{name}, {tilt:?}: {got:?}");
+                continue;
+            }
             read(name, &carrier, span, tilt, &wall);
             read(name, &carrier, span, tilt, &wall.transposed());
         }
@@ -240,6 +259,44 @@ fn an_edge_across_a_seam_certifies_on_two_nets() {
             )
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         }
+    }
+}
+
+/// **A loop across a seam runs round once**: the tube's section from
+/// `u = −0.3` once round certifies, and one that runs 3 ε past its own
+/// start, on the other side of the seam, is refused as coming back, beside
+/// a plane and beside a net.
+///
+/// *Breaks if* the carrier is read piece by piece between the seams: each
+/// piece passes no start of its own.
+#[test]
+fn a_loop_across_a_seam_runs_round_once() {
+    let flat = (0.0, 0.0);
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let at = |x: f64, y: f64| Point3::new(x, y, 0.5);
+    let sheet = NurbsSurface::new(
+        knots(),
+        knots(),
+        vec![at(-2.0, -2.0), at(-2.0, 2.0), at(2.0, -2.0), at(2.0, 2.0)],
+        vec![1.0; 4],
+    )
+    .unwrap();
+    let lever = || geom_core::test_support::fixture_lever(1.0);
+    let read = |past: f64| {
+        let span = (-0.3, 0.7 + past);
+        let carrier = section(flat, span);
+        [
+            at_rest!(f64, &carrier, span, flat, &tube()).map(drop),
+            nurbs_pair_limbs(&carrier, span, &tube(), &sheet, lever(), band()).map(drop),
+        ]
+    };
+    for got in read(0.0) {
+        assert!(got.is_ok(), "once round: {got:?}");
+    }
+    let near = section(flat, (-0.3, 0.7));
+    let speed = (near.eval(-0.299) - near.eval(-0.3)).norm() / 1e-3;
+    for got in read(3.0 * band().zero() / speed) {
+        assert!(comes_back(&got), "3 ε past the start: {got:?}");
     }
 }
 

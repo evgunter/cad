@@ -850,6 +850,9 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 "the image stated for an arc rim on its spline wall did not certify: {}",
                 exact_arc_rim_words(*iso)
             ),
+            Self::TubeNotOneArc { rungs: 0, cause } => {
+                write!(f, "no uniqueness tube was tried, since {cause}")
+            }
             Self::TubeNotOneArc { cause, .. } => write!(
                 f,
                 "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
@@ -2317,7 +2320,11 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     }
     // The tube is owed unless the pair's section states, for this pose,
     // the crossing angle's floor and the tube's clearance (C2).
-    if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
+    // Those say where the section runs, and not that the carrier runs it
+    // once, which is read in the tube they state.
+    if let Ok(bounds) = crate::intersect::tube_bounds(carrier, params, s1, s2, band)
+        && crate::ssi::certify::runs_once_within(&piece, (s1, s2), (bounds.radius, band.zero()))
+    {
         return Ok(());
     }
     if let Some(operand) = [s1, s2]
@@ -3428,6 +3435,9 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 verdict.margin(),
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
+            Self::TubeNotOneArc { rungs: 0, cause } => {
+                write!(f, "no uniqueness tube was tried, since {cause}")
+            }
             Self::TubeNotOneArc { cause, .. } => write!(
                 f,
                 "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
@@ -4065,6 +4075,9 @@ mod tests {
             OneArcRefusal::Count { solutions: 4 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
+            OneArcRefusal::ComesBack { by: 0.2 },
+            OneArcRefusal::TurnsBack { by: Some(0.2) },
+            OneArcRefusal::TurnsBack { by: None },
             OneArcRefusal::Undecided(undecided.erased()),
             OneArcRefusal::EndUndecided {
                 end: 0,
