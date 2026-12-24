@@ -1325,7 +1325,7 @@ fn a_cut_along_a_cylinders_axis_refuses_its_rims_tie_at_interval() {
     };
     assert_eq!(
         diag.predicate,
-        Some(topo::SplitOrderRead::OrderU.key()),
+        Some(topo::SplitOrderRead::OrderU.erased()),
         "{err:?}"
     );
 }

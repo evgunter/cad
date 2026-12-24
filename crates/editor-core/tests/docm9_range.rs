@@ -1330,6 +1330,18 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             param: editor_core::SpokenVar::new(editor_core::VarId::new(0, 0), None)
         })
     );
+    // The defined variable itself, asked for by name, is told from an
+    // absent one: it has a recourse.
+    let defined = *driven
+        .node(extrude)
+        .and_then(|n| n.expr(SlotId::Distance))
+        .expect("the extrude reads its distance");
+    assert_eq!(
+        derive(&driven, &RangeField::Param(defined), seed, tol()),
+        Err(RangeRefusal::ParamIsDefined {
+            param: driven.spoken_var(defined)
+        })
+    );
 }
 
 /// **The door's read order**: whether THIS node carries the slot is
