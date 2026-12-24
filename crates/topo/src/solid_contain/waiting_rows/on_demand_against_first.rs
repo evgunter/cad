@@ -571,3 +571,61 @@ fn a_side_read_over_a_box_is_every_members() {
         );
     }
 }
+
+/// **Points whose first schedule ray runs nearly along an edge of the L,
+/// some bands clear of it**: no answer of the point reader is another side
+/// than the point's. Red on the parent too: the gap's lower end, less its
+/// rounding over the lines' angle, reaches zero, and the edge is read met
+/// by a ray that misses it.
+#[test]
+#[ignore = "red here and on the parent: an edge the ray clears is read met where the lines are nearly parallel"]
+fn a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let mut rng = Rng::from_seed(7);
+    let (mut asked, mut wrong) = (0, 0);
+    for _ in 0..200 {
+        let mut lean = || 10f64.powf(rng.range(-7.0, -4.5)) * [-1.0, 1.0][rng.below(2)];
+        let k = Vec3::new(1.0, lean(), lean()).normalize();
+        let u = k.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+        let w = k.cross(u);
+        let turn = [[k.x, -u.x, w.x], [k.y, -u.y, w.y], [k.z, -u.z, w.z]];
+        let turn = turn.map(|r| r.map(|x: f64| x));
+        let turn = if turn[1][1] < 0.0 {
+            turn.map(|r| [r[0], -r[1], -r[2]])
+        } else {
+            turn
+        };
+        let body = ell(MIDDLE, turn, tol);
+        let sel = SolidFaces::of_body(&body).unwrap();
+        for _ in 0..20 {
+            let [_, _, _, _, h] = MIDDLE;
+            let off = rng.range(11.0, 200.0) * eps;
+            let (s, c) = rng.range(0.0, core::f64::consts::TAU).sin_cos();
+            // A point of the edge along `x` on top at `y = 0`, moved off it,
+            // and back along the ray to before the body.
+            let at = turned(turn, [rng.range(0.0, 0.9), off * c, h + off * s]);
+            let q = [at[0] - 1.5, at[1], at[2]];
+            let (inside, clear) = in_ell(MIDDLE, turn, q);
+            if clear < 20.0 * eps {
+                continue;
+            }
+            let read = point_in_solid_faces(&sel, Point3::new(q[0], q[1], q[2]), band, tol);
+            asked += 1;
+            let want = if inside {
+                SolidContainment::In
+            } else {
+                SolidContainment::Out
+            };
+            if read.as_ref().is_ok_and(|r| *r != want) {
+                wrong += 1;
+                if wrong <= 3 {
+                    println!("WRONG {read:?} at {q:?}, turn {turn:?}");
+                }
+            }
+        }
+    }
+    println!("asked {asked}, wrong {wrong}");
+    assert_eq!(wrong, 0, "of {asked}");
+}
