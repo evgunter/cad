@@ -1596,16 +1596,16 @@ impl Mints {
         [Operand::A, Operand::B]
             .into_iter()
             .flat_map(|edge_of| {
-                self.of(edge_of)
-                    .zip(&self.vertices[edge_of.index()])
-                    .filter_map(move |((parent, ..), &(_, by))| match by {
-                        Cell::Vertex(vertex) => Some(Landed {
+                self.of(edge_of).filter_map(move |(parent, on, _)| {
+                    match self.minted_by(edge_of, on) {
+                        Some(Cell::Vertex(vertex)) => Some(Landed {
                             edge_of,
                             vertex,
                             edge: self.root(edge_of, parent),
                         }),
-                        Cell::Edge(_) | Cell::Face(_) => None,
-                    })
+                        Some(Cell::Edge(_) | Cell::Face(_)) | None => None,
+                    }
+                })
             })
             .collect()
     }
