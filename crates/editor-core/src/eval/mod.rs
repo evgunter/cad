@@ -56,7 +56,7 @@ pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
-pub(crate) use framed::{Frame, GraftIn, Uncountable};
+pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
@@ -7149,8 +7149,11 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
         parted: doc
             .appearance()
             .keys()
-            .map(|key| key.at)
-            .filter(|&body| doc.reaches_instance(body))
+            .filter(|key| {
+                doc.read_of(crate::doc::NameCarrier::of_key(key))
+                    .parts(&key.name)
+            })
+            .cloned()
             .collect(),
     };
     appearance::resolve(doc.appearance(), order, &states, &reads)

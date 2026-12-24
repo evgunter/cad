@@ -201,3 +201,5 @@ measured regression, the ruling it forced, and the shell grain).
   - **Narrowing the tier-1 check at a door's end is not proposed.** Both designers recommended it, and it is quadratic along a chain as the rest is. But it walks keys only, Ev chose it once per door (PR 2305), and nothing has measured it on a long chain. `perf/cut-quadratics` measures it, and the storage copy.
   - **The containers are means**: the index, and how storage is shared.
 - 2026-12-24 — **For whoever takes `a-unions-fold-of-a-family-grows-faster-than-its-members` (DOCTAIL):** a designer read the same two candidates and adds that the fold finishes its whole accumulation at every step, which `[operations.local]` in PR 10510 would end.
+
+- 2026-12-24 — **Ev, PR 10510, on question 1: "yes, absolutely!"** `[operations.local]` lands: an operation does work only for what it changed. Question 2, names, is still open, with a doubt of Ev's about eroding "the repointing [is] an explicit step". It is weighed again, and tried by experiment, before it is answered.
