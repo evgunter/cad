@@ -1495,7 +1495,9 @@ impl ChartEscape {
 /// only for an escape. A bound, where `chart_cover`'s `Past::over` is a
 /// scalar for the band to decide.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: the metre of limb 2's hold
-fn escape_meter<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> impl Fn((f64, f64)) -> f64 {
+pub(crate) fn escape_meter<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+) -> impl Fn((f64, f64)) -> f64 {
     let at = |x: f64| Interval::from_bounds(x, x);
     let arms = core::cell::OnceCell::new();
     move |(over_u, over_v)| {
