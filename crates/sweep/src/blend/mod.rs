@@ -2971,11 +2971,9 @@ impl BlendError {
                 // A limit of the kernel's chart reading is no margin of
                 // the wedge's: no size or tolerance is offered for it.
                 let ending = door.map(|door| {
-                    if escalation.rung().is_chart_limit() {
-                        geom_brep::recourse::not_yet(RefusedArm::Undecided(&diag), door)
-                    } else {
-                        decision.recourse(RefusedArm::Undecided(&diag), door)
-                    }
+                    escalation
+                        .limit_ending(door)
+                        .unwrap_or_else(|| decision.recourse(RefusedArm::Undecided(&diag), door))
                 });
                 write!(
                     f,
@@ -3356,6 +3354,25 @@ mod recourse_tests {
                 offers && tightens,
                 "{want:?}: {text}"
             );
+        }
+    }
+
+    /// **A requested edge's wedge whose walk spent its cap ends as the
+    /// kernel's limit**, and one no bound reads as no way through yet.
+    /// Mutant: the spent arm taken out of `WedgeEscalation::limit_ending`.
+    #[test]
+    fn a_wedge_whose_walk_spent_its_cap_is_the_kernels_limit() {
+        use crate::swept::must_carry_fixtures::{span, spent_span};
+        for (escalation, ending) in [
+            (spent_span(), geom_core::KERNEL_LIMIT_RECOURSE),
+            (span().escalation(), geom_core::NOT_YET_ENDING),
+        ] {
+            let text = BlendError::WedgeUnsettled {
+                edge: EdgeKey::default(),
+                wedge: UnsettledWedge::InBand(escalation),
+            }
+            .render(geom_brep::recourse::Reading::Build);
+            assert!(text.ends_with(ending), "{text}");
         }
     }
 

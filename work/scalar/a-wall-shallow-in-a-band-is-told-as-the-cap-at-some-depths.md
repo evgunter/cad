@@ -4,9 +4,11 @@ kind: issue
 title: A wall shallow in a band is told that work ran out at some depths
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
-**P3.** Which of two words a refusal ends on is wrong at some depths. The
+Which of two words a refusal ends on is wrong at some depths. The
 request is refused either way, with the same recourse.
 
 `crates/sweep/src/blend/reach.rs`, `leads_to_floor`: a clearance walk that is out
