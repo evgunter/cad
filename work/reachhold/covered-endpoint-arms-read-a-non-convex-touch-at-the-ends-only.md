@@ -130,15 +130,19 @@ What is still refused:
   the record
   (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
   as the same rod on a puck with no vertex at either touch already did.
-- **A rod whose ruling cuts a chord of the rim that rises a few `√ε` or
-  less over it.** The rim arc is in band of the wall over the whole
-  chord. Started beside one of its touches, off the ruling, it now has a
-  vertex at each touch as well as its own start, and at some starts the
-  sector reading at one of them escalates (`Coincidence(SectorSide)`,
-  `EntersRead::Enters`). ∖ and ∩ refuse with ∪ there; they built right
-  before, and ∪ built with the far touch unrecorded.
-- A circle in a torus's tangent plane, one end on the tangent circle,
-  refuses at the arm: `curve_face::cross` answers it with the whole edge,
-  and a conic can come near a circle without meeting it as well as meet
-  it. So does any conic short enough that its stretch by a tangent circle
-  is the whole of it. No boolean tried hands the arm those poses.
+- **A rim arc that starts beside the ruling, near the edge of the strip
+  that is in band of the rod's wall.** The strip is `√(2rε)` to either
+  side of the ruling, for a rod of radius `r`. Where the arc starts short
+  of the ruling by about 0.7 to 1 of that, and so crosses it just after
+  its start, it now has a vertex at the crossing as well as its own
+  start. The sector reading escalates there
+  (`Coincidence(SectorSide)`, `EntersRead::Enters`), and ∖ and ∩ refuse
+  with ∪. They built right before, and ∪ built with the far touch
+  unrecorded. How far the chord rises over the ruling does not matter:
+  rods at 0.3 to 0.97 of the puck's radius refuse alike, at each `ε`.
+- A circle or an ellipse in a torus's tangent plane, one end on the
+  tangent circle, refuses at the arm wherever it is in band on the face.
+  An ellipse there can come near the circle without meeting it, and the
+  crossing reading can run that approach together with another in one
+  stretch. A conic on a torus refuses alike. No boolean tried hands the
+  arm those poses.
