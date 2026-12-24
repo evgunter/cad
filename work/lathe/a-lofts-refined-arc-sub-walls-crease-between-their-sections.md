@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-14
 priority: P1
 cost: H
-design: true
 ---
 
 
@@ -196,3 +195,59 @@ the number of sections whose arcs differ in angle.
 The model's 80° crease on 300°, 200°, 340°, against 8.41° measured, is
 spacing along the loft: the kernel spaces the sections by chord length, and
 the same skin at even spacing creases 81.8°.
+
+## The two forms timed side by side (2026-12-24, `lathe/loft-probe`)
+
+Seconds, "a Boolean that cuts the wall's cap rim (the lily: its union) / the mass after it". eps 1e-9, medians of three unless marked, one machine; runs vary by up to a third (the lily's fit by more). "Switches on" is four savings in the readers. Three reuse a value already computed; the uniform weight changes the bounds, and that they still enclose is sampled and not proved. The mass keeps its u-slice between v nodes, the arm's cells are memoized, a uniform weight stays at degree 0 along v, and the edge certificate is memoized with its record replayed.
+
+| body (distinct arc angles) | wall | u-degree | main as it is | switches on |
+|---|---|---|---|---|
+| circ2 (1) | today's | 2 | 4.9 / 1.4 | 2.2 / 0.9 |
+| | exact | 3 | 9.7 / 5.1 | 4.4 / 1.9 |
+| | fit | 7 | 33.2 / 5.2 | 14.4 / 2.7 |
+| row (3) | today's | 2 | refused at its finish | refused |
+| | exact | 7 | 14.1 / 12.4 | 6.2 / 3.4 |
+| | fit | 7 | 21.5 / - | 8.3 / 1.8 |
+| rows5 (5) | today's | 2 | refused at its finish | refused |
+| | exact | 11 | 74 / 47 | 31 / 17 |
+| | fit | 7 | 87 / 13 | 31 / 6.1 |
+| lily leaf (17) | today's | 2 | 132 / 18 | 56 / 18 |
+| | exact | 34 | nothing reads it | nothing reads it |
+| | fit | 7 | 475 / 38 (one run) | 169 / 33 |
+| | fit | 5 | not run | 188 / 27 (one run) |
+
+(row's fit mass is with a reader's known end-row defect put right.)
+
+Other facts. The exact wall's u-degree is 2n + 1 for n distinct angles. An exact wall of ten angles (degree 21) finishes in 27 s and its mass takes 71 s; from degree 25 an eps-wide wall does not finish. The fit's pieces at 1e-6 / 1e-9 / 1e-12: 12 / 36 / 112 at degree 5, 6 / 14 / 32 at degree 7. The fit's volumes are the tighter: rows5 19.053447 +- 1.3e-5 against 19.053445 +- 1.1e-3.
+
+Without the uniform weight, the three other savings alone, on a machine that
+read slower that hour: circ2 today 3.3 / 0.8, exact 7.3 / 2.2; row exact
+10.1 / 3.5, fit 11.9 / 1.3.
+
+The volume's width, exact against the degree-7 fit. Uncut: row 7.8e-6 (met)
+against 1.9e-5 (work budget spent); rows5 9.9e-6 (met) against 2.8e-5 (spent).
+After the rim cut: row exact 8.1e-6 (met); rows5 exact 9.7e-4 (spent), fit
+1.0e-5 (met).
+
+With four angles (degree 9) the uncut volume meets its target at 4.8e-6 and
+the cut one misses at 3.8e-5; with six (degree 13) the uncut one meets it at
+1.2e-5. So on bodies that are cut, the exact wall's limit stands at about
+degree 7 today. It depends on the body: circ2 raised to degree 7 missed after
+its cut.
+
+## Decided (Ev, 2026-12-24, PR 10406)
+
+`crates/sweep/README.md`, "What a loft's wall is", holds the rule. The four
+answers under "The design question" are superseded. In order of building:
+
+1. **This row**: the points decide the wall, an arc is one wall however wide,
+   and the wall is held exactly up to the limit of degree. Until the fit
+   lands, a loft past the limit keeps today's wall, so that no body that
+   builds today is lost.
+2. `work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`: the fit
+   past the limit, and the set of lofts that holds the limit to its rule.
+3. `work/lathe/a-computed-arcs-angle-differs-by-rounding-between-scaled-copies-of-one-outline.md`.
+
+An ordinary loft's Boolean takes about twice as long on the exact wall as on
+today's (circ2, 9.7 s against 4.9) without the savings in the readers, so
+those land first (PR of `lathe/spline-repeats`, and SECT's PR 10717).
