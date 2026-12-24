@@ -1677,8 +1677,7 @@ const FRAC_PI_2_OFF: f64 = core::f64::consts::FRAC_PI_2 + 0.05;
 /// ellipse on an arc both the section face and a wall face hold. The
 /// block passes through both faces beside that arc, and the door reads
 /// `Crosses`: the crossing of the block's faces with the section face,
-/// found by its own witness. It does not ask the lever beside the arc,
-/// and holds with every kept run read a thousand times too long. Below
+/// found by its own witness. It reads no lever beside the arc. Below
 /// `ε = 10⁻¹¹` the walk refuses before the witness (on the pair budget,
 /// or across the cap's straight chord,
 /// `work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`),
