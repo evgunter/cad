@@ -263,3 +263,5 @@ mod polar_enclosure_contains_the_polar_factor;
 mod shape_report_render_budget;
 #[path = "sym_square_read_review.rs"]
 mod sym_square_read_review;
+#[path = "review_band_door.rs"]
+mod review_band_door;
