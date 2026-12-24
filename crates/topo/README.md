@@ -723,6 +723,9 @@ of both faces:
   tied to another edge along the next, since each piece is named by one tie.
   A piece in both refuses, whether or not the other edge has a record of its
   own on the face, where it would lie too. A missing record is named.
+  *Not yet:* a slit of a cylinder that ends at such a crossing is read as a
+  tie and refused by the question
+  ([row](../../work/embedgate/the-question-refuses-a-slit-of-a-cylinder-wall-that-ends-where-its-edge-crosses-the-rim.md)).
 - **Two edges that cross at one point inside both**, at first order, are
   one vertex there. The record names the tie and the gate's own reading
   places it, so a record whose edges no longer meet names none. A tangent

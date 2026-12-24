@@ -4394,21 +4394,18 @@ fn along_a_ruling(
 /// ruling of it, ending inside the wall, on its top rim, and across it.
 ///
 /// - Every record confirms, the gate reads one slit and no record refuses:
-///   embedded. Across the rim the finish still refuses, by the sides where
-///   the line crosses the circle, which are undecided: the slit's own end is
-///   named there and the question reads it.
-/// - With a block through the wall beside the ruling: crossing.
+///   embedded. Across the rim the finish refuses, twice over: the sides where
+///   the line crosses the circle are undecided, and the question certifies no
+///   cell at the slit's end there, where the part's face runs on along the
+///   ruling past the wall.
+/// - With a block through the wall beside the ruling: crossing, or across
+///   the rim that refusal or a crossing.
 /// - With no record naming the edge's upper end: `EdgeFaceEndUnrecorded`,
-///   or `EdgeFaceAcrossRim` where it crosses the rim; no slit read.
+///   no slit read.
 #[test]
 fn an_edge_along_a_ruling_is_a_slit_of_the_wall() {
-    use crate::UnreadTie as U;
     let off = [[0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
-    for (up, unnamed) in [
-        (0.3, U::EdgeFaceEndUnrecorded),
-        (0.5, U::EdgeFaceEndUnrecorded),
-        (0.8, U::EdgeFaceAcrossRim),
-    ] {
+    for up in [0.3, 0.5, 0.8] {
         for blocked in [false, true] {
             // Through the wall at 0.8, a tenth from the ruling at 0.7.
             let (s, c) = 0.8_f64.sin_cos();
@@ -4438,11 +4435,16 @@ fn an_edge_along_a_ruling_is_a_slit_of_the_wall() {
                 "up {up}, the sides: {got:?}"
             );
             let verdict = verdict_tied(&body, got.ties);
+            let at_the_slit = |r: &crate::clearance::EngineRefusal| {
+                matches!(r, crate::clearance::EngineRefusal::Uncertified {
+                    shared: crate::clearance::SharedCell::Edge(e), ..
+                } if body.edge(*e).is_none())
+            };
             assert!(
-                match verdict {
-                    Embedding::Embedded => !blocked,
+                match &verdict {
+                    Embedding::Embedded => !blocked && up <= 0.5,
                     Embedding::Crosses(_) => blocked,
-                    Embedding::Refused(_) => false,
+                    Embedding::Refused(r) => up > 0.5 && at_the_slit(r),
                 },
                 "up {up}, blocked {blocked}: {verdict:?}"
             );
@@ -4450,7 +4452,7 @@ fn an_edge_along_a_ruling_is_a_slit_of_the_wall() {
         let (_, _, got) = along_a_ruling(up, off, None, LeftOut::TheUpperEnd);
         let kinds: Vec<_> = got.unread.iter().map(|u| u.2).collect();
         assert!(
-            got.ties.slits.is_empty() && kinds == [unnamed],
+            got.ties.slits.is_empty() && kinds == [crate::UnreadTie::EdgeFaceEndUnrecorded],
             "up {up}, the upper end unnamed: {got:?}"
         );
     }
