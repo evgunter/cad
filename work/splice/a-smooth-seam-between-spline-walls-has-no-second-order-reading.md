@@ -64,8 +64,18 @@ On main at `18fccdcb6`:
 
 The refusal is the same with the straight rim certified as the walls' shared
 row (`a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary`), since
-the seam's class is read before its description is chosen. That the invalid
-arm is `must_carry_reading`'s is read from the code and not yet traced.
+the seam's class is read before its description is chosen. Traced at 1e-9:
+all four rim edges read `Smooth` at `seam_reading`, rightly, and both images
+of each are side rows of their walls; `describe_edges` asks for the shared
+row in its `Transverse` arm alone, and its `Smooth` arm asks
+`must_carry_reading`, which has no reading of a spline wall.
+
+**A row of both walls owes no second-order reading.** Its curve is known in
+advance, and the shared row's certificate reads the touch over the whole
+row. In a scratch copy that states the shared row in the `Smooth` arm too,
+on PR 10458's head, the union builds at 1e-6 and 1e-9 in both orders, of
+the two volumes' sum. What is left for this row's reading is a smooth seam
+that is no row of both walls. The stop at 1e-12 is before any describing.
 
 With the interior-loop guard that reads a side two spline walls share (PR
 10458), the difference and the intersection of the pair build at 1e-9; the
