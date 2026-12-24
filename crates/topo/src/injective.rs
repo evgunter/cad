@@ -41648,7 +41648,7 @@ mod presentation_rows {
         let hung = |key: u64, arc, plus, held, to: (f64, f64)| Rim {
             stated: None,
             key: edge(key),
-            arc: Some(arc),
+            arc: Some(run_edge(arc)),
             ends: [vertex(1), vertex(key + 100)],
             uses: vec![Use {
                 plus,
