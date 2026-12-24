@@ -178,7 +178,7 @@ fn needle_graze_missing_by(alpha: f64, want: f64) -> (Surface<f64>, f64) {
 /// 1 km along with its origin moved by whole ulps until the stored plane
 /// misses the apex by `√K` zero bands of the grazing sine `M = sin 2α`,
 /// so by the oracle's gap its section starts in the band from the apex.
-/// The door escalates on `pn_apex_tangent_reach`; the same plane stated
+/// The door escalates on `geom_brep::SectionPoseRead::PlaneConeApexTangent`; the same plane stated
 /// exactly through the apex, 1 km out, is served the generator.
 #[test]
 fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
@@ -196,7 +196,7 @@ fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
     assert!(
         matches!(
             got,
-            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some("pn_apex_tangent_reach")
+            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.key())
         ),
         "a start {start:e} in band: {got:?}"
     );
@@ -260,7 +260,7 @@ fn a_grazing_plane_stated_a_kilometre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some("pn_apex_tangent_reach")),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.key())),
         "{got:?}"
     );
 }
@@ -297,7 +297,7 @@ fn a_clearing_plane_stated_a_metre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some("pn_apex_point_reach")),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPoint.key())),
         "{got:?}"
     );
 }

@@ -69,6 +69,16 @@ use crate::live::BoundaryMember;
 use crate::validate::decide;
 use geom_brep::curve_face::BoundaryRefusal;
 
+geom_core::decisions! {
+    /// Whether a touch is clear of a face's boundary.
+    pub enum FaceReadingRead {
+        /// A boundary edge is within the ball's reach.
+        BallInReach,
+        /// A run's box is apart from a boundary edge's.
+        RunBoxApart,
+    }
+}
+
 /// **What the face reading made of `cross`'s answer** ([`face_crossings`]).
 pub(super) enum FaceCrossings<T: Real> {
     /// The pose's `Lies`: the span lies on the carrier.
@@ -872,7 +882,7 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
 /// **Whether the ball of `radius` about `foot`, on the carrier, meets
 /// the carrier in one disc that no boundary member of `face` reaches**
 /// (module docs): the radius decided below the carrier's reach
-/// (`bool_touch_ball_in_reach`), and every boundary vertex and edge
+/// (`FaceReadingRead::BallInReach`), and every boundary vertex and edge
 /// decided clear of the ball. The face then holds all of that disc or
 /// none of it.
 ///
@@ -912,7 +922,7 @@ fn ball_clear_at<T: Decide, S: Decide>(
 ) -> Result<bool, BooleanError> {
     if let MedialDistance::Bounded(rho) = rho
         && !matches!(
-            decide("bool_touch_ball_in_reach", Margin::of(rho - radius), band),
+            decide(FaceReadingRead::BallInReach, Margin::of(rho - radius), band),
             Ok(Sign::Positive)
         )
     {
@@ -938,10 +948,6 @@ fn ball_clear_at<T: Decide, S: Decide>(
         Climb::Passed => Ok(true),
     }
 }
-
-/// The run ball's box decided apart from a boundary edge's on one side
-/// ([`run_clear_of_boundary`]).
-pub(super) const RUN_BOX_APART: &str = "bool_touch_run_box_apart";
 
 /// **Whether the run `(lo, hi)` of `carrier`, everywhere within the band
 /// of the face's carrier (`geom_brep::curve_face::OnSpan::Joined`),
@@ -994,7 +1000,11 @@ fn run_clear_of_boundary<T: Decide>(
     // ball's own pad, beyond the edge box's far face.
     let apart = |gap: T::Value, past: f64| {
         matches!(
-            geom_core::k_stats::decide(RUN_BOX_APART, Margin::of(gap).less(past + pad), band),
+            geom_core::k_stats::decide(
+                FaceReadingRead::RunBoxApart,
+                Margin::of(gap).less(past + pad),
+                band
+            ),
             Ok(Sign::Positive)
         )
     };
