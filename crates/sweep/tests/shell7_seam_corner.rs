@@ -792,7 +792,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// has a [torus, meridian cap] corner whose azimuth the MOVED cap fixes
 /// — off the sketch plane — and the rim edge between the torus and the
 /// cap is minted as the spiric it is, its window read forward of its
-/// start (`offset_axial_edge_window`). Its two equator seams are
+/// start (`topo::OffsetAxialRead::EdgeWindow`). Its two equator seams are
 /// `RevolvedPoint` declarations whose ends the moved caps turn about
 /// the axis, and they re-author onto the moved corners. The hollow
 /// passes tier 3, check 7 measuring its spiric-bounded faces, and its
@@ -803,8 +803,8 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error:
 /// IntervalNotForward { margin: −1.413716694115407 } } } }` — the rim
 /// window read backwards by `π·r′` on `atan2`'s branch cut; before it
-/// the seams' re-author (`offset_axial_reauthor_plane`), and before
-/// that the latitude mint's `offset_axial_centre`.
+/// the seams' re-author (`topo::OffsetAxialRead::ReauthorPlane`), and before
+/// that the latitude mint's `topo::OffsetAxialRead::Centre`.
 #[test]
 fn a_partial_two_arc_torus_hollows_to_its_measured_volume() {
     let (big_r, r, t) = (2.0, 0.5, 0.05);

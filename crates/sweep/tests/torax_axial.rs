@@ -25,7 +25,7 @@
 //!   sphere in a circle, always). What still stands between the lune
 //!   and `shell` is the PROPS inventory — the CAVITY's lens face,
 //!   bounded by the moved caps' off-centre sections, has no closed
-//!   form (`props_meridian_great`) — and that wall is pinned with its
+//!   form (`geom_brep::MeridianRead::Great`) — and that wall is pinned with its
 //!   payload below;
 //! - the KLEIN ELBOW (torus wall) mints its rims as well: its corners
 //!   through the carried-datum arm, and its rim EDGES through the
@@ -578,14 +578,14 @@ fn lune(r: f64, turn: f64) -> Body<f64> {
 /// margin: −0.7068583470577036 } } } } }` — the span `−π·r′` of a rim
 /// whose inner-equator end `param_on` read on `atan2`'s branch cut. One
 /// door earlier it was the equator seams' re-author
-/// (`TogetherAxialEdge` on `EdgeKey(3v1)`, `offset_axial_reauthor_plane`),
-/// and before that the latitude mint's `offset_axial_centre`.
+/// (`TogetherAxialEdge` on `EdgeKey(3v1)`, `topo::OffsetAxialRead::ReauthorPlane`),
+/// and before that the latitude mint's `topo::OffsetAxialRead::Centre`.
 ///
 /// **What answers now.** The moved cap stands `t` off the axis and
 /// parallel to it, and cuts the moved torus in a SPIRIC — sampled
 /// below as the oval's own half-width against its half-height, which
 /// a circle would make equal — so the rim mints as `Curve3::Spiric`,
-/// its window read forward of its start (`offset_axial_edge_window`).
+/// its window read forward of its start (`topo::OffsetAxialRead::EdgeWindow`).
 /// The disc's two profile vertices revolve into `RevolvedPoint`-declared
 /// equator seams whose ends the moved caps turn about the axis, and the
 /// declarations follow the corners. The hollow assembles and passes
@@ -654,7 +654,7 @@ fn torax_the_klein_elbow_hollows_to_its_measured_volume() {
 /// **The old door, verbatim (measured at the unit's head before the
 /// fix):** `TogetherEdgeDisagreement { edge: EdgeKey(1v1), gap: 0.05 }`
 /// — the AXIS edge between the two caps, raised at the
-/// `offset_axial_edge_on_surface` meter: the pole arm had answered both
+/// `topo::OffsetAxialRead::EdgeOnSurface` meter: the pole arm had answered both
 /// corners ON the axis (`(ρ, h) = (0, ∓0.25)`) while both moved caps
 /// stood exactly `t = 0.05` m off it, so the minted axis line's
 /// midpoint missed each moved cap by the whole wall thickness. The rim

@@ -806,10 +806,10 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// level of one on the other has no definite sign across that stretch,
 /// and the coplanar ellipse reading's walk can cut it nowhere definite.
 /// At 30 that meeting is in band: the walk's side reading lands in the
-/// gap (`curve_pair_coplanar_sub_side`), and every op refuses
+/// gap (`geom_brep::EdgePairPose::CoplanarSubSide`), and every op refuses
 /// `CurvedPierceEscalated` on the meeting, at the ruling and the face,
 /// its text naming the meeting and its lever. At 80 the three with the
-/// first rod first escalate on the sector reading's `conic_bend` first,
+/// first rod first escalate on the sector reading's `geom_brep::ConicBendRead::Bend` first,
 /// and the other three keep the `CurvedPierceUnsupported` frontier: the
 /// walk's clear reading decides zero there, a decided reading the band
 /// does not cut, which is the frontier's and not an escalation. At ε
@@ -817,8 +817,8 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// rims' level at a point of the first `1.5525e-12` from the second, the
 /// in-plane distance the stored numbers state there, inside the band. At 200
 /// the ops escalate in band too, the first rod first on a vertex's side
-/// of a face (`bool_vertex_face_side`), the second on the meeting, the
-/// transverse arm's swing (`curve_pair_pose_swing`). None reads the
+/// of a face (`topo::ReduceRead::VertexFaceSide`), the second on the meeting, the
+/// transverse arm's swing (`geom_brep::EdgePairPose::Swing`). None reads the
 /// rims' crossings away.
 ///
 /// **At a coarse ε the one-curve poses refuse `CurvedPierceUnsupported`
@@ -837,7 +837,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// sector reading, on the same meter: the seam ruling lies on the other rod's
 /// wall, the interior question reads its meetings with that wall's rim
 /// (`boolean::carrier_cross`), and the line × ellipse pose's basin meter
-/// (`curve_pair_pose_basin`) decides negative, so the crossing is unread
+/// (`geom_brep::EdgePairPose::Basin`) decides negative, so the crossing is unread
 /// and the pierce keeps the frontier. Every one of the coarse ε's pierce
 /// refusals here is that meter. The rest of the table holds at
 /// every ε.
@@ -903,11 +903,15 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 };
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
                 match (k as u32, first) {
-                    (80, true) => escalated(&res, coincidence(Coincide::SectorSide), "conic_bend"),
+                    (80, true) => escalated(
+                        &res,
+                        coincidence(Coincide::SectorSide),
+                        geom_brep::ConicBendRead::Bend.key(),
+                    ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
                     (80, false) if tol.eps() == 1e-12 => {
-                        meeting(&res, "curve_pair_coplanar_sub_side");
+                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key());
                     }
                     // The walk's clear reading decides zero there: main's frontier.
                     (80, false) => assert!(
@@ -917,10 +921,10 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (200, true) => escalated(
                         &res,
                         coincidence(Coincide::VertexOnFace),
-                        "bool_vertex_face_side",
+                        topo::ReduceRead::VertexFaceSide.key(),
                     ),
-                    (200, false) => meeting(&res, "curve_pair_pose_swing"),
-                    _ => meeting(&res, "curve_pair_coplanar_sub_side"),
+                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.key()),
+                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key()),
                 }
             }
         }

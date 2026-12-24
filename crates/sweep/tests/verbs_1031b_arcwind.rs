@@ -222,7 +222,7 @@ fn the_re_posed_cup_is_the_same_cup() {
 /// the crossing layer passes, the join builds, and the cup's wall the
 /// cutter notches measures: a cylinder face's flux is its chart Green
 /// form over every loop, so a notched wall is no longer refused by the
-/// iso-rectangle premise (`props_rim_level`, where this row stopped
+/// iso-rectangle premise (`geom_brep::RimRead::Level`, where this row stopped
 /// before TANG's PR 3851). The difference and the intersection both pass
 /// every tier, meet the cup's axisymmetric closed form, and balance
 /// against the cup itself: their volumes sum to the cup's within the

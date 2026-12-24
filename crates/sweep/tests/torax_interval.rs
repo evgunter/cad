@@ -10,17 +10,17 @@
 //! added HERE rather than by moving them.
 //!
 //! **What this row reaches, and what it cannot.** The torus arm's two
-//! new `decide` sites are `offset_axial_seam_meridian` and
-//! `offset_axial_pole_centre`:
+//! new `decide` sites are `topo::OffsetAxialRead::SeamMeridian` and
+//! `topo::OffsetAxialRead::PoleCentre`:
 //!
-//! - `offset_axial_seam_meridian` is on the only path a full revolve's
+//! - `topo::OffsetAxialRead::SeamMeridian` is on the only path a full revolve's
 //!   torus wall has. `mint_carrier` has no other arm for a torus chart's
 //!   single seam — without it the barrel refuses `TogetherAxialEdge`
 //!   ("a seam whose carrier and chart are not one of the closed-form
 //!   pairs"), which is how the arm was found to be needed at all — so a
 //!   hollow that SUCCEEDS is a proof the site executed. This row is
 //!   that hollow, at `T = Interval`.
-//! - `offset_axial_pole_centre` is **not instantiable from a torus at
+//! - `topo::OffsetAxialRead::PoleCentre` is **not instantiable from a torus at
 //!   any scalar**, and that is geometry rather than a fixture gap: it
 //!   fires only where a single profile constraint at an axis pole is a
 //!   CIRCLE, and a ring torus's meridian stands `R − r > 0` clear of the
@@ -44,8 +44,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::tolerance::DEFAULT_EPS;
-use geom_core::{Bounds, ErrorTextReading, Interval, Real, Tol};
+use geom_core::{ErrorTextReading, Interval, Real, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{Revolution, RevolveAxis, revolve};
 use test_utils::vacuity::stood_down;
@@ -116,7 +117,7 @@ fn revolved(lp: ProfileLoop<Interval>, turn: Revolution<Interval>) -> Body<Inter
 /// escalation band — a REAL widening clears `escalate` and reds here)
 /// and the corner claims are stood down BY NAME. MEASURED at this
 /// head: green at ε ∈ {1e-6, 1e-9}; at 1e-12 `EdgeKey(17v1)`,
-/// `tangent_second_order`, enclosure `[0, 1.1625e-12]`.
+/// `geom_brep::WedgeRead::SecondOrder`, enclosure `[0, 1.1625e-12]`.
 #[test]
 fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
     let tol = Tol::witness();
@@ -157,7 +158,7 @@ fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
             };
             assert_eq!(
                 cause.predicate,
-                Some("tangent_second_order"),
+                Some(geom_brep::WedgeRead::SecondOrder.key()),
                 "the escalation at {edge:?} is not the dihedral classifier's own"
             );
             assert_eq!(
@@ -252,14 +253,14 @@ fn encloses_corner(body: &Body<Interval>, rho: f64, h: f64, what: &str) {
 /// own law). The direct door is the row's subject for the same reason
 /// it is at f64: `shell`'s closing tier 3 needs a volume the sphere
 /// flux arm cannot yet give the CAVITY's lens face (its rims are the
-/// moved caps' off-centre sections, `props_meridian_great`) — so the
+/// moved caps' off-centre sections, `geom_brep::MeridianRead::Great`) — so the
 /// door is asked directly and the corner enclosures are the claim.
 ///
-/// One hollow executes the meridian-pair arm (`offset_axial_cap_pair`,
-/// `offset_axial_cap_line`, and the shared corner/concurrence/residual
+/// One hollow executes the meridian-pair arm (`topo::OffsetAxialRead::CapPair`,
+/// `topo::OffsetAxialRead::CapLine`, and the shared corner/concurrence/residual
 /// meters at its new call sites) and the off-axis rim mint
 /// (`offset_axial_rim_concentric` / `_great` / `_plane` / `_reach`).
-/// The carried-datum site (`offset_axial_datum_arm`) is the klein
+/// The carried-datum site (`topo::OffsetAxialRead::DatumArm`) is the klein
 /// elbow's and is executed by the refusal row below. Corners checked
 /// as ENCLOSURES that contain the closed form and stay tight:
 ///
@@ -313,15 +314,14 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                 finding: topo::pcurves::PcurveMintError::Certify {
                     error: geom_brep::PcurveCertifyError::Escalated {
                         cause: geom_core::Indeterminate {
-                            predicate: Some("pcurve_map_residual"),
+                            predicate: Some(read),
                             ..
                         },
                         ..
                     },
                     ..
                 },
-            }
-        )
+            } if *read == geom_brep::EnvelopeRead::MapResidual.key())
     };
     let cavity = match topo::test_support::completed(cavity, tol) {
         Ok(cavity) => cavity,
@@ -348,7 +348,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
 
 /// **The klein elbow at `T = Interval`**: the carried-datum arm, the
 /// kind-changing spiric mint (its six `decide` sites), both endpoint
-/// meters, the rim window's forward read (`offset_axial_edge_window`)
+/// meters, the rim window's forward read (`topo::OffsetAxialRead::EdgeWindow`)
 /// and the equator seams' re-author — each end's out-of-plane decide
 /// and the turned start's verification — execute at the certified
 /// scalar, and the hollow passes tier 3 there: check 7 measures the
@@ -423,7 +423,7 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
         // the band, where the finish completes the rows. The finding
         // names a half-edge of a body the refusal does not carry, so
         // which edge escalated is not read here: a loosened pin, any
-        // `pcurve_envelope` escalation stands down, not a derived rim's
+        // `geom_brep::EnvelopeRead::Envelope` escalation stands down, not a derived rim's
         // alone (`work/shell/not-valids-pcurve-finding-names-no-edge-so-the-klein-elbow-stand-down-reads-any-rim.md`).
         Err(ShellError::Face { ref error, .. })
             if tol.eps() < DEFAULT_EPS
@@ -461,6 +461,6 @@ fn envelope_escalation(finding: &topo::ValidationError) -> bool {
                 },
                 ..
             },
-        } if cause.predicate == Some("pcurve_envelope")
+        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.key())
     )
 }

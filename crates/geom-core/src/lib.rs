@@ -42,7 +42,6 @@ pub mod predicate;
 pub mod prose;
 pub mod readable;
 pub mod real;
-pub mod rows;
 pub mod running;
 pub mod scalar_map;
 pub mod size;

@@ -13,7 +13,7 @@
 //! The join's matcher ranks each germ's facing partners by their feet's
 //! travel along the circle, the plane × sphere pair's carried component
 //! (`boolean::join`'s `along_facing` and `along_sign`,
-//! `bool_join_foot_travel`), so the partner it takes is the neighbour
+//! `topo::GermJoinRead::FootTravel`), so the partner it takes is the neighbour
 //! along the walk, and each chord then takes the arc the paired germs
 //! leave along (`chord_join`'s `arc_leaving_as`). What the row holds is
 //! that arc: it goes red when a chord reads its germ's direction

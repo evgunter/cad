@@ -110,7 +110,7 @@ fn in_band_why() -> CrossWhy {
         diag: geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band().zero() + band().escalate()) / 2.0),
             band: band(),
-            predicate: Some("curve_face_pose_disc"),
+            predicate: Some(geom_brep::EdgeFacePose::Disc.key()),
             terminal_sliver: false,
         },
     })
@@ -1593,7 +1593,7 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
 /// The storing door's check refuses it (DL5.2), and not for the
 /// bracket's width: with the closing let run on parts of no area, every
 /// bracket closes to a few scalars on the root and the door still
-/// refuses (`spline_face_stored_root_on`). The refusal is the door's
+/// refuses (`geom_brep::StoredRootRead::SplineFaceOn`). The refusal is the door's
 /// foot check at this knot magnitude, whose foot parameters are as
 /// coarse as the chart's: the candidate is `Off`, or its projection's
 /// best iterate does not read as a foot at the band (`NoFoot`), the
@@ -2415,6 +2415,7 @@ fn a_crossing_over_a_lone_vertex_reads_the_vertex() {
 /// tangent.
 #[test]
 fn a_crossing_at_the_trims_edge_is_split_with_the_models_tangent() {
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
     const SINE: f64 = 1e-3;
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls face_crossings, which

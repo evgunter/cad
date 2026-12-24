@@ -92,14 +92,14 @@ fn p2_the_torus_at_a_thickness_approaching_its_minor_radius() {
 
 // ---------------------------------------------------------------------
 // P3 — claim 3: is the meridian seam / latitude seam decide confusable?
-// `offset_axial_centre` decides `|radial(centre)|` against the
+// `topo::OffsetAxialRead::Centre` decides `|radial(centre)|` against the
 // band with NO lever. A meridian seam's centre stands at radial R; a
 // latitude seam's at 0. Shrink R toward the band and see what happens.
 // ---------------------------------------------------------------------
 
 /// A full torus built through the REVOLVE door from two semicircular
 /// arcs — the fixture `shell7_seam_corner` uses — at a major radius
-/// small enough that `offset_axial_centre`'s unlevered
+/// small enough that `topo::OffsetAxialRead::Centre`'s unlevered
 /// `Margin::of(R)` could read Zero and route a MERIDIAN seam to
 /// `latitude_carrier`.
 #[test]
@@ -339,7 +339,7 @@ fn p5_the_foot_snaps_a_delta_off_vertex_and_the_concurrence_meter_cannot_see_it(
         assert_eq!(
             residual, 0.0,
             "the foot lands EXACTLY on the moved line, so the \
-             `offset_axial_concurrence` meter reads zero whatever delta was"
+             `topo::OffsetAxialRead::Concurrence` meter reads zero whatever delta was"
         );
     }
 }

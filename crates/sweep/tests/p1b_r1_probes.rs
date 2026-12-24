@@ -11,7 +11,7 @@
 //!    never flip silently across an offset or a rigid transform; where
 //!    it cannot be carried it must refuse loudly.
 //! 3. **The unmetered declaration** — a finding row: certification
-//!    meters a SCAFFOLD's pushforward (`carrier_matches_mapped_source`)
+//!    meters a SCAFFOLD's pushforward (`geom_brep::CertifyRead::MappedSource`)
 //!    but never the `declared` record beside a chart image, so a
 //!    corrupt declaration certifies clean and survives tier 3. The row
 //!    documents the measured fact; if it ever goes red, the kernel
@@ -646,7 +646,7 @@ fn dummy_declaration() -> MappedCurve<f64> {
 // =====================================================================
 
 /// **FINDING (R1, P-1b):** certification meters a scaffold's
-/// pushforward at every sample (`carrier_matches_mapped_source`), but
+/// pushforward at every sample (`geom_brep::CertifyRead::MappedSource`), but
 /// the `declared` record beside a chart image is metered NOWHERE — not
 /// at `set_edge_curve`, not at tier 3. Pre-collapse, the pushforward
 /// WAS the description on every conventional edge and the meter ran on
