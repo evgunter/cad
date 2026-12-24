@@ -2098,9 +2098,10 @@ mod tests {
                 })
                 .collect();
             assert_eq!(derived(before), (11, 1), "{what}: twelve asks, one bound");
+            crate::memo::clear(&ARM_CELLS);
+            let fresh = ChartArmCells::of(&chart(middle, 0.2)).unwrap();
             for (k, &held) in read.iter().enumerate() {
-                crate::memo::clear(&ARM_CELLS);
-                let fresh = chart_arm(&chart(middle, 0.2), asks[k % 4], reach).unwrap();
+                let fresh = fresh.arm_outward(asks[k % 4], 0.0, reach).unwrap();
                 assert_eq!(held.to_bits(), fresh.to_bits(), "{what}: ask {k}");
             }
 

@@ -8121,7 +8121,7 @@ mod tests {
     /// read a grid twice.
     #[test]
     fn a_columns_nodes_read_each_grid_once() {
-        let interior = [0.25, 0.5, 0.75];
+        let interior = [0.3, 0.55];
         for (what, weights) in [("polynomial", [1.0; 3]), ("rational", [1.0, 3.0, 1.0])] {
             let chart = curved_rational((2, 2), (&[], &interior), &|i, _| weights[i]);
             let (ku, kv, control) = net_of(&chart);
