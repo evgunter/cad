@@ -165,3 +165,12 @@ Run by the on-demand lane on a local merge of PRs 10503 (95f4a40c05) and 10525 (
 
 - With the pocket, door open: 45 of 64 leaves certify, 2 are refused, none parts. The two stand either side of lift -0.15 and span 5e-8: undecided at node 96, which the pair walk's P2 row holds.
 - These counts are the pins of whichever lands second. They were taken before the glue door's cure (the false certificate above), so they are taken again after it.
+
+## 2026-12-24 15:48 UTC — three fix passes read, and a wrong side at f64
+
+- **PR 10502 (foot seeds)** accepted. A section's nearer branch is the one known to come within a distance that the other's whole run is shown to stay past, so no foot of the far branch is asked, and the bodies that the review saw refused build again. Main is merged in (31736d1a17) and hosted CI is running on it: this box ran out of memory on topo's test build.
+- **PR 10501 (ladders, part 1)** accepted. The door records `DoorRead::Unanswered` for a question that ends on nothing, and a question is final only where everything it left undecided is. It lands after 10502, whose three calls of `ask` read a `Refused` that is gone: the lane merges main and re-cuts `the_leaves_that_differ_…`' pin, red on main at 31/15 for 33/13.
+- **PR 10499**: its slow rows are done, 193 of 203 green, the ten red word for word main's.
+- **PR 10525 (vertices on demand)** reviewed, APPROVE-WITH-FIXES, eleven items sent. The count held everywhere. Its waiting is *not* what lowers the tilted cut's leaves: by a mutant, that is the order in which an edge's gap is asked.
+- **`point_in_solid` answers In 1.5 m outside an L-prism** at ε 1.37e-12, f64, the parent too: a first ray 6e-6 rad off an edge reads as meeting it. The review ran without PR 10643. The on-demand lane runs it on main first and traces it; if main is wrong it goes ahead of everything here.
+- Ledger row F66 is 10502's. BOXFINISH's PR 10267 has another F66 and was asked, on the PR, to take F67.
