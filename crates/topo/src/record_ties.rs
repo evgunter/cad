@@ -6020,7 +6020,9 @@ fn a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_th
         }
     }
     let exact = [(0.0, 1.0), (0.0, 0.0), (-1.3, 0.0)];
-    let mut over: Vec<(String, Vec<(f64, f64)>, Option<geom_core::RigidMotion<f64>>)> = Vec::new();
+    /// What a filler moved over the face is called, its loop and its tilt.
+    type Moved = (String, Vec<(f64, f64)>, Option<geom_core::RigidMotion<f64>>);
+    let mut over: Vec<Moved> = Vec::new();
     for by in [3.0, 30.0, 1e4] {
         let d = by * tol().eps();
         let rows = [
