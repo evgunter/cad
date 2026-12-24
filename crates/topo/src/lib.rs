@@ -1825,8 +1825,8 @@ pub use census::{
 pub use census::{census_traces, census_traces_planted};
 pub use contact::{
     CONTACT_RECOURSE, ContactFinding, ContactPair, ContactReach, ContactRefusal, ContactVerdict,
-    ContactVerifyRead, GlueClass, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling,
-    TangentVerdict, UNREAD_CONTACT_RECOURSE, Uncertified,
+    ContactVerifyRead, ContactVerifyUnraisedRead, GlueClass, RestRow, RestRuling, RestVerdict,
+    TangentRow, TangentRuling, TangentVerdict, UNREAD_CONTACT_RECOURSE, Uncertified,
 };
 pub use entity::{
     Edge, EdgeKey, EntityId, Face, FaceKey, GeomRef, HalfEdge, HalfEdgeKey, Loop, LoopBoundary,
@@ -1937,6 +1937,7 @@ pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // identity, like `readback`'s.
 pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
+pub use boolean::TouchLocusRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, ConeNappeRead,
     CrossingsApartRead, DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead,
@@ -1946,6 +1947,7 @@ pub use boolean::{
     SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead, VertexFaceRead,
     VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
+pub use boolean::{TangentInBand, TangentMargin};
 pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
