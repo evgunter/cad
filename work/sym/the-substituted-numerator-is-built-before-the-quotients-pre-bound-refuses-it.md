@@ -2,8 +2,9 @@
 id: the-substituted-numerator-is-built-before-the-quotients-pre-bound-refuses-it
 kind: issue
 title: a per-node reduction builds the substituted numerator before the quotient's term pre-bound refuses it: 100 first-time refusals, 33.7 s of the pad's dev leaf
-status: open
+status: closed
 opened: 2026-09-25
+closed: 2026-12-24
 priority: P3
 refs: [rule-g-is-the-link-and-pads-leaf-cost, DECIDE-7]
 ---
@@ -43,3 +44,7 @@ that refuses here.
 `crates/geom-core/src/sym/algebra.rs` (`apply`, `poly_subst_square`).
 
 - 2026-11-02 — moved from RULES to SYM by `git mv` when RULES merged into SYM, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RULES had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-rule-substitution-of-a-square-is-not-refused-on-its-term-pairs`
+
+One change would do both; what this row asks for is carried under its own heading in `the-rule-substitution-of-a-square-is-not-refused-on-its-term-pairs`.
