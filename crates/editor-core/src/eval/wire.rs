@@ -1743,20 +1743,25 @@ fn family_less<'v, T: topo::AtRestPolicy + Decide>(
     family_of(node, &bodies.over, places).map(Cow::Owned)
 }
 
-/// **The index values of each key the family read at `seat` leaves
-/// out** ([`SlotId::LeftOut`]), `less` holding the keys as stored.
+/// **The index values of each member the family read at `seat` leaves
+/// out** ([`SlotId::LeftOut`]), `less` holding the keys as stored. A
+/// family that is the whole argument leaves none out.
 fn left_out_values<T>(
     vals: &SlotValues<T>,
     seat: crate::OperandSlot,
     less: &[Vec<crate::VarId>],
 ) -> Result<Vec<Vec<i64>>, NodeErrorKind> {
+    let (crate::OperandSlot::Member(i) | crate::OperandSlot::Cut(i)) = seat else {
+        return Ok(Vec::new());
+    };
+    let entry = spelled_place(i)?;
     (0u32..)
         .zip(less)
         .map(|(key, at)| {
             (0u32..)
                 .zip(at)
                 .map(|(k, _)| {
-                    let slot = SlotId::LeftOut { seat, key, k };
+                    let slot = SlotId::LeftOut { entry, key, k };
                     slots::count(vals, slot).ok_or(NodeErrorKind::MissingSlot { slot })
                 })
                 .collect()

@@ -625,14 +625,14 @@ impl<S: crate::expr::Slot> Spell<S> {
         self
     }
 
-    /// **The entry's `Count` slots at `seat`**: its read's indices
-    /// ([`crate::SlotId::Index`]), then each left-out key's
+    /// **The `Count` slots of entry `entry`, at `seat`**: its read's
+    /// indices ([`crate::SlotId::Index`]), then each left-out key's
     /// ([`crate::SlotId::LeftOut`]).
-    pub(crate) fn rows(&self, seat: OperandSlot) -> Vec<(crate::SlotId, &S)> {
+    fn rows(&self, (entry, seat): (u32, OperandSlot)) -> Vec<(crate::SlotId, &S)> {
         let less = (0u32..).zip(self.left_out()).flat_map(|(key, at)| {
             (0u32..)
                 .zip(at)
-                .map(move |(k, e)| (crate::SlotId::LeftOut { seat, key, k }, e))
+                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, e))
         });
         (self.read().rows().into_iter())
             .map(|(k, e)| (crate::SlotId::Index { seat, k }, e))
@@ -641,7 +641,7 @@ impl<S: crate::expr::Slot> Spell<S> {
     }
 
     /// [`Self::rows`], writable.
-    pub(crate) fn rows_mut(&mut self, seat: OperandSlot) -> Vec<(crate::SlotId, &mut S)> {
+    fn rows_mut(&mut self, (entry, seat): (u32, OperandSlot)) -> Vec<(crate::SlotId, &mut S)> {
         let (read, less) = match self {
             Self::One(read) => (read, &mut [][..]),
             Self::All { family, less } => (family, less.as_mut_slice()),
@@ -649,7 +649,7 @@ impl<S: crate::expr::Slot> Spell<S> {
         let less = (0u32..).zip(less).flat_map(|(key, at)| {
             (0u32..)
                 .zip(at)
-                .map(move |(k, e)| (crate::SlotId::LeftOut { seat, key, k }, e))
+                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, e))
         });
         (read.rows_mut().into_iter())
             .map(|(k, e)| (crate::SlotId::Index { seat, k }, e))
@@ -908,8 +908,8 @@ impl<S: crate::expr::Slot> Bodies<S> {
                     (crate::SlotId::Index { seat, k }, e)
                 })
                 .collect(),
-            Self::Spelled(entries) => (entries.iter().enumerate())
-                .flat_map(|(i, entry)| entry.rows((seats.each)(i)))
+            Self::Spelled(entries) => ((0u32..).zip(entries).enumerate())
+                .flat_map(|(i, (at, entry))| entry.rows((at, (seats.each)(i))))
                 .collect(),
         }
     }
@@ -923,8 +923,8 @@ impl<S: crate::expr::Slot> Bodies<S> {
                     (crate::SlotId::Index { seat, k }, e)
                 })
                 .collect(),
-            Self::Spelled(entries) => (entries.iter_mut().enumerate())
-                .flat_map(|(i, entry)| entry.rows_mut((seats.each)(i)))
+            Self::Spelled(entries) => ((0u32..).zip(entries).enumerate())
+                .flat_map(|(i, (at, entry))| entry.rows_mut((at, (seats.each)(i))))
                 .collect(),
         }
     }

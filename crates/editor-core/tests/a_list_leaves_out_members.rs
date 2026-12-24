@@ -179,7 +179,7 @@ fn a_left_out_key_outside_the_family_is_unresolved_and_typed() {
 fn a_key_named_twice_is_refused() {
     let (doc, _, row, _) = row_of(3);
     let twice = |refused: EditError| match refused {
-        EditError::IndexedRead { fault, .. } => *fault,
+        EditError::IndexedRead { fault, .. } => fault,
         other => panic!("an indexed-read refusal, not {other:?}"),
     };
     let seat = OperandSlot::Member(0);
@@ -197,7 +197,11 @@ fn a_key_named_twice_is_refused() {
 
     // The slot door writes a key's index, and cannot make two one.
     let (held, rest) = insert(doc.clone(), assemble(vec![less(row, &[1, 0])]));
-    let slot = SlotId::LeftOut { seat, key: 1, k: 0 };
+    let slot = SlotId::LeftOut {
+        entry: 0,
+        key: 1,
+        k: 0,
+    };
     let set = |i| DocEdit::SetStructuralParam {
         node: rest,
         slot,
@@ -253,7 +257,14 @@ fn a_left_out_key_is_saved_and_loaded() {
     assert_eq!(text.matches("\"less\"").count(), 1, "only where a key is");
     let seat = OperandSlot::Member(0);
     let key = doc
-        .slot(rest, SlotId::LeftOut { seat, key: 0, k: 0 })
+        .slot(
+            rest,
+            SlotId::LeftOut {
+                entry: 0,
+                key: 0,
+                k: 0,
+            },
+        )
         .expect("the key is a slot");
     let id = serde_json::to_string(&key).unwrap();
     let (head, tail) = text.split_once("\"less\"").expect("the keys are written");

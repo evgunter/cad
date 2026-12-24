@@ -220,8 +220,10 @@ fn an_indexed_family_argument_at_the_tools_refuses_at_both_doors() {
     assert!(
         matches!(
             refused,
-            EditError::IndexedRead { ref fault, .. }
-                if matches!(**fault, editor_core::InputFault::IndexedFamily)
+            EditError::IndexedRead {
+                fault: editor_core::InputFault::IndexedFamily,
+                ..
+            }
         ),
         "insert: {refused:?}"
     );
@@ -244,8 +246,10 @@ fn an_indexed_family_argument_at_the_tools_refuses_at_both_doors() {
     assert!(
         matches!(
             refused,
-            EditError::IndexedRead { ref fault, .. }
-                if matches!(**fault, editor_core::InputFault::IndexedFamily)
+            EditError::IndexedRead {
+                fault: editor_core::InputFault::IndexedFamily,
+                ..
+            }
         ),
         "set_members: {refused:?}"
     );

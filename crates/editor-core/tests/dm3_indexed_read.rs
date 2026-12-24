@@ -408,8 +408,10 @@ fn the_doors_refuse_an_index_where_no_family_is_read() {
         assert!(
             matches!(
                 insert_refused(&doc, node),
-                EditError::IndexedRead { ref fault, .. }
-                if matches!(**fault, editor_core::InputFault::IndexedFamily)
+                EditError::IndexedRead {
+                    fault: editor_core::InputFault::IndexedFamily,
+                    ..
+                }
             ),
             "{seat}: a family argument reads every member"
         );
@@ -424,12 +426,14 @@ fn the_doors_refuse_an_index_where_no_family_is_read() {
                     members: Bodies::spelled(vec![two]),
                 },
             ),
-            EditError::IndexedRead { ref fault, .. }
-                if matches!(**fault, editor_core::InputFault::IndexRank {
+            EditError::IndexedRead {
+                fault: editor_core::InputFault::IndexRank {
                     found: 2,
                     rank: 1,
                     ..
-                })
+                },
+                ..
+            }
         ),
         "a row's family has one index"
     );

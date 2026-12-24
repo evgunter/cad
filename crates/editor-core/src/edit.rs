@@ -1761,7 +1761,7 @@ pub(crate) fn selection_body_fault<P: crate::program::ProfilePayload>(
     // selection or pose has, and `check_read` refuses the read there by
     // kind. So no rank goes unchecked here.
     let seat = match slot {
-        SlotId::Operand(seat) | SlotId::Index { seat, .. } | SlotId::LeftOut { seat, .. } => seat,
+        SlotId::Operand(seat) | SlotId::Index { seat, .. } => seat,
         _ => return None,
     };
     // A family's rank is its binder's (D10 `[repetition]`).
@@ -3075,7 +3075,7 @@ pub enum EditError {
         /// The node whose read it is.
         node: SpokenNode,
         /// What is wrong with the read.
-        fault: Box<crate::node::InputFault>,
+        fault: crate::node::InputFault,
     },
     /// `SetMembers` aimed at a node that has no list input — a
     /// subtract's operands are named slots,
@@ -8026,7 +8026,7 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
     };
     Err(EditError::IndexedRead {
         node: written(doc, id, node),
-        fault: Box::new(fault),
+        fault,
     })
 }
 

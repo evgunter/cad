@@ -576,13 +576,13 @@ pub enum SlotId {
         /// Which of the family's indices, from 0.
         k: usize,
     },
-    /// Index `k` of the `key`th key left out of the family spliced in at
-    /// `seat` ([`crate::Spell::All`], `…xs less xs[k]`): a `Count`, as a
-    /// member read's index is, so STRUCTURAL.
+    /// Index `k` of the `key`th member that entry `entry` of the node's
+    /// list leaves out of its family ([`crate::Spell::All`], `…xs less
+    /// xs[k]`): a `Count`, as a member read's index is, so STRUCTURAL.
     LeftOut {
-        /// The list seat the family is spliced in at.
-        seat: crate::OperandSlot,
-        /// Which of the keys left out, from 0.
+        /// Which entry of the node's one list, from 0.
+        entry: u32,
+        /// Which of the members it leaves out, from 0.
         key: u32,
         /// Which of the family's indices, from 0.
         k: u32,
@@ -768,17 +768,13 @@ impl SlotId {
             Self::Index { seat, k } => {
                 format!("{} index {}", seat.label(), crate::operand::ordinal(k))
             }
-            Self::LeftOut { seat, key, k } => {
-                let nth = |n: u32, word: &str| match n {
-                    0 => String::new(),
-                    n => format!(" {word}{}", u64::from(n) + 1),
-                };
-                format!(
-                    "{} left-out member{}{}",
-                    seat.label(),
-                    nth(key, ""),
-                    nth(k, "index ")
-                )
+            Self::LeftOut { entry, key, k } => {
+                let nth = |n: u32| u64::from(n) + 1;
+                let member = format!("entry {} left-out member {}", nth(entry), nth(key));
+                match k {
+                    0 => member,
+                    k => format!("{member} index {}", nth(k)),
+                }
             }
             Self::Profile { loop_, step, arg } => {
                 format!("loop {loop_} step {step} · {}", arg.label())
