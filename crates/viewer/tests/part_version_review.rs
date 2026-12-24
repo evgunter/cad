@@ -179,6 +179,26 @@ mod driven {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// **A new plane is not seated on a face whose copy is gone**, though
+    /// the host has a feature that spells it alike. Red if the face is
+    /// read off the host's extrude and fed to the plane's first mate.
+    #[test]
+    fn a_new_plane_reads_no_held_face_of_a_deleted_copy_off_the_host() {
+        let (dir, mut d) = saved_from_its_part("part-version-review-datum", 1);
+        let copy = instances(&d)[0];
+        click_a_face_of(&mut d, copy, "pin 1's copy of the end cap of Extrude 1");
+        click(&mut d, "Delete pin 1");
+        assert!(
+            matches!(d.session().selection(), Selection::Face(face) if face.node == copy),
+            "the premise: the face is still held\n{}",
+            d.dump()
+        );
+        click(&mut d, "Add");
+        click(&mut d, "New plane");
+        println!("{}", d.dump());
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
     /// **Two copies in one place refuse a click by their own names.** Red
     /// if the refusal says the part's feature as a node this document does
     /// not hold, or as its own.

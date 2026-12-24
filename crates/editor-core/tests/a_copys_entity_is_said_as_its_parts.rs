@@ -653,3 +653,170 @@ fn an_inline_moves_a_copys_names_and_not_the_hosts() {
         "the copy's: {painted:?}"
     );
 }
+
+/// **A re-point that takes the host's feature away takes no name of a
+/// copy's**, whose ids are the same: a cut of the copy by the host's
+/// block, painted on a face of the copy, then cut by another block. Red
+/// if the paint is reported as out of reach; the host's own is.
+#[test]
+fn a_re_point_away_from_the_hosts_feature_strands_no_name_of_a_copys() {
+    let (host, plate, copy, _) = colliding();
+    let (host, stood) = fixture::stood_in(host, copy, plate);
+    let (host, other) = insert(
+        host.clone(),
+        Node::Extrude {
+            profile: match host.node(plate) {
+                Some(Node::Extrude { profile, .. }) => Operand::Var(*profile),
+                other => panic!("{other:?}"),
+            },
+            distance: len(0.5),
+        },
+    );
+    let (host, cut) = insert(
+        host,
+        Node::Subtract {
+            from: stood.into(),
+            tool: plate.into(),
+        },
+    );
+    let through = |read: RecipeNodeId| StableName {
+        kind: EntityKind::Face,
+        node: cut,
+        path: vec![RoleSeg::From {
+            read: host.output(read, 0).unwrap(),
+            of: editor_core::NameRef::new(end_cap(plate)),
+        }],
+    };
+    let away = |name: StableName| {
+        let (_, notices) = edited(
+            host.clone(),
+            [
+                paint(&host, cut, &name),
+                DocEdit::SetParam {
+                    node: cut,
+                    slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Cut(0)),
+                    value: Operand::source(editor_core::BodyRead::plain(Operand::from(
+                        host.output(other, 0).unwrap(),
+                    )))
+                    .into(),
+                    fresh: Vec::new(),
+                },
+            ],
+        );
+        notices
+    };
+    assert_eq!(away(through(stood)), [], "the copy's");
+    let own = away(through(plate));
+    assert!(
+        matches!(
+            own.as_slice(),
+            [Maintenance::StrandedAppearance {
+                took: Took::Reach,
+                ..
+            }]
+        ),
+        "the host's own: {own:?}"
+    );
+}
+
+/// **A split takes a copy's names with the copy, or leaves them with it**,
+/// though the host's block that stays, or goes, has their ids. Red if the
+/// cut is refused for a name that reaches the kept block, or if the fillet
+/// left behind reads the copy by a name of the block that went.
+#[test]
+fn a_split_asks_no_node_of_the_hosts_for_a_copys_name() {
+    let mut store = PartStore::new();
+    let part = store.insert(block("said-pin", "the pin's block").0, Tol::witness());
+    let (host, _) = block("said-host", "the plate");
+    let (host, copy) = with_copy(host, part, "pin 1");
+    let opts = with_resolver(store.clone());
+    let edge = upright(&host, &opts, copy);
+    let (doc, fillet) = rounded(host, copy, vec![edge.clone()]);
+    let cut = |nodes: &[RecipeNodeId], id: &str| {
+        let resolver =
+            std::sync::Arc::new(store.clone()) as std::sync::Arc<dyn editor_core::PartResolver>;
+        editor_core::split(
+            &doc,
+            &nodes.iter().copied().collect(),
+            DocumentId::derive(id),
+            Tol::witness(),
+            Some(&resolver),
+            &editor_core::Stop::default(),
+        )
+    };
+    // The copy and its fillet go, the block stays.
+    let done = cut(&[copy, fillet], "split-with-the-copy").expect("nothing kept is named");
+    let went = done.node_map[&fillet];
+    assert_eq!(failure(&done.part, &opts, went), None);
+    let Some(Node::Fillet { selection, .. }) = done.part.node(went) else {
+        panic!("the fillet went")
+    };
+    let held = done.part.selection(*selection).unwrap();
+    assert_eq!(
+        held.names,
+        std::slice::from_ref(&edge),
+        "the part's name is as it was"
+    );
+    // The block goes with what it is made of, the copy and its fillet stay.
+    let block: Vec<_> = doc
+        .ids()
+        .into_iter()
+        .filter(|id| ![RecipeNodeId::WORLD, copy, fillet].contains(id))
+        .collect();
+    let done = cut(&block, "split-with-the-block").expect("nothing kept is named");
+    assert_eq!(done.remainder_maintenance, []);
+    assert_eq!(failure(&done.remainder, &opts, fillet), None);
+}
+
+/// **A takeover rebinds no name of a copy's**, though the part reads a
+/// copy of its own block under the ids the host reads the one taken over
+/// by: the paint on the face is no reader of the host's copy. Red if the
+/// door evaluates for it, or moves it.
+#[test]
+fn a_takeover_rebinds_no_name_of_a_copys() {
+    let with_inner = |id: &str| {
+        let (doc, body) = block(id, "block");
+        let (doc, inner) = insert(doc, fixture::stood(body));
+        (doc, body, inner)
+    };
+    let (part, _, theirs) = with_inner("takeover-part");
+    let opts = EvalOptions::default();
+    let edge = upright(&part, &opts, theirs);
+    let (part, fillet) = rounded(part, theirs, vec![edge.clone()]);
+    let whole = editor_core::BodyRead::plain(Operand::output(fillet, 0));
+    let part = fixture::assemble_world_copies(insert(part, fixture::stood(whole)).0);
+    let mut store = PartStore::new();
+    let part = store.insert(part, Tol::witness());
+    let (host, body, inner) = with_inner("takeover-host");
+    assert_eq!(inner, theirs, "the premise: one id in both");
+    let (host, copy) = with_copy(host, part, "copy");
+    let opts = with_resolver(store);
+    let read = host.output(inner, 0).unwrap();
+    let cap = fixture::run(&host, &opts)
+        .table_at(copy)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            matches!(name.path.as_slice(), [RoleSeg::From { read: at, of }]
+                if *at == read && **of == end_cap(body))
+        })
+        .expect("the part's cap, carried by its fillet");
+    let (host, _) = edited(host.clone(), [paint(&host, copy, &cap)]);
+    let (host, result) = rounded(host, body, vec![edge]);
+    let mut run = editor_core::Recording::start(&host, Tol::witness());
+    let taken = run
+        .take_over(
+            &[host.copied_read(inner).unwrap()],
+            &Operand::Node(result),
+            &[],
+            (&opts, &editor_core::CancelToken::new()),
+            None,
+            &|_| false,
+        )
+        .unwrap();
+    assert!(taken.evaluation.is_none(), "nothing reads the host's copy");
+    let done = run.finish().unwrap();
+    let run = fixture::run(&done.doc, &opts);
+    assert!(run.appearance.losses.is_empty(), "the paint is found");
+}

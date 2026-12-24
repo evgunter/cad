@@ -978,6 +978,53 @@ fn a_member_a_pick_names_a_piece_of_is_not_taken_out() {
     assert_eq!(group_of(&session).2, [copy]);
 }
 
+/// **A member is taken out though a pick names a piece of a part's
+/// `⊔`**, which has the ids of this document's: the part began as this
+/// document, and a world bolt rests on its copy's piece.
+///
+/// Red if the pick is taken for one of the group's own piece.
+#[test]
+fn a_member_is_taken_out_though_a_pick_names_a_piece_of_a_copys_union() {
+    let (mut session, _, _, copy) = on_a_placed_plate("group-as-a-part");
+    add(&mut session, copy);
+    let tol = Tol::witness();
+    let dir = common::tempdir("group-as-a-part");
+    let doc = session.committed_doc().clone();
+    let id = pncad::document::DocumentId::derive("group-as-a-part-part");
+    let text = pncad::document::save(&doc.clone().under_identity(id), tol).expect("it saves");
+    std::fs::write(dir.join("part.pncad"), text).expect("the part is written");
+    let mut session = DocSession::inline(doc, tol);
+    did(&mut session, SessionOp::Save(dir.join("host.pncad")));
+    let instance = common::instance_in(&mut session, id);
+    common::into_space(&mut session, instance, VarId::WORLD);
+    session.pump();
+    let (_, list, _) = group_of(&session);
+    let doc = session.committed_doc();
+    let bolt = doc
+        .operation_of(
+            doc.through_sources(doc.copied_read(copy).expect("a copy"))
+                .read,
+        )
+        .expect("the bolt");
+    let piece = StableName {
+        kind: EntityKind::Face,
+        node: list,
+        path: vec![RoleSeg::From {
+            read: doc.output(copy, 0).expect("a body"),
+            of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
+        }],
+    };
+    rested_in_the_world(&mut session, bolt, instance, piece);
+    did(
+        &mut session,
+        SessionOp::TakeFromProduct {
+            node: copy,
+            body: None,
+        },
+    );
+    std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+}
+
 /// **A member is taken out though a pick names a piece of it through
 /// another `⊔`**: that one goes on listing it, so the pick keeps its
 /// piece.
