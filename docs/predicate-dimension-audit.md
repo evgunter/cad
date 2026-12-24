@@ -843,6 +843,10 @@ which is what actually moves the number.
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_along | a distance along an edge: a point from either end, the length two edges run together, a shared run's length signed by whether they walk it one way, or two cuts apart | m | OK |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
 | ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
+| containment.rs (`ConicArc::read`) | LoopRead::ConicWound / ContainRead::ArcWound / TorusRegionRead::ArcWound / SphereRegionRead::ArcWound / RuledRegionRead::ArcWound / CensusRead::CrossArcWound | the reader door's question (`geom_core::k_stats::ask`), one name for each reader: whether a conic edge winds past a whole turn, Positive no edge and Zero an arc, answered by the turn rule's rows (`ArcSpan` / `ArcStraddle` and their like); no margin, those are the attempt's | — | OK |
+| census.rs (`collinear_overlap`) | CensusRead::EdgesShareRun / CensusRead::RunStart / CensusRead::RunStop | the reader door's question: whether two straight edges lie along each other over a length, Positive over one and Zero over none, and whose end it starts and stops at (Zero the first edge's own, Negative the second's start, Positive its stop); no margin, the spans' order, the shared length and the lines' gap are the attempt's, charged or not (F25) | — | OK |
+| census.rs (`shared_interior`, `one_record_overlap`) | CensusRead::SharesInterior | the reader door's question: whether two faces on one carrier share interior, Positive and Zero, answered by the region door in either frame order, the faces' own reading, or the separation reading; no margin, theirs are the attempts' | — | OK |
+| census.rs (`pair_verified`) | CensusRead::RestsOverArea | the reader door's question: whether a recorded pair of faces rests over a positive area, Positive and Zero, answered by the rest verdict and the region door in either frame order; no margin, theirs are the attempts' | — | OK |
 | `geom` curves/on_carrier.rs (`Foot::on_carrier`) | CarrierRead::On / CarrierRead::OnRestarted / CarrierRead::Unwalked | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `CarrierRead::On` Zero on it, Positive off it, `CarrierRead::OnRestarted` where the foot is the one settled from the walk's kept piece, and `CarrierRead::Unwalked` Zero where neither reading answers and no escalation says so (a walk that cannot run); no margin, the readings' own rows are the attempts' | — | OK |
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::proved`), against no band, so its unit is the carrier's own |
 | curve_pair/span.rs (`Span::read`, `Span::place`) | curve_pair_span_on / curve_pair_span_within / curve_pair_span_at / curve_pair_span_restarted / curve_pair_span_unwalked | the reader door's questions: whether a point is on a span (`curve_pair_span_on`) and whether it is past the span (`curve_pair_span_within`), Zero no, Positive yes; `curve_pair_span_at` which end it is at (Negative the start, Positive the stop, Zero neither), and `curve_pair_span_restarted` where the parameter is a restart's; `curve_pair_span_unwalked` Zero where the question is refused on a walk that cannot run; no margin, the chords', the sides' and the carrier's rows are the attempt's | — | OK |
@@ -1540,7 +1544,9 @@ Flagged, NOT fixed here (dispositions):
   lane (`Witness::Inexact`) only: an exact scalar's stored arc encloses
   the real one, so it has no miss to read, and a row there would
   re-decide a registered identity on the enclosure's width. A logged
-  point-scalar row would be one a box build cannot have.
+  point-scalar row would be one a box build cannot have. A poisoned
+  straightness reading of a `Bulge` leg goes on to the carrier's reads of
+  the same data, which refuse it.
 
   **Carried as `k_stats::check_unlogged(.., "F24")`**, the door F18, F20,
   F21 and F23 use. Zero passes (Positive, for the branch). Off with
@@ -1574,6 +1580,10 @@ Flagged, NOT fixed here (dispositions):
     may fall either way in its band.
   - Logged, an in-band threshold would record an escalation beside a
     reading that went on to decide.
+  - The two ways read under different names, and a box can read charged
+    where a member reads uncharged. Its one caller, `collinear_overlap`, is
+    a question of the reader door (`CensusRead::EdgesShareRun`), so neither
+    name reaches the record.
 
   **Carried as `k_stats::check_unlogged(.., "F25")`**, the door F18, F20,
   F21, F23 and F24 use. Not a `decide_flagged` site;

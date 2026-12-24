@@ -1052,7 +1052,7 @@ fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
 /// its check, so nothing is read there.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+    reason = "reader door, dropped (ledger row F24): read on the witness lane alone, so no box has a record to part from; a poisoned straightness reading is refused by the carrier's checks after it"
 )]
 pub(crate) fn read_back_arc<T: Decide>(
     built: &crate::BuiltArc<T>,
@@ -1202,7 +1202,7 @@ enum Reading<T> {
 /// sign.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+    reason = "reader door, dropped (ledger row F24): read on the witness lane alone, so no box has a record to part from; a poisoned straightness reading is refused by the carrier's checks after it"
 )]
 fn read_back<T: Decide>(
     read: ArcRead,

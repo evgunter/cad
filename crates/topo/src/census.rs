@@ -2036,8 +2036,11 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (fa, fb): (FaceKey, FaceKey),
     band: Band,
-    lane: T::RegionLane,
+    region: Option<T::RegionLane>,
 ) -> Result<Sign, AttemptEnd> {
+    let Some(lane) = region else {
+        return Err(AttemptEnd::Unread);
+    };
     match crate::boolean::rest_pair_verdict(body, fa, body, fb, band) {
         Ok(crate::contact::RestVerdict::Rest(_)) => {}
         Ok(_) => return Ok(Sign::Zero),
@@ -2090,12 +2093,9 @@ fn pair_verified<T: crate::props::AtRestPolicy>(
     band: Band,
     region: Option<T::RegionLane>,
 ) -> bool {
-    let Some(lane) = region else {
-        return false;
-    };
     let read = k_stats::read_in_turn(CensusRead::RestsOverArea, [(fa, fb), (fb, fa)], |pair| {
         Ok::<_, core::convert::Infallible>(
-            pair_region_verified(body, pair, band, lane)
+            pair_region_verified(body, pair, band, region)
                 .map_err(|ending| Ended { ending, report: () }),
         )
     });
@@ -8064,17 +8064,17 @@ fn span_cmp<T: Decide>(
 /// **How two straight edges lie along each other** ([`collinear_overlap`]),
 /// as its record states it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LineRun {
+enum SharedRun {
     /// Over no length.
-    Apart,
+    Nowhere,
     /// Over a length, from one end to another.
-    Along { start: RunEnd, stop: RunEnd },
+    Between { start: RunBound, stop: RunBound },
 }
 
 /// **Whose end a shared run starts or stops at**: which of several values
 /// the reading hands on, so a part of its answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RunEnd {
+enum RunBound {
     /// The first edge's own.
     Own,
     /// The second edge's start.
@@ -8083,7 +8083,7 @@ enum RunEnd {
     OtherStop,
 }
 
-impl RunEnd {
+impl RunBound {
     const fn sign(self) -> Sign {
         match self {
             Self::Own => Sign::Zero,
@@ -8093,16 +8093,16 @@ impl RunEnd {
     }
 }
 
-impl Answer for LineRun {
+impl Answer for SharedRun {
     /// Positive along a length and Zero along none, and whose ends the
     /// length runs between.
     fn says(self) -> Says {
         match self {
-            Self::Apart => Says {
+            Self::Nowhere => Says {
                 sign: Sign::Zero,
                 beside: [None, None],
             },
-            Self::Along { start, stop } => Says {
+            Self::Between { start, stop } => Says {
                 sign: Sign::Positive,
                 beside: [
                     Some((CensusRead::RunStart.erased(), start.sign())),
@@ -8114,7 +8114,7 @@ impl Answer for LineRun {
 
     /// The length's bounds on the first edge, and the gap's margin.
     fn carries(self) -> bool {
-        matches!(self, Self::Along { .. })
+        matches!(self, Self::Between { .. })
     }
 }
 
@@ -8129,7 +8129,7 @@ impl Answer for LineRun {
 /// the confirm pass of an edge-edge record ask this one question.
 ///
 /// **It is one question of the reader door** (`CensusRead::EdgesShareRun`),
-/// recorded as its answer ([`LineRun`]). The spans' comparisons and the
+/// recorded as its answer ([`SharedRun`]). The spans' comparisons and the
 /// gap leave nothing, nor does how precisely they were read
 /// ([`span_charge`]): each way of reading is sound wherever it decides, so
 /// what one decides the other does not contradict.
@@ -8162,13 +8162,17 @@ fn collinear_overlap<T: Decide>(
     }
 }
 
+/// A shared run's bounds along the first edge, and the margin of the gap
+/// between the two lines.
+type RunAt<T> = ((T, T), MarginDiag);
+
 /// The readings of [`collinear_overlap`]'s question, or what escalated in
 /// them.
 fn collinear_run<T: Decide>(
     ea: &Span<T>,
     eb: &Span<T>,
     band: Band,
-) -> Result<Answered<LineRun, ((T, T), MarginDiag)>, Vec<ValidationError>> {
+) -> Result<Answered<SharedRun, RunAt<T>>, Vec<ValidationError>> {
     // `b`'s projections are the one reading's ([`geom_core::one_line`]),
     // read from `a`'s stored start, the origin of `a`'s own interval
     // `at`: of stored vertices as given (`produced` zero), or of a
@@ -8202,7 +8206,7 @@ fn collinear_run<T: Decide>(
         band,
         &mut held,
     );
-    let apart = Ok(Answered::bare(LineRun::Apart));
+    let apart = Ok(Answered::bare(SharedRun::Nowhere));
     if matches!(span, Some(None)) {
         return apart;
     }
@@ -8250,7 +8254,7 @@ fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<
 /// overlap whose two ends are [`one_point`] is a point there, read
 /// without a coordinate. Where neither comparison reads an end of `b`
 /// inside `a`, the overlap is the whole of `a`, and its length is `a`'s
-/// own. Beside the bounds, whose ends they are ([`LineRun::Along`]).
+/// own. Beside the bounds, whose ends they are ([`SharedRun::Between`]).
 fn projected_overlap<T: Decide>(
     (a0, a1): (End<T>, End<T>),
     length: T,
@@ -8258,10 +8262,10 @@ fn projected_overlap<T: Decide>(
     charge: Option<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<(LineRun, (T, T))>> {
+) -> Option<Option<(SharedRun, (T, T))>> {
     let ((blo, lo_is), (bhi, hi_is)) = match span_cmp(b0, b1, charge, band, errors)? {
-        core::cmp::Ordering::Greater => ((b1, RunEnd::OtherStop), (b0, RunEnd::OtherStart)),
-        _ => ((b0, RunEnd::OtherStart), (b1, RunEnd::OtherStop)),
+        core::cmp::Ordering::Greater => ((b1, RunBound::OtherStop), (b0, RunBound::OtherStart)),
+        _ => ((b0, RunBound::OtherStart), (b1, RunBound::OtherStop)),
     };
     let starts_inside = span_cmp(blo, a0, charge, band, errors)?.is_gt();
     let ends_inside = span_cmp(bhi, a1, charge, band, errors)?.is_lt();
@@ -8299,9 +8303,9 @@ fn projected_overlap<T: Decide>(
             }
         },
     };
-    let along = LineRun::Along {
-        start: if starts_inside { lo_is } else { RunEnd::Own },
-        stop: if ends_inside { hi_is } else { RunEnd::Own },
+    let along = SharedRun::Between {
+        start: if starts_inside { lo_is } else { RunBound::Own },
+        stop: if ends_inside { hi_is } else { RunBound::Own },
     };
     Some((sign == Sign::Positive).then_some((along, (lo.at, hi.at))))
 }
@@ -9533,7 +9537,7 @@ enum InteriorReading {
     /// The faces' own ([`face_interiors_meet`]).
     Faces,
     /// The separation reading ([`faces_apart`]).
-    Apart,
+    Separation,
 }
 
 /// What a reading of [`shared_interior`]'s question that did not answer
@@ -9584,7 +9588,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
         InteriorReading::Region { swapped: false },
         InteriorReading::Region { swapped: true },
         InteriorReading::Faces,
-        InteriorReading::Apart,
+        InteriorReading::Separation,
     ];
     let shared = k_stats::read_in_turn_after(
         CensusRead::SharesInterior,
@@ -9621,7 +9625,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                         Err(silent())
                     }
                 }
-                InteriorReading::Apart => {
+                InteriorReading::Separation => {
                     let apart = or_apart == OrApart::Reads
                         && faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band);
                     if apart { Ok(Sign::Zero) } else { Err(silent()) }
@@ -9735,7 +9739,7 @@ fn one_record_overlap<T: geom_brep::ScalarLanes>(
                     ending: region_ending(&refusal),
                     report: Some(refusal),
                 }),
-                InteriorReading::Faces | InteriorReading::Apart => {
+                InteriorReading::Faces | InteriorReading::Separation => {
                     let ending = if stands {
                         AttemptEnd::Unread
                     } else {
@@ -26123,7 +26127,7 @@ mod edge_pairs_as_segments {
             (CensusRead::RunStart.erased(), Sign::Negative),
             (CensusRead::RunStop.erased(), Sign::Zero),
         ];
-        let (short, long) = (600.0, 1000.0);
+        let (short, long) = (750.0, 900.0);
         assert_eq!(read(short, 0.0), (false, along.to_vec()));
         assert_eq!(read(long, 0.0), (true, along.to_vec()));
         let boxed = Interval::from_bounds(short, long);
