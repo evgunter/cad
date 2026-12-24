@@ -49,10 +49,12 @@ Each module's header has its own rules and what it does not do yet.
 | Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
+| Whether two faces on one surface meet at all | `census/one_carrier.rs` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
 | The extent that two faces' touch is read over | `faces_meet.rs` |
+| What a touch of two edges says of their faces, at any point of its arc | `touch_arc.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -608,10 +610,15 @@ promises. Here is how each is checked.
   nets, on one basis up to reversing, swapping or rescaling the
   parameters, are decided to lie within ε of each other at every control
   point; none does where each face has a point decided to be past the
-  band from the other's whole patch. Any other pair is undecided. *Not
-  yet*: refusing an undecided pair, which passes today as two faces; and
-  comparing nets that a knot must first be inserted in, or a degree
-  raised, or whose weights differ by one common factor
+  band from the other's whole patch. The points asked are the vertices
+  and edge midpoints of its boundary, and where those say nothing, points
+  inside the face: a grid in each Bézier cell of its chart, one more a
+  side than the degree, those that its trim holds. Any other pair is
+  undecided, and refuses. *Not yet*: a point inside a face too narrow for
+  the grid, or whose trim is not read (its loops wind a closed chart, or
+  its rows are not stored), so such a face that shares its boundary with
+  another surface is undecided; comparing nets that a knot must first be inserted
+  in, or a degree raised, or whose weights differ by one common factor
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
   A spline face beside one on an analytic surface is not read either
   (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
@@ -1038,8 +1045,10 @@ comes from structure is one record already.
   (`OneRecordUncertified`).
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
-  that fails there is not glued, and the stage that meets it refuses.
-  The output's merge then reads each class, by the operation's lineage
+  that fails there is not glued, and the stage that meets it refuses. Two
+  faces shown apart have no meeting ([coincidence.booleans]), so the pair
+  decides no coincidence, however near their surfaces, and moves nothing by
+  itself. The output's merge then reads each class, by the operation's lineage
   and never by its records.
 - **`[topo.one-record.nary]` An n-ary operation decides each class once,
   before its first step**, across all the members. Every step then sees
