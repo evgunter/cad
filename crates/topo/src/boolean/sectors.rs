@@ -86,7 +86,7 @@ use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_every};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
 use super::{
@@ -108,7 +108,9 @@ pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 /// A partner vertex's face, as a bound's record names it
 /// ([`BoundCurve::recorded`]): the operand it is in, and its key there.
 pub(super) type PartnerFace = (Operand, FaceKey);
-use crate::bound_side::{BoundSideFault, BoundSideRead, FaceDatum, FirstOrder, ReadFault, Side};
+use crate::bound_side::{
+    BoundSideFault, BoundSideRead, ChargeLever, FaceDatum, FirstOrder, ReadFault, Side,
+};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
 
@@ -445,7 +447,7 @@ impl<T: Decide> BoolSector<T> {
     /// it is [`side_read`]'s; this is the tangent plane a tie is read
     /// against.
     pub(super) fn datum(&self) -> FaceDatum<T> {
-        FaceDatum::of_face(self.tangent(), self.bend, NO_CURVATURE())
+        FaceDatum::of_face(self.tangent(), self.bend, ChargeLever::Read(NO_CURVATURE()))
     }
 }
 
@@ -795,7 +797,7 @@ pub(super) fn side_code<T: Decide>(
     datum_code(
         dir,
         reach,
-        FaceDatum::of_face(face_normal, FaceBend::Plane, lever),
+        FaceDatum::of_face(face_normal, FaceBend::Plane, ChargeLever::Read(lever)),
         band,
     )
 }
@@ -813,7 +815,7 @@ pub(super) fn pierce_side<T: Decide>(
     reach: BoundSupport<T>,
     face_normal: OutwardNormal<T>,
     bend: FaceBend<T>,
-    lever: T,
+    lever: ChargeLever<T>,
     rd: Reading<T>,
 ) -> Result<(SideCode, Option<OnReading>), BooleanError> {
     measured_read(dir, reach, FaceDatum::of_face(face_normal, bend, lever), rd)
@@ -1133,7 +1135,7 @@ pub(crate) enum PierceLever<T: geom_core::Real> {
     /// A bound on every bend within this radius of the pierce point (a
     /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
     /// which no charge reads past: it reads at most half its lever.
-    Within(T),
+    Within(f64),
 }
 
 impl<T: Decide> PierceLever<T> {
@@ -1147,10 +1149,11 @@ impl<T: Decide> PierceLever<T> {
     }
 
     /// The lever for a bound reaching `reach` from the pierce point.
-    pub(super) fn within(self, reach: T) -> T {
+    pub(super) fn within(self, reach: T) -> ChargeLever<T> {
         match self {
-            Self::Everywhere(lever) | Self::Within(lever) => lever,
-            Self::ConeAt(rho) => (rho - reach).max(rho * T::from_f64(2.0 / 3.0)),
+            Self::Everywhere(lever) => ChargeLever::Read(lever),
+            Self::Within(arm) => ChargeLever::bound(arm),
+            Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
     }
 }
@@ -2099,7 +2102,7 @@ fn charged_side<T: Decide>(
     let datum = FaceDatum {
         reference: geom_brep::ReferenceNormal::of_germ(n, leaving(bound).1),
         bend: FaceBend::Plane,
-        lever: Some(lever),
+        lever: Some(ChargeLever::Read(lever)),
     };
     match crate::bound_side::read(dir, reach, datum, Reading::plain(band))
         .map_err(|fault| bound_refusal(fault, band))?
@@ -3565,12 +3568,11 @@ fn cut_ray<T: Decide>(
         || k_stats::decide_reported(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band)
             .is_ok_and(|read| read.sign == Sign::Zero);
     if !along {
-        // The charge is read on the value channel, where its lever is.
         let arm = arm.projected();
-        let charge = arm.length() / charge_lever(other, arm.length())?;
+        let charge = Held::read(arm.length()) / charge_lever(other, arm.length())?.held();
         let off = k_stats::decide_reported(
             SectorPairRead::CutOnRay,
-            Margin::levered(charge - sine.without_tangent(), arm),
+            Margin::held_levered(charge - Held::read(sine.without_tangent()), arm.held()),
             band,
         )?;
         if off.sign == Sign::Negative {
@@ -3605,13 +3607,13 @@ fn cut_ray<T: Decide>(
 fn charge_lever<T: Decide>(
     other: &BoolSector<T>,
     length: T::Value,
-) -> Result<T::Value, BooleanError> {
+) -> Result<ChargeLever<T::Value>, BooleanError> {
     let carried = other
         .carried
         .as_deref()
         .and_then(|c| c.face.as_ref().map(|f| (f, c)));
     let lever = match (carried, other.bend) {
-        (_, FaceBend::Plane) | (None, _) => return Ok(NO_CURVATURE()),
+        (_, FaceBend::Plane) | (None, _) => return Ok(ChargeLever::Read(NO_CURVATURE())),
         (Some((surface, c)), _) => match (surface.spline_chart(), &c.arm) {
             (Some(_), Some(lever)) => PierceLever::Within(lever.arm().map_err(|cause| {
                 let (operand, face) = lever.who;
@@ -5578,7 +5580,7 @@ mod tests {
                 divider.support(),
                 OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b),
             )
             .unwrap();
@@ -5621,7 +5623,7 @@ mod tests {
                         edge.support(),
                         OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                         FaceBend::Plane,
-                        NO_CURVATURE(),
+                        ChargeLever::Read(NO_CURVATURE()),
                         Reading::plain(b),
                     )
                     .unwrap();
@@ -5679,7 +5681,7 @@ mod tests {
                     reach,
                     n,
                     FaceBend::Plane,
-                    NO_CURVATURE(),
+                    ChargeLever::Read(NO_CURVATURE()),
                     Reading::plain(b)
                 )
                 .map(|(code, on)| (code, on.is_some()))
@@ -5695,7 +5697,7 @@ mod tests {
                 reach,
                 n,
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -5856,7 +5858,7 @@ mod tests {
                             reach,
                             n,
                             FaceBend::Plane,
-                            NO_CURVATURE(),
+                            ChargeLever::Read(NO_CURVATURE()),
                             Reading::plain(b),
                         )
                         .map(|(code, _)| code)
@@ -5935,7 +5937,7 @@ mod tests {
                 },
                 n,
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -5970,7 +5972,7 @@ mod tests {
                 reach,
                 n,
                 FaceBend::ball(Vec3::new(0.0, 0.0, -1.0), 1.0),
-                1.0,
+                ChargeLever::Read(1.0),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -6015,7 +6017,7 @@ mod tests {
             },
             n,
             FaceBend::Plane,
-            NO_CURVATURE(),
+            ChargeLever::Read(NO_CURVATURE()),
             Reading::plain(b),
         )
         .map(|(code, _)| code);
@@ -6034,7 +6036,7 @@ mod tests {
             spiric,
             n,
             FaceBend::Plane,
-            NO_CURVATURE(),
+            ChargeLever::Read(NO_CURVATURE()),
             Reading::plain(b),
         )
         .map(|(code, _)| code);
@@ -6100,7 +6102,7 @@ mod tests {
                     BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(
                         peak * long,
                     )),
-                    FaceDatum::of_face(n, FaceBend::ball(gradient, r), r),
+                    FaceDatum::of_face(n, FaceBend::ball(gradient, r), ChargeLever::Read(r)),
                     b,
                 )
             };
@@ -6166,8 +6168,8 @@ mod tests {
         let d = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
         let o = Point3::origin();
         let arm = geom_core::test_support::fixture_lever(1.0);
-        let fitted = FaceDatum::of_face(n, FaceBend::Fitted, 1.0);
-        let ball = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), 1.0);
+        let fitted = FaceDatum::of_face(n, FaceBend::Fitted, ChargeLever::Read(1.0));
+        let ball = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), ChargeLever::Read(1.0));
         for (what, reach, face) in [
             (
                 "a chord on a spline face",
@@ -6245,7 +6247,7 @@ mod tests {
             "the charge is Zero, and the parting and the jet are decided"
         );
         let d = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
-        let face = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), 1.0);
+        let face = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), ChargeLever::Read(1.0));
         let section = face.bend.section(d, n.vec()).unwrap();
         let bisector = |rel: f64| BoundSupport::Bisector {
             arm: geom_core::test_support::fixture_lever(1.0),
@@ -7144,16 +7146,20 @@ mod tests {
             base: p,
             far: p + dir * reach,
         };
+        let read = |lever: PierceLever<f64>, reach: f64| match lever.within(reach) {
+            ChargeLever::Read(lever) => lever,
+            ChargeLever::Bound(arm) => panic!("an analytic carrier's lever is read: {arm:?}"),
+        };
         let lever = PierceLever::of(&cone, p);
-        let within = lever.within(reach);
+        let within = read(lever, reach);
         assert!(
             (within - 2.0 * rho / 3.0).abs() < 1e-15,
             "the lever a long bound reads: {within}"
         );
         assert!(
-            (lever.within(0.01) - (rho - 0.01)).abs() < 1e-15,
+            (read(lever, 0.01) - (rho - 0.01)).abs() < 1e-15,
             "the lever a short bound reads: {}",
-            lever.within(0.01)
+            read(lever, 0.01)
         );
         assert!(
             matches!(
@@ -7181,7 +7187,7 @@ mod tests {
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         assert_eq!(
-            PierceLever::of(&sphere, p).within(1e9),
+            read(PierceLever::of(&sphere, p), 1e9),
             2.0,
             "a sphere's lever does not depend on the reach"
         );

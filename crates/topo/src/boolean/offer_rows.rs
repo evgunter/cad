@@ -572,7 +572,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
         },
         n,
         crate::bound_side::FaceBend::Plane,
-        NO_CURVATURE(),
+        crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
         crate::link::metric::Reading::plain(band()),
     )
     .map(|_| ())

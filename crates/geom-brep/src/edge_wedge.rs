@@ -33,7 +33,7 @@ use core::ops::ControlFlow;
 use geom_core::NonzeroSign;
 use geom_core::k_stats::{Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
-use geom_core::{Band, Decide, Margin, Real};
+use geom_core::{Band, Decide, Held, Margin, Real};
 
 use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
@@ -354,7 +354,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// own points ([`implicit_turn`]). `None` where the face is a spline
     /// face and the walk has no reader, the face no image, or the span's
     /// image no box or no bound, or where an analytic face's kind bounds
-    /// no turn.
+    /// no turn. A spline face's is a bound; an analytic face's is read at `T`.
     fn face_turn(
         &self,
         face: crate::SideFace<'a, T>,
@@ -362,9 +362,9 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         span: &WalkSpanEnds<T>,
         (resolution, length): (crate::CellResolution, T),
         band: Band,
-    ) -> Option<T> {
+    ) -> Option<Held<T>> {
         let Some(chart) = face.surface.spline_chart() else {
-            return implicit_turn(face.surface, span.ends[0].point(), length, band);
+            return implicit_turn(face.surface, span.ends[0].point(), length, band).map(Held::read);
         };
         let (image, reader) = (image?, self.reader?);
         // The image runs in the chart's cover, and the chart's cells are its
@@ -377,9 +377,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             band,
         )?;
         let turn = reader(chart, &windows, resolution)?;
-        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — face_turn:
-        //   a chart's certified normal turn over a span, entering T
-        Some(T::from_computed(turn) + across)
+        Some(Held::bound(turn) + Held::read(across))
     }
 
     /// **The walk's spans**: each pair of neighbouring points of its
@@ -478,7 +476,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         span: &WalkSpanEnds<T>,
         read: (crate::CellResolution, T),
         band: Band,
-    ) -> Option<T> {
+    ) -> Option<Held<T>> {
         let plus = self.face_turn(self.plus, self.images[0].as_ref(), span, read, band)?;
         let minus = self.face_turn(self.minus, self.images[1].as_ref(), span, read, band)?;
         Some(plus + minus)
@@ -1018,11 +1016,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
     /// the reader folds over each piece of its cover itself. `None` where
     /// a spline face's is not read.
-    fn crossing_arm(&self, reach: crate::ReachBounds<'_, T>) -> Option<geom_core::Lever<T>> {
+    fn crossing_arm(&self, reach: crate::ReachBounds<'_, T>) -> Option<geom_core::Lever<Held<T>>> {
         let points = reach.below();
         [self.plus.surface, self.minus.surface]
             .into_iter()
-            .try_fold(points, |arm, surface| match surface.spline_chart() {
+            .try_fold(points.held(), |arm, surface| match surface.spline_chart() {
                 None => Some(arm),
                 Some(chart) => self
                     .arm_reader
@@ -1035,7 +1033,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                             points,
                         )
                     })
-                    .map(|below| arm.min(below)),
+                    .map(|below| arm.min(below.held_bound())),
             })
     }
 
@@ -1171,7 +1169,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 };
                 match crate::dihedral::decide_positive(
                     WedgeChartRead::Span,
-                    Margin::levered(carried - turn, arm.below()),
+                    Margin::held_levered(Held::read(carried) - turn, arm.below().held()),
                     band,
                 ) {
                     Ok(()) => Rung::Answers(()),
@@ -1721,6 +1719,11 @@ mod tests {
     use geom::Surface;
     use geom_core::test_support::fixture_lever;
     use geom_core::{MarginDiag, Point3, Sign, Vec3};
+
+    /// The number a turn is read as at `f64`.
+    fn turned_by(turn: Held<f64>) -> f64 {
+        turn.ends().expect("a turn at f64 is a number").hi()
+    }
 
     /// **The material fold, state by state**, including the states no
     /// certified geometry is known to reach: pairings or ends that differ
@@ -3145,6 +3148,7 @@ mod tests {
                 ) else {
                     continue;
                 };
+                let turn = turned_by(turn);
                 let at = |j: u32| chart.ders(0.5 * (a + (z - a) * f64::from(j) / 4.0), 1.0);
                 for (i, j) in [(0, 4), (1, 3), (0, 2)] {
                     let (p, q) = (at(i), at(j));
@@ -3159,6 +3163,7 @@ mod tests {
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
         let coarse = spline
             .span_turn(&spans[0], (crate::CellResolution::Span, 0.25), band())
+            .map(turned_by)
             .expect("a coarse bound");
         assert!(coarse > 1.0, "the coarse rung is kept: {coarse}");
         let (a, b) = (
@@ -3614,6 +3619,7 @@ mod tests {
             .iter()
             .map(|span| {
                 walk.face_turn(walk.plus, walk.images[0].as_ref(), span, read, band())
+                    .map(turned_by)
                     .unwrap()
             })
             .sum()

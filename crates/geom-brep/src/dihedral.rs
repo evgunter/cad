@@ -179,7 +179,9 @@ use geom_core::NonzeroSign;
 use geom_core::decision::Escalation;
 use geom_core::decision::Names;
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{
+    Band, Decide, Decided, Held, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
+};
 
 use crate::curvature_arm::curvature_lever_arm;
 use crate::implicit::implicit_gradient;
@@ -1290,7 +1292,8 @@ pub enum SeamEscalation {
 /// where the scalar does not certify: it reads a certified lower bound on
 /// a spline chart's arm at the seam's point over the reach
 /// ([`crate::chart_curvature_arm`]); where it reads none, that lower end
-/// is poison.
+/// is poison. The bound is an `f64`, so the fold's lower end is
+/// [`Held`](geom_core::Held).
 ///
 /// A spline face's arm is bracketed rather than read: it lies between
 /// that lower bound and the reach, the fold's own ceiling. The seam reads
@@ -1368,9 +1371,11 @@ pub fn classify_seam<T: Decide>(
     let sin_theta = n_a.cross(n_b).norm() / (n_a.norm() * n_b.norm());
     // A gate that passes only a definite sign, at the bound from below
     // of the reach folded with each face's bracketed lower arm.
-    crate::gate_at_reach(reach.folded(a.lo).folded(b.lo), |lo| {
-        decide_positive(WedgeRead::Arm, Margin::levered(sin_theta, lo), band)
-    })
+    decide_positive(
+        WedgeRead::Arm,
+        Margin::held_levered(Held::read(sin_theta), reach.below_with([a.lo, b.lo])),
+        band,
+    )
     .map(|()| DihedralClass::Transverse)
     .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag.erased())))
 }
@@ -1393,7 +1398,7 @@ fn seam_smooth_at_a_fit_mutant() -> bool {
 /// is read rather than bracketed.
 struct SeamFaceReading<'a, T: Real> {
     normal: geom_core::Vec3<T>,
-    lo: geom_core::Lever<T>,
+    lo: geom_core::Lever<Held<T>>,
     /// The face's own arm the reach is folded with; `None` where the
     /// reach alone bounds it (a spline face's bracket).
     hi: Option<geom_core::Lever<T>>,
@@ -1418,7 +1423,7 @@ fn seam_face_reading<'a, T: Decide>(
             let arm = curvature_lever_arm(s, p);
             return Ok(SeamFaceReading {
                 normal: implicit_gradient(s, p),
-                lo: arm,
+                lo: arm.held(),
                 hi: Some(arm),
                 jet: FaceJet::Implicit(s),
                 bracketed: false,
@@ -1438,7 +1443,10 @@ fn seam_face_reading<'a, T: Decide>(
             .map_err(SeamEscalation::Crease)?;
     Ok(SeamFaceReading {
         normal: normal.vec(),
-        lo: crate::chart_curvature_arm(lane, chart, p, reach),
+        lo: crate::chart_curvature_arm(lane, chart, p, reach).map_or_else(
+            || geom_core::Lever::curvature_radius(geom_core::poison()).held(),
+            geom_core::Lever::held_bound,
+        ),
         hi: None,
         jet: FaceJet::on_row(jet, row),
         bracketed: true,
@@ -5287,6 +5295,7 @@ mod seam_rows {
         let wall = bent(0.05, 1.0, 0.0);
         let arm = |p: Point3<f64>, reach: f64| {
             crate::chart_curvature_arm(Some(NurbsLane::certified()), &wall, p, reach_of(reach))
+                .expect("an arm")
                 .length()
         };
         assert_eq!(arm(ORIGIN, 0.02), 0.02, "short of the bend, the reach");
@@ -5301,13 +5310,13 @@ mod seam_rows {
         );
     }
 
-    /// **A spline face's lower arm is poison where no bound is read.** A
+    /// **A spline face has no lower arm where no bound is read.** A
     /// crease within the reach is the lane's refusal (red against a
     /// refusal read as a long arm). With no lane there is no bound, and a
     /// seam steep over the reach escalates at the arm, never transverse
     /// (red against a lane-less arm read as the reach).
     #[test]
-    fn a_charts_arm_is_poison_where_no_bound_is_read() {
+    fn a_charts_arm_is_none_where_no_bound_is_read() {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
         let creased = ruled(
             kv,
@@ -5316,16 +5325,13 @@ mod seam_rows {
         );
         let lane = Some(NurbsLane::certified());
         assert!(
-            crate::chart_curvature_arm(lane, &creased, ORIGIN, reach_of(1.0))
-                .length()
-                .is_nan(),
+            crate::chart_curvature_arm(lane, &creased, ORIGIN, reach_of(1.0)).is_none(),
             "a crease in reach, no bound"
         );
         let wall = bent(0.05, 1.0, 0.0);
         assert!(
             crate::chart_curvature_arm(None::<geom_core::NoLane>, &wall, ORIGIN, reach_of(1.0))
-                .length()
-                .is_nan(),
+                .is_none(),
             "no lane, no bound"
         );
         let (steep, ground) = (bent(0.05, 0.6, 0.8), floor());
@@ -5340,7 +5346,7 @@ mod seam_rows {
         assert!(
             matches!(unread, Err(SeamEscalation::Lever(e))
                 if e.rung() == crate::LeverRung::Arm),
-            "with no lane the lower arm is poison: {unread:?}"
+            "with no lane there is no lower arm: {unread:?}"
         );
     }
 

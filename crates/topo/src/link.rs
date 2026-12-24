@@ -125,7 +125,7 @@ use crate::live::UncheckedLoop;
 /// source row states that blind spot.
 pub(crate) mod metric {
     use super::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
-    use geom_core::Decided;
+    use geom_core::{Decided, Held};
 
     /// A point's signed distance from a plane, in metres.
     #[derive(Clone, Copy, Debug)]
@@ -213,9 +213,6 @@ pub(crate) mod metric {
                 Departure::Parted(bend) => geom_brep::parting(bend, n, arm).value(),
                 Departure::Jet(dir, bend) => {
                     geom_brep::rise(dir, n, arm).value() + geom_brep::parting(bend, n, arm).value()
-                }
-                Departure::Charge { slope, lever } => {
-                    crate::bound_side::sagitta_charge(slope, lever, arm.length())
                 }
             })
         }
@@ -354,12 +351,29 @@ pub(crate) mod metric {
         /// for a bound whose first order the band decided and a slack hid
         /// or the curvature charge refused.
         Jet(Vec3<T>, Vec3<T>),
-        /// Its tangent ray's least separation from a curved face within
-        /// the reach `arm`, the ray leaving at `slope` (a sine) past a
-        /// bend of radius `lever`: the curvature charge
-        /// ([`crate::bound_side::sagitta_charge`]), which the plane's
-        /// normal does not enter.
-        Charge { slope: T, lever: T },
+    }
+
+    /// **A bound's tangent ray's least separation from a curved face**, in
+    /// metres: the curvature charge ([`crate::bound_side::sagitta_charge`]),
+    /// a [`Distance`] whose lever may be an `f64` bound.
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct Charge<T: Real>(Held<T>);
+
+    impl<T: Decide> Charge<T> {
+        /// The least separation within the reach `arm` of a ray leaving at
+        /// `slope` (a sine) past a bend of radius `lever`. The plane's
+        /// normal does not enter it.
+        pub(crate) fn of(
+            slope: T,
+            lever: crate::bound_side::ChargeLever<T>,
+            arm: geom_core::Lever<T>,
+        ) -> Self {
+            Self(crate::bound_side::sagitta_charge(
+                slope,
+                lever,
+                arm.length(),
+            ))
+        }
     }
 
     impl<T: Decide> Distance<T> {
@@ -630,8 +644,17 @@ pub(crate) mod metric {
         d: Distance<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
+        settle_charge(name, Charge(Held::read(d.0)), r)
+    }
+
+    /// [`settle_reported`] of a curvature charge.
+    pub(crate) fn settle_charge<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        d: Charge<T>,
+        r: Reading<T>,
+    ) -> Result<Decided, Refusal<N::Escalation>> {
         let got = decided_as(name, d.0, r.band).map_err(Refusal::InBand)?;
-        let Some(slack) = r.slack else {
+        let Some(slack) = r.slack.map(Held::read) else {
             return Ok(got);
         };
         let (moved, away) = match got.sign {
@@ -767,7 +790,7 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        crate::validate::decide_nonzero(name, margin(d.0), band)
+        crate::validate::decide_nonzero(name, margin(Held::read(d.0)), band)
             .map_err(N::erase)
             .err()
     }
@@ -779,7 +802,9 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        decided_as(name, d.0, band).map_err(N::erase).err()
+        decided_as(name, Held::read(d.0), band)
+            .map_err(N::erase)
+            .err()
     }
 
     fn read_as<N: geom_core::decision::Names, T: Decide>(
@@ -787,20 +812,20 @@ pub(crate) mod metric {
         v: T,
         band: Band,
     ) -> Option<Sign> {
-        decided_as(name, v, band).ok().map(|d| d.sign)
+        decided_as(name, Held::read(v), band).ok().map(|d| d.sign)
     }
 
     fn decided_as<N: geom_core::decision::Names, T: Decide>(
         name: N,
-        v: T,
+        v: Held<T>,
         band: Band,
     ) -> Result<Decided, N::Escalation> {
         crate::validate::decide_reported(name, margin(v), band)
     }
 
     /// A distance as the margin the gates read: the door's one.
-    fn margin<T: Decide>(v: T) -> Margin<T> {
-        Margin::of(v)
+    fn margin<T: Decide>(v: Held<T>) -> Margin<T::Value, geom_core::HeldTerms> {
+        Margin::held(v)
     }
 }
 

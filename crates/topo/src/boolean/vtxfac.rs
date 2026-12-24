@@ -3953,7 +3953,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         if let Some(lever) = lever {
             let decided = crate::validate::decide_reported(
                 VertexGlueRead::HeldPierceCurved,
-                Margin::of(super::sectors::sagitta_charge(
+                Margin::held(super::sectors::sagitta_charge(
                     int.norm(),
                     lever,
                     arm.length(),
@@ -4866,7 +4866,7 @@ mod tests {
                 BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0)),
                 up,
                 crate::bound_side::FaceBend::Plane,
-                NO_CURVATURE(),
+                crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
                 crate::link::metric::Reading::plain(band),
             )
             .unwrap();
@@ -4992,7 +4992,7 @@ mod tests {
                 partner[0].end_reach,
                 datum.normal,
                 datum.bend,
-                radius,
+                crate::bound_side::ChargeLever::Read(radius),
                 rd,
             )
             .map(|(code, on)| (code, on.is_some()))
