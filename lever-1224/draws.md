@@ -30,3 +30,7 @@ A, round 3 (2026-12-24): moved on the second point to C's answer (asked again, v
 Harness figure for A after round 3: 349,222.
 
 B, round 3 (2026-12-24): moved on both: links pairs not decided two and closes the run (on C's built cone); asks again of every edge with a face the operation made or changed (on C's half-bars and PR 7948's text). Holds that the check at rest compares records. Harness figure 274,640; by message, cumulative: {'claude-fable-5-2'} {'input_tokens': 100, 'cache_creation_input_tokens': 703036, 'cache_read_input_tokens': 7029196, 'output_tokens': 79396} 2026-12-24T20:42:59.269Z 2026-12-24T21:37:50.894Z
+
+C, round 3 (2026-12-24): moved on the second point to asked once with records at rest, on its own count of untouched merges and the simplification principle; held not-two links, weaker. Harness figure 201,858; by message, cumulative: {'claude-opus-5-6'} {'input_tokens': 92, 'cache_creation_input_tokens': 1184102, 'cache_read_input_tokens': 8278414, 'output_tokens': 91729} 2026-12-24T20:42:59.269Z 2026-12-24T21:38:03.500Z
+
+Round 4: A and C crossed. Open: what the check at rest reads (B and C records, A values), and which pairs a later operation asks about (A all, B those with a changed face, C new neighbours only). Prompt: `undecided-faces/round-4-prompt.md`.
