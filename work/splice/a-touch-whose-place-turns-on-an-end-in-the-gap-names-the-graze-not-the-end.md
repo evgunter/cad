@@ -22,7 +22,7 @@ the coincidence's or the graze's, while the reading it quotes is the
 end's distance. A crossing refused for the same reason names the end and
 its vertex (`CrossWhy::End`).
 
-The case is posed in `crates/topo/src/splitting/classify.rs:980`: a dip
+The case is posed in `crates/topo/src/splitting/classify.rs:981`: a dip
 in the zero band beside a far end in the gap refuses on `Kappa` with
 `EndRunRead::Off`.
 
