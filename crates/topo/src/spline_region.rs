@@ -257,14 +257,66 @@ fn read_capped<T: Decide>(
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
-    carrier_walk(
-        &on_chart,
-        &cells,
-        q.map(Real::without_tangent),
-        band,
-        caps,
-        |rect| trim.place(&cells, rect, band),
-    )
+    let q = q.map(Real::without_tangent);
+    if let Some((lo, hi)) = near {
+        let uv = nearest_on_row(&on_chart, &cells, q, geom::bracket_mid((lo, hi)));
+        let off = Margin::of((on_chart.eval_at(uv.0, uv.1) - q).norm());
+        if let Ok(geom_core::Decided {
+            sign: Sign::Zero,
+            margin,
+        }) = decide_reported(SplineRegionRead::Carrier, off, band)
+        {
+            match trim.place(&cells, Rect::point(uv.0, uv.1), band) {
+                // A foot in the trim is the answer, however it was found.
+                Side::In => return Reading::In(Foot { uv, margin }),
+                // On the trim's edge every foot is as near to it as this
+                // one is, to the band, and the walk would read them all.
+                Side::Near(why) => return Reading::Unsettled(why.in_band()),
+                Side::Out => {}
+            }
+        }
+    }
+    carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
+        trim.place(&cells, rect, band)
+    })
+}
+
+/// **A guess at the point of the chart's row `v` nearest `q`**: the
+/// nearest of some samples of each of `cells`, and then a golden section
+/// about it. A guess may be anywhere, so its reader decides what it is.
+fn nearest_on_row<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    cells: &[Patch<T>],
+    q: Point3<T>,
+    v: f64,
+) -> (f64, f64) {
+    const SAMPLES: u32 = 8;
+    const STEPS: u32 = 48;
+    let (v0, v1) = chart.knots_v_f64_interim().domain();
+    let v = v.clamp(v0, v1);
+    let off = |u: f64| (chart.eval_at(u, v) - q).norm_squared().value_channel();
+    let (mut lo, mut hi, mut least) = (0.0, 0.0, f64::INFINITY);
+    for cell in cells {
+        let (u0, u1) = cell.rect.u;
+        let step = (u1 - u0) / f64::from(SAMPLES);
+        for i in 0..SAMPLES {
+            let u = u0 + step * (f64::from(i) + 0.5);
+            let d = off(u);
+            if d < least {
+                (lo, hi, least) = ((u - step).max(u0), (u + step).min(u1), d);
+            }
+        }
+    }
+    let ratio = (5.0_f64.sqrt() - 1.0) / 2.0;
+    for _ in 0..STEPS {
+        let (a, b) = (hi - (hi - lo) * ratio, lo + (hi - lo) * ratio);
+        if off(a) < off(b) {
+            hi = b;
+        } else {
+            lo = a;
+        }
+    }
+    (geom::bracket_mid((lo, hi)), v)
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,
