@@ -221,8 +221,9 @@ the refusal. The box's vertical edges store `Intersection`.
 (`scripts/gates/from-f64-allowlist.sh`). Checked by reading, not
 measured: no marked site lies on the extrude's planar cap or lateral
 edges. On the fillet's path the one marked site is the blend door's
-retry after a refusal (`sweep::blend::build`'s `shown_at_the_door`),
-which a fillet that builds does not take. The fold's one marked site
+search for what builds in a refused one's place
+(`sweep::blend::build::what_builds`), which a fillet that builds does
+not take. The fold's one marked site
 (`WedgeWalk::around_circle`) is the rim walk, not `along_edge`. The
 identity read and the stored crease read no value at all.
 

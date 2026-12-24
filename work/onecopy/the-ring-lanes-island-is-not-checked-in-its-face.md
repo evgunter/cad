@@ -19,7 +19,7 @@ winding at the face's outer-loop points, through an `Answering::Any`
 ladder, on the premise that every one of those points lies on the same
 side of the island. The premise is that the island lies in the face.
 
-Mid-boolean it is read at `boolean::join::ring_run_ccw` (the
+Mid-boolean it is read at `boolean::join::ring_run_turn` (the
 `IslandClosing::Quadric` and `Carried` arms). The island there is a run
 of a ring of the operand's face, which check 9 placed in the face at
 rest, closed by a section piece that the reduction kept where the face

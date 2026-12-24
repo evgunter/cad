@@ -2,10 +2,13 @@
 id: a-built-spline-edge-run-against-its-printed-one-refuses-as-an-internal-error
 kind: issue
 title: step-import: an edge whose built carrier is a spline running opposite to the printed one refuses as "internal: a built carrier that does not reverse"
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-23
+pr: 10227
+branch: importgate/spline-runs-back
 ---
 
 Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused.
@@ -28,3 +31,15 @@ it; that is read from the code, and only this file was seen to.
 
 The file imports, or refuses for a reason of its own, and no message
 starting `internal:` is reachable by a valid file on this path.
+
+## Closed
+
+`geom::Curve3::reversed` is total: a spline runs back exactly, on its
+negated knots (`geom::NurbsCurve3::reversed`), so `running_with` has no
+refusal left on that arm and the `internal:` message is gone.
+
+The file gets past `#345` and does not import yet. It refuses at `#351`,
+for a cause traced on
+`an-edge-refusal-reports-a-distance-that-follows-the-band`, and behind that
+at `#393` (`an-imported-tangency-with-no-closed-form-locus-refuses`).
+Neither message starts `internal:`.

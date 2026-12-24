@@ -152,7 +152,7 @@ fn longest(doc: &ProfileDoc, ev: &Evaluation<f64>, trims: &[Trim]) -> Vec<(usize
                     Entry::Tied(c) => c.iter().any(|e| e.body == body),
                 })
                 .fold((0, 0), |(words, bytes), (name, _)| {
-                    let w = editor_core::test_support::text(speaker.name(name))
+                    let w = editor_core::test_support::text(speaker.at(id).name(name))
                         .split_whitespace()
                         .count();
                     let b = serde_json::to_string(name)

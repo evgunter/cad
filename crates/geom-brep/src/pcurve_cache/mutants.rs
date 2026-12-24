@@ -15,6 +15,7 @@
 //! runtime read in `crates/*/src`.
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Real, Vec3};
 
 use super::{angle_rate, harmonic_sup, harmonic_sup_scalar, norm_gap};
@@ -457,7 +458,6 @@ pub(super) fn by_turn_sampled(
     parts: super::Parts,
     (a, b): (geom_core::Interval, geom_core::Interval),
 ) -> Option<f64> {
-    use geom_core::Bounds;
     (on("by-turn-sampled") && parts == super::Parts::ByTurn).then(|| a.abs().hi().max(b.abs().hi()))
 }
 

@@ -300,7 +300,7 @@ mod tests {
     /// corner by its vertex, so the corners of a point group carry two
     /// tags exactly where the group pinches. Props' cone apex reads a
     /// loop passing the apex point twice through those tags
-    /// (`props_cone_apex_vertices`), measuring one vertex met twice and
+    /// (`geom_brep::ConeFaceRead::ApexVertices`), measuring one vertex met twice and
     /// refusing a pinch.
     #[test]
     fn the_props_tags_part_a_group_exactly_where_it_pinches() {

@@ -540,7 +540,7 @@ fn a_dip_that_ends_at_a_crease_is_read() {
 /// ends are not asked to be one point.
 #[test]
 fn a_nearly_closed_arc_departs_by_both_ends() {
-    use crate::curve_face::carrier_distance::departed;
+    use crate::curve_face::carrier_distance::{ANY_READING, departed};
     let up = Vec3::unit_z();
     let floor = plane(Point3::origin(), up);
     let mut refused = Vec::new();
@@ -558,7 +558,7 @@ fn a_nearly_closed_arc_departs_by_both_ends() {
         let params = (0.0, std::f64::consts::TAU - gap * ZERO);
         for from in [SpanEnd::Start, SpanEnd::Stop] {
             let span = crate::curve_pair::Span::new(&circle, params);
-            let read = departed(&span, from, &floor, band());
+            let read = departed(ANY_READING, &span, from, &floor, band());
             if read.is_err() {
                 refused.push(format!("gap {gap}ε, {from:?}: {read:?}"));
             }

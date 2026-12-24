@@ -16,8 +16,9 @@ use geom_brep::{PlaneNurbsLimbs, SsiTube};
 use geom_core::interval::Interval;
 use geom_core::spline::KnotVector;
 use geom_core::spline::{Knots, SpanLocate};
+use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::fixture_lever;
-use geom_core::{Band, Bounds, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Point3, Real, Tol, Vec3};
 
 /// A cross-section in z = 0: knots, degree, (x, y) control, weights.
 type Section = (Vec<f64>, usize, Vec<(f64, f64)>, Vec<f64>);
@@ -183,7 +184,7 @@ fn sampled_speeds(w: &NurbsSurface<f64>) -> (f64, f64) {
 const SPEED_SLACK: f64 = 32.0;
 
 /// One certified ruling's pads, as minted speeds over sampled ones.
-fn speed_ratios(tube: SsiTube<f64>, sampled: (f64, f64)) -> (f64, f64) {
+fn speed_ratios(tube: SsiTube, sampled: (f64, f64)) -> (f64, f64) {
     let SsiTube::Chart {
         rung, pad_u, pad_v, ..
     } = tube

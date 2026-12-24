@@ -146,6 +146,7 @@
 //! everything, so poison refuses — it never certifies.
 
 use bvh::{Aabb, Bvh};
+use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, RigidMotion, Tol};
 
 use crate::body::Body;
@@ -213,14 +214,13 @@ fn shell_points<T: Decide>(
 }
 
 /// Whether every one of `points` lies definitely outside the material
-/// `sel` selects of `body`: `outside_hull` holds of it, a box test the
+/// `sel` selects: `outside_hull` holds of it, a box test the
 /// caller reads off the hull of that material's boundary boxes (the
 /// material lies in the hull of its boundary), or it is placed
 /// ([`point_in_solid_faces`]) and a point on the boundary, in the
 /// material, or one the door refuses, answers no.
 fn all_out<T: Decide + AtRestPolicy>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     outside_hull: impl Fn(Point3<T>) -> bool,
     points: impl IntoIterator<Item = Point3<T>>,
     (band, tol): (Band, Tol),
@@ -228,7 +228,7 @@ fn all_out<T: Decide + AtRestPolicy>(
     points.into_iter().all(|p| {
         outside_hull(p)
             || matches!(
-                point_in_solid_faces(body, sel, p, band, tol),
+                point_in_solid_faces(sel, p, band, tol),
                 Ok(SolidContainment::Out)
             )
     })
@@ -258,7 +258,7 @@ pub struct Separation<'b, T: geom_core::Real> {
     tol: Tol,
     /// The prototype's whole material, for the containment read; `None`
     /// where the selection refuses, which no pair certifies past.
-    material: Option<SolidFaces>,
+    material: Option<SolidFaces<'b, T>>,
     /// One boundary point of each of the prototype's shells; `None` where
     /// a shell has none.
     points: Option<Vec<Point3<T>>>,
@@ -406,7 +406,6 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         };
         [rel, &back].into_iter().all(|m| {
             all_out(
-                self.proto,
                 material,
                 |p| misses(&self.hull, p),
                 points.iter().map(|&p| m.transform_point(p)),
@@ -434,7 +433,7 @@ fn relative<T: Decide>(mi: &RigidMotion<T>, mj: &RigidMotion<T>) -> Option<Rigid
 // enumerates
 fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
     let m = m.to_affine();
-    let br = |v: T| Interval::from_bounds(v.lo(), v.hi());
+    let br = |v: T| Interval::from_bounds(certified_lo(v), certified_hi(v));
     // The linear part's columns, bracketed entry by entry.
     let cols = m.linear.cols().map(|c| c.to_array().map(br));
     // Row r of the linear part: column j's r-th component.
@@ -451,8 +450,8 @@ fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
                     let a = row(r);
                     let image = (0..3).fold(trans[r], |acc, k| acc + a[k] * p[k]);
                     certified &= image.is_certified();
-                    lo[r] = lo[r].min(image.lo());
-                    hi[r] = hi[r].max(image.hi());
+                    lo[r] = min_bound(lo[r], certified_lo(image));
+                    hi[r] = max_bound(hi[r], certified_hi(image));
                 }
             }
         }
@@ -503,7 +502,7 @@ pub struct SolidsMeet {
 /// One solid's separation machinery: its padded face boxes, their hull,
 /// and the tree over them.
 #[derive(Debug, Clone)]
-struct SolidBoxes<T: geom_core::Real> {
+struct SolidBoxes<'b, T: geom_core::Real> {
     /// The padded per-face boxes, in this solid's own face order.
     boxes: Vec<Aabb>,
     /// Each box's face, in `boxes`' order.
@@ -514,7 +513,7 @@ struct SolidBoxes<T: geom_core::Real> {
     tree: Bvh,
     /// The solid's material, for the containment read; `None` where the
     /// selection refuses, which no pair certifies past.
-    material: Option<SolidFaces>,
+    material: Option<SolidFaces<'b, T>>,
     /// One boundary point of each of the solid's shells; `None` where a
     /// shell has none.
     points: Option<Vec<Point3<T>>>,
@@ -569,7 +568,7 @@ pub struct SolidSeparation<'b, T: geom_core::Real> {
     /// The band the boxes and the face reads take.
     band: Band,
     /// Per-solid machinery, in the body's solid-arena order.
-    solids: Vec<(SolidKey, SolidBoxes<T>)>,
+    solids: Vec<(SolidKey, SolidBoxes<'b, T>)>,
     /// The tolerance the containment read takes.
     tol: Tol,
     /// Position in `solids` for each key, so a pair query is a lookup
@@ -717,7 +716,6 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                 .zip(m.material.as_ref())
                 .is_some_and(|(points, material)| {
                     all_out(
-                        body,
                         material,
                         |p| misses(&m.hull, p),
                         points.iter().copied(),

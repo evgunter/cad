@@ -22,6 +22,7 @@ use crate::band_open_mixed_chain::{
     R, assert_shared_row_unadmitted, edges_at, l_plate, outline, run_row, section, tol, volume,
 };
 use crate::common::interval::iv;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3};
 use sweep::blend::{BlendError, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
@@ -697,9 +698,8 @@ fn a_kinked_junction_refuses_chain_not_g1() {
     }
 }
 
-/// The certified scalar on the L-plate's run turned off the axes: at
-/// the tightest ε its contact edges certify, and its section's shared row
-/// does not admit ([`assert_shared_row_unadmitted`]).
+/// The certified scalar on the L-plate's run turned off the axes: it
+/// builds at every ε, the tightest included.
 #[test]
 fn a_turned_l_plates_run_builds_at_interval() {
     let turn = PI / 6.0;
@@ -730,7 +730,7 @@ fn a_turned_l_plates_run_builds_at_interval() {
         iv(0.1),
         (3, 2),
         (-1.0, l_truth(0.1)),
-        Tightest::Refuses(assert_shared_row_unadmitted),
+        Tightest::Builds,
     );
 }
 

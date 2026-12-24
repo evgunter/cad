@@ -5,6 +5,7 @@ title: A joined end's run is certified from the proposed root, and its far candi
 status: open
 opened: 2026-12-03
 priority: P2
+cost: M
 ---
 
 

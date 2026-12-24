@@ -11,7 +11,9 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Vec3};
 
-use super::carrier_distance::{DepartureRefusal, Leaves, departure, departure_from_curve, wall};
+use super::carrier_distance::{
+    ANY_READING, DepartureRefusal, Leaves, departure, departure_from_curve, wall,
+};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -46,7 +48,16 @@ fn side(
     bound: &Curve3<f64>,
     n: Vec3<f64>,
 ) -> Leaves {
-    departure_from_curve(&Span::new(curve, params), from, bound, n, band()).unwrap()
+    departure_from_curve(
+        // Any reading: the rows read the side, not what decided it.
+        ANY_READING,
+        &Span::new(curve, params),
+        from,
+        bound,
+        n,
+        band(),
+    )
+    .unwrap()
 }
 
 /// The kind of `bound`'s wall at `at` in the face with normal `n`.
@@ -306,7 +317,14 @@ fn a_stretch_in_band_on_the_other_side_is_not_stepped_over() {
         // being a half.
         let read = |peak: f64| {
             let (curve, params) = leaving(toward * peak.sqrt());
-            departure_from_curve(&Span::new(&curve, params), SpanEnd::Start, bound, n, band())
+            departure_from_curve(
+                ANY_READING,
+                &Span::new(&curve, params),
+                SpanEnd::Start,
+                bound,
+                n,
+                band(),
+            )
         };
         let up = |leaves| match leaves {
             Leaves::Above => Some(true),
@@ -365,7 +383,13 @@ fn a_closed_span_leaves_its_vertex_to_one_side_from_either_end() {
             ),
         ] {
             let carrier = Curve3::circle(at - out * 0.5, axis, Size::fixture(0.5), out);
-            let left = departure(&Span::new(&carrier, params), from, &plane, band());
+            let left = departure(
+                ANY_READING,
+                &Span::new(&carrier, params),
+                from,
+                &plane,
+                band(),
+            );
             if !matches!(left, Ok(Leaves::Above)) {
                 wrong.push((tilt, from, params.0, left));
             }
@@ -402,7 +426,7 @@ fn across_a_ruling_and_near_the_other(gap: f64) -> (geom::Surface<f64>, Curve3<f
 fn a_closed_span_that_touches_elsewhere_has_a_side_at_both_ends() {
     let (cylinder, circle) = across_a_ruling_and_near_the_other(0.0);
     let span = Span::new(&circle, (0.0, std::f64::consts::TAU));
-    let left = |from| departure(&span, from, &cylinder, band());
+    let left = |from| departure(ANY_READING, &span, from, &cylinder, band());
     let (start, stop) = (left(SpanEnd::Start), left(SpanEnd::Stop));
     assert!(matches!(start, Ok(Leaves::Below)), "{start:?}");
     assert!(matches!(stop, Ok(Leaves::Above)), "{stop:?}");
@@ -418,7 +442,13 @@ fn a_span_with_nothing_read_past_its_end_is_not_on_the_surface() {
     for gap in [5.0 * ZERO, -5.0 * ZERO] {
         let (cylinder, circle) = across_a_ruling_and_near_the_other(gap);
         for from in [SpanEnd::Start, SpanEnd::Stop] {
-            let left = departure(&Span::new(&circle, whole), from, &cylinder, band());
+            let left = departure(
+                ANY_READING,
+                &Span::new(&circle, whole),
+                from,
+                &cylinder,
+                band(),
+            );
             assert!(
                 matches!(left, Err(DepartureRefusal::Cross(_))),
                 "{gap:e}, from its {from:?}: {left:?}"

@@ -5,7 +5,7 @@
 //! chain on the face every link shares. The band is the rolling ball's
 //! along the whole chain: a cylinder over each line, a torus over each
 //! arc, consecutive bands meeting G1 on the section they share at each
-//! junction (`fillet3_chain_g1`'s band reading).
+//! junction (`sweep::blend::BlendDecision::ChainG1`'s band reading).
 //!
 //! The oracle is Pappus. A convex round of radius `r` removes the
 //! section `A = r²(1 − π/4)` between the square corner and the ball,
@@ -22,6 +22,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use crate::band_open_mixed_chain::chamfer_row;
 use crate::common::interval::iv;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::fillet_edges;
@@ -104,10 +105,10 @@ fn rim_at<T: Decide + Bounds>(body: &Body<T>, z: f64) -> Vec<EdgeKey> {
 
 /// A body's volume and the half-width of its certified enclosure.
 fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
-    body: &Body<T>,
+    body: &(impl topo::test_support::Finishing<Scalar = T> + Clone),
 ) -> (f64, f64) {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -119,7 +120,9 @@ fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
 /// Fillet every edge of the plate at `r` and check the carve: tier 3,
 /// naming total, one band face and one section per link of each rim,
 /// and the volume removed at Pappus's closed form.
-fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+fn plate_row<
+    T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>>,
+>(
     what: &str,
     r: f64,
     size: T,

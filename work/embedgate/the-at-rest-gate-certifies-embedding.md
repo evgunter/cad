@@ -698,9 +698,9 @@ in `docs/DESIGN.md` `[topology.tiers]`.
   `Body`'s become reads of the finished body. A door carries its
   operands' records through its lineage before its finish, not after.
   The Boolean's `gate` already holds them (`Held`); `shell`, split and
-  blend take a bare body today. This closes into it
+  blend took a bare body when this was written. The gap
   `work/atrest/a-boolean-result-reused-without-its-records-passes-at-rest-on-its-shared-keys.md`
-  and its two neighbours on the same gap.
+  named is closed this way.
 - **A solid that holds a recorded contact between two of its own
   cells refuses typed at the gate** (Ev, PR 7068, 2026-11-18:
   "refusing for now sounds good"; the long run is open,
@@ -1331,7 +1331,7 @@ operand record (`Held.records`) either.
 | 13 | departure, edge, cylinder/torus | `sweep::all blend_value_decided_rows::a_disc_rim_records_its_joints_and_its_supports` (0.76 s) |
 | 12 | departure, vertex, cylinder/plane | `sweep::all face_face_touch::a_bridged_rod_standing_off_the_plate_discovers_nothing` (0.21 s) |
 | 11 | departure, vertex, cylinder/cylinder | `topo boolean::node_probe_rows::the_bicylinder_built_by_hand_is_a_finished_body` (0.08 s) |
-| 11 | departure, edge, torus/torus | `sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone` (0.18 s) |
+| 11 | departure, edge, torus/torus | `sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone` (0.18 s; since PR 10208 `a_one_face_torus_cut_is_embedded_on_both_sides`, whose body holds) |
 
 Smaller buckets (under 10 tests each, 61 tests) are in the run's
 `classified.json` beside the harness. Class 4: the same child-process
@@ -1506,3 +1506,26 @@ from about 13,000 s to 82,000 s. That is far above the bar. Take away every
 refusal's seconds and the most a carry saves, and about 12,200 gate-seconds
 remain (the suite ×1.36). That is before the refused pairs pay for
 whatever reading certifies them.
+
+## 2026-12-23 (from SECTARMS): walls that cross off every cap
+
+**A verb alone finishes a solid whose walls cross**: `loft_body` over two
+sections, degree 1, whose two holes change sides (square to square, and
+square to diamond), at ε 1e-6, 1e-9 and 1e-12 (main at `f173a0cc21`).
+Every ring is nested on both caps, so no check of a face can find it, and
+tier 3′ passes both, since its census reads no crossing of two spline
+walls inside one solid. `clearance::embedded` reads `Crosses` on each and
+`Embedded` on its honest twin, in 10 ms to 1 s at opt 1. The
+square-to-diamond body also comes back from a STEP file as a finished
+solid (run by hand, no row).
+
+On `embedgate/gate` at `4fc26d2e47` both refuse at the loft
+(`LoftError::SelfIntersecting`) and both twins finish. The rows
+(`crates/sweep/tests/walls_of_one_solid_that_cross.rs`,
+`the_embedding_question_names_lofted_holes_that_swap_sides`) take either
+answer, so the gate's merge leaves them green.
+
+Where the crossing reaches a planar cap along lines, circles and
+ellipses, check 9 refuses it; along a spline it still finishes, until
+`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
+(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).

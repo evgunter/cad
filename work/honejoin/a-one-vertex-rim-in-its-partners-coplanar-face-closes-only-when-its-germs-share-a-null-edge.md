@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-11
 priority: P2
 cost: M
-refs: [shared-vertex-crossings-that-tie-or-interleave-are-unprobed]
 ---
 
 

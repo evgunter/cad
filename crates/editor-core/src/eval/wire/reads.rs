@@ -277,12 +277,12 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
     }
     let beneath = reads
         .iter()
-        .filter_map(|read| {
-            let profile = axis_profile(doc, read)?;
+        .flat_map(|read| axis_profiles(doc, read).map(|profile| (read.seat, profile)))
+        .map(|(seat, profile)| {
             let Some(stands) = beneath(profile) else {
-                unreachable!("a revolve that stands has its profile in the results")
+                unreachable!("a revolve that stands has its profiles in the results")
             };
-            Some((read.seat, profile, stands))
+            (seat, profile, stands)
         })
         .collect();
     Reads {
@@ -291,19 +291,25 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **The profile under a read of a revolve's axis** (its port 1), which
-/// the axis is read off ([`super::pose`]'s `output`): `None` for any
-/// other read.
-fn axis_profile<T: topo::AtRestPolicy + Decide>(
+/// **The profiles under a read of a revolve's axis** (its port 1), which
+/// the axis is read off ([`super::pose`]'s `output`): the one it turns,
+/// and the one its line is of where that is another on the same frame.
+/// None for any other read.
+fn axis_profiles<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     read: &SeenRead<'_, T>,
-) -> Option<RecipeNodeId> {
-    match doc.node(read.at)? {
-        Node::Revolve { profile, .. } if read.port == 1 => {
-            crate::eval::read_at(doc, crate::OperandSlot::Profile, *profile).ok()
-        }
-        _ => None,
-    }
+) -> impl Iterator<Item = RecipeNodeId> {
+    let (turned, drawing) = match doc.node(read.at) {
+        Some(node @ Node::Revolve { profile, .. }) if read.port == 1 => (
+            crate::eval::read_at(doc, crate::OperandSlot::Profile, *profile).ok(),
+            doc.axis_line(node)
+                .and_then(|(_, line)| doc.profile_of_step(line.piece()?.step)),
+        ),
+        _ => (None, None),
+    };
+    turned
+        .into_iter()
+        .chain(drawing.filter(|&at| Some(at) != turned))
 }
 
 /// [`seen_reads`] of a read at a seat that takes no family whole,
@@ -787,10 +793,10 @@ mod tests {
         let (failed, poisoned, replaced) = (at(64), at(65), values[7]);
         let held: BTreeMap<RecipeNodeId, NodeValue<f64>> =
             values.iter().map(|&id| (id, value())).collect();
-        let mut nodes: BTreeMap<RecipeNodeId, NodeResult<f64>> = BTreeMap::new();
+        let mut nodes = crate::eval::results::Settled::new();
         nodes.insert(
             failed,
-            NodeResult::Failed(NodeError {
+            Arc::new(NodeResult::Failed(NodeError {
                 node: failed,
                 kind: NodeErrorKind::MissingInput { input: failed },
                 escalations: Arc::new(Vec::new()),
@@ -798,9 +804,9 @@ mod tests {
                 marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
-            }),
+            })),
         );
-        nodes.insert(poisoned, NodeResult::Poisoned { through: failed });
+        nodes.insert(poisoned, Arc::new(NodeResult::Poisoned { through: failed }));
         let order = held.keys().chain(nodes.keys()).copied().collect();
         let mut ev = Evaluation::hand_built(
             crate::DocumentId::derive("a projected read"),
@@ -819,7 +825,7 @@ mod tests {
             .expect("a read that replaces an entry projects");
         for id in &values {
             let (Some(Stand::Value(entry)), Some(NodeResult::Ok(own))) =
-                (read.get(*id), ev.nodes.get(id))
+                (read.get(*id), ev.nodes.get(id).map(|own| &**own))
             else {
                 panic!("the read reads {id:?} as a value");
             };

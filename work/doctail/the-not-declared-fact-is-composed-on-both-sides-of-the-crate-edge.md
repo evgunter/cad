@@ -6,7 +6,6 @@ status: open
 opened: 2026-09-28
 priority: P4
 cost: E
-refs: [three-spellings-say-a-parameter-is-not-declared]
 ---
 
 Found by `three-spellings-say-a-parameter-is-not-declared` (VNEWS),

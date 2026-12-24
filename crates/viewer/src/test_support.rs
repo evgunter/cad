@@ -20,10 +20,11 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use pncad::document::{
     AuthoredNode, CancelToken, ContentPin, Dimension, Doc, DocEdit, DocRef, DocumentId, EditError,
     EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, Node, NodeErrorKind, PartFault,
-    ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
+    ProfileProgram, RecipeNodeId, VarName, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -875,6 +876,18 @@ pub fn plate_indexed(tol: Tol) -> (Evaluation<f64>, PickIndex, RecipeNodeId) {
     (eval, index, placement)
 }
 
+/// What the index of the plate ([`plate_indexed`]) is asked of a seam with.
+pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
+    let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
+    let (eval, index, _) = plate_indexed(tol);
+    crate::evalseam::IndexRequest {
+        key: index.key(),
+        doc,
+        evaluation: std::sync::Arc::new(eval),
+        tol,
+    }
+}
+
 /// **An index seam that refuses the whole index on demand**: it answers
 /// what `inner` answers, except that while its switch is on every build
 /// is [`crate::pickindex::PickIndexError::DrawnTwice`]. A refusal of the
@@ -917,6 +930,10 @@ impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for Refusin
 
     fn busy(&self) -> bool {
         self.inner.busy()
+    }
+
+    fn builds(&self, run: crate::generation::Generation) -> bool {
+        self.inner.builds(run)
     }
 }
 
@@ -1301,4 +1318,45 @@ pub fn mate_line(
         };
         (role, held)
     }))
+}
+
+/// The ends of a drawn plane's circle, and the foot and the tip of its
+/// normal.
+pub type DrawnPlane = (
+    Vec<pncad::geom_core::Point3<f64>>,
+    [pncad::geom_core::Point3<f64>; 2],
+);
+
+/// **A plane as it is drawn**: the ends of its circle's sides, and the foot
+/// and the tip of its normal, whose arrowhead's four legs run back from the
+/// tip. Of several planes, the last. `None` where `legs` is empty.
+///
+/// # Panics
+///
+/// Where the legs are not a plane's.
+pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
+    let ends = |of: &[[f32; 3]]| -> Vec<_> {
+        of.iter()
+            .map(|&[x, y, z]| pncad::geom_core::Point3::new(x.into(), y.into(), z.into()))
+            .collect()
+    };
+    let [rest @ .., _, _, _, _, _, _, _, _, _, _] = legs else {
+        assert!(legs.is_empty(), "no plane: {legs:?}");
+        return None;
+    };
+    let (head, normal) = legs[rest.len()..].split_at(8);
+    assert!(
+        head.chunks(2).all(|leg| leg[0] == normal[1]),
+        "an arrowhead at the normal's tip: {normal:?} {head:?}"
+    );
+    // The circle's sides, each from the end of the one before.
+    let sides = rest.chunks(2).rev();
+    let joined = sides
+        .clone()
+        .zip(sides.skip(1))
+        .take_while(|(side, before)| side[0] == before[1])
+        .count();
+    let circle = ends(&rest[rest.len().saturating_sub(2 * (joined + 1))..]);
+    let normal = ends(normal);
+    Some((circle, [normal[0], normal[1]]))
 }

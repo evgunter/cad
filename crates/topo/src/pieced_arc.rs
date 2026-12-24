@@ -100,13 +100,18 @@ pub(crate) trait PiecedArc<T: Decide> {
     /// margin in band); else [`ArcRefusal::Unsettled`] where a piece
     /// outlasts the depth or the piece budget before its ball is within
     /// the band.
-    fn contact(&self, q: Point3<T>, rows: ArcRows, band: Band) -> Result<ArcHit, ArcRefusal> {
+    fn contact<N: geom_core::decision::Names>(
+        &self,
+        q: Point3<T>,
+        rows: ArcRows<N>,
+        band: Band,
+    ) -> Result<ArcHit, ArcRefusal> {
         // any-climb: pin — an_end_in_band_blocks_the_walk_but_not_the_other_end
         let ends = climb(Answering::Any, self.ends(), |end| {
             match decide(rows.end(), Margin::norm3(q - end), band) {
                 Ok(Sign::Zero) => Rung::Answers(ArcHit::End),
                 Ok(_) => Rung::Passes,
-                Err(diag) => Rung::kept(diag).map_kept(ArcRefusal::Escalated),
+                Err(diag) => Rung::kept(N::erase(diag)).map_kept(ArcRefusal::Escalated),
             }
         });
         match ends {
@@ -120,10 +125,10 @@ pub(crate) trait PiecedArc<T: Decide> {
     /// band of `q` answers `On`, every piece clear reads `Off`, and
     /// otherwise what the leaves no reading settled kept refuses, ranked
     /// ([`Evidence`]).
-    fn pieces_contact(
+    fn pieces_contact<N: geom_core::decision::Names>(
         &self,
         q: Point3<T>,
-        rows: ArcRows,
+        rows: ArcRows<N>,
         band: Band,
     ) -> Result<ArcHit, ArcRefusal> {
         let mut kept = Evidence::default();
@@ -156,7 +161,10 @@ pub(crate) trait PiecedArc<T: Decide> {
                 Ok(Sign::Zero)
             ) {
                 match read {
-                    Some(diag) => kept.keep(Refusal::Margin(diag), ArcRefusal::Escalated(diag)),
+                    Some(diag) => kept.keep(
+                        Refusal::Margin(N::erase(diag)),
+                        ArcRefusal::Escalated(N::erase(diag)),
+                    ),
                     None => kept.unsettled(ArcRefusal::Unsettled),
                 }
                 return Step::Settled;
@@ -243,7 +251,7 @@ mod tests {
 
     use super::{ArcHit, ArcRefusal, ArcRows, PieceBall, PiecedArc};
 
-    const ROWS: ArcRows = crate::rows::ARC_LOOP_WALK.spline();
+    const ROWS: ArcRows<crate::containment::LoopRead> = crate::rows::ARC_LOOP_WALK.spline();
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).expect("a valid band")

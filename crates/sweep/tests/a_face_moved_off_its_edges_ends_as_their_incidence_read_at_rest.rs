@@ -29,6 +29,7 @@
 use geom::Surface;
 use geom_brep::recourse::INCIDENCE_UNSHOWN;
 use geom_brep::{IncidenceRead, PcurveCertifyError};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Tol, Vec2, Vec3};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;

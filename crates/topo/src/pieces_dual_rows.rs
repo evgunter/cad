@@ -60,7 +60,7 @@ fn sort<T: Decide + AtRestPolicy>(body: &mut Body<T>) -> Result<(), PieceSortErr
 fn base_reads_a_shell<T: Decide + AtRestPolicy>(body: &Body<T>) {
     if !crate::test_support_fixtures::base_alone_reads_a_shell(body, tol()) {
         test_utils::vacuity::stood_down(
-            "every shell's rays or the dual's own sums read its role at this ε",
+            "a ray reads every shell's role at this ε",
             "the row is a witness only where a role is its base's alone",
         );
     }
@@ -349,10 +349,16 @@ fn a_refused_copy_reads_as_the_refusal_of_its_record() {
     let CopyOutError::Edge { error, .. } = &source else {
         panic!("an edge on a pending surface refuses the copy: {source:?}")
     };
-    let read = crate::validate::classify_mass_props(&MassPropsError::BaseUncopied {
-        source: Box::new(source.clone()),
-    });
-    let (why, recourse, _) = crate::validate::classify_certify(error);
+    let read = crate::validate::classify_mass_props(
+        &MassPropsError::BaseUncopied {
+            source: Box::new(source.clone()),
+        },
+        geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+    );
+    let (why, recourse, _) = crate::validate::classify_certify(
+        error,
+        geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+    );
     assert_eq!(read.why, why, "the edge door's reason");
     assert_eq!(read.recourse, recourse, "the edge door's recourse");
     assert_ne!(
@@ -440,17 +446,20 @@ fn a_refused_copy_stands_alike_at_both_readers() {
             face: crate::FaceKey::default(),
             source: Box::new(source.clone()),
         };
-        let (_, _, theirs) = crate::validate::classify_point_in_solid(&e);
+        let (_, _, theirs) = crate::validate::classify_point_in_solid(
+            &e,
+            geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+        );
         assert_eq!(e.refusal(), theirs, "{source:?}");
     }
 }
 
-/// **`reads_roles_at_base` answers as `roles_at_base` does, at every
-/// scalar**: the reader checks a set's bodies before it asks the base,
-/// on the first's word that the base will be asked. Red with either
+/// **A scalar with no quadrature lane is exactly one whose base answers
+/// its roles**: the role walk reads a scalar with no lane at its base
+/// (`props::volume_sign`), and certifies no round of it. Red with either
 /// answered by hand apart from the other.
 #[test]
-fn a_scalar_reads_at_its_base_exactly_where_its_base_answers() {
+fn a_scalar_with_no_lane_is_exactly_one_whose_base_answers() {
     fn agree<T: Decide + AtRestPolicy>(what: &str) {
         let body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
         let faces: Vec<crate::FaceKey> = body.faces().map(|(k, _)| k).collect();
@@ -463,18 +472,16 @@ fn a_scalar_reads_at_its_base_exactly_where_its_base_answers() {
             crate::validate::PLUS_V_SIGN,
         )
         .is_some();
-        assert_eq!(
-            T::reads_roles_at_base(crate::lane_seal::Token(())),
-            answers,
-            "{what}"
-        );
+        assert_eq!(T::quad_lane().is_none(), answers, "{what}");
     }
     agree::<f64>("f64");
     #[cfg(feature = "probe")]
     agree::<geom_core::Probe>("the probe");
     agree::<geom_core::Interval>("Interval");
     agree::<geom_core::Sym<f64>>("Sym<f64>");
+    agree::<geom_core::Sym<geom_core::Interval>>("Sym<Interval>");
     agree::<Dual64>("Dual64");
+    agree::<geom_core::Dual64x4>("Dual64x4");
     agree::<geom_core::DualInterval>("Dual<Interval>");
 }
 

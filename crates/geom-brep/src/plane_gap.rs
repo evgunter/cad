@@ -69,14 +69,14 @@ impl<T: Real> PlaneGap<T> {
 
     /// **The gap at a piece of a region**: at a point, its signed value;
     /// over a cover, the larger magnitude of its range there
-    /// ([`crate::extent::cover_range_from`]), a sound bound over all of
+    /// ([`Cover::range_along`]), a sound bound over all of
     /// the cover whatever its kind.
     #[must_use]
     pub fn at(&self, piece: &RegionPiece<T>) -> T {
         match &piece.0 {
             Piece::Point(p) => (*p - self.origin).dot(self.normal) + self.offset,
             Piece::Cover(cover) => {
-                let (lo, hi) = crate::extent::cover_range_from(cover, self.origin, self.normal);
+                let (lo, hi) = cover.range_along(self.origin, self.normal);
                 (lo + self.offset).abs().max((hi + self.offset).abs())
             }
         }
@@ -229,7 +229,7 @@ mod tests {
         let gap = PlaneGap::of(&p1, &p2, CarrierRelation::SameOriented);
         let z = geom_core::UnitVec3::new(
             Vec3::new(0.0, 0.0, 1.0),
-            "z",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
         )
         .unwrap();

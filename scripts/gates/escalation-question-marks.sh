@@ -97,7 +97,10 @@
 #     callee `?`s are not counted. Those read at PR 6574 are listed, each
 #     with its disposition, on
 #     `work/onecopy/question-mark-ladders-the-gate-registered.md`;
-#   * a decision whose call and `?` sit on different lines;
+#   * a decision whose call and `?` sit on different lines, but where the
+#     `?` ends a `.map_err(..)` on the line after the call's
+#     (`join_map_err` reads those two as one line): a call whose
+#     arguments are split over lines is still missed;
 #   * a loop written as an iterator chain (`try_for_each`, `map(…)
 #     .collect::<Result<…>>()?`), or a header split over lines;
 #   * a `?` ahead of a later read outside any loop and any rung (two
@@ -193,6 +196,23 @@ callee_question_marks() {
     END { flush() }'
 }
 
+# Records on stdin; the same records with a line that starts `.map_err(`
+# read as the end of the line it continues, which is where its `?`
+# belongs: `decide(..)` over `.map_err(|e| e.erased())?` is one site, at
+# the call's line. The continuation's own record is left empty.
+join_map_err() {
+  gate_record_awk '
+    function flush() { if (held) print file ":" at ":" text; for (i = 1; i <= blank; i++) print file ":" (at + i) ":"; held = 0; blank = 0 }
+    {
+      if (!gate_record_split($0)) { flush(); print; next }
+      if (held && GR_FILE == file && GR_LINE == at + blank + 1 && GR_TEXT ~ /^[[:space:]]*[.]map_err[(]/) {
+        t = GR_TEXT; sub(/^[[:space:]]+/, "", t); text = text t; blank++; next
+      }
+      flush(); file = GR_FILE; at = GR_LINE; text = GR_TEXT; held = 1
+    }
+    END { flush() }'
+}
+
 # Each kind's sites as `site_markers.py` SITES records: the file, the
 # line, the word `?` (the site's line holds `)?`), its ordinal 1, the
 # kind and the rung's `fn` key, and the line's text.
@@ -204,13 +224,14 @@ gate() {
   gate_require_crate_sources
   gate_production_sources
   gate_ladder_entry_points
-  local lines=$GATE_VIEW_FILE.esc-lines sites=$GATE_VIEW_FILE.esc-sites files=$GATE_VIEW_FILE.esc-files
+  local lines=$GATE_VIEW_FILE.esc-lines joined=$GATE_VIEW_FILE.esc-joined sites=$GATE_VIEW_FILE.esc-sites files=$GATE_VIEW_FILE.esc-files
   local rungs
   local -a entries
   mapfile -t entries <<<"$GATE_LADDER_ENTRY_POINTS"
   printf '%s\n' "${GATE_PRODUCTION_FILES[@]}" > "$files"
   gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" > "$lines"
-  if ! rungs=$(python3 -I "$RUNGS" "${entries[@]}" < "$lines"); then
+  join_map_err < "$lines" > "$joined"
+  if ! rungs=$(python3 -I "$RUNGS" "${entries[@]}" < "$joined"); then
     gate_error "$(gate_name): the rung counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
     exit 1
   fi
@@ -219,8 +240,8 @@ gate() {
     exit 1
   fi
   {
-    in_loop_question_marks < "$lines" | as_sites loop
-    callee_question_marks < "$lines" | as_sites callee
+    in_loop_question_marks < "$joined" | as_sites loop
+    callee_question_marks < "$joined" | as_sites callee
     sed -n 's/^HIT //p' <<<"$rungs" | awk -F'\t' '{
         n = split($2, at, ":"); t = $3; gsub(/\t/, " ", t)
         print substr($2, 1, length($2) - length(at[n]) - 1) "\t" at[n] "\t?\t1\trung\t" $1 "\t" t
@@ -441,6 +462,17 @@ plant_no_reason() {
   mark "$1/crates/planted/src/lib.rs" 'if decide' '// question-mark: which'
 }
 
+plant_question_mark_on_the_next_line() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f(v: &[f64], band: f64) -> Result<bool, E> {\n    for x in v {\n        let sign = decide(Read::A, *x, band)\n            .map_err(|e| e.erased())?;\n        if sign == Sign::Zero {\n            return Ok(true);\n        }\n    }\n    Ok(false)\n}\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
+plant_question_mark_on_the_next_line_marked() {
+  plant_question_mark_on_the_next_line "$1"
+  mark "$1/crates/planted/src/lib.rs" 'decide(Read::A' '// question-mark: which — the element names its answer'
+}
+
 plant_hand_rolled_naming_no_row() {
   plant_unregistered "$1"
   mark "$1/crates/planted/src/lib.rs" 'if decide' '// question-mark: hand-rolled — to be ported some day'
@@ -468,6 +500,8 @@ gate_selftest() {
   gate_selftest_clean
   gate_selftest_case "$want" plant_unregistered
   gate_selftest_case "$want" plant_in_a_while_loop
+  gate_selftest_case "$want" plant_question_mark_on_the_next_line
+  gate_selftest_passes "a marked site whose ? is on the next line" plant_question_mark_on_the_next_line_marked
   gate_selftest_case "$want" plant_callee_in_a_search
   gate_selftest_case "$want" plant_in_an_expression_loop
   gate_selftest_case "$want" plant_callee_returning_a_binding

@@ -37,6 +37,6 @@ Each variant is split by class, or carries its class:
 
 `ChartRegionError::TrimOffFace` stands by the read it carries: an undecided read by its margin, a read at a pose in band, and a decided miss an abort.
 
-`DegenerateLoop`'s orientation raising (the band deciding the signed area `Zero`) keeps the name, and stands in band. Its structural raising, fewer than three chart segments, is `ShortLoop`. That still mixes a periodic wrap with a collapsed loop, so it aborts: `work/onecopy/chart-region-short-loop-mixes-a-periodic-wrap-with-a-collapsed-loop.md`.
+`DegenerateLoop`'s orientation raising (the band deciding the signed area `Zero`) keeps the name, and stands in band. Its structural raising, fewer than three chart segments, is `ShortLoop`. That still mixes a periodic wrap with a collapsed loop, so it aborts: `work/standing/chart-region-short-loop-mixes-a-periodic-wrap-with-a-collapsed-loop.md`.
 
 The census's `chart_region_finding` now reads an undecided trim read as `CensusEscalated`. A probe at default ε and at `1e-12` found no census or ladder reaching any of the three in-suite, so no outcome moved.

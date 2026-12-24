@@ -35,6 +35,12 @@ constructions' placement (LB4 and their own rows); the touch kind on
 `curve_pair::Meeting`, which is ONECOPY's P1 row and which two units
 here wait on.
 
+**The first two units, the differential and the move of profile's pair
+pass are OVOID's** since 2026-12-24 (Ev, in chat), because the ovoid
+waits on them, with the two rows that they carry and the touch kind that
+was ONECOPY's. What is left here reads what they build, and nothing here
+that waits on them can start first.
+
 ## Why a program of its own
 
 PROFILE was over its 30-point budget before this build, and the build

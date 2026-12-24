@@ -101,13 +101,8 @@ fn ball_volume(r: f64) -> f64 {
     4.0 / 3.0 * PI * r * r * r
 }
 
-fn volume(b: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the volume integrates",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the volume integrates", b, Tol::witness()).volume
 }
 
 fn close(got: f64, want: f64, what: &str) {
@@ -412,9 +407,12 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
                 ) => {
                     panic!("{label}: a defect: {e:?}")
                 }
-                // An escalation by its decision, its margin to three
-                // figures, and its band.
-                Err(BooleanError::Escalated { decision, diag }) => {
+                Err(e) => {
+                    let Some((decision, diag)) = e.escalated() else {
+                        return (label, None, format!("{e:?}"));
+                    };
+                    // An escalation by its decision, its margin to three
+                    // figures, and its band.
                     let shown = format!("{:?}", diag.margin);
                     let margin: f64 = shown
                         .split("Value(")
@@ -428,7 +426,6 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
                         format!("escalated {decision:?} at {margin:.3e} in {:?}", diag.band),
                     )
                 }
-                Err(e) => (label, None, format!("{e:?}")),
             }
         };
         let runs = [

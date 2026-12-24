@@ -1,7 +1,7 @@
 ---
 id: unclaimed-half-edge-reads-the-3532-table-does-not-list
 kind: issue
-title: a half-edge its own edge does not claim is read as its minus half: 26 sites no row lists
+title: a half-edge its own edge does not claim is read as its minus half: every site left in topo, sweep and mesh
 status: open
 opened: 2026-11-22
 priority: P3
@@ -34,7 +34,6 @@ along and may be stale:
 - `crates/topo/src/census.rs` `half_edge_tangent` (~:9765), direction
 - `crates/topo/src/sector_face.rs` `spline_normal` (~:494), direction
 - `crates/topo/src/rim_wedge.rs` `face_boundary_arcs` (~:1034), direction
-- `crates/topo/src/spline_trim.rs` `walks_forward` (~:1256), direction
 - `crates/topo/src/stands.rs` `across_edges` (~:475), direction
 - `crates/topo/src/boolean/reduce.rs` `sheets_part` (~:3931, ~:3933), direction, two
 - `crates/topo/src/boolean/join.rs` `seam_germ_side` (~:5677), direction
@@ -63,9 +62,9 @@ the edge), or the site's own typed refusal where the site already
 answers corruption as an error.
 
 Give the direction reading one home in `crate::live`, beside
-`claimed`: today `pcurves/mint.rs` `is_plus` and `spline_trim.rs`
-`walks_forward` answer the same question ("does the loop walk `he`'s
-edge forward?") separately, and most sites above ask it again by hand.
+`claimed`: today `pcurves/mint.rs` `is_plus` answers it ("does the loop
+walk `he`'s edge forward?"; `spline_trim.rs` reads it off
+`LiftedRow::plus`), and most sites above ask it again by hand.
 
 Four sites spell `claimed` itself by hand (`claim(he)`, then an
 `unreachable!` naming the records), and move onto it:
@@ -107,3 +106,17 @@ Every site above reads the pairing through `Edge::claim` (or a door on
 it) and refuses an unclaimed half.
 
 - 2026-12-23 — moved from WALKS to TOPO by `git mv` when WALKS closed (`docs/doc-ledger/walks-leaves-the-tracker.md`), id and body unchanged.
+
+## Merged from `unclaimed-half-edge-read-as-a-minus-half-in-tess` (2026-12-24, tracker clean-up)
+
+Three sites in `crates/mesh/src`, each a direction read (`edge.he_plus == hek`): `boundary.rs` `loop_half_edges`, which the memo key, the chord pass, the planar lane and `sizing` read through; `division.rs`; and `trimmed.rs` `loop_polygon`. They need the public direction reading, since `topo::Edge::claim` is `pub(crate)`.
+
+## Merged from `unclaimed-half-edge-read-as-a-minus-half-in-band` (2026-12-24, tracker clean-up)
+
+Five sites in `crates/sweep/src/blend`: four mate ladders in `surgery.rs` (the rim mate at `host_half`, the link mate at `link.he_plus()`, the rim edge mate at `he_p`, the rim arc mate at `hhalf`), and one direction read, `plus_on_host: ed.he_plus == host_half`, now in `junction.rs`. `Body::mate` serves the four; the direction needs the public reading.
+
+## Merged from `unclaimed-half-edge-read-as-a-minus-half-in-reach` (2026-12-24, tracker clean-up)
+
+One site is left of six: the conic run term in `crates/topo/src/splitting/join.rs`, `let forward = edge.record().he_plus == he`.
+
+**The sweep again (2026-12-24).** The site list under "What" is from 2026-11-22 and some of it has moved. Direction reads that it does not name, by today's grep: `tied_vertex.rs`, `rest_facts.rs`, `star/departure.rs`, `boolean/slit.rs`, `boolean/vtxfac.rs` (all in `crates/topo/src`) and `crates/sweep/src/blend/open/contact.rs`. They were found by grep and not read, so check each against the class first.

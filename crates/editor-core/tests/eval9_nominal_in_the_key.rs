@@ -26,9 +26,10 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, Node, NodeErrorKind,
-    NodeStanding, ProfileDoc, RecipeNodeId, SlotId, VarName, evaluate,
+    NodeStanding, ProfileDoc, RecipeNodeId, SlotId, VarName,
 };
 use geom_core::Tol;
 
@@ -58,7 +59,7 @@ fn var(doc: &ProfileDoc) -> editor_core::VarId {
 /// profile. Only the apex reads `p`: a coordinate two vertices share
 /// widens each on its own at `Interval`, and the edge between them
 /// (exactly axis-aligned at the nominal) then reads an enclosure about
-/// zero that a box this wide cannot decide (`chord_side`).
+/// zero that a box this wide cannot decide (`profile::Gate::ChordSide`).
 fn doc_with(nominal: f64, u_of: fn(Formula) -> Formula) -> ProfileDoc {
     use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget};
     let doc = ProfileDoc::empty_derived("eval9_nominal_in_the_key", Tol::witness());
@@ -154,11 +155,12 @@ mod over_a_box_of_no_width {
     use std::sync::Arc;
 
     use editor_core::analysis::ParamBox;
+    use editor_core::test_support::evaluate;
     use editor_core::{
         CancelToken, DocEdit, Evaluation, FreeValue, ProfileDoc, ValuePayload, eval::ContentKey,
-        evaluate,
     };
-    use geom_core::{Bounds, Interval, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Tol};
 
     /// The same document with `p`'s value re-applied — the edit under
     /// test. `SetVarValue` is a value-only edit, so applying the

@@ -13,7 +13,8 @@ use sweep::ExtrudeSide;
 
 use crate::common::interval::{p2, v2};
 use geom_core::Tol;
-use geom_core::{Bounds, Interval, Point2, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real};
 use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::Body;

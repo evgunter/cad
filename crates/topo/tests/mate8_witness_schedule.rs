@@ -46,7 +46,7 @@
 //! stop travelling.** They assert the seat's WHOLE validation list is
 //! empty, and other predicates in that list are not so far from the
 //! band: at `CAD_TOLERANCE_EPS=1e-3` the seat carries four honest
-//! `pm_census_ee_parallel` escalations (margin 8.944e-3, band
+//! `topo::CensusRead::EdgesParallel` escalations (margin 8.944e-3, band
 //! [1e-3, 1e-2]) — the near-parallel cap and shelf edges, nothing to do
 //! with the witness schedule — so these rows are RED at 1e-3 by
 //! construction. 1e-3 is not a band the gate runs; the three that are

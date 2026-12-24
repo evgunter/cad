@@ -2,8 +2,9 @@
 id: a-planes-chart-image-of-a-point-is-written-at-five-sites
 kind: issue
 title: a plane's chart image of a point (d·u_ref, d·v_ref) is written out at eight sites in injective.rs, with no shared reading
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -25,3 +26,7 @@ Eight sites, by enclosing function: `strip_rect`, `present_plane`,
 `corner_extreme` (a direction), and `chart_placement` (the change of
 side's placement, which adds the eighth). The id keeps "five", the
 count when the row was filed.
+
+## Closed (2026-12-24, tracker clean-up): merged into `chord-on-place-and-the-harmonic-plane-map-chart-plane-points-off-the-one-spelling`
+
+`chord-on-place-and-the-harmonic-plane-map-chart-plane-points-off-the-one-spelling` now carries this finding, its evidence and what its fix needs.

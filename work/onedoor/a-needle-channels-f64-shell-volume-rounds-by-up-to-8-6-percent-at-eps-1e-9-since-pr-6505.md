@@ -1,7 +1,7 @@
 ---
 id: a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505
 kind: issue
-title: A needle channel's f64 shell volume rounds by up to 8.6% of w² at ε 1e-9 since PR 6505 (2.4% before), and four runs are pinned past the 5% their row holds
+title: A needle channel's f64 shell volume rounds by a few percent of w² at ε 1e-9 (3.4% now, 8.6% after PR 6505), and the 5% its row holds it to is fitted, not derived
 status: open
 opened: 2026-11-14
 priority: P2
@@ -110,3 +110,32 @@ points round differently below ε and three of the four pins moved:
 `slab ∩ (brick ∖ fill)` −8.57% → −7.46%; `(brick ∖ fill) ∩ slab` stays
 at −8.56%. Every run is still past the 5% the row holds, so the pins
 stay, re-read; the fix this row asks for is unchanged.
+
+## 2026-12-23: under 5% in every run since PR 9529, and the pin is gone (NEARPOINT)
+
+PR 9529 (a face read closed through its stored vertex points, a plane
+through its record) reordered the sum again. The four pinned runs now
+read −2.79%, −1.89%, −1.89% and −2.02%, inside the bar every other run
+is held to, so `MOVED_THIN_READS` is deleted
+(`work/nearpoint/main-red-a-needle-cavitys-channel-shell-moves-off-its-pin-at-pr-9529.md`).
+
+The largest error per pose and width, over the row's five runs, each
+against `w²`, and against the exact value of the stored boundary read
+through its records (Python `Fraction`, over the bits of every vertex
+point and record), in units of `u = 2⁻⁵³ m³`:
+
+| | 10.5ε | 12ε | 15ε | 21ε | 30ε |
+|---|---|---|---|---|---|
+| Turned | 1.04%, 0.010 | refuses | 2.62%, 0.053 | 0.24%, 0.009 | 0.44%, 0.035 |
+| Moved | 2.79%, 0.028 | 3.43%, 0.045 | 0.82%, 0.017 | 1.86%, 0.074 | 0.40%, 0.032 |
+
+The leaning channel (30ε, turned) reaches 0.91%, 0.092. Aligned runs read
+their area to `4e-9` of itself. The exact value is `w²` to
+`1e-8` of itself in every run, so nothing built is wrong and the error is
+all rounding. Its size also says which term carries it: a long face's
+vector area sums products of its metre-long edges, each rounding at about
+`u`, and they cancel down to `w`; `w²` is `0.99·u` at 10.5ε. So the
+spread does not shrink with the width, only its share of `w²` does, and
+an a-priori bound of the sum, which would be a few `u`, would exceed the volume it
+bounds here. What is open is the second direction under *Wanted*: the row
+reading the volume through a certified enclosure, and the 5% going.

@@ -66,6 +66,11 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 
+- `topo::cell_region`, `CHART_ROUNDING` (named so on 2026-12-24; it was read
+  through `ADMISSION_FLOOR` before): how far off its trim a spline face's
+  station is held, for the rounding of the trim's cuts at `f64`. Read at
+  `Interval` the door needs none, which is EMBED's
+  `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`.
 - `geom_brep::implicit`: `sample_rounding`'s squares over `2r` (its
   point's far-centre share is below, under "Not this row"), and the
   harmonic machinery's `noise` (`conic_residual_harmonics`,
@@ -166,7 +171,8 @@ re-posing that empties a file lowers or drops its row in the same change.
   `topo::splitting::section_loops::conics_clear` (deleted by PR 7436;
   the nesting reads `curve_pair::meet`).
 - `topo::injective::few_ulps`, `topo::separation::image`'s slop,
-  `topo::props::rounding_bound`, `topo::props::quad_lane::end_slack`.
+  `topo::props::rounding_bound` (deleted: a dual's role is its base's
+  read), `topo::props::quad_lane::end_slack`.
 - `topo::cover::holds_points` (`re-pose`): whether a face's cover holds
   its stored vertices, decided on the nearest distance moved toward zero
   by a short chain's charge at the point's distance from the origin plus
@@ -413,8 +419,8 @@ third reader the census does not list, `topo::splitting::classify`
 **Rows on other slates that ask for a charge**, each re-framed by the
 unit named and edited by it: `charttail`'s
 `the-spline-chart-arms-read-an-uncharged-f64-cut` (U2); `cpair`'s
-`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`,
-`germ`'s
+`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`
+(closed as not wanted: `[simple.conditioned]` charges nothing at `f64`), `germ`'s
 `the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged`
 and `inside`'s
 `a-rays-root-rounding-reaches-its-order-but-not-its-trim-test-or-the-blocking-arms`
@@ -468,7 +474,8 @@ charged `rounding/sin spread` (owed a half-angle form from products of
 length differences; its vanishing sine is the tangent pose). And the
 ellipse against a torus (`ellipse_torus::torus_walk_metered`) does not
 read the jet at all: it reads the quartic's values off the harmonics
-with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`).
+with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`,
+since fixed for the torus by PR 9167 and for the rest by PR 9591).
 
 ## After the first unit landed (2026-12-11, 20:58Z)
 
@@ -533,3 +540,9 @@ are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 terms.
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `topo::boolean::join::off_conic_slack` is gone: the join reads each site's orthogonal foot on its carrier, and no slack is charged.
+
+## 2026-12-23 (SECTARMS): `pair_section::gap`
+
+It is re-posed as a move in metres and holds no charge, no `turning` and
+no `toward_zero`. The lines above that name it (the charges, `e_r1` and
+`e_r2` over `rho`, and its share of U6) have no site left there.

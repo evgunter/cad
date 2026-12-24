@@ -430,12 +430,12 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
             // circle × torus roots, at the edge and the torus; or the
             // touch keeps the frontier; or, at the finest band, where the
             // kissing circle certifies on both tori, the contact's tangent
-            // touch (`contact_tangent_touch`) reads in band: the tori
+            // touch (`topo::ContactVerifyRead::Touch`) reads in band: the tori
             // kiss exactly, so the true margin is zero, and at ε 1e-12 its
             // enclosure (about ±8.2e-12, measured) straddles zero inside
             // the band, wider than the zero band.
             let contact_touch_in_band = |diag: &geom_core::Indeterminate| {
-                diag.predicate == Some("contact_tangent_touch")
+                diag.predicate == Some(topo::ContactVerifyRead::Touch.erased())
                     && geom_core::test_support::lower(diag.margin) < 0.0
                     && geom_core::test_support::upper(diag.margin) > 0.0
                     && geom_core::test_support::upper(diag.margin) < diag.band.escalate()
@@ -448,16 +448,13 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
                             decision: topo::BooleanDecision::ArcTorusRoots,
                             ..
                         }
-                ) || (Tol::witness().eps() <= 1e-12
+                ) || (Tol::witness().eps() <= test_utils::least_eps()
                     && matches!(
-                        &err,
-                        BooleanError::Escalated {
-                            decision: topo::BooleanDecision::Coincidence(
-                                topo::Coincide::Contact,
-                                _
-                            ),
+                        err.escalated(),
+                        Some((
+                            topo::BooleanDecision::Coincidence(topo::Coincide::Contact, _),
                             diag,
-                        } if contact_touch_in_band(diag)
+                        )) if contact_touch_in_band(&diag)
                     )),
                 "{name}, {op}: the crossing layer's refusal: {err:?}"
             );
@@ -535,14 +532,12 @@ fn the_chain_fixture_is_g1_with_one_shared_rim() {
 
 /// **A torus whose walls' sense bits are reversed is not a finished
 /// body**, so it cannot carry the guard this row was: that the
-/// routing reads the SECOND face's sense and not the first's twice
-/// (the glue door's `route_rim` hands `classify_shared_rim` one bit
-/// per face, two adjacent `bool`s a transposed call site compiles
-/// with). Reversing the outer torus's walls through `Body::set_face_sense`
+/// routing reads the SECOND face's sense and not the first's twice.
+/// Reversing the outer torus's walls through `Body::set_face_sense`
 /// turns their outward normals inward, and the at-rest gate refuses
-/// exactly those walls. The guard waits on a finished fixture whose two
-/// sides carry different bits
-/// (`work/tang/the-rim-routings-sense-guard-has-no-finished-fixture.md`).
+/// exactly those walls. The types hold the guard now: `topo`'s
+/// `classify_shared_rim` takes each face's sense beside its surface, in
+/// one `SideFace` per face, so no call site passes two adjacent bits.
 #[test]
 fn the_rim_routing_reads_the_second_faces_sense_and_not_the_firsts() {
     let (_, b) = kissing_pair();

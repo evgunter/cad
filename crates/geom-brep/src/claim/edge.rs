@@ -77,8 +77,8 @@ use geom_core::{
 
 use super::{AllOnSideOrZero, SomeNonzero, at_least};
 use crate::curve_face::carrier_distance::{
-    Departed, DepartureRefusal, bend_over, departed, distance, half_length, most_off_both,
-    off_the_other_way, piece_curl, reach, signed_range, speeds_over, walls,
+    Departed, DepartureNames, DepartureRefusal, bend_over, departed, distance, half_length,
+    most_off_both, off_the_other_way, piece_curl, reach, signed_range, speeds_over, walls,
 };
 use crate::curve_pair::{Span, SpanEnd};
 use crate::extent::Reach;
@@ -283,6 +283,42 @@ pub enum Unread {
     NoRegion,
 }
 
+geom_core::decisions! {
+    /// What the side of one edge against another decides ([`edge_side`]).
+    pub enum EdgeSideRead {
+        /// Two edges with no wall between them lie in one plane.
+        Plane,
+        /// Two edges at a wide angle stand clear of each other past the
+        /// band over some run.
+        Apart,
+        /// The point the side is read at stands past the band off the
+        /// other edge.
+        StandsClear,
+        /// The part keeps to the side read before that point, or Zero.
+        OneSided,
+        /// The whole part is within the band's zero of the other edge.
+        Together,
+        /// The other edge comes back nearer to the part than its foot.
+        Rest,
+        /// Which side of its wall the edge leaves to.
+        Leaves,
+        /// The edge keeps to that side of the wall before it stands clear,
+        /// or Zero.
+        LeavesOneSided,
+    }
+}
+
+/// What the edge's departure from the other's wall asks.
+const LEAVES: DepartureNames<EdgeSideRead> = DepartureNames {
+    side: EdgeSideRead::Leaves,
+    one_sided: EdgeSideRead::LeavesOneSided,
+};
+
+/// An undecided reading of the side, as its refusal.
+fn in_band(why: geom_core::Escalation<EdgeSideRead>) -> EdgeSideRefusal {
+    EdgeSideRefusal::InBand(why.erased())
+}
+
 /// Why [`edge_side`] answered no side.
 #[derive(Clone, Copy, Debug)]
 pub enum EdgeSideRefusal {
@@ -333,7 +369,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
         usize::from(at_least(b, a))
     };
     let walls = values.each_ref().map(EdgeRun::has_a_wall);
-    let level = (values[longer].start() - Point3::origin()).dot(normal);
+    let level = values[longer].start();
     let lifts = [
         off_plane(&values[0], normal, level)?,
         off_plane(&values[1], normal, level)?,
@@ -351,9 +387,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
         let found = together(most, band)?;
         Walked::Read { upto, found }
     } else if planar || walls == [false; 2] {
-        match decide("edge_side_plane", Margin::of(most_off), band)
-            .map_err(EdgeSideRefusal::InBand)?
-        {
+        match decide(EdgeSideRead::Plane, Margin::of(most_off), band).map_err(in_band)? {
             Sign::Zero => {}
             Sign::Positive | Sign::Negative => return Err(Unread::NoCommonPlane.into()),
         }
@@ -555,7 +589,7 @@ fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, 
         }
     }
     let most = most.ok_or(Unread::NoRun)?;
-    match decide("edge_side_apart", Margin::of(most), band).map_err(EdgeSideRefusal::InBand)? {
+    match decide(EdgeSideRead::Apart, Margin::of(most), band).map_err(in_band)? {
         Sign::Positive => Ok(EdgeSide::Apart),
         Sign::Zero | Sign::Negative => Err(Unread::NoRun.into()),
     }
@@ -848,7 +882,15 @@ fn against_wall<T: crate::ScalarLanes>(
         return Err(Unread::Wall.into());
     };
     let (near, far) = on.outward();
-    let from_edge = |run, side| most_off_both([&values, &across], &on.carrier, run, side, band);
+    let from_edge = |run, side| {
+        most_off_both::<geom_core::Escalation<EdgeSideRead>, _>(
+            [&values, &across],
+            &on.carrier,
+            run,
+            side,
+            band,
+        )
+    };
     // The whole part beside the edge first: the crossings are read against
     // the whole carrier, and refuse where it leaves the wall past the part.
     let all = from_edge(on.params, None);
@@ -863,8 +905,8 @@ fn against_wall<T: crate::ScalarLanes>(
     }
     let cut = part.cut(upto);
     let span = Span::new(&cut.carrier, cut.params);
-    let found = departed(&span, cut.from, &surface, band).map_err(|why| match why {
-        DepartureRefusal::InBand(diag) => EdgeSideRefusal::InBand(diag),
+    let found = departed(LEAVES, &span, cut.from, &surface, band).map_err(|why| match why {
+        DepartureRefusal::InBand(why) => in_band(why),
         DepartureRefusal::Unproved => Unread::Budget.into(),
         DepartureRefusal::Cross(why) => Unread::Crossings(why).into(),
         DepartureRefusal::Unread => Unread::Wall.into(),
@@ -894,8 +936,8 @@ fn against_wall<T: crate::ScalarLanes>(
         }
     }
     let off = off(at).ok_or(Unread::Wall)?;
-    let stood = decide_reported("edge_side_stands_clear", Margin::of(off), band)
-        .map_err(EdgeSideRefusal::InBand)?;
+    let stood =
+        decide_reported(EdgeSideRead::StandsClear, Margin::of(off), band).map_err(in_band)?;
     let above = match stood.sign {
         Sign::Positive => NonzeroSign::Positive,
         Sign::Negative => NonzeroSign::Negative,
@@ -926,7 +968,7 @@ fn against_wall<T: crate::ScalarLanes>(
 /// No point of the part stands off its side's other way by more than
 /// `most`, decided Zero.
 fn one_sided<V: Decide>(most: V, band: Band) -> Result<(), EdgeSideRefusal> {
-    match decide("edge_side_one_sided", Margin::of(-most), band).map_err(EdgeSideRefusal::InBand)? {
+    match decide(EdgeSideRead::OneSided, Margin::of(-most), band).map_err(in_band)? {
         Sign::Zero => Ok(()),
         Sign::Positive | Sign::Negative => Err(Unread::Budget.into()),
     }
@@ -935,21 +977,21 @@ fn one_sided<V: Decide>(most: V, band: Band) -> Result<(), EdgeSideRefusal> {
 /// Every point of the part is within `most` of what it is read against,
 /// decided Zero.
 fn together<V: Decide>(most: V, band: Band) -> Result<Option<Found<V>>, EdgeSideRefusal> {
-    match decide("edge_side_together", Margin::of(most), band).map_err(EdgeSideRefusal::InBand)? {
+    match decide(EdgeSideRead::Together, Margin::of(most), band).map_err(in_band)? {
         Sign::Zero => Ok(None),
         Sign::Positive | Sign::Negative => Err(Unread::Budget.into()),
     }
 }
 
-/// The most a point of the edge stands off the plane square to `n` at
-/// height `level`, by its cover.
-fn off_plane<V: Decide>(edge: &EdgeRun<V>, n: Vec3<V>, level: V) -> Result<V, Unread> {
+/// The most a point of the edge stands off the plane square to `n`
+/// through `level`, by its cover.
+fn off_plane<V: Decide>(edge: &EdgeRun<V>, n: Vec3<V>, level: Point3<V>) -> Result<V, Unread> {
     let (lo, hi) = edge
         .carrier
         .cover_over(ParamWindow::new(edge.params.0, edge.params.1))
         .map_err(|_| Unread::NoRegion)?
-        .range_along(n);
-    Ok((lo - level).abs().max((hi - level).abs()))
+        .range_along(level, n);
+    Ok(lo.abs().max(hi.abs()))
 }
 
 /// **How far the part can stand from an edge stated as it is, by their
@@ -1139,7 +1181,7 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
         if beside_foot((a, b), V::zero()) {
             return Ok(());
         }
-        let speed = geom::carrier_speed::speed_between(other, a, b).1;
+        let speed = geom::carrier_speed::speed_sup_between(other, a, b);
         let pieces = accepted
             .iter()
             .filter(|&&(lo, _, _)| lo < upto)
@@ -1323,14 +1365,13 @@ fn clear<V: StoresFoot<Value = V>>(
             Ok(()) => {}
             Err(Returns::Spent) => return Err(Unread::Budget.into()),
             Err(Returns::Near(gap)) => {
-                decide("edge_side_rest", Margin::of(gap), pair.band)
-                    .map_err(EdgeSideRefusal::InBand)?;
+                decide(EdgeSideRead::Rest, Margin::of(gap), pair.band).map_err(in_band)?;
                 return Err(Unread::ComesBack.into());
             }
         }
     }
-    let stood = decide_reported("edge_side_stands_clear", Margin::of(stands.off), pair.band)
-        .map_err(EdgeSideRefusal::InBand)?;
+    let stood = decide_reported(EdgeSideRead::StandsClear, Margin::of(stands.off), pair.band)
+        .map_err(in_band)?;
     let (k, side) = match stood.sign {
         Sign::Positive => (0, NonzeroSign::Positive),
         Sign::Negative => (1, NonzeroSign::Negative),

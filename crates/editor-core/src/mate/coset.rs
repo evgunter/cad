@@ -31,7 +31,9 @@
 //! never checked: each side's equation holds by construction, so
 //! nothing is re-measured.
 
+use super::MateRead;
 use geom_core::Real;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide;
 use geom_core::linalg::{Point3, UnitVec3, UnitVec3Error};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
@@ -611,7 +613,7 @@ fn parallel<T: SolveScalar>(
     band: Band,
     lever: geom_core::Lever<f64>,
 ) -> Result<Option<UnitVec3<T>>, Indeterminate> {
-    match UnitVec3::new_scaled(u.get().cross(v.get()), lever, "mate_axes_parallel", band) {
+    match UnitVec3::new_scaled(u.get().cross(v.get()), lever, MateRead::AxesParallel, band) {
         Ok(line) => Ok(Some(line)),
         Err(UnitVec3Error::Degenerate | UnitVec3Error::UnderflowedLength) => Ok(None),
         Err(UnitVec3Error::Escalated(diag)) => Err(diag),
@@ -636,10 +638,12 @@ fn perpendicular<T: SolveScalar>(
     let cosine = u.get().dot(n.get());
     Ok(
         match decide(
-            "mate_axis_normal_perpendicular",
+            MateRead::AxisNormalPerpendicular,
             Margin::levered_at(cosine, lever),
             band,
-        )? {
+        )
+        .map_err(Escalation::erased)?
+        {
             Sign::Zero => None,
             Sign::Positive | Sign::Negative => Some(cosine),
         },
@@ -855,7 +859,11 @@ pub(crate) fn spun_in_place<T: SolveScalar>(
         dir: direction,
     }
     .offset(p);
-    Ok(decide("mate_axis_point_offset", Margin::norm3(off + off), band)? == Sign::Zero)
+    Ok(
+        decide(MateRead::AxisPointOffset, Margin::norm3(off + off), band)
+            .map_err(Escalation::erased)?
+            == Sign::Zero,
+    )
 }
 
 // ---- Whether a copy holds a mate, and a subgroup is in another ----
@@ -903,7 +911,9 @@ pub(crate) fn stands_on(
         let one_line = directions_parallel(turned, e, band, arm)?;
         Ok(one_line && turned.get().dot(e.get()) > 0.0)
     };
-    let zero = |margin| Ok(decide(super::MATE_POINT_HELD, margin, band)? == Sign::Zero);
+    let zero = |margin| {
+        Ok(decide(MateRead::PointHeld, margin, band).map_err(Escalation::erased)? == Sign::Zero)
+    };
     let off = |p: Point3<f64>, q: Point3<f64>| at.transform_point(p) - q;
     match (on, to) {
         (PoseValue::Point { position: p }, PoseValue::Point { position: q }) => {
@@ -994,7 +1004,8 @@ mod tests {
     fn a_plain_no_answers_past_an_undecided_read() {
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
         let between = 0.5 * (band.zero() + band.escalate());
-        let undecided = decide(crate::mate::MATE_POINT_HELD, Margin::of(between), band)
+        let undecided = decide(MateRead::PointHeld, Margin::of(between), band)
+            .map_err(Escalation::erased)
             .expect_err("between the band's edges");
         assert_eq!(every([Err(undecided), Ok(false)]).ok(), Some(false));
         assert_eq!(every([Ok(false), Err(undecided)]).ok(), Some(false));

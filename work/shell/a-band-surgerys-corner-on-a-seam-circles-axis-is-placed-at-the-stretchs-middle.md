@@ -4,6 +4,8 @@ kind: issue
 title: shell's strictly_inside places a counterpart corner by its param_near angle with no gap read, so a corner on a seam circle's axis would be placed at the stretch's middle at f64 and refused at the box lane
 status: open
 opened: 2026-12-14
+priority: P3
+cost: E
 ---
 
 

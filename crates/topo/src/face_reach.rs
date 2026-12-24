@@ -50,7 +50,7 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
 /// region as [`face_region`] reads it, and each of the face's candidates
 /// ([`inside_candidates`]) the placement door decides in the face
 /// ([`crate::contain::face_placement_passed`] under
-/// [`crate::contain::CARRIER_PAIR_INSIDE_POINT`]), with how it was
+/// [`crate::boolean::CarrierPairRead::InsidePoint`]), with how it was
 /// placed. Read only where a pair's boundary points leave the pair in
 /// band. The token such a point is held as ([`geom_brep::InsidePoint`])
 /// is minted here and read only here: it does not leave this function.
@@ -118,7 +118,7 @@ fn inside_points<T: geom_brep::ScalarLanes>(
 
 /// **`q`, minted as a point inside `face`**, where the placement door
 /// decides it in the face ([`crate::contain::face_placement_passed`],
-/// under [`crate::contain::CARRIER_PAIR_INSIDE_POINT`]): a plane's point
+/// under [`crate::boolean::CarrierPairRead::InsidePoint`]): a plane's point
 /// with the margin that decided it on the plane, a curved face's with
 /// none. `None` for every other placement and for a refusal: nothing is
 /// known there. The boundary pass answers only a point on the boundary,
@@ -135,7 +135,7 @@ fn inside_point<T: geom_brep::ScalarLanes>(
         face,
         q,
         band,
-        crate::contain::CARRIER_PAIR_INSIDE_POINT,
+        crate::boolean::CarrierPairRead::InsidePoint,
     )
     .ok()?;
     let (placed, margin) = match (read.at, read.pass) {
@@ -269,11 +269,21 @@ fn inside_candidates<T: geom_brep::ScalarLanes>(
         ),
     };
     let middle = uv.map(|(a0, a1, b0, b1)| {
-        let mid = |w: Option<&geom::cover::ParamWindow<T>>, lo: T, hi: T| {
+        let mid = |w: Option<geom::cover::ParamWindow<T>>, lo: T, hi: T| {
             w.map_or((lo + hi) * half, |w| (w.lo + w.hi) * half)
         };
-        let u = mid(window.as_ref().and_then(|w| w.u.as_ref()), a0, a1);
-        let v = mid(window.as_ref().and_then(|w| w.v.as_ref()), b0, b1);
+        let u = mid(
+            window.as_ref().and_then(|w| w.u.map(|u| u.turn.window())),
+            a0,
+            a1,
+        );
+        let v = mid(
+            window
+                .as_ref()
+                .and_then(|w| w.v.map(crate::cover::TurnWindow::window)),
+            b0,
+            b1,
+        );
         surface.eval(u, v)
     });
     out.extend(middle);
@@ -517,7 +527,7 @@ mod tests {
     /// residual decide `Zero`, i.e. coplanar.
     ///
     /// The zero answer was loud at ONE caller by accident (`apply_rule_a`
-    /// gates on `split_sector_extent` being definitely positive) and
+    /// gates on `SplitRuleRead::Extent` being definitely positive) and
     /// silent at the other two, in `chord_join`, which pass the extent
     /// straight into `section_case`. The refusal is at the source.
     #[test]

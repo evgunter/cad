@@ -2,12 +2,14 @@
 id: a-closed-spline-charts-image-across-its-seam-is-read-on-the-extension
 kind: issue
 title: On a spline chart closed in a channel, an image stated past the seam is certified against the boundary cell's polynomial extension, not the chart a period back, so the knot-rectangle hold skips that channel
-status: dispatched
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: H
 refs: [a-general-image-that-leaves-the-knot-rectangle-between-two-nodes-certifies-its-row-off-the-wall, a-lifted-copy-on-a-closed-spline-chart-has-no-placement-term]
 branch: pcert/closed-seam-image
+pr: 10026
+closed: 2026-12-23
 ---
 
 
@@ -102,3 +104,19 @@ in the PR; whichever lands second merges the other.
 
 **Letter H; review tier DUAL**: it widens what a soundness certificate
 accepts.
+
+## Closed
+
+PR 10026. A spline chart closed in a channel is read in its cover: past the
+seam, the composite (`geom_core::spline::compose::tensor`,
+`SurfaceCertData::closed_in`) reads the net a period back, and a span on a
+seam is bounded on both sides of it. `chart_domain_limb` no longer exempts a
+closed channel. Measured on main before: a carrier on the wall across its
+seam refused at check 3, and one 9.8e-2 m off it, along the extension,
+certified at 4.0e-15 m. Both are rows, in
+`geom-brep/src/pcurve_cache/closed_seam_rows.rs`.
+
+**A body with such a face still does not finish**: its volume is refused by
+name (`quad`'s `a-spline-face-across-its-charts-seam-has-no-volume`), and the
+mesher's reading of it is filed on TESSLANE
+(`the-meshers-spline-lane-reads-a-face-past-its-charts-seam-on-the-extension`).

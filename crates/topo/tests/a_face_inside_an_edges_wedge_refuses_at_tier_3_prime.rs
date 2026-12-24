@@ -38,14 +38,24 @@ fn t() -> Tol {
     Tol::witness()
 }
 
-/// The prism over `profile` across `span`, its frame mapped by `map`.
+/// The prism over `profile` across `span`, its frame mapped by `map`,
+/// finished.
 fn prism(
     what: &str,
     profile: &[(f64, f64)],
     span: (f64, f64),
     map: &dyn Fn(f64, f64, f64) -> [f64; 3],
 ) -> AtRestBody<f64> {
-    use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
+    topo::test_support::finished(what, unfinished(profile, span, map), t())
+}
+
+/// [`prism`] before its finish.
+fn unfinished(
+    profile: &[(f64, f64)],
+    span: (f64, f64),
+    map: &dyn Fn(f64, f64, f64) -> [f64; 3],
+) -> Body<f64> {
+    use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
     let tol = t();
     let pose = Pose::rest();
     let mut b = Body::<f64>::new();
@@ -58,7 +68,7 @@ fn prism(
         tol,
     );
     describe_as_intersections(&mut b, tol);
-    finished(what, b, tol)
+    b
 }
 
 /// A prism along x over the (y, z) profile.
@@ -131,8 +141,9 @@ fn recorded(what: &str, body: &Body<f64>) -> ContactRecords {
 #[test]
 fn the_keel_in_the_floor_refuses_at_tier_3_prime() {
     let what = "the keel in the floor";
-    let slab = along_x(
-        what,
+    // Not finished: at each end the keel touches its cap's floor edge, and
+    // the gate asks a record of that.
+    let slab = unfinished(
         &[
             (0.0, 0.0),
             (4.0, 0.0),
@@ -143,6 +154,7 @@ fn the_keel_in_the_floor_refuses_at_tier_3_prime() {
             (0.0, 1.0),
         ],
         (0.0, 4.0),
+        &|y, z, x| [x, y, z],
     );
     let records = recorded(what, &slab);
     assert_eq!(

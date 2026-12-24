@@ -63,7 +63,7 @@ fn offered(session: &mut DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
 /// The Checks window's rows, each offer tried.
 fn check_rows(session: &mut DocSession) -> Vec<viewer::frame::CheckRow> {
     session.tried_out(|session| {
-        let (landed, _) = session.landed_pair().expect("landed");
+        let landed = session.landed_pair().expect("landed");
         let report = session.checks().expect("the registry ran");
         viewer::frame::check_rows(report, landed, session.current())
     })
@@ -518,7 +518,7 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
         let name = reference
             .name()
             .unwrap_or_else(|| panic!("a face is a cell's reference: {reference:?}"));
-        let said = viewer::nodes::said(&pncad::document::sentence!(by.name(name)));
+        let said = viewer::nodes::said(&pncad::document::sentence!(by.unread().name(name)));
         assert!(line.contains(&said), "the tool says {said}: {line}");
     }
     let bound = len(-0.001);
@@ -991,7 +991,7 @@ fn each_named_face_resolves(
     named: fn(viewer::frame::CheckRow) -> Vec<viewer::frame::NamedButton>,
 ) {
     let mut session = blocks(Tol::witness(), at);
-    let (landed, _) = session.landed_pair().expect("landed");
+    let landed = session.landed_pair().expect("landed");
     let faces: Vec<viewer::session::Selection> = viewer::frame::check_rows(
         session.checks().expect("the registry ran"),
         landed,
@@ -1036,7 +1036,7 @@ fn the_checks_window_lists_the_most_severe_finding_first() {
     assert!(profile.refusal.is_none(), "{:?}", profile.refusal);
     session.pump();
     let report = session.checks().expect("the registry ran");
-    let (landed, _) = session.landed_pair().expect("landed");
+    let landed = session.landed_pair().expect("landed");
     let in_report: Vec<_> = report
         .findings
         .iter()

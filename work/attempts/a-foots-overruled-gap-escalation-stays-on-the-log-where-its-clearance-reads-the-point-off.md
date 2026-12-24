@@ -2,8 +2,9 @@
 id: a-foots-overruled-gap-escalation-stays-on-the-log-where-its-clearance-reads-the-point-off
 kind: issue
 title: A foot's gap that ends undecided leaves its escalation on the log though the clearance read after it decides the point off the carrier: 450 calls in the suites at f64 and Interval, none inside a drive
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -70,3 +71,7 @@ a slot across a sunk boss, a shell over a revolved ball), at
 (BOXFINISH orchestrator)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Foot::on_carrier` (`crates/geom/src/curves/on_carrier.rs`, `placed`) now asks one question of two readings through `read_in_turn_with`, inside the reader door. Where the bound answers Off, the record holds that answer and not the gap's escalation, which is the ruling this row asked to be checked.

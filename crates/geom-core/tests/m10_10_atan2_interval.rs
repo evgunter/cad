@@ -14,9 +14,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::real::Bounds;
 use geom_core::sym::with_session;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget, Tol};
+
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Atan2Interval,
+        PiTie,
+    }
+}
 
 fn budget() -> SymBudget {
     crate::m10_10_r2_probes::shipped_budget()
@@ -41,12 +49,12 @@ fn over(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
 /// indeterminate or a domain violation).
 fn how(build: impl FnOnce() -> Sym<Interval>) -> String {
     let (out, counts) = with_session(budget(), || {
-        geom_core::k_stats::decide("atan2_interval", Margin::of(build()), band())
+        geom_core::k_stats::decide(Asked::Atan2Interval, Margin::of(build()), band())
     });
     match out {
         Ok(Sign::Zero) if counts.symbolic == 1 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
-        Err(e) => format!("refused {:?}", e.margin),
+        Err(e) => format!("refused {:?}", e.source().margin),
     }
 }
 
@@ -152,7 +160,7 @@ fn the_pi_fold_and_the_interval_pi_enclose_the_same_constant() {
         let bounds = (node.lo(), node.hi());
         let residual = node.sin_cos().1 + Sym::from_f64(1.0);
         let band = Band::linear(Tol::witness()).expect("a linear band");
-        let sign = geom_core::k_stats::decide("pi_tie", Margin::of(residual), band);
+        let sign = geom_core::k_stats::decide(Asked::PiTie, Margin::of(residual), band);
         assert!(
             matches!(sign, Ok(Sign::Zero)),
             "cos π + 1 is the zero form: {sign:?}"

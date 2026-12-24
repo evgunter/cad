@@ -13,7 +13,7 @@
 //!   until the gap does not grow, held to an interval where the
 //!   caller holds one. It then proves an enclosure of the residual's
 //!   root about its last iterate: a bracket across which `g` is proved
-//!   to change sign ([`geom_core::k_stats::prove`], `curve_foot_bracket`),
+//!   to change sign ([`geom_core::k_stats::prove`], `FootRead::Bracket`),
 //!   widened from a unit in the last place until a proof holds. The
 //!   candidate is then bisected to the root inside it, on the residual's
 //!   `f64` sign, and a bracket proved about it again where that is
@@ -23,19 +23,20 @@
 //!   with nothing to admit;
 //! - **the admission** ([`StoresFoot::store_foot`]) enters the candidate
 //!   through [`geom_core::solved::decide_admit`] on the residual in
-//!   metres, `g / |C′|` (`curve_foot_on`), with the bracket's length
+//!   metres, `g / |C′|` (`FootRead::On`), with the bracket's length
 //!   along the carrier as its reach: every candidate the bracket holds
 //!   lies within that length of the admitted one, and the root does.
 //!
-//! **What reaches a node's verdict log** is the admission alone. The
-//! search's decisions are its scalar's route, a proof at one scalar and a
-//! pose at the other, so the two lanes would log rows the other cannot
-//! have; they are held off the log (ledger row F55 in
-//! `docs/predicate-dimension-audit.md`). A search that shows no foot
-//! would forward an escalation it left live; none does today, since each
-//! refused attempt's record is superseded inside it, and a refused search
-//! costs the driver no cue because its callers escalate or decide on
-//! their own.
+//! **What reaches a node's verdict log** depends on what the caller asks
+//! for, and the door it asks through says which (ledger row F55 in
+//! `docs/predicate-dimension-audit.md`). Which decisions a search and its
+//! admission take is the scalar's route: a proof at one scalar and a pose
+//! at the other, and a point can admit a foot where a box holds an end.
+//! - **A place to read on from** ([`crate::Foot`],
+//!   [`crate::Curve3::seek_foot`]) leaves nothing: what is read there
+//!   decides, on its own rows.
+//! - **The foot as the answer** ([`crate::Curve3::settle_foot`]) is one
+//!   question, `FootRead::Found`, whose record is that a foot was found.
 //!
 //! The bracket proves a root, not that it is the only one: a bracket
 //! about a hairpin's two feet holds both, and a reader decides for every
@@ -45,11 +46,36 @@
 //! admission runs on the value channel, and the dual side adds the
 //! tangent of the equation the root solves, `dt/dp = −(∂g/∂p)/g′(t)`
 //! with `g′ = C″·(q − C) − |C′|²`, refusing where `g′` is not decided
-//! nonzero (`curve_foot_lift_slope`). No tangent is set to zero.
+//! nonzero (`FootRead::LiftSlope`). No tangent is set to zero.
 
 use geom_core::k_stats::{detached, prove, splice, splice_superseded};
 use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+
+geom_core::decisions! {
+    /// **What a foot's search and its check decide** (module docs).
+    pub enum FootRead {
+        /// Whether the residual changes sign across a bracket, and which
+        /// way it falls through it.
+        Bracket,
+        /// Whether the residual at a held end points out of the interval.
+        HeldEnd,
+        /// Whether the residual at a bracket's end, read at the band, keeps
+        /// its sign.
+        BandEnd,
+        /// Whether every candidate the enclosure holds is a foot.
+        On,
+        /// Whether a foot is found, the one question of
+        /// [`crate::Curve3::settle_foot`].
+        Found,
+        /// Whether the residual's slope at an admitted foot is off zero, for
+        /// a dual's tangent.
+        LiftSlope,
+        /// Which of two sound feet of one point is kept: a heuristic's
+        /// choice (ledger row F32).
+        Nearer,
+    }
+}
 
 /// The site `ONE_FOOT_MUTANT` names at compile time, which then takes
 /// the reading the foot's rows hold it against ([`mutant`]).
@@ -96,17 +122,35 @@ pub fn mutant(site: &str) -> bool {
 }
 
 /// The Gauss–Newton steps the search takes at most.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a search that spends them goes on from its last iterate, and the bracket
+/// is widened about that. So a foot is the one that this many steps reach,
+/// and a verdict at the edge of the band can turn on the number.
 const SEARCH_STEPS: usize = 32;
 
 /// The bisections that move the candidate to the root inside its proved
-/// bracket.
+/// bracket, and so the resolution it is placed to: `2⁻⁶⁴` of the bracket,
+/// or adjacent floats where those come first, as they do but for a root
+/// near a parameter of zero.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the count is that resolution, and the candidate reached is the foot.
 const REFINE_STEPS: usize = 64;
 
 /// The halvings a Gauss–Newton step is tried at before the search stops.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a step that spends them ends the search where it stands, which is where
+/// the bracket is widened from.
 const STEP_HALVINGS: usize = 16;
 
 /// The widenings of the bracket the search tries, each twice the last,
 /// from a unit in the last place of `1 + |t|` to about a sixteenth of it.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a foot that spends them has no proved bracket, and some callers go on
+/// with the parameter they had.
 const BRACKET_TRIES: usize = 48;
 
 /// **A root of the along-residual and the enclosure its search proved**:
@@ -256,14 +300,18 @@ pub fn with_reads<V: Decide<Value = V>, R>(
     carrier: &crate::Curve3<V>,
     f: impl FnOnce(&Reads<'_, V>) -> R,
 ) -> R {
-    let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
+    let hi_of = |x: V| {
+        x.structure_ends()
+            .map(geom_core::Ends::pair)
+            .map_or(f64::NAN, |(_, hi)| hi)
+    };
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
     let scale_over = |a: f64, b: f64| {
         carrier.cover_over_at(a, b).map_or(f64::INFINITY, |c| {
             let largest = crate::cover::box_reach(c.box_in(&crate::cover::BoxAxes::World));
             largest
-                .structure_bracket()
-                .map_or(f64::INFINITY, |(_, hi)| hi)
+                .structure_ends()
+                .map_or(f64::INFINITY, geom_core::Ends::hi)
         })
     };
     let whole = || {
@@ -296,8 +344,7 @@ fn along<T: Real>(q: Point3<T>, (c, d1): (Point3<T>, Vec3<T>)) -> (T, T) {
 /// The middle of a value's bracket: the `f64` the search reads, NaN for
 /// poison.
 fn mid<V: Decide>(x: V) -> f64 {
-    x.structure_bracket()
-        .map_or(f64::NAN, geom_core::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// **Whether a foot's residual is posed steep at `f64`** (the geom-core
@@ -411,9 +458,9 @@ fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64)
 /// **The bracket at a scalar whose comparisons are proofs**: the
 /// narrowest about `t` whose ends' residual signs are proved, positive
 /// below and negative above (a minimum of the distance:
-/// `curve_foot_bracket`), the candidate then bisected to the root inside
+/// `FootRead::Bracket`), the candidate then bisected to the root inside
 /// it and re-bracketed where that is narrower. A held end the residual is
-/// proved not to point into is that end (`curve_foot_held_end`).
+/// proved not to point into is that end (`FootRead::HeldEnd`).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a foot proved over a widening window: each window that does not prove it is superseded by the next"
@@ -444,12 +491,12 @@ fn proved<V: Decide<Value = V>>(
             if a < b {
                 let (r, record) = detached(|| {
                     prove(
-                        "curve_foot_bracket",
+                        FootRead::Bracket,
                         Margin::sign_of(residual(a) * residual(b)),
                     )
                 });
                 if r == Ok(Sign::Negative) {
-                    let falls = prove("curve_foot_bracket", Margin::sign_of(residual(a)))
+                    let falls = prove(FootRead::Bracket, Margin::sign_of(residual(a)))
                         == Ok(Sign::Positive);
                     return Some(((a, b), record, falls));
                 }
@@ -484,7 +531,7 @@ fn proved<V: Decide<Value = V>>(
 
 /// A held end at a proving scalar: `t` at the end, and the residual there,
 /// read at the end as the caller holds it ([`Reads::end`]),
-/// proved not to point into the interval (`curve_foot_held_end`).
+/// proved not to point into the interval (`FootRead::HeldEnd`).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a held end proved by its residual's sign: spliced where it proves the end, superseded where the search goes on"
@@ -501,7 +548,7 @@ fn held_end_proved<V: Decide<Value = V>>(
                 return Some(which);
             }
             let (r, record) =
-                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(which, end))));
+                detached(|| prove(FootRead::HeldEnd, Margin::sign_of(residual(which, end))));
             if r == Ok(out) || r == Ok(Sign::Zero) {
                 splice(record);
                 Some(which)
@@ -555,7 +602,7 @@ fn enclosed<V: Real>(
 /// floats, and the pose read there. Steep: those two floats are the
 /// bracket, their residuals' signs read as real numbers. Shallow: each
 /// end moves outward until its residual in metres is decided past the
-/// band (`curve_foot_band_end`), positive below and negative above. A
+/// band (`FootRead::BandEnd`), positive below and negative above. A
 /// held end is read the same way. Where nothing decides inside the
 /// widening budget, no enclosure is shown.
 #[expect(
@@ -618,7 +665,7 @@ fn posed<V: Decide<Value = V>>(
                     return FootSearch::End(which);
                 }
             } else {
-                let (r, record) = decided(end, "curve_foot_held_end");
+                let (r, record) = decided(end, FootRead::HeldEnd);
                 match r {
                     Ok(d) if d.sign == out => {
                         splice(record);
@@ -683,7 +730,7 @@ fn posed<V: Decide<Value = V>>(
         let mut step = (1.0 + from.abs()).next_up() - (1.0 + from.abs());
         for _ in 0..BRACKET_TRIES {
             let x = clamp(from + sense * step);
-            let (r, record) = decided(x, "curve_foot_band_end");
+            let (r, record) = decided(x, FootRead::BandEnd);
             match r {
                 Ok(d) if d.sign == want => return Ok((x, record)),
                 Ok(d) if d.sign != Sign::Zero => {
@@ -761,9 +808,27 @@ pub enum FootUnsettled {
     Refused(FootRefusal),
 }
 
-/// **What [`crate::Curve3::settle_foot`] finds**: the admitted foot with
-/// how far along another candidate could lie, the held end the residual
-/// does not point into, or why neither was found.
+impl FootUnsettled {
+    /// The reading the band left undecided, where the foot was refused on
+    /// one: a narrower box may decide it.
+    #[must_use]
+    pub const fn undecided(self) -> Option<Indeterminate> {
+        match self {
+            Self::Refused(
+                FootRefusal::Unadmitted(Unadmitted::Undecided(why))
+                | FootRefusal::FlatSlope(Some(why)),
+            ) => Some(why),
+            Self::Unproved { .. }
+            | Self::Farthest { .. }
+            | Self::Refused(FootRefusal::Unadmitted(_) | FootRefusal::FlatSlope(None)) => None,
+        }
+    }
+}
+
+/// **A foot found** ([`crate::Curve3::settle_foot`],
+/// [`crate::Curve3::seek_foot`]): the admitted foot with how far along
+/// another candidate could lie, or the held end the residual does not
+/// point into.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Settled<T> {
     /// The admitted parameter and its reach along the carrier, metres.
@@ -775,9 +840,34 @@ pub enum Settled<T> {
     },
     /// The held interval's end.
     End(HeldEnd),
-    /// No foot: the search's or the door's refusal.
-    Unsettled(FootUnsettled),
 }
+
+/// [`crate::Curve3::settle_foot`]'s answer: a foot is found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Found;
+
+impl geom_core::k_stats::Answer for Found {
+    fn says(self) -> geom_core::k_stats::Says {
+        geom_core::k_stats::Says {
+            sign: Sign::Zero,
+            beside: [None, None],
+        }
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// The foot beside [`Found`]. **An end held and a foot admitted by it are
+/// one place, read two ways**: a point scalar can admit where a box holds
+/// the end, so which it was is the route and no choice the record owes. A
+/// reader decides on the parameter for every candidate within its reach,
+/// on its own rows, and one that reads which it was may do so only to word
+/// a refusal.
+pub(super) struct FoundAt<T>(pub(super) Settled<T>);
+
+impl<T> geom_core::k_stats::Value for FoundAt<T> {}
 
 impl core::fmt::Display for FootUnsettled {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -863,11 +953,28 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         base: Jet<'_, Self::Value>,
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal>;
+
+    /// **`found` with the tangents of the equations it solves**, each value
+    /// bit for bit: `step` reads a step to the solution from `found` held
+    /// fixed, whose own value is dropped and whose tangent is `found`'s. A
+    /// scalar that carries no tangent gives `found` back and never calls
+    /// `step`.
+    ///
+    /// Nothing refuses: a step with no bound, over a divisor that is zero or
+    /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
+    #[must_use]
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let _ = step;
+        found
+    }
 }
 
 /// **The admitting door at a scalar that certifies** (module docs): the
 /// candidate `found` holds, entered at `T` through
-/// [`decide_admit`] on the along-residual in metres (`curve_foot_on`),
+/// [`decide_admit`] on the along-residual in metres (`FootRead::On`),
 /// with the bracket's length along the carrier as its reach. A caller
 /// bounded on [`geom_core::Certifies`] reaches it directly; generic code
 /// reaches it through [`StoresFoot`].
@@ -881,7 +988,7 @@ pub fn admit<T: geom_core::Certifies>(
     jet: Jet<'_, T>,
     band: Band,
 ) -> Result<(T, Reach), FootRefusal> {
-    decide_admit("curve_foot_on", found.candidate, found, band, |t: T| {
+    decide_admit(FootRead::On, found.candidate, found, band, |t: T| {
         let (c, d1, _) = jet(t);
         let (g, speed) = along(q, (c, d1));
         Checked {
@@ -980,7 +1087,7 @@ where
         let (cb, d1b, d2b) = base(value);
         let slope = d2b.dot(qv - cb) - d1b.dot(d1b);
         match geom_core::k_stats::decide(
-            "curve_foot_lift_slope",
+            FootRead::LiftSlope,
             Margin::sign_of(slope),
             Band::enclosure_sign(),
         ) {
@@ -988,8 +1095,16 @@ where
                 Ok((Self::new(value, held.deriv.map(|d| -(d / slope))), reach))
             }
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
-            Err(diag) => Err(FootRefusal::FlatSlope(Some(diag))),
+            Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
+    }
+
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let steps = step(found.map(|x| Self::still(x.value)));
+        core::array::from_fn(|k| Self::new(found[k].value, steps[k].deriv))
     }
 }
 

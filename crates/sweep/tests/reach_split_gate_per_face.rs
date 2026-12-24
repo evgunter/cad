@@ -14,7 +14,7 @@ use profile::{ArcSweep, bulge_from_center, test_support::bulge_loop};
 use sweep::test_support::finished;
 use sweep::{Revolution, revolve};
 use topo::splitting::{SplitError, SplitPart, SplitPlane, SplitReduceError, SplitResult, split};
-use topo::{AtRestBody, Body, POSE_UNIT_NORM, validate, validate_closed, validate_geometric};
+use topo::{AtRestBody, Body, validate, validate_closed, validate_geometric};
 
 /// The chain revolved about the y axis, finished.
 fn revolved(chain: Vec<(Point2<f64>, f64)>) -> AtRestBody<f64> {
@@ -32,7 +32,7 @@ fn revolved(chain: Vec<(Point2<f64>, f64)>) -> AtRestBody<f64> {
 /// A cut normal minted the way a caller holding a direction mints one.
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
     let band = Band::linear(Tol::witness()).expect("the witness tolerance forms a band");
-    UnitVec3::new(v, POSE_UNIT_NORM, band).expect("a cut normal has a length")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).expect("a cut normal has a length")
 }
 
 /// The plane through `(0, qy, 0)` with normal `(sin φ, cos φ, 0)`.
@@ -113,10 +113,12 @@ fn rounding_volume() -> f64 {
 /// `V = ∫₀² (4 + 2d) dz = 8 + (3/4)·(4/3) = 9`.
 const LOFT_PRISM_VOLUME: f64 = 9.0;
 
-fn props(b: &Body<f64>) -> topo::props::MassProperties<f64> {
+fn props(
+    b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> topo::props::MassProperties<f64> {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        &topo::test_support::finished("the measured body", b.clone(), Tol::witness()),
         Tol::witness(),
     )
 }
@@ -174,7 +176,8 @@ fn a_plane_clear_of_a_sphere_or_torus_face_splits_the_body() {
 #[test]
 fn a_one_band_sphere_faces_cover_is_its_zone_not_the_ball() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     for (name, body, (lo, hi)) in [
         ("sphere cap", capped_cylinder(), (1.0, 1.5)),
         ("truncated ball", truncated_ball(), (-1.0, 1.0)),
@@ -190,7 +193,7 @@ fn a_one_band_sphere_faces_cover_is_its_zone_not_the_ball() {
         let cover = body.face_cover(*face, band).unwrap_or_else(|e| {
             panic!("{name}: the sphere face has a cover: {e:?}");
         });
-        let (below, above) = cover.range_along(Vec3::new(0.0, 1.0, 0.0));
+        let (below, above) = cover.range_along(Point3::origin(), Vec3::new(0.0, 1.0, 0.0));
         assert!(
             (lo - pad..=lo + pad).contains(&below) && (hi - pad..=hi + pad).contains(&above),
             "{name}: the face reads y ∈ [{below}, {above}], its zone is [{lo}, {hi}]"
@@ -252,7 +255,8 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
             (b, 0.0),
         ])
     };
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     let golden = PI * (3.0 - 5f64.sqrt());
     let dirs: Vec<Vec3<f64>> = (0..64)
         .map(|i| {
@@ -274,7 +278,7 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
         ("rod cap", rod, rod_c, 1.0, Point2::new(0.05, 1.0), rod_pole),
     ] {
         let cover = one_sphere_face(name, &body);
-        let (below, above) = cover.range_along(Vec3::new(0.0, 1.0, 0.0));
+        let (below, above) = cover.range_along(Point3::origin(), Vec3::new(0.0, 1.0, 0.0));
         let (lo, hi) = (rim.y.min(pole.y), rim.y.max(pole.y));
         assert!(
             (lo - pad..=lo + pad).contains(&below) && (hi - pad..=hi + pad).contains(&above),
@@ -284,7 +288,10 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
             (rim.y - center.y).atan2(rim.x),
             (pole.y - center.y).atan2(pole.x),
         );
-        let ranges: Vec<_> = dirs.iter().map(|&d| (d, cover.range_along(d))).collect();
+        let ranges: Vec<_> = dirs
+            .iter()
+            .map(|&d| (d, cover.range_along(Point3::origin(), d)))
+            .collect();
         for i in 0..=16 {
             let a = a0 + (a1 - a0) * f64::from(i) / 16.0;
             let (rho, y) = (radius * a.cos(), center.y + radius * a.sin());

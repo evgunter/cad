@@ -68,7 +68,7 @@ fn blade(
         let vk = v * ca - d * sa;
         sections.push(lens(section(s)));
         places.push(SketchPlane::from_frame(
-            RigidMotion::gram_schmidt(p, u, vk, "sheath_blade", band)
+            RigidMotion::gram_schmidt(p, u, vk, geom_core::test_support::StandIn::Reading, band)
                 .expect("the station's two directions span a plane"),
         ));
     }
@@ -109,7 +109,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
     // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the sheath on its blade reads each arc rim's on-row checks once",
         &[
             "blade ∪ sheath: each arc rim's on-row checks are read once",
@@ -160,7 +160,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
             read.recorded()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "pcurve_iso_boundary")
+                .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.erased())
                 .filter(|v| v.sign == geom_core::Sign::Zero)
                 .count(),
             52,
@@ -235,14 +235,14 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
 /// (`boolean::spline_known`). On rim 1, where the walls are tangent at
 /// two points, the row's cover reads the crossing changing sign along
 /// it, the same finding the rim's certificate makes, and the pair refuses
-/// as tangent (`ssi_pair_row`). On rim 2 the cover is clear, the section
+/// as tangent (`PairTangency::Row`). On rim 2 the cover is clear, the section
 /// there is the row, a `Side` region on a side of both charts, and the
 /// pair clears by W1′. The walls that share no rim meet at the lens's
 /// tips, corners of both charts handed in as corners
 /// (`boolean::spline_known::corners`, read from the loops' lifts), and
 /// clear; so do the plane caps. Red against no corner handed in (the two
-/// pairs that meet at the tips refuse `ssi_pair_boundary`), against no row handed in
-/// (rim 2 refuses `ssi_pair_boundary`), against the cover's width
+/// pairs that meet at the tips refuse `PairTangency::Boundary`), against no row handed in
+/// (rim 2 refuses `PairTangency::Boundary`), against the cover's width
 /// dropped (likewise), and against a `Side` region read as a loop (rim 2
 /// is placed nowhere: R-undec).
 #[test]
@@ -267,7 +267,10 @@ fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
         .collect();
     assert_eq!(
         refused,
-        ["Err(Tangent(\"ssi_pair_row\"))"],
+        [format!(
+            "Err(Tangent({:?}))",
+            geom_brep::PairTangency::Row.key()
+        )],
         "one pair, rim 1's, refuses as tangent along its row: {report:?}"
     );
     let spline = |b: &topo::AtRestBody<f64>, f| {

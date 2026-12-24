@@ -11,7 +11,8 @@
 //!   strip on the `y > 0` side beside the notch and none over it: the run
 //!   reads from Zero to the half rod's reach, its two ends decide apart,
 //!   and every op refuses typed (`TangencyUnsupported`, the run
-//!   straddling). The rod with no notch builds.
+//!   straddling). The rod with no notch builds, and the union records the
+//!   half rod's edge lying in the rod's wall.
 //! - A rod seamed on the ruling (its one vertex at azimuth 0), its bottom
 //!   rim notched just past the seam on either side (over azimuth about
 //!   `(0.1, 0.3)` or `(−0.3, −0.1)`, up to `z = 0.8`), in a plate's bore of
@@ -103,7 +104,15 @@ fn a_rod_notched_along_part_of_the_ruling_refuses_its_straddling_run() {
         );
     }
     for (op, r, _) in every_op_both_orders(&rod, &half, (0.0, 0.0, 0.0), tol()) {
-        assert!(r.is_ok(), "the rod and the half rod, {op}: builds: {r:?}");
+        let r = r.unwrap_or_else(|e| panic!("the rod and the half rod, {op}: builds: {e:?}"));
+        if op.contains('∪') {
+            let records = r.body().map(|b| b.contacts().edge_face().count());
+            assert_eq!(
+                records,
+                Some(1),
+                "the rod and the half rod, {op}: the half rod's edge lies in the rod's wall"
+            );
+        }
     }
 }
 

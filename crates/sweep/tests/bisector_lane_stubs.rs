@@ -61,9 +61,9 @@ fn long(phi: f64) -> Body<f64> {
 /// own, on faces with no closed form.
 type Measured = (f64, f64);
 
-fn volume(b: &Body<f64>) -> Measured {
+fn volume(b: &topo::AtRestBody<f64>) -> Measured {
     let m = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        b,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

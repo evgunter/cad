@@ -27,7 +27,8 @@ test_utils::gated_to![
 use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real};
 use test_utils::fuzz;
 
 /// An upper bound on the true minimum of `‖C′‖` over the domain: the
@@ -440,7 +441,11 @@ fn a_meter_read_before_a_session_is_not_served_inside_it() {
         with_session(budget, || {
             let m = c.speed_lower_bound().get();
             let band = Band::linear(Tol::witness()).expect("linear band");
-            decide("meter_memo", Margin::of(m - m), band)
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m - m),
+                band,
+            )
         })
     };
     let read_before = swaying(2.0, 3).fixture_at(S::from_f64);

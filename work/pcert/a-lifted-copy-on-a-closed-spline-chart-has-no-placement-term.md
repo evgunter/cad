@@ -2,10 +2,13 @@
 id: a-lifted-copy-on-a-closed-spline-chart-has-no-placement-term
 kind: issue
 title: On a spline chart closed in a channel, the iso and fitted lanes carry no placement term, so whether a row stored a knot period off its placed image certifies is unpinned
-status: open
+status: closed
 opened: 2026-10-19
 priority: P3
 cost: M
+closed: 2026-12-23
+branch: pcert/closed-seam-image
+pr: 10026
 ---
 
 Filed by PCERT B2b's second fix pass (G7, from the delta review of
@@ -44,3 +47,22 @@ Whether each spline lane refuses a lifted copy, and as which check:
 
 `work/pcert/chart-boundary-recertifies-a-lifted-iso-line-off-the-knot-domain.md`
 is the same question asked of `chart_boundary`'s re-certification.
+
+## Closed
+
+In the unit of
+`a-closed-spline-charts-image-across-its-seam-is-read-on-the-extension`,
+which reads the net past its seam a period back and would have let every
+lifted copy certify. Every spline lane refuses one:
+
+- **`Fitted` and `General`**: check 4 carries a placement term,
+  `chart_cover::off_placement`: how far the image's midpoint over the span
+  is past the knot domain of a closed channel, in metres, refused as
+  `EnvelopeTerm::FidelityU` / `FidelityV`. A midpoint on a seam accepts both
+  copies, as an analytic angle on its mark does.
+- **`IsoLine` and `IsoArc`**: a copy off the domain refuses in the lane
+  itself, as it did. Pinned at `f64` and at `Interval`, in both channels.
+
+A stated image is a description of the edge and names the curve by any copy;
+the mint and `split_edge` store the placed one (`geom_brep::placed_on_net`).
+Rows: `geom-brep/src/pcurve_cache/closed_seam_rows.rs`.

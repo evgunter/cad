@@ -12,6 +12,16 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::{with_session, with_session_rules};
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Opaque,
+        Outside,
+        Probe,
+        TwoFrozen,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -32,7 +42,7 @@ fn lit(v: f64) -> Sym<f64> {
 }
 
 fn zero(m: Sym<f64>) -> bool {
-    decide("r1_probe", Margin::of(m), band()) == Ok(Sign::Zero)
+    decide(Asked::Probe, Margin::of(m), band()) == Ok(Sign::Zero)
 }
 
 /// Runs `f` in a fresh session and answers (decided zero?, symbolic count).
@@ -115,7 +125,7 @@ fn r1_coincidence_radius_equals_distance_at_nominal_only() {
 /// algebra folds atoms that appear in the residual, not atoms nested
 /// inside another atom's argument. So this decides NUMERICALLY, at a
 /// point where the numeric channel answers Zero — which is exactly what
-/// the real two-hole plate shows: `carrier_endpoint_start` is not
+/// the real two-hole plate shows: `geom_brep::CertifyRead::EndpointStart` is not
 /// discharged by any rule and remains the plate's ceiling. The clean
 /// `sqrt(r²) − r` shape (next test) IS reached; this nested one is not.
 #[test]
@@ -393,7 +403,7 @@ fn r1_min_and_max_of_one_form_at_an_exact_witness_are_the_reads_with_a0_shut() {
             0.5,
         )
     }
-    let decided = |m: Sym<Interval>| decide("r1_probe", Margin::of(m), band()) == Ok(Sign::Zero);
+    let decided = |m: Sym<Interval>| decide(Asked::Probe, Margin::of(m), band()) == Ok(Sign::Zero);
     for (what, build) in [
         (
             "min(x, x) - x",
@@ -538,7 +548,7 @@ fn r1_a_coefficient_past_the_bit_bound_freezes_and_is_counted() {
             d = d * lit(1.3);
         }
         // c ≠ d numerically, so f64 says Negative; the tier must agree.
-        decide("r1_two_frozen", Margin::of(c * x - d * x), band())
+        decide(Asked::TwoFrozen, Margin::of(c * x - d * x), band())
     });
     assert_eq!(out3, Ok(Sign::Negative), "{counts3:?}");
 }
@@ -620,7 +630,7 @@ fn r1_two_opaque_values_are_not_one_indeterminate() {
         let a: Sym<f64> = Sym::opaque(1.0);
         let b: Sym<f64> = Sym::opaque(2.0);
         let d = a - b;
-        decide("r1_opaque", Margin::of(d), band())
+        decide(Asked::Opaque, Margin::of(d), band())
     });
     println!("opaque(1) - opaque(2): {out:?} counts={counts:?}");
     assert_eq!(
@@ -639,7 +649,9 @@ fn r1_two_opaque_values_are_not_one_indeterminate() {
 fn r1_session_less_nodes_do_not_collide() {
     let a = p("a", 1.0);
     let b = p("b", 2.0);
-    let (out, _) = with_session(budget(), || decide("r1_outside", Margin::of(a - b), band()));
+    let (out, _) = with_session(budget(), || {
+        decide(Asked::Outside, Margin::of(a - b), band())
+    });
     assert_eq!(out, Ok(Sign::Negative));
 }
 

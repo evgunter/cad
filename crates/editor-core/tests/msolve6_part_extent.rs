@@ -692,7 +692,8 @@ fn c5_every_checked_in_document_loads_with_no_store_and_re_saves_identically() {
 /// reach, or a placement's fold at `Interval` resolves the part again.
 #[test]
 fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let (doc, ids, opts, _) = instances(
         "msolve6-a5-interval",
         cylinder_part("msolve6-a5-interval-part", 0.3, 0.7),
@@ -702,7 +703,7 @@ fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
     let r64 = reach(&cylinder_part("msolve6-a5-interval-part", 0.3, 0.7));
     // The bracket, read off the certified body directly.
     let part = cylinder_part("msolve6-a5-interval-part", 0.3, 0.7);
-    let evi = editor_core::evaluate::<Interval>(
+    let evi = editor_core::test_support::evaluate::<Interval>(
         &part,
         None,
         &editor_core::CancelToken::new(),
@@ -716,7 +717,7 @@ fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
         ri >= r64 && ri.is_finite(),
         "hi {ri} bounds the f64 reach {r64}"
     );
-    let ev = editor_core::evaluate::<Interval>(
+    let ev = editor_core::test_support::evaluate::<Interval>(
         &doc,
         None,
         &editor_core::CancelToken::new(),

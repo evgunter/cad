@@ -4,6 +4,7 @@ kind: issue
 title: The graph pane refits its camera whenever its canvas resizes, moving nodes under a resting pointer
 status: open
 priority: P3
+cost: E
 opened: 2026-12-14
 ---
 

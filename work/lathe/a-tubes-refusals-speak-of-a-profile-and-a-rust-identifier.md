@@ -16,3 +16,7 @@ Found by the review of DOORS' PR 8207 (the viewer's tube create path). That PR m
 
 Signed: (DOORS orchestrator)
 - **A hollow tube's wall-too-thick refusal advises what the viewer cannot do** (found by the review of DOORS' PR 8218): "…the minor radius minus the wall is not definitely positive … Recourse: supply a thinner wall, or drop the wall for a solid tube" (`crates/sweep/src/revolve/tube.rs`, the wall arm). No edit turns a hollow tube into a solid one (`Node::HollowTube` is its own kind), so the second half cannot be followed. The first half is right. Also, "minor radius" is the OUTER radius of a hollow tube's section, and nothing says so.
+
+## Merged from `a-tube-with-a-negative-major-radius-refuses-as-a-profile-across-its-axis`
+
+The major radius has the same gap as the minor one: `build` (`crates/sweep/src/revolve/tube.rs`) decides the wall and the window on the band at the door, and neither radius. A major radius of -3 with a minor of 1 places the circle wholly on the other side of the axis and refuses `TubeError::Revolve(VertexCrossesAxis)`, which speaks of a profile that crosses the axis. Every other door that takes a caller's length decides it (shell, tube wall, path legs, extrude depth, blend size). Decide both radii definitely positive at the door, on that pattern, and give each its own refusal. Read from the code, not run.

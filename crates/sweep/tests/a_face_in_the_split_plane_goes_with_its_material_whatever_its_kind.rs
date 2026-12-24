@@ -9,7 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{Point2, Point3, Predicate, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use topo::splitting::{SectorReading, SplitError, SplitPart, SplitResult, split, split_reduce};
 use topo::{AtRestBody, Isometry, SplitReduceError};
@@ -192,7 +192,7 @@ fn a_strip_of_a_wide_wall_in_the_plane_goes_with_its_material() {
 }
 
 /// The predicate and margin the split of `body` by `cut` refuses on.
-fn refused(label: &str, body: &AtRestBody<f64>, cut: &topo::SplitPlane<f64>) -> &'static str {
+fn refused(label: &str, body: &AtRestBody<f64>, cut: &topo::SplitPlane<f64>) -> Predicate {
     let diag = match split(body, cut, Tol::witness()) {
         Err(SplitError::Reduce(SplitReduceError::SliverSector {
             reading: SectorReading::Escalated(diag),
@@ -227,9 +227,24 @@ fn a_strip_not_proved_in_the_plane_is_read_as_before() {
     };
     let at = Point3::new(1.0, 1.0, 0.0);
     for (label, bow, tilt, want) in [
-        ("bowing 3ε", 3.0, 0.0, "curve_face_pose_belly_graze"),
-        ("turned 100ε", 0.2, 100.0 * eps, "conic_bend"),
-        ("turned −100ε", 0.2, -100.0 * eps, "conic_bend"),
+        (
+            "bowing 3ε",
+            3.0,
+            0.0,
+            geom_brep::EdgeFacePose::BellyGraze.erased(),
+        ),
+        (
+            "turned 100ε",
+            0.2,
+            100.0 * eps,
+            geom_brep::ConicBendRead::Bend.erased(),
+        ),
+        (
+            "turned −100ε",
+            0.2,
+            -100.0 * eps,
+            geom_brep::ConicBendRead::Bend.erased(),
+        ),
     ] {
         let cut = plane(at, Vec3::new(0.0, 1.0, tilt));
         assert_eq!(refused(label, &strip(bow).body(), &cut), want, "{label}");
@@ -321,7 +336,12 @@ fn stays_whole(label: &str, body: &AtRestBody<f64>, got: &SplitResult<f64>) {
 #[test]
 fn a_strip_in_the_plane_goes_with_its_material_in_a_general_pose() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "the body's turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 0.7)
         .unwrap()
         .translated(Vec3::new(3.0, -1.25, 0.5))

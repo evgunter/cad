@@ -323,7 +323,7 @@ fn a_rational_carrier_whose_speed_collapses_still_refuses() {
     // minimum speed is required to collapse before the meter is asked
     // anything. No assembly may manufacture a positive
     // metre-per-parameter for a curve that stops, and the refusal
-    // machinery (certification's `nurbs_span_meter`, which each split
+    // machinery (certification's `geom_brep::CertifyRead::NurbsSpanMeter`, which each split
     // child's span is read against) reads exactly this and escalates.
     //
     // 1. A cubic whose two legs are exactly ANTI-PARALLEL across a
@@ -460,7 +460,8 @@ fn the_conservative_frontier_is_stated_not_hidden() {
 /// noticed the rational arm had no interval-bracket row and wrote one.
 #[test]
 fn the_interval_meter_brackets_the_f64_meter() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let weights = vec![1.0, 0.05, 1.0];
     let cf = NurbsCurve3::<f64>::new(
@@ -509,7 +510,8 @@ fn the_interval_meter_brackets_the_f64_meter() {
 /// `knot_difference`'s exact row in `geom_core::spline::knots`.
 #[test]
 fn a_carrier_on_non_dyadic_knots_meters_at_both_scalars() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let knots = vec![0.0, 0.0, 0.0, 0.1, 0.7, 1.0, 1.0, 1.0];
     let ctl = [
         (0.0, 0.0, 0.0),
@@ -612,7 +614,8 @@ fn a_degree_two_net_the_refined_scan_read_higher_still_meters() {
         ],
     )
     .unwrap();
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let ci = c.included::<geom_core::Interval>();
     let (m, mi) = (c.speed_lower_bound().get(), ci.speed_lower_bound().get());
     // The least enclosure ceiling of the speed over a grid: at least the

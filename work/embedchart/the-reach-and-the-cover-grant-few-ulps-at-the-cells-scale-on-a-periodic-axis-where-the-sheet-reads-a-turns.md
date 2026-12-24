@@ -2,8 +2,9 @@
 id: the-reach-and-the-cover-grant-few-ulps-at-the-cells-scale-on-a-periodic-axis-where-the-sheet-reads-a-turns
 kind: issue
 title: inward, meets and covered grant few_ulps at the cell's scale on a periodic axis, where sheets reads chart_slack at the scale of a turn
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -47,3 +48,7 @@ periodic axis with `chart_slack`; `inward`, `covered` and `meets` keep
 `few_ulps` at the cell's scale. Both were kept by U13 (deleting them
 refused valid classes, `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`),
 so the mismatch this row names stands.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon`
+
+`the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon` now carries this finding, its evidence and what its fix needs.

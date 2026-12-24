@@ -31,7 +31,7 @@
 //! face's OUTWARD normal, and the chart is the only encoding of
 //! orientation the face has. This function is therefore the chokepoint
 //! for both vertex-neighborhood lanes: everything downstream —
-//! `splitting::rules::apply_rule_a`'s `enters_material` call, the
+//! `splitting::rules::apply_rule_a`'s `geom_brep::EntersRead::Enters` call, the
 //! boolean's `within` / `side_code` / `sector_overlap` / `germ_dir` /
 //! `pierce_germ_dir`, and the sector-shape rungs on both sides — is
 //! sense-invariant GIVEN this value and must NOT multiply again. Those

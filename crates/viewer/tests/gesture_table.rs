@@ -103,8 +103,9 @@ use pncad::prelude::{EntityKind, MM, StableName};
 use viewer::display::DisplayFault;
 use viewer::props::SlotValue;
 use viewer::session::{
-    CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, PartSelectSpec,
-    PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp, ValueGestureName,
+    CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, NamingEntry,
+    PartSelectSpec, PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp,
+    ValueGestureName,
 };
 
 /// The number of answers `expected` hands out, which is also the
@@ -114,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 86;
+const OP_COUNT: usize = 88;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -181,13 +182,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::SetSlotUnit {
             node,
-            slot: SlotId::Distance,
+            slots: vec![SlotId::Distance],
             unit: MM.def(),
         },
         SessionOp::SetSlotExpression {
             node,
             slot: SlotId::Distance,
             text: "1.0 m".to_owned(),
+        },
+        SessionOp::NegateSlot {
+            node,
+            slot: SlotId::Distance,
         },
         SessionOp::SetVariable {
             var,
@@ -204,6 +209,15 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::DeclareVar {
             name: param.clone(),
             value: FreeVar::continuous(Dimension::Length, 0.005),
+        },
+        SessionOp::DeclareInto {
+            name: param.clone(),
+            value: FreeVar::continuous(Dimension::Length, 0.005),
+            entry: NamingEntry::Slot {
+                node,
+                slot: SlotId::Distance,
+                text: "2 * thickness".to_owned(),
+            },
         },
         SessionOp::BeginGesture {
             node,
@@ -275,11 +289,14 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddRevolve {
             profile: node,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(1.0),
         },
         SessionOp::AddTube {
@@ -548,8 +565,11 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::ProveRange { .. } => (4, false),
         SessionOp::SetSlotUnit { .. } => (5, false),
         SessionOp::SetSlotExpression { .. } => (6, false),
+        SessionOp::NegateSlot { .. } => (87, false),
         SessionOp::SetVariable { .. } => (7, false),
         SessionOp::DeclareVar { .. } => (8, false),
+        // A declaration and an entry, each fenced alone.
+        SessionOp::DeclareInto { .. } => (86, false),
         // The two doors that OPEN a value gesture. Permitted by this
         // table and refused anyway, by `g1::Slot::begin` — rule 1,
         // held once for both gestures and off the very state this
@@ -1187,11 +1207,13 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
@@ -2173,9 +2195,8 @@ fn the_open_drags_own_field_dragged_again_lands_its_number() {
 /// chrome.** The probe's three fields are drawn off the shown document
 /// rather than the landed evaluation, so the strand that reaches the
 /// value gesture's copy of this defect does not carry over, and no
-/// other route to a second probe under an open one has been traced
-/// (`work/view/free-move-in-flight-refusal-has-no-reachable-producer.md`
-/// owns that question). The rule is owed anyway: `SessionOp` is the
+/// other route to a second probe under an open one has been traced.
+/// The rule is owed anyway: `SessionOp` is the
 /// crate's API and every driver of it — this suite included — emits
 /// these ops directly.
 #[test]

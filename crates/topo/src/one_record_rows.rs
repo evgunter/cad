@@ -600,47 +600,58 @@ mod refusal_side {
     }
 
     /// **An edge the certificate's reader cannot decide is not read.** The
-    /// half disc, its kept plane tilted toward the rim direction π/8 just
-    /// past the largest tilt that holds: the rim stands ε off to within
-    /// rounding, where the within-band reader's enclosure reaches no
-    /// verdict on the arc. The class refuses typed, a limit naming the
-    /// arc (`ClassUnread::EdgeUnread`), as the reader refuses at that
-    /// record. Red where the class takes the reader's limit as a hold
-    /// (the gate then refuses the act with the kernel-defect wording) or
-    /// as a reading in band.
+    /// half disc, its kept plane tilted toward each of 24 rim directions
+    /// just past the largest tilt that holds: the rim stands ε off to
+    /// within rounding, where the within-band reader's enclosure reaches a
+    /// verdict on the arc or none, as the digits of ε and the direction
+    /// fall. The class refuses as the reader does at that record: typed, a
+    /// limit naming the arc (`ClassUnread::EdgeUnread`), where the reader
+    /// reaches no verdict, which some direction meets, and in band where
+    /// it reads the arc there. Red where the class takes the reader's
+    /// limit as a hold (the gate then refuses the act with the
+    /// kernel-defect wording) or as a reading in band.
     #[test]
     fn an_edge_the_certificates_reader_cannot_decide_refuses_as_a_limit() {
-        let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
-        let th = core::f64::consts::PI / 8.0;
-        let (_, hi) = largest_holding_tilt(&mut body, cap, th, 60);
-        let kept = body.add_surface(tilted(hi, th));
-        let refusal = offered(&body, cap, kept).expect_err("the least tilt that does not hold");
-        assert!(
-            matches!(
-                refusal.reading,
-                ClassReading::Unread(ClassUnread::EdgeUnread)
-            ),
-            "{refusal}"
-        );
-        assert_eq!(
-            refusal.refusal(),
-            geom_core::ladder::Refusal::Limit,
-            "{refusal}"
-        );
-        let crate::EntityId::Edge(arc) = refusal.cell else {
-            panic!("an edge is named: {refusal}");
-        };
-        let curve = body.proven_edge(arc).certified().unwrap();
-        let read = geom_brep::edge_operand(
-            curve.carrier(),
-            curve.params(),
-            body.get_surface(kept).unwrap(),
-            band(),
-        );
-        assert!(
-            matches!(read, Err(geom_brep::BandRefusal::Limit(_))),
-            "the certificate's reader reaches no verdict on the arc: {read:?}"
-        );
+        let mut limits = 0;
+        for j in 0..24 {
+            let th = core::f64::consts::PI * (f64::from(j) + 0.5) / 24.0;
+            let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+            let (_, hi) = largest_holding_tilt(&mut body, cap, th, 60);
+            let kept = body.add_surface(tilted(hi, th));
+            let refusal = offered(&body, cap, kept).expect_err("the least tilt that does not hold");
+            let crate::EntityId::Edge(arc) = refusal.cell else {
+                panic!("rim direction {th}: an edge is named: {refusal}");
+            };
+            let curve = body.proven_edge(arc).certified().unwrap();
+            let read = geom_brep::edge_operand(
+                curve.carrier(),
+                curve.params(),
+                body.get_surface(kept).unwrap(),
+                band(),
+            );
+            if matches!(read, Err(geom_brep::BandRefusal::Limit(_))) {
+                limits += 1;
+                assert!(
+                    matches!(
+                        refusal.reading,
+                        ClassReading::Unread(ClassUnread::EdgeUnread)
+                    ),
+                    "rim direction {th}: the reader reaches no verdict on the arc: {refusal}"
+                );
+                assert_eq!(
+                    refusal.refusal(),
+                    geom_core::ladder::Refusal::Limit,
+                    "rim direction {th}: {refusal}"
+                );
+            } else {
+                assert!(
+                    matches!(refusal.reading, ClassReading::InBand(_)),
+                    "rim direction {th}: the reader reads the arc, {read:?}: {refusal}"
+                );
+            }
+        }
+        println!("half disc: the reader reaches no verdict at {limits} of 24 rim directions");
+        assert!(limits > 0, "some rim direction meets the reader's limit");
     }
 
     /// A prism whose front wall is two narrow strips with every vertex
@@ -835,6 +846,132 @@ mod refusal_side {
         let refusal = definite.expect_err("30ε apart");
         assert!(
             matches!(refusal.reading, ClassReading::Definite(_)),
+            "{refusal}"
+        );
+    }
+
+    /// The plane `y = y` over `[−1, 2]²` of `x` and `z` as a net, its
+    /// normal `up`.
+    fn net_y(y: f64, up: f64) -> Surface<f64> {
+        let knots = |at: f64| {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, at, 1.0, 1.0], 1).unwrap()
+        };
+        let control = [-1.0, 0.5, 2.0]
+            .into_iter()
+            .flat_map(|x| [-1.0, 0.5, 2.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let net = geom::NurbsSurface::new(knots(0.5), knots(0.5), control, vec![1.0; 9]).unwrap();
+        // The first direction runs along x and the second along z, so the
+        // chart faces down y.
+        let net = if up < 0.0 { net } else { net.reversed_u() };
+        Surface::Nurbs(std::sync::Arc::new(net))
+    }
+
+    /// A brick, its front wall on the net at `y = own`, with its
+    /// edges certified against that surface as a plane, and a second
+    /// record on the net at `y = kept`.
+    fn wall_on_nets(own: f64, kept: f64) -> (Body<f64>, FaceKey, crate::SurfaceKey) {
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let prism = prism_z::<f64>(&square, 0.0, 1.0, tol());
+        let (mut body, wall) = (prism.body, prism.side_faces[0]);
+        let up = up(&body, wall);
+        *body.surface_mut(key(&body, wall)).unwrap() = plane_y(own, up);
+        crate::test_support_fixtures::describe_as_intersections(&mut body, tol());
+        *body.surface_mut(key(&body, wall)).unwrap() = net_y(own, up);
+        let kept = body.add_surface(net_y(kept, up));
+        (body, wall, kept)
+    }
+
+    /// **Two splines: the face by the nets' gap.** A wall whose edges lie
+    /// on its own net, offered a record `d` off it: held within ε, in band
+    /// past it, and definitely off past the band, the face named. Red where
+    /// the nets' gap is dropped or read at the wrong band.
+    #[test]
+    fn a_wall_on_a_net_is_read_by_the_nets_gap() {
+        for (d, want) in [
+            (0.0, "held"),
+            (0.99, "held"),
+            (1.01, "in band"),
+            (10.1, "off"),
+        ] {
+            let (body, wall, kept) = wall_on_nets(0.0, d * eps());
+            let read = match offered(&body, wall, kept) {
+                Ok(token) => {
+                    assert!(token.is_some());
+                    "held"
+                }
+                Err(refusal) => {
+                    assert!((off(&refusal) - d).abs() < 1e-6, "{refusal}");
+                    assert_eq!(refusal.cell, crate::EntityId::Face(wall), "{refusal}");
+                    match refusal.reading {
+                        ClassReading::InBand(_) => "in band",
+                        ClassReading::Definite(_) => "off",
+                        ClassReading::Unread(why) => panic!("{why:?}"),
+                    }
+                }
+            };
+            assert_eq!(read, want, "{d} band widths");
+        }
+    }
+
+    /// **Two splines: a cell by the gap and what it was from its own.** The
+    /// wall's edges stand 0.6ε off its net on one side, as their
+    /// certificates hold, and the offered record 0.6ε off it on the other.
+    /// The nets alone hold it, and the edges stand 1.2ε from the record.
+    /// Offered on the edges' side of the net, they lie on it, and the bound
+    /// still reads 1.2ε: it holds no direction. Red where the certificate's
+    /// reading is left out of the bound.
+    #[test]
+    fn an_edge_off_its_own_net_is_charged_beside_the_gap() {
+        for kept in [1.2, 0.0] {
+            let (body, wall, kept) = wall_on_nets(0.6 * eps(), kept * eps());
+            let refusal = offered(&body, wall, kept).expect_err("the edges may stand 1.2ε off");
+            assert!(
+                matches!(refusal.reading, ClassReading::InBand(_)),
+                "{refusal}"
+            );
+            assert!((off(&refusal) - 1.2).abs() < 1e-6, "{refusal}");
+            assert!(
+                matches!(refusal.cell, crate::EntityId::Edge(_)),
+                "an edge is named: {refusal}"
+            );
+        }
+        let (body, wall, kept) = wall_on_nets(0.3 * eps(), 0.6 * eps());
+        assert_eq!(offered(&body, wall, kept).map(|t| t.is_some()), Ok(true));
+    }
+
+    /// **Two splines: a vertex by how far it stands from its edge's end
+    /// too.** The nets stand 0.6ε apart, the wall's edges lie on its own, and
+    /// one vertex is moved 0.6ε off the ends that meet it. Red where the
+    /// vertex is read as its edge is.
+    #[test]
+    fn a_vertex_off_its_edges_end_is_charged_beside_the_gap() {
+        let (mut body, wall, kept) = wall_on_nets(0.0, 0.6 * eps());
+        let v = body.face(wall).unwrap().boundary().next().unwrap().vertex();
+        let point = body.get_vertex(v).unwrap().point;
+        body.points.get_mut(point).unwrap().y += 0.6 * eps();
+        let refusal = offered(&body, wall, kept).expect_err("the vertex may stand 1.2ε off");
+        assert_eq!(refusal.cell, crate::EntityId::Vertex(v), "{refusal}");
+        assert!((off(&refusal) - 1.2).abs() < 1e-6, "{refusal}");
+    }
+
+    /// **Two splines whose nets do not compare are not read**: one surface
+    /// on two nets, a knot of one inserted. The class refuses as a limit.
+    /// Red where such a pair reads as held.
+    #[test]
+    fn a_net_on_other_knots_reads_nothing() {
+        let (mut body, wall, _) = wall_on_nets(0.0, 0.0);
+        let Surface::Nurbs(net) = body.get_surface(key(&body, wall)).unwrap() else {
+            panic!("the wall is on a net")
+        };
+        let finer = net.insert_knot_u(0.25, 1).unwrap();
+        let kept = body.add_surface(Surface::Nurbs(std::sync::Arc::new(finer)));
+        let refusal = offered(&body, wall, kept).expect_err("nothing bounds the two nets");
+        assert!(
+            matches!(
+                refusal.reading,
+                ClassReading::Unread(ClassUnread::NoBound(geom::SurfaceKind::Nurbs))
+            ),
             "{refusal}"
         );
     }

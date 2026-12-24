@@ -9,7 +9,7 @@
 use geom_brep::EdgeReach;
 use geom_brep::PlacedReach;
 use geom_brep::sector_shape::CornerArm;
-use geom_core::{Band, Decide, Indeterminate, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Real, Sign, UnitVec3, Vec3};
 
 use crate::rows::WedgeNames;
 
@@ -277,16 +277,16 @@ pub(crate) enum Holds {
 /// The escalation of a sign, or the straddle of its two readings, as
 /// `refuse` makes it; or `wraps`' own.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn corner_holds<T: Decide, E>(
-    names: &WedgeNames,
+pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
+    names: &WedgeNames<N>,
     d: Aim<T>,
     (out, back): (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, E>,
-    refuse: impl Fn(Indeterminate) -> E,
+    refuse: impl Fn(N::Escalation) -> E,
     n: Vec3<T>,
     band: Band,
 ) -> Result<Holds, E> {
-    let sign = |name, x: T, arm: CornerArm<T>| {
+    let sign = |name: N, x: T, arm: CornerArm<T>| {
         arm.decide_levered((name, names.straddle()), x, band)
             .map_err(&refuse)
     };
@@ -339,9 +339,10 @@ mod tests {
 
     use geom_brep::{EdgeReach, LeverBounds};
     use geom_core::test_support::fixture_lever;
-    use geom_core::{Band, Indeterminate, Point3, UnitVec3, Vec3};
+    use geom_core::{Band, Escalation, Point3, UnitVec3, Vec3};
 
     use super::{Holds, Leaving, corner_holds};
+    use crate::rows::FateRead;
 
     fn exact(l: f64) -> LeverBounds<f64> {
         LeverBounds::Exact(fixture_lever(l))
@@ -374,7 +375,7 @@ mod tests {
                 &crate::rows::FATE_CORNER,
                 d.ray().placed_at(Point3::origin()),
                 (out, back),
-                || Ok::<bool, Indeterminate>(false),
+                || Ok::<bool, Escalation<FateRead>>(false),
                 |e| e,
                 Vec3::new(0.0, 0.0, 1.0),
                 band,
@@ -421,7 +422,7 @@ mod tests {
             &crate::rows::FATE_CORNER,
             d.ray(),
             (out, back),
-            || Ok::<bool, Indeterminate>(false),
+            || Ok::<bool, Escalation<FateRead>>(false),
             |e| e,
             Vec3::new(0.0, 0.0, 1.0),
             band,

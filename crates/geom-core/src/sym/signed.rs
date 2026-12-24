@@ -220,26 +220,25 @@ fn pi_bracket() -> Interval {
 const ENCLOSE_DEPTH: usize = 8;
 
 fn ring_abs(x: Interval) -> Interval {
-    if !x.is_certified() || x.lo() >= 0.0 {
-        x
-    } else if x.hi() <= 0.0 {
-        -x
-    } else {
-        Interval::from_bounds(0.0, x.hi().max(-x.lo()))
+    match x.ends() {
+        None => x,
+        Some(e) if e.lo() >= 0.0 => x,
+        Some(e) if e.hi() <= 0.0 => -x,
+        Some(e) => Interval::from_bounds(0.0, e.mag()),
     }
 }
 
 fn ring_min(a: Interval, b: Interval) -> Interval {
-    if !a.is_certified() || !b.is_certified() {
+    let Some((a, b)) = a.ends().zip(b.ends()) else {
         return Interval::refused();
-    }
+    };
     Interval::from_bounds(a.lo().min(b.lo()), a.hi().min(b.hi()))
 }
 
 fn ring_max(a: Interval, b: Interval) -> Interval {
-    if !a.is_certified() || !b.is_certified() {
+    let Some((a, b)) = a.ends().zip(b.ends()) else {
         return Interval::refused();
-    }
+    };
     Interval::from_bounds(a.lo().max(b.lo()), a.hi().max(b.hi()))
 }
 
@@ -264,7 +263,7 @@ fn enclose_indet(
     }
     if let Places::Read(sess) = places
         && let Some(node) = sess.node_of(super::SymId(id))
-        && node.op == SymOp::Place
+        && matches!(node.op, SymOp::Numbered(_))
         && let Some(x) = node.held_number()
     {
         return Some(Interval::from_bounds(x, x));
@@ -374,7 +373,7 @@ pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
     enclose_form_deep(f, &sess.params, &sess.atoms, Places::Read(sess), 0)
 }
 
-/// Whether an enclosure reads a place ([`SymOp::Place`]) as its number:
+/// Whether an enclosure reads a place ([`SymOp::Numbered`]) as its number:
 /// the read door's form enclosure does, finding the node by its
 /// indeterminate (the node's id) in the session's expression table, which
 /// the drive's memo serves too; the decision read, which the identity
@@ -450,7 +449,7 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
         super::profile::read_enclose(t0);
         e.map(|e| square_tightened(&stripped, e, sess))
     };
-    let den = enclose(&d.den)?;
+    let den = enclose(&d.den)?.ends()?;
     let den_positive = if manifest::positive(&Form::poly(d.den.clone()), sess) || den.lo() > 0.0 {
         true
     } else if den.hi() < 0.0 {
@@ -458,7 +457,7 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
     } else {
         return None;
     };
-    let num = enclose(&d.num)?;
+    let num = enclose(&d.num)?.ends()?;
     if (num.hi() <= 0.0 && den_positive) || (num.lo() >= 0.0 && !den_positive) {
         return Some(true);
     }
@@ -477,7 +476,7 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
 /// nothing (`1/16 + x/2 + x²` reads `[−0.0175, 0.088]` over
 /// `x ∈ [−0.16, 0]`, `(1/4 + x)²` reads `[0.0081, 0.0625]`).
 fn square_tightened(p: &Poly, e: Interval, sess: &Session) -> Interval {
-    if e.lo() >= 0.0 || e.hi() <= 0.0 {
+    if e.ends().is_none_or(|e| e.lo() >= 0.0 || e.hi() <= 0.0) {
         return e;
     }
     poly_sqrt(p, sess.budget)
@@ -567,8 +566,7 @@ mod instrument {
             None => dn.unwrap_or_else(unnoted),
             Some(dv) => {
                 let signed = manifest::positive(&Form::poly(d.den.clone()), sess)
-                    || dv.lo() > 0.0
-                    || dv.hi() < 0.0;
+                    || dv.ends().is_some_and(|dv| dv.lo() > 0.0 || dv.hi() < 0.0);
                 if !signed {
                     "straddle (den)".into()
                 } else if ne.is_none() {
@@ -772,6 +770,7 @@ mod instrument {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::test_support::RawEnds as _;
 
     fn budget() -> SymBudget {
         SymBudget {

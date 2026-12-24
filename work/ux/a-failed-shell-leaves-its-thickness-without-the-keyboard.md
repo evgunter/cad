@@ -2,12 +2,14 @@
 id: a-failed-shell-leaves-its-thickness-without-the-keyboard
 kind: issue
 title: after Commit shell builds, its thickness has the keyboard; after it fails, nothing has, and the number typed next is lost
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
 branch: ux/small-ends
+closed: 2026-12-23
+pr: 10098
 ---
 
 ## Finding
@@ -75,3 +77,7 @@ Not traced in the source.
 ## Why P3
 
 One click on the value gets there. It is met only when a shell fails.
+
+## Closed (2026-12-23)
+
+PR 10098. The size that a node is inserted at has the keyboard at once, whether or not the node built. A shell that built had none either.

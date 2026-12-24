@@ -36,7 +36,7 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
     let (carrier, t0, t1) = if t1 > t0 {
         (e.carrier.clone(), t0, t1)
     } else {
-        (e.carrier.reversed().unwrap(), -t0, -t1)
+        (e.carrier.reversed(), -t0, -t1)
     };
     let Ok(&geom::Surface::Torus { ring, .. }) = body.get_surface(surface) else {
         panic!("the sheet is a torus");
@@ -273,13 +273,13 @@ fn scaled_frames() -> Vec<Frame> {
 /// the run the reading missed would show on the paths that cross it.
 #[test]
 fn a_torus_ring_run_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(islands, 13_549);
+    winds_as_the_oracle(islands, 29_124);
 }
 
 /// The winding rows over the islands `islands` names in each frame.
 fn winds_as_the_oracle(
     islands: fn(Frame) -> Vec<(&'static str, Island)>,
-    twentieths_per_run: usize,
+    fortieths_per_run: usize,
 ) {
     let mut seen = [0usize; 2];
     let mut paths = 0usize;
@@ -362,17 +362,20 @@ fn winds_as_the_oracle(
     );
     // A plane crossing records its pose's and its placement's verdicts,
     // a root read about a harmonic's centre the cut side of its crest's
-    // angle (`conic_harmonic_crest`), a root read beside a span's end
+    // angle (`geom::ConicRead::HarmonicCrest`), a root read beside a span's end
     // whether an end of the run joining it to the end is off the surface
-    // (`curve_face_end_run_off`, one per end-side read: the end rule),
-    // and a path's parallel and crest meet the direction they are placed
-    // on (`split_ring_path_parallel_seam`, `split_ring_path_crest_radial`),
+    // (`geom_brep::EndRunRead::Off`, one per end-side read: the end rule),
+    // each span end read against the surface once (`geom_brep::EndRunRead::At`,
+    // `cross`'s end pass) where no window holds it (`WindowRead::Gap`, an
+    // answer's windows read against each end), and a path's parallel and
+    // crest meet the direction they are placed on
+    // (`RingPathRead::ParallelSeam`, `RingPathRead::CrestRadial`),
     // which differ by pose, so the record per run is a mean, read in
-    // twentieths of a verdict; every scale records the same.
+    // fortieths of a verdict; every scale records the same.
     assert_eq!(
-        20 * verdicts[0],
-        twentieths_per_run * runs,
-        "twenty times the verdicts the winding records, per run ({runs} at this band's \
+        40 * verdicts[0],
+        fortieths_per_run * runs,
+        "forty times the verdicts the winding records, per run ({runs} at this band's \
          scales): a change here moves the K record (a path read past a reference's first \
          that decides, a reference more or fewer)"
     );
@@ -485,7 +488,7 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
 /// into the island exactly when it lies inside.
 #[test]
 fn a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(spiric_islands, 13_879);
+    winds_as_the_oracle(spiric_islands, 29_972);
     re_homes_as_the_oracle(spiric_islands);
 }
 
@@ -539,6 +542,6 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
 /// it lies inside.
 #[test]
 fn a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(crest_islands, 13_455);
+    winds_as_the_oracle(crest_islands, 28_940);
     re_homes_as_the_oracle(crest_islands);
 }

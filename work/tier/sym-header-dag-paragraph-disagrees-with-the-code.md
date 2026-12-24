@@ -2,8 +2,9 @@
 id: sym-header-dag-paragraph-disagrees-with-the-code
 kind: issue
 title: sym.rs's DAG paragraph: the at-zero fold is not 'where that value is rational', and the node list omits Opaque
-status: open
+status: closed
 opened: 2026-09-13
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -51,3 +52,7 @@ Both are the class the parent item
 (`sym-rs-is-one-file-with-a-347-line-header`) was filed for — a
 contract sentence a long way from the code it binds — and both survived
 the split because SYM-2 moves prose without editing what it claims.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sym-rs-is-one-file-with-a-347-line-header`
+
+Its sentences were checked against today's code; those that still stand are listed in the survivor, which moves the same prose.

@@ -4,6 +4,8 @@ kind: issue
 title: The inside-out reading rests on two promises nothing enforces: the census never reads as given, and a whole-operand inside-out read names a solid
 status: open
 opened: 2026-11-02
+priority: P3
+cost: M
 ---
 
 
@@ -40,3 +42,5 @@ A type, or a check that runs, for the first; a decision on the second (name the 
 or refuse as the whole read refused); a pinned fixture for the third.
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
+
+Banded P3 and priced M on 2026-12-24: robustness that nothing measured reaches. The census's `unreachable!` and the empty `errors` both still stand.
