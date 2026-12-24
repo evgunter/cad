@@ -455,6 +455,9 @@ it, and answers where they meet.
   says so. *Not yet*: of two conics the second's ends are the feet of the
   first's, and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
+  *Not yet*: where a span ends within the arc, the meeting is one at that
+  end, and gives neither the arc nor whether the two are tangent there
+  ([row](../../work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that

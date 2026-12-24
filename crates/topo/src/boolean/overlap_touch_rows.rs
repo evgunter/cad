@@ -14,7 +14,7 @@ use geom_brep::curve_pair::{MeetingKind, Span};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Point3, Tol};
 
-use super::overlap::{OverlapRefusal, overlap, overlap_as};
+use super::overlap::{OverlapRefusal, OverlapUnread, overlap, overlap_as};
 use crate::body::Body;
 use crate::census::arc_interiors::{add_piece, frame};
 use crate::entity::FaceKey;
@@ -120,19 +120,25 @@ fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
     (body, back)
 }
 
-/// **A touch beside another cut answers as it does far from it**: the unit
-/// half disc, and a face with two lobes on its arc, the one touching it and
-/// the other `3ε` or `8ε` off, which leaves the arc unread over a window. The
+/// **A touch beside an unread window's end is no witness**: the unit half
+/// disc, and a face with two lobes on its arc, the one touching it and the
+/// other `3ε` or `8ε` off, which leaves the arc unread over a window. The
 /// touch stands 0.2 to 6 arcs outside the window's end, an arc the reach over
-/// which the two are `0.9ε` apart. So does it with a vertex of the lobe
-/// within the arc, which takes the touch's cut and leaves its meeting an end.
+/// which the two are `0.9ε` apart. Both orders, and with the lobes' other
+/// side read reversed.
 ///
-/// Outside the disc the lobes are never read to share its area: the overlap
-/// is unread, for the lobe in band alone. Inside it they share theirs. Both
-/// orders, and with the lobes' other side read reversed. Red where the middle between the touch and the window is read by
-/// its tangents, which part by a definite angle.
+/// Outside the disc the overlap is unread for the lobe in band alone, whose
+/// placement refuses, at every distance of the touch. Inside it the faces
+/// share area. Red where the middle between the touch and the window is read
+/// by its tangents, which part by a definite angle.
+///
+/// With a vertex of the lobe within the arc too, the touch's cut goes and its
+/// meeting is one at an end. The kiss is then unread for one reason or
+/// another, and never a witness. Where the middle lies beside the vertex and
+/// within the arc the reason is that (`OverlapUnread::TouchUndecided`), in
+/// some of the poses at least.
 #[test]
-fn a_touch_beside_another_cut_answers_as_it_does_far_from_it() {
+fn a_touch_beside_an_unread_windows_end_is_no_witness() {
     let (c, _, _, v) = frame();
     let eps = Tol::witness().eps();
     let band = Band::linear(Tol::witness()).unwrap();
@@ -146,6 +152,7 @@ fn a_touch_beside_another_cut_answers_as_it_does_far_from_it() {
         .find(|e| e.curve.carrier().is_curved())
         .unwrap();
     let span = Span::new(edge.curve.carrier(), edge.curve.params());
+    let mut beside_an_end = 0;
     for outer in [true, false] {
         let bend = if outer { 1.0 / r + 1.0 } else { 1.0 / r - 1.0 };
         let arc = (2.0 * 0.9 * eps / bend).sqrt();
@@ -201,16 +208,15 @@ fn a_touch_beside_another_cut_answers_as_it_does_far_from_it() {
                         overlap_as((&disc, fa), ((&back, fc), true), band),
                     ] {
                         if outer {
-                            assert!(
-                                matches!(
-                                    read,
-                                    Err(OverlapRefusal::Placement(_)
-                                        | OverlapRefusal::Meeting(_)
-                                        | OverlapRefusal::Corner(_)
-                                        | OverlapRefusal::Unread(_))
-                                ),
-                                "{what}: {read:?}"
-                            );
+                            let refused = match (&read, vertex) {
+                                (Err(OverlapRefusal::Placement(_)), _) => true,
+                                (Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided)), v) => {
+                                    beside_an_end += 1;
+                                    v.is_some()
+                                }
+                                (read, v) => read.is_err() && v.is_some(),
+                            };
+                            assert!(refused, "{what}: {read:?}");
                         } else {
                             assert!(matches!(read, Ok(true)), "{what}: {read:?}");
                         }
@@ -219,4 +225,8 @@ fn a_touch_beside_another_cut_answers_as_it_does_far_from_it() {
             }
         }
     }
+    assert!(
+        beside_an_end > 0,
+        "no middle lay beside a vertex in the arc"
+    );
 }

@@ -7,11 +7,22 @@
 //! answers as the touch does** ([`says`]): the faces share material as the
 //! sides that the two edges run on say ([`shares`]), and no tangent is read.
 //!
-//! Every reader that asks a point of one face's edge whether the other face
-//! shares material there reads this first, and the corners at the point only
-//! where it is within no touch's arc: the census's probes, and the overlap
-//! door's pieces ([`crate::boolean::overlap()`]). The two faces may be of two
-//! bodies.
+//! **An end that lies within the arc hides it.** Where one of the two edges
+//! stops there, the meeting is one at an end ([`MeetingKind::AtEnd`]). It
+//! gives no arc, and does not say whether the two are tangent. The tangents
+//! are as arbitrary at a point beside it, and two faces that kiss then read
+//! as sharing material. So beside such a meeting [`reads`] takes no corner's
+//! "yes".
+//!
+//! A reader that asks a point of one face's edge whether the other face
+//! shares material there reads the touches first, and the corners at the
+//! point only where it is within no touch's arc. The overlap door's pieces
+//! ([`crate::boolean::overlap()`]) ask [`reads`], which does both. The
+//! census's probes ask [`says`] and read their own corners. *Not yet*: their
+//! list of meetings leaves out those at an end, so a middle beside one is
+//! still read by its tangents
+//! (`work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md`).
+//! The two faces may be of two bodies.
 
 use geom_brep::curve_pair::{Flank, MeetingKind, Parting};
 use geom_core::k_stats::proved;
@@ -29,6 +40,16 @@ geom_core::decisions! {
         /// A face faces the way the plane of a touch on it is read about.
         Normal,
     }
+}
+
+/// **How two faces on one carrier face each other**: the second's outward
+/// normal against the first's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Facing {
+    /// The same way (an overlap of two solids, a flush pair).
+    Same,
+    /// Opposite ways (a rest, or two faces of one solid on one record).
+    Opposite,
 }
 
 /// A face and an edge of its boundary.
@@ -70,6 +91,37 @@ pub(crate) enum TouchUnsaid {
     Unbuilt,
 }
 
+/// **Whether two faces share material at a point of an edge of each**:
+/// as a touch of the two edges says, where the point is within its arc
+/// ([`says`], whose arguments these are), and otherwise as `corners` reads
+/// the faces' corners at the point.
+///
+/// Corners that meet beside a meeting at an end are not read
+/// (module docs). Corners that do not meet are: within an arc the tangents
+/// of a kiss read as meeting, or, over a reach too short to show their angle,
+/// as one line, which the edges' bends then part as the touch would.
+///
+/// # Errors
+///
+/// [`says`]'s and `corners`'s, and [`TouchUnsaid::Undecided`] beside an end.
+pub(crate) fn reads<T: Decide, E: From<TouchUnsaid>>(
+    met: &[MeetingKind<T>],
+    settled: bool,
+    at: (T, Option<Period<T>>),
+    sides: [Side<'_, T>; 2],
+    about: (Vec3<T>, Facing),
+    corners: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    if let Some(share) = says(met.iter().copied(), settled, at, sides, about)? {
+        return Ok(share);
+    }
+    let meet = corners()?;
+    if meet && met.iter().any(|kind| matches!(kind, MeetingKind::AtEnd)) {
+        return Err(TouchUnsaid::Undecided.into());
+    }
+    Ok(meet)
+}
+
 /// **What the touches of two edges say of a point of the first**, a point
 /// read to lie on the second too, at the parameter `t` of the first's
 /// carrier, whose period is `round`: whether the two faces share material
@@ -77,7 +129,7 @@ pub(crate) enum TouchUnsaid {
 /// it can be read.
 ///
 /// `met` is the two edges' meetings, the first edge first, and `settled`
-/// says that they are all of them. `axis` and `alike` are [`shares`]'s.
+/// says that they are all of them. `axis` and `facing` are [`shares`]'s.
 ///
 /// # Errors
 ///
@@ -87,15 +139,16 @@ pub(crate) fn says<T: Decide>(
     settled: bool,
     (t, round): (T, Option<Period<T>>),
     sides: [Side<'_, T>; 2],
-    (axis, alike): (Vec3<T>, bool),
+    (axis, facing): (Vec3<T>, Facing),
 ) -> Result<Option<bool>, TouchUnsaid> {
     holding(met, settled, (t, round))?
-        .map(|parting| shares(sides, &parting, axis, alike))
+        .map(|parting| shares(sides, &parting, axis, facing))
         .transpose()
 }
 
 /// **The touch whose arc holds the first edge's parameter `t`** ([`says`]).
-/// `None` where `t` is decided out of every touch's arc.
+/// `None` where `t` is decided out of every touch's arc. A meeting at an end
+/// gives none, and may lie in one ([`reads`]).
 ///
 /// The place is a sign and claims no length (`TouchArcRead::InArc`): the arc
 /// ends where the edges stand past the band's escalation, so a point read on
@@ -152,9 +205,8 @@ pub(crate) fn holding<T: Decide>(
 /// a kiss is neither, and two that overlap in a crescent either side of the
 /// touch are both. A face on both sides of its edge fills the whole plane.
 ///
-/// `axis` is the first face's outward normal, and `alike` says that the
-/// second's is the same one and not its opposite, each about which the face
-/// lies to the left of its half-edges. On a flat carrier it is the normal of
+/// `axis` is the first face's outward normal, and `facing` turns it to the
+/// second's. Each face lies to the left of its half-edges about its own. On a flat carrier it is the normal of
 /// the plane that the touch is read about, one way or the other. That is one
 /// sign of a number that is `±1` there (`TouchArcRead::Normal`), proved past
 /// `½`.
@@ -166,7 +218,7 @@ pub(crate) fn shares<T: Decide>(
     [x, y]: [Side<'_, T>; 2],
     parting: &Parting<T>,
     axis: Vec3<T>,
-    alike: bool,
+    facing: Facing,
 ) -> Result<bool, TouchUnsaid> {
     let halves = |side| Halves::of(side).ok_or(TouchUnsaid::Unbuilt);
     let (half_x, half_y) = (halves(x)?, halves(y)?);
@@ -185,7 +237,7 @@ pub(crate) fn shares<T: Decide>(
     } else {
         return Err(TouchUnsaid::Unbuilt);
     };
-    let y_along = x_along == alike;
+    let y_along = x_along == (facing == Facing::Same);
     // A face lies to the left of its half-edge about its own normal
     // (`stands::inward`), and the plus half runs as the carrier does.
     let filled = |along: bool, half: Halves| {

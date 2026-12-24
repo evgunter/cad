@@ -355,7 +355,7 @@ use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::solid_contain::SolidContainment;
 use crate::sweep_trace::SweepPairs;
-use crate::touch_arc::{self, Halves, TouchUnsaid};
+use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
 use crate::link::{
     CurvedUnread, FaceSector, Germ, Hold, Link, Planar, TouchUnread, TouchVerdict, rest,
@@ -2770,18 +2770,6 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     (!undecided).then_some(false)
 }
 
-/// **How two faces on one carrier face each other**: the relative
-/// sense two faces' cones are read with ([`cones_meet`]), the second
-/// face's corner read about the first's outward normal as given where
-/// they face the same way and reversed where they face opposite ways.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Facing {
-    /// The same way (an overlap of two solids, a flush pair).
-    Same,
-    /// Opposite ways (a rest, or two faces of one solid on one record).
-    Opposite,
-}
-
 impl Facing {
     /// Two faces of one surface record, by their senses on it.
     fn of_senses(a: geom_brep::FaceSense, b: geom_brep::FaceSense) -> Self {
@@ -2789,7 +2777,8 @@ impl Facing {
     }
 
     /// The second face's corner read about the first face's outward
-    /// normal.
+    /// normal: as given where they face the same way, and reversed where
+    /// they face opposite ways.
     fn read<T: Decide>(self, c: Corner<T>) -> Corner<T> {
         match self {
             Self::Same => c,
@@ -2898,7 +2887,7 @@ fn touch_shares<T: Decide>(
         return Err(ConesUnread::Unbuilt);
     }
     let sides = [(body, x, ea), (body, y, eb)];
-    touch_arc::shares(sides, parting, axis, facing == Facing::Same).map_err(ConesUnread::from)
+    touch_arc::shares(sides, parting, axis, facing).map_err(ConesUnread::from)
 }
 
 /// Why [`materials_meet`] read no answer.
@@ -16955,7 +16944,7 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
         settled,
         (t, round),
         [(body, x, ea), (body, y, eb)],
-        (axis, facing == Facing::Same),
+        (axis, facing),
     )
     .map_err(|why| ConesUnread::from(why).into())
     .transpose()

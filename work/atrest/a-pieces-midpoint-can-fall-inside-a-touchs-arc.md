@@ -46,4 +46,4 @@ a vertex, since a vertex so near takes the touch's own cut away. The rule has
 one home, `crates/topo/src/touch_arc.rs`, which the census and
 `piece_witness` both call. Two faces on one side already read as sharing, and
 still do. The row that holds it is
-`a_touch_beside_another_cut_answers_as_it_does_far_from_it`.
+`a_touch_beside_an_unread_windows_end_is_no_witness`.

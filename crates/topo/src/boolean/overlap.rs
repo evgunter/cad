@@ -19,8 +19,9 @@
 //! other face's boundary is a witness where the two faces lie on one
 //! side of it, read as the boolean's fate cuts read a direction against
 //! a corner (`fate::corner_holds`), or, where its middle is within the
-//! arc of a touch, by the touch ([`crate::touch_arc`]). A piece a window reaches may hold a
-//! cut no reading placed, so only strictly inside is a witness there.
+//! arc of a touch, by the touch ([`crate::touch_arc`]). A piece a window
+//! reaches may hold a cut no reading placed, so only strictly inside is a
+//! witness there.
 //!
 //! With no witness the regions share no area. Where two regions meet in
 //! area, their meeting is bounded by boundary of one or the other; a
@@ -39,8 +40,8 @@
 
 use std::sync::Arc;
 
-use geom_brep::curve_face::{BoundaryRefusal, Located, WithEdge};
-use geom_brep::curve_pair::{MeetKind, MeetingKind, Span};
+use geom_brep::curve_face::{BoundaryRefusal, Located};
+use geom_brep::curve_pair::{MeetKind, Span};
 use geom_core::ladder::{Evidence, climb_any};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
@@ -52,7 +53,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_boundary::FaceBoundary;
 use crate::face_normal::NormalAtError;
 use crate::star::corner::{Holds, Leaving};
-use crate::touch_arc::{self, TouchUnsaid};
+use crate::touch_arc::{self, Facing, TouchUnsaid};
 
 geom_core::decisions! {
     /// How two faces on one carrier overlap.
@@ -642,49 +643,21 @@ fn corners_meet<T: Decide>(
     Ok(false)
 }
 
-/// What the touches of half-edge `he`'s edge with `y`'s edge `e` say of its
-/// parameter `t`, a point `q` read to lie on `e` ([`touch_arc::says`]):
-/// `None` where it is within no touch's arc. `met` is how the two meet.
-fn touch_says<T: Decide>(
-    ((x, x_rev), he): (((&Body<T>, FaceKey), bool), HalfEdgeKey),
-    ((y, y_rev), e): (((&Body<T>, FaceKey), bool), EdgeKey),
-    met: &WithEdge<T>,
-    (t, q): (T, Point3<T>),
-    band: Band,
-) -> Result<Option<bool>, OverlapRefusal> {
-    let round = edge_span(x.0, he)?.0.period();
-    let sides = [(x.0, x.1, half_edge(x.0, he)?.edge), (y.0, y.1, e)];
-    // Each face's own normal, about which its half-edges hold it left: the
-    // two turned as read face one way ([`one_sense`]).
-    let axis = (normal_at(x, q, band)?, x_rev == y_rev);
-    let kinds = met.kinds.iter().copied();
-    touch_arc::says(kinds, met.settled, (t, round), sides, axis).map_err(|why| {
-        OverlapRefusal::Unread(match why {
+impl From<TouchUnsaid> for OverlapRefusal {
+    fn from(why: TouchUnsaid) -> Self {
+        Self::Unread(match why {
             TouchUnsaid::Undecided => OverlapUnread::TouchUndecided,
             TouchUnsaid::Unbuilt => OverlapUnread::TouchOffPlane,
         })
-    })
-}
-
-/// Whether two edges that meet as `met` says may touch over an arc that the
-/// meeting does not give: one of them stops at the meeting
-/// ([`MeetingKind::AtEnd`]), which says nothing of whether they are tangent
-/// there. Two on one curve part nowhere, so their tangents are one.
-fn may_touch_at_an_end<T: Decide>(met: &WithEdge<T>) -> bool {
-    !met.one_curve && (met.kinds.iter()).any(|kind| matches!(kind, MeetingKind::AtEnd))
+    }
 }
 
 /// Whether the piece of half-edge `he` of face `x` about `q`, a point
 /// inside it at `t` that no cut of `y`'s boundary reaches, is a witness in
 /// face `y`: strictly inside it, or along its boundary with the two faces on
-/// one side. That is read by the two edges' touch where `q` is within its
-/// arc ([`touch_says`]), and by the corners at `q` otherwise. `against` is
-/// `y`'s boundary and how the edge was read against it.
-///
-/// **Corners that meet are no witness beside an end that may lie in a
-/// touch's arc** ([`may_touch_at_an_end`]): two faces that kiss read so, by
-/// the angle that their tangents make within the arc. Corners that do not
-/// meet stand: their bounds part by nothing the reach can show.
+/// one side. Inside an edge of `y`, that is read by the two edges' touch or
+/// by the corners at `q` ([`touch_arc::reads`]). `boundary` is `y`'s, and
+/// `located` how `he`'s edge was read against it.
 fn piece_witness<T: geom_brep::ScalarLanes>(
     (x, x_rev): ((&Body<T>, FaceKey), bool),
     he: HalfEdgeKey,
@@ -697,33 +670,42 @@ fn piece_witness<T: geom_brep::ScalarLanes>(
     if at == FaceContainment::In {
         return Ok(true);
     }
-    let mut by_an_end = false;
-    if let FaceContainment::OnEdge(e) = at {
-        let i = (boundary.edges.iter().position(|b| b.key == e))
-            .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))?;
-        let met = located.with_edge(i);
-        if let Some(share) = touch_says(((x, x_rev), he), ((y, y_rev), e), &met, (t, q), band)? {
-            return Ok(share);
+    let corners = || {
+        let ys = corners_at(y, at, q)?;
+        if ys.is_empty() {
+            return Ok(false);
         }
-        by_an_end = may_touch_at_an_end(&met);
-    }
-    let ys = corners_at(y, at, q)?;
-    if ys.is_empty() {
-        return Ok(false);
-    }
-    let n = turned(normal_at(x, q, band)?, x_rev);
-    let mine = as_read(half_plane(x.0, he, q)?, x_rev);
-    let meets = any_corner_meets(ys, |cy| corners_meet(mine, as_read(cy, y_rev), n, band))?;
-    if meets && by_an_end {
-        return Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided));
-    }
-    Ok(meets)
+        let n = turned(normal_at(x, q, band)?, x_rev);
+        let mine = as_read(half_plane(x.0, he, q)?, x_rev);
+        any_corner_meets(ys, |cy| corners_meet(mine, as_read(cy, y_rev), n, band))
+    };
+    let FaceContainment::OnEdge(e) = at else {
+        return corners();
+    };
+    let i = (boundary.edges.iter().position(|b| b.key == e))
+        .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))?;
+    let met = located.with_edge(i);
+    // Two edges on one curve touch over no arc: what an end left undecided
+    // beside their run leaves open is a meeting at that end.
+    let settled = met.settled || met.one_curve;
+    // No period: an arc that ran past an end of this edge would make the
+    // meeting one at that end, so a touch and `t` are on one turn.
+    let at = (t, None);
+    let sides = [(x.0, x.1, half_edge(x.0, he)?.edge), (y.0, y.1, e)];
+    // The two turned as read face one way ([`one_sense`]).
+    let facing = if x_rev == y_rev {
+        Facing::Same
+    } else {
+        Facing::Opposite
+    };
+    let about = (normal_at(x, q, band)?, facing);
+    touch_arc::reads(&met.kinds, settled, at, sides, about, corners)
 }
 
 /// **Whether any of `corners` meets the piece** ([`piece_witness`]'s
 /// ladder, each corner read by `meets`; [`climb_any`]): every corner
-/// meeting the piece says the same "a witness", so a corner read in band refuses only where no later one
-/// meets it, each refusal kept by its standing
+/// meeting the piece says the same "a witness", so a corner read in band
+/// refuses only where no later one meets it, each refusal kept by its standing
 /// ([`OverlapRefusal::refusal`]).
 fn any_corner_meets<C>(
     corners: impl IntoIterator<Item = C>,
