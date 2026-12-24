@@ -1001,9 +1001,7 @@ impl NearPiece {
         let far = match self {
             Self::Span(edge) => {
                 // cover-reader: refuses — the piece's cover's far distance is taken off what the ball's stops stand from its middle: a looser cover widens the ball and clears less, never a wrong clear
-                crate::cover::run_edge_cover(edge)?
-                    .distance_range(&geom::cover::Site::Point(centre))
-                    .1
+                crate::cover::run_edge_cover(edge)?.farthest_from(&geom::cover::Site::Point(centre))
             }
             Self::Point(_) => Interval::from_bounds(0.0, 0.0),
         };
