@@ -396,7 +396,7 @@ pub fn sectioned(tol: Tol) -> Body<f64> {
     );
     let quarter = pncad::topo::finish(pncad::topo::Built::of(quarter), tol)
         .expect("the sectioned vessel is a valid body");
-    pncad::topo::shell(&quarter, WALL, tol)
+    pncad::topo::shell(&quarter, WALL, tol, pncad::geom_core::WorkAllowance::ONE)
         .expect("the sectioned vessel hollows through tier 3")
         .body
         .into_body()
@@ -435,7 +435,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // no torus arm, so this body fell to the per-chart loop and the C5
     // table refused its plane x torus pair. It is ATTEMPTED live on
     // every pass, exactly as the wall it replaced was.
-    let sealed = pncad::topo::shell(&body, WALL, tol)
+    let sealed = pncad::topo::shell(&body, WALL, tol, pncad::geom_core::WorkAllowance::ONE)
         .expect("a torus-walled vessel hollows through the axial door's torus arm")
         .body;
     assert_eq!(
@@ -540,7 +540,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         (6, 9, 7),
         "the twin's operand census: each wall one face"
     );
-    let twin_hollow = pncad::topo::shell(&twin, WALL, tol)
+    let twin_hollow = pncad::topo::shell(&twin, WALL, tol, pncad::geom_core::WorkAllowance::ONE)
         .expect("the waisted twin hollows through the same arm")
         .body;
     assert_eq!(
@@ -586,10 +586,20 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // operand's own clearance gate on the two SHOULDER annuli, which
     // face each other across the belly at Y_SHOULDER - Y_FOOT.
     let below = Y_SHOULDER - Y_FOOT - WALL;
-    pncad::topo::shell(&body, below / 2.0, tol)
-        .expect("a wall just under half the shoulders' clearance hollows");
-    let at = pncad::topo::shell(&body, (Y_SHOULDER - Y_FOOT) / 2.0, tol)
-        .expect_err("two walls that consume the shoulders' whole clearance leave no cavity");
+    pncad::topo::shell(
+        &body,
+        below / 2.0,
+        tol,
+        pncad::geom_core::WorkAllowance::ONE,
+    )
+    .expect("a wall just under half the shoulders' clearance hollows");
+    let at = pncad::topo::shell(
+        &body,
+        (Y_SHOULDER - Y_FOOT) / 2.0,
+        tol,
+        pncad::geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("two walls that consume the shoulders' whole clearance leave no cavity");
     let ShellError::WallClearance {
         gap,
         needed,
@@ -616,9 +626,15 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the mouth is ONE plane worn by one disc — a full revolve sweeps a planar \
          wall whole"
     );
-    let cup = pncad::topo::shell_open(&body, WALL, &mouth, tol)
-        .expect("the vessel opens at its mouth")
-        .body;
+    let cup = pncad::topo::shell_open(
+        &body,
+        WALL,
+        &mouth,
+        tol,
+        pncad::geom_core::WorkAllowance::ONE,
+    )
+    .expect("the vessel opens at its mouth")
+    .body;
     assert_eq!(
         pncad::topo::validate_geometric(&cup, tol),
         Ok(()),

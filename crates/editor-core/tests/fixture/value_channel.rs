@@ -213,7 +213,7 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
     d.u64(u64::from(id.0.ordinal()));
     d.u64(id.0.digest());
     match ev.stand(id) {
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => d.u64(0),
+        Err(NodeStanding::NotInDocument { .. }) => d.u64(0),
         Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
         // A refusal by its class: which arm refused, without the
         // payload (whose numbers are a lane's), so a differential sees a
@@ -274,6 +274,19 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                                     d.scalar(arc.centre.y);
                                     d.scalar(arc.radius);
                                     d.scalar(arc.sweep);
+                                }
+                                profile::SegmentKind::Ellipse { ellipse, turn, .. } => {
+                                    d.u64(match turn {
+                                        geom_core::ArcSweep::Cw => 4,
+                                        geom_core::ArcSweep::Ccw => 3,
+                                    });
+                                    d.scalar(ellipse.centre.x);
+                                    d.scalar(ellipse.centre.y);
+                                    d.scalar(ellipse.principal.get().x);
+                                    d.scalar(ellipse.principal.get().y);
+                                    d.scalar(ellipse.semi_u);
+                                    d.scalar(ellipse.semi_v);
+                                    d.scalar(ellipse.sweep);
                                 }
                             }
                         }
@@ -344,7 +357,29 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                         d.scalar(leg.from.y);
                         d.scalar(leg.to.x);
                         d.scalar(leg.to.y);
-                        d.scalar(leg.length());
+                        match leg.segment {
+                            profile::ConstructedSegment::Line { stride } => {
+                                d.scalar(stride.length())
+                            }
+                            profile::ConstructedSegment::Arc { arc, .. } => {
+                                d.scalar(arc.radius * arc.sweep.abs())
+                            }
+                            // Its length is no closed form of what it stores, so what it stores is read.
+                            profile::ConstructedSegment::Ellipse { ellipse } => {
+                                for x in [
+                                    ellipse.centre.x,
+                                    ellipse.centre.y,
+                                    ellipse.semi_u,
+                                    ellipse.semi_v,
+                                    ellipse.sweep,
+                                ] {
+                                    d.scalar(x);
+                                }
+                                let along = ellipse.principal.get();
+                                d.scalar(along.x);
+                                d.scalar(along.y);
+                            }
+                        }
                     }
                 }
             }

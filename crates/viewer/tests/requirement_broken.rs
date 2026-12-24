@@ -163,7 +163,7 @@ fn asked(tol: Tol) -> Asked {
 /// The badge `session`'s toolbar draws.
 fn badge(session: &DocSession) -> frame::Badge {
     let count = RequirementCount::of(&session.requirement_rows());
-    frame::checks_badge(session.checks(), None, count)
+    frame::checks_badge(session.checks(), None, count, true)
 }
 
 /// `id`'s row in `session`'s graph.

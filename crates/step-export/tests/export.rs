@@ -231,11 +231,8 @@ fn product_name_escaping() {
 /// the tilde. The admissible rows also reach a file, so the two
 /// halves cannot drift apart.
 ///
-/// This band is a disclosed copy of `step_import`'s `string_body`
-/// (`quoted`'s docs say why the two are stated separately); the
-/// mirror row is `parser::part21_basic_alphabet_bounds_on_the_read_path`
-/// in `step-import`. The identical band in `stl`'s `SolidName` is an
-/// INDEPENDENT rule that must not move with these two, and its own
+/// The identical band in `stl`'s `SolidName` is an
+/// INDEPENDENT rule that must not move with this one, and its own
 /// row is `crates/stl/tests/export.rs`'s
 /// `the_acceptance_exports_agree_are_honest_and_are_byte_identical`.
 #[test]

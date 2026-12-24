@@ -66,7 +66,7 @@ use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 use crate::null::NewVertexSide;
 use crate::sector_face::{ConeApex, SectorCarrier};
-use crate::star::{Cut, CutEnd, GermLineFault, Leaned, OrderFault, Star, StarFace};
+use crate::star::{Cut, CutEnd, GermLineFault, GermOrderRead, Leaned, Star, StarFace};
 
 /// **The section's corners at the vertex** (module docs): `cuts` (two or
 /// more pairs) paired as the material lies between their germs round
@@ -215,12 +215,14 @@ fn section_chords<T: Decide>(
             },
             pair: |i: usize, j: usize, arm| Ok(Some(curving(rep(i), rep(j), arm)?.flip())),
         },
-        |fault| match fault {
-            OrderFault::Coincident(diag) if diag.margin.rejected_sign() == Some(Sign::Zero) => {
+        |why| match why.decision() {
+            GermOrderRead::Side | GermOrderRead::Order
+                if why.source().margin.rejected_sign() == Some(Sign::Zero) =>
+            {
                 unordered(SectionGermFault::Coincident)
             }
-            OrderFault::Coincident(diag) | OrderFault::Sense(diag) => {
-                escalated(SectionGermReading::Order, diag)
+            GermOrderRead::Side | GermOrderRead::Order | GermOrderRead::Sense => {
+                escalated(SectionGermReading::Order, why.erased())
             }
         },
         band,
@@ -289,19 +291,25 @@ fn tangent_germ<T: Decide>(
     band: Band,
 ) -> Result<Leaned<T>, SplitReduceError> {
     let vertex = hood.vertex;
-    crate::star::germ_line(face, normal, above, hood.star.span(c), band).map_err(
-        |fault| match fault {
-            GermLineFault::Coplanar => SplitReduceError::SectionGermsUnordered {
-                vertex,
-                fault: SectionGermFault::NoLine,
-            },
-            GermLineFault::Undecided(diag) => SplitReduceError::SectionGermsEscalated {
-                vertex,
-                reading: SectionGermReading::Line,
-                diag,
-            },
-        },
+    crate::star::germ_line(
+        crate::star::StarCutRead::Line,
+        face,
+        normal,
+        above,
+        hood.star.span(c),
+        band,
     )
+    .map_err(|fault| match fault {
+        GermLineFault::Coplanar => SplitReduceError::SectionGermsUnordered {
+            vertex,
+            fault: SectionGermFault::NoLine,
+        },
+        GermLineFault::Undecided(why) => SplitReduceError::SectionGermsEscalated {
+            vertex,
+            reading: SectionGermReading::Line,
+            diag: why.erased(),
+        },
+    })
 }
 
 /// **Cut `c`'s germ where its sector is a cone face at its apex**. The sector's

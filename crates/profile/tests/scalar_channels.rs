@@ -38,6 +38,9 @@ fn skeleton_f64(vp: &ValidatedProfile<f64>) -> Skeleton {
                             match s.kind {
                                 SegmentKind::Arc { arc, .. } => arc.sweep.to_bits(),
                                 SegmentKind::Line { .. } => 0,
+                                SegmentKind::Ellipse { .. } => {
+                                    profile::test_support::no_ellipse_arc()
+                                }
                             },
                             kind_code(&s.kind),
                         )
@@ -64,6 +67,9 @@ fn skeleton_dual(vp: &ValidatedProfile<Dual64>) -> Skeleton {
                             match s.kind {
                                 SegmentKind::Arc { arc, .. } => arc.sweep.value.to_bits(),
                                 SegmentKind::Line { .. } => 0,
+                                SegmentKind::Ellipse { .. } => {
+                                    profile::test_support::no_ellipse_arc()
+                                }
                             },
                             dual_kind_code(&s.kind),
                         )
@@ -85,6 +91,7 @@ fn kind_code(k: &SegmentKind<f64>) -> i8 {
     match k {
         SegmentKind::Line { .. } => 0,
         SegmentKind::Arc { turn, .. } => turn_code(*turn),
+        &SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -92,6 +99,7 @@ fn dual_kind_code(k: &SegmentKind<Dual64>) -> i8 {
     match k {
         SegmentKind::Line { .. } => 0,
         SegmentKind::Arc { turn, .. } => turn_code(*turn),
+        &SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 
