@@ -309,7 +309,7 @@ pub(crate) fn build<'a>(
             (p_start, p_end),
             spec.start == spec.end,
             whole,
-            (tol, file),
+            tol,
         )?;
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
@@ -2818,7 +2818,7 @@ fn params(
     (p_start, p_end): (Point3<f64>, Point3<f64>),
     self_loop: bool,
     whole: bool,
-    (tol, file): (Tol, FileBand),
+    tol: Tol,
 ) -> Result<(Curve3<f64>, f64, f64), StepImportError> {
     let Curve3::Nurbs(n) = &carrier else {
         let (t0, t1) = crate::geometry::endpoint_params(id, &carrier, p_start, p_end, self_loop)?;

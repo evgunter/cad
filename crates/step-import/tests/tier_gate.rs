@@ -382,7 +382,7 @@ const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_cust
 const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
 const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";
 const UNBUILT_TANGENCY: &str = "a tangency of its cylinder and its torus with no closed-form locus";
-const MARCH_EXIT_IN_BAND: &str = "has left the domain's slab is undecided";
+const MARCH_EXIT_IN_BAND: &str = "has gone past the edge's own end is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
 const CYL_DECLINED_LOOSE_IN_BAND: &str =
@@ -808,15 +808,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     // -- tests/fixtures/wrap-tip-review/ (PR 7774's review witnesses,
     // `wrap_tip_review_witnesses.rs`): a cap cut from a ball on a tilted
-    // chart, refused on a NaN distance
-    // (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`);
-    // a cone walking two struts to its apex, refused `internal:`
+    // chart; a cone walking two struts to its apex, refused `internal:`
     // (`work/importgate/a-two-strut-cone-apex-reports-an-internal-message-a-file-reaches.md`);
     // and a hole a micrometre from a pole, each pole a wrap tip, which
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Refused("the distance NaN m (step_import::Reading::BuiltSense)"),
+        Pass(1, 1, 2, 4, 4),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",

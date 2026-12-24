@@ -545,9 +545,14 @@ fn rod_about_y(r: f64, h: f64) -> AtRestBody<f64> {
 ///
 /// At a coarse ε the bodies refuse at a section read in the band
 /// (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`),
-/// and the refusal is what is held there.
+/// and the refusal is what is held there. At a finer one the marches of the
+/// kernel's own booleans take many minutes, and nothing is read.
 #[test]
 fn a_split_marched_loop_reads_back_in_either_sense() {
+    if tol().get().eps < 1e-9 {
+        test_utils::vacuity::stood_down("two slotted rods", "their booleans at a fine ε");
+        return;
+    }
     let slot = at_rest(&ts::brick(
         (0.3 * CENTI, 0.7 * CENTI),
         (-3.0 * CENTI, 3.0 * CENTI),

@@ -633,19 +633,6 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
             Tol::witness(),
         )
         .unwrap();
-        let trip = |text: &str| {
-            let Ok(StepImport::Solid { body, .. }) =
-                import_step(text, &ImportOptions::default(), Tol::witness())
-            else {
-                panic!("{name}: every re-import must be a solid");
-            };
-            step_export::step_string(
-                &crate::common::at_rest(&body.into_body()),
-                &options,
-                Tol::witness(),
-            )
-            .unwrap()
-        };
         match settles {
             AtTheSecondTrip => assert_eq!(
                 second, third,
@@ -653,34 +640,66 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
             ),
             AtTheThirdTrip => assert_eq!(
                 third,
-                trip(&third),
+                round_trip(name, &third),
                 "{name}: the third round trip's export must be byte-identical to the second's"
             ),
-            WithinTheBand => {
-                let eps = Tol::witness().get().eps;
-                let origin = printed_points(&first);
-                let mut last = first;
-                let mut text = second;
-                for k in 1..=DRIFT_TRIPS {
-                    let (was, is) = (printed_points(&last), printed_points(&text));
-                    assert_eq!(origin.len(), is.len(), "{name}: the points trip {k} prints");
-                    let far = |from: &[geom_core::Point3<f64>]| {
-                        from.iter()
-                            .zip(&is)
-                            .map(|(p, q)| (*p - *q).norm())
-                            .fold(0.0, f64::max)
-                    };
-                    let (step, drift) = (far(&was), far(&origin));
-                    println!("{name}: trip {k} moves {step:e} m, {drift:e} m from the first");
-                    assert!(step <= eps, "{name}: trip {k} moves a point {step:e} m");
-                    assert!(
-                        drift <= eps,
-                        "{name}: trip {k} leaves a point {drift:e} m from the first export's"
-                    );
-                    last = std::mem::take(&mut text);
-                    text = trip(&last);
-                }
-            }
+            // `an_export_that_never_settles_stays_within_its_band`'s.
+            WithinTheBand => {}
+        }
+    }
+}
+/// `text` read back and written out again.
+fn round_trip(name: &str, text: &str) -> String {
+    let Ok(StepImport::Solid { body, .. }) =
+        import_step(text, &ImportOptions::default(), Tol::witness())
+    else {
+        panic!("{name}: every re-import must be a solid");
+    };
+    let options = step_export::StepOptions {
+        product_name: name.to_owned(),
+        ..step_export::StepOptions::default()
+    };
+    step_export::step_string(
+        &crate::common::at_rest(&body.into_body()),
+        &options,
+        Tol::witness(),
+    )
+    .unwrap()
+}
+
+/// **A file whose export never settles stays within its band**
+/// ([`Settles::WithinTheBand`]): over [`DRIFT_TRIPS`] round trips no trip
+/// moves a printed point by more than ε, and none leaves one more than ε
+/// from the first export's.
+#[test]
+fn an_export_that_never_settles_stays_within_its_band() {
+    if !wild_scale_gate("an_export_that_never_settles_stays_within_its_band") {
+        return;
+    }
+    let eps = Tol::witness().get().eps;
+    for (name, _) in WILD_IMPORTS
+        .iter()
+        .filter(|(_, settles)| matches!(settles, WithinTheBand))
+    {
+        let mut last = round_trip(name, &wild(name));
+        let origin = printed_points(&last);
+        for k in 1..=DRIFT_TRIPS {
+            let text = round_trip(name, &last);
+            let (was, is) = (printed_points(&last), printed_points(&text));
+            assert_eq!(origin.len(), is.len(), "{name}: the points trip {k} prints");
+            let far = |from: &[geom_core::Point3<f64>]| {
+                from.iter()
+                    .zip(&is)
+                    .map(|(p, q)| (*p - *q).norm())
+                    .fold(0.0, f64::max)
+            };
+            let (step, drift) = (far(&was), far(&origin));
+            assert!(step <= eps, "{name}: trip {k} moves a point {step:e} m");
+            assert!(
+                drift <= eps,
+                "{name}: trip {k} leaves a point {drift:e} m from the first export's"
+            );
+            last = text;
         }
     }
 }
@@ -769,6 +788,7 @@ fn wild_refusals_are_typed_and_name_their_class() {
             | StepImportError::Topology { id, .. }
             | StepImportError::Adoption { id, .. }
             | StepImportError::NotYetSupported { id, .. }
+            | StepImportError::BuildEscalated { id, .. }
             | StepImportError::Interpretation { id, .. }
             | StepImportError::Structure { id, .. }
             | StepImportError::MalformedRecord { id, .. }

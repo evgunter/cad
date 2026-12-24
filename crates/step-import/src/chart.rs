@@ -272,7 +272,7 @@ pub(crate) struct Swept {
 impl Swept {
     /// Half the range of azimuths the ball takes up.
     fn half(self) -> f64 {
-        (self.radius / self.rho).asin()
+        geom_core::Real::asin(self.radius / self.rho)
     }
 
     /// How far the ball stands from the half-plane at azimuth `u`: negative
@@ -281,7 +281,7 @@ impl Swept {
     fn clearance(self, u: f64) -> f64 {
         let off = (geom_core::period::Period::<f64>::angle().near(u, self.at) - self.at).abs();
         let beside = if off < core::f64::consts::FRAC_PI_2 {
-            self.rho * off.sin()
+            self.rho * geom_core::Real::sin(off)
         } else {
             self.rho
         };
