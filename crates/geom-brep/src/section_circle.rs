@@ -187,3 +187,202 @@ pub fn shared_section_circle<T: Decide>(
         bend.tube,
     ))))
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom::{Frame, Radius, RingTorus};
+    use geom_core::{Tol, test_support::fixture_lever};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness band")
+    }
+
+    fn v(x: f64, y: f64, z: f64) -> Vec3<f64> {
+        Vec3::new(x, y, z)
+    }
+
+    fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
+        let axis = UnitVec3::squared(axis);
+        let toward = if axis.get().x.abs() < 0.9 {
+            Vec3::unit_x()
+        } else {
+            Vec3::unit_y()
+        };
+        Frame::of_motion(&RigidMotion::squared_about_stated(
+            Point3::origin() + at,
+            axis,
+            toward,
+        ))
+    }
+
+    fn torus(at: Vec3<f64>, axis: Vec3<f64>, ring: f64, tube: f64) -> Surface<f64> {
+        Surface::Torus {
+            frame: frame(at, axis),
+            ring: RingTorus::fixture(ring, tube, Tol::witness()),
+        }
+    }
+
+    fn rod(at: Vec3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
+        Surface::Cylinder {
+            frame: frame(at, axis),
+            radius: Radius::fixture(radius, Tol::witness()),
+        }
+    }
+
+    /// The bend of `ring` a pipe along `z` runs into at `at`, toward
+    /// azimuth `toward`.
+    fn bend(at: Vec3<f64>, ring: f64, toward: f64) -> Surface<f64> {
+        let d = v(toward.cos(), toward.sin(), 0.0);
+        torus(at + d * ring, Vec3::unit_z().cross(d), ring, 0.25)
+    }
+
+    fn both_ways(
+        a: &Surface<f64>,
+        b: &Surface<f64>,
+    ) -> [Result<Option<Curve3<f64>>, Indeterminate>; 2] {
+        [
+            shared_section_circle(a, b, band()),
+            shared_section_circle(b, a, band()),
+        ]
+    }
+
+    fn coaxial(a: &Surface<f64>, b: &Surface<f64>) -> bool {
+        crate::coaxial_tangent_circle(a, b, fixture_lever(10.0), band())
+            .is_ok_and(|circle| circle.is_some())
+    }
+
+    /// **The circle is the pipe's own section at the joint**, in either
+    /// order of the walls, whichever way each bends; and no such pair is
+    /// one [`crate::coaxial_tangent`] answers.
+    #[test]
+    fn two_legs_share_the_section_they_meet_at() {
+        let at = v(3.0, -2.0, 0.5);
+        let mut pairs = vec![(
+            "a straight".to_owned(),
+            rod(at - Vec3::unit_z() * 7.0, Vec3::unit_z(), 0.25),
+            bend(at, 1.0, 0.4),
+        )];
+        for ring in [1.0, 2.0, 40.0] {
+            for turned in [0.02, 0.5, FRAC_PI_2, 2.5, PI] {
+                pairs.push((
+                    format!("a bend of {ring} turned {turned}"),
+                    bend(at, 1.0, 0.4),
+                    bend(at, ring, 0.4 + turned),
+                ));
+            }
+        }
+        pairs.push((
+            "a wider bend in one plane".to_owned(),
+            bend(at, 1.0, 0.4),
+            bend(at, 2.0, 0.4),
+        ));
+        for (name, a, b) in &pairs {
+            for circle in both_ways(a, b) {
+                let Ok(Some(Curve3::Circle(circle))) = circle else {
+                    panic!("{name}: {circle:?}");
+                };
+                let miss = circle.frame().origin() - Point3::origin() - at;
+                assert!(miss.norm() < 1e-13, "{name}: centre {miss:?} off");
+                let lean = circle.frame().axis().cross(Vec3::unit_z()).norm();
+                assert!(lean < 1e-13, "{name}: normal {lean:e} off");
+                assert_eq!(circle.radius(), 0.25, "{name}");
+            }
+            assert!(!coaxial(a, b), "{name}: two readers answer one pair");
+        }
+    }
+
+    /// Pairs that share no section circle, among them those that touch
+    /// along a parallel, which is [`crate::coaxial_tangent`]'s to read.
+    #[test]
+    fn other_pairs_share_no_section_circle() {
+        let (o, z) = (v(0.0, 0.0, 0.0), Vec3::unit_z());
+        let ring = torus(o, z, 1.0, 0.25);
+        let ball = Surface::Sphere {
+            frame: frame(v(1.0, 0.0, 0.0), z),
+            radius: Radius::fixture(0.25, Tol::witness()),
+        };
+        for (name, a, b, coaxial_too) in [
+            ("a rod in the hole", rod(o, z, 0.75), &ring, true),
+            (
+                "a ring stacked on it",
+                torus(z * 0.5, z, 1.0, 0.25),
+                &ring,
+                false,
+            ),
+            ("a ring of its spine", torus(o, z, 1.0, 0.2), &ring, false),
+            ("the ring itself", ring.clone(), &ring, false),
+            ("a ball in the tube", ball, &ring, false),
+            (
+                "a rod across the tube",
+                rod(v(1.0, 0.0, 0.0), Vec3::unit_x(), 0.25),
+                &ring,
+                false,
+            ),
+            (
+                "a rod in the ring's plane, beside its spine",
+                rod(v(1.01, 0.0, 0.0), Vec3::unit_y(), 0.25),
+                &ring,
+                false,
+            ),
+            (
+                "a rod a thousand ε wider",
+                rod(v(1.0, 0.0, 0.0), Vec3::unit_y(), 0.25 + 1e3 * band().zero()),
+                &ring,
+                false,
+            ),
+            (
+                "a linked ring",
+                torus(v(1.0, 0.0, 0.0), Vec3::unit_y(), 1.0, 0.25),
+                &ring,
+                false,
+            ),
+            (
+                "a leaned rod",
+                rod(v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.1), 0.25),
+                &ring,
+                false,
+            ),
+            ("two rods", rod(o, z, 0.25), &rod(o, z, 0.25), false),
+        ] {
+            for circle in both_ways(&a, b) {
+                assert!(matches!(circle, Ok(None)), "{name}: {circle:?}");
+            }
+            if coaxial_too {
+                assert!(coaxial(&a, b), "{name}: the pose is a coaxial tangency");
+            }
+        }
+    }
+
+    /// **Every way two section circles part is in the one reading**: three
+    /// ε of centre, of radius or of both together escalate it.
+    #[test]
+    fn a_near_miss_escalates_the_circles_reading() {
+        let e = band().zero();
+        let at = v(0.0, 0.0, 0.0);
+        let first = bend(at, 1.0, 0.0);
+        let wider = |by: f64| torus(v(-1.0, 0.0, 0.0), Vec3::unit_y(), 1.0, 0.25 + by);
+        for (name, b) in [
+            ("along", bend(v(0.0, 0.0, 3.0 * e), 1.5, 2.0)),
+            ("across", bend(v(0.0, -3.0 * e, 0.0), 1.5, 2.0)),
+            ("wider", wider(3.0 * e)),
+            (
+                "a wider straight beside it",
+                rod(v(0.8 * e, 0.0, 0.0), Vec3::unit_z(), 0.25 + 0.8 * e),
+            ),
+        ] {
+            for circle in both_ways(&first, &b) {
+                let Err(undecided) = circle else {
+                    panic!("{name}: {circle:?}");
+                };
+                assert_eq!(
+                    undecided.predicate,
+                    Some(SectionCircleRead::Circles.erased()),
+                    "{name}"
+                );
+            }
+        }
+    }
+}
