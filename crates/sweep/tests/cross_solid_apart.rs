@@ -48,7 +48,13 @@ fn revolved(inner: f64, outer: f64, h: f64) -> Body<f64> {
 }
 
 fn shelled(what: &str, body: Body<f64>, t: f64) -> AtRestBody<f64> {
-    let s = topo::shell(&finished(what, body, tol()), t, tol()).expect("the shell builds");
+    let s = topo::shell(
+        &finished(what, body, tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the shell builds");
     finished(what, s.body, tol())
 }
 

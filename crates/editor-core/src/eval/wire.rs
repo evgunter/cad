@@ -301,6 +301,9 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
+    /// What the run lets each question spend
+    /// ([`super::EvalOptions::allowance`]).
+    pub allowance: geom_core::WorkAllowance,
     /// What stops a refused op's search for what builds in its place;
     /// `None` where the run asks for none
     /// ([`super::EvalOptions::remedies`]).
@@ -655,7 +658,7 @@ where
                 &crate::verbs::blend::fillet(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -666,7 +669,7 @@ where
                 &crate::verbs::blend::chamfer(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -679,6 +682,7 @@ where
                 (doc, results),
                 vals,
                 tol,
+                env.allowance,
             )
         }
         Node::Split { target, tool } => {
@@ -2843,6 +2847,25 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
     }
 }
 
+/// **The unit a size stated for `slot` of `node` is a short number in**:
+/// the length unit the refusal is told in ([`super::failure_notation`]).
+/// Where nothing was written in one (an expression, in a node with no
+/// other length) the refusal is told in the reader's working unit, which
+/// no evaluation knows: the metre then, whose three figures are three
+/// figures of the millimetre and the centimetre too.
+fn size_unit(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+) -> quantity::LengthUnit {
+    match super::failure_notation(doc, node, Some((node, slot))).length {
+        None => quantity::M,
+        Some(unit) => unit.as_length().unwrap_or_else(|| {
+            unreachable!("`failure_notation` chose {unit:?} among the length units")
+        }),
+    }
+}
+
 /// **The blend pair's ONE lowering**, driven by the verb's
 /// correspondence ([`crate::verbs::blend`]) rather than written twice.
 ///
@@ -2858,7 +2881,8 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// through, so a blend that did not happen reads as a failed node.
 /// Where the run asks for remedies ([`super::EvalOptions::remedies`]), it
 /// carries what builds in the request's place too
-/// ([`verbs::Blend::what_builds`]).
+/// ([`verbs::Blend::what_builds`]), a size being a short number of the
+/// unit the refusal is told in ([`size_unit`]).
 /// An operand record the carry onto the blended body refuses is
 /// [`NodeErrorKind::ContactCarry`].
 ///
@@ -2876,7 +2900,11 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
     id: RecipeNodeId,
     selection: &Selected<topo::EdgeKey>,
-    (results, remedies): (&View<'_, T>, Option<&super::CancelToken>),
+    (doc, results, remedies): (
+        &crate::doc::Doc<ProfileProgram>,
+        &View<'_, T>,
+        Option<&super::CancelToken>,
+    ),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -2900,9 +2928,15 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = blend
         .run(&body, tol)
         .map_err(|refusal| match (refusal, remedies) {
-            (verbs::VerbError::Blend(refused), Some(cancel)) => verbs::VerbError::Blend(
-                blend.what_builds(&body, refused, tol, || cancel.is_canceled()),
-            ),
+            (verbs::VerbError::Blend(refused), Some(cancel)) => {
+                verbs::VerbError::Blend(blend.what_builds(
+                    &body,
+                    size_unit(doc, id, verb.slots.size_slot),
+                    refused,
+                    tol,
+                    || cancel.is_canceled(),
+                ))
+            }
             (refusal, _) => refusal,
         })
         .map_err(|refusal| match refusal {
@@ -2979,6 +3013,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
+    allowance: geom_core::WorkAllowance,
 ) -> OpResult<T> {
     let (target_read, target) = (open.read, open.at);
     // It computes in its operand's frame.
@@ -3000,7 +3035,9 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
-    let out = built.run_shell(&body, tol, door).map_err(verb_refused)?;
+    let out = built
+        .run_shell(&body, tol, allowance, door)
+        .map_err(verb_refused)?;
     let body = out.body;
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;

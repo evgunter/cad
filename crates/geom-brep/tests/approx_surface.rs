@@ -29,8 +29,8 @@ use std::sync::Arc;
 
 use geom::{NurbsSurface, Surface};
 use geom_brep::offset_fit::{
-    OffsetFitError, OffsetFitWall, approx_offset_surface_at, certify_offset_at, offset_point,
-    recertify_approx_at,
+    OFFSET_FIT_SAMPLE_CAP, OffsetFitError, approx_offset_surface_at, certify_offset_at,
+    offset_point, recertify_approx_at,
 };
 use geom_core::{Affine3, Point3, Vec3};
 
@@ -96,10 +96,16 @@ fn the_door_stores_what_it_was_asked_for() {
         // `rounds` is the FIT's provenance and travels with it.
         assert_eq!(
             a.rounds(),
-            geom_brep::offset_fit::fit_offset_at(&base, d, 1e-6, band())
-                .unwrap()
-                .1
-                .rounds,
+            geom_brep::offset_fit::fit_offset_at(
+                &base,
+                d,
+                1e-6,
+                band(),
+                geom_core::WorkAllowance::ONE
+            )
+            .unwrap()
+            .1
+            .rounds,
             "d = {d}: the stored round count is the fit loop's own"
         );
     }
@@ -127,10 +133,8 @@ fn an_unreachable_tolerance_refuses_typed() {
     assert!(
         matches!(
             e,
-            OffsetFitError::WallReached {
-                wall: OffsetFitWall::SampleCap { .. },
-                ..
-            }
+            OffsetFitError::WallReached { capped, .. }
+                if capped.ran_out().cap() == OFFSET_FIT_SAMPLE_CAP
         ),
         "expected the sample cap's refusal, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -359,7 +363,14 @@ fn a_loose_mint_is_green_at_its_target_and_red_at_a_tighter_one() {
 fn a_window_the_certifier_cannot_honour_refuses_typed() {
     let target = 1e-6;
     let base = Arc::new(bowed());
-    let (fit, _) = geom_brep::offset_fit::fit_offset_at(&base, 0.05, target, band()).unwrap();
+    let (fit, _) = geom_brep::offset_fit::fit_offset_at(
+        &base,
+        0.05,
+        target,
+        band(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap();
     let narrow = geom::ApproxWindow {
         u: (0.25, 0.75),
         v: (0.25, 0.75),
