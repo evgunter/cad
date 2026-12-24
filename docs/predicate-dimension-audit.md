@@ -1627,9 +1627,11 @@ Flagged, NOT fixed here (dispositions):
     of the decision, so an enclosure caller that forms one would need
     the side logged at its own band, as `pcurve_chart_cut_side` is.
   - `geom_core::Period::run_from` (`period_run_behind`, a `k_stats::choose`
-    under this row): the side of `from` on which `near`'s copy of `to`
-    about `from` lies, which decides whether the run is that copy's gap
-    or a period more. A tie on a point takes the zero run, as
+    under this row): the sides of `from` on which copies `to + k·P` lie,
+    walked out from `k = 0` to the least copy not behind `from`, whose gap
+    is the run. It asks no `period_near_mark`: the run is continuous at
+    `from`'s antipode, so a mark there would decide a copy nothing reads.
+    A tie on a point takes the zero run, as
     `at_or_above`'s closed end does; a tie on an enclosure astride `from`
     takes the hull of both runs, held to `[0, P]`, so it encloses every
     run of its points. A point lift is not folded onto `from`, so a `to`

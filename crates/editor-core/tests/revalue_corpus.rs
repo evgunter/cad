@@ -724,35 +724,10 @@ rows! {
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_measured_web: "measured_web", Apart, 716, [];
     revalue_declared_tangency: "declared_tangency", Apart, 1217, [];
-}
-
-/// Apart: the cutter's placement reads a variable, so both builds run
-/// its map and decide its transform and unit norms alike (were `p0` to
-/// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
-///
-/// Pinned red at the default ε. Since the arc-held ellipse's parameter
-/// was anchored at zero (PR 9159), decision 971, a `period_near_mark`,
-/// reads a margin of exactly 0 at the nominal. At the default ε the
-/// apart move reads it one rounding positive (4.4e-16), the builds part
-/// just after it, and the comparison falls back to the in-step move. At
-/// 1e-6 and 1e-12 the move keeps the zero and the row holds
-/// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
-/// The in-step comparison's count includes the session box's ask of
-/// each certified edge: 3093 compared.
-#[test]
-fn revalue_cut_cylinder() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[geom_core::tolerance::DEFAULT_EPS],
-        "revalue_cut_cylinder",
-        &[
-            "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3093,",
-            "left: Some(InStep)",
-            "right: Some(Apart)",
-        ],
-        || holds("cut_cylinder", Move::Apart, 1302, &[], &[], &[]),
-    );
+    // The cutter's placement reads a variable, so both builds run its map
+    // and decide its transform and unit norms alike (were `p0` to snap it
+    // at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
+    revalue_cut_cylinder: "cut_cylinder", Apart, 2214, [];
 }
 
 /// In step: moved apart, its `topo::SeparatingRead::Gap` margins are decided in

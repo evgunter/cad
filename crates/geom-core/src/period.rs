@@ -627,39 +627,94 @@ impl<T: Decide> Period<T> {
     }
 
     /// **The raw run from `from` to `to`**, forward round the turn, in
-    /// `[0, length]`: `to`'s copy [`Period::near`] `from`, lifted a period
-    /// where it lies behind `from`, less `from`. A `to` equal to `from`
-    /// runs nothing, never a whole turn: a caller whose two ends may name
-    /// one point and mean a whole turn says so itself. A `to` a hair
-    /// behind `from` runs a hair short of a whole turn, which may round to
-    /// `length` itself, never to nothing ([`Period::at_or_above`]'s point
-    /// fold onto `from` is the window's, not the run's). **A tie** (the
-    /// copy's side of `from` decided zero or undecided): a point on
-    /// `from` runs nothing; an enclosure astride `from` runs the hull of
-    /// both readings, nothing and a whole turn, so it encloses every run
-    /// of its points. A run is a raw
-    /// extent, read against a period only by the turn rule
+    /// `[0, length]`: the run from `from` to the least copy `to + k·length`
+    /// not behind it. A `to` equal to `from` runs nothing, never a whole
+    /// turn: a caller whose two ends may name one point and mean a whole
+    /// turn says so itself. A `to` a hair behind `from` runs a hair short
+    /// of a whole turn, which may round to `length` itself, never to
+    /// nothing ([`Period::at_or_above`]'s point fold onto `from` is the
+    /// window's, not the run's). **A tie** (a copy's side of `from`
+    /// decided zero or undecided): a point on `from` runs nothing; an
+    /// enclosure astride `from` runs the hull of both readings, nothing
+    /// and a whole turn, so it encloses every run of its points. A run is
+    /// a raw extent, read against a period only by the turn rule
     /// ([`Period::turn`]); a sketch's own forward turn is
     /// `profile::sugar::swept`, which folds a turn's fraction instead.
+    ///
+    /// **`k` is decided only where the run jumps**, on the sides of
+    /// `from` that copies of `to` lie, never by [`Period::near`]'s marks
+    /// half a period off: the run is continuous at `from`'s antipode, and
+    /// a mark there would decide a copy nothing reads, at the rounding,
+    /// in more decisions on one side than the other. A `to` within a turn
+    /// of `from` asks two sides, one asks O(log k). `k = 0` runs
+    /// `to − from`, bit for bit. A `to` or `from` that is not finite, or a
+    /// gap no `i32` of periods names, reads NaN.
     #[must_use]
     pub fn run_from(self, from: T, to: T) -> T {
         use crate::k_stats::{Pick, choose};
-        let n = self.near(to, from);
-        let (ahead, behind) = (n - from, n + self.length() - from);
-        match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
-            Pick::Positive => ahead,
-            Pick::Negative => behind,
-            // A point on `from` runs nothing. An enclosure astride it holds
-            // runs of nothing and of nearly a whole turn at once, so its
-            // run is the hull of both readings, held to `[0, length]`,
-            // where every run lies: the whole span, as the fold into
-            // `[0, τ)` gave.
-            Pick::Tie if ahead.point_value().is_some() => ahead,
-            Pick::Tie => ahead
-                .enclosure_hull(behind)
-                .max(T::zero())
-                .min(self.length()),
+        let nan = || T::from_f64(f64::NAN);
+        if !crate::real::is_finite_length(to - from) {
+            return nan();
         }
+        // Rising in `k`.
+        let run = |k: i32| match k {
+            0 => to - from,
+            k => (to + self.times(k)) - from,
+        };
+        let side = |k: i32| choose(PeriodRow::RunBehind, Margin::of(run(k)), "F31");
+        // Copy `k` on `from`. A point runs nothing. An enclosure astride
+        // it holds runs of nothing and of nearly a whole turn at once, so
+        // its run is the hull of both readings, held to `[0, length]`,
+        // where every run lies.
+        let on_start = |k: i32| {
+            let ahead = run(k);
+            if ahead.point_value().is_some() {
+                return ahead;
+            }
+            k.checked_add(1).map_or_else(nan, |up| {
+                ahead
+                    .enclosure_hull(run(up))
+                    .max(T::zero())
+                    .min(self.length())
+            })
+        };
+        // Gallop out from copy 0 (1, 2, 4, ... periods) to the first copy
+        // on the far side of `from`, then bisect: `behind` is a copy
+        // decided behind `from`, `ahead` one decided ahead of it.
+        let (mut behind, mut ahead) = match side(0) {
+            Pick::Tie => return on_start(0),
+            Pick::Positive => {
+                let (mut ahead, mut probe) = (0, -1);
+                loop {
+                    match side(probe) {
+                        Pick::Negative => break (probe, ahead),
+                        Pick::Tie => return on_start(probe),
+                        Pick::Positive if probe == i32::MIN => return nan(),
+                        Pick::Positive => (ahead, probe) = (probe, probe.saturating_mul(2)),
+                    }
+                }
+            }
+            Pick::Negative => {
+                let (mut behind, mut probe) = (0, 1);
+                loop {
+                    match side(probe) {
+                        Pick::Positive => break (behind, probe),
+                        Pick::Tie => return on_start(probe),
+                        Pick::Negative if probe == i32::MAX => return nan(),
+                        Pick::Negative => (behind, probe) = (probe, probe.saturating_mul(2)),
+                    }
+                }
+            }
+        };
+        while ahead - behind > 1 {
+            let mid = behind + (ahead - behind) / 2;
+            match side(mid) {
+                Pick::Positive => ahead = mid,
+                Pick::Negative => behind = mid,
+                Pick::Tie => return on_start(mid),
+            }
+        }
+        run(ahead)
     }
 
     /// The copy of `t` in the window of one period from `a`, closed at
@@ -1014,7 +1069,8 @@ crate::decisions! {
     pub enum PeriodRow {
         /// [`Period::near_turns`]'s mark walk.
         NearMark,
-        /// [`Period::run_from`]'s choice of the run ahead or behind.
+        /// [`Period::run_from`]'s walk: which side of its start a copy
+        /// lies.
         RunBehind,
         /// Which side of a window's start a copy lies.
         WindowEnd,
@@ -1498,6 +1554,46 @@ mod period_rows {
             assert!(
                 (r - (to - from).reduce_periodic(tau)).abs() < 1e-13,
                 "{from} → {to}: the forward fold's value, {r}"
+            );
+        }
+    }
+
+    /// **`run_from` asks alike on either side of `from`'s antipode**, and
+    /// asks no `near` mark: the run is continuous there. A `to` on the
+    /// antipode, and one a rounding either side of it, ask one sequence of
+    /// sides and run half a turn. Named by `near` about `from`, the
+    /// antipode is a mark: on it the walk stops at once, and a rounding off
+    /// it asks the next mark, so two builds a rounding apart part there
+    /// (`editor-core`'s `revalue_cut_cylinder`).
+    #[cfg(feature = "probe")]
+    #[test]
+    fn run_from_asks_alike_about_the_antipode() {
+        use super::PeriodRow;
+        use crate::k_stats::{self, Probe};
+        let period = Period::new(Probe(f64::tau()));
+        let from = Probe(core::f64::consts::PI);
+        let asked = |to: f64| {
+            k_stats::start_recording();
+            let run = period.run_from(from, Probe(to)).0;
+            let names: Vec<_> = k_stats::take_samples()
+                .iter()
+                .map(|s| s.predicate)
+                .collect();
+            (run, names)
+        };
+        let (on, on_names) = asked(0.0);
+        assert_eq!(
+            on_names,
+            [PeriodRow::RunBehind.erased(), PeriodRow::RunBehind.erased()],
+            "on the antipode: one side of copy 0, one of copy 1"
+        );
+        assert_eq!(on, core::f64::consts::PI, "on the antipode: half a turn");
+        for to in [4.0 * f64::EPSILON, -4.0 * f64::EPSILON] {
+            let (run, names) = asked(to);
+            assert_eq!(names, on_names, "{to:e} off the antipode: the same sides");
+            assert!(
+                (run - core::f64::consts::PI).abs() < 1e-14,
+                "{to:e} off the antipode: half a turn, {run}"
             );
         }
     }

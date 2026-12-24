@@ -2,8 +2,10 @@
 id: cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159
 kind: issue
 title: cut_cylinder's apart move parts at a period mark read exactly zero at the nominal since PR 9159 anchored the arc-held ellipse
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-24
+branch: conic/cut-cylinder-apart-at-anchor
 priority: P1
 cost: M
 ---
@@ -64,3 +66,56 @@ comparison should know it as a theorem, and then the default-ε pin comes
 off. If the zero is accidental, the row may instead want the in-step move,
 with an apart-to-parting row holding coverage up to decision 971, as
 `plate_param` has. But that row would hold at the default ε only.
+
+## Closed
+
+**Re-measured on main `a4f1530b0b`.** Still parting at the default ε, at
+decision 1155 of 3093 now: a `geom_core::PeriodRow::NearMark` reads 0.0 at
+`p0` and 4.4e-16 at `p1`, and the next decision is a `RunBehind` at `p0`
+and a second `NearMark` at `p1`. At 1e-6 and 1e-12 the apart move holds
+(3093 compared, no flips).
+
+**Which side was wrong: the kernel.** The decisions are
+`Period::run_from`'s. It named `to`'s copy by `Period::near` about `from`,
+then decided which side of `from` that copy lay. `near` puts a mark at
+`from`'s antipode. On `cut_cylinder` a chord's arc of the anchored section
+ellipse runs from one seam to the other, which is the anchor's antipode by
+the document's symmetry, at every value of its variables. The run is
+continuous there: either copy runs half a turn. So the mark decided
+nothing that is read, but on the mark the walk stops at once, and a
+rounding off it asks the next mark. Two builds a rounding apart then took
+different numbers of decisions. The zero is not a band case the apart move
+must refuse. The walk asked a question that has no answer anyone uses.
+
+**What landed.** `run_from` walks the sides of `from` on which copies
+`to + k·P` lie: copy 0, then out to the first copy on the far side, then
+bisect. It returns the run of the least copy not behind `from`. A copy is
+decided only where the run jumps, at `to ≡ from`. A `to` within a turn of
+`from` asks two sides wherever it lies. The tie rule at `from` is
+unchanged. `k = 0` still runs `to − from` bit for bit. For a `to` between
+half a turn and a turn ahead, the run is `to − from`, one rounding, where it
+was `((to − P) + P) − from`. F31's `run_from` entry in
+`docs/predicate-dimension-audit.md` says so.
+
+**Pins.**
+- `editor-core` `revalue_corpus::revalue_cut_cylinder` is unpinned. It
+  holds under `Apart` at all three ε: 3091 compared, moved 2320 (default),
+  2288 (1e-6), 2214 (1e-12), no flips, nothing laundered. Its floor is 2214.
+- `geom-core` `period::period_rows::run_from_asks_alike_about_the_antipode`
+  (probe feature). It fails on the old `run_from` with `[NearMark,
+  RunBehind]` on the antipode.
+
+**Sweep.** I searched for the shape: a reader that names a copy by `near`
+about a reference, then decides the copy's side of that reference, where
+the answer is continuous at the reference's antipode.
+- `Period::run_from`: fixed here.
+- `Period::in_window` (`above`, `at_or_above`, and so `Span::on_turn`) has
+  the same shape and is not fixed here. No corpus row is shown to part on
+  it. Filed as
+  `work/conic/a-window-rename-decides-a-near-mark-at-its-starts-antipode.md`.
+- The other `near` callers name a value about a middle or a seed and keep
+  the copy. Their tie at the antipode is F31's stated rule, not this
+  shape. Not changed.
+- `revalue_boss_union`'s two in-step `NearMark` flips at 1e-6 and 1e-12
+  are not `run_from`'s. Its pin still holds with this change.
+
