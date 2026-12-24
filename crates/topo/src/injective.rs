@@ -27574,9 +27574,12 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// opposite sides of it. So a point the two have in common lies on the graph
 /// for both, hence on the side of each, on the edge the graph lists. Were the
 /// other edge in both rectangles, its points would be common to them off
-/// that edge, and one of the two signs would not be decided. Sides along two
-/// different edges have no graph here: the one off the graph's edge would not
-/// be signed ([`On::holds`]).
+/// that edge, and one of the two signs would not be decided. So it parts only
+/// what stays near the named rim: a thin tube's cell is signed while it turns
+/// less than a quarter round the tube from that rim, and the other rim is half
+/// a turn off. A wider cell is cut as before. Sides along two different edges
+/// have no graph here: the one off the graph's edge would not be signed
+/// ([`On::holds`]).
 fn graphs_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
