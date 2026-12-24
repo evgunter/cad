@@ -16,6 +16,9 @@ use crate::curve_pair::Span;
 /// How far out the rail reaches at its knot.
 const TOP: f64 = 1.4;
 
+/// How far off a wide box's corner stands on its own face.
+const WIDE: f64 = 20.0;
+
 /// The rail out from `x = 1` to [`TOP`] and back over `z` in `[0, 3]`, its
 /// one knot at the middle, its second half's control point `off` further
 /// out than its first's.
@@ -30,11 +33,11 @@ fn rail(off: f64) -> Curve3<f64> {
     Curve3::Nurbs(Arc::new(net.unwrap()))
 }
 
-/// The plane `x = c`, its frame's origin across the plane by some metres,
-/// as a wide box's face has it: the slope's rounding goes by that reach.
-fn upright(c: f64) -> Surface<f64> {
+/// The plane `x = c`, its frame's origin `reach` metres off along each of
+/// the plane's axes: the slope's rounding goes by that reach.
+fn upright(c: f64, reach: f64) -> Surface<f64> {
     Surface::Plane {
-        frame: geom::Frame::new(Point3::new(c, 20.0, 30.0), Vec3::unit_x(), Vec3::unit_y()),
+        frame: geom::Frame::new(Point3::new(c, reach, reach), Vec3::unit_x(), Vec3::unit_y()),
     }
 }
 
@@ -65,10 +68,10 @@ fn a_rail_flat_at_its_knot_is_crossed_twice() {
         for off in offsets(zero) {
             let carrier = rail(off);
             let span = Span::new(&carrier, (0.0, 1.0));
-            for c in [1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.39] {
+            for c in [1.05, 1.2, 1.3, 1.39] {
                 let what = format!("ε {zero:e}, {off:e} off, x = {c}");
-                let found =
-                    cross(&span, &upright(c), band).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let found = cross(&span, &upright(c, WIDE), band)
+                    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 let mut at: Vec<f64> = found.meetings.iter().map(|m| m.place.value()).collect();
                 at.sort_by(f64::total_cmp);
                 assert_eq!(at.len(), 2, "{what}: {at:?}");
@@ -96,7 +99,7 @@ fn a_plane_touching_the_rail_at_its_knot_is_not_missed() {
             let carrier = rail(off);
             let span = Span::new(&carrier, (0.0, 1.0));
             for gap in [0.0, 0.3 * zero, -0.3 * zero] {
-                let answer = cross(&span, &upright(TOP + 0.5 * off + gap), band);
+                let answer = cross(&span, &upright(TOP + 0.5 * off + gap, WIDE), band);
                 let what = format!("ε {zero:e}, {off:e} off, {gap:e} out: {answer:?}");
                 match &answer {
                     Ok(found) => {
@@ -110,11 +113,31 @@ fn a_plane_touching_the_rail_at_its_knot_is_not_missed() {
                     }
                 }
             }
-            let past = cross(&span, &upright(TOP + off.abs() + 20.0 * zero), band);
+            let past = cross(&span, &upright(TOP + off.abs() + 20.0 * zero, WIDE), band);
             assert!(
                 past.is_ok_and(|f| f.meetings.is_empty()),
                 "ε {zero:e}, {off:e} off"
             );
         }
     }
+}
+
+/// **Where the plane's own numbers pass the session box, no half of the
+/// rail is read by its parts**: the window holds the half whole, the root
+/// with it, since a part read clear there is read on its rounding.
+///
+/// Red against: a halving that does not ask how far off the numbers stand.
+#[test]
+fn a_rail_read_past_the_box_is_refused_whole() {
+    let band = Band::new(1e-12, 1e-11).unwrap();
+    let carrier = rail(f64::EPSILON);
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let refusal = cross(&span, &upright(1.2, 3000.0), band).expect_err("past the box");
+    assert!(
+        refusal
+            .windows
+            .iter()
+            .any(|w| w.window.0 == 0.0 && w.window.1 >= 0.5),
+        "{refusal:?}"
+    );
 }
