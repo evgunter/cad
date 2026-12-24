@@ -2457,8 +2457,10 @@ fn poles_held<T: Decide>(
 /// coordinates** ([`geom_brep::FaceEnds`]): a torus's by its chart window
 /// ([`bounded_chart_window`]), as its edges' images span it and widened by
 /// how far they may sit off, and the whole of both angles where the face
-/// has none; any other's by its cover. `None` where the face has no cover
-/// and on a surface with no implicit form.
+/// has none; any other's by its reach each way along the frame
+/// ([`face_reach_along`]), whose boundary's own reading ends a face at its
+/// rim where a cover widened by the rows' allowance runs on past it. `None`
+/// where the face has no cover and on a surface with no implicit form.
 pub(crate) fn face_ends<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -2468,11 +2470,9 @@ pub(crate) fn face_ends<T: Decide>(
     use geom_brep::{FaceEnds, RingAngles};
     let along = |frame: &geom::Frame<T>, dir| {
         let cover = cover.as_ref().ok()?;
-        Some(geom_brep::extent::cover_range_from(
-            cover,
-            frame.origin(),
-            dir,
-        ))
+        let base = (frame.origin() - Point3::origin()).dot(dir);
+        let reach = |e| face_reach_along(body, face, cover, e, band);
+        Some((T::zero() - reach(-dir) - base, reach(dir) - base))
     };
     match body.proven_face(face).surface().ok()? {
         Surface::Plane { frame } => Some(FaceEnds::Plane([
@@ -3450,6 +3450,27 @@ pub(crate) mod face_support_rows {
         assert!(
             (got - 1.0).abs() < 1e-12,
             "the cap's support along x is {got}, not the equator's 1"
+        );
+    }
+
+    /// **A sphere face ends at its rim**, within a hundredth of the band:
+    /// its cover, widened by what the rows may sit off, runs on past the
+    /// rim by more than the band where the rim is the equator. Red with
+    /// the ends read off the cover alone.
+    #[test]
+    fn a_sphere_face_ends_at_its_rim_and_not_at_its_covers() {
+        let (body, cap) = sphere_cap(0.0, Tol::witness());
+        let cover = face_cover(&body, cap, band());
+        let eps = band().zero_width();
+        let past = cover.as_ref().expect("covered").support(Vec3::unit_z());
+        assert!(past > eps, "the cover runs on past the rim by {past}");
+        let Some(geom_brep::FaceEnds::Axial((lo, hi))) = face_ends(&body, cap, &cover, band())
+        else {
+            panic!("a sphere face ends along its axis");
+        };
+        assert!(
+            hi.abs() < eps / 100.0 && (lo + 1.0).abs() < eps / 100.0,
+            "the face ends at {lo} and {hi}, not at its pole and its rim"
         );
     }
 

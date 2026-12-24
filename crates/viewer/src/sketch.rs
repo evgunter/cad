@@ -407,7 +407,7 @@ impl HeldStep {
     #[must_use]
     pub fn args(&self) -> Vec<(StepArg, Formula)> {
         let node = self.node();
-        node.slots()
+        node.own_slots()
             .into_iter()
             .filter_map(|slot| match slot {
                 SlotId::Profile { arg, .. } => Some((arg, node.expr(slot)?.clone())),
@@ -480,7 +480,7 @@ impl HeldStep {
     pub fn rebased(&self, was: &Self, now: &Self) -> Self {
         let (old, new) = (was.node(), now.node());
         let mut held = self.node();
-        for slot in held.slots() {
+        for slot in held.own_slots() {
             let (Some(old), Some(new)) = (old.expr(slot), new.expr(slot)) else {
                 continue;
             };
@@ -488,7 +488,7 @@ impl HeldStep {
                 continue;
             };
             let Some(formula) = held.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if written_as(formula, old) {
                 *formula = new.clone();
@@ -529,12 +529,12 @@ impl HeldStep {
             return Err(HeldStepFault::Pen);
         }
         let mut node = self.node();
-        for slot in node.slots() {
+        for slot in node.own_slots() {
             let SlotId::Profile { arg, .. } = slot else {
                 continue;
             };
             let Some(formula) = node.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if formula.literal_or_zero().is_none() {
                 let value = reading(arg).ok_or(HeldStepFault::Unread(arg))?;
@@ -582,7 +582,7 @@ impl HeldStep {
                 .or_else(|| noted(arg))
         };
         let mut now = Self::fresh(step, notation, &shown)?.node();
-        for slot in now.slots() {
+        for slot in now.own_slots() {
             let SlotId::Profile { arg, .. } = slot else {
                 continue;
             };
@@ -590,7 +590,7 @@ impl HeldStep {
                 continue;
             };
             let Some(new) = now.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             let kept = old.literal_or_zero().is_none_or(|value| {
                 new.literal_or_zero().map(f64::to_bits) == Some(value.to_bits())
@@ -729,7 +729,7 @@ pub fn programs_written_as(a: &ProfileProgram<Formula>, b: &ProfileProgram<Formu
         return false;
     }
     let (a, b) = (Node::Profile(a.clone()), Node::Profile(b.clone()));
-    a.slots()
+    a.own_slots()
         .into_iter()
         .all(|slot| match (a.expr(slot), b.expr(slot)) {
             (Some(a), Some(b)) => written_as(a, b),
@@ -830,7 +830,7 @@ pub fn held_program(
     // a row; here it refuses.
     let held = Node::Profile(program.clone());
     let unwritten: Vec<SlotId> = held
-        .slots()
+        .own_slots()
         .into_iter()
         .filter(|slot| held.expr(*slot).is_none())
         .collect();

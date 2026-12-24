@@ -2,8 +2,9 @@
 id: a-departure-refusal-names-the-shared-edge-when-the-undecided-pair-lies-elsewhere
 kind: issue
 title: A Departure refusal says the faces touch through the shared edge when the undecided pair lies elsewhere
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -28,3 +29,7 @@ the text.
 Done when: a refusal of an undecided pair names where that pair lies
 (the two cells, or a point of them) beside the faces and what they
 share, and a row pins the text for a pair away from the shared edge.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-both-stuck-refusal-names-the-pairs-first-near-edge-not-the-vertex-it-is-stuck-at`
+
+`the-both-stuck-refusal-names-the-pairs-first-near-edge-not-the-vertex-it-is-stuck-at` now carries this finding, its evidence and what its fix needs.
