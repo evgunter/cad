@@ -16,8 +16,8 @@ use geom::{NurbsSurface, SurfaceKind};
 use geom_brep::ChartAxis;
 use geom_core::{Band, Tol};
 use topo::clearance::{
-    Budgets, CellBudget, CertificateArm, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding,
-    EngineRefusal, embedded,
+    Budgets, CellFloor, CertificateArm, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
+    embedded,
 };
 use topo::test_support::{
     barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_split_on_the_seam,
@@ -134,10 +134,13 @@ fn each_face_of_a_closed_wall_is_embedded() {
 const REST_READ: f64 = 5e-12;
 
 fn stopped_at_the_floor(read: &Embedding) -> bool {
-    let Embedding::Refused(EngineRefusal::Budget { stop, .. }) = read else {
-        return false;
-    };
-    matches!(stop, CellBudget::RunFloor { .. })
+    matches!(
+        read,
+        Embedding::Refused(EngineRefusal::Floor {
+            at: CellFloor::Run { .. },
+            ..
+        })
+    )
 }
 
 /// **Each face of a closed wall is embedded beside a cap**, the face across

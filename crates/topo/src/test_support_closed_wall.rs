@@ -455,9 +455,7 @@ pub fn read_from_another_edge(
     ring: usize,
     n: usize,
 ) -> Body<f64> {
-    let record = body.get_face(face).unwrap();
-    let mut loops = std::iter::once(record.outer).chain(record.rings.iter().copied());
-    let at = loops.nth(ring).unwrap();
+    let at = body.proven_face(face).loops().nth(ring).unwrap().0;
     let crate::LoopBoundary::Cycle { first } = body.get_loop(at).unwrap().boundary else {
         panic!("the loop has edges");
     };

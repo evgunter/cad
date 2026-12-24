@@ -7362,9 +7362,8 @@ fn boundary_at_home<T: Decide + CertifiedBounds>(
         v: home[1],
         twin: false,
     };
-    let record = f.record();
-    for ring in std::iter::once(&record.outer).chain(&record.rings) {
-        let own = decks.entry(*ring).or_default();
+    for (key, ..) in f.loops() {
+        let own = decks.entry(key).or_default();
         *own = home.compose(*own);
     }
     Ok(boundary_of(body, f.key(), &decks))
@@ -18485,7 +18484,9 @@ mod floor_rows {
         };
         let faces = vec![wall(1.0), wall(1.1)];
         let side = Side { body: &body, faces };
-        let windows = side.windows(Which::First).expect("each wall has a window");
+        let windows = side
+            .windows(Which::First, super::witness_band())
+            .expect("each wall has a window");
         let [x, y] = windows.of.as_slice() else {
             panic!("two walls")
         };
