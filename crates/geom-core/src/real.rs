@@ -2502,8 +2502,10 @@ pub mod bounds_allowlist {
     //! holds the bracket read in private fields behind one constructor
     //! bounded on a sole [`CertifiedBounds`](super::CertifiedBounds), which
     //! the compound matcher does not read. Each scalar's
-    //! `topo::AtRestPolicy::anchor_place` supplies it, and it travels down
-    //! the face measure's `Decide` chain as a value.
+    //! `topo::AtRestPolicy::anchor_place` supplies it. No production site
+    //! calls the slide since a cylinder's closed form reads its axis origin
+    //! as stored
+    //! (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
     //!
     //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
     //! an enclosure, anchoring at it whole widens the slid datum by that

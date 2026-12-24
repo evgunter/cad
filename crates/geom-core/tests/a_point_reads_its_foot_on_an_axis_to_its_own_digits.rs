@@ -175,10 +175,137 @@ fn an_f64_foot_reads_to_its_own_digits() {
     );
 }
 
+/// `x`'s neighbour `n` steps up or down.
+fn stepped(x: f64, n: i32) -> f64 {
+    (0..n.abs()).fold(x, |x, _| if n > 0 { x.next_up() } else { x.next_down() })
+}
+
+/// **A box about the inputs holds the foot of every corner**: each input
+/// widened by an ulp either way, by `1e-9` of itself, or by `1e-3`, alone
+/// or with the others, the enclosure holds the exact foot of the box's
+/// corners. Red with either derivative term of `Interval`'s foot dropped,
+/// or with the axis's lever read a half (run by hand).
+#[test]
+fn an_interval_foot_holds_the_foot_of_every_corner() {
+    for (n, q) in questions().into_iter().enumerate() {
+        let (at, by, o, k, r) = q;
+        let stated: Vec<f64> = [at, by, o, k].concat().into_iter().chain([r]).collect();
+        let ends = |x: f64, how: usize| match how {
+            0 => (stepped(x, -1), stepped(x, 1)),
+            1 => (x - 1e-9 * x.abs(), x + 1e-9 * x.abs()),
+            _ => (x - 1e-3 * (1.0 + x.abs()), x + 1e-3 * (1.0 + x.abs())),
+        };
+        // The inputs widened together, then each vector alone.
+        for how in 0..3 {
+            for wide in [0..13, 0..3, 3..6, 6..9, 9..12] {
+                let boxes: Vec<(f64, f64)> = stated
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &x)| {
+                        if wide.contains(&i) {
+                            ends(x, how)
+                        } else {
+                            (x, x)
+                        }
+                    })
+                    .collect();
+                let v = |i: usize| {
+                    core::array::from_fn(|j| Interval::from_bounds(boxes[i + j].0, boxes[i + j].1))
+                };
+                let foot = Interval::axis_foot(
+                    v(0),
+                    v(3),
+                    v(6),
+                    v(9),
+                    Interval::from_bounds(boxes[12].0, boxes[12].1),
+                );
+                // Every thirty-seventh of the corners, so each input's two
+                // ends meet each other's.
+                for corner in (0..1usize << 13).step_by(37) {
+                    let c = |i: usize| {
+                        if corner >> i & 1 == 1 {
+                            boxes[i].1
+                        } else {
+                            boxes[i].0
+                        }
+                    };
+                    let p = |i: usize| [c(i), c(i + 1), c(i + 2)];
+                    let exact = Exact::of((p(0), p(3), p(6), p(9), c(12)));
+                    for (i, x) in foot.radial.iter().enumerate() {
+                        assert!(
+                            exact.holds_radial(i, x.lo(), x.hi()),
+                            "question {n}, widened {how} over {wide:?}, corner {corner}: radial {i}"
+                        );
+                    }
+                    assert!(
+                        exact.holds_offset(foot.offset.lo(), foot.offset.hi()),
+                        "question {n}, widened {how} over {wide:?}, corner {corner}: offset"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **An enclosure's foot is as wide as its inputs, and charges the axis
+/// origin's distance for the axis's direction alone.** An axis along
+/// `(1, 2, 3)` whose origin stands 1 km down it, each component of its
+/// direction known to an ulp either way as a lifted frame's is, read at
+/// stated points: the foot is within that ulp times the kilometre of the
+/// exact one, where the plain formulas are over five times as wide. The
+/// point widened by `1e-9` adds its own width and nothing of the
+/// kilometre's.
+#[test]
+fn an_interval_foot_charges_the_origins_distance_to_the_direction_alone() {
+    let n = 14f64.sqrt();
+    let k = [1.0 / n, 2.0 / n, 3.0 / n];
+    let far = 1000.0;
+    let o = [0.5 - far * k[0], 0.1 - far * k[1], -0.2 - far * k[2]];
+    let at = [0.6, 0.05, 0.3];
+    let r = 0.25;
+    let at_pt = |v: [f64; 3]| v.map(Interval::from_f64);
+    let direction = k.map(|x| Interval::from_bounds(x.next_down(), x.next_up()));
+    let zero = [Interval::from_f64(0.0); 3];
+    let width = |x: Interval| x.hi() - x.lo();
+    let read = |at: [Interval; 3]| {
+        let foot = Interval::axis_foot(at, zero, at_pt(o), direction, Interval::from_f64(r));
+        let plain = plain_axis_foot(at, zero, at_pt(o), direction, Interval::from_f64(r));
+        let widest = |f: &AxisFoot<Interval>| {
+            f.radial
+                .iter()
+                .map(|&x| width(x))
+                .fold(width(f.offset), f64::max)
+        };
+        (widest(&foot), widest(&plain))
+    };
+    // The direction's widest box, two ulps of a component over a half.
+    let lever = 2.0 * f64::EPSILON * far;
+    let (foot, plain) = read(at_pt(at));
+    assert!(
+        foot <= 1.5 * lever,
+        "the foot reads {foot:e} wide, the lever {lever:e}"
+    );
+    assert!(
+        plain > 5.0 * foot,
+        "the plain foot {plain:e} against {foot:e}"
+    );
+    // A point on the axis has no direction from it, and reads as narrow.
+    let (on, _) = read(at_pt([0.5, 0.1, -0.2]).map(|x| x + Interval::from_bounds(-1e-16, 1e-16)));
+    assert!(
+        on <= 3.0 * lever,
+        "a point on the axis reads its foot {on:e} wide"
+    );
+    let by = 1e-9;
+    let (wide, _) = read(at.map(|x| Interval::from_bounds(x - by, x + by)));
+    assert!(
+        wide <= 2.0 * by * 3f64.sqrt() + 2.0 * lever,
+        "a point {by:e} either way reads its foot {wide:e} wide"
+    );
+}
+
 /// **An enclosure holds the foot, at stated points and around them**:
 /// at stated points it reads the exact expansions enclosed; widened by
-/// `1e-12` of each input, the plain enclosure, which holds the foot of
-/// the stated values too.
+/// `1e-12` of each input, it holds the foot of the stated values too.
 #[test]
 fn an_interval_foot_holds_the_exact_foot() {
     for q in questions() {

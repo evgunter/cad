@@ -2,10 +2,11 @@
 id: an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance
 kind: issue
 title: An interval cylinder face reads its anchor's offset from the axis through the plain foot, at the axis origin's distance
-status: open
+status: closed
 opened: 2026-12-18
 priority: P2
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -49,3 +50,22 @@ elsewhere), which is a trait change, so it is its own unit. Measure
 the two records above before and after; the width rows in
 `the_interval_lane_encloses_every_strip` and
 `a_seamless_band_reads_its_flux_to_its_records_digits` guard them now.
+
+## Closed, and its two widths are not this (NEARPOINT, `nearpoint/cylinder-axis`, 2026-12-24)
+
+`Real::axis_foot` at `Interval` now reads the exact foot at its inputs'
+middles and adds each input's width once, so the offset is as wide as
+the anchor itself, plus half an ulp of the axis's direction times the
+axis origin's distance. The snap that the cure above asks for is not
+needed.
+
+The two records' widths did not move, so the offset was not their cause:
+
+- the 1 km band's offset read `7.5e-12` wide and reads `4.5e-12`; its
+  flux is still `7.2e-3` of its area wide, and `5.8e-3` read about its
+  own vertex. Its rims are a kilometre across and a micrometre apart,
+  so their own rounding is what is left;
+- the needle's offset read `8.7e-16` to `1.6e-15` wide and reads
+  `1.6e-16` to `3.3e-16`; its flux is still `1.65e-7` of its area wide.
+  Its rims' points round at their coordinates, up to a metre, against a
+  radius of `1e-11`.

@@ -160,18 +160,23 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
             true,
         ));
     }
-    let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {
+        // A cylinder's record is read as stored: its axis origin may stand
+        // far along the axis, and would widen by the carry's rounding there.
+        Some((_, moved_loops)) if matches!(surface, Surface::Cylinder { .. }) => Ok((
+            geom_brep::props::cylinder_face_about(&surface, &loops, &moved_loops, centre, band)?,
+            true,
+        )),
         Some((surface, moved_loops)) => {
             let moved_held: Vec<Point3<Interval>> =
                 held.iter().map(|&p| moved_point(p, centre)).collect();
             Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band, place)?,
+                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
                 true,
             ))
         }
         None => {
-            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band, place)?;
+            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
         }
     }

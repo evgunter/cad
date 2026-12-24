@@ -910,10 +910,23 @@ impl Real for Interval {
         enclose_expansion(&e, 0.0)
     }
 
-    /// The exact expansions enclosed, and divided in interval arithmetic,
-    /// where every input is a stated point within `2^±100`
-    /// ([`crate::exact::axis_foot`]); the plain enclosure elsewhere,
-    /// which is sound.
+    /// **The exact foot at the inputs' middles, and each input's width once.**
+    /// At the middles the exact expansions are enclosed
+    /// ([`stated_axis_foot`]), which is the whole reading where every
+    /// input is a stated point. Elsewhere each input's distance from its
+    /// middle is added through the foot's derivatives (the mean value
+    /// theorem): with `s = (w·k)/|k|²`, `P` the projection across `k` and
+    /// `e = δw − s·δk`,
+    ///
+    /// ```text
+    /// radial = radial₀ + P·e − k·(radial·δk)/|k|²
+    /// offset = offset₀ + n·e − δr,    n = radial/|radial|
+    /// ```
+    ///
+    /// each met with the plain enclosure. So the foot is as wide as the
+    /// point, the radius, and the axis's direction levered by the
+    /// distance `s` along it, and rounds nothing at that distance. An
+    /// input unbounded, or past `2^±100`, reads the plain enclosure.
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],
@@ -921,36 +934,78 @@ impl Real for Interval {
         k: [Self; 3],
         r: Self,
     ) -> crate::AxisFoot<Self> {
-        let plain = || crate::real::plain_axis_foot(at, by, o, k, r);
-        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
-            Some([
-                stated_point(v[0])?,
-                stated_point(v[1])?,
-                stated_point(v[2])?,
-            ])
+        let plain = crate::real::plain_axis_foot(at, by, o, k, r);
+        // A box's middle, zero where that is too near zero for the
+        // expansions; a stated point's is itself.
+        let mid = |x: Self| -> Option<f64> {
+            if !x.is_finite_enclosure() {
+                return None;
+            }
+            stated_point(x).or_else(|| {
+                let m = crate::mid_param(x.0.lo(), x.0.hi());
+                Some(if m.abs() < 2f64.powi(-100) { 0.0 } else { m })
+            })
         };
-        let Some((pts, r_at)) = (|| {
-            Some((
-                [points(at)?, points(by)?, points(o)?, points(k)?],
-                stated_point(r)?,
-            ))
-        })() else {
-            return plain();
-        };
-        if !crate::real::axis_foot_in_range(pts, r_at) {
-            return plain();
-        }
-        let [at_p, by_p, o_p, k_p] = pts;
-        let Some((radial, big_k, stand)) = crate::exact::axis_foot(at_p, by_p, o_p, k_p, r_at)
+        let mids = |v: [Self; 3]| Some([mid(v[0])?, mid(v[1])?, mid(v[2])?]);
+        let Some((pts, r_at)) = (|| Some(([mids(at)?, mids(by)?, mids(o)?, mids(k)?], mid(r)?)))()
         else {
-            return plain();
+            return plain;
         };
-        let big_k = enclose_expansion(&big_k, 0.0);
-        let radial = radial.map(|e| enclose_expansion(&e, 0.0) / big_k);
+        let Some(centre) = stated_axis_foot(pts, r_at) else {
+            return plain;
+        };
+        let stated = |x: &Self| stated_point(*x).is_some();
+        if [at, by, o, k].iter().flatten().all(stated) && stated(&r) {
+            return centre;
+        }
+        // The derivatives are read over each box and its middle, which a
+        // middle taken at zero may stand outside.
+        let hull = |x: Self, m: f64| Self::from_bounds(x.0.lo().min(m), x.0.hi().max(m));
+        let off = |x: Self, m: f64| x - Self::from_bounds(m, m);
+        let [at_m, by_m, o_m, k_m] = pts;
+        let k_h: [Self; 3] = core::array::from_fn(|i| hull(k[i], k_m[i]));
+        let w: [Self; 3] = core::array::from_fn(|i| {
+            (hull(at[i], at_m[i]) - hull(o[i], o_m[i])) + hull(by[i], by_m[i])
+        });
+        let dot = |a: [Self; 3], b: [Self; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let big_k = k_h[0].powi(2) + k_h[1].powi(2) + k_h[2].powi(2);
+        let s = dot(w, k_h) / big_k;
+        let dk: [Self; 3] = core::array::from_fn(|i| off(k[i], k_m[i]));
+        let e: [Self; 3] = core::array::from_fn(|i| {
+            off(at[i], at_m[i]) + off(by[i], by_m[i]) - off(o[i], o_m[i]) - s * dk[i]
+        });
+        let across: [Self; 3] = core::array::from_fn(|i| w[i] - s * k_h[i]);
+        let turned = dot(across, dk);
+        let radial: [Self; 3] = core::array::from_fn(|i| {
+            let (j, l) = ((i + 1) % 3, (i + 2) % 3);
+            // `P`'s row: `1 − kᵢ²/|k|²` on the diagonal, read as the other
+            // two squares over `|k|²`.
+            let kept = (k_h[j].powi(2) + k_h[l].powi(2)) / big_k * e[i]
+                - k_h[i] / big_k * (k_h[j] * e[j] + k_h[l] * e[l]);
+            centre.radial[i] + (kept - k_h[i] / big_k * turned)
+        });
         let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+        let unit = Self::from_bounds(-1.0, 1.0);
+        let n = radial.map(|x| {
+            let d = x / rho;
+            if d.is_finite_enclosure() {
+                Self::from_bounds(d.0.lo().max(-1.0), d.0.hi().min(1.0))
+            } else {
+                unit
+            }
+        });
+        let offset = centre.offset + (dot(n, e) - off(r, r_at));
+        // The plain offset of a box about the axis takes the root of a sum
+        // its rounding may carry past zero, and is then not certified;
+        // this one is, since every input is.
+        let met = |p: Self, q: Self| match (q.is_finite_enclosure(), p.is_certified()) {
+            (true, true) => Self::meet_readings(p, || q),
+            (true, false) => q,
+            (false, _) => p,
+        };
         crate::AxisFoot {
-            radial,
-            offset: enclose_expansion(&stand, 0.0) / (big_k.powi(2) * (rho + r)),
+            radial: core::array::from_fn(|i| met(plain.radial[i], radial[i])),
+            offset: met(plain.offset, offset),
         }
     }
 
@@ -1889,6 +1944,28 @@ fn stated_points(m: &[[Interval; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 fn stated_point(x: Interval) -> Option<f64> {
     let (lo, hi) = (x.0.lo(), x.0.hi());
     (x.is_certified() && lo.to_bits() == hi.to_bits() && lo.is_finite()).then_some(lo)
+}
+
+/// The exact foot of stated inputs ([`crate::exact::axis_foot`]),
+/// enclosed and divided in interval arithmetic; `None` where one is past
+/// `2^±100` or an expansion is not finite.
+fn stated_axis_foot([at, by, o, k]: [[f64; 3]; 4], r: f64) -> Option<crate::AxisFoot<Interval>> {
+    if !crate::real::axis_foot_in_range([at, by, o, k], r) {
+        return None;
+    }
+    let (radial, big_k, stand) = crate::exact::axis_foot(at, by, o, k, r)?;
+    let big_k = enclose_expansion(&big_k, 0.0);
+    let radial = radial.map(|e| enclose_expansion(&e, 0.0) / big_k);
+    // A sum of squares is no less than zero, which its outward rounding
+    // may cross for a point on the axis.
+    let squares = radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2);
+    let rho = squares.max(<Interval as Real>::zero()).sqrt();
+    // from_f64: concrete — the stated radius
+    let r = <Interval as Real>::from_f64(r);
+    Some(crate::AxisFoot {
+        radial,
+        offset: enclose_expansion(&stand, 0.0) / (big_k.powi(2) * (rho + r)),
+    })
 }
 
 /// An exact expansion's value, widened by `±slack`, enclosed: every

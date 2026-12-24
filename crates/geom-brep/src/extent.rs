@@ -118,8 +118,8 @@ pub enum Forgets<T: Real> {
 /// a reading that consumes the datum takes it from, so a reading over a
 /// face or a verdict over an extent levers nothing past that extent
 /// (`[tolerance.epsilon]`). The one re-anchoring: the coincidence
-/// verdict passes the extent's centre, a face's measure a point of the
-/// face ([`surface_anchored_at`]).
+/// verdict passes the extent's centre. A face's measure re-anchors
+/// nothing: it reads its record as stored.
 #[must_use]
 pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>) -> Point3<T> {
     match forgets {
@@ -225,8 +225,8 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// widen the anchored datum by its lever along the orbit. The place is
 /// chosen here, and leaves only inside the anchored datum, which carries
 /// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
-/// as a point reads the place (the cylinder face's flux does,
-/// `work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
+/// as a point reads the place. No production reading takes it
+/// (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
 /// With no door (a point scalar, a scalar that carries a tangent), the
 /// anchor is `at` itself.
 #[must_use]

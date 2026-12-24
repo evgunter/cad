@@ -18,7 +18,7 @@ use geom::Curve3;
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
 use super::closure::{VERTEX_SLACK, closed_form_windings};
-use super::{TorusPiece, TorusStep, cylinder_windings, torus_chart_loop};
+use super::{CylinderRecord, TorusPiece, TorusStep, cylinder_windings, torus_chart_loop};
 use crate::props::{LoopEdge, PropsError};
 
 fn band() -> Band {
@@ -66,9 +66,11 @@ fn cylinder_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 1]>, Props
         (T::one(), -T::tau()),
     ];
     cylinder_windings(
-        p(0.0, 0.0, 0.0),
-        v(0.0, 0.0, 1.0),
-        T::one(),
+        CylinderRecord::stored(
+            p(0.0, 0.0, 0.0),
+            geom_core::UnitVec3::checked(v(0.0, 0.0, 1.0)),
+            T::one(),
+        ),
         &[&lower, &upper],
         &rims,
         &[(0, T::zero()), (1, T::zero())],
@@ -218,7 +220,8 @@ fn far_patch<T: Decide>(
             [(T::zero(), d), (T::one(), -T::from_f64(span))],
         )
     };
-    cylinder_windings(o, n, r, &[&edges], &rims, &[(0, T::from_f64(2.0))], band)
+    let record = CylinderRecord::stored(o, geom_core::UnitVec3::checked(n), r);
+    cylinder_windings(record, &[&edges], &rims, &[(0, T::from_f64(2.0))], band)
 }
 
 /// **A far partial rim's carried turn off its ends refuses**, walked

@@ -193,13 +193,21 @@ fn framed(
     (surface, build)
 }
 
+/// A circle's stored centre.
+#[allow(clippy::disallowed_methods)]
+fn stored_centre(carrier: &geom::Curve3<f64>) -> Option<geom_core::Point3<f64>> {
+    match carrier {
+        geom::Curve3::Circle(c) => Some(c.frame().origin()),
+        _ => None,
+    }
+}
+
 /// **A tilted axis off the world origin keeps the conditioning.** The
 /// axis `(1, 2, 2)/3` through `(3, −2, 5)`; a 4 mm face 40 m along it.
 /// The rim levels are recovered from the carriers' centres against the
 /// face's anchor (`(c − a)·â`), 4 mm apart, so the axis origin 40 m
-/// away levers no rounding into the height; the row's 1e-12 holds the
-/// product form's own `40.004 − 40`, and the props form adds no
-/// cancellation of its own.
+/// away levers no rounding into the height: the area is the one its
+/// rims' stored centres bound, to `1e-14` of itself.
 #[test]
 fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
     let s = 1.0 / 3.0;
@@ -210,17 +218,26 @@ fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
         [2.0 * s, s, -2.0 * s],
     );
     let (u, v) = ((0.2, 1.1), (40.0, 40.004));
-    let fc = curved_face(
-        &surface,
-        &build(u, v, true, 0),
-        geom_brep::FaceSense::ALONG,
-        band(),
+    let edges = build(u, v, true, 0);
+    let fc = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band())
+        .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
+    let centres: Vec<geom_core::Point3<f64>> = edges
+        .iter()
+        .filter_map(|e| stored_centre(&e.carrier))
+        .collect();
+    let [lo, hi] = centres[..] else {
+        panic!("a rectangle has two rims");
+    };
+    let height = geom_core::exact::Expansion::difference_dot(
+        [hi.x, hi.y, hi.z],
+        [lo.x, lo.y, lo.z],
+        [s, 2.0 * s, 2.0 * s],
     )
-    .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
-    let area = 0.7 * (u.1 - u.0) * (v.1 - v.0);
+    .estimate();
+    let area = 0.7 * (u.1 - u.0) * height;
     assert!(
-        ((fc.area - area) / area).abs() <= 1e-12,
-        "area {} against the product form {area}",
+        ((fc.area - area) / area).abs() <= 1e-14,
+        "area {} against its rims' {area}",
         fc.area
     );
 }

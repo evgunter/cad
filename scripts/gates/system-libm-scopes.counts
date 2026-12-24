@@ -107,7 +107,7 @@ crates/topo/src/merge_faces.rs 1
 crates/topo/src/offset_axial.rs 5
 crates/topo/src/pcurves/site.rs 1
 crates/topo/src/pcurves_rings.rs 1
-crates/topo/src/props.rs 6
+crates/topo/src/props.rs 5
 crates/topo/src/readback.rs 1
 crates/topo/src/region.rs 4
 crates/topo/src/replace_face.rs 1

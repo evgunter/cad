@@ -30,8 +30,8 @@ use geom::Curve3;
 use geom::Surface;
 use geom_core::period::{Exact, Extent, NotForward, TurnRate, TurnRows};
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin, Point3, Real,
-    RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
+    AxisFoot, Band, Decide, Decided, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin,
+    Point3, Real, RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
 };
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
@@ -627,7 +627,11 @@ pub fn iso_rectangle_sides<T: Decide>(
         }),
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            let b = cylinder_boundary(origin, axis, radius.get(), outer, band)?;
+            let level_from = cylinder_anchor(&[outer])
+                .map_err(|_| empty_boundary())?
+                .lever;
+            let record = CylinderRecord::stored(origin, axis, radius.get());
+            let b = cylinder_boundary(record, level_from, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
@@ -708,11 +712,7 @@ enum IsoChart<T: Real> {
 /// The cylinder and the cone: generators (lines) and rims (circles).
 #[derive(Clone, Copy)]
 enum RuledChart<T: Real> {
-    Cylinder {
-        origin: Point3<T>,
-        axis: Vec3<T>,
-        radius: T,
-    },
+    Cylinder(CylinderRecord<T>),
     Cone {
         apex: Point3<T>,
         axis: Vec3<T>,
@@ -742,14 +742,75 @@ enum Ruled<T: Real> {
     Circle(geom::Circle<T>),
 }
 
+/// **A cylinder's record as its faces read it**: the axis origin as
+/// stored, wherever along the axis it stands, and the carry its face's
+/// loops were moved by. Every point is read against the record through
+/// its own foot ([`Self::foot`]), so the origin is read by an error-free
+/// difference alone and is never slid along the axis nor moved with the
+/// loops, each of which would round it at its own distance.
+#[derive(Clone, Copy)]
+struct CylinderRecord<T: Real> {
+    origin: Point3<T>,
+    axis: UnitVec3<T>,
+    radius: T,
+    /// The face's loops are the stored ones moved by `−carry`.
+    carry: Vec3<T>,
+}
+
+impl<T: Real> CylinderRecord<T> {
+    /// The record as stored, its face's loops with it.
+    fn stored(origin: Point3<T>, axis: UnitVec3<T>, radius: T) -> Self {
+        Self {
+            origin,
+            axis,
+            radius,
+            carry: Vec3::zero(),
+        }
+    }
+
+    /// The point `p` of the face, as its loops are carried, read against
+    /// the axis: its offset from its foot and its standing off the
+    /// cylinder ([`Real::axis_foot`] of `(p − origin) + carry`).
+    fn foot(self, p: Point3<T>) -> AxisFoot<T> {
+        T::axis_foot(
+            coords(p),
+            [self.carry.x, self.carry.y, self.carry.z],
+            coords(self.origin),
+            [self.axis.get().x, self.axis.get().y, self.axis.get().z],
+            self.radius,
+        )
+    }
+
+    /// The point `p`'s offset from its foot on the axis.
+    fn arm(self, p: Point3<T>) -> Vec3<T> {
+        across(&self.foot(p))
+    }
+
+    /// How far along the axis `p` stands from `from`, two points of the
+    /// face: one difference of the two, read error-free
+    /// ([`Real::difference_dot`]), so the axis origin is not read.
+    fn rise(self, p: Point3<T>, from: Point3<T>) -> T {
+        let k = self.axis.get();
+        T::difference_dot(coords(p), coords(from), [k.x, k.y, k.z])
+    }
+}
+
+fn coords<T: Real>(p: Point3<T>) -> [T; 3] {
+    [p.x, p.y, p.z]
+}
+
+/// A foot's radial offset as a vector.
+fn across<T: Real>(foot: &AxisFoot<T>) -> Vec3<T> {
+    let [x, y, z] = foot.radial;
+    Vec3::new(x, y, z)
+}
+
 impl<T: Real> IsoChart<T> {
     fn of(surface: &Surface<T>) -> Option<Self> {
         match *surface {
-            Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder {
-                origin: frame.origin(),
-                axis: frame.axis(),
-                radius: radius.get(),
-            })),
+            Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
+                CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
+            ))),
             Surface::Cone { frame, half_angle } => Some(Self::Ruled(RuledChart::Cone {
                 apex: frame.origin(),
                 axis: frame.axis(),
@@ -810,17 +871,13 @@ fn wall_gap<T: Real>(w: Vec3<T>, radius: T) -> T {
 }
 
 impl<T: Real> RuledChart<T> {
-    /// The point `p`'s distance from the surface: from the cylinder
-    /// `|‖w‖ − R|` for its offset `w` from the axis ([`wall_gap`]); from
-    /// the cone (both nappes), `|ρ·cos α − |h|·sin α|`, `ρ` and `h` the
-    /// point's radius and height about the axis from the apex.
+    /// The point `p`'s distance from the surface: from the cylinder its
+    /// standing off it ([`CylinderRecord::foot`]); from the cone (both
+    /// nappes), `|ρ·cos α − |h|·sin α|`, `ρ` and `h` the point's radius
+    /// and height about the axis from the apex.
     fn distance(self, p: Point3<T>) -> T {
         match self {
-            Self::Cylinder {
-                origin,
-                axis,
-                radius,
-            } => wall_gap(about_axis(p, origin, axis).0, radius),
+            Self::Cylinder(record) => record.foot(p).offset.abs(),
             Self::Cone {
                 apex,
                 axis,
@@ -844,7 +901,7 @@ impl<T: Real> RuledChart<T> {
             Curve3::Circle(circle) => Ok(Ruled::Circle(circle)),
             Curve3::Ellipse(..) => Err(PropsError::NotIsoRectangle {
                 what: match self {
-                    Self::Cylinder { .. } => {
+                    Self::Cylinder(_) => {
                         "cylinder boundary carries an ellipse arc (curved cut) — route through \
                          topo::mass_properties, whose quadrature lane consumes the stored \
                          pcurves this key-free pass cannot see"
@@ -1398,7 +1455,8 @@ fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsE
 ///   (`RimRead::AxisParallel`): `‖n_c × â‖·r_c`, the tilt levered over
 ///   the rim circle (`rim`);
 /// - rim centre **on the axis line** (`RimRead::CenterOnAxis`):
-///   its distance across the axis ([`across_axis`]).
+///   its distance across the axis ([`across_axis`]; `off_axis`, for a
+///   caller that reads it otherwise, [`require_rim_incidence_at`]).
 ///
 /// These are the circle's deviation from the iso rim, not its distance
 /// from the surface, so a miss is the inventory's: every caller has
@@ -1412,6 +1470,18 @@ fn require_rim_incidence<T: Decide>(
     axis: Vec3<T>,
     band: Band,
 ) -> Result<(), PropsError> {
+    require_rim_incidence_at(across_axis(w, axis), n_c, rim, axis, band)
+}
+
+/// [`require_rim_incidence`] of a rim whose centre stands `off_axis` off
+/// the axis.
+fn require_rim_incidence_at<T: Decide>(
+    off_axis: T,
+    n_c: Vec3<T>,
+    rim: Lever<T>,
+    axis: Vec3<T>,
+    band: Band,
+) -> Result<(), PropsError> {
     require_zero(
         RimRead::AxisParallel,
         Margin::levered(n_c.cross(axis).norm(), rim),
@@ -1420,7 +1490,7 @@ fn require_rim_incidence<T: Decide>(
     )?;
     require_zero(
         RimRead::CenterOnAxis,
-        Margin::of(across_axis(w, axis)),
+        Margin::of(off_axis),
         band,
         Premise::Inventory,
     )
@@ -1433,8 +1503,9 @@ fn require_rim_incidence<T: Decide>(
 /// it at full size, but only as far as the scalar can see the width
 /// lies along the axis: at `Interval` a box keeps a width along an
 /// oblique axis in every coordinate, and the cross product does not
-/// cancel that
-/// (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
+/// cancel that. A cylinder, whose axis point may stand far from the rim,
+/// reads its rims' centres by their feet instead
+/// ([`CylinderRecord::foot`]).
 fn across_axis<T: Real>(w: Vec3<T>, axis: Vec3<T>) -> T {
     w.cross(axis).norm() / axis.norm()
 }
@@ -1867,23 +1938,83 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// `A` the chart area ([`cylinder_chart`]). Each loop is summed with its own
 /// winding and no sense bit is read: the traversal carries the side. The
 /// axis origin is no lever of any term: it enters only through the
-/// anchor's offset from the axis, read error-free ([`Real::axis_foot`]),
-/// so a face's reading is its own wherever its record is anchored.
+/// offsets of the face's own points from the axis, read error-free
+/// ([`CylinderRecord::foot`]; the anchor's, `foot`,
+/// [`cylinder_anchor_foot`]), so a face's reading is its own wherever its
+/// record is anchored.
 fn cylinder_face<T: Decide>(
-    origin: Point3<T>,
-    axis: UnitVec3<T>,
-    radius: T,
+    record: CylinderRecord<T>,
+    foot: &AxisFoot<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     let anchor = cylinder_anchor(loops)?;
-    let chart = cylinder_chart(origin, axis, radius, loops, anchor, band)?;
+    let chart = cylinder_chart(record, loops, anchor, band)?;
     let va = cylinder_vector_area(loops, anchor.lever)?;
-    let shape = cylinder_shape(origin, axis.get(), radius, anchor, &chart.rims, va);
+    let shape = cylinder_shape(record.axis.get(), record.radius, foot, &chart.rims, va);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) + shape,
-        area: radius * chart.area.abs(),
+        area: record.radius * chart.area.abs(),
     })
+}
+
+/// **A cylinder face's anchor read against its record as stored**: the
+/// foot [`cylinder_shape`] takes. It moves with no carry of the face, so
+/// a face read about another point reads it before its loops are carried
+/// there ([`cylinder_face_about`]).
+fn cylinder_anchor_foot<T: Real>(
+    origin: Point3<T>,
+    axis: Vec3<T>,
+    radius: T,
+    anchor: &FaceAnchor<T>,
+) -> AxisFoot<T> {
+    let arr = |v: Vec3<T>| [v.x, v.y, v.z];
+    T::axis_foot(
+        coords(anchor.lever),
+        arr(anchor.offset),
+        coords(origin),
+        arr(axis),
+        radius,
+    )
+}
+
+/// **A cylinder face's flux about the point `about`, and its area**, from
+/// its record as stored and its `loops` as stored, `carried` those same
+/// loops moved by `−about`. Everything the closed form sums is read off
+/// the carried loops, so its width is the face's own size's wherever the
+/// body sits; the record is not carried, since its axis origin may stand
+/// far from the face and would round at that distance
+/// (`[geom-brep.face-anchored.shape]`). The same reading a plane's record
+/// takes ([`super::planar_face_at_offset`]).
+///
+/// # Errors
+///
+/// As [`curved_face`]; [`PropsError::Defect`] on a surface that is no
+/// cylinder.
+pub fn cylinder_face_about<T: Decide>(
+    surface: &Surface<T>,
+    loops: &[Vec<LoopEdge<T>>],
+    carried: &[Vec<LoopEdge<T>>],
+    about: Point3<T>,
+    band: Band,
+) -> Result<FaceContribution<T>, PropsError> {
+    let Surface::Cylinder { frame, radius, .. } = *surface else {
+        return Err(PropsError::Defect {
+            what: "cylinder_face_about called on a surface that is no cylinder",
+        });
+    };
+    if !loops.iter().any(|l| crate::chart_image::bounds_area(l)) {
+        return Err(PropsError::DegenerateFace);
+    }
+    let (origin, axis, radius) = (frame.origin(), frame.axis_unit(), radius.get());
+    let anchor = super::loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
+    let foot = cylinder_anchor_foot(origin, axis.get(), radius, &anchor);
+    let carried: Vec<&[LoopEdge<T>]> = carried.iter().map(Vec::as_slice).collect();
+    let record = CylinderRecord {
+        carry: about - Point3::origin(),
+        ..CylinderRecord::stored(origin, axis, radius)
+    };
+    cylinder_face(record, &foot, &carried, band)
 }
 
 /// **A cylinder face's boundary vector area**, `Σ_loops (1/2)∮(p − l)×dp`
@@ -1984,9 +2115,9 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 /// Read the other way, a rim reads its exact negative. The second term
 /// reads `d` error-free at `f64` ([`Real::axis_foot`]): the anchor stands
 /// within the vertices' rounding of the wall, and `d` is read to its own
-/// digits wherever the axis origin lies. An enclosure reads `d` through
-/// the plain foot, since the anchor it reads is no stated point
-/// (`work/nearpoint/an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance.md`).
+/// digits wherever the axis origin lies. An enclosure reads `d` as wide
+/// as the anchor, the radius, and the axis's direction levered by the
+/// axis origin's distance along it.
 ///
 /// This form serves an anchor more than half the radius from the axis,
 /// a wall spanning little of its circle, where `R²·A` and `ρ·(A⃗·e)`
@@ -1995,24 +2126,13 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 /// integrand `R − w⊥·n` stays above `R/2`, and it needs no `e`, which an
 /// anchor on the axis does not have.
 fn cylinder_shape<T: Decide>(
-    origin: Point3<T>,
     axis: Vec3<T>,
     radius: T,
-    anchor: FaceAnchor<T>,
+    foot: &AxisFoot<T>,
     rims: &[ChartRim<T>],
     va: Vec3<T>,
 ) -> T {
-    let arr = |v: Vec3<T>| [v.x, v.y, v.z];
-    let pt = |p: Point3<T>| [p.x, p.y, p.z];
-    let foot = T::axis_foot(
-        pt(anchor.lever),
-        arr(anchor.offset),
-        pt(origin),
-        arr(axis),
-        radius,
-    );
-    let [rx, ry, rz] = foot.radial;
-    let radial = Vec3::new(rx, ry, rz);
+    let radial = across(foot);
     let rho = radial.norm();
     // On the axis the far form below goes unread, but is still
     // evaluated: the first rim's direction from its centre stands for
@@ -2058,13 +2178,16 @@ fn cylinder_shape<T: Decide>(
 /// give them.
 type RimCircle<T> = (Point3<T>, (Point3<T>, Point3<T>));
 
+/// An edge's traversal ends, and each one's offset from the axis.
+type RimEnds<T> = ((Point3<T>, Point3<T>), (Vec3<T>, Vec3<T>));
+
 /// One rim of a cylinder face as its chart reads it ([`cylinder_chart`]).
 #[derive(Clone, Copy)]
 struct ChartRim<T: Real> {
-    /// The rim's level less the face anchor's, `(c − a)·k`, read as one
-    /// difference of the stored centre and the anchor's lever
-    /// ([`Real::difference_dot`]) and the anchor's short offset: a short
-    /// face's height carries its own digits wherever the face lies.
+    /// The rim's level less the face anchor's, `(c − a)·k`: its level from
+    /// the anchor's lever ([`CylinderRecord::rise`]) less the anchor's
+    /// short offset along `k`. So a short face's height carries its own
+    /// digits wherever the face lies.
     rise: T,
     /// Its signed turn `Δu` about the axis, in its traversal.
     du: T,
@@ -2124,18 +2247,13 @@ struct CylinderChart<T: Real> {
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 fn cylinder_chart<T: Decide>(
-    origin: Point3<T>,
-    axis: UnitVec3<T>,
-    radius: T,
+    record: CylinderRecord<T>,
     loops: &[&[LoopEdge<T>]],
     anchor: FaceAnchor<T>,
     band: Band,
 ) -> Result<CylinderChart<T>, PropsError> {
-    let k = axis.get();
-    let (pt, arr) = (|p: Point3<T>| [p.x, p.y, p.z], |v: Vec3<T>| [v.x, v.y, v.z]);
-    let rise_of = |centre: Point3<T>| {
-        T::difference_dot(pt(centre), pt(anchor.lever), arr(k)) - anchor.offset.dot(k)
-    };
+    let radius = record.radius;
+    let below = anchor.offset.dot(record.axis.get());
     let mut rims: Vec<ChartRim<T>> = Vec::new();
     let mut levels = Vec::new();
     let mut length = T::zero();
@@ -2146,7 +2264,7 @@ fn cylinder_chart<T: Decide>(
         let length_before = length;
         // The carriers first: an edge off the surface, or one this
         // closed form has no arm for, refuses as itself.
-        let b = cylinder_boundary(origin, axis, radius, edges, band)?;
+        let b = cylinder_boundary(record, anchor.lever, edges, band)?;
         for e in edges.iter() {
             if !e.carrier.is_curved() {
                 length = length + (e.p1() - e.p0()).norm();
@@ -2169,7 +2287,7 @@ fn cylinder_chart<T: Decide>(
         }
         for (rim, (centre, (start, end))) in b.rims.iter().zip(circles) {
             rims.push(ChartRim {
-                rise: rise_of(centre),
+                rise: rim.level.0 - below,
                 du: rim.d_u_sign.unit::<T>() * rim.dt.get(),
                 start,
                 end,
@@ -2180,7 +2298,7 @@ fn cylinder_chart<T: Decide>(
         spans.push((first_rim, length - length_before));
     }
     let turns: Vec<(T, T)> = rims.iter().map(|r| (r.rise, r.du)).collect();
-    let windings = cylinder_windings(origin, k, radius, loops, &turns, &spans, band)?;
+    let windings = cylinder_windings(record, loops, &turns, &spans, band)?;
     let (lo, hi) = min_max(levels.iter().copied())?;
     require_extent(Margin::of(hi - lo), band)?;
     if rims.is_empty() {
@@ -2226,14 +2344,13 @@ pub fn strip_area<T: Real>(runs: impl IntoIterator<Item = (T, T)>, anchor: T) ->
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 fn cylinder_windings<T: Decide>(
-    origin: Point3<T>,
-    axis: Vec3<T>,
-    radius: T,
+    record: CylinderRecord<T>,
     loops: &[&[LoopEdge<T>]],
     rims: &[(T, T)],
     spans: &[(usize, T)],
     band: Band,
 ) -> Result<Vec<[i64; 1]>, PropsError> {
+    let (axis, radius) = (record.axis.get(), record.radius);
     // The axis inside each rim carried to it, read at the rim's own
     // radius (the least of them decides for all): the surface's may be
     // up to `ε` less, and a cylinder narrower than `Kε` whose rims the
@@ -2268,34 +2385,38 @@ fn cylinder_windings<T: Decide>(
                 what: "a cylinder loop whose circles and parsed rims differ in number",
             };
             let mut rim_turns = rims[start..end].iter().map(|&(_, du)| du);
-            let pieces = edges
+            // Each edge's traversal ends and their offsets from the axis.
+            let ends: Vec<RimEnds<T>> = edges
                 .iter()
                 .map(|e| {
-                    let ends = e.traversal_ends();
+                    let (a, b) = e.traversal_ends();
+                    ((a, b), (record.arm(a), record.arm(b)))
+                })
+                .collect();
+            let pieces = edges
+                .iter()
+                .zip(&ends)
+                .map(|(e, &(at, arms))| {
                     Ok([match e.carrier {
                         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
                             let frame = the_circle.frame();
                             let center = frame.origin();
                             let du = rim_turns.next().ok_or(mismatch.clone())?;
-                            EdgeTurn::carried(axis, origin, center, du, ends, radius)
+                            EdgeTurn::carried_to(axis, center, du, at, arms, radius)
                         }
-                        _ => EdgeTurn::short(axis, ends.0 - origin, ends.1 - origin, radius),
+                        _ => EdgeTurn::short(axis, arms.0, arms.1, radius),
                     }])
                 })
                 .collect::<Result<Vec<_>, PropsError>>()?;
             if rim_turns.next().is_some() {
                 return Err(mismatch);
             }
-            let joints = edges
+            let joints = ends
                 .iter()
-                .zip(edges.iter().cycle().skip(1))
-                .map(|(e, next)| {
-                    let a = e.traversal_ends().1 - origin;
-                    let b = next.traversal_ends().0 - origin;
-                    Joint {
-                        turn: [(turn_about(axis, a, b), radius)],
-                        flat: (b - a).dot(axis),
-                    }
+                .zip(ends.iter().cycle().skip(1))
+                .map(|(&((_, a), (_, from)), &((b, _), (to, _)))| Joint {
+                    turn: [(turn_about(axis, from, to), radius)],
+                    flat: record.rise(b, a),
                 })
                 .collect();
             Ok(ChartLoop {
@@ -2411,7 +2532,8 @@ fn cylinder_material_sign<T: Decide>(
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
-    let chart = cylinder_chart(origin, axis, radius, loops, cylinder_anchor(loops)?, band)?;
+    let record = CylinderRecord::stored(origin, axis, radius);
+    let chart = cylinder_chart(record, loops, cylinder_anchor(loops)?, band)?;
     chart_area_side(radius * chart.area, chart.length, band)
 }
 
@@ -2469,7 +2591,14 @@ pub fn curved_face_holding<T: Decide>(
         }),
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            cylinder_face(origin, axis, radius.get(), loops, band)
+            let radius = radius.get();
+            let foot = cylinder_anchor_foot(origin, axis.get(), radius, &cylinder_anchor(loops)?);
+            cylinder_face(
+                CylinderRecord::stored(origin, axis, radius),
+                &foot,
+                loops,
+                band,
+            )
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -2672,48 +2801,47 @@ pub fn closed_surface<T: Real>(
     })
 }
 
-/// **A segment's greatest distance from a cylinder of `radius`**, `q0`
-/// and `q1` its ends' offsets from the axis: the ends' residuals
-/// ([`geom_core::radius_gap`], zero forms for ends built on the wall),
-/// and how far the segment sags inside between them ([`radial_sag`]).
-fn segment_off_cylinder<T: Real>(q0: Vec3<T>, q1: Vec3<T>, radius: T) -> T {
-    let (f0, f1) = (q0.radius_gap(radius), q1.radius_gap(radius));
-    f0.abs().max(f1.abs()).max(radial_sag(q0, q1) - f0.min(f1))
+/// **A segment's greatest distance from a cylinder**, `foot0` and
+/// `foot1` its ends read against it: the ends' standings (zero forms for
+/// ends built on the wall), and how far the segment sags inside between
+/// them ([`radial_sag`]).
+fn segment_off_cylinder<T: Real>(foot0: &AxisFoot<T>, foot1: &AxisFoot<T>) -> T {
+    let (f0, f1) = (foot0.offset, foot1.offset);
+    f0.abs()
+        .max(f1.abs())
+        .max(radial_sag(across(foot0), across(foot1)) - f0.min(f1))
 }
 
 /// Classify a cylinder face's boundary into (rims, iso-levels) — the
 /// shared parse consumed by both the flux closed form and
-/// [`boundary_material_sign`].
+/// [`boundary_material_sign`]. Its levels are counted from `level_from`,
+/// a point of the face ([`CylinderRecord::rise`]), so a short face's
+/// height keeps its own digits wherever its record's origin stands.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 fn cylinder_boundary<T: Decide>(
-    origin: Point3<T>,
-    axis: UnitVec3<T>,
-    radius: T,
+    record: CylinderRecord<T>,
+    level_from: Point3<T>,
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
     let mut rims = Vec::new();
     let mut levels = Vec::new();
     let mut sides = Vec::with_capacity(edges.len());
-    let chart = RuledChart::Cylinder {
-        origin,
-        axis: axis.get(),
-        radius,
-    };
+    let CylinderRecord { axis, radius, .. } = record;
+    let chart = RuledChart::Cylinder(record);
     for e in edges {
         match chart.read(e, band)? {
             Ruled::Line(line) => {
                 // Incidence at the true distance from the cylinder over
                 // the span: the ends' radial residuals, and how far the
                 // segment sags inside between them ([`radial_sag`]).
-                let radial = |p: Point3<T>| geom::Line { origin, dir: axis }.offset(p);
-                let (q0, q1) = (radial(e.p0()), radial(e.p1()));
+                let (p0, p1) = (e.p0(), e.p1());
                 require_zero(
                     MeridianRead::OnSurface,
-                    Margin::of(segment_off_cylinder(q0, q1, radius)),
+                    Margin::of(segment_off_cylinder(&record.foot(p0), &record.foot(p1))),
                     band,
                     Premise::OnSurface,
                 )?;
@@ -2722,7 +2850,7 @@ fn cylinder_boundary<T: Decide>(
                 // the tangent plane leaves the ruling through its start to
                 // first order while it leaves the cylinder to second.
                 let start = geom::Line {
-                    origin: e.p0(),
+                    origin: p0,
                     dir: line.dir,
                 };
                 require_zero(
@@ -2731,8 +2859,8 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::Inventory,
                 )?;
-                levels.push(LengthLevel((e.p0() - origin).dot(axis.get())));
-                levels.push(LengthLevel((e.p1() - origin).dot(axis.get())));
+                levels.push(LengthLevel(record.rise(p0, level_from)));
+                levels.push(LengthLevel(record.rise(p1, level_from)));
                 sides.push(IsoFamily::U);
             }
             Ruled::Circle(conic_k) => {
@@ -2782,20 +2910,15 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::OnSurface,
                 )?;
-                let w = center - origin;
-                // The centre's offset is read across the axis
-                // ([`across_axis`]), which cancels the width the
-                // face-anchored origin carries along the axis where the
-                // axis lies near a coordinate axis, not along an oblique
-                // one.
+                let off_axis = record.arm(center).norm();
                 require_zero(
                     CylinderFaceRead::CircleOffAxis,
-                    Margin::of(across_axis(w, axis.get())),
+                    Margin::of(off_axis),
                     band,
                     Premise::OnSurface,
                 )?;
-                require_rim_incidence(w, n_c, rim, axis.get(), band)?;
-                let v = (center - origin).dot(axis.get());
+                require_rim_incidence_at(off_axis, n_c, rim, axis.get(), band)?;
+                let v = record.rise(center, level_from);
                 // The axial arc length itself — meters.
                 rims.push(Rim::decided(
                     e,
@@ -8608,8 +8731,8 @@ mod ruling_on_wall_rows {
     /// `r` their distance from the cylinder of radius `r` is the zero
     /// form, and from the radius spelled `|r|` too.
     ///
-    /// Red with `segment_off_cylinder`'s residual spelled
-    /// `q.norm() − radius` (run by hand): at the radius `r` the premise
+    /// Red with the foot's standing spelled `ρ − r`, not
+    /// [`geom_core::radius_gap`] (run by hand): at the radius `r` the premise
     /// reads `|√(r²) − r|`, as wide as the box.
     #[test]
     fn a_ruling_built_on_a_cylinder_is_on_it_over_a_box_on_the_radius() {
@@ -8631,6 +8754,9 @@ mod ruling_on_wall_rows {
             let r = boxed("ruling_on_wall_radius", 0.2, 0.4);
             let (s, c) = boxed("ruling_on_wall_angle", 0.3, 0.9).sin_cos();
             let (zero, one) = (S::zero(), S::one());
+            let about_z = |p: Vec3<S>, r: S| {
+                S::axis_foot([p.x, p.y, p.z], [zero; 3], [zero; 3], [zero, zero, one], r)
+            };
             let directions = [
                 ("u", Vec3::new(one, zero, zero)),
                 ("-v", Vec3::new(zero, zero - one, zero)),
@@ -8638,10 +8764,10 @@ mod ruling_on_wall_rows {
             ];
             for (name, x) in directions {
                 for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
-                    let q = x * r;
+                    let q = about_z(x * r, radius);
                     let d = geom_core::k_stats::decide_reported(
                         "ruling_on_wall_row",
-                        Margin::of(segment_off_cylinder(q, q, radius)),
+                        Margin::of(segment_off_cylinder(&q, &q)),
                         band,
                     )
                     .unwrap_or_else(|e| panic!("along {name}, radius {spelling}: {e:?}"));
@@ -8680,18 +8806,17 @@ mod ruling_on_wall_rows {
             let lit = S::from_f64;
             let (zero, one) = (S::zero(), S::one());
             let c = Point3::new(lit(0.5), lit(-0.25), lit(2.0));
-            let axis = Vec3::new(zero, zero, one);
+            let up = Vec3::new(zero, zero, one);
+            let axis = geom_core::UnitVec3::checked(up);
             let x = Vec3::new(zero, one, zero);
             for (spelling, radius) in [("r", r), ("|r|", r.abs())] {
                 let charts = [
                     (
                         "cylinder",
-                        IsoChart::Ruled(RuledChart::Cylinder {
-                            origin: c,
-                            axis,
-                            radius,
-                        }),
-                        c + x * r + axis * lit(0.7),
+                        IsoChart::Ruled(RuledChart::Cylinder(CylinderRecord::stored(
+                            c, axis, radius,
+                        ))),
+                        c + x * r + up * lit(0.7),
                     ),
                     (
                         "sphere",
@@ -8725,7 +8850,8 @@ mod ruling_on_wall_rows {
     #[test]
     fn an_iso_charts_distance_is_the_direct_reading_to_its_rounding() {
         let c = Point3::new(0.4, 0.1, -0.3);
-        let axis = Vec3::new(0.0, 0.0, 1.0);
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let axis = geom::stated_direction(up);
         let mut read = 0_u32;
         for radius in [0.7, 1.0e-3, 1.0e3] {
             for reach in [
@@ -8744,12 +8870,10 @@ mod ruling_on_wall_rows {
                     let cases = [
                         (
                             "cylinder",
-                            IsoChart::Ruled(RuledChart::Cylinder {
-                                origin: c,
-                                axis,
-                                radius,
-                            }),
-                            c + w + axis * 0.37,
+                            IsoChart::Ruled(RuledChart::Cylinder(CylinderRecord::stored(
+                                c, axis, radius,
+                            ))),
+                            c + w + up * 0.37,
                             w.norm(),
                         ),
                         (
@@ -8780,8 +8904,7 @@ mod ruling_on_wall_rows {
     /// the wall, a segment off it either side, one through the axis and
     /// one far out.
     ///
-    /// Red with `segment_off_cylinder` handing the gap the radius's
-    /// square for the radius (run by hand).
+    /// Red with `segment_off_cylinder` dropping the sag (run by hand).
     #[test]
     fn a_segments_distance_from_a_cylinder_is_the_direct_reading_to_its_rounding() {
         let direct = |q0: Vec3<f64>, q1: Vec3<f64>, radius: f64| {
@@ -8801,8 +8924,13 @@ mod ruling_on_wall_rows {
                     (1.0e6, 1.0),
                 ] {
                     let (q0, q1) = (at(a0, radius * k0), at(a1, radius * k1));
-                    let (got, want) =
-                        (segment_off_cylinder(q0, q1, radius), direct(q0, q1, radius));
+                    let foot = |p: Vec3<f64>| {
+                        f64::axis_foot([p.x, p.y, p.z], [0.0; 3], [0.0; 3], [0.0, 0.0, 1.0], radius)
+                    };
+                    let (got, want) = (
+                        segment_off_cylinder(&foot(q0), &foot(q1)),
+                        direct(q0, q1, radius),
+                    );
                     let slack = 4.0 * f64::EPSILON * (q0.norm() + q1.norm() + radius);
                     assert!(
                         (got - want).abs() <= slack,

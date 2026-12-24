@@ -300,27 +300,36 @@ impl<T: Real> EdgeTurn<T> {
         (a, b): (Point3<T>, Point3<T>),
         lever: T,
     ) -> Self {
+        Self::carried_to(axis, centre, own, (a, b), (a - origin, b - origin), lever)
+    }
+
+    /// [`Self::carried`] to an axis read by its offsets alone: `arms` are
+    /// the ends' offsets from any points of it, each its own.
+    pub(super) fn carried_to(
+        axis: Vec3<T>,
+        centre: Point3<T>,
+        own: T,
+        (a, b): (Point3<T>, Point3<T>),
+        arms: (Vec3<T>, Vec3<T>),
+        lever: T,
+    ) -> Self {
+        let from = (a - centre, b - centre);
         Self {
-            sweep: own + about_axis(axis, centre, origin, b) - about_axis(axis, centre, origin, a),
-            ..Self::new(own, turn_arms(axis, a - centre, b - centre), lever)
+            sweep: own + about_axis(axis, from.1, arms.1) - about_axis(axis, from.0, arms.0),
+            ..Self::new(own, turn_arms(axis, from.0, from.1), lever)
         }
     }
 }
 
-/// How much farther round the unit `axis` (through `origin`) the point
-/// `p` sits than round a circle's own centre `center`: the turn from
-/// `p − center` to `p − origin`. A stored turn about the circle's centre
+/// How much farther round the unit `axis` a point sits than round a
+/// circle's own centre: the turn from its offset from the centre,
+/// `from_centre`, to its offset from a point of the axis, `from_axis`. A stored turn about the circle's centre
 /// plus its value at the end less its value at the start is the turn
 /// about the axis. It is read clear of the branch cut while the axis
 /// passes inside the circle, less than a quarter turn from any point of
 /// it: decided for the face by [`require_axis_inside`].
-pub(super) fn about_axis<T: Real>(
-    axis: Vec3<T>,
-    center: Point3<T>,
-    origin: Point3<T>,
-    p: Point3<T>,
-) -> T {
-    turn_about(axis, p - center, p - origin)
+pub(super) fn about_axis<T: Real>(axis: Vec3<T>, from_centre: Vec3<T>, from_axis: Vec3<T>) -> T {
+    turn_about(axis, from_centre, from_axis)
 }
 
 /// The signed angle about the unit `axis` from the offset `a` to the

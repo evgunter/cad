@@ -8,8 +8,9 @@
 //! Every strip here is a `1 m × 1 m` wall of a cylinder of radius 10 m to
 //! 12.5 km, or a wall spanning half or four radians of a 10 m circle,
 //! read at home and again turned 1.3 rad about `(1, 2, 3)` and moved
-//! 600 m, its axis origin up to 200 km along the axis. The references are
-//! 60-digit mpmath readings of each strip's stored record. Read about the
+//! 600 m, its axis origin up to 200 km along the axis; and half the wall of
+//! a rod tilted off the coordinate axes, its axis origin a kilometre,
+//! 10 km and 200 km off. The references are 60-digit mpmath readings of each strip's stored record. Read about the
 //! axis origin, the turned 12.5 km strip's shape term missed by 3.2e-6 of
 //! its area, and an axis origin 200 km up the axis by 4.6e-2
 //! (`work/nearpoint/a-cylinder-wall-reads-its-vector-area-at-the-axis-origins-radial-lever.md`).
@@ -21,7 +22,8 @@ use core::f64::consts::PI;
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
 use geom_brep::props::{
-    LoopEdge, curved_face_loops, face_anchor, loop_vector_area, state_vertex_points,
+    FaceContribution, LoopEdge, PropsError, curved_face_loops, cylinder_face_about, face_anchor,
+    loop_vector_area, state_vertex_points,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
@@ -29,9 +31,9 @@ use geom_core::{Band, Interval, Point3, Tol, Vec3};
 /// **The band the strips are read in: the default ε's, pinned to the
 /// records' scale rather than to the run's ε.** A placed strip stands
 /// 600 m off the origin and its axis origin up to 200 km along the axis,
-/// so its stored rims and rulings round to about `1e-11` off the wall;
-/// at an ε of `1e-12` the parse refuses them before any reading
-/// (`props_cylinder_circle_off_axis`, `props_rim_center_on_axis`). What
+/// so its stored rims stand up to `3e-12` off the stored axis: at an ε of
+/// `1e-12` that record is not on its own wall, and the parse says so
+/// (`geom_brep::CylinderFaceRead::CircleOffAxis`). What
 /// these rows measure is the reading's miss against the mpmath reference,
 /// which no band moves.
 fn band() -> Band {
@@ -220,11 +222,11 @@ const fn case(
 #[rustfmt::skip]
 const CASES: [Case; 29] = [
     case((Metre, 10.0, 1), false, 0.0, [0.004166145864334242, 1.0, 0.01665833531718441], [3e-13, 2e-15]),
-    case((Metre, 250.0, 1), false, 0.0, [0.0001666666333333365, 1.0, 0.0006666661333518751], [6e-12, 2e-15]),
-    case((Metre, 2500.0, 1), false, 0.0, [1.6666666633333336e-05, 1.0, 6.666666594638846e-05], [7e-11, 2e-15]),
+    case((Metre, 250.0, 1), false, 0.0, [0.0001666666333333365, 1.0, 0.0006666661333518751], [5e-12, 2e-15]),
+    case((Metre, 2500.0, 1), false, 0.0, [1.6666666633333336e-05, 1.0, 6.666666594638846e-05], [6e-11, 2e-15]),
     case((Metre, 12500.0, 1), false, 0.0, [3.3333333330666674e-06, 1.0, 1.3333333077778753e-05], [3e-10, 2e-15]),
     case((Metre, 10.0, 1), true, 0.0, [191.816425573845, 0.9999999999999656, 0.01665833531719981], [2e-10, 2e-12]),
-    case((Metre, 250.0, 1), true, 0.0, [191.8922432579285, 0.9999999999999635, 0.0006666661333305798], [5e-9, 6e-12]),
+    case((Metre, 250.0, 1), true, 0.0, [191.8922432579285, 0.9999999999999635, 0.0006666661333305798], [4e-9, 6e-12]),
     case((Metre, 2500.0, 1), true, 0.0, [191.89221990679331, 0.999999999999975, 6.666666562375334e-05], [5e-8, 5e-11]),
     case((Metre, 12500.0, 1), true, 0.0, [191.89220780152382, 0.9999999999997358, 1.3333332802100268e-05], [3e-7, 3e-10]),
     case((Metre, 10.0, 1), true, 1e4, [191.8164255739335, 1.0000000000004265, 0.016658335317227917], [7e-9, 7e-11]),
@@ -435,9 +437,9 @@ const fn banded(
 /// (their vertices' mean) stands on the axis and their shape reads its
 /// rims' curvature. Their whole rims read their
 /// ends back from `t1 − τ`, so each closes on its start to the bit. The
-/// turned 1 km band reads its interval flux `7.2e-3` of its area wide,
-/// its anchor's offset read at the axis origin's distance
-/// (`work/nearpoint/an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance.md`).
+/// turned 1 km band reads its interval flux `7.2e-3` of its area wide:
+/// its rims, a kilometre across and a micrometre apart, are each read to
+/// their own rounding.
 const BANDS: [Banded; 12] = [
     banded(
         (100.0, 1.0, 0.0, false),
@@ -519,7 +521,8 @@ const BANDS: [Banded; 12] = [
 /// `10.5e-12`, so a whole rim's chord is the flux: read from its stored
 /// end at `t1` rather than back from `t1 − τ`, its flux missed by
 /// `2.2e-8` of itself. Its interval flux reads wider than the flux
-/// itself, the axis origin's distance again.
+/// itself: its rims' points round at their coordinates, a metre against
+/// that radius.
 const NEEDLE: [f64; 2] = [6.927211801165493e-22, 6.597344572538564e-11];
 const NEEDLE_MISS: [f64; 2] = [4e-27, 5e-16];
 const NEEDLE_WIDTH: [f64; 2] = [7e-7, 2e-14];
@@ -670,11 +673,273 @@ fn needle_band() -> Band {
     Band::linear_at(Tol::witness(), 1e-12).expect("the 1e-12 linear band")
 }
 
+/// A tilted rod's axis: 30° off `z` about `x`, or along `(1, 2, 3)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tilt {
+    Thirty,
+    OneTwoThree,
+}
+
+/// Where a tilted rod stands: at home; turned 1.3 rad about `(1, 2, 3)`
+/// (about `(3, −1, 2)` for the rod along `(1, 2, 3)`); or that and moved
+/// 600 m.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pose {
+    Home,
+    Turned,
+    Moved,
+}
+
+use Pose::{Home, Moved, Turned};
+use Tilt::{OneTwoThree, Thirty};
+
+/// The radius of the tilted rods.
+const ROD_R: f64 = 0.2;
+
+/// **Half the wall of a rod tilted off the coordinate axes**, one metre
+/// long: two rims of half a turn and two rulings, its axis origin stored
+/// `lift` along the axis below its lower rim's centre, which rounds to
+/// about an ulp of `lift` off the axis.
+fn rod(tilt: Tilt, pose: Pose, lift: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
+    let unit = |v: Vec3<f64>| v / v.norm();
+    let (axis, about) = match tilt {
+        Thirty => (v3(0.0, -0.5, 0.75f64.sqrt()), v3(1.0, 2.0, 3.0)),
+        OneTwoThree => (v3(1.0, 2.0, 3.0), v3(3.0, -1.0, 2.0)),
+    };
+    let angle = if pose == Home { 0.0 } else { 1.3 };
+    let at = if pose == Moved { 600.0 } else { 0.0 };
+    let a = unit(turn(unit(axis), unit(about), angle));
+    let x = unit(a.cross(v3(0.3, 0.9, -0.1)));
+    let c = p3(0.5 + at, 0.1, -0.2);
+    // The rims stand along the axis as the frame stores it.
+    let frame = geom::Frame::new(c, a, x);
+    let (a, x) = (frame.axis(), frame.u_ref());
+    let y = a.cross(x);
+    let surface = Surface::Cylinder {
+        frame: frame.with_origin(c - a * lift),
+        radius: geom::Radius::new(ROD_R, needle_band()).expect("positive at 1e-12"),
+    };
+    let rim = |v: f64, s: f64, e: f64, t0: u32, t1: u32| {
+        let r = geom_core::Size::fixture(ROD_R);
+        edge(Curve3::circle(c + a * v, a, r, x), s, e, t0, t1)
+    };
+    let ruling = |u: f64, s: f64, e: f64, t0: u32, t1: u32| {
+        let foot = c + (x * u.cos() + y * u.sin()) * ROD_R;
+        let line = Curve3::line(foot, geom::stated_direction(a));
+        edge(line, s, e, t0, t1)
+    };
+    let edges = vec![
+        rim(0.0, 0.0, PI, 0, 1),
+        ruling(PI, 0.0, 1.0, 1, 2),
+        rim(1.0, PI, 0.0, 2, 3),
+        ruling(0.0, 1.0, 0.0, 3, 0),
+    ];
+    (surface, edges)
+}
+
+/// A face's loop carried by `−by`, as a body's shell carries it to the
+/// point it is read about.
+#[allow(clippy::disallowed_methods)]
+fn carried<T: geom_core::Real>(edges: &[LoopEdge<T>], by: Point3<T>) -> Vec<LoopEdge<T>> {
+    let back = Point3::origin() - by;
+    let moved = |e: &LoopEdge<T>| LoopEdge {
+        carrier: match e.carrier.clone() {
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
+            Curve3::Line(geom::Line { origin, dir }) => Curve3::line(origin + back, dir),
+            other => unreachable!("a cylinder wall's carrier: {other:?}"),
+        },
+        ..e.clone()
+    };
+    edges.iter().map(moved).collect()
+}
+
+/// A rod's half wall read about its first rim's start, at `f64` and at
+/// the interval scalar.
+fn read_rod(
+    surface: &Surface<f64>,
+    edges: &[LoopEdge<f64>],
+    band: Band,
+) -> Result<(FaceContribution<f64>, FaceContribution<Interval>), PropsError> {
+    let about = edges[0].traversal_start();
+    let loops = [edges.to_vec()];
+    let at_f64 = cylinder_face_about(surface, &loops, &[carried(edges, about)], about, band)?;
+    let lifted: Vec<LoopEdge<Interval>> = edges
+        .iter()
+        .map(geom_core::scalar_map::Reads::read_brackets)
+        .collect();
+    let about = about.map(<Interval as geom_core::Real>::from_f64);
+    let at_interval = cylinder_face_about(
+        &surface.fixture_at(geom_core::lift::Embed),
+        core::slice::from_ref(&lifted),
+        &[carried(&lifted, about)],
+        about,
+        band,
+    )?;
+    Ok((at_f64, at_interval))
+}
+
+/// The tilted rods whose axis origin stands a kilometre off, up the axis
+/// or down it (the session box's reach), with their records' 60-digit
+/// flux about their first rim's start, and area.
+const RODS: [(Tilt, Pose, f64, [f64; 2]); 8] = [
+    (Thirty, Home, 1e3, [0.12566370614359218, 0.6283185307179587]),
+    (
+        Thirty,
+        Home,
+        -1e3,
+        [0.12566370614359357, 0.6283185307179587],
+    ),
+    (
+        Thirty,
+        Turned,
+        1e3,
+        [0.12566370614359543, 0.6283185307179587],
+    ),
+    (
+        Thirty,
+        Moved,
+        1e3,
+        [0.12566370614358616, 0.6283185307179348],
+    ),
+    (
+        OneTwoThree,
+        Home,
+        1e3,
+        [0.1256637061435605, 0.6283185307179586],
+    ),
+    (
+        OneTwoThree,
+        Home,
+        -1e3,
+        [0.12566370614358732, 0.6283185307179586],
+    ),
+    (
+        OneTwoThree,
+        Turned,
+        1e3,
+        [0.12566370614358943, 0.6283185307179587],
+    ),
+    (
+        OneTwoThree,
+        Moved,
+        1e3,
+        [0.12566370614358743, 0.6283185307179554],
+    ),
+];
+
+/// **A rod tilted off the coordinate axes reads its axis origin a
+/// kilometre off at an ε of `1e-12`**, at `f64` and at the interval
+/// scalar: every rim's centre and every ruling is read by its own foot on
+/// the axis, which charges that kilometre to the axis's direction alone.
+/// With the axis origin slid to the face first, a rim's centre read up to
+/// `2e-12` off the axis at the interval scalar, and the face escalated
+/// (`geom_brep::CylinderFaceRead::CircleOffAxis`). The flux misses by no
+/// more than the rounding of the record's own coordinates, and its
+/// enclosure is as wide as the axis's direction moves the wall (each bound
+/// four times the most read, rounded up).
+#[test]
+fn a_tilted_rod_reads_its_stored_origin_a_kilometre_off() {
+    for (tilt, pose, lift, want) in RODS {
+        let what = format!("{tilt:?} {pose:?}, its axis origin {lift:e} off");
+        let (surface, edges) = rod(tilt, pose, lift);
+        let (f, i) =
+            read_rod(&surface, &edges, needle_band()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let area = want[1];
+        for (name, got, igot, want, miss, width) in [
+            ("flux", f.flux, i.flux, want[0], 4e-14, 1.2e-12),
+            ("area", f.area, i.area, want[1], 1e-15, 3e-14),
+        ] {
+            assert!(
+                (got - want).abs() <= miss * area,
+                "{what}: the {name} {got:e} misses {want:e} by {:e} of the area",
+                (got - want).abs() / area
+            );
+            let (lo, hi) = (igot.lo(), igot.hi());
+            assert!(
+                lo <= want && want <= hi,
+                "{what}: the interval {name} [{lo:e}, {hi:e}] must contain {want:e}"
+            );
+            assert!(
+                hi - lo <= width * area,
+                "{what}: the interval {name} reads {:e} of the area wide",
+                (hi - lo) / area
+            );
+        }
+    }
+}
+
+/// **At `f64` an axis origin 10 km or 200 km off reads as one at the
+/// rim**, at an ε of `1e-12`, up the axis or down it: the reading charges
+/// nothing of the distance. The origin is one of those near that distance
+/// whose rounding leaves the stored axis within `1e-13` of the rim's
+/// centre, as most do not: the ulp of 200 km is `3e-11`, a miss of the
+/// record's own that no reading of it could take away. (The rod along
+/// `(1, 2, 3)` is read turned alone: at home the grid of stored origins
+/// passes no nearer its axis than `2e-13` at 10 km.)
+#[test]
+fn a_tilted_rods_far_origin_reads_as_one_at_its_rim() {
+    for (tilt, pose) in [
+        (Thirty, Home),
+        (Thirty, Turned),
+        (Thirty, Moved),
+        (OneTwoThree, Turned),
+        (OneTwoThree, Moved),
+    ] {
+        let (near, edges) = rod(tilt, pose, 0.0);
+        let read =
+            |s: &Surface<f64>| curved_face_loops(s, &[&edges], FaceSense::ALONG, needle_band());
+        let want = read(&near).unwrap();
+        for (far, steps) in [(1e4, 4_000), (-1e4, 4_000), (2e5, 400_000), (-2e5, 400_000)] {
+            let what = format!("{tilt:?} {pose:?}, its axis origin about {far:e} off");
+            let c = rim_centre(&edges[0]);
+            let record = (0..steps)
+                .map(|j| rod(tilt, pose, far + f64::from(j) * 0.125).0)
+                .find(|s| off_axis(s, c) < 1e-13)
+                .unwrap_or_else(|| panic!("{what}: no origin within 1e-13 of the axis"));
+            let got = read(&record).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            for (name, g, w) in [("flux", got.flux, want.flux), ("area", got.area, want.area)] {
+                assert!(
+                    (g - w).abs() <= 2e-13 * want.area,
+                    "{what}: the {name} {g:e} against {w:e}"
+                );
+            }
+        }
+    }
+}
+
+/// A rim's stored centre.
+#[allow(clippy::disallowed_methods)]
+fn rim_centre(e: &LoopEdge<f64>) -> Point3<f64> {
+    let Curve3::Circle(c) = &e.carrier else {
+        unreachable!("a rim")
+    };
+    c.frame().origin()
+}
+
+/// How far `c` stands off a cylinder's stored axis, each difference and
+/// product taken exactly.
+fn off_axis(surface: &Surface<f64>, c: Point3<f64>) -> f64 {
+    let Surface::Cylinder { frame, .. } = surface else {
+        unreachable!("a cylinder")
+    };
+    let (o, k) = (frame.origin(), frame.axis());
+    let part = |n: [f64; 3]| {
+        geom_core::exact::Expansion::difference_dot([c.x, c.y, c.z], [o.x, o.y, o.z], n).estimate()
+    };
+    let cross = [
+        part([0.0, k.z, -k.y]),
+        part([-k.z, 0.0, k.x]),
+        part([k.y, -k.x, 0.0]),
+    ];
+    cross.iter().map(|x| x * x).sum::<f64>().sqrt()
+}
+
 /// A named face: its surface and its loops.
 type Record = (String, Surface<f64>, Vec<Vec<LoopEdge<f64>>>);
 
 /// Every record the rows here read, by name: the strips of [`CASES`],
-/// the seamless bands of [`BANDS`] and the [`needle`]s.
+/// the seamless bands of [`BANDS`], the [`needle`]s, and the tilted
+/// [`rod`]s of [`RODS`], with an axis origin 10 km and 200 km off beside.
 fn records() -> Vec<Record> {
     let mut out = Vec::new();
     for c in &CASES {
@@ -688,6 +953,22 @@ fn records() -> Vec<Record> {
     for s in [0.0, 1.0] {
         let (surface, [lo, hi]) = needle(s);
         out.push((format!("needle {s}"), surface, vec![lo, hi]));
+    }
+    let far = [Home, Turned, Moved]
+        .into_iter()
+        .flat_map(|p| [Thirty, OneTwoThree].map(|t| (t, p)))
+        .flat_map(|(t, p)| [1e4, 2e5].map(|lift| (t, p, lift)));
+    for (tilt, pose, lift) in RODS
+        .map(|(t, p, lift, _)| (t, p, lift))
+        .into_iter()
+        .chain(far)
+    {
+        let (surface, edges) = rod(tilt, pose, lift);
+        out.push((
+            format!("rod {tilt:?} {pose:?} {lift:e}"),
+            surface,
+            vec![edges],
+        ));
     }
     out
 }
@@ -736,12 +1017,21 @@ fn dump_for_the_mpmath_oracle() {
         } else {
             band()
         };
-        let f = curved_face_loops(&surface, &slices, FaceSense::ALONG, at).unwrap();
-        let i = interval_read(&surface, &loops, at);
+        // A rod is read about its first rim's start, the rest about the
+        // world origin.
+        let (c, f, i) = if name.starts_with("rod") {
+            let (f, i) = read_rod(&surface, &loops[0], band()).unwrap();
+            (loops[0][0].traversal_start(), f, i)
+        } else {
+            let f = curved_face_loops(&surface, &slices, FaceSense::ALONG, at).unwrap();
+            let i = interval_read(&surface, &loops, at);
+            (Point3::origin(), f, i)
+        };
         let (o, k) = (frame.origin(), frame.axis());
         let (l, d) = (anchor.lever, anchor.offset);
         println!(
-            "CYLDUMP {{\"name\":{name:?},\"o\":{},\"k\":{},\"R\":{:?},\"rims\":[{}],\"lever\":{},\"offset\":{},\"flux\":{:?},\"area\":{:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
+            "CYLDUMP {{\"name\":{name:?},\"about\":{},\"o\":{},\"k\":{},\"R\":{:?},\"rims\":[{}],\"lever\":{},\"offset\":{},\"flux\":{:?},\"area\":{:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
+            v([c.x, c.y, c.z]),
             v([o.x, o.y, o.z]),
             v([k.x, k.y, k.z]),
             radius.size().get(),
