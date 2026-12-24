@@ -95,7 +95,8 @@ fn a_revolves_rows_are_its_axis_line_and_its_angle() {
 /// it. Never a deleted node: the profile is there in all three.
 #[test]
 fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
-    use pncad::document::{DrawnPiece, OperandSlot, PieceRole, Pose2Def, SlotValue};
+    use pncad::document::{DrawnPiece, OperandSlot, Pose2Def, SlotValue};
+    use pncad::select::PieceRole;
     use viewer::relations::{Seat, UNDRAWN, relations};
     let tol = Tol::witness();
     let (doc, revolve) = revolve_doc(tol);

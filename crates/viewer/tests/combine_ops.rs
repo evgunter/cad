@@ -4768,8 +4768,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
         "the ray met the moved copy, drawn by its placement"
     );
     assert_ne!(
-        face.feature(),
-        moved,
+        face.feature(session.committed_doc()),
+        Some(moved),
         "and the face's FEATURE is the extrude upstream — the two answers differ here",
     );
     let doc = session.committed_doc();

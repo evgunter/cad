@@ -747,11 +747,11 @@ impl Voice {
         }
     }
 
-    /// The document a carried refusal's level in it is spoken from,
-    /// when this voice holds one.
-    fn doc(&self) -> Option<&d::ProfileDoc> {
+    /// Who says a carried refusal's level in this voice's document, when
+    /// it holds one.
+    fn here(&self) -> Option<d::Speaker<'_>> {
         match self {
-            Self::Doc(doc) => Some(doc),
+            Self::Doc(_) => Some(self.speaker()),
             Self::Held(_) => None,
         }
     }
@@ -799,7 +799,7 @@ impl MateFault {
     /// arm.
     #[getter]
     fn cause(&self, py: Python<'_>) -> Option<Py<PyAny>> {
-        super::value::carried_cause(py, self.0.carried_chain(), self.1.doc())
+        super::value::carried_cause(py, self.0.carried_chain(), self.1.here())
             .map(|cause| cause.into_value(py).into_any())
     }
 
@@ -994,7 +994,7 @@ pub(crate) fn mate_err(py: Python<'_>, fault: &d::MateFault, voice: &Voice) -> P
     );
     // The refusal the fault carries, typed, as the cause — the value's
     // own `cause`, and what a node failure does with one.
-    super::value::with_carried(py, err, fault.carried_chain(), voice.doc())
+    super::value::with_carried(py, err, fault.carried_chain(), voice.here())
 }
 
 /// [`d::SolvedPoses::placement`]'s refusal, raised: the solve's own
@@ -1025,9 +1025,10 @@ fn pose_err(
             b: d::VarId::WORLD,
         },
     };
-    let said = d::Said(refusal, d::Speaker::of(doc)).sentence().to_string();
+    let by = d::Speaker::of(doc).within(evaluation);
+    let said = d::Said(refusal, by).sentence().to_string();
     let err = super::value::refused(py, placement, &kind, said, None);
-    super::value::with_carried(py, err, kind.carried_chain(), Some(doc))
+    super::value::with_carried(py, err, kind.carried_chain(), Some(by))
 }
 
 /// The document's solved poses: each placement's pose in its space,

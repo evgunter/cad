@@ -201,7 +201,7 @@ impl ViewerBehavior<'_> {
                 ui.weak("select a feature");
             }
             Selection::Node(_) | Selection::Body(_) => {
-                if let Some(node) = selection.node() {
+                if let Some(node) = selection.node(self.session.doc()) {
                     // `live()`: a deleted node has no surface because it
                     // has no node, and the header has already said which.
                     if standing.live() {
@@ -224,7 +224,7 @@ impl ViewerBehavior<'_> {
             // edit or to say anything of, and the placement is still this
             // document's to edit.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
-                if let Some(feature) = selection.node()
+                if let Some(feature) = selection.node(self.session.doc())
                     && standing.live()
                 {
                     let held = self.session.committed_doc().node(feature).is_some();
@@ -250,7 +250,7 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
-        if let Some(node) = selection.node() {
+        if let Some(node) = selection.node(self.session.doc()) {
             self.display_fold_ui(ui, node);
         }
     }
@@ -737,7 +737,7 @@ impl ViewerBehavior<'_> {
     fn source_row_ui(&mut self, ui: &mut egui::Ui, row: &crate::props::SourceRow) {
         let button = self
             .session
-            .repoint_button(row.var, self.session.selection().node());
+            .repoint_button(row.var, self.session.selection().node(self.session.doc()));
         let plural = if row.copies == 1 { "y" } else { "ies" };
         crate::widgets::row(ui, |ui| {
             if crate::widgets::message_link(
@@ -1267,6 +1267,7 @@ impl ViewerBehavior<'_> {
         let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
         self.ops.extend(label.map(SessionOp::Follow));
         if standing.live()
+            && let Some(feature) = feature
             && delete_button(
                 ui,
                 self.session,
@@ -1735,6 +1736,7 @@ impl ViewerBehavior<'_> {
             FieldShowing {
                 room,
                 unit: unit_in_field(row, *self.notation),
+                stops: None,
                 ..slot_showing(row, None, draft, *self.notation)
             },
             value_gesture(ValueGestureName::Slot {
@@ -2872,13 +2874,13 @@ pub(crate) fn related_entry(
 /// **A picked entity's header**: the pick as the chrome says one
 /// ([`PickedName`]), and the node its Delete deletes — the feature the
 /// words name ([`PickedName::feature`]), so the button deletes what the
-/// label names. It is the node [`crate::session::FaceSelection::feature`]
+/// label names, and none is offered where they name none. It is the node [`crate::session::FaceSelection::feature`]
 /// answers too, so the graph marks what the header deletes.
 pub(crate) fn entity_header(
     picked: &PickedName<'_>,
     by: pncad::document::Speaker<'_>,
-) -> (Sentence, RecipeNodeId) {
-    (Said(picked, by).sentence(), picked.feature())
+) -> (Sentence, Option<RecipeNodeId>) {
+    (Said(picked, by).sentence(), picked.feature(by))
 }
 
 /// **What the selection's standing has to SAY, drawn**: the state of a
@@ -2996,6 +2998,7 @@ pub(crate) fn slot_showing(
         standing: draft.is_some(),
         source,
         unit: None,
+        stops: None,
     }
 }
 
@@ -3117,6 +3120,7 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
         standing: false,
         source: None,
         unit: None,
+        stops: None,
     }
 }
 
@@ -3150,6 +3154,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
         standing: false,
         source: Some(row.definition.formula.clone()),
         unit: None,
+        stops: None,
     }
 }
 /// **The two doors a variable's field has**: a bare number is a
@@ -4449,11 +4454,16 @@ mod tests {
             node: drawn,
             body: 0,
         };
+        let doc = pncad::document::Doc::empty_derived("no doc", pncad::geom_core::Tol::witness());
         let unclassified = face(Vec::new());
+        let in_doc = pncad::document::Speaker::of(&doc);
         assert_eq!(
-            unclassified.feature(),
-            named,
-            "the graph's feature is the header's"
+            (
+                unclassified.feature(&doc),
+                super::entity_header(&PickedName::face(&unclassified), in_doc).1
+            ),
+            (None, None),
+            "a face no document here holds is of no feature, and none is offered"
         );
         let by = pncad::document::Speaker::TAG;
         let (said, feature) = super::entity_header(&PickedName::face(&unclassified), by);
@@ -4461,7 +4471,7 @@ mod tests {
             (said.to_string(), feature),
             (
                 "the face of node 000000000003, on node 000000000005".to_owned(),
-                named
+                Some(named)
             ),
         );
         let cap = face(vec![RoleSeg::Cap(CapEnd::End)]);
@@ -4470,10 +4480,10 @@ mod tests {
             (said.to_string(), feature),
             (
                 "the end cap of node 000000000003, on node 000000000005".to_owned(),
-                named
+                Some(named)
             ),
         );
-        assert_eq!(cap.feature(), named, "the graph's feature is the header's");
+        assert_eq!(cap.feature(&doc), None);
     }
 
     /// **A click on the body's toggle flips it.**
