@@ -3793,24 +3793,26 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// The zip's readings raise under the seam's sense, each carrying its
-    /// own reading.
+    /// Every reading of a [`OneQuestion`] family raises under the question
+    /// named here, carrying its own reading.
     #[test]
-    fn the_zips_readings_raise_under_the_seams_sense() {
-        let b = band();
-        let mid = f64::midpoint(b.zero(), b.escalate());
-        for &read in super::super::ZipRead::ALL {
-            let escalation = crate::validate::decide(read, geom_core::Margin::of(mid), b)
-                .expect_err("a margin inside the band");
-            assert_eq!(
-                BooleanError::from(escalation).escalated(),
-                Some((
-                    BooleanDecision::SelfCheck(SelfCheck::SeamSense),
-                    escalation.erased()
-                )),
-                "{read:?}"
-            );
+    fn a_family_of_one_question_raises_under_it() {
+        fn raises<D: OneQuestion>(question: BooleanDecision) {
+            let b = band();
+            let mid = f64::midpoint(b.zero(), b.escalate());
+            for &read in D::ALL {
+                let escalation = crate::validate::decide(read, geom_core::Margin::of(mid), b)
+                    .expect_err("a margin inside the band");
+                assert_eq!(
+                    BooleanError::from(escalation).escalated(),
+                    Some((question, escalation.erased())),
+                    "{read:?}"
+                );
+            }
         }
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
+        raises::<super::super::insert::InsertRead>(sectors);
     }
 
     /// The storing door's decisions (`geom_brep::certify`'s admit side and
