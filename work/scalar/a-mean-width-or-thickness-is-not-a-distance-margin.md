@@ -332,3 +332,13 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 - `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch`: the reader of a shell's role may owe, inside an operation, the condition that the loop's reader has here;
 - `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width`: `chart_region_area`;
 - `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect`.
+
+## The reader on a plane, measured (2026-12-23)
+
+`crates/topo/src/loop_winding/turn.rs` reads the turn behind `loop_winding`'s planar doors, for the ring runs, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense`, check 6 on a plane and the fate cut. Of unit 3, `certify_section_area`, the sweep's `loop_turn` and `contact`, and check 6's silence where a turn is not read still stand.
+
+Every loop that the fast suites of `topo` and `profile` read at ε 1e-9, by the old mean width and by the new reader: 51,005 readings, 50,852 read, 153 refused, none read the other way. The reader newly reads 153 that the mean width held in band. It refuses 151 that the mean width decided Zero, nearly all of them out and back along one segment, and 2 with a NaN planted.
+
+The area alone reads every loop that the reader reads there. The point is for thin tails and wedges, which the suites' own bodies do not hold. The reader costs under 0.5% of a Boolean on a 12-fin heat sink, a 9-pip die, a 400-edge gear and a 200-arc wheel, and the area alone under 0.05%.
+
+An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edges, so a movement within ε can turn it over.

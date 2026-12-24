@@ -607,11 +607,14 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
+///
+/// Among the checks are 132 of the reader of a loop's turn, for the
+/// sixteen loops tier 3 asks it of (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4415, 4061),
+        (4415, 4177),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -655,6 +658,9 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// drawn as three arcs, and a loop of three asks whether the corner
 /// opposite each edge lies on it, for an arc its circle's side and its
 /// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
+///
+/// Among the checks are 69 of the reader of a loop's turn, for the
+/// eight loops tier 3 asks it of (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // The counts and floors are this row's since a point's rays left the
@@ -673,7 +679,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // reading.
     holds_until_parting(
         "boss_union",
-        (2955, 2540),
+        (2955, 2601),
         PerRow {
             at_1e6: 1972,
             at_1e9: 1878,
@@ -732,7 +738,9 @@ rows! {
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
-/// each certified edge: 3093 compared.
+/// each certified edge: 3091 compared. Which way a loop turns is no
+/// choice among them: its reader records the answer, and here only what
+/// its attempts read, as checks (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -741,7 +749,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3093,",
+            "compared: 3091,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
