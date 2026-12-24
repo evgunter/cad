@@ -453,7 +453,7 @@ impl FileBand {
         geom::Surface::swept_from_conic(conic, along, geom_core::SizeRole::Computed, self.band)
             .map_err(|_| {
                 let (a, b) = conic.semi_axes();
-                let lean = conic.frame().axis().dot(along.get()).abs();
+                let lean = conic.axis().dot(along.get()).abs();
                 self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
             })
     }

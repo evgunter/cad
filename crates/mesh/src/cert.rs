@@ -170,14 +170,14 @@ pub fn cert_elliptic_cylinder(
     for i in 0..3 {
         let ([x0, y0], [x1, y1]) = (shadow[i], shadow[(i + 1) % 3]);
         let (mx, my) = (geom_core::mid_param(x0, x1), geom_core::mid_param(y0, y1));
-        let half = 0.5 * (x1 - x0).hypot(y1 - y0);
-        let apothem = mx.hypot(my);
+        let half = 0.5 * libm::hypot(x1 - x0, y1 - y0);
+        let apothem = libm::hypot(mx, my);
         let sagitta = crate::sizing::sagitta(1.0, half, apothem);
         // The chord's middle direction, square to the chord: where the
         // chord is near a diameter its middle has none.
         let (nx, ny) = ((y0 - y1) / (2.0 * half), (x1 - x0) / (2.0 * half));
         if half > 0.0 {
-            widest = worse(widest, sagitta * (a / (a * ny).hypot(b * nx)) * b);
+            widest = worse(widest, sagitta * (a / libm::hypot(a * ny, b * nx)) * b);
             round = worse(round, sagitta);
         }
     }

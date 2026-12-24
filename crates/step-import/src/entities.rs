@@ -1470,7 +1470,7 @@ impl<'a> Resolver<'a> {
         // conic's plane and this sign is clear of zero.
         Ok(swept
             .conic()
-            .is_some_and(|conic| conic.frame().axis().dot(along.get()) < 0.0))
+            .is_some_and(|conic| conic.axis().dot(along.get()) < 0.0))
     }
 
     /// Surface entity `surface_id` as interpretation reads it, cited by

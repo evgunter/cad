@@ -1411,7 +1411,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
         // on its ray from the axis.
         Surface::EllipticCylinder { frame, section } => {
             let (x, y) = (across.dot(frame.u_ref()), across.dot(frame.v_ref()));
-            let scaled = (x / section.semi_u()).hypot(y / section.semi_v());
+            let scaled = libm::hypot(x / section.semi_u(), y / section.semi_v());
             geom_core::UnitVec3::stated(axis)
                 .map(|axis| Curve3::line(frame.origin() + across / scaled, axis))
                 .into_iter()
