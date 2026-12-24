@@ -234,6 +234,7 @@ fn read_shapes(e: f64) -> Vec<(&'static str, Loop)> {
                 [side * 0.5, side * 0.75_f64.sqrt()],
             ]),
         ),
+        ("a square with every middle beside a slit", slit_square(e)),
         ("a crescent", bow(0.1)),
         (
             "a circle",
@@ -243,6 +244,27 @@ fn read_shapes(e: f64) -> Vec<(&'static str, Loop)> {
             )]),
         ),
     ]
+}
+
+/// A square of side 100 ε with a slit beside the middle of every edge, the
+/// slits' own among them: no edge's middle has ε of room, so the area
+/// alone, ten times what a movement can change, reads it.
+fn slit_square(e: f64) -> Loop {
+    let quarter = [
+        [0.0, 0.0],
+        [99.0, 0.0],
+        [99.0, 70.0],
+        [99.5, 70.0],
+        [99.5, 0.0],
+    ];
+    let mut corners = Vec::new();
+    for turns in 0..4 {
+        for corner in quarter {
+            let [x, y] = (0..turns).fold(corner, |[x, y], _| [100.0 - y, x]);
+            corners.push([x * e, y * e]);
+        }
+    }
+    polygon(&corners)
 }
 
 /// A strip `w` wide and 1 m long: its long sides are edges 0 and 2.
