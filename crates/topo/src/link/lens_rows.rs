@@ -2147,7 +2147,7 @@ fn random_seams_never_change_an_answer() {
         // A corner near half a turn, or a mouth near where the walls meet
         // again, may read in band whole and not in parts, or in parts and
         // not whole.
-        if [want, got].contains(&TouchVerdict::Unread(TouchUnread::InBand)) {
+        if [&want, &got].contains(&&TouchVerdict::Unread(TouchUnread::InBand)) {
             in_band += 1;
             continue;
         }
