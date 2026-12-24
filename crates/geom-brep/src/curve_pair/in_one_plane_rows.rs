@@ -18,13 +18,15 @@ use geom::{CarrierRead, Curve3, Frame, NurbsCurve3, Radius, StoresFoot, Surface}
 use geom_core::k_stats;
 use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, Vec3};
+use geom_core::{
+    Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, UnitVec2, Vec2, Vec3,
+};
 
 use super::on_surface::Charted;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
-    Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, MeetingKind, Meetings, Method,
-    PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method, walk,
+    Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings,
+    Method, PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method, walk,
 };
 use crate::SketchLine;
 use crate::keys::SurfaceKey;
@@ -1121,4 +1123,60 @@ fn a_root_whose_places_part_is_refused() {
         (0, Some(MeetFault::Unsettled(_)))
     ));
     assert!(matches!(placed(0.1, 2.0), (0, None)));
+}
+
+/// A sketch's line from `a` along `d`, its length `len`, to `end` as its
+/// sketch stores it.
+fn boxed_line(
+    a: Point2<Interval>,
+    d: [f64; 2],
+    len: Interval,
+    end: Point2<Interval>,
+) -> SketchSpan<Interval> {
+    let along = UnitVec2::normalized(Vec2::new(
+        Interval::from_f64(d[0]),
+        Interval::from_f64(d[1]),
+    ));
+    SketchSpan::line(&SketchLine::along(a, along, len), end)
+}
+
+/// A half-width a thousand times the escalation, so that a box of it is read
+/// against itself as undecided.
+const WIDE: f64 = 1e4 * Z;
+
+/// **Two lines that a found end joins are owed no crossing beside it**: a
+/// rectangle's roof, which starts at a corner known to a box and stops at one
+/// stored exactly, and the wall down from there. The ends decide that they
+/// meet at the exact corner. The crossing is that corner, and solved again
+/// from the roof's start it is a box to read against it.
+///
+/// Red where the crossing is offered: `MeetRead::PairGap` escalates.
+#[test]
+fn a_found_end_is_the_crossing_of_two_lines() {
+    let (zero, one) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let width = Interval::from_bounds(1.0 - WIDE, 1.0 + WIDE);
+    let corner = Point2::new(zero, one);
+    let roof = boxed_line(Point2::new(width, one), [-1.0, 0.0], width, corner);
+    let wall = boxed_line(corner, [0.0, -1.0], one, Point2::new(zero, zero));
+    for (label, [a, b], at) in [
+        (
+            "roof first",
+            [roof.clone(), wall.clone()],
+            [SpanEnd::Stop, SpanEnd::Start],
+        ),
+        ("wall first", [wall, roof], [SpanEnd::Start, SpanEnd::Stop]),
+    ] {
+        let met = InOnePlane::in_sketch(a, b)
+            .meet(band())
+            .unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+        assert!(
+            matches!(&met.points[..], [m] if ends_at(m, at)),
+            "{label}: {met:?}"
+        );
+    }
+}
+
+/// Whether `m` is at these ends of the two spans.
+fn ends_at(m: &Meeting<Interval>, [on_a, on_b]: [SpanEnd; 2]) -> bool {
+    matches!((m.on_a, m.on_b), (Hit::End(a), Hit::End(b)) if a == on_a && b == on_b)
 }

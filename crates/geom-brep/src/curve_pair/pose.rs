@@ -731,9 +731,13 @@
 //! (`MeetRead::Same`). Two that land apart, neither ringing, are
 //! read as two candidates, and `stretches` reads the point between them.
 //!
-//! Two lines' crossing is solved linearly, with no square root to
-//! condition, so it lands inside a found joint's ring and is not read
-//! again: that form divides nothing out.
+//! Two lines that are certainly not parallel cross once, and a meeting
+//! that the ends found is that crossing: nothing is owed beside it. The
+//! found end is within the band's zero of the other line, and a line's
+//! distance from another falls all the way to where they cross. So the
+//! stretch between the two is within the zero throughout, and the end owns
+//! the crossing (the end rule). Solved again over a box, the crossing
+//! would be read against the found end, whose own width it carries.
 //!
 //! **A crossing of the other's plane is not a meeting**, so the arms
 //! across a plane divide nothing out. (Where a line's crossing is steep
@@ -1138,7 +1142,7 @@ pub(super) fn closed<T: geom::StoresFoot>(
     // reads by its crossing, whatever the kinds (`conic_conic`).
     let flipped: Vec<_> = known.iter().copied().map(flip).collect();
     match arm {
-        Arm::LineLine => line_line(a, b, band),
+        Arm::LineLine => line_line((a, b), known, band),
         Arm::LineConic => line_conic((a, b), planes, known, band),
         Arm::ConicLine => Ok(swapped(line_conic((b, a), planes, &flipped, band)?)),
         Arm::CircleCircle => conic_conic((a, b), Coplanar::Circles, planes, known, band),
@@ -1790,10 +1794,11 @@ fn one_line<T: Decide>(
     Ok(read_identity(offsets, band).holds()?)
 }
 
-/// Two lines (module docs).
+/// Two lines (module docs). Two that cross are owed no crossing beside a
+/// meeting that the ends found ("The spans' ends, and deflation").
 fn line_line<T: Decide>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
@@ -1840,6 +1845,9 @@ fn line_line<T: Decide>(
     // two parameter terms, so its rounding is the carriers' separation and
     // the spans' own, never the coordinates'.
     let crossing = || {
+        if !known.is_empty() {
+            return Pose::Generic(Vec::new());
+        }
         let ((ta0, _), (tb0, _)) = (a.params(), b.params());
         let w = (o2 - o1) + (d2.get() * tb0 - d1.get() * ta0);
         let along = w.cross(u2.get()).dot(n) / s.powi(2);

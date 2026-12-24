@@ -26,17 +26,11 @@ type Lane = Sym<Interval>;
 const KNOWN: plane::Known = &[
     (
         "a_cornered_rectangle_with_a_boxed_width_validates_at_interval",
-        plane::Shows::These(&[
-            "InstanceRefuses geom::CarrierRead::Gap",
-            "InstanceRefuses geom_brep::MeetRead::PairGap",
-        ]),
+        plane::Shows::These(&["InstanceRefuses geom::CarrierRead::Gap"]),
     ),
     (
         "a_square_with_a_boxed_corner_validates_at_interval",
-        plane::Shows::These(&[
-            "InstanceRefuses geom::CarrierRead::Gap",
-            "InstanceRefuses geom_brep::MeetRead::PairGap",
-        ]),
+        plane::Shows::These(&["InstanceRefuses geom::CarrierRead::Gap"]),
     ),
 ];
 
