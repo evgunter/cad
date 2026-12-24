@@ -1416,7 +1416,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
                 )
             ) =>
         {
-            source.predicate
+            source.predicate.map(|p| p.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,

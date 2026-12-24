@@ -1059,7 +1059,7 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 matches!(
                     got,
                     Err(SectionError::Escalated(ref d))
-                        if d.predicate.is_some_and(|p| p.starts_with(predicate))
+                        if d.predicate.is_some_and(|p| p.name().starts_with(predicate.name()))
                 ),
                 "{what}: escalated on {predicate}, got {got:?}"
             );

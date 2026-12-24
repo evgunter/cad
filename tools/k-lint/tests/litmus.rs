@@ -141,7 +141,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
     // documented: cut the floor below this datum and the two definite
     // rows below go clean.
     assert!(
-        !is_eps_coupled(LINE_CIRCLE) && margin < BASELINE_FLOOR_MARGIN,
+        !is_eps_coupled(LINE_CIRCLE.name()) && margin < BASELINE_FLOOR_MARGIN,
         "the baseline floor {BASELINE_FLOOR_MARGIN:e} no longer covers \
          the #99 datum {margin:e} — the litmus contract is broken"
     );
@@ -154,7 +154,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
         } else {
             "positive"
         };
-        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, outcome);
+        let reasons = lint_sample(LINE_CIRCLE.name(), margin, zero, escalate, outcome);
         assert!(
             !reasons.is_empty(),
             "the #99 datum must light up the lint at eps={zero:e} \
@@ -189,7 +189,7 @@ fn fixed_bracket_stays_clean_at_every_eps_row() {
     );
     for (zero, escalate) in EPS_ROWS {
         // Rounding noise classifies Zero at every supported ε.
-        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, "zero");
+        let reasons = lint_sample(LINE_CIRCLE.name(), margin, zero, escalate, "zero");
         assert!(
             reasons.is_empty(),
             "the FIXED bracket must lint clean at eps={zero:e}: {reasons:?}"
