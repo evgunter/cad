@@ -20,7 +20,7 @@ use geom_core::sym::{self, Sym, SymBudget};
 use geom_core::{Band, Ellipse2, Interval, Point2, UnitVec2};
 
 use super::{Hit, InOnePlane, MeetingKind, SketchSpan, SpanEnd};
-use crate::{SketchLine, SketchSegment};
+use crate::SketchLine;
 
 /// A meridian's numbers.
 #[derive(Clone, Copy)]
@@ -70,7 +70,7 @@ impl Meridian {
             .map(|k| {
                 let (a, b) = (corners[k], corners[(k + 1) % n]);
                 let (a, b) = (p(a.0, a.1), p(b.0, b.1));
-                let segment = if k == belly {
+                if k == belly {
                     let c = p(0.0, centre);
                     let (across, lengthwise) = (f(self.globe), f(self.globe) * f(factor));
                     let phase =
@@ -87,11 +87,10 @@ impl Meridian {
                         semi_v,
                         sweep: phase(b) - phase(a),
                     };
-                    SketchSegment::Ellipse { a, b, ellipse }
+                    SketchSpan::ellipse(a, b, ellipse).unwrap()
                 } else {
-                    SketchSegment::Line(SketchLine::through(a, b).unwrap())
-                };
-                SketchSpan::of(&segment, b).unwrap()
+                    SketchSpan::line(&SketchLine::through(a, b).unwrap(), b)
+                }
             })
             .collect()
     }

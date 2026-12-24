@@ -4,11 +4,11 @@
 //! [`crate::seg::on_the_planar_reader`]'s.
 
 use geom::StoresFoot;
+use geom_brep::SketchLine;
 use geom_brep::curve_pair::{
     Hit, InOnePlane, MeetFault, MeetKind, MeetUnread, Meeting, MeetingKind, SketchSpan,
     SketchSpanRefusal, SpanEnd,
 };
-use geom_brep::{SketchLine, SketchSegment};
 use geom_core::{Band, Decide, Point2, UnitVec2};
 
 use crate::seg::{ArcSpan, CKind, Contact, PairOutcome, PairRefusal, Seg, SegKind, SharedEnds};
@@ -63,36 +63,26 @@ impl PairUnread {
     }
 }
 
-/// **`seg` as `geom-brep` writes a segment**, its vertices verbatim: the
-/// one lowering, by the kind the segment was classified as.
-pub(crate) fn sketched<T: Decide>(seg: &Seg<T>) -> SketchSegment<T> {
+/// **`seg` as a span of its plane**, its vertices verbatim: the one
+/// lowering, by the kind the segment was classified as. A full turn has no
+/// ends, its vertex joining the carrier to itself.
+fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     let (a, b) = (seg.a, seg.b);
-    match &seg.kind {
+    let (span, whole) = match &seg.kind {
         // `Gate::VertexSeparation` decided the chord a length, so it has a
         // direction.
         SegKind::Line => {
             let (director, length) = UnitVec2::chord(seg.chord);
-            SketchSegment::Line(SketchLine::along(a, director, length))
+            let line = SketchLine::along(a, director, length);
+            (Ok(SketchSpan::line(&line, b)), false)
         }
-        SegKind::Arc(g) => SketchSegment::Arc { a, b, arc: g.arc },
-        SegKind::Ellipse(g) => SketchSegment::Ellipse {
-            a,
-            b,
-            ellipse: g.ellipse,
-        },
-    }
-}
-
-/// `seg` as a span: a full turn has no ends, its vertex joining the
-/// carrier to itself.
-fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
-    let whole = match &seg.kind {
-        SegKind::Line => false,
-        SegKind::Arc(g) => matches!(g.span, ArcSpan::FullTurn),
-        SegKind::Ellipse(g) => g.full_turn,
+        SegKind::Arc(g) => (
+            SketchSpan::arc(a, b, g.arc),
+            matches!(g.span, ArcSpan::FullTurn),
+        ),
+        SegKind::Ellipse(g) => (SketchSpan::ellipse(a, b, g.ellipse), g.full_turn),
     };
-    let span = SketchSpan::of(&sketched(seg), seg.b)
-        .map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
+    let span = span.map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
     Ok(if whole { span.endless() } else { span })
 }
 

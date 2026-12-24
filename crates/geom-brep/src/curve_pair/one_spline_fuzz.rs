@@ -177,7 +177,7 @@ const IN_BAND: [geom_core::Predicate; 13] = [
     SpanRead::EndStraddle.erased(),
     PairWalkRead::FootClear.erased(),
     PairWalkRead::OneSpline.erased(),
-    PairWalkRead::PairGap.erased(),
+    MeetRead::PairGap.erased(),
     PairWalkRead::Part.erased(),
     PairWalkRead::Return.erased(),
 ];

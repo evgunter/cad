@@ -140,6 +140,25 @@
 //!     A circle is the ellipse of its equal semi-axes, its level
 //!     `(|q − c|² − r²)/r²`; the ellipse is the one parametrized.
 //!
+//! # A pair given in one plane
+//!
+//! What the arms below say of two carriers' planes is for a pair that says
+//! nothing of them ([`super::meet`]). A pair whose type holds it in one
+//! plane ([`super::plane`]) comes to the same arms as
+//! `Coplanarity::Given`, in that plane's own coordinates. No tilt, swing
+//! out of a plane, height or offset from one is read for it:
+//!
+//! - **A line and a conic** skip the router. Their spans' projections on
+//!   the line are read apart (`EdgePairPose::Gap`), then the two spans
+//!   ("Two spans apart"), and then the arm in the plane runs with no slant.
+//! - **Two conics** skip the heights and the swings, and run their arm in
+//!   one plane with a slant of zero.
+//! - **Two lines** are read as any two are: the tilt there is their angle
+//!   in the plane.
+//!
+//! With no slant there is no stretch to bound, so a root carries no window:
+//! it is its two parameters, read as that pair (`Found::read_placed`).
+//!
 //! # Two spans apart
 //!
 //! **A pose proves two spans apart from where each can lie, before a
@@ -941,7 +960,9 @@ pub enum Sense {
 /// (`Found::read_posed`).
 #[derive(Clone, Copy, Debug)]
 pub struct Candidate<T: geom_core::Real> {
-    /// The point.
+    /// The point, on whichever carrier the arm had in hand: a reader of the
+    /// pair `(ta, tb)` takes each carrier's own point there
+    /// (`super::Pair`).
     pub point: Point3<T>,
     /// Its seed on the first carrier.
     pub ta: T,
@@ -1097,8 +1118,7 @@ pub(super) enum Coplanarity {
     /// Nothing: the arm reads the heights and the tilt.
     Read,
     /// Both spans lie in one plane by the type that holds the pair
-    /// (`super::plane`), in that plane's own coordinates: no height, tilt
-    /// or offset from a plane is read.
+    /// (module docs, "A pair given in one plane").
     Given,
 }
 
@@ -1938,7 +1958,8 @@ fn line_conic<T: geom::StoresFoot>(
 
 /// **A line and a conic in one plane** (module docs): read level by the
 /// router, a slant holding what it left, or in one plane as `Given`, where
-/// there is no slant and no window: each root is its own parameters.
+/// the slant has no height and a root no window (module docs, "A pair given
+/// in one plane").
 ///
 /// The conic's signed distance from the line, along the line's normal in
 /// the plane, is a first harmonic in the conic's angle.
@@ -1989,32 +2010,27 @@ fn line_beside_conic<T: geom::StoresFoot>(
     // holds no pair on the spans.
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
-        if planes == Coplanarity::Given {
-            return Ok(Some(Candidate {
-                point,
-                ta: line.param(point),
-                tb: theta,
-                bound: None,
-                root,
-            }));
-        }
-        let (floor, run) = level.read(theta)?;
+        let at = |bound| Candidate {
+            point,
+            ta: line.param(point),
+            tb: theta,
+            bound,
+            root,
+        };
+        let Some(h) = &level.h else {
+            return Ok(Some(at(None)));
+        };
+        let (floor, run) = level.read(h, theta)?;
         let reach = k.speed_hi() * run + level.e;
         if a.clear_by(point, reach, band) || b.clear_by(point, reach, band) {
             return Ok(None);
         }
-        Ok(Some(Candidate {
-            point,
-            ta: line.param(point),
-            tb: theta,
-            bound: Some(WindowBound {
-                floor,
-                reach,
-                bend: T::zero(),
-                spans: WindowSpans::MayPass,
-            }),
-            root,
-        }))
+        Ok(Some(at(Some(WindowBound {
+            floor,
+            reach,
+            bend: T::zero(),
+            spans: WindowSpans::MayPass,
+        }))))
     };
     if flat
         && let [j] = known
@@ -2098,7 +2114,10 @@ fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::De
 /// reading leaves nothing on the log beside the longer one's. The symbolic
 /// tier's counts of the abandoned reading stay on the node: `detached`
 /// frames the log alone, as `k_stats::trial` does not.
-fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>) -> bool {
+pub(super) fn first_road(
+    answer: Sign,
+    read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>,
+) -> bool {
     let (got, record) = apart_from_the_log(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
@@ -2136,6 +2155,7 @@ fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
 /// through the conic from the point it stores ([`Conic::height_along`],
 /// its extremes and its roots likewise); `e` is the band's escalation.
 /// `H` is `None` where the two are given in one plane: zero, and not read.
+/// Past the arm's entry that is the one statement that they are.
 struct Slant<T: geom_core::Real> {
     r: ConicPoly<T>,
     h: Option<ConicPoly<T>>,
@@ -2216,8 +2236,9 @@ impl<T: Decide> Slant<T> {
     /// past the band's escalation; on it the least `|H|`, a lower bound
     /// on the distance (`|H| ≤ √(R² + H²)`); and the most angle from
     /// `theta` to the arc's ends. An arc of half a turn or more is not
-    /// read (`EdgePairPose::LevelArc`).
-    fn read(&self, theta: T) -> Result<(T, T), MeetFault> {
+    /// read (`EdgePairPose::LevelArc`). `h` is [`Self::h`]: a pair with none
+    /// has no stretch to bound.
+    fn read(&self, h: &ConicPoly<T>, theta: T) -> Result<(T, T), MeetFault> {
         let (lo, hi) = self.r.extremes();
         let at = self.at;
         let tau = T::tau();
@@ -2253,15 +2274,13 @@ impl<T: Decide> Slant<T> {
         // The least `|H|` over the arc: at an end, at the one turn of `H`
         // within it (the arc is short of half a turn), or zero where `H`
         // changes sign.
-        let floor = self.h.as_ref().map_or_else(T::zero, |h| {
-            let (h_lo, h_hi) = h.extremes();
-            let (h_from, h_to) = (h.at(from), h.at(to));
-            let (d_from, d_to) = (h.slope(from), h.slope(to));
-            let turn = d_from.select_le_zero(h_lo, h_hi);
-            let pair = |x: T, y: T| (x * y).select_le_zero(T::zero(), x.abs().min(y.abs()));
-            (d_from * d_to)
-                .select_le_zero(pair(h_from, turn).min(pair(turn, h_to)), pair(h_from, h_to))
-        });
+        let (h_lo, h_hi) = h.extremes();
+        let (h_from, h_to) = (h.at(from), h.at(to));
+        let (d_from, d_to) = (h.slope(from), h.slope(to));
+        let turn = d_from.select_le_zero(h_lo, h_hi);
+        let pair = |x: T, y: T| (x * y).select_le_zero(T::zero(), x.abs().min(y.abs()));
+        let floor = (d_from * d_to)
+            .select_le_zero(pair(h_from, turn).min(pair(turn, h_to)), pair(h_from, h_to));
         // The run read on the arc's own branch; the candidate keeps its
         // angle as found.
         let mid = (from + to) / T::from_f64(2.0);
@@ -3472,7 +3491,7 @@ mod held_bound_rows {
             zero: 1e-9,
         };
         let pi = core::f64::consts::PI;
-        let (floor, _) = slant.read(pi).unwrap();
+        let (floor, _) = slant.read(&k.height_along(o, v), pi).unwrap();
         let truth = (0..=2000)
             .map(|i| {
                 let t = 5.0 * pi / 6.0 + (pi / 3.0) * f64::from(i) / 2000.0;

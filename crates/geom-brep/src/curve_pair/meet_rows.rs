@@ -3087,7 +3087,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
 /// from the first carrier's point at its parameter to the second's, so
 /// the pair's point is the circle's. Their least distance is `3.42·10⁻⁹`
 /// m (a dense search), inside the escalation band, so the pair escalates
-/// in either order (`PairWalkRead::PairGap`), and any meeting found
+/// in either order (`MeetRead::PairGap`), and any meeting found
 /// lies on both carriers within the band's zero. Read at the line's
 /// point, the pair's gap reads zero from that point to itself, and a
 /// meeting `3.4·10⁻⁹` off the circle is answered.

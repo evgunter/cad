@@ -3,6 +3,7 @@ id: two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric
 kind: issue
 title: Two curves in one plane have no arm where one is a spline or a spiric, so the plane instance refuses the pair
 status: open
+priority: P2
 opened: 2026-12-24
 ---
 
@@ -23,10 +24,12 @@ fall back on it.
 
 ## Whom it stops
 
-No one yet: nothing reads the instance. The readers planned for it that
-can meet these edges are PLANAR's
-`check-9-reads-ring-against-outer-through-the-plane-instance` and
-`the-census-reads-one-plane-records-pairs-through-the-plane-instance`.
+No one yet: nothing reads the instance. Two units of this program will
+meet these edges when they move onto it, and each needs an answer first:
+
+- the at-rest check, `check-9-reads-ring-against-outer-through-the-plane-instance`;
+- the census, `the-census-reads-one-plane-records-pairs-through-the-plane-instance`.
+
 A profile of lines, arcs and ellipse arcs does not.
 
 ## What would close it
