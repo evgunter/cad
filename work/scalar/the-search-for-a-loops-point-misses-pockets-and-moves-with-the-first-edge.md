@@ -14,7 +14,7 @@ DESIGN `[topology.operators]` owes a reading to every loop that winds round a po
 
 ## What it misses
 
-Measured by the two reviews of PR 10435 at `518a6847c02`, whose search differed a little (it also tried a point beside the middle of each edge looked from). In units of ε:
+Found by the two reviews of PR 10435, and measured again with their rows once its search had its present form. In units of ε:
 
 | loop | its deepest point stands off | answer |
 |---|---|---|
@@ -22,11 +22,11 @@ Measured by the two reviews of PR 10435 at `518a6847c02`, whose search differed 
 | a star of 5 narrow points, 1 m long | 1.90 | refused |
 | a star of 9 narrow points, 60 to 4,000 long | 3.0 | refused |
 | a star of 40 narrow points, 1 m long | 12.0 | refused |
-| random thin loops of seven families, 611 of them | up to 1.87 | 259 refused, 127 of those with a point past 1 |
+| random thin loops of seven families, 604 of them | up to 1.89 | 231 refused, 104 of those with a point past 1 |
 
 The pocket of the first row can be of any size, given enough corridors. `turn_rows.rs`' `a_pocket_where_corridors_meet_is_not_found_yet` pins the one of four corridors.
 
-**The answer moves with the edge that a loop starts from**, and with the way it is run, between read and refused and never between the two turns. Of 100 of the stars, 18 changed from another corner and 23 when run backwards, since the climb takes its axes from the first edge. Past 256 edges the ones looked from are stepped, so a strip of 1,005 edges with a pocket 20 across was read from six of eight starting edges and refused from two. Two faces that share a loop run it opposite ways, so one can read and the other refuse.
+**The answer moves with the edge that a loop starts from**, and with the way it is run, between read and refused and never between the two turns. Of 100 of the stars, 20 changed from another corner and 19 when run backwards, since the climb takes its axes from the first edge. Past 256 edges the ones looked from are stepped, so a strip of 1,005 edges with a pocket 20 across was read from six of eight starting edges and refused from two. Two faces that share a loop run it opposite ways, so one can read and the other refuse.
 
 The rows that are red on this are on the reviews' branches: `loop_winding/turn_rows/review_p.rs` at `81cd0818ed1` and `loop_winding/review_q_rows.rs` at `0102bef2634`.
 
