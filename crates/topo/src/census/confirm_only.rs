@@ -342,6 +342,9 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
         | ValidationError::CycleSideUndecided { .. }
+        | ValidationError::RingWoundWithFace { .. }
+        | ValidationError::LoopsNotShownApart { .. }
+        | ValidationError::LoopPlaceUnread { .. }
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }
