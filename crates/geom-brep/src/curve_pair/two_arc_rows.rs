@@ -8,7 +8,8 @@ use core::f64::consts::{PI, TAU};
 use geom::{Curve3, StoresFoot};
 use geom_core::sym::{ParamSymbol, with_session_retry};
 use geom_core::{
-    Band, Bounds as _, Interval, Point3, Real as _, Size, Sym, SymBudget, SymRetry, SymRules, Vec3,
+    Band, Bounds as _, Interval, Margin, Point3, Real as _, Sign, Size, Sym, SymBudget, SymRetry,
+    SymRules, Vec3,
 };
 use test_utils::fuzz;
 
@@ -299,17 +300,25 @@ fn a_run_named_over_a_box_is_inside_both_arcs_at_every_member() {
 /// **A run that no one place is in at every member refuses, and is not passed
 /// over**: two arcs opposite each other whose ends overlap by `0.01` at the
 /// nominal, slid by more than that, so each of the two runs is gone at some
-/// member while the other is there. The refusal is the length's. Slid by
-/// less, it is a run. Red where the length is read at the nearer copy alone.
+/// member while the other is there. The refusal is the length's, and it is on
+/// the log, so that a drive splits the box there: each quarter of it, narrower than the overlap,
+/// answers. Red where the length is read at the nearer copy alone.
 #[test]
 fn a_run_in_no_one_place_refuses_by_its_length() {
-    for (w, run) in [(0.02, false), (0.004, true)] {
-        over(0.0, w, |s| {
+    let quarter = |at: f64| (at, 0.0045, true);
+    for (at, w, run) in [
+        (0.0, 0.018, false),
+        quarter(-0.0135),
+        quarter(-0.0045),
+        quarter(0.0045),
+        quarter(0.0135),
+    ] {
+        over(at, w, |s| {
             let c = conic::<Boxed>(0.5, false);
             let k = Boxed::from_f64;
             let a = Span::new(&c, (k(0.0), k(PI + 0.01)));
             let b = Span::new(&c, (s + k(PI), s + k(TAU + 0.01)));
-            for (met, _) in both_ways(&a, &b, band()) {
+            for (met, log) in both_ways(&a, &b, band()) {
                 match met {
                     Ok(met) => assert!(run && met.shares_a_run(), "± {w}: {met:?}"),
                     Err(refusal) => {
@@ -319,6 +328,10 @@ fn a_run_in_no_one_place_refuses_by_its_length() {
                         let own = EdgePairPose::Overlap.erased();
                         assert!(!run && open.predicate == Some(own), "± {w}: {open:?}");
                         assert!(refusal.shared.is_some(), "one curve all the same");
+                        assert!(
+                            log.1.contains(&Some(EdgePairPose::ArcsRun.erased())),
+                            "{log:?}"
+                        );
                     }
                 }
             }
@@ -482,4 +495,46 @@ fn a_run_on_the_next_copy_is_not_read_as_none() {
             assert_eq!(open.predicate, Some(EdgePairPose::Overlap.erased()));
         }
     });
+}
+
+/// **The one meeting of a short overlap holds all of it**: an arc `6.8 ε`
+/// long, near either end of a longer one and in its middle, in both orders.
+/// The meeting is one, and every point the two share is short of the band's
+/// escalation from it, at `f64` and at every member of a box on the short
+/// arc's place. Red where the meeting stands at a point outside the overlap.
+#[test]
+fn the_one_meeting_of_a_short_overlap_reaches_all_of_it() {
+    fn check<T: StoresFoot>(slide: T, from: f64, stop: f64) {
+        let (z, r) = (band().zero(), 5.28);
+        let long = 6.8 * z / r;
+        let k = T::from_f64;
+        let c = rim(k(r), 0.0, false);
+        let a = Span::new(&c, (k(0.0), k(stop)));
+        let b = Span::new(&c, (slide + k(from), slide + k(from + long)));
+        for (met, _) in both_ways(&a, &b, band()) {
+            let met = met.unwrap_or_else(|r| panic!("from {from}: {r:?}"));
+            assert!(!met.shares_a_run(), "from {from}: {met:?}");
+            let [one] = met.points[..] else {
+                panic!("from {from}: {met:?}")
+            };
+            for i in 0..=8 {
+                let q = c.eval(slide + k(from + long * f64::from(i) / 8.0));
+                let room = k(band().escalate()) - (one.point - q).norm();
+                let held = geom_core::k_stats::prove(EdgePairPose::Overlap, Margin::of(room));
+                assert_eq!(held, Ok(Sign::Positive), "from {from}, {i} of 8");
+            }
+        }
+    }
+    let (z, r) = (band().zero(), 5.28);
+    let stop = TAU - 6.0 * z / r;
+    let off = 13.9 * z / r;
+    // How far the arc may slide: near an end, a hundredth of the zero.
+    for (from, w) in [
+        (off, 0.01 * z),
+        (2.0, 1e-7),
+        (stop - off - 6.8 * z / r, 0.01 * z),
+    ] {
+        check::<f64>(0.0, from, stop);
+        over(0.0, w, |s| check(s, from, stop));
+    }
 }

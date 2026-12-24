@@ -2,8 +2,9 @@
 id: a-halfway-witness-past-the-other-span-is-held-though-it-lies-in-no-overlap
 kind: issue
 title: A witness halfway to a foot can lie past the other span, in no overlap, and its undecided reading refuses the pair in one order
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -46,7 +47,5 @@ against the true overlap.
 They are read by the length of their overlap (`curve_pair::arcs_run`), and the
 measured pose reads one meeting in both orders
 (`two_arc_rows::a_short_arc_inside_another_is_one_meeting_in_either_order`).
-What is left is two lines whose overlap is not decided past the band, and two
-spans of one spline: both still take their points from `Span::witness_params`.
-The count of 96 is not taken again, so whether a line pair still answers in one
-order alone is not measured.
+Two lines still refuse such a pose, and have a row of their own:
+`two-lines-over-a-short-overlap-refuse-on-a-point-past-the-short-one`.
