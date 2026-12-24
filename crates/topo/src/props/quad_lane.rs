@@ -1980,26 +1980,37 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    let ring = |x: T| Interval::from_certified(x);
     let lifts = trim_lifts(body, loops, band)?;
-    let chords = (loops.iter().zip(&lifts))
-        .map(|(walk, lift)| loop_chords(body, payload, walk, lift, band))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut chords = Vec::new();
+    let mut ends = Vec::with_capacity(loops.len());
+    for (walk, placed) in loops.iter().zip(&lifts) {
+        chords.extend(loop_chords(body, walk, placed)?);
+        ends.push(chords.len());
+    }
+    // A boundary past the seam of its closed chart is read on the chart's
+    // net repeated over the laps it touches, one net for every loop: the
+    // lifts share a sheet, and a ring may lie on a lap the outer loop's
+    // seam crossing opens.
+    let (chords, chart) = quad::trim_in_cover(chords, payload, band)?;
     let control = about(
-        payload
-            .control()
-            .iter()
-            .map(|p| [ring(p.x), ring(p.y), ring(p.z)])
-            .collect(),
+        chart.control().iter().map(|p| [p.x, p.y, p.z]).collect(),
         centre,
     );
     let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
+        chart.knots_u_f64_interim(),
+        chart.knots_v_f64_interim(),
         &control,
-        payload.weights_f64_interim(),
+        chart.weights_f64_interim(),
     )?;
-    let chords: Vec<&[TrimChord]> = chords.iter().map(Vec::as_slice).collect();
+    let mut rest = chords.as_slice();
+    let mut start = 0;
+    let chords: Vec<&[TrimChord]> = (ends.into_iter())
+        .map(|end| {
+            let (of, after) = rest.split_at(end - start);
+            (rest, start) = (after, end);
+            of
+        })
+        .collect();
     quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }
 
@@ -2093,16 +2104,13 @@ const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache 
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] for a half-edge with no stored
-/// cache or with an image the lane does not read, and
-/// [`quad::trim_past_seam`]'s refusals.
+/// cache or with an image the lane does not read.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
-    payload: &geom::NurbsSurface<T>,
     (edges, hes): &super::FlatLoop<T>,
     lift: &crate::pcurves::Lift<T>,
-    band: Band,
 ) -> Result<Vec<TrimChord>, PropsError> {
     let ring = |x: T| Interval::from_certified(x);
     let mut chords: Vec<TrimChord> = Vec::with_capacity(edges.len());
@@ -2215,14 +2223,13 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             }
         };
-        let chord = TrimChord {
+        chords.push(TrimChord {
             a,
             b,
             piece,
             forward: le.forward,
             env: ring(chord_envelope(cache)),
-        };
-        chords.push(quad::trim_past_seam(chord, payload, band)?);
+        });
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
     // meet at a vertex, and each reads it through its OWN pcurve —
