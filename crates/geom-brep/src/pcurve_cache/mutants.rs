@@ -25,7 +25,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 62] = [
+pub(super) const SITES: [&str; 63] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
@@ -63,6 +63,7 @@ pub(super) const SITES: [&str; 62] = [
     "sampled-line-incidence",
     "arc-rim-weight-unpaid",
     "arc-rim-span-unpaid",
+    "arc-row-knots-unpaid",
     "arc-rim-tangent-under",
     "closed-image-sampled",
     "stated-station-computed",

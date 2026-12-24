@@ -2069,7 +2069,8 @@ enum ColumnMatch {
 /// that carrier over its trim, certified ([`crate::on_built`]) and read
 /// Zero at the file's band; the printed carrier's kind chooses nothing:
 ///
-/// - a printed spline the column repeats bit for bit is the column;
+/// - a printed spline the column repeats bit for bit is the column, or the
+///   column run back, as a closed wall's seam is written;
 /// - a column whose ends are the edge's vertices and that reads as the
 ///   straight MAP ([`line_on_column`], INV-C5) carries the edge on its
 ///   line, with the affine chart image that map certifies;
@@ -2091,7 +2092,8 @@ fn column_match(
     file: FileBand,
 ) -> Option<ColumnMatch> {
     if let Curve3::Nurbs(n) = &spec.carrier
-        && crate::on_built::bitwise_twin(n, iso)
+        && (crate::on_built::bitwise_twin(n, iso)
+            || crate::on_built::bitwise_twin(n, &iso.reversed()))
     {
         return Some(ColumnMatch::Column);
     }

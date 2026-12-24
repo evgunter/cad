@@ -127,7 +127,9 @@ pub(crate) fn printed_on(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
     Some(bound)
 }
 
-/// Whether two splines are one bit for bit: knots, controls and weights.
+/// Whether two splines are one bit for bit: knots, controls and weights. A
+/// knot at zero is one knot in either sign, since running a column back
+/// negates it.
 pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
     let bits3 = |p: &Point3<f64>| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
     let (ka, kb) = (a.knots_f64_interim(), b.knots_f64_interim());
@@ -137,7 +139,7 @@ pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
             .knots()
             .iter()
             .zip(kb.knots())
-            .all(|(x, y)| x.to_bits() == y.to_bits())
+            .all(|(x, y)| x == y)
         && a.control().len() == b.control().len()
         && a.control()
             .iter()

@@ -6,12 +6,12 @@
 //! kernel's nets enters it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
-use sweep::test_support::{brick, finished, stacked_at};
+use sweep::test_support::stacked_at;
 use sweep::{Lofted, Section, loft_body};
 
 type P2 = (f64, f64);
@@ -106,6 +106,33 @@ fn with_arcs(what: &'static str, sweeps: &[f64], degree: usize) -> Case {
     }
 }
 
+/// Unit discs cut by an upright chord, each keeping an arc of `sweeps`
+/// degrees.
+fn dees(what: &'static str, sweeps: &[f64], degree: usize) -> Case {
+    let (sections, outlines) = sweeps
+        .iter()
+        .map(|&d| {
+            let half = d.to_radians() / 2.0;
+            let (a, b) = ((half.cos(), -half.sin()), (half.cos(), half.sin()));
+            let chain = vec![
+                (Point2::new(a.0, a.1), (half / 2.0).tan()),
+                (Point2::new(b.0, b.1), 0.0),
+            ];
+            let arc = Side::Arc((0.0, 0.0), 1.0, -half, 2.0 * half);
+            (vec![bulge_loop(chain)], vec![arc, Side::Line(b, a)])
+        })
+        .unzip();
+    #[allow(clippy::cast_precision_loss)]
+    let zs = (0..sweeps.len()).map(|i| i as f64).collect();
+    Case {
+        what,
+        sections,
+        zs,
+        outlines,
+        degrees: vec![degree, 1],
+    }
+}
+
 /// Circles of radii 1, 1.3 and 0.9, each drawn as `arcs` equal arcs.
 fn circles(what: &'static str, arcs: u32, degree: usize) -> Case {
     let turn = TAU / f64::from(arcs);
@@ -142,8 +169,8 @@ fn cases() -> Vec<Case> {
         // The tracker row's fixture: three angles, one of them in two pieces.
         with_arcs("60, 170, 110 degrees", &[60.0, 170.0, 110.0], 7),
         with_arcs("60 and 170 degrees", &[60.0, 170.0], 5),
-        // A narrow arc beside one of three pieces.
-        with_arcs("40 and 300 degrees", &[40.0, 300.0], 5),
+        // A narrow arc beside one of four pieces.
+        dees("discs cut to 80 and 300 degrees", &[80.0, 300.0], 5),
         // Four sections of two angles.
         with_arcs("60, 170, 170, 60 degrees", &[60.0, 170.0, 170.0, 60.0], 5),
         // A straight side beside arcs, first and between.
@@ -330,8 +357,9 @@ fn a_loft_past_the_limit_still_builds() {
     for &v in &l.section_params {
         assert!(off(v) < 1e-14, "it holds each section");
     }
-    let between = f64::midpoint(l.section_params[1], l.section_params[2]);
-    assert!(off(between) > 1e-6, "and is another surface between them");
+    let between = f64::midpoint(l.section_params[0], l.section_params[1]);
+    let apart = off(between);
+    assert!(apart > 1e-6, "another surface between them, by {apart:e}");
 }
 
 /// **At v-degree 1 each slab is written from its own two sections**: a

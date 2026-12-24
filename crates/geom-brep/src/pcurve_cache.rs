@@ -11769,7 +11769,10 @@ fn weighted_arc_row<T: Decide>(
     for k in 0..=m {
         let joint = T::integer(k);
         let nearest = (0..places.len()).min_by(|&i, &j| {
-            let off = |i: usize| (places[i] - joint).abs().value_channel();
+            let off = |i: usize| {
+                let away = (places[i] - joint).abs().middle();
+                away.unwrap_or(f64::INFINITY)
+            };
             off(i).total_cmp(&off(j))
         });
         let Some(i) = nearest else { continue };
@@ -11807,10 +11810,13 @@ fn weighted_arc_row<T: Decide>(
             vec![T::one(), cos_half, T::one()],
         )
     };
+    // A span lies in one sub-arc, every joint being a breakpoint: the one
+    // its middle is in. Read outside it by rounding, the sub-arc's form is
+    // its own polynomials run on.
     let hull = row.distance(|i| {
         let (a, b) = (places[i], places[i + 1]);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let k = (((a + b) * half).value_channel().max(0.0) as usize).min(m - 1);
+        let k = (((a + b) * half).middle().unwrap_or(0.0).max(0.0) as usize).min(m - 1);
         let within = |x: T| x - T::integer(k);
         own(k).quadratic_over(within(a), within(b))
     });
@@ -16740,6 +16746,9 @@ mod stated_image_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod trim_error_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod weighted_row_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -18794,16 +18803,13 @@ mod tests {
         );
     }
 
-    /// The rational gate asks constancy, typed: a column whose two
-    /// weights are one constant `2` is the polynomial ruling and
-    /// certifies with
-    /// the unit column's envelope, to the bit; a column whose weights
-    /// differ by one ulp is outside the Greville hull's linear-precision
-    /// hypothesis and refuses naming that. The ulp keeps the column's
-    /// locus and parameterization the exact ruling to the schedule, so
-    /// the weight gate is the deciding check, not a residual.
+    /// A column whose two weights are one constant `2` is the polynomial
+    /// ruling and certifies with the unit column's envelope, to the bit. A
+    /// column whose weights differ is the same segment run at another rate,
+    /// which its own limb pays: an ulp apart it certifies, and at weights 1
+    /// and 2 its middle is a sixth of the ruling off and it refuses.
     #[test]
-    fn a_constant_weight_column_certifies_and_a_rational_one_refuses_typed() {
+    fn a_line_column_is_compared_at_its_own_weights() {
         let w = core::f64::consts::FRAC_1_SQRT_2;
         let certify = |weights: [f64; 6]| {
             PcurveCache::certify(
@@ -18826,12 +18832,9 @@ mod tests {
             unit.certificate().envelope.to_bits(),
             "the constant column's envelope is the unit column's"
         );
-        match certify([1.0, 1.0f64.next_up(), w, w, 1.0, 1.0]) {
-            Err(PcurveCertifyError::IsoUnsupported { what }) => {
-                assert!(what.contains("RATIONAL chart column"), "{what}");
-            }
-            other => panic!("a rational column must refuse typed: {other:?}"),
-        }
+        let ulp = certify([1.0, 1.0f64.next_up(), w, w, 1.0, 1.0]).expect("an ulp is paid");
+        assert!(ulp.certificate().envelope < 1e-15);
+        assert!(certify([1.0, 2.0, w, w, 1.0, 1.0]).is_err());
     }
 
     /// The domain gate holds: an image whose moving channel leaves the
