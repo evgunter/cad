@@ -196,12 +196,14 @@ pub struct Meeting<T: geom_core::Real> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the pose read the carriers as one curve, or the walk
-    /// read two spans of one spline sharing parameters: the spans'
-    /// meeting is then the shared run of that curve. `points` are the
-    /// run's witnesses that read on both spans. Where the spans share no
-    /// run of the curve ([`Self::shares_a_run`]) they are the ends that
-    /// meet, or none.
+    /// `Some` where the spans are one curve: over both whole spans where
+    /// the pose read the carriers so ([`Pose::Coincident`]), or over the
+    /// run and no farther, where two lines are within the zero of each
+    /// other all along their overlap ([`Pose::Run`]) or the walk read two
+    /// spans of one spline sharing parameters. The spans' meeting is then
+    /// the shared run of that curve. `points` are the run's witnesses that
+    /// read on both spans. Where the spans share no run of the curve
+    /// ([`Self::shares_a_run`]) they are the ends that meet, or none.
     pub shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
     /// meeting of its stretch: a candidate nearer a found meeting than
@@ -458,9 +460,10 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// Meetings decided before the refusal: a subset of the spans'
     /// meetings, never the complete set.
     pub found: Vec<Meeting<T>>,
-    /// As [`Meetings::shared`]: `Some` where the pose, or the walk on two
-    /// spans of one spline, read one curve, so `found` holds the run's
-    /// witnesses.
+    /// As [`Meetings::shared`]: `Some` where the pose read one curve over
+    /// both spans, or the walk two spans of one spline, so `found` holds
+    /// the run's witnesses. A run along two lines' overlap is decided, and
+    /// never refuses.
     pub shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
     /// the refusal.
@@ -526,6 +529,20 @@ fn closed<T: geom::StoresFoot>(
         beside: Box::default(),
     })?;
     match pose {
+        Pose::Run { sense, at, margin } => {
+            // Inside both spans by the length the pose decided, so its
+            // place is not read again.
+            let on = |span: &Span<'_, T>, t: T| Hit::On {
+                t: span.branch(t),
+                margin,
+            };
+            let sides = (at.point, on(a, at.ta), on(b, at.tb));
+            Ok(Meetings {
+                shared: Some(sense),
+                points: vec![tangent::meeting((a, b), at.root, sides, band)],
+                beside: Box::default(),
+            })
+        }
         Pose::Coincident { sense, witnesses } => {
             let mut run = Found::default();
             for c in witnesses {
@@ -732,7 +749,8 @@ fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = P
 }
 
 /// **Whether a pair read as one curve shares a run of positive length**: a
-/// meeting among `points` lies inside both spans, clear of all four ends.
+/// meeting among `points` lies inside both spans, by its place against all
+/// four ends or by the run's own length ([`Pose::Run`]).
 fn a_run<T: geom_core::Real>(shared: Option<Sense>, points: &[Meeting<T>]) -> bool {
     let inside = |m: &Meeting<T>| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }));
     shared.is_some() && points.iter().any(inside)
@@ -1114,7 +1132,9 @@ impl<T: Decide> Found<T> {
     /// in one left open, refuses, carrying the meetings; and, but along a
     /// shared run, two meetings in one stretch escalate (`stretches`).
     ///
-    /// **On one curve that is what reads a short overlap** (C5). No longer
+    /// **On one curve that is what reads a short overlap** (C5), but of two
+    /// lines, whose pose decides the run by the overlap's own length
+    /// ([`Pose::Run`]). No longer
     /// than the escalation, its two ends are one meeting. Where its middle
     /// reads inside both spans, which takes about twice that, it is a run.
     /// Between, it is two meetings, the point halfway in the gap of both. A
@@ -1582,6 +1602,8 @@ mod ladder_rows;
 mod leaning_pair_rows;
 #[cfg(test)]
 mod lever_rows;
+#[cfg(test)]
+mod lines_beside_rows;
 #[cfg(test)]
 mod meet_oracle;
 #[cfg(test)]

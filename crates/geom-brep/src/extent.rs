@@ -464,20 +464,20 @@ impl<T: Real> ExtentBall<T> {
     }
 
     /// **The ball about `at` holding a region**: out to `cover`'s far
-    /// distance from `at` ([`Cover::distance_range`]). A region with no
+    /// distance from `at` ([`Cover::farthest_from`]). A region with no
     /// cover (`None`) reads the poison ball ([`Self::of_covered`]), which
     /// a reading levered at it escalates.
     #[must_use]
     pub fn of_cover_from(cover: Option<&Cover<T>>, at: Point3<T>) -> Self {
         cover.map_or_else(
             || Self::of_covered(None),
-            |c| Self::new(at, c.distance_range(&Site::Point(at)).1),
+            |c| Self::new(at, c.farthest_from(&Site::Point(at))),
         )
     }
 
     /// **The ball about a region's world box's centre holding the
     /// region**: out to the nearer of `cover`'s far distance from that
-    /// centre ([`Cover::distance_range`]) and the box's corner. The box
+    /// centre ([`Cover::farthest_from`]) and the box's corner. The box
     /// is the cover's own ([`Cover::box_in`]), so it holds the region,
     /// and the corner bounds the region where its far distance reads
     /// loosely: the far distance of a meet is its nearer part's, which
@@ -487,7 +487,7 @@ impl<T: Real> ExtentBall<T> {
         let (lo, hi) = cover.box_in(&BoxAxes::World);
         let half = (hi - lo) * T::from_f64(0.5);
         let at = lo + half;
-        let far = cover.distance_range(&Site::Point(at)).1;
+        let far = cover.farthest_from(&Site::Point(at));
         Self::new(at, far.min(half.norm()))
     }
 
@@ -613,12 +613,12 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
-/// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
+/// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
 fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
-        .map_or_else(|_| poison(), |c| c.distance_range(&Site::Point(pivot)).1)
+        .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))
 }
 
 /// How many pieces an edge's span is cut into where its extent is read
@@ -2177,7 +2177,7 @@ impl<T: Real> Reach<T> {
     ///   arm levers its trileans at it. The plane×cylinder row reads a
     ///   face from its hinge instead (`hinge_lever`).
     /// - [`Self::Region`]: the cover's far distance from `pivot`
-    ///   ([`Cover::distance_range`]): exact on a segment and a circle arc.
+    ///   ([`Cover::farthest_from`]): exact on a segment and a circle arc.
     #[must_use]
     pub fn lever_from(&self, pivot: Point3<T>) -> Lever<T> {
         Lever::of_consumed_extent(self.reach_from(pivot))
@@ -2188,7 +2188,7 @@ impl<T: Real> Reach<T> {
             Self::Ball(ball) => ball.reach_from(pivot),
             Self::Measured { lever, .. } => *lever,
             Self::Face { across, .. } => across.length(),
-            Self::Region(cover) => cover.distance_range(&Site::Point(pivot)).1,
+            Self::Region(cover) => cover.farthest_from(&Site::Point(pivot)),
         }
     }
 
@@ -2538,7 +2538,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 
     /// **[`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover** ([`Cover::distance_range`]), the reading
+    /// piece's whole cover** ([`Cover::nearest_from`]), the reading
     /// [`Pieced`] shares the work of: a reference a row holds the run
     /// to, value for value. An edge on a line, a circle or an ellipse has
     /// no pieces, and reads as [`Self::run_from_edge`].
@@ -2559,7 +2559,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
                 .map(|cover| {
                     cover
                         .as_ref()
-                        .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
+                        .map_or_else(T::zero, |c| c.nearest_from(&Site::Point(p)))
                 })
                 .reduce(T::min)
                 .unwrap_or_else(T::zero),
@@ -2722,7 +2722,7 @@ impl<T: SpanLocate> EdgeLocus<T> {
 
 /// Each station is read as its own one-point cover about the locus, by
 /// the locus's own distance, or against the locus's pieces' covers
-/// ([`Cover::range_about`], [`Ellipse::distance_below`],
+/// ([`Cover::nearest_about`], [`Ellipse::distance_below`],
 /// [`Pieced::nearest_from`]).
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
@@ -2792,7 +2792,7 @@ impl<T: SpanLocate> Locus<T> {
             // One point's range about a line or a circle is its distance;
             // a station held as a box is read at its nearest.
             Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
+                Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
             }
             Self::Ellipse(ellipse) => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces
@@ -3871,7 +3871,7 @@ mod tests {
     /// The second assertion states why this row cannot tell the range's
     /// near bound from its far one: a station is a one-point cover, and
     /// a one-point cover's range about the line is one enclosure at both
-    /// ends. That the run reads the near bound (`range_about(..).0`) is
+    /// ends. That the run reads the near bound (`nearest_about`) is
     /// held by argument at `Locus::distance_below`, its one caller
     /// building one-point covers only, and by no row.
     #[test]
