@@ -974,10 +974,12 @@ fn wall_and_strut<T: Real>(body: &Body<T>, wall: &SideWall) -> [Vec3<T>; 3] {
 
 /// The vectors the rows below extrude along, in sketch coordinates:
 /// the in-plane part in ε, and the rise's box. A rise of a few `Kε`
-/// under an in-plane part near ε is the steepest lean the gates admit,
-/// about `1/(2K)` here.
-fn skew_vectors() -> [(&'static str, [f64; 2], (f64, f64)); 6] {
+/// under an in-plane part near ε leans by about `1/(2K)`, where every
+/// length but the profile's is at the band; a macroscopic in-plane part
+/// leans the walls by about 40° at a rise of 1.
+fn skew_vectors() -> [(&'static str, [f64; 2], (f64, f64)); 8] {
     let low = tol().k() * tol().eps();
+    let far = [0.7 / tol().eps(), -0.45 / tol().eps()];
     [
         ("up", [0.0, 0.0], (0.95, 1.05)),
         ("down", [0.0, 0.0], (-1.05, -0.95)),
@@ -989,6 +991,8 @@ fn skew_vectors() -> [(&'static str, [f64; 2], (f64, f64)); 6] {
             [0.55, -0.45],
             (-2.5 * low, -1.5 * low),
         ),
+        ("leaning far up", far, (0.95, 1.05)),
+        ("leaning far down", far, (-1.05, -0.95)),
     ]
 }
 
@@ -1041,8 +1045,12 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
                         );
                         assert!(n.dot(u).abs() <= ACROSS, "{tag}: u_ref lies in the wall");
                         assert!(
-                            u.dot(along).abs() <= 1.0 / tol().k(),
-                            "{tag}: u_ref runs along the segment, across the vector"
+                            (0..4).any(|c| {
+                                let ((x0, y0), (x1, y1)) = (SKEW[l][c], SKEW[l][(c + 1) % 4]);
+                                let side = frame.transform_vec(Vec3::new(x1 - x0, y1 - y0, 0.0));
+                                u.cross(side * (1.0 / side.norm())).norm() <= ACROSS
+                            }),
+                            "{tag}: u_ref runs along one of the loop's segments"
                         );
                         // Out of the material: away from the quad's
                         // middle, and into the hole's.

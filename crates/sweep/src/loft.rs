@@ -1790,8 +1790,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
 
     // Both cap planes exist now, so both rims are at REST in them and
     // stop leaning on the scaffolding door they had to be minted
-    // through (D3's transience fence — a cap's plane is fitted THROUGH
-    // its own rim, so the rim cannot name it at mint time).
+    // through (D3's transience fence).
     describe_face_rim_at_rest(&mut body, bottom_face, tol)?;
     describe_face_rim_at_rest(&mut body, top_face, tol)?;
     // A segment held flat through every slab is a hinge: the edge both
