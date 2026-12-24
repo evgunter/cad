@@ -1331,7 +1331,7 @@ mod tests {
             }
         };
         for (why, want, pair) in rows {
-            let ask = |found: &[V]| loops_finding(&body, face, &keys, why.clone(), found);
+            let ask = |found: &[V]| loops_finding(&body, face, &keys, why, found);
             assert_eq!(ask(&[]), Some(want.clone()), "{why:?}");
             for told in [[outer, one], [outer, two], [one, two]] {
                 let here = contact(face, told);
