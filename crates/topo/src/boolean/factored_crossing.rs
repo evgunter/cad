@@ -298,7 +298,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         }
         // The margin decided the end's levered distance from the plane, not
         // its offset from the wall.
-        let held = crate::held::Held::in_band(pw);
+        let held = crate::held::Held::mutant("end", pw);
         // question-mark: not-a-search — each end's node landing and posture; both ends are read.
         let (placement, _) =
             vertex_on_curved_face_at(x_is, y, w, held, face, Some(on.margin), contacts, band, tol)?;

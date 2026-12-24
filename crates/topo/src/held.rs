@@ -49,6 +49,14 @@ enum Premise {
 }
 
 impl<T: Decide> Held<T> {
+    pub(crate) fn mutant(name: &'static str, at: Point3<T>) -> Self {
+        if std::env::var("MUT").is_ok_and(|m| m == name) {
+            Self::constructed(at, name)
+        } else {
+            Self::in_band(at)
+        }
+    }
+
     /// A point the caller's construction put on the face's carrier:
     /// `by` names that construction ("a station of the face's own
     /// chart", "the foot of the ball on the face's carrier"), and the call says why it

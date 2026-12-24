@@ -1035,7 +1035,7 @@ fn lies<T: geom_brep::ScalarLanes>(
     let (mut inside, mut corners, mut on_edge) = (Vec::new(), Vec::new(), Vec::new());
     for f in pieces(body, root, divisions) {
         // A vertex of the other operand, on the face to within its contact.
-        let end = crate::held::Held::in_band(p);
+        let end = crate::held::Held::mutant("lies", p);
         let at = match crate::contain::placement_on_carrier(body, f, end, band)
             .map_err(unplaced)?
             .0
@@ -1269,7 +1269,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
             };
             // On the carrier `new` shares as closely as the operand's own
             // reading, or the contact that minted it, puts it.
-            let held = crate::held::Held::in_band(p);
+            let held = crate::held::Held::mutant("rehome", p);
             let at =
                 crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
                     match at {

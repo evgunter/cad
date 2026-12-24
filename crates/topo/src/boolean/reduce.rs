@@ -5143,7 +5143,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
         // An end with no margin of its own is bounded by the arc's reading
         // and its gap from the arc.
         let held = on.map_or_else(
-            || crate::held::Held::in_band(pw),
+            || crate::held::Held::mutant("lying", pw),
             |margin| crate::held::Held::decided(pw, margin),
         );
         *slot = vertex_on_curved_face_at(x_is, y, w, held, face, on, contacts, band, tol)?;
@@ -6948,7 +6948,7 @@ fn landing<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Result<Landing, BooleanError> {
-    let crossing = crate::held::Held::in_band(p);
+    let crossing = crate::held::Held::mutant("landing", p);
     match crate::contain::placement_on_carrier(y, face, crossing, band) {
         // OffCarrier → Unplaced (contradicts the crossing's certificate).
         Ok((CurvedPlacement::OffCarrier | CurvedPlacement::Trim(None), _, _)) => {
@@ -7446,7 +7446,7 @@ fn vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     // `None`: the pose bounds the edge's carrier off the plane, and the
     // stored vertex stands off that carrier by its own gap.
     let held = on_plane.map_or_else(
-        || crate::held::Held::in_band(px),
+        || crate::held::Held::mutant("vof", px),
         |margin| crate::held::Held::decided(px, margin),
     );
     let (placement, on, _) = crate::contain::placement_on_carrier(y, face, held, band)
