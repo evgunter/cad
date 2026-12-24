@@ -50,9 +50,8 @@
 //! **Role resolution and side-specific certification are the callers'**
 //! — that is what makes this core side-agnostic. The split lane
 //! resolves roles by membership of its null edges' above-end set, reads
-//! a slit trace from the loops' topology, and certifies every other
-//! section's area (`SplitJoinRead::SectionArea`, refusing a zero-area polygon
-//! as [`JoinError::DegenerateSection`]); the
+//! a slit trace and a polygon that bounds nothing
+//! ([`JoinError::DegenerateSection`]) from the loops' topology; the
 //! boolean lane resolves them from its own germ records.
 //!
 //! The [`JoinLane::BoolPlanar`] arm exists because the planar side of a
@@ -120,12 +119,13 @@
 //! In the plane × plane
 //! lane, on a planar face the split divides, or on a ruling section, a
 //! self-loop is a lone site, and is `mef`'s self-loop with no carrier
-//! ([`crate::null`]), which bounds nothing. A tangent ruling has no
+//! ([`crate::null`]), which has no curve to bound anything with. A tangent ruling has no
 //! self-loop: its two ends coincide along the ruling, which refuses.
 
-use crate::loop_winding::LoopWindingRead;
+use crate::loop_winding::turn::Region;
+use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
 use geom::Conic;
-use geom_brep::{EdgeCurveSpec, Pcurve};
+use geom_brep::EdgeCurveSpec;
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
@@ -141,6 +141,7 @@ use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::Proven;
 use crate::loop_side;
+use crate::loop_winding::LoopWinding;
 use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
@@ -186,8 +187,6 @@ geom_core::decisions! {
         CarriedForward,
         /// An edge between two sites is the section.
         ConicInPlaneMid,
-        /// A ring closes on one ruling.
-        RingClosureRuling,
     }
 }
 
@@ -304,15 +303,17 @@ pub enum JoinError {
         /// Diagnostics (named predicate inside).
         diag: Indeterminate,
     },
-    /// The section-area or containment machinery escalated.
+    /// The machinery that pairs a section's ends, or places a ring by
+    /// containment, escalated.
     Escalated {
         /// The site face (the null face or the ring's face).
         face: FaceKey,
         /// Diagnostics.
         diag: Indeterminate,
     },
-    /// A completed section polygon bounds zero area: no degenerate body
-    /// is ever emitted.
+    /// A completed section polygon bounds nothing, read from its topology
+    /// (`splitting::join`'s `section_kind` and `loops_have_extent`): no
+    /// degenerate body is ever emitted.
     ///
     /// A section loop that closes on one vertex bounds nothing however
     /// large the section it should be
@@ -322,7 +323,7 @@ pub enum JoinError {
     /// meeting there do not share one. A pinch along an edge in the
     /// plane, wrapped round at both ends by the other side's material,
     /// would: its trace is a polygon of its own, which the split reads as
-    /// a slit trace from its topology before its area, and builds. A
+    /// a slit trace from its topology first, and builds. A
     /// plane tangent to a curved wall does not reach it either: rule (b)
     /// classifies a convex graze with its material, and rule (a) refuses
     /// a concave one ([`crate::SplitReduceError::KnifeEdge`]).
@@ -585,6 +586,14 @@ pub enum JoinError {
         /// Its surface kind.
         kind: geom::SurfaceKind,
     },
+    /// Which way a loop turns is not read
+    /// ([`crate::LoopTurnUnread`]).
+    LoopTurn {
+        /// The face carrying the loop.
+        face: FaceKey,
+        /// Why, and how near.
+        unread: crate::LoopTurnUnread,
+    },
     /// **Every path a ring's side was asked of on a curved face is
     /// degenerate**: a piece of each names no frame (a parallel through a
     /// point on its axis, a meridian centred on the torus's axis), or one
@@ -603,14 +612,12 @@ pub enum JoinError {
         /// Why it names none.
         cause: geom_core::UnitVec3Error,
     },
-    /// An edge on a section's loop is a spiric or a spline, which the
-    /// join has no row for: a run edge between two chords on a plane
-    /// face, whether it lies in the cut's plane (its midpoint's side says
-    /// nothing of the rest); a section edge, the area it bounds past its
-    /// chord.
+    /// A run edge between two chords on a plane face is a spiric or a
+    /// spline that meets the cut's plane at its middle and is not shown to
+    /// ride it: whether it lies in the plane, which its midpoint's side
+    /// does not say, has no reading.
     RunEdgeCarrierUnsupported {
-        /// The face whose loop holds the edge: the plane face the run is
-        /// on, or the section face whose area is certified.
+        /// The plane face the run is on.
         face: FaceKey,
         /// The edge: its split pieces' root.
         edge: EdgeKey,
@@ -730,6 +737,10 @@ impl JoinError {
             | Self::SectionEndEscalated { diag, .. }
             | Self::TangentChordEscalated { diag, .. }
             | Self::TangentChordBendEscalated { diag, .. } => Ok(Refusal::Margin(*diag)),
+            Self::LoopTurn { unread, .. } if unread.why == crate::LoopTurnWhy::Crosses => {
+                Err(Aborts)
+            }
+            Self::LoopTurn { unread, .. } => Ok(Refusal::Margin(unread.gap)),
             Self::SectionUnwalked(why) => Ok(why.refusal()),
             Self::RingHoming(why) => why.refusal(),
             // A tighter band may part each.
@@ -888,7 +899,10 @@ impl OrderDecision {
 impl From<(FaceKey, geom_brep::SiteRefusal)> for JoinError {
     fn from((face, refused): (FaceKey, geom_brep::SiteRefusal)) -> Self {
         match refused {
-            geom_brep::SiteRefusal::Escalated(diag) => Self::Escalated { face, diag },
+            geom_brep::SiteRefusal::Escalated(margin) => Self::Escalated {
+                face,
+                diag: margin.reading(),
+            },
             geom_brep::SiteRefusal::Desync(what) => Self::SectionInvariant { face, what },
             geom_brep::SiteRefusal::Unwalked(why) => Self::SectionUnwalked(why),
         }
@@ -938,11 +952,12 @@ impl JoinError {
                     diag.ending(JOIN_RECOURSE)
                 )
             ),
+            Self::LoopTurn { unread, .. } => unread.written(None, at).fmt(f),
             // A fault ([`Self::refusal`]): the reduction admits no pose that
             // reaches it, so its ending is the kernel's, not a lever.
             Self::DegenerateSection { .. } => write!(
                 f,
-                "a section is degenerate: it bounds zero area, which no section the \
+                "a section is degenerate: its loops bound nothing, which no section the \
                  reduction admits does. {}",
                 geom_core::KERNEL_DEFECT_ENDING
             ),
@@ -1166,8 +1181,7 @@ impl JoinError {
             Self::RunEdgeCarrierUnsupported { .. } => write!(
                 f,
                 "a cut meets a spiric or spline (NURBS) edge on a face's boundary, and the \
-                 join cannot yet read such an edge there: whether it lies in the cut, or the \
-                 area it bounds in the section. Recourse: {}",
+                 join cannot yet read whether such an edge lies in the cut. Recourse: {}",
                 crate::meeting::CONIC_EDGES_RECOURSE
             ),
             Self::TangentChordEscalated { diag, .. } => write!(
@@ -1934,7 +1948,10 @@ fn plane_wall_case<T: Decide>(
 ) -> Result<SectionCase<T>, JoinError> {
     let invariant = |what: &'static str| JoinError::SectionInvariant { face, what };
     let table = |e: geom_brep::SectionError| match e {
-        geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
+        geom_brep::SectionError::Escalated(margin) => JoinError::Escalated {
+            face,
+            diag: margin.reading(),
+        },
         other => JoinError::Section {
             face,
             source: other,
@@ -2388,6 +2405,9 @@ pub(crate) struct SectionChord<T: Real> {
     ends: Option<SectionEndReading>,
     /// A carried chord's arc, with its evidence of lying on the face.
     arc: Option<SplineArc<T>>,
+    /// The certificate of the component a carried chord is a piece of, or
+    /// of the edge a chord along one copies.
+    kept: Option<geom_brep::Kept<T>>,
 }
 
 impl<T: Real> SectionChord<T> {
@@ -2397,6 +2417,7 @@ impl<T: Real> SectionChord<T> {
             spec,
             ends: None,
             arc: None,
+            kept: None,
         }
     }
 }
@@ -2836,6 +2857,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
         },
         ends,
         arc: None,
+        kept: None,
     }))
 }
 
@@ -2872,7 +2894,10 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
     };
     let plane_s = geom_brep::PlaneSite::new(origin, normal);
     geom_brep::plane_cone_section(&plane_s, &wall, &reach, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
+        geom_brep::SectionError::Escalated(margin) => JoinError::Escalated {
+            face,
+            diag: margin.reading(),
+        },
         other => JoinError::Section {
             face,
             source: other,
@@ -3270,6 +3295,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
         },
         ends,
         arc: None,
+        kept: None,
     }))
 }
 
@@ -3295,18 +3321,28 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// when it runs forward and at its end when it runs back, one arriving
 /// there the other way round, and a one-site loop's chord is the whole
 /// loop. No chord straddles the seat: the arc runs forward from its
-/// start's parameter to its end's (`ChordJoinRead::CarriedForward`), cut from
-/// the carrier's net over that interval ([`cut_arc`]) and reflected
-/// where it leaves backward ([`geom::NurbsCurve3::reversed`]), so the two
-/// solids' chords are cut from one carrier's bits. The chord carries
-/// its arc with the component's evidence of lying on both surfaces
+/// start's parameter to its end's (`ChordJoinRead::CarriedForward`).
+///
+/// **A chord is the component's whole carrier and the span between its
+/// sites**, whatever the carrier's kind, run back where the chord leaves
+/// backward ([`geom::Curve3::reversed`], `t ↦ −t`). So the two solids' chords
+/// hold one curve, and the edge door reads the component's certificate for
+/// each ([`geom_brep::Kept::Component`]). A fitted component's chord also
+/// carries its arc with that evidence of lying on both surfaces
 /// ([`SplineArc::of_section`]), which the ring lane's closing reads.
 ///
+/// *But for a net on a spline wall*, whose chord holds the net cut to its
+/// span ([`cut_arc`]): an edge's own proof there and its image on the
+/// wall read the stored net over its whole domain, and no component's
+/// certificate, so the whole curve would be charged to each chord of it
+/// (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
+/// Both solids' chords are cut from the one carrier, over the one span.
+/// A loop is not cut: its chord holds the whole loop there too, and an
+/// edge's proof there reads the loop's view over the edge's span alone.
+///
 /// A closed-form component (a line, a circle, an ellipse or a spiric
-/// oval) is its own evidence: it lies on both surfaces exactly, so its chord is the
-/// carrier itself over the two sites' parameters, run back where it
-/// leaves backward ([`geom::Curve3::reversed`], `t ↦ −t`, as the
-/// spline's reflection), with no spline arc; the ring lane reads its arc
+/// oval) is its own evidence: it lies on both surfaces exactly, so its
+/// chord has no spline arc; the ring lane reads its arc
 /// as the curve it is. A site's foot on a closed loop of closed form
 /// is read in the turn its seat starts, its angle reduced into the
 /// span.
@@ -3315,7 +3351,7 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 ///
 /// [`JoinError::Escalated`] for a reading in the band;
 /// [`JoinError::SectionInvariant`] for a component whose carrier is a
-/// spline holding no certificate, a site off the
+/// spline holding no certificate that covers the chord, a site off the
 /// component, a departure across it or of the split's datum, and an arc
 /// that would cross the seat.
 fn carried_chord_spec<T: geom::StoresFoot>(
@@ -3333,21 +3369,8 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         .ok_or_else(|| corrupt_face(face))?
         .surface;
     let component = &ctx.component;
-    let carrier = &component.carrier;
-    // An open fitted component's chord is cut from its net; every other
-    // carrier's is the carrier and a span. Of those a periodic cubic, a
-    // closed fitted loop, is no closed form: its chord carries the
-    // component's evidence, as a cut one does.
-    let fitted_loop = matches!(carrier, geom::Curve3::Periodic(_));
-    let spline = match carrier {
-        geom::Curve3::Nurbs(net) => Some(net),
-        geom::Curve3::Line(_)
-        | geom::Curve3::Circle(_)
-        | geom::Curve3::Ellipse(_)
-        | geom::Curve3::Spiric { .. }
-        | geom::Curve3::Periodic(_) => None,
-    };
-    let (lo, hi) = component.span;
+    let carrier = component.carrier();
+    let (lo, hi) = component.span();
     // A closed form's parameter is an angle: a foot on a closed one is
     // read in the turn its seat starts, `[lo, hi)`, as an open arc's is
     // read in the turn its span starts (`CarriedComponent::reads`). That
@@ -3471,36 +3494,40 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             "a carried chord would cross its component's seat",
         ));
     }
-    let (lo_cut, hi_cut) = if up { (t1, t2) } else { (t2, t1) };
-    let (forward, arc) = match spline {
-        Some(net) => {
-            let piece = cut_arc(net, (lo_cut, hi_cut)).ok_or(invariant(
+    // A fitted component, open or a loop, is no closed form: its chord
+    // carries the component's evidence.
+    let span = if up { (t1, t2) } else { (t2, t1) };
+    let arc = match carrier {
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
+            Some(SplineArc::of_section(component, span).ok_or(invariant(
+                "a carried chord's component holds no certificate of lying on its surfaces over \
+                 the chord's span, or has no clamped view over it",
+            ))?)
+        }
+        geom::Curve3::Line(_)
+        | geom::Curve3::Circle(_)
+        | geom::Curve3::Ellipse(_)
+        | geom::Curve3::Spiric { .. } => None,
+    };
+    let undescribed = |_| invariant("a carried chord's surface is not described");
+    let spline_wall = [
+        body.get_surface(own).map_err(undescribed)?,
+        ctx.partner.described().map_err(undescribed)?,
+    ]
+    .into_iter()
+    .any(|s| matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)));
+    let carrier = match carrier {
+        geom::Curve3::Nurbs(net) if spline_wall => {
+            geom::Curve3::Nurbs(std::sync::Arc::new(cut_arc(net, span).ok_or(invariant(
                 "a carried chord's arc could not be cut from its component's carrier",
-            ))?;
-            let forward_arc = geom::Curve3::Nurbs(std::sync::Arc::new(piece));
-            let arc = SplineArc::of_section(component, &forward_arc, (lo_cut, hi_cut)).ok_or(
-                invariant(
-                    "a carried chord's component holds no certificate of lying on its surfaces",
-                ),
-            )?;
-            (forward_arc, Some(arc))
+            ))?))
         }
-        None => {
-            let arc = fitted_loop
-                .then(|| {
-                    SplineArc::of_section(component, carrier, (lo_cut, hi_cut)).ok_or(invariant(
-                        "a carried chord's loop holds no certificate of lying on its surfaces, \
-                         or has no clamped view over the chord's span",
-                    ))
-                })
-                .transpose()?;
-            (carrier.clone(), arc)
-        }
+        whole => whole.clone(),
     };
     let (carrier, t_start, t_end) = if up {
-        (forward, t1, t2)
+        (carrier, t1, t2)
     } else {
-        (forward.reversed(), T::zero() - t1, T::zero() - t2)
+        (carrier.reversed(), T::zero() - t1, T::zero() - t2)
     };
     let partner = match ctx.partner_key {
         Some(k) => k,
@@ -3523,6 +3550,10 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         },
         ends: None,
         arc,
+        kept: component
+            .certificate()
+            .cloned()
+            .map(geom_brep::Kept::Component),
     })
 }
 
@@ -3530,7 +3561,9 @@ fn carried_chord_spec<T: geom::StoresFoot>(
 /// split at each end inside its domain ([`geom::NurbsCurve3::split_at`],
 /// which keeps the parent's parameter), so the arc is the carrier's own
 /// net over the interval and every reader of the chord reads only that.
-/// `None` where an end is no point, or the split refuses.
+/// `None` where an end is no point, or the split refuses. A chord on a
+/// spline wall alone is cut ([`carried_chord_spec`]): a cut net is another
+/// curve, which reads no certificate of the whole.
 fn cut_arc<T: Decide>(
     net: &geom::NurbsCurve3<T>,
     (lo, hi): (T, T),
@@ -3572,10 +3605,11 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// ([`SplineArc::of_section`]): the closing a ring-lane island on the
     /// carried lane reads.
     arc: Option<SplineArc<T>>,
-    /// The certificate of a chord the partner operand already minted on
-    /// this curve ([`Self::keep`]), whose locus the edge door reads where
-    /// its support is a chord's here.
-    kept: Option<T::Carries<geom_brep::Certificate<T>>>,
+    /// What is held of the curve: the certificate of the carried
+    /// component it is a piece of or of the edge it copies, and of a chord
+    /// the partner operand already minted on it ([`Self::keep`]). The edge door reads the
+    /// locus of one that covers a chord here.
+    kept: Vec<geom_brep::Kept<T>>,
     /// Whether the chord rides the carried lane ([`JoinLane::Carried`]):
     /// an arc of two faces' carried section.
     carried: bool,
@@ -3591,7 +3625,7 @@ impl<T: Real> SegmentCurve<T> {
             spec,
             ends: None,
             arc: None,
-            kept: None,
+            kept: Vec::new(),
             carried: false,
         }
     }
@@ -3612,8 +3646,8 @@ impl<T: Real> SegmentCurve<T> {
 
     /// Hands the curve the certificate of a chord the partner operand
     /// minted on the same section, for this operand's chords.
-    pub(crate) fn keep(&mut self, kept: Option<T::Carries<geom_brep::Certificate<T>>>) {
-        self.kept = kept;
+    pub(crate) fn keep(&mut self, kept: geom_brep::Kept<T>) {
+        self.kept.push(kept);
     }
 }
 
@@ -3704,10 +3738,8 @@ impl<T: Decide> SegmentCurve<T> {
     }
 }
 
-/// `spec` run back: the same locus from its other end. A spline runs
-/// back by its net reflected through 0, exact
-/// ([`geom::NurbsCurve3::reversed`]); every closed form has its own
-/// reversal. A scaffold names its start point's trajectory, so it is
+/// `spec` run back: the same locus from its other end
+/// ([`geom::Curve3::reversed`]). A scaffold names its start point's trajectory, so it is
 /// re-stated from the other end; any other description is read as
 /// [`chord_description`] reads it.
 fn run_back<T: Decide>(
@@ -3837,8 +3869,12 @@ impl<T: Decide> SegmentEdge<'_, T> {
 /// two points and both endpoints are ON, so the interior is
 /// sign-constant. Zero pins the whole arc in-plane; a definite midpoint
 /// is a belly arc, whose chord MUST be minted or the section face
-/// inherits an off-plane boundary edge. A boolean match reads the
-/// segment's locus instead ([`SegmentEdge::Locus`]).
+/// inherits an off-plane boundary edge. A spline or a spiric asks the
+/// same of its middle: definite, it is not the segment. On the plane, a
+/// point says nothing of the rest of it, so its whole reach along the
+/// normal must be on the plane too ([`rides_plane`]); one that is not
+/// refuses ([`JoinError::RunEdgeCarrierUnsupported`]). A boolean match
+/// reads the segment's locus instead ([`SegmentEdge::Locus`]).
 ///
 /// Past `he`, the split's join's key, its edge and curve are links,
 /// mid-operation ([`crate::live::OPERATORS_KEEP_LINKS`]): a miss panics,
@@ -3856,29 +3892,66 @@ fn between_edge_is_section<T: Decide>(
     };
     match curve.carrier() {
         geom::Curve3::Line(_) => Ok(Some(true)),
-        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-            Err(JoinError::RunEdgeCarrierUnsupported {
-                face: body
-                    .get_loop(he_data.parent_loop)
-                    .map(|l| l.face)
-                    .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
-                edge: body
-                    .split_root(he_data.edge, |_| false)
-                    .map_err(|_| corrupt_edge(he_data.edge))?,
-            })
-        }
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
+        geom::Curve3::Spiric { .. }
+        | geom::Curve3::Nurbs(_)
+        | geom::Curve3::Periodic(_)
+        | geom::Curve3::Circle(..)
+        | geom::Curve3::Ellipse(..) => {
             let margin = Margin::of(geom::plane_offset(
                 ctx.origin,
                 ctx.normal.get(),
                 curve.mid_point(),
             ));
-            match decide(ChordJoinRead::ConicInPlaneMid, margin, band) {
-                Ok(Sign::Zero) => Ok(Some(true)),
-                Ok(Sign::Positive | Sign::Negative) => Ok(Some(false)),
+            let conic = matches!(
+                curve.carrier(),
+                geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+            );
+            let rides = decide(ChordJoinRead::ConicInPlaneMid, margin, band).and_then(|middle| {
+                let rides =
+                    middle == Sign::Zero && (conic || rides_plane(body, ctx, he_data.edge, band)?);
+                Ok((middle, rides))
+            });
+            match rides {
+                Ok((Sign::Zero, true)) => Ok(Some(true)),
+                Ok((Sign::Zero, false)) => Err(JoinError::RunEdgeCarrierUnsupported {
+                    face: body
+                        .get_loop(he_data.parent_loop)
+                        .map(|l| l.face)
+                        .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
+                    edge: body
+                        .split_root(he_data.edge, |_| false)
+                        .map_err(|_| corrupt_edge(he_data.edge))?,
+                }),
+                Ok((Sign::Positive | Sign::Negative, _)) => Ok(Some(false)),
                 Err(_) => Ok(None),
             }
         }
+    }
+}
+
+/// Whether `edge`'s whole reach along the plane's normal is on the plane,
+/// both bounds within the zero band.
+///
+/// # Errors
+///
+/// A bound's own escalation, where the band cannot tell and the other
+/// bound is not off the plane.
+fn rides_plane<T: Decide>(
+    body: &Body<T>,
+    ctx: &SectionCtx<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Result<bool, geom_core::Escalation<ChordJoinRead>> {
+    // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it off the plane and refuses the join
+    let Ok(cover) = crate::cover::edge_cover(body, edge) else {
+        return Ok(false);
+    };
+    let (lo, hi) = cover.range_along(ctx.origin, ctx.normal.get());
+    let on = |bound: T| decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound), band);
+    match (on(lo), on(hi)) {
+        (Ok(sign), _) | (_, Ok(sign)) if sign != Sign::Zero => Ok(false),
+        (Err(e), _) | (_, Err(e)) => Err(e),
+        (Ok(_), Ok(_)) => Ok(true),
     }
 }
 
@@ -3892,102 +3965,6 @@ fn outer_cycle<T: Decide>(
     Ok(face.outer_cycle())
 }
 
-/// `∫ (v − anchor) du` of a harmonic chart image from `t0` to `t1`, and
-/// an upper bound on `∫ |dv|` there; `None` for an image that is not
-/// harmonic. The anchor is subtracted from the constant term before
-/// integrating, so a short island far along the axis does not cancel
-/// `v·Δu` against `v·Δu` (the precision note at `geom_brep::props`'
-/// cylinder Green form, which this shares).
-///
-/// Read for a cylinder chart, whose azimuth is an angle channel
-/// ([`geom_brep::Channel::Angle`]): `u = phase + w·t` with no harmonic
-/// part by type, so `du = w·dt`, and `v` is
-/// `p0.y + pa.y·cos t + pb.y·sin t + pl.y·t`, which integrates term by
-/// term.
-///
-/// # Errors
-///
-/// [`JoinError::SectionInvariant`] for a harmonic image whose channels
-/// are not the cylinder chart's ([`geom_brep::check_channels`]).
-fn chart_v_du<T: Decide>(
-    face: FaceKey,
-    surface: &geom::Surface<T>,
-    p: &Pcurve<T>,
-    (t0, t1): (T, T),
-    anchor: T,
-) -> Result<Option<(T, T)>, JoinError> {
-    let Pcurve::Harmonic { u, v } = *p else {
-        return Ok(None);
-    };
-    let not_the_charts = || JoinError::SectionInvariant {
-        face,
-        what: "a cylinder chart image's channels are not the chart's: an angle azimuth and a \
-               free height",
-    };
-    geom_brep::check_channels((u, v), surface, None).map_err(|_| not_the_charts())?;
-    let (p0, pa, pb, pl) = p.stated_form().ok_or_else(not_the_charts)?;
-    // `sup |x·cos t + y·sin t| = √(x² + y²)`, spelled as
-    // `geom_brep::harmonic` spells it, whose helpers are crate-private.
-    let pair = |_site: &str, x: T, y: T| {
-        let norm = (x.powi(2) + y.powi(2)).sqrt();
-        #[cfg(test)]
-        let norm = mutants::pair(_site, x, y).unwrap_or(norm);
-        norm
-    };
-    let v_var = (pair("topo-v-var", pa.y, pb.y) + pl.y.abs()) * (t1 - t0).abs();
-    let half = T::from_f64(0.5);
-    let dt = t1 - t0;
-    let integral = (p0.y - anchor) * dt + pa.y * (t1.sin() - t0.sin())
-        - pb.y * (t1.cos() - t0.cos())
-        + pl.y * (t1 + t0) * dt * half;
-    Ok(Some((pl.x * integral, v_var)))
-}
-
-/// [`chart_v_du`]'s harmonic pairs read as the sum of their
-/// coefficients again, one site at a time: a test build takes the sum
-/// at the site `PCERT_RADIAL_PAIR_MUTANT` names at compile time
-/// ([`mutants::SITES`]; `option_env!` because
-/// `scripts/gates/no-ambient-env.sh` forbids a runtime read). The rows
-/// that refuse each are in `v_du_rows`.
-#[cfg(test)]
-mod mutants {
-    use geom_core::Real;
-
-    pub(super) const SITES: [&str; 1] = ["topo-v-var"];
-
-    pub(super) fn pair<T: Real>(site: &str, x: T, y: T) -> Option<T> {
-        debug_assert!(SITES.contains(&site), "an unlisted mutant site: {site}");
-        (option_env!("PCERT_RADIAL_PAIR_MUTANT") == Some(site)).then(|| x.abs() + y.abs())
-    }
-}
-
-/// A cylinder face's chart frame: the one destructure the wall-chart
-/// readers below share.
-#[derive(Clone, Copy)]
-struct WallChart<T: geom_core::Real> {
-    origin: Point3<T>,
-    axis: Vec3<T>,
-    radius: T,
-    u_ref: Vec3<T>,
-}
-
-/// The cylinder frame [`WallChart`] of `surface`; `None` for any other
-/// kind.
-fn wall_chart<T: Real>(surface: &geom::Surface<T>) -> Option<WallChart<T>> {
-    match *surface {
-        geom::Surface::Cylinder { frame, radius } => {
-            let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-            Some(WallChart {
-                origin,
-                axis,
-                radius: radius.get(),
-                u_ref,
-            })
-        }
-        _ => None,
-    }
-}
-
 /// The refusal of a ring-lane reading the lane has no arm for
 /// ([`JoinError::RingIslandUnread`]).
 fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> JoinError {
@@ -3997,175 +3974,85 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
     }
 }
 
-/// **The winding of a ring-lane island on a cylinder wall's chart**,
-/// as a decided sign about the face's OUTWARD normal: the open run
-/// `h1 → h2` (`next` order, through `h2`) closed by the chord from
+/// **The region of a ring-lane island on a cylinder wall, unrolled**
+/// ([`crate::loop_winding::wall`]), for the reader of a loop's turn: the
+/// open run `h1 → h2` (`next` order, through `h2`) closed by the chord from
 /// `h2`'s end back to `h1`'s start, which lies in the section plane
-/// `closure`.
+/// through `origin` across `normal`. Its turn is about the wall's normal out
+/// of the axis, so the face's sense turns it into the turn about its outward
+/// normal.
 ///
-/// The planar ring lane's statement ([`crate::loop_winding`]) asked on
-/// the face's own chart, where the region's signed area is the chart
-/// Green form `A = −∮ v du` (its home, and the chart's orientation
-/// premise, are `geom_brep::props`' cylinder arm and
-/// [`geom::Surface::Cylinder`]; this reads the same form off the run's
-/// chart images rather than off rim carriers):
-///
-/// - each run edge contributes its exact `∫ v du` ([`chart_v_du`]); the
-///   walk pins every image on one branch, so a junction is a chart
-///   point and the straight term between images is the walk's own
-///   junction gap;
-/// - the closing chord is the section of the face by `closure`:
-///   `v(u) = (n·(o − c) − R·n·r̂(u)) / (n·â)`, integrated in closed
-///   form, or a ruling (`n·â = 0`, no `du`). **The exact closure is
-///   load-bearing**: a straight chart segment differs by the lens
-///   between the sinusoid and its chord, and on a thin bar turned about
-///   two axes that lens outweighs the island and reverses its sign
-///   (38 of 658 islands in the delta review's scan, −13.4× to 35×;
-///   pinned by `verbs_germarms::a_thin_bar_turned_about_two_axes_gets_through_the_join`).
-///
-/// Every `v` is read against an anchor on the island (its first entry):
-/// the island is closed, so `Σ du = 0` and the anchor drops out in
-/// exact arithmetic, and the sum keeps the conditioning of the island's
-/// own height rather than its distance along the axis.
-///
-/// The chart sign is the winding about `+r̂`, and the face's sense bit
-/// turns it into the winding about the outward normal.
-///
-/// The margin is the planar arm's mean width `2A/P` (F4): `A` in m²
-/// (`R·A_chart`) and `P` an upper bound on the boundary length in
-/// metres (`R·|Δu|` plus the axial variation, per piece).
+/// The closing is the chord that the join mints ([`chord_spec`]): the curve
+/// that the section table gives of the face and the plane ([`wall_section`],
+/// which the chord asks too), a sinusoid on the unrolled wall, between the
+/// feet on it of the run's two ends, which the chord is trimmed to
+/// ([`SectionConic::param`]); or a ruling, straight there. **The exact curve
+/// is load-bearing**: a straight chart segment differs by the lens between
+/// the sinusoid and its chord, and on a thin bar turned about two axes that
+/// lens outweighs the island and reverses its turn (38 of 658 islands in the
+/// delta review's scan, −13.4× to 35×; pinned by
+/// `verbs_germarms::a_thin_bar_turned_about_two_axes_gets_through_the_join`).
+/// So is where it lies: laid through an end that stands a share of ε off the
+/// plane, a steep section is off by many ε all along (pinned by
+/// `boolean::join`'s `a_walls_island_is_closed_by_the_chord_on_its_own_plane`).
 ///
 /// A sphere, a cone or a torus face winds without a chart
 /// ([`path_island_winding`]), and so does a cylinder or a spline face a
 /// carried chord closes; any other curved kind refuses typed
 /// ([`ring_island_unread`]).
-pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
+pub(crate) fn chart_island_region<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-    closure: (Point3<T>, UnitVec3<T>),
+    (origin, normal): (Point3<T>, UnitVec3<T>),
     band: Band,
-) -> Result<Result<Sign, Indeterminate>, JoinError> {
+) -> Result<Region<'static, T>, JoinError> {
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
-    let sense = view.sense();
     let surface = view.expect_described().clone();
-    let WallChart {
-        origin: centre,
-        axis,
-        radius,
-        u_ref,
-    } = wall_chart(&surface).ok_or_else(|| ring_island_unread(face, &surface))?;
+    let geom::Surface::Cylinder { frame, radius } = surface else {
+        return Err(ring_island_unread(face, &surface));
+    };
     let run = body.cycle_run(h1, h2).map_err(corrupt_he)?;
     // The run is no minted loop, so its lift is decided here, at the
     // join's band, by the mint's own walk.
     let lift = crate::pcurves::Lift::decided(body, face, &surface, &run, false, band)
         .map_err(|refusal| run_lift_refusal(face, &surface, refusal))?;
-    let images: Vec<RunImage<'_, T>> = lift.rows().iter().map(RunImage::of).collect();
-    let (Some(first), Some(last)) = (images.first(), images.last()) else {
+    if lift.is_empty() {
         return Err(JoinError::SectionInvariant {
             face,
             what: "a ring-lane island carries no charted edge",
         });
+    }
+    let run = body.wall_run(&lift);
+    let (Some(first), Some(last)) = (run.first(), run.last()) else {
+        unreachable!("the lift has a charted edge")
     };
-    let half = T::from_f64(0.5);
-    let anchor = first.v.0;
-    let mut area = T::zero();
-    let mut length = T::zero();
-    for (i, image) in images.iter().enumerate() {
-        let harmonic = match image.harmonic {
-            Some(p) => chart_v_du(face, &surface, p, image.t, anchor)?,
-            None => None,
-        };
-        let (v_du, v_var) = harmonic.ok_or(JoinError::SectionInvariant {
-            face,
-            what: "a ring-lane island edge's chart image is fitted — the chart winding \
-                       reads a linear azimuth channel",
-        })?;
-        area = area - v_du;
-        length = length + radius * (image.exit - image.entry).abs() + v_var;
-        if let Some(next) = images.get(i + 1) {
-            let du = next.entry - image.exit;
-            area = area - ((image.v.1 - anchor) + (next.v.0 - anchor)) * half * du;
-            length = length + radius * du.abs() + (next.v.0 - image.v.1).abs();
-        }
-    }
-    let (from, to) = ((last.exit, last.v.1), (first.entry, first.v.0));
-    let (origin, normal) = closure;
-    let n = normal.get();
-    let n_a = n.dot(axis);
-    match decide(
-        ChordJoinRead::RingClosureRuling,
-        Margin::levered(n_a, geom_brep::uniform_curvature_arm(&surface)),
-        band,
-    )
-    .map_err(|diag| JoinError::Escalated {
-        face,
-        diag: diag.erased(),
-    })? {
-        // A ruling: no azimuth travel, so no `v du`.
-        Sign::Zero => length = length + (to.1 - from.1).abs(),
-        Sign::Positive | Sign::Negative => {
-            let n_u = n.dot(u_ref);
-            let n_v = n.dot(axis.cross(u_ref));
-            let k = n.dot(origin - centre) / n_a - anchor;
-            let lever = radius / n_a;
-            let du = to.0 - from.0;
-            // `∫ (v − anchor) du` along the section, as differences.
-            let g = k * du
-                - lever * (n_u * (to.0.sin() - from.0.sin()) - n_v * (to.0.cos() - from.0.cos()));
-            area = area - g;
-            length = length
-                + radius * du.abs()
-                + lever.abs() * (n_u.powi(2) + n_v.powi(2)).sqrt() * du.abs();
-        }
-    }
-    let wound = crate::validate::decide_reported(
-        LoopWindingRead::RingRun,
-        Margin::over_lever(area * radius * T::from_f64(2.0), length),
-        band,
-    );
-    Ok(wound
-        .map(|d| {
-            if sense.same_sense() {
-                d.sign
-            } else {
-                d.sign.flip()
-            }
+    let at = body.get_half_edge(h1).ok_or_else(|| corrupt_he(h1))?.start;
+    let closing = match wall_section(body, band, origin, normal, face, at)? {
+        Some(WallSection {
+            case: SectionCase::Conic(conic),
+            ..
+        }) => WallClosing::Section {
+            normal: conic.conic().axis_unit(),
+            feet: [last.to, first.from].map(|p| conic.carrier.eval(conic.param(p))),
+        },
+        Some(WallSection {
+            case: SectionCase::Straight(_) | SectionCase::Tangent(_),
+            ..
+        }) => WallClosing::Ruling,
+        Some(WallSection {
+            case: SectionCase::Loops { .. },
+            ..
         })
-        .map_err(geom_core::decision::Escalation::erased))
-}
-
-/// One edge of a ring-lane island's run, as [`chart_island_winding`]
-/// reads it off the run's decided lift.
-struct RunImage<'a, T: geom_core::Real> {
-    /// The azimuth where the run enters the edge.
-    entry: T,
-    /// The azimuth where it leaves.
-    exit: T,
-    /// The chart's second coordinate at the two.
-    v: (T, T),
-    /// The carrier parameter at the two.
-    t: (T, T),
-    /// The lifted image when it is harmonic (a closed form with a
-    /// linear azimuth channel); `None` for any other.
-    harmonic: Option<&'a Pcurve<T>>,
-}
-
-impl<'a, T: Decide> RunImage<'a, T> {
-    fn of(row: &'a crate::pcurves::LiftedRow<T>) -> Self {
-        let t = row.entry_exit();
-        let (from, to) = (row.image.eval(t.0), row.image.eval(t.1));
-        Self {
-            entry: from.x,
-            exit: to.x,
-            v: (from.y, to.y),
-            t,
-            harmonic: row
-                .image
-                .placed()
-                .filter(|p| matches!(p, Pcurve::Harmonic { .. })),
+        | None => unreachable!("{face:?}: a plane cuts a cylinder in a conic or in rulings"),
+    };
+    unrolled(&run, (&frame, radius), closing, band).map_err(|NoClosedForm| {
+        JoinError::SectionInvariant {
+            face,
+            what: "a ring-lane island edge's chart image is fitted — a cylinder's images are \
+                   closed forms",
         }
-    }
+    })
 }
 
 /// **How a refusal of the run's lift ends the island's winding**
@@ -5062,6 +4949,14 @@ fn closed_edge_spec<T: Decide>(
     }
 }
 
+/// What `edge` holds of its curve, for a chord that copies it.
+fn edge_proof<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<geom_brep::Kept<T>> {
+    match body.edge(edge)?.curve() {
+        CurveGeom::Certified(curve) => Some(geom_brep::Kept::of_edge(curve)),
+        _ => None,
+    }
+}
+
 /// **The closed carriers [`closed_edge_spec`] copies whole**: a circle
 /// or an ellipse. `boolean::join`'s `site_cell` reads a closed germ
 /// edge's site through this, so a one-site loop is planned only along
@@ -5605,6 +5500,7 @@ pub(crate) fn reads_loop_side<T: Decide>(surface: &geom::Surface<T>) -> bool {
 /// # Errors
 ///
 /// [`JoinError::RingIslandUnread`] on a face [`reads_loop_side`] does not
+/// read; [`JoinError::LoopTurn`] where a loop's turn on a plane does not
 /// read; [`JoinError::Escalated`] where no reading decides;
 /// [`JoinError::SectionInvariant`] where the readings disagree or every
 /// path reads in the zero band.
@@ -5626,10 +5522,11 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
             let face_data = body.get_face(face).ok_or_else(|| corrupt_face(face))?;
             let winding =
                 |l: LoopKey, normal: Vec3<T>| match body.planar_loop_winding(l, normal, band) {
-                    Some(Ok(sign @ (Sign::Positive | Sign::Negative))) => Ok(sign),
-                    Some(Err(diag)) => Err(escalated(diag)),
-                    _ => Err(invariant(
-                        "a one-site loop's walled-off conic does not wind definitely on its plane",
+                    LoopWinding::Wound(turn) => {
+                        turn.map_err(|unread| JoinError::LoopTurn { face: oldf, unread })
+                    }
+                    LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => Err(invariant(
+                        "a one-site loop's walled-off conic encloses nothing on its plane",
                     )),
                 };
             let normal = plane.axis();
@@ -5708,7 +5605,10 @@ impl ChordJoiner {
         let section = match plan.closed {
             Some(edge) => closed_edge_spec(body, edge, face, chord.site)?.map(SectionChord::bare),
             None => match along_edge_spec(body, &lane, plan.locus, face, u1, u2)? {
-                Some(spec) => Some(SectionChord::bare(spec)),
+                Some(spec) => Some(SectionChord {
+                    kept: plan.locus.and_then(|edge| edge_proof(body, edge)),
+                    ..SectionChord::bare(spec)
+                }),
                 None => chord_spec(
                     body,
                     self.band,
@@ -5720,14 +5620,15 @@ impl ChordJoiner {
                 )?,
             },
         };
-        let (spec, ends, arc) =
-            section.map_or((None, None, None), |c| (Some(c.spec), c.ends, c.arc));
+        let (spec, ends, arc, kept) = section.map_or((None, None, None, None), |c| {
+            (Some(c.spec), c.ends, c.arc, c.kept)
+        });
         Ok(Some(SegmentCurve {
             arc,
             halves: (chord.from, to),
             spec,
             ends,
-            kept: None,
+            kept: kept.into_iter().collect(),
             carried,
         }))
     }
@@ -5777,7 +5678,7 @@ impl ChordJoiner {
                         Some(spec) => body
                             .mef(
                                 site,
-                                NewCurve::keeping(spec, curve.kept.clone()),
+                                NewCurve::Kept(spec, curve.kept.clone()),
                                 FaceSurface::Inherit,
                                 tol,
                             )
@@ -5794,7 +5695,7 @@ impl ChordJoiner {
                     let ring = match spec {
                         None => body.mekr_chord(site, tol)?,
                         Some(spec) => body
-                            .mekr(site, NewCurve::keeping(spec, curve.kept.clone()), tol)
+                            .mekr(site, NewCurve::Kept(spec, curve.kept.clone()), tol)
                             .map_err(refused)?,
                     };
                     made.push((ring.edge, oldf));
@@ -5820,7 +5721,7 @@ impl ChordJoiner {
                 Some(spec) => body
                     .mef(
                         site,
-                        NewCurve::keeping(spec, curve.kept.clone()),
+                        NewCurve::Kept(spec, curve.kept.clone()),
                         FaceSurface::Inherit,
                         tol,
                     )
@@ -6030,8 +5931,10 @@ impl ChordJoiner {
             }
         };
         let outer = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?.outer;
-        // The promoted loop is the null edge alone, which winds no area to
-        // disagree with the sense set on it, and the seam zip reads each
+        // Until the chords land the promoted face's one loop is the null
+        // edge, a point loop, so it has no outline
+        // (`crate::live::NoOutline`): what it covers is not said, and
+        // every area reader refuses it. The loop winds no area to disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
         self.promote_ring(body, oldf, ring, tol)?;
@@ -6253,7 +6156,8 @@ impl ChordJoiner {
 /// The premise: the ring is a strut, every vertex of it a copy of its
 /// pierce point ([`is_pierce_ring`]), which lies on the carrier of the
 /// face holding it, the carrier `newf` shares. So the ring's anchor is
-/// the ring's one point, and the door places it on that carrier. A point
+/// the ring's one point, within the band of that carrier by the contact
+/// that decided the pierce ([`crate::held::Held::in_band`]). A point
 /// the door reads off that carrier contradicts the premise, so it is a
 /// defect, not an outside (`fate::rehome` reads it as `Out`; this reads
 /// it as a kernel fault, which is the louder choice).
@@ -6291,7 +6195,7 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
         return Ok(None);
     }
     let p = ring_representative(body, ring).map_err(JoinError::Corrupt)?;
-    let held = crate::held::Held::constructed(p, "the pierce point of a strut ring of this face");
+    let held = crate::held::Held::in_band(p);
     match crate::contain::placement_on_carrier(body, newf, held, band) {
         Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => Ok(Some(true)),
         Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => Ok(Some(false)),
@@ -6306,7 +6210,10 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
         Err(e) => match e.refusal() {
             Ok(Refusal::Margin(diag)) => Err(JoinError::Escalated { face: newf, diag }),
             Ok(Refusal::InBand | Refusal::Unsettled) => Ok(None),
-            Ok(Refusal::Limit) => Err(ring_island_unread(newf, &surface)),
+            // A reached cap refuses as the limit does: read as no verdict it
+            // would leave the ring to another reader, and a cap decides
+            // whether there is an answer, never which.
+            Ok(Refusal::Limit | Refusal::Capped(_)) => Err(ring_island_unread(newf, &surface)),
             Err(_) => Err(JoinError::SectionInvariant {
                 face: newf,
                 what: "the point-in-face door aborts at a strut ring's pierce point",
@@ -6649,9 +6556,6 @@ mod torus_chord_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod torus_ring_rows;
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod v_du_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod wall_ring_rows;
@@ -7095,7 +6999,7 @@ mod tests {
         // (`work/shell/the-closed-form-net-builder-rounds-at-a-km-radius-not-at-the-span.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_rim_patchs_turn_is_levered_at_its_arcs_not_their_whole_turn",
             || {
                 let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
@@ -7988,6 +7892,44 @@ mod pending_ring_tests {
         );
     }
 
+    /// **A pierce point half a band past the zero band off its carrier is
+    /// read, not a premise broken** ([`super::strut_in_run`]): the contact
+    /// that decided a pierce bounds its point, and decides no residual of
+    /// it. A planar face places the point by its trim alone; a cylinder's
+    /// chart door reads the carrier first, and escalates.
+    ///
+    /// Red (a panic in `Held::check`) where the point is held as
+    /// constructed on the carrier.
+    #[test]
+    fn a_strut_a_hair_past_the_band_off_its_carrier_is_read() {
+        let band = Band::linear(tol()).unwrap();
+        let off = 1.5 * band.zero();
+        let (mut body, top, _) = slab();
+        let side = body.faces().map(|(k, _)| k).find(|&k| k != top).unwrap();
+        for (x, want) in [(1.0, true), (3.0, false)] {
+            let (ring, _) = pierce_ring(&mut body, side, Point3::new(x, 1.0, 1.0 + off), 1);
+            let got = super::strut_in_run(&body, ring, top, band);
+            assert!(matches!(got, Ok(Some(g)) if g == want), "x = {x}: {got:?}");
+        }
+        let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|window| {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut body,
+                crate::test_support_fixtures::CylFrame::canonical(1.0),
+                window,
+                (0.0, 1.0),
+                tol(),
+            )
+        });
+        let (r, u) = (1.0 + off, 0.8f64);
+        let p = Point3::new(r * u.cos(), r * u.sin(), 0.5);
+        let (ring, _) = pierce_ring(&mut body, holder, p, 1);
+        let got = super::strut_in_run(&body, ring, sheet, band);
+        assert!(
+            matches!(got, Err(JoinError::Escalated { face, .. }) if face == sheet),
+            "on the cylinder: {got:?}"
+        );
+    }
+
     /// **A pending ring is moved only by its own join**: a later
     /// division that reads it strictly inside its run is a kernel defect
     /// and refuses as one ([`ChordJoiner::rehome_rings`]), rather than
@@ -8694,42 +8636,49 @@ mod run_edge_carrier_rows {
     use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
+    /// **A curved edge between two ON vertices is the section only where the
+    /// whole of it is on the plane.** Off the plane by its middle it is not
+    /// the section, and one whose middle alone is on refuses, naming the
+    /// face and the edge. A spline in the plane is the section.
     #[test]
-    fn a_curved_run_edge_refuses_naming_itself() {
+    fn a_curved_run_edge_is_read_by_its_middle_and_its_reach() {
         let band = Band::linear(Tol::witness()).unwrap();
+        let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let half_turn = core::f64::consts::FRAC_PI_2;
         let cuts = [
-            (
-                "spline",
-                bezier_arc_sheet(1.0, 1.0, Tol::witness()),
-                Vec3::new(0.0, 1.0, 0.0),
-            ),
+            ("spline", bezier_arc_sheet(1.0, 1.0, Tol::witness())),
             (
                 "spiric",
-                spiric_cap(
-                    2.0,
-                    1.0,
-                    0.5,
-                    (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
-                    Tol::witness(),
-                ),
-                Vec3::new(0.0, 1.0, 0.0),
+                spiric_cap(2.0, 1.0, 0.5, (-half_turn, half_turn), Tol::witness()),
             ),
         ];
-        for (name, (body, edge), normal) in cuts {
+        for (name, (body, edge)) in cuts {
             let he = body.get_edge(edge).unwrap().he_plus;
             let face = body.face_of_linked(he);
-            let origin = body.half_edge_start_point(he).unwrap();
-            let ctx = SectionCtx {
-                origin: Point3::new(origin.x, origin.y, origin.z),
-                normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
-                    .unwrap(),
-                plane_key: None,
+            let start = body.half_edge_start_point(he).unwrap();
+            let middle = body.stored_curve(edge).unwrap().mid_point();
+            let read = |origin: Point3<f64>, normal: Vec3<f64>| {
+                let ctx = SectionCtx {
+                    origin,
+                    normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
+                        .unwrap(),
+                    plane_key: None,
+                };
+                between_edge_is_section(&body, &ctx, he, band)
             };
-            match between_edge_is_section(&body, &ctx, he, band) {
+            assert_eq!(
+                read(start, y).unwrap(),
+                Some(false),
+                "{name}: off by its middle"
+            );
+            match read(middle, y) {
                 Err(JoinError::RunEdgeCarrierUnsupported { face: f, edge: e }) => {
                     assert_eq!((f, e), (face, edge), "{name}: the face and the edge");
                 }
                 other => panic!("{name}: expected the run-edge refusal, got {other:?}"),
+            }
+            if name == "spline" {
+                assert_eq!(read(start, z).unwrap(), Some(true), "{name}: in the plane");
             }
         }
     }
@@ -8805,11 +8754,9 @@ mod apex_section_standing_rows {
             "a cone on its convention's edge"
         );
         assert_eq!(
-            table(geom_brep::SectionError::DegenerateOperand {
-                what: geom_brep::SectionPoseRead::PlaneConeCos.key()
-            }),
+            table(geom_brep::SectionError::DegenerateOperand { what: "a guard" }),
             Err(Aborts),
-            "a cone outside its convention"
+            "an operand the arm's form does not read"
         );
     }
 }

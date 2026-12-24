@@ -76,8 +76,10 @@ face.
 ## DM3 — A member is read by index; a split's halves are ports
 
 - **A split defines two `Body` outputs**, `above` and `below`, each a
-  variable with its own table of names. A name is scoped by the variable
-  that holds its body (N1), so a half's names do not spell the half.
+  variable with its own table of names. What the split only passes on
+  keeps its name, and the variable says which half it is read in. What
+  the split makes or divides says its half (N1), since the halves can
+  meet again in one body.
   Reading the split as a whole names no one output, and refuses.
 - **A member of a family is read as `xs[i]`**, one `Count` expression
   per index, inside a binder or outside one, and that is the only way to
@@ -116,8 +118,12 @@ together.
 the at-rest census (DESIGN `[operations.operators]`, `[assertions]`).
 
 **A list is a `Bodies`**, a family a binder yields or reads written out,
-and a family is spliced into a written one as `[a, …xs]`. Every reader
-of a `Bodies` takes either. A list of one builds that body, and an empty
+and a family is spliced into a written one as `[a, …xs]`, or as
+`[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
+as a member's is: one outside the family's range is unresolved and typed,
+and the members that stay keep their own keys and names. Every reader
+of a `Bodies` takes any of these. *Not yet:* a family less a member
+(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`). A list of one builds that body, and an empty
 one builds the typed empty body, so a family whose count reaches 1 or 0
 still builds. *Not yet:* naming a written-out list so that several
 readers share it
@@ -130,13 +136,12 @@ record how deep its body joined, and removing one body would rename all
 that joined before it. In the die, whose 21 pips are fused into one
 tool, one deletion would break up to twenty fillets.
 
-- **A name records the read, not the depth.** An operation wraps the
-  name of what it carries in `From { read, of }`, where `read` is the
-  variable the body came through and `of` its name there. One segment
-  serves every operation and every seat.
-  - The key is the read, not the node that minted the inner name, since
-    two placements of one body carry identical tables; nor the operation
-    read, since two outputs of one operation are two variables.
+- **A name records neither the depth nor the read.** An operation that
+  gathers bodies passes on their names (names README, N1), since in a run
+  of operations the read is the depth. What has to be told apart is told by
+  what made it several: two placements of one body by the placements' marks,
+  and an assemble's pieces by the ids that its members got when they were
+  listed.
   - No position is recorded, so removing a member leaves the others'
     names alone.
 - **`SetMembers` is the one edit to a list**, and it states the whole
@@ -206,14 +211,16 @@ in one action (`continuation::splice`): it hands each reader to the body
 the node **continues**. A node continues a body when it is that body
 changed in place, in its space, carrying its entities:
 
-- a fillet, a chamfer and a shell continue their input;
+- an operation that works one body in place (a fillet, a chamfer, a
+  shell and a draft today) continues its input;
 - an operator left with one operand continues it;
 - a cut whose tool is deleted continues what it cut.
 
 Nothing else does (a placement, a mirror image, a split's half, a
 pattern, a construction), and its readers go with it. A source is a
-reader like any other. A name the node carried returns to what it
-carried; a name it minted is stranded.
+reader like any other. A member handed back to a list that shows its
+family less that member rejoins the family. A name the node carried
+returns to what it carried; a name it minted is stranded.
 
 ## DM7 — A stranded name is reported by the edit that strands it
 

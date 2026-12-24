@@ -533,10 +533,12 @@ fn rows_half<T: Decide, V: Copy + Add<Output = V> + Mul<T, Output = V>>(
 /// zero of a few points' hull ([`nearest`]), to which the point that bounded
 /// the last direction is added (Gilbert, Johnson and Keerthi). At most three
 /// bear the hull's nearest point, so the directions close on it in a few
-/// turns, however near zero stands, down to where the difference's own
-/// rounding turns its direction: some 1e-10 of the patch's size, nearer than
-/// which a point can read as not parted. They end where the bound is
-/// [`ENOUGH`] of that distance, past which it can gain no more than the rest.
+/// turns, however near zero stands, down to where rounding turns the
+/// direction: a foot `h` long is known to some 1e-16 of the points' `reach`,
+/// which moves the bound by 1e-16·`reach²`/`h`, all of `h` at 1e-8 of the
+/// reach. So a point nearer than some 1e-7 of it can read as not parted. They
+/// end where the bound is [`ENOUGH`] of that distance, past which it can gain
+/// no more than the rest.
 fn parted<T: Decide>(from: &[Vec3<T>]) -> T {
     let mut best = -T::one();
     let Some(&start) = from.first() else {

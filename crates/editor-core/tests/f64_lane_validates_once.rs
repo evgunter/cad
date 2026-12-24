@@ -13,7 +13,8 @@
 
 use crate::corpus::documents;
 
-use editor_core::{CancelToken, EvalOptions, Node, ValuePayload, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, ValuePayload};
 use geom_core::Tol;
 use profile::test_support::{decided_facts, stored_scalars};
 use profile::{SketchPlane, ValidatedProfile};

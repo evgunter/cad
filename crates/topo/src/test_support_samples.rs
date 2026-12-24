@@ -36,7 +36,6 @@
 //! names. Arena keys are the default (null) keys.
 #![allow(clippy::expect_used)] // one fixed band, well-formed by construction
 
-use crate::census::CensusRead;
 use geom_brep::certify::{CertCheck, CertifyError};
 use geom_brep::curve_pair::MeetFault;
 use geom_brep::edge_nurbs::PlaneNurbsRefusal;
@@ -44,7 +43,9 @@ use geom_brep::offset_fit::{OFFSET_FIT_SAMPLE_CAP, OFFSET_FIT_WORK, OffsetFitErr
 use geom_brep::pcurve_cache::{FittedEnding, FittedMagnitude, PcurveCertifyError, PcurveCheck};
 use geom_brep::props::PropsError;
 use geom_brep::recourse::{Classified, Refused};
+use geom_core::descent::Capped;
 use geom_core::k_stats::Magnitude;
+use geom_core::work::Cap;
 use geom_core::{Band, BandError, BandField, Indeterminate, MarginDiag, Sign};
 use strum::IntoEnumIterator as _;
 
@@ -255,6 +256,7 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             face: FaceKey::default(),
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
     ];
     v.push(ChartRegionError::ChartDivergence {
@@ -474,7 +476,7 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
 }
 
 /// A wall image's three stops ([`geom_brep::WallImageStop`]).
-fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
+fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
     [
         geom_brep::WallImageStop::OffWall {
             t: 0.25,
@@ -486,6 +488,16 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
             t: 0.25,
             apart: 1e-8,
         },
+        geom_brep::WallImageStop::Spent(
+            geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "image_rounds",
+                    unit: "rounds",
+                },
+                24,
+            ))
+            .ran_out(24),
+        ),
     ]
 }
 
@@ -510,6 +522,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
         PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -656,6 +669,18 @@ fn certify_errors() -> Vec<CertifyError> {
                 channel: geom_brep::SectorChannel::Azimuth,
             },
         },
+        CertifyError::ImageSpent {
+            chart: geom::SurfaceKind::Nurbs,
+            carrier: geom::CurveKind::Circle,
+            out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "image_knots",
+                    unit: "knots added to the wall's image",
+                },
+                4096,
+            ))
+            .ran_out(4090),
+        },
         CertifyError::Incidence(geom_brep::IncidenceRefusal::off_chart(
             geom::SurfaceKind::Plane,
             geom::CurveKind::Line,
@@ -715,6 +740,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::SessionBoxUnshown {
             margin: geom_core::MarginDiag::value(-75.0),
         },
+        CertifyError::PastRoundingReach { past: past_reach() },
         // An edge with no cover, one per cause class: a limit (an
         // unbounded locus), a stored-data fault, and an end that is not
         // a finite point.
@@ -880,7 +906,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Plane,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::HullStop::Stall,
+            stop: geom_brep::BoundStop::Stall,
             width: 1e-6,
             extent: 2.0,
         },
@@ -888,15 +914,23 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Torus,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::HullStop::Work,
+            stop: geom_brep::BoundStop::Work,
             width: 1e-15,
+            extent: 2.0,
+        },
+        A::KernelLimit {
+            operand: geom::SurfaceKind::Plane,
+            bound: 7.5e-5,
+            margin: MarginDiag::value(7.5e-5),
+            stop: geom_brep::BoundStop::End,
+            width: 7.5e-5,
             extent: 2.0,
         },
         A::KernelLimit {
             operand: geom::SurfaceKind::Sphere,
             bound: 1e-6,
             margin: MarginDiag::value(1e-6),
-            stop: geom_brep::HullStop::Cleared,
+            stop: geom_brep::BoundStop::Cleared,
             width: 1e-6,
             extent: 2.0,
         },
@@ -1056,6 +1090,7 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
         },
         PcurveCertifyError::WallImage(wall_image_stops()[0]),
         PcurveCertifyError::WallImage(wall_image_stops()[1]),
+        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {
@@ -1262,6 +1297,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             face,
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
         MassPropsError::ResolutionFinerThanEps {
             resolution: 1e-10,
@@ -1299,6 +1335,11 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             .map(|source| MassPropsError::Face { face, source }),
     );
     v
+}
+
+/// `cap` reached at a factor of 1, all but a thousand of it spent.
+fn cap_met(cap: Cap) -> Capped {
+    geom_core::test_support::sample_capped_for_a_refusals_text(cap, 1, cap.size() - 1000)
 }
 
 fn offset_fit_errors() -> Vec<OffsetFitError> {
@@ -1345,14 +1386,27 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             tolerance: 0.0,
         },
         OffsetFitError::NonFiniteSample { uv: (0.5, 0.25) },
+        OffsetFitError::IdleAtWall {
+            out: cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out(),
+            rounds: 6,
+            grid: (48, 48),
+            achieved: 3e-6,
+            tolerance: 1e-6,
+            best: geom_brep::BestBound {
+                bound: 2e-6,
+                grid: (36, 48),
+            },
+        },
         OffsetFitError::SeedOverCap {
-            cap: OFFSET_FIT_SAMPLE_CAP,
+            capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+                OFFSET_FIT_SAMPLE_CAP,
+                1,
+                0,
+            ),
             grid: (49, 48),
         },
         OffsetFitError::WallReached {
-            wall: geom_brep::OffsetFitWall::SampleCap {
-                cap: OFFSET_FIT_SAMPLE_CAP,
-            },
+            capped: cap_met(OFFSET_FIT_SAMPLE_CAP),
             rounds: 6,
             grid: (48, 48),
             achieved: 3e-6,
@@ -1363,10 +1417,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             },
         },
         OffsetFitError::WallReached {
-            wall: geom_brep::OffsetFitWall::Work {
-                budget: OFFSET_FIT_WORK,
-                spent: OFFSET_FIT_WORK - 1000,
-            },
+            capped: cap_met(OFFSET_FIT_WORK),
             rounds: 9,
             grid: (40, 32),
             achieved: 3e-6,
@@ -1376,7 +1427,17 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
                 grid: (36, 32),
             },
         },
+        OffsetFitError::OpenAtWall {
+            capped: cap_met(OFFSET_FIT_SAMPLE_CAP),
+            open: (728, 1196),
+            rounds: 5,
+            grid: (49, 29),
+            d: 1e-8,
+            tolerance: 1e-6,
+        },
         OffsetFitError::BoundNotFinite {
+            out: Some(cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out()),
+            open: (12, 2000),
             rounds: 6,
             grid: (48, 48),
             d: 0.1,
@@ -1387,9 +1448,11 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             }),
         },
         OffsetFitError::BoundNotFinite {
+            out: Some(cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out()),
+            open: (1196, 1196),
             rounds: 6,
             grid: (48, 48),
-            d: 1e-8,
+            d: 1e-9,
             tolerance: 1e-6,
             best: None,
         },
@@ -1802,6 +1865,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             r#loop: loop_,
         },
+        ValidationError::LoopTurnUncertified {
+            face,
+            r#loop: loop_,
+        },
+        ValidationError::LoopEnclosesNothing {
+            face,
+            r#loop: loop_,
+        },
         ValidationError::CurvedSenseInverted { face },
         ValidationError::SeamRegionOvercovered { face, times: 2 },
         ValidationError::SeamRegionCoverUnresolved { face },
@@ -1866,6 +1937,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             at: vertex,
             other: edge,
             source: diag(),
+        },
+        ValidationError::RingWoundWithFace { face, ring: loop_ },
+        ValidationError::LoopsNotShownApart {
+            face,
+            loops: [loop_, other_loop],
+        },
+        ValidationError::LoopPlaceUnread {
+            face,
+            boundary: loop_,
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
@@ -1968,6 +2048,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
     ));
     s.push((
+        "PastRoundingReach".into(),
+        ValidationError::PastRoundingReach {
+            face: crate::entity::FaceKey::default(),
+            edge: None,
+            past: past_reach(),
+        },
+    ));
+    s.push((
         "SessionBoxUnshown".into(),
         ValidationError::SessionBoxUnshown {
             walls: past_walls(&[(1, -75.0), (4, -3.0)]),
@@ -2050,6 +2138,39 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     r#loop: loop_,
                     parts: [crate::Cell::Edge(edge); 2],
                     why: crate::SelfMeetingUnread::Escalated(cause),
+                },
+            ),
+            (
+                "LoopTurnUndecided/Together",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Together([crate::LoopTurnEdge::Edge(edge); 2]),
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Thin",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Thin,
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Crosses",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Crosses,
+                        gap: cause,
+                    },
                 },
             ),
             (
@@ -2324,15 +2445,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
-    s.push((
-        "CensusEscalated/SpanRounding".to_owned(),
-        ValidationError::CensusEscalated {
-            cause: Indeterminate {
-                predicate: Some(CensusRead::SpanRounding.erased()),
-                ..diag()
-            },
-        },
-    ));
     for refusal in [
         crate::merge_faces::MergeCoplanarError::InputNotClosed { errors: Vec::new() },
         crate::merge_faces::MergeCoplanarError::ResultNotClosed { errors: Vec::new() },
@@ -2876,6 +2988,22 @@ fn session_box_uncovered_causes() -> Vec<(
             C::NoLoop(K::Plane),
         ),
     ]
+}
+
+/// A stored extent past the scaled box: a sphere's centre 1e7 m out
+/// against the default run's bound.
+fn past_reach() -> geom_brep::session_box::PastReach {
+    let (eps, k) = (
+        geom_core::tolerance::DEFAULT_EPS,
+        geom_core::tolerance::DEFAULT_K,
+    );
+    let bound = geom_core::tolerance::stored_extent_bound(eps, k);
+    geom_brep::session_box::PastReach {
+        what: geom::StoredPoint::Centre,
+        margin: geom_core::MarginDiag::value(bound - 1e7),
+        bound,
+        admitted_from: geom_core::tolerance::eps_admitting_extent(1e7, k),
+    }
 }
 
 /// The refusals the at-rest gate can hold, read at each door.
@@ -3695,14 +3823,18 @@ mod tests {
                     AK::KernelLimit => match &refusal {
                         A::KernelLimit { stop, .. } => {
                             let stopped = match stop {
-                                geom_brep::HullStop::Stall => {
+                                geom_brep::BoundStop::Stall => {
                                     "Halving the curve's spans stopped lowering the bound."
                                 }
-                                geom_brep::HullStop::Work => {
+                                geom_brep::BoundStop::Work => {
                                     "The rounds that halve the curve's spans ran out of work \
                                      before they stalled."
                                 }
-                                geom_brep::HullStop::Cleared => {
+                                geom_brep::BoundStop::End => {
+                                    "The line is read at its two ends, and rounding leaves one \
+                                     of them this wide."
+                                }
+                                geom_brep::BoundStop::Cleared => {
                                     "The bound cleared on the curve's spans but not as read \
                                      over the edge."
                                 }

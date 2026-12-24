@@ -70,6 +70,7 @@
 use std::collections::BTreeMap;
 
 use geom::{Line, Surface};
+use geom_core::interval::max_bound;
 use geom_core::{Point3, Tol, UnitVec3, Vec3};
 
 use crate::entities::SolidSpec;
@@ -393,7 +394,7 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
                 .ends_on(line)
                 .into_iter()
                 .map(|q| (n.dot(q - p).abs() - radius).abs())
-                .fold(0.0, f64::max)
+                .fold(0.0, max_bound)
         }
         SnapRelation::AxisNormal => {
             let (Some(plane), Some(line)) = (plane_of(a), axis(b)) else {
@@ -854,22 +855,21 @@ fn carry(
     Some(())
 }
 
-/// **A snapped carrier's frame, minted decided**: the new axis `dir`
-/// squared as the frame door squares it, and the part of the `seam` it
-/// keeps square to it decided at the least band
-/// ([`RigidMotion::from_aim_and_reference`](geom_core::RigidMotion::from_aim_and_reference), under
-/// [`Frame::Snap`]). It is
-/// [`geom::Frame::new`]'s arithmetic step for step, so the bits are the
-/// squared frame's; a seam along the axis is `None`, where the undecided
-/// square would have poisoned the frame.
+/// **A snapped carrier's frame, minted decided**: the new axis `dir`'s
+/// length and the part of the `seam` it keeps square to it decided at the
+/// least band under [`Frame::Snap`], then the frame [`geom::Frame::new`]
+/// builds from the two, bit for bit
+/// ([`RigidMotion::from_axis_and_reference`](geom_core::RigidMotion::from_axis_and_reference)).
+/// A seam along the axis is `None`, where the undecided square would have
+/// poisoned the frame.
 fn snapped_frame(
     origin: Point3<f64>,
     dir: UnitVec3<f64>,
     seam: Vec3<f64>,
 ) -> Option<geom::Frame<f64>> {
-    geom_core::RigidMotion::from_aim_and_reference(
+    geom_core::RigidMotion::from_axis_and_reference(
         origin,
-        UnitVec3::squared(dir.get()),
+        dir.get(),
         seam,
         Frame::Snap,
         geom_core::Band::least(),
@@ -1018,14 +1018,17 @@ mod tests {
                 loops: [10, 11]
                     .into_iter()
                     .map(|edge| crate::entities::LoopSpec {
-                        outer: edge == 10,
+                        role: if edge == 10 {
+                            crate::entities::BoundRole::Outer
+                        } else {
+                            crate::entities::BoundRole::Ring
+                        },
                         uses: vec![crate::entities::EdgeUse {
                             edge,
                             forward: true,
                         }],
                     })
                     .collect(),
-                band: false,
             }],
             edges: [(10, rim(0.0)), (11, rim(1.0))].into_iter().collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
@@ -1071,14 +1074,13 @@ mod tests {
             loops: edges
                 .iter()
                 .map(|&edge| crate::entities::LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![crate::entities::EdgeUse {
                         edge,
                         forward: true,
                     }],
                 })
                 .collect(),
-            band: false,
         };
         let solid = SolidSpec {
             id: 1,
@@ -1162,7 +1164,7 @@ mod tests {
     #[test]
     fn nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap() {
         let tol = geom_core::Tol::witness();
-        let text = std::fs::read_to_string(concat!(
+        let text = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/wild/nist/nist_ftc_09_asme1_rd.stp"
         ))

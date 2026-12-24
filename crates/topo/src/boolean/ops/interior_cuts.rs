@@ -32,7 +32,7 @@
 use std::collections::BTreeSet;
 
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
@@ -68,6 +68,25 @@ geom_core::decisions! {
     }
 }
 
+impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::MeridianSectionParallel
+            | Self::MeridianSectionOffset
+            | Self::Meridian
+            | Self::SectionMeridian
+            | Self::MeridianCrosses
+            | Self::Half
+            | Self::LoopHalf
+            | Self::LoopSide
+            | Self::LoopHeight => BooleanDecision::Sphere(SphereQuestion::CutIn),
+        }
+    }
+}
+
+/// One of this file's readings that did not decide.
+type Undecided = Escalation<InteriorCutRead>;
+
 /// **The cut-ins the refusing pairs ask for**, or `None` where one of
 /// them is not an R-loop with a sphere face, or its loop is not read:
 /// the refusal then stands. Two spheres cut both faces, so the circle
@@ -95,8 +114,8 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
         let sb = b.proven_face(p.b_face).expect_described();
         let mut any = false;
         for (operand, face, x, y) in [
-            (Operand::A, p.a_face, sa, sb),
-            (Operand::B, p.b_face, sb, sa),
+            (Operand::A, p.a_face, sa, (p.b_face, sb)),
+            (Operand::B, p.b_face, sb, (p.a_face, sa)),
         ] {
             if !matches!(x, geom::Surface::Sphere { .. }) {
                 continue;
@@ -117,12 +136,12 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
 }
 
 /// The cut-in of `operand`'s `face` on the sphere `x` across its section
-/// with `y`; `None` for a plane the ball is not read crossing, or a loop
+/// with `y`, the partner's face and surface; `None` for a plane the ball is not read crossing, or a loop
 /// [`loop_cut_in`] does not read.
 fn cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
     x: &geom::Surface<T>,
-    y: &geom::Surface<T>,
+    (y_face, y): (FaceKey, &geom::Surface<T>),
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
@@ -145,7 +164,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
             (operand, face),
             (center, radius.size()),
             x,
-            y,
+            (y_face, y),
             sections,
             band,
         )?,
@@ -163,19 +182,31 @@ fn cut_in<T: Decide + AtRestPolicy>(
 /// # Errors
 ///
 /// A reading of the section or its march in band escalates as the
-/// cut-in's own ([`SphereQuestion::CutIn`]); a section asked in the wrong
+/// cut-in's own ([`SphereQuestion::CutIn`]); a cap that ran out reading
+/// the section or marching it refuses as the pair's section
+/// ([`super::spent_section`]); a section asked in the wrong
 /// lane or with no region, and a march that desyncs, are kernel faults.
 fn loop_cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
     (center, radius): (geom_core::Point3<T>, geom_core::Size<T>),
     x: &geom::Surface<T>,
-    y: &geom::Surface<T>,
+    (y_face, y): (FaceKey, &geom::Surface<T>),
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     let esc = |diag| BooleanError::Escalated {
         decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
         diag,
+    };
+    // The certificate read the loop off a section of this pair, over its
+    // own region and in the operands' order, so a cap this read runs out
+    // of is not one the pair's refusal tells.
+    let spent = |cap| {
+        let (ours, theirs) = ((face, x.kind()), (y_face, y.kind()));
+        match operand {
+            Operand::A => super::spent_section(ours, theirs, cap),
+            Operand::B => super::spent_section(theirs, ours, cap),
+        }
     };
     let section = match geom_brep::pair_section(
         x,
@@ -185,7 +216,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         band,
     ) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
-        Err(geom_brep::SectionError::Escalated(diag)) => return Err(esc(diag)),
+        Err(geom_brep::SectionError::Escalated(margin)) => return Err(esc(margin.reading())),
         // The cut-in asks the pair it was handed, over the operation's
         // region: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {
@@ -198,21 +229,38 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
                 what: "cut-in: the loop's section was asked with no region to read it over",
             });
         }
-        Ok(geom_brep::SectionRead::Elsewhere(_)) | Err(_) => return Ok(None),
+        Err(geom_brep::SectionError::Spent(cap)) => return Err(spent(cap)),
+        Ok(geom_brep::SectionRead::Elsewhere(_))
+        | Err(
+            geom_brep::SectionError::ApexStandOff(_)
+            | geom_brep::SectionError::DegenerateOperand { .. }
+            | geom_brep::SectionError::ConeAtTheBand { .. }
+            | geom_brep::SectionError::CoincidentSurfaces
+            | geom_brep::SectionError::RoutesToGeneralRung { .. }
+            | geom_brep::SectionError::Carrier(_)
+            | geom_brep::SectionError::Size { .. }
+            | geom_brep::SectionError::Spiric(_)
+            | geom_brep::SectionError::Pinched { .. }
+            | geom_brep::SectionError::Unordered { .. }
+            | geom_brep::SectionError::NoMarch { .. }
+            | geom_brep::SectionError::Unaccounted { .. },
+        ) => return Ok(None),
     };
     let carried = match section.carry(T::ssi_lane(), band) {
         Ok(carried) => carried,
-        Err(geom_brep::CarryError::Escalated(diag)) => return Err(esc(diag)),
+        Err(geom_brep::CarryError::Escalated(margin)) => return Err(esc(margin.reading())),
         Err(geom_brep::CarryError::Desync(what)) => {
             return Err(BooleanError::ClassificationInvariant { what });
         }
-        Err(geom_brep::CarryError::Refused(_)) => return Ok(None),
+        Err(e @ geom_brep::CarryError::Refused(_)) => {
+            return e.ran_out().map_or(Ok(None), |cap| Err(spent(cap)));
+        }
     };
     let [component] = carried.components() else {
         return Ok(None);
     };
     let Some(net) = component
-        .carrier
+        .carrier()
         .whole_net()
         .map(geom::NurbsCurve3::control)
     else {
@@ -307,12 +355,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
     events: &BTreeSet<(FaceKey, FaceKey)>,
     band: Band,
 ) -> Result<Option<Vec<SphereCutIn<T>>>, BooleanError> {
-    let esc = |diag| BooleanError::Escalated {
-        decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-        diag,
-    };
-    let sign =
-        |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band).map_err(Escalation::erased);
+    let sign = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
     // Each cut-in's circle, by its face: another cut on that face must not
     // run along it either. At exactness no candidate lies in another
     // cut-in circle's plane (the doc above says why), so this is expected
@@ -381,7 +424,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
         // Whether the meridian plane on the unit normal `k` is decidedly
         // off every section plane: crossing it (`|n × k|` read apart from
         // zero), or parallel to it and decidedly off it.
-        let off_sections = |k: Vec3<T>| -> Result<bool, Indeterminate> {
+        let off_sections = |k: Vec3<T>| -> Result<bool, Undecided> {
             for &(at, n) in &planes {
                 if sign(InteriorCutRead::MeridianSectionParallel, n.cross(k).norm())? == Sign::Zero
                     && sign(InteriorCutRead::MeridianSectionOffset, n.dot(center - at))?
@@ -399,9 +442,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 normal,
                 u_ref,
             } => {
-                let Some(k0) =
-                    circle_meridian((center, axis), (foot, rho, u_ref), sign).map_err(esc)?
-                else {
+                let Some(k0) = circle_meridian((center, axis), (foot, rho, u_ref), sign)? else {
                     return Ok(None);
                 };
                 // The first turn that clears decidedly. Where none does, a
@@ -424,23 +465,23 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                             break;
                         }
                         Ok(None) => {}
-                        Err(diag) => {
-                            in_band.get_or_insert(diag);
+                        Err(undecided) => {
+                            in_band.get_or_insert(undecided);
                         }
                     }
                 }
                 match (chosen, in_band) {
                     (Some(k), _) => cut.meridian = Some(k),
-                    (None, Some(diag)) => return Err(esc(diag)),
+                    (None, Some(undecided)) => return Err(undecided.into()),
                     (None, None) => return Ok(None),
                 }
             }
             CutSection::Loop { toward, .. } => {
                 let k = axis.cross(toward);
-                if sign(InteriorCutRead::Meridian, k.norm()).map_err(esc)? != Sign::Positive {
+                if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Positive {
                     return Ok(None);
                 }
-                if !off_sections(k.normalize()).map_err(esc)? {
+                if !off_sections(k.normalize())? {
                     return Ok(None);
                 }
             }
@@ -469,9 +510,9 @@ fn meridian_reads<T: Decide>(
     (center, axis): (Point3<T>, Vec3<T>),
     circle: (Point3<T>, T, Vec3<T>),
     k: Vec3<T>,
-    off_sections: &impl Fn(Vec3<T>) -> Result<bool, Indeterminate>,
-    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Indeterminate>,
-) -> Result<Option<Vec3<T>>, Indeterminate> {
+    off_sections: &impl Fn(Vec3<T>) -> Result<bool, Undecided>,
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Undecided>,
+) -> Result<Option<Vec3<T>>, Undecided> {
     if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Positive {
         return Ok(None);
     }
@@ -491,8 +532,8 @@ fn meridian_reads<T: Decide>(
 pub(super) fn circle_meridian<T: Decide>(
     (center, axis): (Point3<T>, Vec3<T>),
     (foot, rho, u_ref): (Point3<T>, T, Vec3<T>),
-    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Indeterminate>,
-) -> Result<Option<Vec3<T>>, Indeterminate> {
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Undecided>,
+) -> Result<Option<Vec3<T>>, Undecided> {
     let k = axis.cross(foot - center);
     if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Zero {
         return Ok(Some(k));
@@ -531,8 +572,8 @@ pub(super) fn meridian_chord<T: Decide>(
     (foot, rho, normal): (Point3<T>, T, Vec3<T>),
     k: Vec3<T>,
     through_foot: bool,
-    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Indeterminate>,
-) -> Result<Result<[Point3<T>; 2], ChordMiss>, Indeterminate> {
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Undecided>,
+) -> Result<Result<[Point3<T>; 2], ChordMiss>, Undecided> {
     let across = normal.cross(k);
     if sign(InteriorCutRead::SectionMeridian, across.norm())? == Sign::Zero {
         return Ok(Err(ChordMiss::InItsPlane));
@@ -623,10 +664,8 @@ pub(super) fn read_loop_tube<T: Decide>(
     along_h: &[(f64, f64)],
     along_k: &[(f64, f64)],
     band: Band,
-) -> Result<Result<(), LoopTubeRefusal>, Indeterminate> {
-    let bound = |name: InteriorCutRead| {
-        move |end: f64| decide(name, Margin::<T>::bound(end), band).map_err(Escalation::erased)
-    };
+) -> Result<Result<(), LoopTubeRefusal>, Undecided> {
+    let bound = |name: InteriorCutRead| move |end: f64| decide(name, Margin::<T>::bound(end), band);
     let half = bound(InteriorCutRead::LoopHalf);
     for &piece in along_h {
         if common_side(&[piece], half)? != Sign::Positive {
@@ -658,7 +697,7 @@ pub(super) fn height_against_tube<T: Decide>(
     heights: &[(f64, f64)],
     height: T,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, Undecided> {
     common_side(heights, |end| {
         decide(
             InteriorCutRead::LoopHeight,
@@ -668,7 +707,6 @@ pub(super) fn height_against_tube<T: Decide>(
             band,
         )
     })
-    .map_err(Escalation::erased)
 }
 
 /// **Whether some piece of a tube lies wholly on `side`**, each end of
@@ -682,8 +720,8 @@ pub(super) fn height_against_tube<T: Decide>(
 fn some_piece_wholly(
     pieces: &[(f64, f64)],
     side: Sign,
-    read: impl Fn(f64) -> Result<Sign, Indeterminate>,
-) -> Result<bool, Indeterminate> {
+    read: impl Fn(f64) -> Result<Sign, Undecided>,
+) -> Result<bool, Undecided> {
     use geom_core::ladder::{Answering, Rung, climb};
     let piece = |&extent: &(f64, f64)| match common_side(&[extent], &read) {
         Ok(s) if s == side => Rung::Answers(()),

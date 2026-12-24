@@ -669,7 +669,7 @@ fn r2_every_same_side_touch_pose_answers_as_a_touch() {
     // limb 2's kernel limit on that edge.
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the review 4781 touch rows",
         &[
             "cc unequal ×1.5e2, A ∪ B",

@@ -318,11 +318,6 @@ geom_core::decisions! {
         /// `BlendDecision::RingClearance`: a trimline clears a ring or edge in its
         /// support face.
         RingClearance,
-        /// `BlendDecision::ContactCapRing`: which face a contact's end arcs leave
-        /// of a self-touching cap is the cap and which the loop round the
-        /// void it encloses, each read by the turn of its outer loop about
-        /// the cap's plane against the source cap's.
-        ContactCapRing,
         /// `BlendDecision::ContactCapsOnePlane`: a line contact's two caps at an
         /// end are one plane over both their extents. One reading per end,
         /// of each cap's term: the touch's distance from the cap's plane and
@@ -453,7 +448,6 @@ impl BlendDecision {
             | Self::KnifeRoom
             | Self::BallRoom
             | Self::RingClearance
-            | Self::ContactCapRing
             | Self::ContactCapsOnePlane
             | Self::SupportCoaxiality
             | Self::CornerIndependence
@@ -511,12 +505,6 @@ impl BlendDecision {
             Self::ContactSecondOrder => "whether the faces curve apart",
             Self::CornerIndependence => {
                 "whether the three face normals at the corner are independent"
-            }
-            Self::ContactCapRing => {
-                "which face a line contact's end arcs leave of a cap that touches itself is \
-                 the cap and which the loop round the void it encloses (the margin is twice \
-                 the signed area a face's outer loop turns about the cap's plane over the \
-                 loop's length, in meters)"
             }
             Self::ContactCapsOnePlane => {
                 "whether a line contact's two caps at an end are one plane over both their \
@@ -593,7 +581,6 @@ impl BlendDecision {
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
-            Self::ContactCapRing => CONTACT_CAP_RING_RECOURSE,
             Self::ContactCapsOnePlane => CONTACT_CAPS_ONE_PLANE_RECOURSE,
             Self::CutOffFeet => FILLET3_CORNER_RECOURSE,
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
@@ -633,7 +620,6 @@ impl BlendDecision {
             | Self::ContactWedge
             | Self::ContactSpan
             | Self::CapTransverse
-            | Self::ContactCapRing
             | Self::ContactCapsOnePlane
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
@@ -1684,11 +1670,12 @@ pub const CONTACT_CAPS_ONE_PLANE_RECOURSE: &str = "end both touching pieces flus
      fillet the edge between them";
 
 /// **The recourse where a self-touching cap's two faces are not told
-/// apart** (`BlendDecision::ContactCapRing` in band): the void the touching
-/// pieces enclose at the contact's end is too thin to read which way
-/// its loop turns.
+/// apart** ([`BlendError::CapTurnUnread`]): the void the touching pieces
+/// enclose at the contact's end, or the cap round it, is so thin that
+/// which way its loop turns is not read.
 pub const CONTACT_CAP_RING_RECOURSE: &str = "widen the void the touching pieces enclose at the \
-     contact's end well past the tolerance, or join the pieces and fillet the edge between them";
+     contact's end, or the face round it, where it is thin, or join the pieces and fillet the \
+     edge between them";
 
 /// **How the body failed to hold together** where a
 /// [`BlendError::BodyNotIntact`] read it, rendered by kind so the
@@ -2022,6 +2009,18 @@ pub enum BlendError {
         decision: BlendDecision,
         /// The margin diagnosis and the predicate that produced it.
         source: Indeterminate,
+    },
+    /// **Which face a line contact's end arcs leave of a cap that touches
+    /// itself is the cap, and which the loop round the void it encloses,
+    /// is not read**: each is told by the way its outer loop turns about
+    /// the cap's plane, and one loop's turn a movement of its points by
+    /// less than the tolerance could reverse, or comes near enough to that
+    /// ([`topo::LoopTurnUnread`]).
+    CapTurnUnread {
+        /// The contact whose band ends in the cap.
+        contact: topo::Contact,
+        /// Why the turn is not read, and how near.
+        unread: topo::LoopTurnUnread,
     },
     /// The request names one edge or contact twice, so it would
     /// double a link.
@@ -2359,7 +2358,9 @@ impl BlendError {
                 site: BlendSite::Link { meet, .. },
                 ..
             } => meet.cited(),
-            Self::ContactUnbuilt { contact, .. } => Meet::Contact(*contact).cited(),
+            Self::ContactUnbuilt { contact, .. } | Self::CapTurnUnread { contact, .. } => {
+                Meet::Contact(*contact).cited()
+            }
             Self::ChainNotConnected { edge }
             | Self::ConvexitySignFlip { edge, .. }
             | Self::WedgeUnsettled { edge, .. }
@@ -2470,12 +2471,13 @@ pub struct ClearanceFit {
 }
 
 impl ClearanceFit {
-    /// **A size that was built where the requested one was refused**: the size tried, three figures of a metre, told as the
-    /// number tried, so typed back it is the size that built. Only that
-    /// size: a smaller one can be refused where it builds (a far feature
-    /// met only at middling sizes, a ring a larger blend swallows and a
-    /// smaller one crosses). `None` where none was built, or none was
-    /// searched for.
+    /// **A size that was built where the requested one was refused**: the
+    /// size tried, three figures of the unit the search was given,
+    /// told as the number tried, so typed back it is the size that built.
+    /// Only that size: a smaller one can be refused where it builds (a far
+    /// feature met only at middling sizes, a ring a larger blend swallows
+    /// and a smaller one crosses). `None` where none was built, or none
+    /// was searched for.
     #[must_use]
     pub fn builds(&self) -> Option<Told> {
         Some(length(self.search.as_ref()?.built()?))
@@ -3034,6 +3036,13 @@ impl BlendError {
                     door.map(|door| decision.recourse(RefusedArm::Undecided(source), door)),
                 )
             ),
+            Self::CapTurnUnread { unread, .. } => {
+                write!(
+                    f,
+                    "{}",
+                    unread.written(Some(CONTACT_CAP_RING_RECOURSE), door)
+                )
+            }
             Self::Repeated { .. } => write!(
                 f,
                 "the request names one edge or contact twice. Recourse: request each edge or \
@@ -3260,6 +3269,12 @@ mod recourse_tests {
     #[test]
     fn a_contact_escalation_ends_as_the_decision_its_reading_asks() {
         use crate::swept::must_carry_fixtures::{arm, second_order, span, wedge};
+        // At the least ε the second-order separation's tolerance stands
+        // down; the decisions, levers and subjects still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_contact_escalation_ends_as_the_decision_its_reading_asks",
+        );
         for (escalation, want, offers) in [
             (arm(), BlendDecision::ContactArm, false),
             (wedge(), BlendDecision::ContactWedge, false),
@@ -3291,7 +3306,7 @@ mod recourse_tests {
             );
             assert_eq!(
                 text.contains("tighten the tolerance below "),
-                offers,
+                offers && tightens,
                 "{want:?}: {text}"
             );
         }
@@ -3422,6 +3437,7 @@ mod recourse_tests {
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
             // Invalid input (row 1), and the two forwarding variants.
             BlendError::Repeated { .. } => Recourse::None,
+            BlendError::CapTurnUnread { .. } => Recourse::Exactly(super::CONTACT_CAP_RING_RECOURSE),
             BlendError::ContactUnbuilt { .. } => Recourse::Exactly(CONTACT_UNBUILT_RECOURSE),
             // Invalid input or a limit, whose own Display ends on its
             // lever, the size.
@@ -3692,6 +3708,20 @@ mod recourse_tests {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 supports: "non-(plane–plane)",
                 miss: PairMiss::NotCoaxial(coaxiality),
+            },
+            BlendError::CapTurnUnread {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(EdgeKey::default()),
+                    topo::Cell::Face(FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                unread: topo::LoopTurnUnread::fixture(Indeterminate {
+                    margin: MarginDiag::value(0.0),
+                    band,
+                    predicate: Some(topo::LoopTurnRead::Gap.erased()),
+                    terminal_sliver: false,
+                }),
             },
             BlendError::Repeated {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),

@@ -70,6 +70,18 @@ pub enum SectionReading<'s> {
     Region(&'s SsiBoundaryContact),
 }
 
+/// **What [`ImplicitSection::read_about`] reads at a seed**: the
+/// section there, owned, [`SectionReading`]'s two answers.
+#[derive(Clone, Debug)]
+pub enum SectionAt {
+    /// The certified branch whose tube holds the settled seed, in world
+    /// coordinates.
+    Branch(Box<SsiBranch>),
+    /// The `Side` or `Corner` region the boundary pass reported that
+    /// holds the settled seed.
+    Region(SsiBoundaryContact),
+}
+
 /// **A region the boundary pass reported, beside its row**
 /// ([`ImplicitSection::region_rows`]).
 #[derive(Clone, Debug)]
@@ -117,9 +129,8 @@ struct Lane<'a> {
     wall: ImplicitWall<'a>,
     wall_op: SsiOperand<'a, f64>,
     sys: ImplicitChartR2<'a>,
-    /// The march's context, or the refusal of its tolerance, which only
-    /// a reading that marches meets.
-    ctx: Result<MarchContext<2>, SsiError>,
+    /// The march's context.
+    ctx: MarchContext<2>,
     seed_floor: SweepFloor<UvRect>,
     /// The node boxes a march ends on entering, by node
     /// ([`ImplicitSection::with_criticals`]).
@@ -135,19 +146,14 @@ struct Lane<'a> {
 
 impl Lane<'_> {
     /// The ends' reader over this lane.
-    ///
-    /// # Errors
-    ///
-    /// The march tolerance's refusal.
-    fn ends(&self) -> Result<Ends<'_, ImplicitChartR2<'_>, 1, 2>, SsiError> {
-        let ctx = self.ctx.clone()?;
-        Ok(Ends::implicit(
+    fn ends(&self) -> Ends<'_, ImplicitChartR2<'_>, 1, 2> {
+        Ends::implicit(
             &self.sys,
-            ctx,
+            self.ctx,
             &self.wall_op,
             self.wall.band(),
             (&self.nodes, &self.node_at),
-        ))
+        )
     }
 
     /// Whether the partner's form over the cell's box is clear of zero
@@ -272,20 +278,20 @@ impl<'a> ImplicitSection<'a> {
         let root = UvRect { u: ud, v: vd };
         let speed = read.charted().speeds().max();
         let seed_floor = SweepFloor::chart(root, domain.seed_floor(), speed, FloorKind::Seeding)?;
-        let ctx = read.march_tol(&form).map(|tol| MarchContext::<2> {
+        let ctx = MarchContext::<2> {
             domain: [[ud.0, ud.1], [vd.0, vd.1]],
             extent: domain.extent,
-            tol,
+            tol: read.march_tol(),
             max_steps,
             spent: Default::default(),
-        });
+        };
         let wall_op = SsiOperand::Nurbs(read.charted().clone());
         Ok(Self {
             lane: Lane {
                 form,
                 wall: read,
                 wall_op,
-                sys: ImplicitChartR2 { partner, wall },
+                sys: ImplicitChartR2::new(partner, wall),
                 ctx,
                 seed_floor,
                 nodes: Vec::new(),
@@ -324,6 +330,20 @@ impl<'a> ImplicitSection<'a> {
             pass,
             banked,
         }
+    }
+
+    /// **The section read about `anchor` by its door**
+    /// ([`super::pose::Anchor`]): its operands are the world's re-posed
+    /// about it, and every carrier it fits is put on the world's grid
+    /// about it before it is certified ([`super::system::SectionSystem::grid`]).
+    pub(crate) fn on_grid(self, anchor: super::pose::Anchor) -> Self {
+        let Self {
+            mut lane,
+            pass,
+            banked,
+        } = self;
+        lane.sys.grid = anchor;
+        Self { lane, pass, banked }
     }
 
     /// What this section's boundary pass is run over ([`PassKey`]).
@@ -435,7 +455,7 @@ impl<'a> ImplicitSection<'a> {
             seed,
             self.lane.wall.band(),
         )?;
-        let x = self.lane.ends()?.settle([u, v])?;
+        let x = self.lane.ends().settle([u, v])?;
         if let Some(i) = self.banked.holding(&x) {
             return Ok(SectionReading::Branch(&self.banked.branches[i]));
         }
@@ -443,10 +463,71 @@ impl<'a> ImplicitSection<'a> {
         if let Some(i) = pass.regions.iter().position(|r| r.holds_state(&x)) {
             return Ok(SectionReading::Region(&pass.contacts[i]));
         }
-        let i = self
-            .banked
-            .through(&self.lane.ends()?, x, &pass.crossings)?;
+        let i = self.banked.through(&self.lane.ends(), x, &pass.crossings)?;
         Ok(SectionReading::Branch(&self.banked.branches[i]))
+    }
+
+    /// **The section of `partner` and `wall` at `seed`, read about the
+    /// pair's own point** (`pose`): where the anchor of the wall's net
+    /// and the partner's frame origin is not the world's, both are
+    /// re-posed exactly about it, the wall's chart minted afresh from its
+    /// re-posed net, the section read there at the re-posed seed
+    /// ([`ImplicitSection::branch_at`]), and a branch written back
+    /// exactly; otherwise the section of the pair as it stands, the
+    /// wall's chart had from `chart` ([`ImplicitSection::of_charted`]).
+    /// A region is a chart's, which a translation leaves alone. The seed
+    /// only chooses the branch, so its re-posing need not be exact. The
+    /// inner result is the reading's: [`ImplicitSection::branch_at`]'s
+    /// refusal.
+    ///
+    /// # Errors
+    ///
+    /// [`ImplicitSection::of_charted`]'s.
+    pub fn read_about<'s>(
+        partner: &'s Surface<f64>,
+        (wall, chart): (
+            &'s NurbsSurface<f64>,
+            impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
+        ),
+        domain: SsiDomain,
+        band: Band,
+        seed: Point3<f64>,
+    ) -> Result<Result<SectionAt, SsiError>, SsiError> {
+        let owned = |r: SectionReading<'_>| match r {
+            SectionReading::Branch(b) => SectionAt::Branch(Box::new(b.clone())),
+            SectionReading::Region(c) => SectionAt::Region(*c),
+        };
+        let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()));
+        if anchor.is_world() {
+            let mut section = ImplicitSection::of_charted(partner, (wall, chart), domain, band)?;
+            return Ok(section.branch_at(seed).map(owned));
+        }
+        let (posed_partner, posed_wall) = (anchor.partner(partner), anchor.wall(wall));
+        let domain = SsiDomain {
+            center: anchor.about(domain.center),
+            ..domain
+        };
+        let mut section = ImplicitSection::of_charted(
+            &posed_partner,
+            (&posed_wall, ChartedNurbs::mint),
+            domain,
+            band,
+        )?
+        .on_grid(anchor);
+        Ok(section
+            .branch_at(anchor.about(seed))
+            .map(owned)
+            .and_then(|at| match at {
+                SectionAt::Branch(b) => {
+                    let world = [
+                        partner.clone(),
+                        Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                    ];
+                    let b = anchor.branch_written_back(*b, world)?;
+                    Ok(SectionAt::Branch(Box::new(b)))
+                }
+                region @ SectionAt::Region(_) => Ok(region),
+            }))
     }
 
     /// **Each region the boundary pass reported, beside its row** (C2,
@@ -490,7 +571,7 @@ impl<'a> ImplicitSection<'a> {
     /// row does not read, and the certificate's refusal.
     fn row_branch(&self, side: super::ChartSide) -> Result<SsiBranch, SsiError> {
         use super::boundary::{BoundaryPoint, WALL_CHART};
-        let ends = self.lane.ends()?;
+        let ends = self.lane.ends();
         let known = super::boundary::KnownRow::of(self.lane.wall.charted().surface(), side)?;
         let (lo, hi) = known.domain();
         let end = |t: f64| BoundaryPoint {
@@ -515,8 +596,7 @@ impl<'a> ImplicitSection<'a> {
     ///
     /// # Errors
     ///
-    /// The march tolerance's ([`SsiError::SettlingUnresolvable`], naming
-    /// the partner's reach where that binds), the boundary pass's, the
+    /// The boundary pass's, the
     /// seeding sweep's, any refusal of the
     /// trace, the fit or the certificate on a branch between crossings
     /// or of a closed loop's march where no tube holds its seed, and the
@@ -526,7 +606,7 @@ impl<'a> ImplicitSection<'a> {
         let lane = &self.lane;
         // Every whole reading marches, so the march's tolerance is met
         // first, ahead of the pass whose crossings it would settle.
-        let ends = lane.ends()?;
+        let ends = lane.ends();
         let pass = passed(&self.pass, || lane.wall.pass(&lane.form))?;
         // A cell inside a decided point's box is that point's: no seed.
         // A cost guard and nothing depends on it: a seed in a node's box
@@ -789,9 +869,9 @@ mod tests {
             .clone()
             .expect("a side region has a row")
             .expect("the bottom row certifies");
-        assert_eq!(branch.params, (0.0, 1.0), "the row runs the whole side");
+        assert_eq!(branch.params(), (0.0, 1.0), "the row runs the whole side");
         for t in [0.0, 0.3, 1.0] {
-            let p = branch.carrier.eval(t);
+            let p = branch.carrier().eval(t);
             assert!(
                 p.z.abs() <= 1e-12,
                 "the row at {t} lies on the plane: {p:?}"

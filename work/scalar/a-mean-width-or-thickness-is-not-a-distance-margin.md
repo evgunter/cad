@@ -326,10 +326,88 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 3. **The other readers on a plane:** the section's one reading, `fate`, `contact`. The copies of the sum go. Then check 6's refusal.
 4. **Charts:** the cylinder's and the cone's, then the spline face's.
 5. **`chart_region`'s orientation goes.** It leans on check 6 having held the face's sense against its loops, so it follows 3 and 4, once every door of the census is shown to have run tier 3 on that body.
-6. **`props`' signs and `face_extent`**, once the gate asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), or check 9 reads a contact off a plane. Until then nothing else refuses a sliver there, nor a hole whose band has no width.
+6. **`props`' signs and `face_extent`**, once the gate asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), or check 9 reads a contact off a plane. Until then nothing else refuses a sliver there, nor a hole whose band has no width. The refusal that `props` gives a wall with a thin ring in it (`FaceRead::RingWinding`: "a solid's volume could not be computed …: a face's contribution is undecided") names no face, place or size, so whoever reads it cannot tell what to move. Whatever replaces the mean width there has to say which loop and how near.
 
 **Found on the way, each with a row of its own:**
 
 - `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch`: the reader of a shell's role may owe, inside an operation, the condition that the loop's reader has here;
 - `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width`: `chart_region_area`;
 - `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect`.
+
+## The reader on a plane, measured (2026-12-23)
+
+`crates/topo/src/loop_winding/turn.rs` reads the turn behind `loop_winding`'s planar doors, for the ring runs, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense`, check 6 on a plane and the fate cut. The rest of unit 3 followed: its two sections are below.
+
+Counted once, at `ed2ecfdbd8f`, by an instrument that is not in the tree: every loop that the fast suites of `topo` and `profile` read at ε 1e-9, by the old mean width and by the new reader. Of 53,245 readings 178 refused, none was read the other way, and 157 were read that the mean width held in band. Of the 178, 170 have no point ε off every edge, 5 cross themselves, and 3 are seen edge-on, on a face planted across its loop. The area alone reads every loop that the reader reads there. The point is for thin tails and wedges, which the suites' own bodies do not hold.
+
+An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edges, so a movement within ε takes its turn away (`turn.rs`, "What is asked"). The points moved are all of the loop's and not its corners alone, so an edge may bend.
+
+What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
+
+## The reader on a cylinder's wall, measured (2026-12-24)
+
+Of unit 4, the cylinder is done: `chord_join::chart_island_region` hands an island on a cylinder's wall to the reader of a loop's turn, on the wall unrolled in metres (`crates/topo/src/loop_winding/wall.rs`), and `chart_island_winding` and its mean width are gone. The spline face's `chart_side` still stands.
+
+**Which bodies ask it.** Not a bar standing *through* a pipe. A plane's germ inside a cylinder's face rides the carried section, and that island is read by its path (`a-thin-prism-through-a-pipe-refuses-its-ring-by-the-path-readers-end-readings`). An island asks this reader where the bar's end is *on* the wall, its germs along the end's own conic edges: a foot, or a plug, met with its pipe again.
+
+**A body 5ε wide cannot be had.** An end edge under 10ε refuses at construction, and a neck under 10ε at rest. The nearest are prisms on a thin triangle, of 11 to 24ε across the base and 40ε to 1e-2 long, whose mean width is 6 to 12ε.
+
+Counted once (2026-12-24, before the closing was laid on its plane), with an instrument that is not in the tree, over feet and plugs of 57 cross-sections (a square, a tilted square, a triangle, strips of 15, 30 and 100ε, and those wedges), each met with its pipe both ways round, at ε 1e-6, 1e-9 and 1e-12. Of 176 readings the mean width read 96 and refused 80. The reader reads all 176, none the other way. Each body was followed to its verdict at rest and by volume, and the 80 are:
+
+- 26 answers that now stand, with every tier passed and the volume right: `pipe ∩ plug` for the six or seven wedges at each ε that the mean width refused, and for one of them, at 1e-9 and 1e-12, both unions and the difference as well;
+- 54 unions and differences that are refused later: the wall that they keep has the thin ring in it, and `props` cannot compute its volume (`FaceRead::RingWinding`, a mean width; unit 6). It is a typed refusal, and no kernel defect;
+- no answer that stood before has changed.
+
+Most of the thinner wedges get no foot or plug at all: the bar that would make one stands through the pipe, and is refused by the path reader first.
+
+Timed on the same day: one reading takes 171 µs where the mean width took 95 (medians in an unoptimized build, 32 islands that both read), and 194 against 90 on the islands that the mean width refused. An island that the reader itself refuses takes some 44 ms there, for the search.
+
+## Unit 3, first half: the section and the contact cap ask the reader (2026-12-24)
+
+**Built**, PR 10664. `certify_section_area` and the contact
+cap's `loop_turn` are gone. The splitter's join decides nothing by a
+section's turn, so it asks topology alone what a section bounds, and its
+later stages ask the reader, as they did. The cap asks the reader through
+`Construct::planar_loop_winding`. Unit 3's other half is
+the section below. **What stands** after both is units 4 to 6, which
+neither touches. Of unit 4 the cylinder is done too, in the section above.
+
+A section that is a strip `w` wide, at `f64`, alike at ε 1e-6, 1e-9 and
+1.37e-12 but where said. The corner is a brick's between two roofs (three
+segments), the edge a cylinder's sharp one under one roof (a segment and an
+arc), and the wall a thin one with a round side:
+
+| strip | before: the section and the split | the section | the split |
+|---|---|---|---|
+| corner, 1.5ε | a kernel defect, `DegenerateSection` | which way the loop turns is undecided | the same |
+| corner, 2.5ε, 5ε | refused, mean width | measured | refused: two faces of the thin piece on one plane |
+| corner, 9ε, 12ε | refused, mean width | measured | cut, both pieces valid at rest |
+| edge, 1.5ε | refused, mean width | which way the loop turns is undecided | the same |
+| edge, 2.5ε to 9ε | refused, mean width | measured | refused: two edges of a piece that meet at a vertex |
+| edge, 12ε | refused, mean width | measured | refused: the sign of a volume of 1e-17 m³, and move the plane; cut at ε 1e-6 |
+| wall, 12ε | refused, mean width | measured | cut, both pieces valid at rest |
+
+So the reader's 2ε is what a section query is refused by, and what the split
+refuses past it is a thing asked of the thin *body* that it makes. The
+Booleans of the cut pieces keep the operands' volume wherever they build, and
+none ends as a defect.
+
+## What check 6 passed unread, measured (2026-12-24)
+
+Check 6 on a plane now refuses a turn that it does not read (`ValidationError::LoopTurnUndecided`). It is unit 3's other half.
+
+Counted before it was built, by an instrument that is not in the tree, on main at `5bda9cfde`: every loop of a planar face that the arm read in the fast suites of `topo`, `sweep`, `verbs`, `editor-core`, `step-import` and `step-export` (13,464 tests, about 260,000 loops), at ε 1e-6, 1e-9 and 1.37e-12, the least that is admitted. The three runs have the same bodies.
+
+| Answer | Bodies that passed | What becomes of them |
+|---|---|---|
+| `Together`, a slit | 10 tests of a keel (2 of `editor-core`, 8 of `topo`), each an inner ring of two edges in one place, 0 to 2e-16 m apart | they pass: the whole of every edge of a slit lies along others that run the other way, in overlaps that tier 3 hands to the gate, which asks a record of each |
+| `Together`, thin | one, the hair of `a_hair_is_not_held_within_a_multiple_of_its_area`: a tetrahedron a few ε across, four faces, gaps of 0.79ε to 1.2ε | it refuses, and its row now measures it with no gate |
+| `Thin`, `Crosses`, `Uncertified`, `Undescribed` | none | they refuse; an undescribed loop is tier 2's |
+| `EnclosesNothing` | none but loops of one point, which tier 2 refuses | a loop that runs each edge both ways refuses |
+
+The slow suites, met later and only in part, add to that:
+
+- slits of four and eight edges, and on arcs, which pass as the others do;
+- a pillow of two described faces, refused already for other reasons, whose plane face has its two edges along one segment (`Together`), and the same body split, with a circle that its plane sees edge-on (`Thin`). `euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it` says what each is refused for.
+
+What the refusal reaches beyond its purpose, and where each is kept: a thin face with a point that the search misses (`the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`), and a wide loop beside a torus's pinch (`a-loop-on-an-oval-beside-its-pinch-is-refused-as-thin-by-its-area.md`). A slit on a spiric, spline or periodic edge refuses too, and `TiedVertexUnread` refuses the one on a spline at its tips whatever check 6 says.

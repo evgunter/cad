@@ -43,12 +43,11 @@ glued.
 ## What else stops a cut loft from uniting
 
 - An edge that bounds a glued face, which the crossing stage searches for
-  crossings with the partner's surface (`SplineCrossingUnsettled`), and the
-  shared wall's own spline edges, which run together in both solids
-  (`GermEdgeCarrierUnsupported`). Both are in
-  `work/splice/a-loft-cut-in-two-does-not-unite-again.md`, under 1 and 6. They
-  stop two lofts built apart that share a wall too: the first where an edge
-  of one runs inside the other's wall, and the second at their union.
+  crossings with the partner's surface (`SplineCrossingUnsettled`,
+  `work/splice/a-loft-cut-in-two-does-not-unite-again.md`, under 1). It stops
+  two lofts built apart that share a wall too, where an edge of one runs
+  inside the other's wall. Where none does, their union refuses in the join
+  (`work/sectarms/two-lofts-side-by-side-refuse-an-edge-their-join-makes.md`).
 - The interior-loop guard, on one half's wall against the other half's
   neighbouring wall, a pair on two surfaces. It stops the halves' difference
   and intersection (seen at `x = 0.1` on the square barrel of half widths 1,

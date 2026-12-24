@@ -17,12 +17,14 @@ below, and `docs/doc-ledger/reachtail-leaves-the-tracker.md` records it.
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P1 | `covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only` | M | The covered endpoint arms read a torus line or an arc at its ends only |
 | P3 | `a-walls-side-beside-an-edge-in-a-face-has-two-rules` | M | A wall's side beside an edge in a face is read by two rules, one for a plane and one for a cylinder |
 | P3 | `a-box-corner-on-a-declared-tangent-ruling-refuses-curved-boolean-unsupported` | M | A box corner on a fillet's tangent ruling refuses CurvedBooleanUnsupported |
 | P3 | `an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses` | M | A point touch at the curved operand's vertex refuses in both orders |
 | P3 | `a-puck-and-its-rounding-ring-refuse-intersect-and-difference-on-the-tangent-top` | M | A puck and its rounding ring refuse ∩ and ∖ on the torus tangent to the puck's top |
 | P3 | `edge-face-crossing-cut-and-pass-five-decide-one-crossing-twice` | M | A straight crossing is decided twice, and nothing ties the two |
+| P3 | `a-cut-at-the-level-of-a-line-touchs-end-refuses-unread` | M | A cut at the level of a line touch's end refuses Unread where the end's edges are tangent there |
+| P3 | `a-slanted-split-at-or-just-short-of-a-line-touchs-end-refuses-unread` | M | A split leaning along x through the end of a boss's touch, or 1e-4 short of the end, refuses Unread |
+| P3 | `a-rim-tangent-to-a-tangent-line-refuses-in-band` | E | A round bore whose rim is tangent to the line its face touches a wall along refuses Census(Touch) (relaxing it changes C3, which is Ev's) |
 | P4 | `apply-cut-ins-walks-its-loops-twice-and-overloads-its-predicate-names` | E | apply_cut_ins orders two ends on one arc by hand, with a boolean and a mutable closure |
 | P4 | `the-sweep-preamble-and-the-cone-extreme-read-are-copied` | E | The gate → clone → sweep_and_settle preamble is written three times in boolean/mod.rs |
 

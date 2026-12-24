@@ -1,7 +1,7 @@
 ---
 id: a-spline-foot-computes-a-speed-floor-and-second-derivatives-that-it-drops
 kind: issue
-title: A foot on a spline computes the net's speed floor, and a second derivative at each residual, and uses neither
+title: A foot on a spline computes a second derivative at each residual, and does not use it
 status: open
 opened: 2026-12-23
 priority: P3
@@ -11,7 +11,7 @@ cost: E
 
 Found on 2026-12-23 by the lane that made a dual's spline hold its value view (`a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh`), as what is left of a foot's cost once nothing is read twice. It is the same at every scalar.
 
-- **The first foot on a curve value computes the speed floor as well as the sup.** The search reads the sup alone (`Reads::speed_hi`, through `Curve3::speed_hi_between_at` in `crates/geom/src/places.rs`), but `carrier_speed::speed_between` answers the pair, and on a spline each half is a pass over the net (`NurbsCurve3::speed_lower_bound`, `NurbsCurve3::speed_upper_bound`).
+- **The first foot on a curve value computed the speed floor as well as the sup.** Done by PR 10297: `Curve3::speed_hi_between_at` reads `carrier_speed::speed_sup_between`, the sup alone.
 - **Every residual of the search computes `C″`.** `one_foot::search`'s `read`, `residual_at` and `posed`'s `gap` take `Reads::jet`, whose second derivative is a basis pass of its own (`Curve3::jet_at`), and use the point and the first derivative. Only the slope at a bracket's ends reads `C″`.
 
 ## Measured
@@ -28,4 +28,4 @@ So about half of the first foot on a curve value (1.1, 9 and 71 ms), and by thes
 
 ## Fix
 
-A sup-only reading for a caller that wants the sup, and a point-and-first-derivative read beside `Reads::jet`.
+A point-and-first-derivative read beside `Reads::jet`.

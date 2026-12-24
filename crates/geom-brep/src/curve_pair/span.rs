@@ -32,10 +32,9 @@
 //!   every lane, whichever copy it is read on;
 //! - a parameter that is read against no end is named within half a turn of
 //!   the span's middle ([`Span::branch`]), the copy nearest the span: one
-//!   to be held to the span ([`Span::witness_params`]), one decided inside
-//!   and handed back ([`Hit::On`]), and one a polish starts from
-//!   (`curve_pair::pose`). That window ties at the middle's antipode, where
-//!   a hold's answer turns on the copy.
+//!   already decided inside it ([`Hit::On`], [`Span::witness_params`]), and
+//!   one a polish starts from (`curve_pair::pose`). That window ties at the
+//!   middle's antipode, past the span.
 //!
 //! **The place.** The foot's parameter is first named on the turn from the
 //! start. Each end is read by the point's raw chord to the end's own point
@@ -224,8 +223,6 @@ geom_core::decisions! {
         At,
         /// The parameter a point is read on at is a restart's.
         Restarted,
-        /// The question ended where a walk could not run.
-        Unwalked,
         /// The span is proved near a point.
         Near,
         /// The whole span stands off a point.
@@ -280,7 +277,7 @@ pub struct Span<'a, T: Real> {
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
     ended: bool,
-    lo: InfSpeed<T>,
+    /// The carrier's greatest speed.
     hi: SupSpeed<T>,
 }
 
@@ -802,26 +799,24 @@ enum Side {
 }
 
 impl<'a, T: Decide> Span<'a, T> {
-    /// The span of `carrier` over `(t0, t1)`, its rate bounds
-    /// ([`geom::carrier_speed::speed_range`]) and its end points read
+    /// The span of `carrier` over `(t0, t1)`, its greatest speed
+    /// ([`geom::carrier_speed::speed_sup`]) and its end points read
     /// once.
     pub fn new(carrier: &'a Curve3<T>, (t0, t1): (T, T)) -> Self {
-        let (lo, hi) = geom::carrier_speed::speed_range(carrier);
         Self {
             carrier,
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
             ended: true,
-            lo,
-            hi,
+            hi: geom::carrier_speed::speed_sup(carrier),
         }
     }
 
     /// **The same span on its carrier run back**: `back` is a carrier whose
     /// point at `t` is this one's at `−t`. A span's parameters rise, so its
     /// start there is this span's stop, and its stop this span's start; the
-    /// rate bounds are this span's own.
+    /// greatest speed is this span's own.
     pub(super) fn run_back<'c>(&self, back: &'c Curve3<T>) -> Span<'c, T> {
         Span {
             carrier: back,
@@ -829,7 +824,6 @@ impl<'a, T: Decide> Span<'a, T> {
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
             ended: self.ended,
-            lo: self.lo,
             hi: self.hi,
         }
     }
@@ -942,7 +936,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// The gap is `t − t0` from the start and `t1 − t` from the stop, so it
     /// is positive inside the span and negative past that end. It is
     /// metered at a bound on the carrier's speed over the gap itself
-    /// ([`geom::carrier_speed::speed_between`]), never at the speed at `t`
+    /// ([`geom::carrier_speed::speed_inf_between`] and its twin above), never at the speed at `t`
     /// alone, which bounds no arc over the gap. Which bound is the reader's
     /// to name:
     /// - [`GapMeter::Clear`] meters at the inf: it under-reads the arc, so
@@ -987,16 +981,23 @@ impl<'a, T: Decide> Span<'a, T> {
                 (at, at - t)
             }
         };
-        let (inf, sup) = geom::carrier_speed::speed_between(self.carrier, t, at);
+        use geom::carrier_speed::{speed_inf_between, speed_sup_between};
         match meter {
-            GapMeter::Clear => Margin::metered(gap, inf),
-            GapMeter::Within => Margin::metered_sup(gap, sup),
+            GapMeter::Clear => Margin::metered(gap, speed_inf_between(self.carrier, t, at)),
+            GapMeter::Within => Margin::metered_sup(gap, speed_sup_between(self.carrier, t, at)),
         }
     }
 
-    /// The carrier's least and greatest speed.
-    pub fn speeds(&self) -> (InfSpeed<T>, SupSpeed<T>) {
-        (self.lo, self.hi)
+    /// The carrier's least speed, read when asked: few readers of a span
+    /// ask it. On a spline it is read off the cuts that [`Self::speed_sup`]
+    /// took ([`geom::carrier_speed::speed_range`]).
+    pub fn speed_inf(&self) -> InfSpeed<T> {
+        geom::carrier_speed::speed_inf(self.carrier)
+    }
+
+    /// The carrier's greatest speed.
+    pub fn speed_sup(&self) -> SupSpeed<T> {
+        self.hi
     }
 
     /// **Where on the span a meeting with a member can lie**: an
@@ -1015,13 +1016,12 @@ impl<'a, T: Decide> Span<'a, T> {
         let Curve3::Line(geom::Line { origin, dir }) = self.carrier else {
             return self.pieces_near(cover, self.rising(), band);
         };
-        let (near, far) = cover.range_along(dir.get());
-        let base = (*origin - Point3::origin()).dot(dir.get());
+        let (near, far) = cover.range_along(*origin, dir.get());
         let reach = band.escalate_width().at::<T>() * dir.get().norm();
         let per = dir.get().norm_squared();
         (
-            self.hold((near - base - reach) / per),
-            self.hold((far - base + reach) / per),
+            self.hold((near - reach) / per),
+            self.hold((far + reach) / per),
         )
     }
 
@@ -1063,7 +1063,7 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// `t` within half a turn of the span's middle on a closed carrier,
     /// `t` itself on an open one ([`Curve3::branch_near`]): the naming of
-    /// a parameter held to the span, or decided inside it (module docs,
+    /// a parameter decided inside the span, or a polish's start (module docs,
     /// "Two namings"). One read against the ends is named by
     /// [`Self::on_turn`]: at the middle's antipode this one is a choice of
     /// rounding's, and the choice says which end is past.
@@ -1131,35 +1131,36 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **The parameters a shared run of this span and another is read
-    /// at**: this span's middle, and halfway between each of its ends and
-    /// each of `feet`, the feet on this carrier of the other span's ends,
-    /// each named about the middle ([`Self::branch`]) and held to the span.
-    /// A positive-length overlap of two spans of one curve holds one of
-    /// either span's: it ends at ends of this span and at feet inside it,
-    /// which holding does not move. A foot past the span ends no overlap,
-    /// and halfway to it lies on this span only by accident.
+    /// at**: this span's middle, and halfway from each of its ends to each
+    /// of `feet`, the feet on this carrier of the other span's ends, that
+    /// lies inside it ([`Self::place_param`]). A foot at an end or past one
+    /// gives none: the pair has read both spans' ends already.
     ///
-    /// They find a run and no more: one at an end is a point, and an
-    /// overlap too short to be read inside is read by its ends
-    /// (`Found::finish`). An endless span has its middle alone, since an
-    /// ended one's overlap with it is that span.
+    /// **A foot's place is a choice of which points to read**, so its
+    /// verdicts are off the record. The list rests on it: one left
+    /// undecided, or poisoned, gives none, and hands its escalation on.
     ///
-    /// A foot at an end, where a shared vertex's feet land, is named alike
-    /// in every lane, which a naming cut at the ends (the end rule's) would
-    /// not be. *Not yet:* the naming ties at the middle's antipode, and the
-    /// lanes can take different copies there. A foot in the gap is then
-    /// held at the start in one and at the stop in the other, and the two
-    /// read different witnesses; on a span of a whole turn the antipode is
-    /// the seam, so a foot at an end is one
-    /// (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
-    pub fn witness_params(&self, feet: impl IntoIterator<Item = T>) -> Vec<T> {
+    /// An endless span has its middle alone, since an ended one's overlap
+    /// with it is that span.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F67): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
+    )]
+    pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
         if !self.ended {
             return ts;
         }
         for t in feet {
-            let t = self.hold(self.branch(t));
-            ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            let place = k_stats::unlogged_but_escalations(
+                "F67",
+                || self.place_param(t, band),
+                Result::is_err,
+            );
+            if place == Ok(Place::Inside) {
+                let t = self.branch(t);
+                ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            }
         }
         ts
     }
@@ -1202,7 +1203,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let ends = (self.t0, self.t1);
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::proved(SpanRead::Near, Margin::of(spare), why)
+            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why).shows_positive()
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
             if within(distance, "a span not proved near is read past the band") {
@@ -1253,8 +1254,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// so a box that proves it by another reading than its witness records
     /// alike. A refusal is the one `readings` gives, ranked by `refused`,
     /// and the record holds one escalation, `name`'s, on its margin, or
-    /// says that a walk could not run (`SpanRead::Unwalked`).
-    fn asked<A: Answer, V: k_stats::Value, E>(
+    /// says that a walk could not run ([`k_stats::unanswered`]).
+    pub(super) fn asked<A: Answer, V: k_stats::Value, E>(
         name: SpanRead,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
         refused: impl Fn(&E) -> CarrierRefusal,
@@ -1263,12 +1264,6 @@ impl<'a, T: Decide> Span<'a, T> {
             refused(refusal)
                 .escalation()
                 .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
-        })
-        .map_err(|k_stats::Refused { refusal, escalated }| {
-            if !escalated {
-                k_stats::answered(SpanRead::Unwalked, Sign::Zero);
-            }
-            refusal
         })
     }
 
@@ -1804,6 +1799,19 @@ impl<'a, T: Decide> Span<'a, T> {
     /// decides zero is the end `q` is at. Otherwise the chords as they
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
+    ///
+    /// **A point within the zero of both ends reads the start**, at a point
+    /// scalar. Over a box the start's chord can be undecided where the
+    /// stop's decides zero, and the box then reads the stop, where a member
+    /// reads the start. No answer turns on which:
+    /// - the start's undecided chord stays on the log beside the box's
+    ///   answer, so no leaf certifies on that end. Where the start's chord
+    ///   is decided, every member decides it alike;
+    /// - a reader that holds a decided meeting's record off the log
+    ///   (`topo`'s `meet_unlogged`, ledger row F54) reads the end as a cut
+    ///   or as its vertex. A whole turn's two ends are one vertex, and two
+    ///   vertices within the zero of each other are a contact the census's
+    ///   vertex pass reads for itself.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
         const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];
@@ -1880,27 +1888,23 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **Whether the ball of `radius` metres about `q` is clear of the
     /// span**, in metres: the span's own piece walk
-    /// ([`Curve3::clear_by`]), its record spliced where it clears and
-    /// superseded where it does not, since no answer then rests on it. An
+    /// ([`Curve3::clear_by`]), its record kept where it clears, and nothing
+    /// of it where it does not: `false` is "not shown", and what the caller
+    /// reads then holds of a ball that is clear too. An
     /// endless span is its whole carrier, which no ball about a point of
     /// it is clear of, and is not walked.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a carrier cleared by a radius: spliced where it clears, superseded where the span's next reading answers instead"
-    )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
             return false;
         }
-        let (got, record) =
-            k_stats::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
-        let clear = matches!(got, Ok(Clearance::Clear));
-        if clear {
-            k_stats::splice(record);
-        } else {
-            k_stats::supersede(record, "a ball not cleared is no answer");
-        }
-        clear
+        k_stats::step(
+            "a ball not shown clear is read as one that is not, which holds either way",
+            || {
+                let read = self.carrier.clear_by(q, (self.t0, self.t1), radius, band);
+                matches!(read, Ok(Clearance::Clear))
+            },
+            |clear| !clear,
+        )
     }
 
     /// **Whether the window's run lies past the span**
