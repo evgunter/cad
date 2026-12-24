@@ -3056,3 +3056,24 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
         );
     }
 }
+
+/// SCRATCH, not to land: the one pose
+/// `a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it` stops
+/// at, "A's cap, δ = 1.483e-4, re-posed (A, B), ∪". See
+/// `probes/cap-cell-off-its-face/README.md`.
+#[test]
+fn scratch_the_reposed_cap_whose_cell_lies_off_its_face() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let d = (2.0 * 1.1 * band.escalate()).sqrt();
+    let a = rod(d, 2.0);
+    let b = spin(&rod(-2.0, 2.0), Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    for (pose, a, b) in [
+        ("direct", a.clone(), b.clone()),
+        ("re-posed", repose(&a), repose(&b)),
+    ] {
+        let (a, b) = (finished("A", a, tol), finished("B", b, tol));
+        let r = topo::union(&a, &b, tol);
+        assert!(r.is_ok(), "{pose}, δ = {d:e}: {r:?}");
+    }
+}

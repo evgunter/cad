@@ -1,0 +1,18 @@
+REGION FaceKey(4v3) whole Undecided sub 2x2 {"Outside": 4} 4x4 {"Outside": 16} 8x8 {"Outside": 64}
+REGION FaceKey(9v3) whole Undecided sub 2x2 {"Inside": 2, "Undecided": 2} 4x4 {"Inside": 12, "Undecided": 4} 8x8 {"Inside": 56, "Undecided": 8}
+bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it geom_core::interval::Interval STOP Depth { max_cell_depth: 40 } Edge(EdgeKey(15v3)) Departure depth 78 routed true stage 26876
+  FaceKey(4v3) u (5.883032037589735, 5.883035033645962) v (1.99989700317383, 1.9999008178710955) near edges [EdgeKey(15v3), EdgeKey(26v1)] vertices []
+    local edges [EdgeKey(22v1)] vertices []
+    line EdgeKey(22v1) held U at Interval(DInterval { lo: 5.8830369832093, hi: 5.8830369832093, dec: Com }) past lo 4.945619565432935e-6 past hi 1.949563338321525e-6 face side Some(1.0)
+    pair  Err Local(None) why 9763
+    arc EdgeKey(15v3) Err Local(None) why 9763
+    arc EdgeKey(26v1) Err Local(None) why 9763
+    middle (1.081747894 0.100022280 0.306153557)
+  FaceKey(9v3) u (5.883085966601808, 5.88309195871426) v (-1.6653345369377358e-15, 3.814414358438775e-6) near edges [EdgeKey(15v3), EdgeKey(26v1)] vertices []
+    local edges [EdgeKey(12v1)] vertices []
+    line EdgeKey(12v1) held V at Interval(DInterval { lo: 0.0, hi: 0.0, dec: Com }) past lo 1.6653345369377358e-15 past hi -3.814414358438775e-6 face side Some(1.0)
+    pair  Ok[corner false x (5.883085966601808, 5.88309195871426) y (0.0, 3.814414358438775e-6) zero None]
+    arc EdgeKey(15v3) Ok[corner false x (5.883085966601808, 5.88309195871426) y (0.0, 3.814414358438775e-6) zero None]
+    arc EdgeKey(26v1) Ok[corner false x (5.883085966601808, 5.88309195871426) y (0.0, 3.814414358438775e-6) zero None]
+    middle (1.081745000 0.100026341 0.306153439)
+  classes [(EdgeKey(15v3), Some(Crease(Concave))), (EdgeKey(26v1), Some(Crease(Concave)))]
