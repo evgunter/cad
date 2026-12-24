@@ -16710,6 +16710,31 @@ mod tests {
         }
     }
 
+    /// **A drum beside a block, apart by a little past the band, leaves the
+    /// census no verdict**, their caps on one plane facing the same way or
+    /// opposed. Red on the opposed pair (a review row of PR 10267, which
+    /// never merges): the region door does not walk an arc trim, so the
+    /// pair answers `Stands` though nothing touches, and keeps its twelve
+    /// verdicts.
+    #[test]
+    fn a_drum_beside_a_block_leaves_the_census_no_verdict() {
+        let tol = Tol::witness();
+        let gap = 1.1 * band().escalate();
+        let kept = [("aligned", 0.0, 1.0), ("opposed", 1.0, 2.0)].map(|(what, z0, z1)| {
+            let mut body = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+            let (x0, x1) = (1.0 + gap, 2.0);
+            let outline = [(x0, -0.5), (x1, -0.5), (x1, 0.5), (x0, 0.5)];
+            let block = crate::test_support_fixtures::prism_z::<f64>(&outline, z0, z1, tol).body;
+            crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let region = Some(<f64 as crate::AtRestPolicy>::RegionLane::certified());
+            let errors = census_and_certify(&body, &Default::default(), band(), tol, region);
+            assert_eq!(errors, [], "{what}: the two touch nowhere");
+            (what, bracket.finish().verdicts.len())
+        });
+        assert_eq!(kept, [("aligned", 0), ("opposed", 0)]);
+    }
+
     /// A census escalation, for the rows that hand a lane's findings in.
     fn escalation(predicate: &'static str) -> ValidationError {
         ValidationError::CensusEscalated {

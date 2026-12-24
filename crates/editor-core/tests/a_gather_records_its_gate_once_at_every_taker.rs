@@ -378,3 +378,146 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
         }
     }
 }
+
+// REVIEW ROWS of PR 10267: this branch never merges.
+
+/// `parts`, each an outline extruded by its thickness and stood at its
+/// place, and the last of them slid along `axis` by the variable `slide`
+/// (`at`, uniform over `at + span`), gathered and taken by a union.
+fn slid(
+    parts: &[(Vec<(f64, f64)>, f64, [f64; 3])],
+    axis: TargetAxis,
+    at: f64,
+    (lo, hi): (f64, f64),
+) -> (ProfileDoc, RecipeNodeId) {
+    use editor_core::Coord;
+    let mut r = Recorder::new();
+    let name = || VarName::from_static("slide");
+    r.push(DocEdit::DeclareVar {
+        name: name(),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Length,
+            value: at,
+            display_unit: UnitSym::canonical_for(Dimension::Length),
+            distribution: Some(editor_core::Distribution::Uniform { lo, hi }),
+        }),
+    });
+    for (k, (outline, thick, place)) in parts.iter().enumerate() {
+        let p = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(outline.clone()).expect("finite corners")],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let solid = r.insert(Node::Extrude {
+            profile: p.into(),
+            distance: len(*thick),
+        });
+        let mut placed = fixture::turned_to(*place, &[]);
+        if k + 1 == parts.len() {
+            for (c, by) in &mut placed {
+                if *c == Coord::slide(axis) {
+                    *by = Formula::named(name(), Dimension::Length);
+                }
+            }
+        }
+        r.in_world_by(solid, placed);
+    }
+    r.assemble_world_copies();
+    let gather = r
+        .doc
+        .product()
+        .and_then(|var| r.doc.operation_of(var))
+        .expect("the product is a gather");
+    let taker = r.insert(Node::Union {
+        members: Bodies::spelled(vec![gather.into()]),
+    });
+    (r.doc, taker)
+}
+
+/// An angle, legs 3 cm long and 1 cm wide, 1 cm thick.
+fn angle() -> Vec<(f64, f64)> {
+    vec![
+        (0.0, 0.0),
+        (0.03, 0.0),
+        (0.03, 0.01),
+        (0.01, 0.01),
+        (0.01, 0.03),
+        (0.0, 0.03),
+    ]
+}
+
+/// How the leaf over `slide`'s offsets `[lo, hi]` from its witness reads at
+/// `taker` beside the witness.
+fn leaf_beside_witness(
+    doc: &ProfileDoc,
+    taker: RecipeNodeId,
+    (lo, hi): (f64, f64),
+) -> editor_core::resolve::Comparison {
+    use editor_core::analysis::{BoxAxis, ParamBox};
+    let tol = Tol::witness();
+    let slide = doc.var_named("slide").expect("slide");
+    let nominal = EvalOptions::default();
+    let witness: Evaluation<f64> = evaluate(doc, None, &CancelToken::new(), &nominal, tol);
+    let axes = std::collections::BTreeMap::from([(slide, BoxAxis::Varying { lo, hi })]);
+    let opts = EvalOptions {
+        param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
+        ..EvalOptions::default()
+    };
+    let dials = editor_core::drive::SymbolicDials::default();
+    let leaf: Evaluation<Sym<Interval>> =
+        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            evaluate(doc, None, &CancelToken::new(), &opts, tol)
+        })
+        .0;
+    let stand = leaf.stand(taker).expect("the taker builds over the leaf");
+    assert_eq!(stand.escalations().len(), 0, "the leaf decides everything");
+    editor_core::resolve::compare_at(&witness, &leaf, taker)
+        .records
+        .expect("both runs hold a record")
+}
+
+/// **A leaf where a census reading turned names the turn** (ERROR-DESIGN
+/// E6). A pin hangs in the notch of one of two angles, touching nothing,
+/// and is slid along x. The containment gate decides it inside the angle's
+/// reach at the witness, and over the leaf outside it. Both bodies are
+/// valid, so the leaf is a `FlipCrossing` naming the gate's reading, and
+/// never `Parted`, which E6 calls a kernel defect. Red where the pair
+/// decided clear leaves the record: nothing is left on it to turn.
+#[test]
+fn a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted() {
+    let pin = (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.002]);
+    let parts = [
+        (angle(), 0.01, [0.0; 3]),
+        (angle(), 0.01, [0.04, 0.0, 0.0]),
+        pin,
+    ];
+    let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.045));
+    let read = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
+    assert!(
+        read.turned(),
+        "the gate's reading turned, and the comparison says {read:?}"
+    );
+}
+
+/// The pin's slides, offset from the witness, that part it from the first
+/// angle's reach and leave it short of the second's.
+const OUT_OF_THE_NOTCH: (f64, f64) = (0.0085, 0.011);
+
+/// **A leaf whose pin rests on another block does not read as its
+/// witness.** Two like blocks, the pin resting on the first at the witness
+/// and on the second over the leaf: the record holds no pair's name, so
+/// the two read equal. Red on main too, before a clear pair left the
+/// record.
+#[test]
+fn a_pin_resting_on_another_block_does_not_read_as_its_witness() {
+    let block = |x| (square(0.0, 0.0, 0.01), 0.01, [x, 0.02, 0.0]);
+    let pin = (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.01]);
+    let (doc, taker) = slid(
+        &[block(0.0), block(0.03), pin],
+        TargetAxis::X,
+        0.0,
+        (-0.001, 0.033),
+    );
+    let read = leaf_beside_witness(&doc, taker, (0.0295, 0.0305));
+    assert!(read.first.is_some(), "the two records are equal");
+}
