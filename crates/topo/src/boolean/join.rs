@@ -7645,7 +7645,7 @@ mod folded_run_rows {
         } = crate::test_support_fixtures::unit_circle_from(from);
         let turns = |t: f64| t * param_end;
         if far {
-            let back = carrier.reversed().unwrap();
+            let back = carrier.reversed();
             EdgeCurveSpec::arc_of_circle(back, -turns(0.75), -turns(0.5)).unwrap()
         } else {
             EdgeCurveSpec::arc_of_circle(carrier, 0.0, turns(0.25)).unwrap()

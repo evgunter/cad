@@ -1334,7 +1334,7 @@ fn along_spec<T: Decide>(
         (own.carrier, own.param_start, own.param_end)
     } else {
         (
-            own.carrier.reversed().ok_or_else(refuse)?,
+            own.carrier.reversed(),
             T::zero() - own.param_end,
             T::zero() - own.param_start,
         )
