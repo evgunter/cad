@@ -18,12 +18,24 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
+/// Which side of the drum its first pocket is on. The bottom rim's one
+/// vertex is at `+x`, and its edge's middle at `-x`.
+#[derive(Clone, Copy, Debug)]
+enum Toward {
+    X,
+    Y,
+}
+
 /// The drum of radius 1 and height 2 less a pocket through its wall about
 /// `z = 1`, and a second one opposite where `two`.
-fn pocketed<T: AtRestPolicy + geom_core::Bounds>(two: bool) -> T::Finished {
-    let bar = |x: (f64, f64)| {
-        let b = brick::<T>(x, (-0.2, 0.2), (0.7, 1.3), tol());
-        finished("a bar", b, tol())
+fn pocketed<T: AtRestPolicy + geom_core::Bounds>(toward: Toward, two: bool) -> T::Finished {
+    let bar = |along: (f64, f64)| {
+        let across = (-0.2, 0.2);
+        let (x, y) = match toward {
+            Toward::X => (along, across),
+            Toward::Y => (across, along),
+        };
+        finished("a bar", brick::<T>(x, y, (0.7, 1.3), tol()), tol())
     };
     let cut = |from: &T::Finished, by: &T::Finished| {
         topo::subtract(from, by, tol())
@@ -50,8 +62,8 @@ fn pocketed<T: AtRestPolicy + geom_core::Bounds>(two: bool) -> T::Finished {
 fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
     let at = topo::test_support::pinned_resolution(tol());
     let origin = Point3::new(0.0, 0.0, 1.0);
-    for two in [false, true] {
-        let body = pocketed::<f64>(two);
+    for (toward, two) in [(Toward::X, false), (Toward::Y, false), (Toward::X, true)] {
+        let body = pocketed::<f64>(toward, two);
         let volume = |b: &topo::AtRestBody<f64>| {
             let m = topo::mass_properties(b, tol(), at).unwrap();
             m.enclosure.volume
@@ -62,7 +74,7 @@ fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
                 (Vec3::new(0.0, 0.0, 1.0), true),
                 (Vec3::new(0.05, 0.1, 1.0), two),
             ] {
-                let label = format!("two pockets {two}, normal {up:+}·{tilt:?}");
+                let label = format!("toward {toward:?}, two pockets {two}, normal {up:+}·{tilt:?}");
                 let plane = split_plane(origin, tilt.normalize() * up, tol());
                 let r = topo::split(&body, &plane, tol()).unwrap_or_else(|e| {
                     panic!("{label}: {}", e.render(geom_brep::recourse::Reading::Build))
@@ -87,55 +99,37 @@ fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
             }
         }
     }
-    let boxed = pocketed::<Interval>(false);
-    for up in [1.0, -1.0] {
-        let plane = split_plane(
-            origin.map(geom_core::Real::from_f64),
-            Vec3::new(0.0, 0.0, up).map(geom_core::Real::from_f64),
-            tol(),
-        );
-        let r = topo::split(&boxed, &plane, tol())
-            .unwrap_or_else(|e| panic!("at Interval, normal {up:+}: {e:?}"));
-        assert!(r.above.body().is_some() && r.below.body().is_some());
-    }
 }
 
-/// **A side the reading leaves undecided refuses, and none is picked**:
-/// the drum turned about `(1, 2, 3)` splits at `f64`, and at `Interval`,
-/// where the path from the wall's outer loop to the section turns by no
-/// decided sign
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
-/// the join escalates on that reading.
+/// The pocketed drum's split at `Interval`, level, facing `up`.
+fn at_interval(toward: Toward, up: f64) -> Result<topo::SplitResult<Interval>, topo::SplitError> {
+    let k = <Interval as geom_core::Real>::from_f64;
+    let plane = split_plane(
+        Point3::new(0.0, 0.0, 1.0).map(k),
+        Vec3::new(0.0, 0.0, up).map(k),
+        tol(),
+    );
+    topo::split(&pocketed::<Interval>(toward, false), &plane, tol())
+}
+
+/// **At `Interval` the side is read, and one left undecided is not
+/// picked.** With the pocket at `+y` the path from the rim to the section
+/// turns a quarter of the way round. With it at `+x` the section's far
+/// point stands over the middle of the rim's one edge and half a turn from
+/// its vertex, so no path's turn is decided, and the join escalates on it.
 #[test]
-fn an_undecided_side_of_a_divided_ring_escalates() {
-    fn turned<T: AtRestPolicy + geom_core::Bounds>()
-    -> Result<topo::SplitResult<T>, topo::SplitError> {
-        let k = <T as geom_core::Real>::from_f64;
-        let band = geom_core::Band::linear(tol()).unwrap();
-        let axis = geom_core::UnitVec3::new(
-            Vec3::new(1.0, 2.0, 3.0).map(k),
-            geom_core::test_support::StandIn::Reading,
-            band,
-        )
-        .unwrap();
-        let motion = geom_core::RigidMotion::rotation(axis, k(0.7)).unwrap();
-        let body = topo::transform_rigid(&pocketed::<T>(false), &motion).unwrap();
-        let body = finished("the turned drum", body, tol());
-        let plane = split_plane(
-            motion.transform_point(Point3::new(0.0, 0.0, 1.0).map(k)),
-            motion.transform_vec(Vec3::new(0.0, 0.0, 1.0).map(k)),
-            tol(),
-        );
-        topo::split(&body, &plane, tol())
-    }
-    assert!(turned::<f64>().is_ok(), "f64 decides the side");
-    match turned::<Interval>() {
-        Err(topo::SplitError::Join(topo::JoinError::Escalated { diag, .. })) => assert_eq!(
-            diag.predicate,
-            Some(topo::RingPathRead::Turn.erased()),
-            "{diag:?}"
-        ),
-        Err(e) => panic!("the join escalates on the side, got {e:?}"),
-        Ok(_) => panic!("the side is undecided at Interval, and one was picked"),
+fn an_undecided_side_of_a_divided_ring_escalates_at_interval() {
+    for up in [1.0, -1.0] {
+        let r = at_interval(Toward::Y, up).unwrap_or_else(|e| panic!("normal {up:+}: {e:?}"));
+        assert!(r.above.body().is_some() && r.below.body().is_some());
+        match at_interval(Toward::X, up) {
+            Err(topo::SplitError::Join(topo::JoinError::Escalated { diag, .. })) => assert_eq!(
+                diag.predicate,
+                Some(topo::RingPathRead::Turn.erased()),
+                "normal {up:+}: {diag:?}"
+            ),
+            Err(e) => panic!("normal {up:+}: the join escalates on the side, got {e:?}"),
+            Ok(_) => panic!("normal {up:+}: the side is undecided, and one was picked"),
+        }
     }
 }
