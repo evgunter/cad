@@ -151,7 +151,8 @@ impl OnFaceTool {
                 (self.latch_datum(*node, doc) && !let_go.is_empty())
                     .then_some(OnFaceEvent::DatumOver(let_go))
             }
-            Selection::Edge(_)
+            Selection::Body(_)
+            | Selection::Edge(_)
             | Selection::Vertex(_)
             | Selection::Variable(_)
             | Selection::None => None,

@@ -7,17 +7,20 @@ opened: 2026-12-23
 priority: P0
 cost: X
 points: 20
-design: true
 refs: [a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written, the-klein-loop-sweep-has-no-document-spelling]
 ---
 
 There is no thread or helix verb, and no document or Python spelling of a
 helical sweep. The library can carry a section along a helix: the tour's
 project box has a six-turn round spring
-(`demos/tour/src/projectbox.rs`, `coil` / `spring`). So
-`docs/KERNEL-VERBS.md`'s helix row, which still names a half-turn limit,
-needs re-reading by the taker. Cutting a helical groove into a cylinder
-was not tried.
+(`demos/tour/src/projectbox.rs`, `coil` / `spring`).
+
+**What can be done today**, by hand at the library door (the thread
+probe, 2026-12-23; the program's log has the numbers): a V section lofted
+through planes that hold the axis cuts a rod, taps a hole and raises a
+ridge, with right volumes. It takes minutes for three turns and over an
+hour for ten. A groove open at both ends of a rod has not been built. A
+path sweep's section turns 19° a turn against the axis at M6 proportions.
 
 ## What it takes
 
@@ -44,3 +47,14 @@ and export.
 20 points: the design, with the cosmetic question first since it may
 defer the rest (4), the held frame and the helix path if their rows have
 not landed (8), and the cut with its run-outs and cost (8).
+
+## The design, and its units (2026-12-24)
+
+Designed in `crates/sweep/README.md` `[sweep.screw]` (PR 10203). Whether a
+thread may be written without its geometry is left open
+(`a-thread-may-be-written-without-its-geometry`), and holds none of these up.
+In order: `a-section-sweeps-along-a-screw`,
+`a-screw-wall-cut-square-keeps-its-screw`,
+`a-document-and-python-sweep-along-a-screw` and
+`a-thread-is-written-by-its-standard-size` make the job possible. After
+them come the mouth, the clearance, the ray and the mesh.

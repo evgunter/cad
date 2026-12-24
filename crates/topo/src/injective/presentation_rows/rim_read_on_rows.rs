@@ -71,7 +71,7 @@ impl Wall {
             let t = -FRAC_PI_2;
             Rim {
                 key: edge(n),
-                arc: Some((carrier, (iv0(t - 0.5), iv0(t)))),
+                arc: Some(geom_brep::RunEdge::new(carrier, (iv0(t - 0.5), iv0(t)))),
                 ends: [vertex(n + 10), vertex(1)],
                 uses: vec![Use {
                     plus: up < 0.0,
@@ -95,7 +95,7 @@ fn cornered_at_v(rims: Vec<Rim>) -> Boundary {
     let points: Vec<_> = rims
         .iter()
         .map(|r| {
-            let (c, (t0, t1)) = r.arc.as_ref().expect("an edge");
+            let (c, (t0, t1)) = r.arc.as_ref().expect("an edge").parts();
             let far = usize::from(r.ends[0] == vertex(1));
             (r.ends[far], c.eval([*t0, *t1][far]))
         })
@@ -154,7 +154,7 @@ impl Cap {
         );
         let rim = Rim {
             key: edge(5),
-            arc: Some((
+            arc: Some(geom_brep::RunEdge::new(
                 Curve3::Circle(circle).fixture_at(geom_core::lift::Embed),
                 (iv0(0.0), iv0(self.reach)),
             )),
@@ -167,7 +167,10 @@ impl Cap {
             .unwrap_or_else(|_| panic!("a unit direction"));
         let line = Rim {
             key: edge(6),
-            arc: Some((Curve3::line(pmid_at(V), d), (iv0(0.0), iv0(1.0)))),
+            arc: Some(geom_brep::RunEdge::new(
+                Curve3::line(pmid_at(V), d),
+                (iv0(0.0), iv0(1.0)),
+            )),
             ends: [vertex(1), vertex(16)],
             uses: vec![in_plane(true)],
             ..Rim::bare()

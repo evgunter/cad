@@ -50,7 +50,7 @@
 //!
 //!   **This module names one decision that is not a selector site.**
 //!   A pose direction is decided by [`UnitVec3::new`](geom_core::UnitVec3::new) under
-//!   [`POSE_UNIT_NORM`] (no `sel_` prefix): it decides that a
+//!   `PoseQueryRead::UnitNorm` (no `sel_` prefix): it decides that a
 //!   direction has a finite, nonzero length before normalizing it, a
 //!   constructor refusing a value the type cannot hold, not a margin a
 //!   candidate is judged by. The body is `geom-core`'s
@@ -75,6 +75,24 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 /// — [`CurveKindSet`], [`SurfaceKindSet`] and their bit numbering — and
 /// the EXACT predicates that read them.
 pub use geom::{CurveKind, SurfaceKind};
+
+geom_core::decisions! {
+    /// What a query of a placed body reads of its datum.
+    pub enum PoseQueryRead {
+        /// A datum's direction has a length.
+        ///
+        /// A datum direction's length decision — the name this
+        /// crate passes to
+        /// [`UnitVec3::new`](geom_core::UnitVec3::new) when a
+        /// datum's normal or axis direction is decided, because a
+        /// datum is a value this layer owns. Its comparand is a
+        /// genuine length (the vector's norm), so it goes through
+        /// the plain [`Margin::norm3`](geom_core::Margin::norm3)
+        /// door and owes NO `docs/predicate-dimension-audit.md`
+        /// row.
+        UnitNorm,
+    }
+}
 
 /// A SET of [`CurveKind`]s — the predicate's comparand, so "a line or
 /// an arc" is one predicate rather than a union of two selections.
@@ -260,18 +278,6 @@ pub fn edge_adjacent_matches<T: Real>(
 // The funnel name a pose direction is decided under: its
 // constructor is `geom_core::UnitVec3::new` under this module's name.
 // ---------------------------------------------------------------
-
-/// **The funnel site name** of a datum direction's length decision —
-/// the name this crate passes to [`UnitVec3::new`](geom_core::UnitVec3::new) when a datum's
-/// normal or axis direction is decided, because a datum is a value
-/// this layer owns. Its comparand is a genuine length (the vector's
-/// norm), so it goes through the plain [`Margin::norm3`](geom_core::Margin::norm3) door and
-/// owes NO `docs/predicate-dimension-audit.md` row.
-///
-/// A K row name reaching the funnel through a const, not a literal at
-/// the decide site, so it is a roster carrier (`docs/K-REPORT.md`,
-/// "The inventory method, restated").
-pub const POSE_UNIT_NORM: &str = "pose_unit_norm";
 
 // ---------------------------------------------------------------
 // The rim door: the whole closed rim one arc belongs to. EXACT —
@@ -660,8 +666,12 @@ mod tests {
     #[test]
     fn the_datum_constructor_refuses_an_underflowed_direction_by_its_own_name() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let refused = UnitVec3::new(Vec3::new(1e-180, 0.0, 0.0), POSE_UNIT_NORM, band)
-            .expect_err("a direction with no measurable length is refused");
+        let refused = UnitVec3::new(
+            Vec3::new(1e-180, 0.0, 0.0),
+            PoseQueryRead::UnitNorm.key(),
+            band,
+        )
+        .expect_err("a direction with no measurable length is refused");
         assert_eq!(refused, UnitVec3Error::UnderflowedLength);
         let said = refused.to_string();
         assert!(

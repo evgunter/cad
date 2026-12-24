@@ -75,11 +75,7 @@ fn revolve_wires_its_axis_through_the_sketch_plane() {
     assert_eq!(validate_closed(body.body()), Ok(()));
     let vol = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(body.body()),
-            Tol::witness(),
-        ),
+        body.holding().at_f64(),
         Tol::witness(),
     )
     .volume;
@@ -98,11 +94,7 @@ fn rotational_placement_wires_and_preserves_volume() {
     assert_eq!(validate(body.body()), Ok(()));
     assert_eq!(validate_closed(body.body()), Ok(()));
     let m = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(body.body()),
-            Tol::witness(),
-        ),
+        body.holding().at_f64(),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -112,13 +104,8 @@ fn rotational_placement_wires_and_preserves_volume() {
 }
 
 /// The measured volume of `body`.
-fn volume(body: &topo::Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
 }
 
 /// **A row is its members as data**: one placement over `k =
@@ -136,7 +123,7 @@ fn a_row_evaluates_its_members_as_data() {
     assert_eq!(members.len(), 3);
     for (i, member) in members.iter().enumerate() {
         assert_eq!(validate(member.body()), Ok(()));
-        assert_eq!(volume(member.body()), 1.0); // dyadic exact
+        assert_eq!(volume(member.holding().at_f64()), 1.0); // dyadic exact
         // Member i sits at x offset 2i exactly (translation-only).
         let min_x = crate::fixture::in_space(member)
             .points()
@@ -184,7 +171,7 @@ fn a_ring_rotates_about_an_axis_read_off_the_body() {
     assert_eq!(members.len(), 4);
     for member in members {
         assert_eq!(validate(member.body()), Ok(()));
-        assert!((volume(member.body()) - 1.0).abs() < 1e-12);
+        assert!((volume(member.holding().at_f64()) - 1.0).abs() < 1e-12);
     }
 }
 

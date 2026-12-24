@@ -26,7 +26,7 @@ fn wall_face() -> Boundary {
         let t = -FRAC_PI_2;
         Rim {
             key: edge(n),
-            arc: Some((carrier, (iv0(t - 0.5), iv0(t)))),
+            arc: Some(geom_brep::RunEdge::new(carrier, (iv0(t - 0.5), iv0(t)))),
             ends: [vertex(n + 10), vertex(1)],
             uses: vec![Use {
                 plus: up < 0.0,
@@ -43,7 +43,7 @@ fn wall_face() -> Boundary {
     };
     let rims = vec![rim(2, 1.0), rim(3, -1.0)];
     let start = |r: &Rim| {
-        let (c, (t0, _)) = r.arc.as_ref().expect("an arc");
+        let (c, (t0, _)) = r.arc.as_ref().expect("an arc").parts();
         c.eval(*t0)
     };
     let points = [
@@ -127,7 +127,7 @@ fn disc(
     let carrier = Curve3::Circle(circle).fixture_at(geom_core::lift::Embed);
     let rim = |n: u64, (t0, t1): (f64, f64), ends: [u64; 2]| Rim {
         key: edge(n),
-        arc: Some((carrier.clone(), (iv0(t0), iv0(t1)))),
+        arc: Some(geom_brep::RunEdge::new(carrier.clone(), (iv0(t0), iv0(t1)))),
         ends: ends.map(vertex),
         uses: vec![Use {
             plus: false,
@@ -469,7 +469,10 @@ fn an_apex_has_no_one_chart_point() {
         let long = (end - origin()).norm();
         Rim {
             key: edge(n),
-            arc: Some((Curve3::line(origin(), dir), (iv0(0.0), long))),
+            arc: Some(geom_brep::RunEdge::new(
+                Curve3::line(origin(), dir),
+                (iv0(0.0), long),
+            )),
             ends: [vertex(1), vertex(far)],
             uses: vec![Use {
                 plus: true,

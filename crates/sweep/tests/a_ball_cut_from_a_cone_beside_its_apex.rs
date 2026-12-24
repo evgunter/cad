@@ -128,7 +128,7 @@ fn apex_shell(band: Band) -> f64 {
 fn at_the_apex(e: &PointInSolidError) -> bool {
     match e {
         PointInSolidError::Escalated { diag, .. } => {
-            diag.predicate == Some("curve_face_pose_cone_depth")
+            diag.predicate == Some(geom_brep::EdgeFacePose::ConeDepth.key())
         }
         PointInSolidError::RayExhausted => true,
         _ => false,
@@ -149,7 +149,7 @@ enum Want {
 /// body's boundary never reads the wrong side; one in the band of the
 /// cone's side where the ball took it away, or past the apex on the
 /// mirror nappe, may escalate on the carrier's own row, which the door
-/// reads before the face (`bool_point_in_solid_plane`,
+/// reads before the face (`topo::SolidPointRead::OnPlane`,
 /// `work/hone/point-in-solid-curved-arms-read-the-band-before-the-face.md`);
 /// one within [`apex_shell`] of the apex may refuse as the uncut cone
 /// does there; and every other point answers.
@@ -195,7 +195,7 @@ fn cut_answers(d: f64, want: &Want) {
             Ok(SolidContainment::OnBoundary) if truth.abs() <= x => {}
             Err(PointInSolidError::Escalated { diag, .. })
                 if truth.abs() <= 2.0 * x
-                    || diag.predicate == Some("bool_point_in_solid_plane") => {}
+                    || diag.predicate == Some(topo::SolidPointRead::OnPlane.key()) => {}
             Err(e) if (p - apex()).norm() <= apex_shell(band) && at_the_apex(&e) => {}
             got => panic!("d {d:e} at {p:?}, depth {truth:e}: {got:?}"),
         }

@@ -165,7 +165,7 @@ mod tests {
     use crate::pieced_arc::{ArcHit, ArcRows};
     use geom_core::{Interval, Tol, Vec3};
 
-    const ROWS: ArcRows = crate::rows::TEST_SPIRIC_ARC;
+    const ROWS: ArcRows<crate::rows::TestRead> = crate::rows::TEST_SPIRIC_ARC;
 
     /// The oval `R = 2, r = 0.5` cut at `x = 0.8`, in the plane's
     /// `(y, z)` coordinates, and its arc `v ∈ [−2, 2]`.

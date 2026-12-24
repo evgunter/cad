@@ -46,14 +46,23 @@ fn all_dumps(delta: f64) -> String {
     out
 }
 
+/// Every body of [`all_dumps`], built and meshed twice at `delta`, dumps
+/// the same bytes.
+fn rebuilds_byte_identical(delta: f64) {
+    let a = all_dumps(delta);
+    let b = all_dumps(delta);
+    assert_eq!(fnv(&a), fnv(&b));
+    assert_eq!(a, b, "rebuild not byte-identical at delta {delta}");
+}
+
 #[test]
 fn survives_byte_identical_rebuild_across_bodies() {
-    for delta in [0.2, 0.03] {
-        let a = all_dumps(delta);
-        let b = all_dumps(delta);
-        assert_eq!(fnv(&a), fnv(&b));
-        assert_eq!(a, b, "rebuild not byte-identical at delta {delta}");
-    }
+    rebuilds_byte_identical(0.2);
+}
+
+#[test]
+fn survives_byte_identical_rebuild_across_bodies_at_a_fine_delta() {
+    rebuilds_byte_identical(0.03);
 }
 
 /// Shell-driven cross-profile oracle: prints one FNV line per δ.

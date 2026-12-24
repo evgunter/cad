@@ -323,15 +323,10 @@ fn a_groove_round_both_poles_imports_alike_however_its_arcs_split() {
                 .filter(|n| matches!(n.kind, NormalizationKind::ChartSingularityVertex { .. }))
                 .count();
             assert_eq!(tips, 2, "{name}: each pole reached by a wrap edge");
-            let b = &*body;
+            let b = &body;
             crate::common::assert_singular_points_are_vertices(&name, b);
             assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-            let volume = topo::test_support::pinned_volume(
-                "the groove ball",
-                &topo::test_support::finished("the groove ball", b.clone(), tol),
-                tol,
-            )
-            .volume;
+            let volume = topo::test_support::pinned_volume("the groove ball", b, tol).volume;
             let want = exact();
             assert!(
                 (volume - want).abs() <= 1e-9 * want,
@@ -495,45 +490,50 @@ fn crescent_exact(tau: f64, beta: f64) -> f64 {
     (4.0 * PI * R * R * R / 3.0 - cap(R - h_a) + lens) * 1e-9
 }
 
+/// The crescent of tilt `tau` and rim angle `beta`, its arcs stated whole
+/// and in six edges: each imports at its closed form, and the two with one
+/// census.
+fn a_crescent_imports_alike(tau: f64, beta: f64) {
+    let tol = Tol::witness();
+    let mut seen = Vec::new();
+    for pieces in [1, 6] {
+        let name = format!("crescent τ {tau}, β {beta}, {pieces} edge(s) per arc");
+        let imported = import_step(
+            &crescent_ball(tau, beta, pieces),
+            &ImportOptions::default(),
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
+        let StepImport::Solid { body, .. } = imported else {
+            panic!("{name}: a solid");
+        };
+        let b = &body;
+        crate::common::assert_singular_points_are_vertices(&name, b);
+        assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
+        let volume = topo::test_support::pinned_volume("the crescent ball", b, tol).volume;
+        let want = crescent_exact(tau, beta);
+        assert!(
+            (volume - want).abs() <= 1e-9 * want,
+            "{name}: volume {volume} vs {want}"
+        );
+        seen.push((
+            b.faces().count(),
+            b.edges().count(),
+            b.vertex_points().count(),
+        ));
+    }
+    assert_eq!(
+        seen[1], seen[0],
+        "crescent τ {tau}: one census for both statements"
+    );
+}
+
 #[test]
 fn a_crescent_round_both_poles_imports_alike_however_its_arcs_split() {
-    let tol = Tol::witness();
-    for (tau, beta) in [(0.02, 0.59), (0.15, 0.5)] {
-        let mut seen = Vec::new();
-        for pieces in [1, 6] {
-            let name = format!("crescent τ {tau}, β {beta}, {pieces} edge(s) per arc");
-            let imported = import_step(
-                &crescent_ball(tau, beta, pieces),
-                &ImportOptions::default(),
-                tol,
-            )
-            .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
-            let StepImport::Solid { body, .. } = imported else {
-                panic!("{name}: a solid");
-            };
-            let b = &*body;
-            crate::common::assert_singular_points_are_vertices(&name, b);
-            assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-            let volume = topo::test_support::pinned_volume(
-                "the crescent ball",
-                &topo::test_support::finished("the crescent ball", b.clone(), tol),
-                tol,
-            )
-            .volume;
-            let want = crescent_exact(tau, beta);
-            assert!(
-                (volume - want).abs() <= 1e-9 * want,
-                "{name}: volume {volume} vs {want}"
-            );
-            seen.push((
-                b.faces().count(),
-                b.edges().count(),
-                b.vertex_points().count(),
-            ));
-        }
-        assert_eq!(
-            seen[1], seen[0],
-            "crescent τ {tau}: one census for both statements"
-        );
-    }
+    a_crescent_imports_alike(0.02, 0.59);
+}
+
+#[test]
+fn a_crescent_of_a_wider_tilt_imports_alike_however_its_arcs_split() {
+    a_crescent_imports_alike(0.15, 0.5);
 }
