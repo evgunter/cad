@@ -1114,10 +1114,10 @@ impl<T: Real> RigidMotion<T> {
     /// **It measures the swing's length, not its angle.** A frame whose
     /// `u` is off square to `w` by `δ` swings a unit-to-rounding
     /// direction `δ·s` off its angle, and nothing here sees that: the
-    /// frame's own mint answers for it. A frame squared about `w` from a
-    /// `u` nearly parallel to it ([`RigidMotion::squared_about`], `u` at
-    /// an angle `θ` off `w`) is square only to about `ε/sin θ`: at
-    /// `θ ≈ 1e-3`, about `1000ε` in `cos α`.
+    /// frame's own mint answers for it. Every mint's `δ` at a point scalar
+    /// is a few units of roundoff ([module docs](self), "The mint
+    /// invariant"), a frame squared about `w` from a `u` nearly along it
+    /// included.
     #[must_use]
     pub fn swing(self, c: T, s: T) -> UnitVec3<T> {
         UnitVec3::kept_or_squared(self.w().get() * c + self.u().get() * s).0
@@ -1533,31 +1533,17 @@ impl<T: Real> RigidMotion<T> {
     }
 
     /// **This motion's axes spun about the unit `axis` by `angle`**, the
-    /// origin kept: each axis `v` turned by Rodrigues' vector form,
-    /// `v cos θ + (a × v) sin θ + a (a · v)(1 − cos θ)`. A turn of a
-    /// frame is a frame, so nothing is decided; the axes are the rotation
-    /// nearest the image, as [`RigidMotion::carried_by`]'s are.
+    /// origin kept: the axes [`RigidMotion::carried_by`] gives under
+    /// [`Self::rotation_by`] of the two, so nothing is decided, and a turn
+    /// that permutes the axes and signs them leaves every entry as it is.
     ///
     /// # Errors
     ///
     /// [`RigidMotionError::NonFinite`] naming [`MotionPart::Angle`] for an
     /// angle that is not finite.
     pub fn spun_about(self, axis: UnitVec3<T>, angle: Angle<T>) -> Result<Self, RigidMotionError> {
-        if !angle.get().is_bounded() {
-            return Err(RigidMotionError::NonFinite(MotionPart::Angle));
-        }
-        let (sin, cos) = angle.sin_cos();
-        let a = axis.get();
-        let one = T::one();
-        let spin = |v: UnitVec3<T>| {
-            let v = v.get();
-            let along = a * a.dot(v);
-            v * cos + a.cross(v) * sin + along * (one - cos)
-        };
-        Ok(Self::from_linear(
-            Mat3::from_cols(spin(self.u()), spin(self.v()), spin(self.w())),
-            self.origin,
-        ))
+        let turn = Self::rotation_by(axis, angle)?;
+        Ok(Self::image(self.origin, turn.linear(), self.linear()))
     }
 }
 
@@ -2054,14 +2040,19 @@ impl RigidMotion<f64> {
     /// ([`crate::tolerance::ADMISSION_FLOOR`]): each margin's term bound
     /// is about 2, so a defect `δ` of at most `32u` displaces an in-box
     /// point, no farther than half the box's diagonal from its centre, by
-    /// at most `16u·D`, half the floor's `32u·D`. That is all it covers: a
-    /// frame levers its defect about its own origin, up to `D` away, and
-    /// composed frames add their defects (the admission floor's
-    /// composed-frames row prints the frames' own term at 91 to 99 u·D,
-    /// `crates/geom-core/tests/admission_families.rs`). Beyond
-    /// it the map is not rigid: no band is asked, nothing is levered and
-    /// nothing is re-minted. Then the translation's finiteness. The door
-    /// decides nothing and logs no row.
+    /// at most `16u·D`, half the floor's `32u·D`.
+    ///
+    /// The defect goes no further than this door: what is stored is the
+    /// nearest rotation, a few units of roundoff off one ([module
+    /// docs](self), "The mint invariant"), and a product of stored frames
+    /// is taken to its own, so composed frames do not add their defects.
+    /// What the admission costs is once, here: a point of the image stands
+    /// off where the twelve numbers put it by about half the defect at its
+    /// distance from the map's origin, which can be up to `D`.
+    ///
+    /// Beyond the charge the map is not rigid and is refused: no band is
+    /// asked and nothing is levered. Then the translation's finiteness.
+    /// The door decides nothing and logs no row.
     ///
     /// # Errors
     ///
@@ -4172,8 +4163,8 @@ mod motion_rows {
         }
     }
 
-    /// **A map within its rounding is admitted as given, at its own
-    /// scalar**: a turn's twelve entries at `f64`, entered as point
+    /// **The suites' door admits a map within its rounding as given, at
+    /// its own scalar**: a turn's twelve entries at `f64`, entered as point
     /// intervals and as `Sym` literals, come back bit for bit, still
     /// points, still literals; a boxed shift under it is the box it came
     /// in as. Nothing is re-minted and nothing crosses a scalar, so a
@@ -6074,7 +6065,8 @@ mod mint_rows {
     }
 
     /// **A motion composed onto a translation keeps its axes bit for bit,
-    /// and so does one permuted and signed by a written quarter turn**: a
+    /// and so does one permuted and signed by a written quarter turn,
+    /// composed, carried or spun**: a
     /// factor whose nine entries are `0` and `±1` leaves the other's
     /// entries as they are. The drawn frames' own steps move bits
     /// (`stepped` below), so the row reaches the case. Red with the step
@@ -6083,6 +6075,7 @@ mod mint_rows {
     fn an_exact_factor_keeps_the_other_ones_bits() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::exact_factor");
         let axes = |m: &RigidMotion<f64>| [m.u(), m.v(), m.w()].map(UnitVec3::get);
+        let about_x = |v: Vec3<f64>| Vec3::new(v.x, -v.z, v.y);
         let mut stepped = 0usize;
         for _ in 0..fuzz::scaled(400) {
             let f = turn(&mut rng);
@@ -6101,6 +6094,20 @@ mod mint_rows {
                     "a quarter turn first",
                     f.compose(quarter).unwrap(),
                     [u, w, -v],
+                ),
+                (
+                    "carried by a quarter turn",
+                    f.carried_by(quarter),
+                    [u, v, w].map(about_x),
+                ),
+                (
+                    "spun a quarter turn",
+                    f.spun_about(
+                        UnitVec3::exact_x(),
+                        Angle::from_turns(Turns::new(1, 4).unwrap()),
+                    )
+                    .unwrap(),
+                    [u, v, w].map(about_x),
                 ),
             ] {
                 for (a, b) in axes(&got).into_iter().zip(want) {
@@ -6410,6 +6417,80 @@ mod mint_rows {
             }
         }
         assert!(moved > 0, "the draws' readings move a bit");
+    }
+
+    /// **A turned frame's derivative in the angle is the turn's own**:
+    /// for `R(θ)` about the unit `a`, `d(R·v)/dθ = a × (R·v)`, on every
+    /// axis of a drawn frame carried by the turn, composed under it and
+    /// spun by it, and through a second turn `S` about `b` by `2θ`,
+    /// `2 b × (S·R·v) + S·(a × (R·v))`. The step moves the value alone and
+    /// owes the derivative nothing, since a motion's derivative is already
+    /// tangent to the rotations; the value is the `f64` run's bit for bit.
+    /// Red where a dual drops the product's derivative at the step.
+    #[test]
+    fn a_turned_frames_derivative_is_the_turns_closed_form() {
+        use crate::Dual;
+        type D = Dual<f64>;
+        let mut rng = fuzz::start("rigid_motion::mint_rows::turn_derivative");
+        let lift = |v: Vec3<f64>| v.map(D::constant);
+        for _ in 0..fuzz::scaled(400) {
+            let (f, a, b, t) = (
+                turn(&mut rng),
+                unit(&mut rng),
+                unit(&mut rng),
+                rng.range(-7.0, 7.0),
+            );
+            let still = f.walk_by(D::constant);
+            let [da, db] = [a, b].map(|x| UnitVec3::by_construction(lift(x.get())));
+            let r = RigidMotion::rotation(da, D::variable(t)).unwrap();
+            let s = RigidMotion::rotation(db, D::new(2.0 * t, 2.0)).unwrap();
+            let (r0, s0) = (
+                RigidMotion::rotation(a, t).unwrap(),
+                RigidMotion::rotation(b, 2.0 * t).unwrap(),
+            );
+            let once = |v: Vec3<f64>| a.get().cross(r0.transform_vec(v));
+            let twice = |v: Vec3<f64>| {
+                b.get().cross(s0.transform_vec(r0.transform_vec(v))) * 2.0
+                    + s0.transform_vec(once(v))
+            };
+            let run0 = f.carried_by(r0);
+            type Deriv<'a> = &'a dyn Fn(Vec3<f64>) -> Vec3<f64>;
+            let rows: [(&str, RigidMotion<D>, RigidMotion<f64>, Deriv<'_>); 4] = [
+                ("carried", still.carried_by(r), run0, &once),
+                ("composed", r.compose(still).unwrap(), run0, &once),
+                (
+                    "spun",
+                    still
+                        .spun_about(da, Angle::radians(D::variable(t)))
+                        .unwrap(),
+                    run0,
+                    &once,
+                ),
+                (
+                    "twice",
+                    still.carried_by(r).carried_by(s),
+                    run0.carried_by(s0),
+                    &twice,
+                ),
+            ];
+            for (what, got, value, want) in rows {
+                for (k, v) in [f.u(), f.v(), f.w()].into_iter().enumerate() {
+                    let c = [got.u(), got.v(), got.w()][k].get();
+                    let held = [value.u(), value.v(), value.w()][k].get();
+                    assert!(
+                        same_bits(c.map(|x| x.value), held),
+                        "{what}, axis {k}: the value is the f64 run's; {}",
+                        fuzz::replay()
+                    );
+                    let off = (c.map(|x| x.deriv) - want(v.get())).norm();
+                    assert!(
+                        off <= 1e-14,
+                        "{what}, axis {k}: {off:e} off the closed form; {}",
+                        fuzz::replay()
+                    );
+                }
+            }
+        }
     }
 
     /// **How far off unit a held axis arrives does not reach the frame**:

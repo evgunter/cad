@@ -30,9 +30,9 @@
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
-//!    built from its ratio vectors by `build_axes`, kept bit for bit
-//!    where the file states it rigid within its rounding, and its move
-//!    reported beyond that ([`NormalizationKind::PlacementReMinted`]); a
+//!    built from its ratio vectors by `build_axes`, or is the rotation
+//!    nearest its axes where the file states them rigid within their
+//!    rounding, and its move is reported beyond that ([`NormalizationKind::PlacementReMinted`]); a
 //!    cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one

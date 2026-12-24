@@ -826,9 +826,11 @@ pub trait Real:
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
-    /// **The rotation nearest the columns `m`**, `m` a rotation over the
-    /// reals: the same real matrix, posed so its rounding is one step's
-    /// and not that of the products that made `m`. At a value scalar, one
+    /// **The rotation nearest the columns `m`, which are a rotation over
+    /// the reals**: the same real matrix, posed so its rounding is one
+    /// step's and not that of the products that made `m`. Columns that are
+    /// no rotation over the reals (a raw axis, a seam's part) have no
+    /// reading here: they are divided by their lengths. At a value scalar, one
     /// step of the polar iteration, `m − ½·m·(mᵀm − I)`: what `m` stands
     /// off its nearest rotation by, `η`, the step leaves at `O(η²)`, and
     /// negating a column of `m` negates that column of the result exactly
@@ -840,8 +842,9 @@ pub trait Real:
     #[must_use]
     fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3];
 
-    /// **The unit vector nearest `v`**, `v` a unit vector over the reals:
-    /// [`Real::nearest_rotation`]'s one-column case. At a value scalar
+    /// **The unit vector nearest `v`, which is a unit vector over the
+    /// reals**: [`Real::nearest_rotation`]'s one-column case. A vector of
+    /// another length over the reals has no reading here. At a value scalar
     /// `v` over its length; at an enclosure `v` itself; at a scalar that
     /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
     /// form. There is no default, as for [`Real::difference_dot`].

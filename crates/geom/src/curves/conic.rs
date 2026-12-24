@@ -153,8 +153,8 @@
 //! - **The seam.** A section's arcs are seamed at an end of one axis
 //!   the ellipse decides ([`Ellipse::seamed_across`]), the end nearer the
 //!   arc, so every arc of one section is an exact restatement of the
-//!   others: a quarter turn rounds, and two arcs seamed a quarter apart
-//!   would state two curves. On an ellipse held at its centre an arc's
+//!   others: a quarter turn's second direction rounds, and two arcs
+//!   seamed a quarter apart would state two curves. On an ellipse held at its centre an arc's
 //!   parameter then lies within a quarter turn of zero. Re-seaming one
 //!   at the principal vertex nearest a part of it
 //!   ([`Ellipse::seamed_near`]) puts the parameter there near zero, at
@@ -1859,7 +1859,8 @@ impl<T: Real> Ellipse<T> {
     /// A quarter turn is not among them. It would state `u_ref` as the
     /// old `v_ref` and need `axis × (axis × u_ref)` to be `−u_ref`,
     /// which holds of stored axes only where they are rigid to the bit;
-    /// [`Self::quarter_turned_where`] rounds, and its ellipse is another
+    /// [`Self::quarter_turned_where`] permutes the stored axes exactly,
+    /// but its `v_ref` is that product, rounded, so its ellipse is another
     /// statement a rounding from this one.
     #[must_use]
     pub fn restatements(&self) -> [Self; 4] {

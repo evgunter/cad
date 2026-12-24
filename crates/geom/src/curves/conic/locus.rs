@@ -29,8 +29,8 @@
 //! statements state one locus in either sense exactly where `c` and the
 //! symmetric `L·Lᵀ = a²·ûûᵀ + b²·v̂v̂ᵀ` are one in ℝ, which this module
 //! decides in exact arithmetic ([`Expansion`]) on the stored numbers.
-//! A statement rounded from another (a seam turned a quarter turn, a
-//! centre derived from an anchor) states another curve and reads two
+//! A statement rounded from another (a seam turned a quarter turn, whose
+//! `n̂ × û` is not the old `−û`; a centre derived from an anchor) states another curve and reads two
 //! wherever its rounding moved a bit of `c` or `L·Lᵀ`; it reads one only
 //! where the rounding happened to be exact.
 
@@ -515,7 +515,7 @@ mod tests {
 
     /// **A quarter turn is one locus only where it rounded nothing.**
     /// Axis-aligned, the turned seam and swapped semi-axes state the same
-    /// ellipse exactly; tilted, the turned seam rounds and states another.
+    /// ellipse exactly; tilted, `axis × u_ref` rounds and states another.
     #[test]
     fn a_quarter_turn_is_one_locus_only_where_it_rounded_nothing() {
         let square = Ellipse::new(

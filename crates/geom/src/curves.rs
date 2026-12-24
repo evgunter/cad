@@ -1477,7 +1477,7 @@ impl<T: Decide> Curve3<T> {
     /// direction, a 1e-12-long axis among them, and only a zero (or one
     /// under the format) refuses, or escalates where an enclosure
     /// straddles it. It is [`Frame::new`]'s arithmetic step for step, so
-    /// a frame already unit and square keeps its bits; a degenerate one
+    /// the frame is that door's bit for bit; a degenerate one
     /// refuses typed ([`EllipseInvalid::Frame`]) where the undecided
     /// square poisoned it.
     ///

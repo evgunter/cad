@@ -203,8 +203,8 @@ pub(crate) enum Hand {
 /// length the gate compares against ε.
 ///
 /// Each arm is exact apart from rounding at its door: a motion is
-/// minted by its own constructors, or admitted within rounding with its
-/// bits kept ([`RigidMotion::check_rigid`]); a reflection is decided at
+/// minted by its own constructors, or admitted within rounding as the
+/// nearest rotation ([`RigidMotion::check_rigid`]); a reflection is decided at
 /// [`crate::Reflection::across`].
 #[derive(Clone, Copy, Debug)]
 pub enum Isometry<T: Real> {

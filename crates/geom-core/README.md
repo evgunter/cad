@@ -486,6 +486,9 @@ share it is held by their construction, or decided at the band.
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
 
+*Not yet:* `RigidMotion::check_rigid` still takes twelve numbers
+(`work/oneround/no-door-takes-twelve-numbers-as-a-rigid-motion.md`).
+
 ## The recourse rules at each door
 
 DESIGN `[tolerance.recourse]` holds the rules: one message and one

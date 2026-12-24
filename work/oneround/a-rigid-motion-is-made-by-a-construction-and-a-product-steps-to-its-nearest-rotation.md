@@ -86,3 +86,39 @@ Long chains of baked moves are the row
 **Tier:** single FULL review (M; a public door goes and
 every mint's arithmetic changes; the claims are whether any path still
 reads a rounding charge and whether a mirror can be spelled).
+
+## 2026-12-24: what was built (`oneround/motion-step`)
+
+**This unit is the arithmetic; the doors from twelve numbers are
+`no-door-takes-twelve-numbers-as-a-rigid-motion`.** `check_rigid` and its
+charge stay until that unit.
+
+- **One module, `held::Axes`, holds a frame's axes**, with private
+  fields. Every image of a frame and every turn takes the step there;
+  every frame from an axis and a reference has every column divided by
+  its length, a held axis too. The keep-square-or-poison choice, its
+  exact Gram charge and `measured_frame` are gone.
+- **The exact arm is read off the factors**: where one permutes the axes
+  and signs them, the product is stored as computed. `spun_about` is the
+  image under `rotation_by`, so a frame spun and a frame carried by one
+  turn hold the same bits.
+- **The step and the unit length are posed readings of the scalar**
+  (`Real::nearest_rotation`, `Real::nearest_unit`): over the reals each
+  is the identity on what it is given, so a point value takes it, a
+  derivative or a form does not, and an enclosure is stored as computed.
+- **A quarter turn permutes the stored axes** at every scalar;
+  `quarter_turned_renormalized` is gone.
+- **`Reflection` is in geom-core**, minted by its construction, and
+  `reflected_by` takes one, so an improper map has no other way in.
+
+**Measured.** Over 8,000 draws a mint, the worst stored column stands
+1.6 u off its rotation stepped and 2.5 u squared. One turn repeated 100
+times keeps a point 1 km out to 1.26e-11 m over 8,000 draws. The
+same tests fail as on the base at the default ε (topo and sweep), at the
+least admitted ε (topo, sweep and profile) and at 1e-6 (sweep), and no
+other crate's suite fails at any of the three. On
+11 meshed bodies no vertex moved, and 4 to 11 triangles took the other
+diagonal on five of them.
+
+A conic still derives the second direction that its frame stores:
+`work/conic/a-conic-derives-the-second-direction-its-frame-stores.md`.

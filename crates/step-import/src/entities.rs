@@ -4,9 +4,10 @@
 //!
 //! The mapping reads each record as the kernel description it is
 //! evidence of, at the file's band ([`crate::interpret`]): every
-//! `axis2_placement_3d` becomes a kernel frame, kept bit for bit where
-//! the file states it rigid within its rounding and built by
-//! `build_axes` from its ratio vectors otherwise (the move reported);
+//! `axis2_placement_3d` becomes a kernel frame, the rotation nearest
+//! the three axes the file states where they are rigid within their
+//! rounding, and built by `build_axes` from its ratio vectors otherwise
+//! (the move reported);
 //! every elementary surface and conic becomes its kernel twin, a length
 //! a construction takes only positive read as one; control points,
 //! knots and weights are exact. A cone placed at its base circle is
@@ -661,8 +662,8 @@ impl<'a> Resolver<'a> {
             _ => self.direction(id, as_ref(id, ref_dir, expected)?)?,
         };
         // A frame the file states rigid within its own rounding is
-        // admitted as the rigid motion it is, bit for bit (the f64 door,
-        // `check_rigid`): `build_axes` would move it by rounding alone.
+        // admitted as the rotation nearest it (the f64 door,
+        // `check_rigid`), a move of rounding alone, which is not reported.
         // Any other is built by `build_axes`, its two directions' lengths
         // read at the least band, as an exact comparison would: a ratio
         // vector's length is no distance for the file's band to read, so

@@ -15169,7 +15169,8 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
 /// the stored frame's `v` too), so that every lift of the two is one
 /// value as well. Nothing a rounding apart is one: an ellipse held on its
 /// arc derives its centre from its anchor, rounded, and a seam turned a
-/// quarter turn is rounded ([`geom::Ellipse::quarter_turned_where`]). Two
+/// quarter turn derives its second direction, rounded
+/// ([`geom::Ellipse::quarter_turned_where`]). Two
 /// statements that differ in their stored numbers are one where they
 /// state one locus in ℝ ([`geom::Conic::same_locus`]) and so do their
 /// lifts, which holds where those are points: a lift wider than a point
