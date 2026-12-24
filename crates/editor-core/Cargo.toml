@@ -192,3 +192,8 @@ geom-core = { path = "../geom-core", features = [
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probes for PR 10708; this branch is never merged.
+[[test]]
+name = "probe"
+path = "tests/probe_root.rs"
