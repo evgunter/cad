@@ -1,10 +1,12 @@
 ---
 id: of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts
-kind: issue
+kind: unit
 title: Of two conics that touch, the second's arc is the feet of the first's, so a kiss with a slanted ellipse can read as shared material
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
+branch: ovoid/touch-second-arc
+cost: M
 ---
 
 Found in the second and third reads of `ovoid/meeting-kind` (PR 10332).
