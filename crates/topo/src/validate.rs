@@ -3249,10 +3249,10 @@ pub enum UnreadTie {
     /// from two others.
     EdgeUnrecordedPair,
     /// A line edge along a planar face's interior that is not one
-    /// overlap: its records name more than two ends of it, or it lies in
-    /// the face over more or fewer than one cell (an edge leaving and
-    /// entering the face again, across a notch of its rim), or the cuts
-    /// between its cells do not read. One overlap is read.
+    /// overlap with one name at each end: it lies in the face over more or
+    /// fewer than one cell (an edge leaving and entering the face again,
+    /// across a notch of its rim), or the records name two points at one
+    /// end that no record or key joins. One overlap is read.
     EdgeFace,
     /// An edge along part of a face's interior where the edge is no line
     /// between planar faces or the face is not planar.
@@ -3265,9 +3265,15 @@ pub enum UnreadTie {
     /// ends where it crosses an edge of the face's boundary, a point
     /// inside both that no record names as a vertex.
     EdgeFaceAcrossRim,
-    /// A line edge along part of a planar face's interior that another tie
-    /// already reads as pieces of a class (end to end, or along a span).
+    /// A line edge along part of a planar face's interior, a piece of
+    /// which another tie already names as one with another edge's (end to
+    /// end, or along a span not shown to lie beside the overlap). One tie
+    /// is read per piece.
     EdgeFaceOnTiedEdge,
+    /// A line edge tied to another over a piece of that one lying in a
+    /// face's interior, and so in the face there too, where the body holds no
+    /// record of it on the face: a tie is never inferred from two others.
+    EdgeFaceUnrecordedPair,
     /// Two faces whose interiors meet.
     FaceFace,
 }
@@ -3317,7 +3323,10 @@ impl UnreadTie {
                 "an edge on a face crossing the face's boundary inside an edge"
             }
             Self::EdgeFaceOnTiedEdge => {
-                "an edge on a face where the edge is already tied to another"
+                "an edge on a face where a piece of it there is already tied to another edge"
+            }
+            Self::EdgeFaceUnrecordedPair => {
+                "an edge on a face, tied to an edge lying there, that no record of its own ties"
             }
             Self::FaceFace => "two faces against each other",
         }
