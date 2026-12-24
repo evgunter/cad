@@ -507,10 +507,10 @@ struct OnMember<T: Real> {
 /// told the crossing apart from the end.
 ///
 /// The list needs no entry for an edge the span runs along
-/// (`curve_pair::Meetings::shared`). The two are then one carrier within
-/// the band, and the crossing's point is on it: on the edge, where
-/// [`trim_side`] has already answered, or past an end of the edge, whose
-/// vertex the span meets on the way.
+/// (`curve_pair::Meetings::shared`). The two are then within the zero of
+/// each other wherever they lie beside each other, so the crossing's
+/// point is on the edge, where [`trim_side`] has already answered, or past
+/// an end of the edge, whose vertex the span meets on the way.
 ///
 /// # Errors
 ///

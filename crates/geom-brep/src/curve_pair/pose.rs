@@ -71,8 +71,8 @@
 //!   - both zero, the lines are within the zero of each other all along
 //!     it: a shared run, [`Pose::Run`]. Its middle is inside both spans
 //!     by half a length that was decided, so it is not read against
-//!     their ends again. It says, past that, whether each whole span lies
-//!     within the zero of the other's line ([`OneOver`]);
+//!     their ends again. Past the overlap either may leave the other's
+//!     line, and nothing is claimed of it;
 //!   - one zero and the other past the band, they part inside the
 //!     overlap: a crossing, whatever the tilt reads;
 //!   - both past the band, the pair is [`Pose::Parallel`] where the
@@ -973,29 +973,16 @@ pub enum WindowSpans {
     MayPass,
 }
 
-/// **Where two spans are one curve within the band**: over how much of
-/// them a shared run is claimed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OneOver {
-    /// Over both whole spans: every point of either lies on the other's
-    /// carrier.
-    Spans,
-    /// Over the stretch the two lie beside each other, and no more is
-    /// claimed: a span may leave the other's carrier past it.
-    Run,
-}
-
 /// The pose of two spans' carriers (module docs).
 #[derive(Clone, Debug)]
 pub enum Pose<T: geom_core::Real> {
     /// Two lines within the zero of each other over the whole of a
-    /// definitely positive overlap: a shared run, decided. `at` is its
-    /// middle, inside both spans by that length.
+    /// definitely positive overlap: a shared run, decided. It claims the
+    /// overlap alone: past it either may leave the other's line. `at` is
+    /// its middle, inside both spans by that length.
     Run {
         /// How the two parameters run.
         sense: Sense,
-        /// Whether they are one line over both whole spans too.
-        over: OneOver,
         /// The run's middle.
         at: Candidate<T>,
         /// The reading that put the run's ends on the other line.
@@ -1116,14 +1103,8 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
 /// A pose read with the spans' roles swapped, given back in their order.
 fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
     match pose {
-        Pose::Run {
+        Pose::Run { sense, at, margin } => Pose::Run {
             sense,
-            over,
-            at,
-            margin,
-        } => Pose::Run {
-            sense,
-            over,
             at: flip(at),
             margin,
         },
@@ -1937,11 +1918,6 @@ fn line_line<T: Decide>(
             let along = (at.b.1 - at.b.0).abs();
             return Ok(Pose::Run {
                 sense: signed(Margin::of(u1.get().dot(u2.get()) * along), band)?,
-                over: if is_whole() {
-                    OneOver::Spans
-                } else {
-                    OneOver::Run
-                },
                 at: Candidate {
                     point: mid,
                     ta: la.param(mid),

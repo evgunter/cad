@@ -13,7 +13,7 @@ use geom::Curve3;
 use geom_core::{Band, Interval, Point3, UnitVec3, Vec3};
 use test_utils::fuzz;
 
-use super::{Hit, Meetings, OneOver, Sense, Span, meet};
+use super::{Hit, Meetings, Sense, Span, meet};
 use crate::exact_q::Q;
 
 type V = [f64; 3];
@@ -29,8 +29,8 @@ fn band(eps: f64) -> Band {
 /// What [`meet`] says of two segments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Said {
-    /// A run inside both, over as much of them as named.
-    Run(Sense, OneOver),
+    /// A run inside both.
+    Run(Sense),
     /// A meeting inside both, and no run.
     Inside,
     /// Meetings at an end alone.
@@ -63,7 +63,7 @@ fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
         .iter()
         .any(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })));
     match (m.shared, inside) {
-        (Some(one), true) => Said::Run(one.sense, one.over),
+        (Some(sense), true) => Said::Run(sense),
         (None, true) => Said::Inside,
         _ if m.points.is_empty() => Said::Nowhere,
         _ => Said::Ends,
@@ -118,7 +118,7 @@ fn a_run_along_a_short_span_is_not_lost_to_its_end() {
                     &format!("rise {rise} ε, {ratio} times as long, lifted {lift} ε, {what}"),
                     (short, rising(from, len, all)),
                     eps,
-                    Said::Run(Sense::Same, OneOver::Run),
+                    Said::Run(Sense::Same),
                 );
             }
         }
@@ -141,7 +141,7 @@ fn an_overlap_just_longer_than_the_band_is_a_run() {
                 &format!("{width} ε, {sense:?}"),
                 (a, b),
                 eps,
-                Said::Run(sense, OneOver::Spans),
+                Said::Run(sense),
             );
         }
     }
@@ -259,8 +259,6 @@ struct Measured {
     beside: f64,
     /// `a`'s line's distances from `b`'s at the two ends of it.
     offsets: [f64; 2],
-    /// The farthest an end of either lies from the other's line.
-    ends: f64,
 }
 
 fn measure(a: Seg, b: Seg) -> Measured {
@@ -269,12 +267,10 @@ fn measure(a: Seg, b: Seg) -> Measured {
     let (zero, one) = (Q::of(0.0), Q::of(1.0));
     let root = |sq: &Q| sq.ratio(&one).sqrt();
     let (da, db) = (sub(&a.1, &a.0), sub(&b.1, &b.0));
-    let ([(t0, f0), (t1, f1)], [(s0, g0), (s1, g1)]) = (
-        [&b.0, &b.1].map(|p| on_line(p, &a)),
-        [&a.0, &a.1].map(|p| on_line(p, &b)),
+    let ([t0, t1], [s0, s1]) = (
+        [&b.0, &b.1].map(|p| on_line(p, &a).0),
+        [&a.0, &a.1].map(|p| on_line(p, &b).0),
     );
-    let ends = [&f0, &f1, &g0, &g1].into_iter().map(root);
-    let ends = ends.fold(0.0, f64::max);
     let lo = most(zero.clone(), least(t0.clone(), t1.clone()));
     let hi = least(one.clone(), most(t0.clone(), t1.clone()));
     let offsets = [&lo, &hi].map(|t| root(&on_line(&at(&a.0, &da, t), &b).1));
@@ -311,7 +307,6 @@ fn measure(a: Seg, b: Seg) -> Measured {
         apart: root(&nearest),
         beside,
         offsets,
-        ends,
     }
 }
 
@@ -406,9 +401,7 @@ fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
 /// - a meeting is at segments within `ε`, and no meeting at segments past
 ///   `ε` of each other;
 /// - lines within `ε` at both ends of an overlap longer than `Kε` share a
-///   run, and a run is read of no others;
-/// - one curve over both whole spans is read only where all four ends are
-///   within `ε` of the other's line.
+///   run, and a run is read of no others.
 ///
 /// A measure within a thousandth of the mark it is held to is left out: a
 /// carrier's direction is the segment's, rounded.
@@ -436,7 +429,7 @@ fn every_reading_of_two_lines_holds_of_the_segments() {
                         )
                     };
                     read += 1;
-                    let ran = matches!(got, Said::Run(..));
+                    let ran = matches!(got, Said::Run(_));
                     runs += usize::from(ran);
                     refused += usize::from(got == Said::Refused);
                     assert!(!must_run || ran, "a run missed: {}", why());
@@ -450,11 +443,6 @@ fn every_reading_of_two_lines_holds_of_the_segments() {
                         Said::Refused => {}
                         _ => assert!(!over(m.apart, eps), "no meeting there: {}", why()),
                     }
-                    assert!(
-                        !matches!(got, Said::Run(_, OneOver::Spans)) || !over(m.ends, eps),
-                        "not one line over both: {}",
-                        why()
-                    );
                 }
             }
         }

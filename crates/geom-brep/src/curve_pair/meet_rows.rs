@@ -14,9 +14,7 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::{Curve3, CurveKind};
 use geom_core::{Band, Point3, Vec3};
 
-use super::{
-    Arm, Hit, MeetFault, Meetings, Method, OneOver, Pose, Sense, Span, meet, method, pose,
-};
+use super::{Arm, Hit, MeetFault, Meetings, Method, Pose, Sense, Span, meet, method, pose};
 use crate::roots::Unsettled;
 
 pub(super) const ZERO: f64 = 1e-9;
@@ -187,7 +185,7 @@ fn two_lines_cross_miss_or_are_one() {
     assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
     let back = line([3.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     let m = meets((&x, (0.0, 2.0)), (&back, (0.0, 2.0))).unwrap();
-    assert_eq!(m.shared.map(|s| s.sense), Some(Sense::Opposite));
+    assert_eq!(m.shared, Some(Sense::Opposite));
     assert!(interiors_meet(&m), "overlapping runs of one line: {m:?}");
     let m = meets((&x, (0.0, 1.0)), (&back, (0.0, 1.5))).unwrap();
     assert!(!interiors_meet(&m), "disjoint runs of one line: {m:?}");
@@ -1391,18 +1389,11 @@ fn a_near_parallel_pair_is_read_over_its_overlap() {
     );
     assert!(read(5.0 * ZERO).is_err(), "{:?}", read(5.0 * ZERO));
     // `ε/2` beside at the first span, the second's far end lies
-    // `9.5·10⁻⁹` off the first line, in the band's gap: a run over the
-    // overlap, and no one curve over both spans. Over `(0, 5)` its far
-    // end stays within `ε` of the first line, and the pair is one curve
-    // over both.
+    // `9.5·10⁻⁹` off the first line, in the band's gap: that is past the
+    // overlap, and the two share a run over it, as they do where the
+    // second ends at 5, still within `ε` of the first line.
     assert!(
-        matches!(
-            read(0.5 * ZERO),
-            Ok(Pose::Run {
-                over: OneOver::Run,
-                ..
-            })
-        ),
+        matches!(read(0.5 * ZERO), Ok(Pose::Run { .. })),
         "{:?}",
         read(0.5 * ZERO)
     );
@@ -1411,16 +1402,7 @@ fn a_near_parallel_pair_is_read_over_its_overlap() {
         &Span::new(&line([0.0, 0.5 * ZERO, 0.0], [1.0, -s, 0.0]), (0.0, 5.0)),
         band(),
     );
-    assert!(
-        matches!(
-            short,
-            Ok(Pose::Run {
-                over: OneOver::Spans,
-                ..
-            })
-        ),
-        "{short:?}"
-    );
+    assert!(matches!(short, Ok(Pose::Run { .. })), "{short:?}");
 }
 
 /// **Two segments on one line, two metres apart, meet nowhere**, read
@@ -1515,18 +1497,12 @@ fn a_gap_along_one_line_past_the_band_meets_nowhere() {
     }
     let one = read(&within, (0.0, 1.0), (0.5, 1.5));
     assert!(
-        matches!(
-            one,
-            Ok(Pose::Run {
-                over: OneOver::Spans,
-                ..
-            })
-        ),
+        matches!(one, Ok(Pose::Run { .. })),
         "overlapping within: {one:?}"
     );
     let m = meets((&x, (0.0, 1.0)), (&within, (0.5, 1.5))).unwrap();
     assert!(
-        m.shared.map(|s| s.sense) == Some(Sense::Same) && interiors_meet(&m),
+        m.shared == Some(Sense::Same) && interiors_meet(&m),
         "overlapping within: {m:?}"
     );
     let m = meets((&x, (0.0, 1.0)), (&within, (1.0 + 0.5 * ZERO, 2.0))).unwrap();
