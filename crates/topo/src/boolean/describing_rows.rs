@@ -95,10 +95,16 @@ fn a_pass_logs_what_a_pass_for_each_edge_logs() {
     }
 }
 
+fn bits(p: &Point3<f64>) -> [u64; 3] {
+    [p.x, p.y, p.z].map(f64::to_bits)
+}
+
 /// Every face's points as `points` reads them.
-fn read(points: &FacePoints<'_, f64>) -> Vec<(FaceKey, Vec<Point3<f64>>)> {
+fn read(points: &FacePoints<'_, f64>) -> Vec<(FaceKey, Vec<[u64; 3]>)> {
     let faces = points.body().faces();
-    faces.map(|(f, _)| (f, points.points(f).to_vec())).collect()
+    faces
+        .map(|(f, _)| (f, points.points(f).iter().map(bits).collect()))
+        .collect()
 }
 
 /// **A pass's writes leave every walk it holds true**: with every
@@ -135,10 +141,13 @@ fn a_boundary_is_read_as_it_stands() {
     let faces = crate::edge_faces(&body, cut);
     let (t0, t1) = body.proven_edge(cut).certified().unwrap().params();
     let made = body.split_edge(cut, 0.5 * (t0 + t1), tol).unwrap();
-    let at = body.resolve_vertex_point(made.vertex, crate::live::Proven);
+    let at = bits(&body.resolve_vertex_point(made.vertex, crate::live::Proven));
     let pass = Describing::of(&mut body);
     for face in faces {
-        assert!(pass.points().points(face).contains(&at), "{face:?}");
+        assert!(
+            pass.points().points(face).iter().any(|p| bits(p) == at),
+            "{face:?}"
+        );
     }
     let walked = POINTS_WALKED.get();
     let rest: Vec<_> = second.iter().copied().chain([cut, made.new_edge]).collect();

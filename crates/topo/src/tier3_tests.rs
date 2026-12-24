@@ -1649,7 +1649,7 @@ fn a_drafted_chord_refused_its_span_is_typed() {
         param_start: 1.0,
         param_end: 0.0,
     };
-    let refusal = body
+    let refusal = crate::wedge_reach::Describing::of(&mut body)
         .describe_intersection(
             KernelSite::SeamIntersection,
             split.edge,
