@@ -1,3 +1,4 @@
 Drawn 2026-12-24 from /dev/urandom: 26 49.
 26 < 86: three designers. 49 mod 3 = 1: Fable is B; the two Opus designers are A and C.
 Versions as the harness reports them are added here when each report is in.
+B: Fable 5.2, as its environment names it. First report in 2026-12-24.
