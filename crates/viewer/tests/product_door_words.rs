@@ -278,12 +278,6 @@ pub(crate) mod driven {
                     // own Extrude is in the graph, so that entry is not
                     // told apart by its text; Revolve is its twin.
                     if entry == "Revolve…" {
-                        // Its pick is open from the time before, and is
-                        // what the pane shows until it is left.
-                        if time == 2 {
-                            driver.click("Cancel", 0).expect("the way out");
-                            driver.settle().expect("settles");
-                        }
                         driver.click("Add", 0).expect("the menu");
                         driver.click("New profile", 0).expect("the entry");
                         driver.settle().expect("settles");

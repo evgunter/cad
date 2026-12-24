@@ -2143,8 +2143,10 @@ mod axis_pick {
     /// **The walk**: a half disc, Revolve, a click on its straight side, and
     /// there is a sphere. Nothing is typed, and one undo takes it back.
     ///
-    /// *Red if* Revolve makes a node before the click, the click takes any
-    /// line but the one under it, or the turn is not whole.
+    /// *Red if* Revolve makes a node before the click, the click takes the y
+    /// axis, or the turn is not whole. The side and the x axis it lies along
+    /// make one ball, and are told apart by the words of
+    /// [`a_revolves_axis_is_picked_again_and_flipped_from_its_row`].
     #[test]
     fn a_half_disc_revolved_about_its_straight_side_is_a_sphere() {
         // Off the origin along x, so neither axis is the side by accident of
@@ -2241,27 +2243,108 @@ mod axis_pick {
         at_rest(&driver, steps);
     }
 
-    /// **A profile with no line to turn about says so, and the way on**: a
-    /// circle about the origin has only arcs, and is on both sides of each
-    /// axis.
+    /// **A circle about the origin still becomes a ring**: it has only arcs
+    /// and is on both sides of each axis, so the panel asks for no click and
+    /// New axis line turns it about a line beside it, the line's own slide
+    /// the next thing typed. One undo takes it back.
     ///
-    /// *Red if* the panel asks for a click no line can answer.
+    /// *Red if* the panel asks for a click no line can answer, the ring does
+    /// not build, or the keyboard is anywhere but in its slide.
     #[test]
-    fn a_circle_about_the_origin_says_how_to_give_it_a_line() {
+    fn a_circle_about_the_origin_becomes_a_ring_about_a_new_line() {
         let mut driver = started(&half_disc(0.0));
         let circle = pncad::document::LoopProgram::circle(0.0, 0.0, 0.01).expect("a finite circle");
         driver.app.perform_batch(vec![SessionOp::AddProfile {
             loops: vec![circle],
         }]);
         driver.settle().expect("settles");
+        let steps = driver.session().history().len();
         click(&mut driver, "Revolve…");
+        let says = |driver: &Driver, text: &str| {
+            (driver.screen().iter()).any(|run| run.text.contains(text))
+        };
         assert!(
-            driver.screen().iter().any(|run| run.text.contains(
-                "can turn about none of its lines: draw it to one side of its x or y axis"
-            )),
+            says(&driver, "can turn about none of its lines"),
             "{}",
             driver.dump()
         );
+        assert!(!says(&driver, "click the line"), "{}", driver.dump());
+
+        click(&mut driver, "New axis line");
+        let ring = revolves(&driver)[0];
+        at_rest(&driver, steps + 1);
+        let run = driver.session().evaluation().expect("a run");
+        assert!(run.value(ring).is_some(), "it builds: {}", driver.dump());
+        driver
+            .type_text("-50 mm")
+            .expect("a field has the keyboard");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        driver.settle().expect("settles");
+        let doc = driver.session().doc();
+        let slide = SlotId::AxisLine(pncad::document::LineMove::SlideX);
+        let slide = doc.slot_expansion(ring, slide).expect("a slot");
+        assert_eq!(doc.unparse(&slide), "-50 mm");
+        for _ in 0..2 {
+            driver
+                .key(egui::Key::Z, egui::Modifiers::COMMAND)
+                .expect("undone");
+            driver.settle().expect("settles");
+        }
+        assert!(revolves(&driver).is_empty(), "one undo each");
+    }
+
+    /// **New axis line re-points a revolve too**, keeping its angle, and its
+    /// slide is typed next there as well.
+    #[test]
+    fn a_revolve_is_moved_to_a_new_line() {
+        let mut driver = started(&half_disc(0.02));
+        click(&mut driver, "Revolve…");
+        press(&mut driver, 0.02, 0.0);
+        let ball = revolves(&driver)[0];
+        let whole = angle(&driver, ball);
+        click(&mut driver, "Re-pick…");
+        click(&mut driver, "New axis line");
+        assert_eq!(revolves(&driver), [ball], "the same revolve");
+        assert_eq!(angle(&driver, ball), whole, "its angle is kept");
+        driver.type_text("-7 mm").expect("a field has the keyboard");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        driver.settle().expect("settles");
+        let doc = driver.session().doc();
+        let slide = SlotId::AxisLine(pncad::document::LineMove::SlideX);
+        let slide = doc.slot_expansion(ball, slide).expect("a slot");
+        assert_eq!(doc.unparse(&slide), "-7 mm");
+    }
+
+    /// **An angle with no value is not a whole turn**: a profile that
+    /// touches a line at a point pinches at a whole turn about it and at no
+    /// other, so only a new revolve, and one of a whole turn, are refused it.
+    #[test]
+    fn only_a_whole_turn_is_refused_a_line_the_profile_touches_at_a_point() {
+        use crate::axispick::Turn;
+        // A corner on the y axis.
+        let driver = started(&[
+            at(0.0, 0.0),
+            to(0.02, -0.01),
+            to(0.02, 0.01),
+            Step::LineTo(Target::Start),
+        ]);
+        let session = driver.session();
+        let node = session.selection().node().expect("the profile");
+        let value = session.profile_as_it_stands(node).expect("a value");
+        for (turn, refused) in [
+            (Turn::Whole, true),
+            (Turn::By(-core::f64::consts::TAU), true),
+            (Turn::By(1.0), false),
+            (Turn::Unvalued, false),
+        ] {
+            let lines = crate::axispick::candidates(value, turn, Tol::witness()).expect("lines");
+            let y = lines.last().expect("the y axis");
+            assert_eq!(y.refused.is_some(), refused, "{turn:?}: {y:?}");
+        }
     }
 
     /// The angle of `revolve` as written, and as it evaluates.
@@ -2696,14 +2779,58 @@ mod axis_pick_review {
         driver.step(Vec::new());
         driver.step(Vec::new());
         let said = hovering(&mut driver, spot);
+        let waits = crate::generation::Waits::Run.words();
+        assert!(
+            said.is_empty() && driver.shows(waits),
+            "the hover: {}",
+            driver.dump()
+        );
         // The seam is held, so nothing settles here.
         let _ = driver.click_at(spot, egui::PointerButton::Primary, egui::Modifiers::NONE, 1);
+        assert!(
+            driver.shows(&format!("Revolve: {waits} — nothing picked")),
+            "the press: {}",
+            driver.dump()
+        );
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");
         for made in revolves(&driver) {
             let run = driver.session().evaluation().expect("a run");
             assert!(run.value(made).is_some(), "{said:?} was offered, and fails");
         }
+    }
+
+    /// **Only an edit the profile reads makes its lines wait**: a number of
+    /// it does, and a variable it does not read leaves them on offer.
+    #[test]
+    fn the_lines_wait_for_an_edit_of_the_profile_and_for_no_other() {
+        let (mut driver, gate) = started(&[half_disc(0.02)]);
+        let node = profile(&driver);
+        let declare = |name: &'static str| SessionOp::DeclareVar {
+            name: pncad::document::VarName::from_static(name),
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.01),
+        };
+        gate.store(false, Ordering::SeqCst);
+        driver.app.perform_batch(vec![declare("width")]);
+        driver.step(Vec::new());
+        assert!(driver.session().busy(), "the premise: its run is held");
+        assert!(driver.session().axis_lines(node, None).is_ok());
+        let slot = (driver.session().doc().node(node).expect("held").slots())[0];
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot,
+            text: "9 mm".to_owned(),
+        }]);
+        driver.step(Vec::new());
+        assert_eq!(
+            driver.session().axis_lines(node, None),
+            Err(crate::session::NoLines::Waits(
+                crate::generation::Waits::Run
+            ))
+        );
+        gate.store(true, Ordering::SeqCst);
+        driver.settle().expect("settles");
+        assert!(driver.session().axis_lines(node, None).is_ok());
     }
 
     /// **A profile that has no value is not asked for a line of**: the

@@ -8,6 +8,7 @@ use pncad::document::{
     Dimension, DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker,
     TracePassage, TraceSense,
 };
+use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
 
@@ -25,7 +26,8 @@ use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, SlotValue, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, SeatError, Seats, open_pick, seat_line};
 use crate::session::{
-    CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
+    CombineOffer, Creation, NoLines, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp,
+    admits,
 };
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, Way};
@@ -1435,6 +1437,10 @@ const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pi
 /// mints.
 const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
+
+/// The axis tool's button that turns about a line of its own: the
+/// profile's y axis moved clear of the profile ([`new_axis_x`]).
+pub(crate) const NEW_AXIS_LINE: &str = "New axis line";
 const DATUM_NOUN: &str = "Datum";
 const TUBE_NOUN: &str = "Tube";
 const HOLLOW_TUBE_NOUN: &str = "Hollow tube";
@@ -1620,6 +1626,35 @@ fn extrude_distance(
             crate::sketch::SCALED_SHARE * side
         });
     crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
+}
+
+/// **The x of a new axis line**, written in the working unit,
+/// for a profile whose x extent in that unit is `lo..hi`: at least the
+/// extent's width left of it, rounded outward (further left) to a
+/// multiple of the power of ten below that width, so the slot reads
+/// like a number a person typed.
+///
+/// The line runs along the profile's `+y` ([`NEW_AXIS_LINE`]). `sweep::revolve` sweeps the side a quarter turn
+/// clockwise of the heading, which for `+y` is `+x`, so every point of
+/// the profile lies on it, at least one width clear. An axis on the
+/// extent's edge would make a solid of a rectangle but refuse a circle
+/// (an arc tangent to the axis) or a polygon touching it at one vertex;
+/// clear of it, every profile with loops revolves into a ring.
+fn new_axis_x(lo: f64, hi: f64) -> Option<f64> {
+    let width = hi - lo;
+    if !(width.is_finite() && width > 0.0 && lo.is_finite()) {
+        return None;
+    }
+    let clear = lo - width;
+    #[allow(clippy::cast_possible_truncation)]
+    let exponent = libm::log10(width).floor() as i32;
+    let nearest = crate::props::round_at(clear, exponent);
+    let x = if nearest > clear {
+        crate::props::round_at(nearest - 10_f64.powi(exponent), exponent)
+    } else {
+        nearest
+    };
+    x.is_finite().then_some(x)
 }
 
 /// **The tube a tube row's button commits**, its sizes read off what is
@@ -3721,9 +3756,10 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The axis tool's panel**, in the inspector's first rows while it is
-    /// open: what to click, and what is in the way where no line of the
-    /// profile will do. The lines are in the picture, and the click there
-    /// is the commit ([`Self::axis_clicked`]), so Cancel is its one button.
+    /// open: what to click, or that no line of the profile will do, and
+    /// [`NEW_AXIS_LINE`], which needs none and no pointer. The lines are in
+    /// the picture, and the click there is the commit
+    /// ([`Self::axis_clicked`]).
     pub(crate) fn axis_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.axis().cloned() else {
             return;
@@ -3733,31 +3769,83 @@ impl ViewerBehavior<'_> {
         let turned = tool
             .revolve()
             .map_or_else(|| profile.clone(), |revolve| nodes::name_of(doc, revolve));
-        crate::widgets::message(
-            ui,
-            ToolKind::RevolveAxis.says(&format_args!(
-                "click the line {turned} turns about: a straight side of {}, or its x or y axis",
-                match tool.revolve() {
-                    Some(_) => profile.as_str(),
-                    None => "it",
-                },
-            )),
-        );
         let lines = self.session.axis_lines(tool.profile(), tool.revolve());
-        super::hold::block(ui, "axis withheld", |ui| {
-            let why = match lines {
-                None => format!("{profile} has no lines to pick until it evaluates"),
-                Some(lines) if lines.iter().all(|line| line.refused.is_some()) => format!(
-                    "{profile} can turn about none of its lines: draw it to one side of its x \
-                     or y axis, or with a straight side to turn about. A line's hover says why"
+        super::hold::block(ui, "axis prompt", |ui| {
+            let prompt = match &lines {
+                Err(NoLines::NoValue) => {
+                    format!("{profile} has no lines to pick until it evaluates")
+                }
+                Ok(lines) if lines.iter().all(|line| line.refused.is_some()) => format!(
+                    "{profile} can turn about none of its lines, and a line's hover says why: \
+                     turn it about a new line, or draw it to one side of its x or y axis"
                 ),
-                Some(_) => return,
+                Ok(_) | Err(NoLines::Waits(_)) => format!(
+                    "click the line {turned} turns about: a straight side of {}, or its x or y \
+                     axis",
+                    match tool.revolve() {
+                        Some(_) => profile.as_str(),
+                        None => "it",
+                    },
+                ),
             };
-            crate::widgets::message_toned(ui, why, &self.theme, Tone::Advisory);
+            crate::widgets::message(ui, ToolKind::RevolveAxis.says(&prompt));
         });
-        if ui.button(crate::widgets::CANCEL).clicked() {
-            self.tools.close();
-        }
+        let (placed, hover) = match self.new_axis_line(tool.profile()) {
+            Ok((axis, x)) => (
+                Some(axis),
+                format!(
+                    "turn about a line along y at x = {x}, clear of {profile}: its slides and \
+                     its spin are then rows to move it by"
+                ),
+            ),
+            Err(why) => (None, why),
+        };
+        let blocked = placed.is_none().then_some(hover.as_str());
+        crate::widgets::row(ui, |ui| {
+            let button = egui::Button::new(NEW_AXIS_LINE);
+            if crate::widgets::gated_button(ui, button, blocked, Some(&hover))
+                && let Some(axis) = placed
+            {
+                self.turn_about(|tool, _, full| Some(tool.about_a_new_line(axis, full)));
+            }
+            if ui.button(crate::widgets::CANCEL).clicked() {
+                self.tools.close();
+            }
+        });
+    }
+
+    /// **The line [`NEW_AXIS_LINE`] turns `profile` about**: its y axis
+    /// slid to [`new_axis_x`], with that slide as it is written.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none, for the button.
+    fn new_axis_line(
+        &self,
+        profile: RecipeNodeId,
+    ) -> Result<(pncad::document::Pose2Def<Formula>, String), String> {
+        let value = (self.session.profile_as_it_stands(profile)).map_err(|why| match why {
+            NoLines::Waits(waits) => waits.words().to_owned(),
+            NoLines::NoValue => {
+                "the profile does not evaluate, so there is no extent to place a line by".to_owned()
+            }
+        })?;
+        let unit = self.notation.length;
+        let x = profile_extent(value)
+            .and_then(|[lo, hi]| {
+                let in_unit = |metres: f64| unit.def().quotient(metres);
+                new_axis_x(in_unit(lo[0]), in_unit(hi[0]))
+            })
+            .ok_or("the profile's extent is not a finite number in the working unit")?;
+        let built = || {
+            let slide = Formula::written_length(WrittenLength::in_unit(x, unit))?;
+            let said = self.session.committed_doc().unparse(&slide);
+            let slides = [slide, self.notation.length_literal(0.0)?];
+            let spin = self.notation.angle_literal(0.0)?;
+            let axis = pncad::document::SketchAxis::Y;
+            Ok((pncad::document::Pose2Def::moved(axis, slides, spin), said))
+        };
+        built().map_err(|error: DimensionError| FormKind::Revolve.refuses(&error).to_string())
     }
 
     /// **A click on `line` while the axis tool is open**: the revolve made
@@ -3765,9 +3853,19 @@ impl ViewerBehavior<'_> {
     /// node, or the one there is turned about it instead. One that turns
     /// about it already is left as it is, and the pick is over.
     pub(crate) fn axis_clicked(&mut self, line: &crate::axispick::ProfileLine) {
-        let Some(tool) = self.tools.axis() else {
-            return;
-        };
+        self.turn_about(|tool, doc, full| tool.op(doc, line, full));
+    }
+
+    /// The op `about` forms of the open axis tool, the document and a whole
+    /// turn, pushed; the tool closed where there is none.
+    fn turn_about(
+        &mut self,
+        about: impl FnOnce(
+            &mut crate::axispick::AxisTool,
+            &pncad::document::Doc<pncad::document::ProfileProgram>,
+            Formula,
+        ) -> Option<SessionOp>,
+    ) {
         // period: angle — an angle by construction at f64, where
         // Period::angle() would read the same τ
         let full = match self.notation.angle_literal(core::f64::consts::TAU) {
@@ -3778,7 +3876,10 @@ impl ViewerBehavior<'_> {
                 return;
             }
         };
-        match tool.op(self.session.committed_doc(), line, full) {
+        let Some(tool) = self.tools.axis_mut() else {
+            return;
+        };
+        match about(tool, self.session.committed_doc(), full) {
             Some(op @ SessionOp::AddRevolve { .. }) => self.push_labelled(REVOLVE_NOUN, op),
             Some(op) => self.ops.push(op),
             None => self.tools.close(),
@@ -5094,6 +5195,32 @@ mod extrude_default_depth {
                 "{extent:?} reads {got}, not {want}"
             );
         }
+    }
+
+    /// **The axis is rounded outward to a round number**, and stays at
+    /// least the extent's width clear of it.
+    #[test]
+    fn the_axis_is_a_round_number_at_least_a_width_clear() {
+        // (lo, hi) in the working unit, and the axis it gets.
+        for (lo, hi, want) in [
+            // A 10 mm circle at 15..25 mm: clear of 5, rounded to 10s.
+            (15.0, 25.0, 0.0),
+            // Its width a hair under 10 rounds to 1s instead.
+            (15.000_000_000_000_002, 25.0, 5.0),
+            // The same circle in inches.
+            (0.015 / 0.0254, 0.025 / 0.0254, 0.1),
+            // In metres.
+            (0.015, 0.025, 0.0),
+            // A rectangle wholly at negative x, in metres.
+            (-0.05, -0.0373, -0.07),
+            (120.0, 470.0, -300.0),
+        ] {
+            let x = super::new_axis_x(lo, hi).expect("a finite extent");
+            assert_eq!(x, want, "{lo}..{hi}");
+            assert!(x <= lo - (hi - lo), "{lo}..{hi}: {x} is a width clear");
+            assert_eq!(format!("{x}"), format!("{want}"), "reads as typed");
+        }
+        assert_eq!(super::new_axis_x(0.0, f64::INFINITY), None);
     }
 }
 

@@ -378,6 +378,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
@@ -965,6 +966,7 @@ impl OpenTool {
             | Self::Mirror(_)
             | Self::Assertion(_)
             | Self::Loft(_)
+            | Self::RevolveAxis(_)
             | Self::ProfileOnFace(_) => Vec::new(),
         }
     }
@@ -1442,6 +1444,23 @@ impl Tools {
         match &self.open {
             Some(OpenTool::RevolveAxis(tool)) => Some(tool),
             _ => None,
+        }
+    }
+
+    /// The open axis tool, to form its op.
+    pub fn axis_mut(&mut self) -> Option<&mut AxisTool> {
+        match &mut self.open {
+            Some(OpenTool::RevolveAxis(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// **A node was made beside the open tool, and is selected**: the axis
+    /// tool closes, since it holds nothing a person picked and its panel is
+    /// where that node's values go. A tool that holds picks stays open.
+    pub fn made_beside(&mut self) {
+        if self.axis().is_some() {
+            self.close();
         }
     }
 

@@ -80,7 +80,7 @@ use crate::evalseam::{
     RangeReport, RangeRequest, RangeRun, RangeService, RangeState, TrialService,
 };
 use crate::g1;
-use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
+use crate::generation::{Generation, KeyedMemo, Moment, RunMemo, Settled, Waits};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
@@ -536,6 +536,15 @@ fn program_index(i: usize) -> u32 {
 /// ([`DocSession::axis_lines`]).
 pub type AxisLines = Arc<Vec<crate::axispick::Candidate>>;
 
+/// **Why a profile has no lines on offer now.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoLines {
+    /// Its last change is still to be evaluated.
+    Waits(Waits),
+    /// It has no value.
+    NoValue,
+}
+
 /// The whole of what the document panels operate on.
 pub struct DocSession {
     history: History,
@@ -723,8 +732,15 @@ pub struct DocSession {
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
     /// **The lines a profile can turn about** ([`DocSession::axis_lines`]),
-    /// per moment, for a new revolve of it or the one named.
-    axis_lines: RunMemo<(RecipeNodeId, Option<RecipeNodeId>), Option<AxisLines>>,
+    /// per value of the profile and turn.
+    axis_lines: KeyedMemo<
+        (
+            RecipeNodeId,
+            editor_core::eval::ContentKey,
+            crate::axispick::Turn,
+        ),
+        Option<AxisLines>,
+    >,
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
@@ -1568,7 +1584,7 @@ impl DocSession {
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
-            axis_lines: RunMemo::default(),
+            axis_lines: KeyedMemo::default(),
             asked: RunMemo::default(),
             ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
@@ -2281,21 +2297,51 @@ impl DocSession {
     }
 
     /// **The lines of `profile` a revolve can turn about, and what is
-    /// wrong with the others** ([`crate::axispick::candidates`]), as the
-    /// landed run has the profile: for a full turn, or for `revolve`'s own
-    /// angle where one is re-pointed. `None` where the run holds no value
-    /// of it. Asked once per moment.
+    /// wrong with the others** ([`crate::axispick::candidates`]): for a
+    /// new revolve's whole turn, or for `revolve`'s own angle where one is
+    /// re-pointed. Asked once for a value of the profile and a turn.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: the run landed has the profile otherwise than the
+    /// document does, or has no value of it.
     pub fn axis_lines(
         &self,
         profile: RecipeNodeId,
         revolve: Option<RecipeNodeId>,
-    ) -> Option<AxisLines> {
-        let (doc, evaluation) = self.landed_pair()?;
+    ) -> Result<AxisLines, NoLines> {
+        use crate::axispick::Turn;
+        let turn = match revolve {
+            None => Turn::Whole,
+            Some(it) => crate::sketch::revolve_angle(self.committed_doc(), it)
+                .map_or(Turn::Unvalued, Turn::By),
+        };
+        let value = self.profile_as_it_stands(profile)?;
         self.axis_lines
-            .get_or(self.moment(), &(profile, revolve), || {
-                let angle = revolve.and_then(|it| crate::sketch::revolve_angle(doc, it));
-                crate::axispick::candidates(evaluation, profile, angle, self.tol).map(Arc::new)
+            .get_or((profile, value.content_key, turn), || {
+                crate::axispick::candidates(value, turn, self.tol).map(Arc::new)
             })
+            .ok_or(NoLines::NoValue)
+    }
+
+    /// **`profile`'s value in the run landed**, while that run has it as
+    /// the committed document does.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: it has it otherwise, or has no value of it.
+    pub(crate) fn profile_as_it_stands(
+        &self,
+        profile: RecipeNodeId,
+    ) -> Result<&pncad::document::NodeValue<f64>, NoLines> {
+        let waits = Err(NoLines::Waits(Waits::Run));
+        let Some((doc, evaluation)) = self.landed_pair() else {
+            return waits;
+        };
+        if !crate::axispick::same_drawing(doc, self.committed_doc(), profile) {
+            return waits;
+        }
+        evaluation.value(profile).ok_or(NoLines::NoValue)
     }
 
     /// **What moves with `profile` put on another frame or taken off
@@ -3164,6 +3210,11 @@ impl DocSession {
             SessionOp::SetSlotUnit { node, slots, unit } => self.set_slot_unit(node, &slots, unit),
             SessionOp::SetSlotExpression { node, slot, text } => {
                 self.set_slot_expression(node, slot, &text)
+            }
+            SessionOp::NegateSlot { node, slot } => {
+                // A node without the slot takes any text to its refusal.
+                let text = props::negated_text(self.committed_doc(), node, slot);
+                self.set_slot_expression(node, slot, text.as_deref().unwrap_or("0"))
             }
             SessionOp::SetSlotVariable {
                 node,

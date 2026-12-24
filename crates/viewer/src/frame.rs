@@ -821,6 +821,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
@@ -2419,9 +2420,12 @@ pub fn tool_notice(
     // A miss is about the open tool, so it retires with it.
     let subject = match notice {
         ToolNotice::Missed { .. }
-        | ToolNotice::Axis(AxisEvent::Missed(_) | AxisEvent::Refused(_) | AxisEvent::NotALine(_)) => {
-            Subject::Tool
-        }
+        | ToolNotice::Axis(
+            AxisEvent::Missed(_)
+            | AxisEvent::Refused(_)
+            | AxisEvent::NotALine(_)
+            | AxisEvent::Waits(_),
+        ) => Subject::Tool,
         ToolNotice::Axis(AxisEvent::Gone(_))
         | ToolNotice::Place(_)
         | ToolNotice::OnFace(_)
@@ -2461,9 +2465,12 @@ pub fn tool_notice(
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. }
-        | ToolNotice::Axis(AxisEvent::Missed(_) | AxisEvent::Refused(_) | AxisEvent::NotALine(_)) => {
-            Retold::Again
-        }
+        | ToolNotice::Axis(
+            AxisEvent::Missed(_)
+            | AxisEvent::Refused(_)
+            | AxisEvent::NotALine(_)
+            | AxisEvent::Waits(_),
+        ) => Retold::Again,
         ToolNotice::Axis(AxisEvent::Gone(_)) => Retold::Never,
         // Each holder's event, retold as its own tool's is.
         ToolNotice::Repick(event, _) => match event {

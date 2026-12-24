@@ -115,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 87;
+const OP_COUNT: usize = 88;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -189,6 +189,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             slot: SlotId::Distance,
             text: "1.0 m".to_owned(),
+        },
+        SessionOp::NegateSlot {
+            node,
+            slot: SlotId::Distance,
         },
         SessionOp::SetVariable {
             var,
@@ -561,6 +565,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::ProveRange { .. } => (4, false),
         SessionOp::SetSlotUnit { .. } => (5, false),
         SessionOp::SetSlotExpression { .. } => (6, false),
+        SessionOp::NegateSlot { .. } => (87, false),
         SessionOp::SetVariable { .. } => (7, false),
         SessionOp::DeclareVar { .. } => (8, false),
         // A declaration and an entry, each fenced alone.
@@ -1202,6 +1207,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }

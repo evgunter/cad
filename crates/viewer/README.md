@@ -233,10 +233,20 @@ why: an arc is no line, and a line with the profile on both sides of it
 would turn it through itself. That verdict is the kernel's own, asked
 without building (`sweep::revolve_admits`). Where a side runs along an
 axis, a click on the side takes the side, so the revolve follows it.
+Until a change of the profile has been evaluated its lines have no
+verdict, so none is on offer and a hover says that.
+
+**New axis line**, a button of the same panel, is for a turn that none of
+the profile's lines will do, such as a ring from a circle about the
+origin, and needs no pointer. It turns the profile about its y axis moved
+clear of it by at least the profile's width. That place is only a start,
+so the line's slides and its spin are rows, and the keyboard is in the
+first.
 
 **A revolve's axis is a row of its Properties**: the line in the same
 words, **Re-pick…**, which is the same pick, and **Flip**, which negates
-the angle. An axis moved off the profile's x or y axis has its slides and
+the angle as it stands when it is pressed, one just typed included. An
+axis moved off the profile's x or y axis has its slides and
 its spin as rows under it.
 
 **An instance wears `↻`** where its part's file holds another version

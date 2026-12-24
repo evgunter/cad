@@ -59,7 +59,7 @@ const LIT_STEP_WIDTH: f32 = 3.0;
 pub(crate) struct AxisLines {
     /// The lines a click takes, the one the pointer is on left out.
     offered: Vec<[f32; 3]>,
-    /// The axes the profile cannot turn about.
+    /// The axes the profile cannot turn about, or is still to be asked of.
     refused: Vec<[f32; 3]>,
     /// The line the pointer is on, where a click takes it.
     lit: Vec<[f32; 3]>,
@@ -3358,11 +3358,11 @@ impl ViewerBehavior<'_> {
         let tool = self.tools.axis()?.clone();
         let profile = tool.profile();
         let lines = self.session.axis_lines(profile, tool.revolve());
-        let (Some(lines), Some((doc, evaluation))) = (lines, self.session.landed_pair()) else {
+        let Some((doc, evaluation)) = self.session.landed_pair() else {
             return Some(AxisLines::default());
         };
         let places = sketch::profile_lines(doc, evaluation, profile, display, self.delta.get());
-        let under = |at| crate::axispick::under(&lines, &places, self.camera, viewport, at);
+        let under = |at| crate::axispick::under(&places, self.camera, viewport, at);
         let hovered = cursor.and_then(under);
         let clicked = actions.iter().find_map(|action| match action {
             input::PickAction::Select(at) => Some(under(*at)),
@@ -3372,32 +3372,43 @@ impl ViewerBehavior<'_> {
         let mut refused = marks::LegLane::default();
         let mut lit = marks::LegLane::default();
         for drawn in &places {
-            for (at, (line, polyline)) in lines.iter().zip(drawn).enumerate() {
-                let axis = matches!(line.line, crate::axispick::ProfileLine::Axis(_));
-                match (&line.refused, axis) {
-                    (None, _) if hovered == Some(at) => push_points(&mut lit, polyline),
-                    (None, _) => push_points(&mut offered, polyline),
+            for (at, polyline) in drawn.iter().enumerate() {
+                // With no answer about it, no line is on offer.
+                let taken = (lines.as_ref())
+                    .is_ok_and(|lines| lines.get(at).is_some_and(|line| line.refused.is_none()));
+                match (taken, crate::axispick::is_axis(at, drawn.len())) {
+                    (true, _) if hovered == Some(at) => push_points(&mut lit, polyline),
+                    (true, _) => push_points(&mut offered, polyline),
                     // A piece is drawn as the profile's outline already.
-                    (Some(_), true) => push_dashes(&mut refused, polyline),
-                    (Some(_), false) => {}
+                    (false, true) => push_dashes(&mut refused, polyline),
+                    (false, false) => {}
                 }
             }
         }
-        let said = hovered.map(|at| lines[at].said(doc, profile));
-        let missed = match clicked {
-            Some(Some(at)) if lines[at].refused.is_some() => Some(
-                crate::axispick::AxisEvent::Refused(lines[at].said(doc, profile)),
-            ),
-            Some(None) => Some(tool.missed()),
-            Some(Some(_)) | None => None,
+        let line = |at: usize| lines.as_ref().ok()?.get(at);
+        let waits = match &lines {
+            Err(crate::session::NoLines::Waits(waits)) => Some(*waits),
+            Ok(_) | Err(crate::session::NoLines::NoValue) => None,
         };
+        let said = hovered.and_then(|at| match waits {
+            Some(waits) => Some(waits.words().to_owned()),
+            None => line(at).map(|line| line.said(doc, profile)),
+        });
+        let missed = clicked.and_then(|under| match (waits, under.and_then(line)) {
+            (Some(waits), _) => Some(crate::axispick::AxisEvent::Waits(waits)),
+            (None, None) => Some(tool.missed()),
+            (None, Some(line)) => line
+                .refused
+                .is_some()
+                .then(|| crate::axispick::AxisEvent::Refused(line.said(doc, profile))),
+        });
         if let Some(missed) = missed {
             self.notices.push(frame::tool_notice(
                 &crate::tools::ToolNotice::Axis(missed),
                 Some((doc, evaluation)),
             ));
-        } else if let Some(Some(at)) = clicked {
-            self.axis_clicked(&lines[at].line);
+        } else if let Some(line) = clicked.flatten().and_then(line) {
+            self.axis_clicked(&line.line);
         }
         Some(AxisLines {
             offered: offered.into_segments(),

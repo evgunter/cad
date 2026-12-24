@@ -374,8 +374,11 @@ impl ViewerBehavior<'_> {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
-                self.axis_row_ui(ui, node);
+                let flip = self.axis_row_ui(ui, node);
                 self.slot_rows_ui(ui, node, &rows);
+                // After the rows, whose fields enter what was typed in
+                // them as the press leaves them.
+                self.ops.extend(flip);
             }
             EditSurface::Profile => self.edit_profile_ui(ui, node),
             EditSurface::Placement(rows) => {
@@ -778,12 +781,13 @@ impl ViewerBehavior<'_> {
     /// about in words ([`crate::axispick::axis_said`]), the door that picks
     /// another in the picture, and **Flip**, which turns it the other way
     /// by negating its angle. Nothing for a node with no such line. The
-    /// numbers a moved axis has are rows of their own under it.
-    fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+    /// numbers a moved axis has are rows of their own under it. Answers a
+    /// press of Flip, for the caller to push once the angle's own field is
+    /// drawn.
+    #[must_use = "a press of Flip does nothing until its op is pushed"]
+    fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
         let doc = self.session.committed_doc();
-        let Some(said) = crate::axispick::axis_said(doc, node) else {
-            return;
-        };
+        let said = crate::axispick::axis_said(doc, node)?;
         let waits = self
             .drafts
             .leaving_loses(None)
@@ -801,13 +805,10 @@ impl ViewerBehavior<'_> {
         if pick && let Some(tool) = crate::axispick::AxisTool::of(doc, node) {
             self.tools.open_axis(tool);
         }
-        if flip && let Some(text) = props::negated_text(doc, node, SlotId::RevolveAngle) {
-            self.ops.push(SessionOp::SetSlotExpression {
-                node,
-                slot: SlotId::RevolveAngle,
-                text,
-            });
-        }
+        flip.then_some(SessionOp::NegateSlot {
+            node,
+            slot: SlotId::RevolveAngle,
+        })
     }
 
     /// **`New variable…` creates a variable's row** (`crates/viewer/

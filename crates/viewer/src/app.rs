@@ -2479,10 +2479,14 @@ impl ViewerApp {
                 // what lets this close "the" tool without asking which
                 // op came from which panel.
                 None if tool_edit => {
+                    let typed_next = self.tools.axis().and_then(|tool| tool.typed_next(made));
                     self.tools.committed();
                     self.drafts.accepted(&accepted_op);
                     self.drafts
                         .creation_landed(self.session.committed_doc(), made);
+                    if typed_next.is_some() {
+                        self.drafts.slot_focus = typed_next;
+                    }
                 }
                 // A form whose op committed comes to rest, for the
                 // tool's reason: a refusal leaves it holding its draft.
@@ -2523,6 +2527,7 @@ impl ViewerApp {
                 // What a person made is shown; an undo's selection asks for
                 // nothing.
                 if made.is_some() && accepted_op.selects_what_it_makes() {
+                    self.tools.made_beside();
                     self.tools.show();
                 }
                 let selected = self.session.select_as_asked(selection);
