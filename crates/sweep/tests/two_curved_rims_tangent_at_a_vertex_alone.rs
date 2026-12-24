@@ -5,7 +5,7 @@
 //! `(0.3, 0, 0)`. The boss's wall stands above the plane and the hole's
 //! hangs below it, so the walls meet at the touch alone. Each rim runs on
 //! through the touch, so each wall is presented by its rim read past the
-//! vertex, and tier 3's tie between the two rims is what parts them
+//! vertex, whether the rim is one segment there or two arcs, and tier 3's tie between the two rims is what parts them
 //! (`injective::tied_apart`).
 //!
 //! Two bosses, or two holes, tangent at a vertex put both walls on one side
@@ -108,6 +108,50 @@ fn boss_beside_a_hole(hole: (u32, f64), boss: (u32, f64)) -> AtRestBody<f64> {
     body(topo::union(&boss, &holed, tol()))
 }
 
+/// **The boss's wall and the hole's meet at the touch alone**, by the body's
+/// own carriers and corners and none of the kernel's readings of a pair: the
+/// two cylinders lean one way with their axes the sum of their radii apart, so
+/// they touch along one ruling, which crosses `z = 0` at the touch and nowhere
+/// else; and every edge of the one's walls ends on or over that plane, every
+/// edge of the other's on or under it. The edges there are rulings and plane
+/// sections of constant `z`, so an edge's ends hold its heights.
+fn assert_walls_meet_at_the_touch_alone(pose: &str, body: &AtRestBody<f64>) {
+    let mut walls = [(0.3, 1.0, Vec::new()), (0.1, -1.0, Vec::new())];
+    for (key, f) in body.faces() {
+        let Ok(Surface::Cylinder { frame, radius }) = body.get_surface(f.surface) else {
+            continue;
+        };
+        let (_, side, frames) = walls
+            .iter_mut()
+            .find(|(r, ..)| (radius.get() - r).abs() < 1e-12)
+            .unwrap();
+        frames.push(*frame);
+        for (_, e) in body.edges() {
+            let faces = [e.he_plus, e.he_minus].map(|h| body.face_of_half_edge(h));
+            if !faces.contains(&Some(key)) {
+                continue;
+            }
+            let c = body
+                .get_curve_geom(e.curve)
+                .and_then(topo::CurveGeom::certified)
+                .unwrap();
+            let (a, b) = c.params();
+            for z in [a, b].map(|t| c.carrier().eval(t).z) {
+                assert!(z * *side >= -1e-12, "{pose}: a wall's edge ends at {z}");
+            }
+        }
+    }
+    let [(_, _, over), (_, _, under)] = &walls;
+    assert!(!over.is_empty() && !under.is_empty(), "{pose}: both walls");
+    for a in over {
+        for b in under {
+            assert!(a.axis().cross(b.axis()).norm() < 1e-12, "{pose}: parallel");
+            let apart = (b.origin() - a.origin()).cross(a.axis()).norm();
+            assert!((apart - 0.4).abs() < 1e-12, "{pose}: axes {apart} apart");
+        }
+    }
+}
+
 /// **Each pose of the two rims' vertices is `Embedded`**, as built and
 /// turned about a generic axis: a vertex of each rim at the touch, or of one
 /// alone, each rim one segment. Red if a pair of walls each read past the
@@ -135,6 +179,7 @@ fn a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded() {
         ("three arcs of each", (3, PI), (3, 0.0), false),
     ] {
         let built = boss_beside_a_hole(hole, boss);
+        assert_walls_meet_at_the_touch_alone(pose, &built);
         let body = if turned {
             finished(pose, topo::transform_rigid(&built, &turn).unwrap(), tol())
         } else {
