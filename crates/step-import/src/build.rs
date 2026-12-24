@@ -1087,7 +1087,9 @@ fn served_pair(
                 Err(geom_brep::SectionError::Escalated(source)) if at_file => {
                     Err(ambiguous(id, &source, file))
                 }
-                Err(geom_brep::SectionError::Escalated(source)) => Err(escalated(file, id, source)),
+                Err(geom_brep::SectionError::Escalated(margin)) => {
+                    Err(escalated(file, id, margin.reading()))
+                }
                 Err(geom_brep::SectionError::CoincidentSurfaces) => Err(unbuilt(
                     file,
                     id,
@@ -1254,8 +1256,8 @@ fn tangent(
                     crate::snap::UNCATALOGUED_LANE,
                 ));
             }
-            Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(untouched(file, id, source));
+            Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+                return Err(untouched(file, id, margin.reading()));
             }
             Err(
                 geom_brep::TangentLocusError::Unsupported { what }
@@ -1281,7 +1283,7 @@ fn tangent(
             Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
                 .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
                 .map_err(Err),
-            Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
+            Err(geom_brep::SectionError::Escalated(margin)) => Err(Err(margin.reading())),
             Err(e) => Err(Ok(e)),
         };
         match circle_at(eps_band) {
@@ -1510,7 +1512,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
     let Some(frame) = surface.frame() else {
         return Vec::new();
     };
-    let axis = frame.square().axis;
+    let axis = frame.axis();
     let off = p - frame.origin();
     let along = off.dot(axis);
     let across = off - axis * along;
@@ -2644,7 +2646,7 @@ fn singular_point(
             let Some(frame) = surface.frame() else {
                 return Ok(None);
             };
-            let axis = frame.square().axis;
+            let axis = frame.axis();
             let side = if (printed - center).dot(axis) >= 0.0 {
                 radius.get()
             } else {

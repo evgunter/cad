@@ -125,6 +125,23 @@ pub(crate) fn jet_of<T: Real>(
     }
 }
 
+/// **`κ_rel` of a curve and a surface it touches at `carrier(t)`**: the
+/// second derivative per arc length of the curve's height over the
+/// surface, `(C′ᵀ(∇²F)C′ + ∇F·C″)/(|∇F||C′|²)`, signed by the surface's
+/// implicit gradient. At a touch the curve leaves the surface by half of
+/// it times the distance squared. Off a touch it is no curvature. Poison
+/// where the surface has no implicit form.
+pub fn curve_touch_kappa<T: geom_core::spline::SpanLocate>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    t: T,
+) -> T {
+    let (p, d1, d2) = (carrier.eval(t), carrier.deriv(t), carrier.deriv2(t));
+    let gradient = crate::implicit_gradient(surface, p);
+    (crate::implicit_hessian_form(surface, p, d1) + gradient.dot(d2))
+        / (gradient.norm() * d1.norm_squared())
+}
+
 /// The jet schedule's span-wide bound between samples: how far `|κ_rel|`
 /// drifts between adjacent samples, which the tube reads. The witness's
 /// and the touch's readings between samples are C2's limb 2

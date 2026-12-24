@@ -202,10 +202,10 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
     };
     // The tilt row reads no size.
     let pivot = reach.ruled_pivot_lever(&level(section.radii().0.size()));
-    let parallel = ruled_parallel(&pivot, band).map_err(SectionError::Escalated)?;
+    let parallel = ruled_parallel(&pivot, band).map_err(SectionError::undecided_on)?;
     if parallel.sign == Sign::Zero {
         let level = level(section_size(support, "elliptic wall's support")?);
-        let gap = ruled_gap(&level, &pivot, band).map_err(SectionError::Escalated)?;
+        let gap = ruled_gap(&level, &pivot, band).map_err(SectionError::undecided_on)?;
         let foot = pivot.o;
         // The wall point at the chart angle whose cosine and sine are
         // `(c, s)`, in the pivot's cross-section.
@@ -263,7 +263,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
     let second = semi_b * cos - semi_a * sin;
     let (x, y) = (first.norm(), second.norm());
     let round = closed_form_shown(SectionPoseRead::PlaneEllipticRound, Margin::of(x - y), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?;
+        .map_err(SectionError::undecided)?;
     let seat = section_frame(centre, n, first);
     let section = match round {
         Some(margin) => PlaneEllipticSection::Circle(geom_core::scalar_map::resting_on(

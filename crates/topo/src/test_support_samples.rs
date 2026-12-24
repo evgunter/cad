@@ -36,7 +36,6 @@
 //! names. Arena keys are the default (null) keys.
 #![allow(clippy::expect_used)] // one fixed band, well-formed by construction
 
-use crate::census::CensusRead;
 use geom_brep::certify::{CertCheck, CertifyError};
 use geom_brep::curve_pair::MeetFault;
 use geom_brep::edge_nurbs::PlaneNurbsRefusal;
@@ -2387,15 +2386,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
-    s.push((
-        "CensusEscalated/SpanRounding".to_owned(),
-        ValidationError::CensusEscalated {
-            cause: Indeterminate {
-                predicate: Some(CensusRead::SpanRounding.erased()),
-                ..diag()
-            },
-        },
-    ));
     for refusal in [
         crate::merge_faces::MergeCoplanarError::InputNotClosed { errors: Vec::new() },
         crate::merge_faces::MergeCoplanarError::ResultNotClosed { errors: Vec::new() },
