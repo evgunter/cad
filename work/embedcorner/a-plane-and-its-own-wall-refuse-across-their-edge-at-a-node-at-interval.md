@@ -48,3 +48,21 @@ at each node here too.
 
 Pinned: `ACROSS_THE_PLANES_EDGE` names the bodies and poses that refuse, and
 the body row is red when that list is not exact.
+
+## A second pose (EMBEDGATE, 2026-12-24)
+
+The same body, turned about a generic axis, refuses at `Interval` too since
+PR 10538: the row passes at `5ff96f7bb73` (PR 10499), the merge to the kernel
+crates before it, and names this pose at `c48ad44fc11`. Main at
+`2c639f2277`, with PRs 8537 and 8634 in, reads the same. Its `f64` twin
+holds, as every `f64` body of the row does. All at the default ε.
+
+It refuses `Departure` across an edge between a plane face and a cylinder
+wall. That it is the pair above, `12v3` and `13v3` across `27v1`, is expected,
+since a rigid turn keeps the keys, and was not printed.
+
+PR 10538 reads how far a region runs from a point from that point and not
+through the world's origin, so what it changes here is rounding. **Read off
+that, not traced:** the pair already stands at the edge of what is decided at
+`Interval`, and rounding settles which pose falls. Why a plane face and its
+own wall come so near it is this row's question.
