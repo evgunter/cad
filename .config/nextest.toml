@@ -1037,8 +1037,10 @@ failure-output = "immediate-final"
 # 1.347 s against the 1.0 s bar on PR 7120's two hosted runs (heads
 # 6cf518d0f and 34a244086, a diff touching nothing in step-import), the
 # row new on main with e79727d30, so it is over the bar, not on it:
-#    1.97 s  step-import::all a_section_edge_printed_against_its_build_is_carried_on_it_run_back::a_section_edge_imports_in_either_sense
 #    1.33 s  step-import::all an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column
+# Four STEP texts imported, exported and imported again, read on a busy
+# session box (PR 10227):
+#    7.46 s  step-import::all a_section_edge_printed_against_its_build_is_carried_on_it_run_back::a_section_edge_imports_in_either_sense
 # Two rows PR 7272's diff selects for the 0.25 s bar, read alone on its
 # merged tree in a local run of the gate's time check, scaled to the
 # median runner:

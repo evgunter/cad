@@ -51,10 +51,11 @@ Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged int
 
 - `chord_join::run_back` and the carried chord's own spline arm take the
   one reversal.
-- `boolean::fate::along_spec` runs a spline back over the negated interval,
-  its image in the dropped face's chart derived from the carrier it is
-  handed, as an ellipse's already was. No test cuts at a spline edge run
-  back.
+- `boolean::fate::along_spec` no longer refuses a spline run back, and
+  still builds no edge on one: the edge door refuses a spline under the
+  description it hands on, whichever way the spline runs. No Boolean known
+  reaches it with a spline. That gap is
+  `a-fate-cut-along-a-spline-edge-has-no-description-the-door-certifies`.
 - `blend::surgery`'s `placed` and `shell::along` still answer nothing on a
   spline, by `Curve3::param_near`, which has no closed form there.
 - `blend::open::end_face` admits a conic only, before it reverses.

@@ -3799,8 +3799,8 @@ fn along<T: Decide>(
     };
     let forward = curve.carrier().clone();
     let mut found = stretch(&forward, near)?.map(|ab| (forward.clone(), ab));
+    let reversed = forward.reversed();
     if found.is_none()
-        && let reversed = forward.reversed()
         && let Some(mid) = reversed.param_near(forward.eval(near), T::zero())
     {
         found = stretch(&reversed, mid)?.map(|ab| (reversed, ab));

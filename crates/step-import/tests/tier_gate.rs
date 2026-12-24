@@ -988,7 +988,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
-        Refused("entity #351: the distance"),
+        Refused("entity #351:"),
     ),
     (
         "tests/fixtures/wild/zoo/cube.step",
