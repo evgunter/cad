@@ -4341,7 +4341,7 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] where the reading escalates;
+/// [`BooleanError::Escalated`] where the reading escalates;
 /// [`BooleanError::ApexSection`] where the table and the walk disagree
 /// on the apex, the split's rating of the same reading
 /// ([`crate::SplitReduceError::ApexSection`]).

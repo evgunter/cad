@@ -1860,11 +1860,8 @@ impl Asked {
     /// A touch along a locus that the contact table left in band: an
     /// extent with no length is the lever's, and every other reading the
     /// contact's.
-    pub(super) fn of_touch(
-        in_band: super::contact_verify::TangentInBand,
-        read: DeclarationRead,
-    ) -> Self {
-        use super::contact_verify::TangentInBand;
+    pub(super) fn of_touch(in_band: crate::contact::TangentInBand, read: DeclarationRead) -> Self {
+        use crate::contact::TangentInBand;
         let decision = match in_band {
             TangentInBand::Read(why) => {
                 BooleanDecision::Coincidence(why.decision().coincidence(), read)

@@ -3112,8 +3112,6 @@ pub(crate) fn line_holds_another_edge<T: Decide>(
     Ok(false)
 }
 
-/// The escalation a reading pushed where it returned escalated: the
-/// parallel screen and the overlap push only their escalations.
 /// **An overlap of two straight edges on one line left undecided**, by
 /// whichever of the pass's readings refused it. Only this module builds
 /// one, from the escalation the pass pushed.
@@ -3135,6 +3133,8 @@ impl CollinearMargin {
     }
 }
 
+/// The escalation a reading pushed where it returned escalated: the
+/// parallel screen and the overlap push only their escalations.
 fn escalation_pushed(errors: Vec<ValidationError>) -> Indeterminate {
     match errors.into_iter().next() {
         Some(ValidationError::CensusEscalated { cause }) => cause,

@@ -141,7 +141,7 @@ pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Poin
 ///
 /// # Errors
 ///
-/// The plane reading's; [`BooleanError::coincidence`] on an escalation.
+/// The plane reading's; [`BooleanError::Escalated`] on an escalation.
 pub(super) fn face_side_code<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
@@ -175,7 +175,7 @@ pub(super) fn face_side_code<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation.
+/// [`BooleanError::Escalated`] on an escalation.
 pub(super) fn fan_within_signs<T: Decide>(
     s: &BoolSector<T>,
     apex: &ConeApex<T>,
@@ -298,7 +298,7 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation; the section table's
+/// [`BooleanError::Escalated`] on an escalation; the section table's
 /// refusals; [`BooleanError::CurvedBooleanUnsupported`] on a tangency.
 pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
@@ -453,7 +453,7 @@ pub(super) enum Coaxial<T: geom_core::Real> {
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation.
+/// [`BooleanError::Escalated`] on an escalation.
 pub(super) fn one_cone<T: Decide>(
     (pa, a): (&ConeApex<T>, Vec3<T>),
     (pb, b): (&ConeApex<T>, Vec3<T>),
@@ -543,7 +543,7 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on an escalation.
+/// [`BooleanError::Escalated`] on an escalation.
 pub(super) fn fans_overlap<T: Decide>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
@@ -602,7 +602,7 @@ pub(super) fn fans_overlap<T: Decide>(
 /// partner holds more than that one face at the apex (a wedge's apex,
 /// fans beside planes), more than one partner reads it, or a face is
 /// touched as well: the gathered cone that reads such a link holds no
-/// fan sector; [`BooleanError::coincidence`] on an escalation.
+/// fan sector; [`BooleanError::Escalated`] on an escalation.
 pub(super) fn nappe_classes<T: Decide>(
     bounds: &[(crate::entity::HalfEdgeKey, Point3<T>)],
     (operand, partners): (Operand, &[super::vtxfac::Partner<T>]),

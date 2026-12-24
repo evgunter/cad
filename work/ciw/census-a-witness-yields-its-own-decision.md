@@ -90,10 +90,9 @@ Every production site under `crates/topo/src/boolean` that raises a
 converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
 `slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs`, `fan.rs` and
-`reduce.rs`, which is all of the group below. In `reduce.rs`,
-`ConeNappeRead` has no map yet: `Placed::NappeGap` carries it typed, and
-`span_verdict` asks `ConeRoots` or `ArcConeRoots` by whether the edge is
-curved, as the lane's other root refusals do (step 4). Until
+`reduce.rs`, which is all of the group below. `ConeNappeRead` is asked
+by `Asked::of_wall_nappe`, whose site says whether the edge is a line, and
+by `Asked::of_spline_nappe`. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -280,14 +279,27 @@ rests on the code that fills the variant:
   `SideArm`, `bound_side::Hidden::Moved`, `RegionRefusal::Escalated` and
   `PointInSolidError::Escalated`; and `CarrierEqError::Escalated`, with its
   rung.
+- topo's own, erased inside though built beside the reading:
+  `census::CollinearMargin`, `chord_join::WindingMargin` and
+  `sectors::OnReading`, whose tie names its predicate by an erased key.
+- topo's own with fields a caller can fill:
+  `loop_winding::LoopTurnUnread` and `CensusEscalation`, whose decision is
+  typed beside its reading.
+- Typed errors with a public constructor that takes a bare reading:
+  `LeverEscalation::reading`, `WedgeEscalation::at` and
+  `MustCarryEscalation::at`. topo calls the first in `bound_side.rs`.
+- geom-core's `UnitVec3Error::Escalated` (a cut-in's arc) and
+  `solved::Unreached` (its half reading).
 - `SectionError`'s public `From` conversions, and so what it hands on: from
   `PoseRefusal`, `TorusPoseRefusal` and `ConeTorusRefusal`, whose own
   readings are erased.
 
 Nor does it claim that a site calls the right map. The Boolean asks all of
 its questions in `refusal_routes::Asked`: a question paired with its
-reading, built only by the maps beside it, one per consumer and each total
-over what was refused. A site holds an `Asked` and says where the refusal
+reading, built only by the maps beside it, one per consumer and each a
+function of what was refused. Most list every variant; `of_apex_section`,
+`of_section_end` and `of_cut_in_piece` answer `None` to the variants they do
+not name, so a new one that holds a reading would be refused without it. A site holds an `Asked` and says where the refusal
 stands. Where two consumers ask different questions of one type (a
 `SiteMargin` is where the surfaces meet, how sections' ends pair, or which
 way a germ leaves a node), a site names its consumer's map.
