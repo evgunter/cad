@@ -20,7 +20,11 @@ a brick over `[0.5, 2] × [0.4, 2] × [0.7, 3]`.
 
 Main takes 4.8 s at degree 11 and refuses the solid itself past it. The
 review's own cuts, before the last fixes of that PR, took 37 to 55 s at 21 and
-86 to 121 s at 29. Every volume here is ±2.2e-6. The time was not profiled.
+86 to 121 s at 29. At its end they take 22 to 39 s at 21 and
+43 to 68 s at 29. The time was not profiled.
+
+Every volume in the table is ±2.2e-6. The review's cuts come out far wider:
+`a-solid-cut-from-a-high-degree-wall-keeps-a-wide-volume`.
 
 Degrees 3, 4, 5, 7, 8, 12, 15, 20 to 22 and 24 to 26 refuse at once, "a crossing
 it located cannot be placed on the face", those to 8 on main too: the net's

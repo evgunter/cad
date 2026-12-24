@@ -1,7 +1,7 @@
 ---
 id: a-rational-wall-past-ten-seconds-of-work-refuses-for-its-cost
 kind: issue
-title: A rational spline wall whose degrees and spans ask more than about ten seconds of work refuses, because reading it takes too long
+title: A rational spline wall whose degrees and spans ask more than some ten to thirty seconds of work refuses, because reading it takes too long
 status: open
 opened: 2026-12-24
 priority: P3
@@ -30,7 +30,11 @@ elliptic wall; bold is refused):
 | with none | 7.2 | 12 | 54 | over 100 | 3.3 | | | 4.4 | 17 |
 
 By spans: (29, 1) in 10 takes 11 s, (13, 3) in 6 by 2 takes 12 s, and (29, 1) in 20
-is refused, 21 s without the price.
+is refused, 21 s without the price. On the review's machine, some 1.5 times
+slower, the longest it found that is read is (12, 2) in 25 spans, 26 s.
+
+The price counts the spans of the whole patch, also for a face that covers a
+few of them. Such a face can refuse for work that it would not ask.
 
 ## What it asks
 

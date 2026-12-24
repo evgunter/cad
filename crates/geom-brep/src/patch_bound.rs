@@ -171,7 +171,8 @@ pub enum PatchBoundError {
 ///
 /// **Measured** (release, the import of a solid with one elliptic wall, over
 /// some twenty walls from (29, 1) to (100, 1) and (29, 29), and up to
-/// sixteen span cells): 0.3 to 0.7 ms of CPU a unit.
+/// sixteen span cells): 0.3 to 0.7 ms of CPU a unit, and to 1.2 ms on a
+/// slower machine at up to 44.
 fn quotient_work(p: usize, q: usize, cells: usize) -> usize {
     let (p, q) = (p.saturating_add(1), q.saturating_add(1));
     cells
@@ -180,8 +181,8 @@ fn quotient_work(p: usize, q: usize, cells: usize) -> usize {
         .saturating_mul(p.saturating_add(q.saturating_mul(3)))
 }
 
-/// The most work ([`quotient_work`]) the statement is read at: about ten
-/// seconds of CPU. One Bézier wall comes to it at (100, 1), (24, 10) and
+/// The most work ([`quotient_work`]) the statement is read at: some ten
+/// to thirty seconds of CPU, by the machine and the shape. One Bézier wall comes to it at (100, 1), (24, 10) and
 /// (16, 16).
 const QUOTIENT_WORK_MAX: usize = 22_000;
 
@@ -227,6 +228,9 @@ impl TooCostly {
     /// stand at `raise` times the degree spends whatever a patch asks while
     /// they stay within the exact binomials' degree (56): what a wall of
     /// ordinary degree costs is its spans', which are the model's own.
+    ///
+    /// The spans counted are the whole patch's, also for a face that covers
+    /// a few of them: such a face can stop here for work it would not ask.
     ///
     /// # Errors
     ///

@@ -453,9 +453,8 @@ impl<T: Real> Bern<T> {
 
     /// The product, of degree the sum of the two
     /// ([`geom_core::spline::derivative::row_product`]). `None` past degree
-    /// 56, a limit of cost: what a longer product is for, a cover's
-    /// crossing, is decided at a spline chart's curvature arm, which bounds
-    /// the whole chart. The contact is read there without the crossing.
+    /// 56, a limit that no bound needs: what a longer product is for is a
+    /// cover's crossing, and the contact is read there without it.
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
         if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
             return None;
