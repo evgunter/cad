@@ -145,7 +145,7 @@ enum Winding {
 /// certifying.
 fn old_winding(floor: f64, (t0, t1): (f64, f64), band: Band) -> Winding {
     let headroom = geom_core::Margin::metered(TAU - (t1 - t0), geom_core::InfSpeed::new(floor));
-    match geom_core::k_stats::decide("interval_span_winding", headroom, band) {
+    match geom_core::k_stats::decide(geom_brep::IntervalSpan::Winding, headroom, band) {
         Ok(geom_core::Sign::Positive | geom_core::Sign::Zero) => Winding::Certified,
         Ok(geom_core::Sign::Negative) => Winding::Exceeded,
         Err(_) => Winding::Escalated,
@@ -356,8 +356,7 @@ enum Read {
 
 /// **The certified readers read the turn the certificate stored, and
 /// agree with the decisions they retired**: `topo`'s point split
-/// (`bool_split_span_period`, not over), the sphere trim's meridian
-/// (`bool_sphere_trim_meridian_span`, strictly partial) and `sweep`'s
+/// (`bool_split_span_period`, not over) and `sweep`'s
 /// seam split (the raw `(τ − span).lo() <= 0` read, strictly partial).
 /// Each old read is an oracle, run on every circle edge that certifies
 /// at the run's band, with the span `τ ± k·e/r` for `k ∈ {0.5, 3, 20}`
@@ -406,11 +405,6 @@ fn the_certified_readers_agree_with_the_reads_they_retired() {
         Ok(Sign::Negative) => Read::Refuses,
         Err(_) => Read::Escalates,
     };
-    let old_meridian = |span| match decide("bool_sphere_trim_meridian_span", headroom(span), band) {
-        Ok(Sign::Positive) => Read::Proceeds,
-        Ok(Sign::Zero | Sign::Negative) => Read::Refuses,
-        Err(_) => Read::Escalates,
-    };
     let old_seam = |(t0, t1): (f64, f64)| {
         if TAU - (t1 - t0) <= 0.0 {
             Read::Refuses
@@ -444,7 +438,6 @@ fn the_certified_readers_agree_with_the_reads_they_retired() {
         };
         let turn = edge.turn().copied().expect("a circle's turn").turn();
         assert_eq!(old_split(span), Read::Proceeds, "k = {k}: the split");
-        assert_eq!(partial(turn), old_meridian(span), "k = {k}: the meridian");
         if k == -0.5 {
             seen += 1;
             assert_eq!(

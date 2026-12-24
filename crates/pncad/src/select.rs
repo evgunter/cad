@@ -39,7 +39,8 @@
 //!    planar" is a comparison of — with [`edge_carrier_kind`] doing
 //!    the same for an edge's [`CurveKind`] tag. [`entity_pose`] answers
 //!    with the plane, axis or point a pose definition would read off the
-//!    entity. Arena keys are
+//!    entity, and [`entity_measure`] with the number a measure over two
+//!    entities would read. Arena keys are
 //!    body-lineage-scoped and do not leave `editor-core`; a NURBS
 //!    face or edge has no canonical frame, so the frame doors refuse
 //!    it rather than nominating one (its kind is still readable).
@@ -101,9 +102,9 @@ pub use editor_core::{
     SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, SplitHalf, StepId,
     SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
     all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
-    edge_carrier_kind, edge_frame, edge_name, entity_pose, face_carrier_kind, face_frame,
-    face_name, family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body,
-    role_leaf, select, select_member, select_where, select_where_member, vertex_position,
+    edge_carrier_kind, edge_frame, edge_name, entity_measure, entity_pose, face_carrier_kind,
+    face_frame, face_name, family_entity, leaf_role, member_entity, member_table, meridian_vertex,
+    one_body, role_leaf, select, select_member, select_where, select_where_member, vertex_position,
 };
 /// The kernel contact FINDING — "this face pair would verify as this
 /// class" — the last part of a vocabulary this list already carried the
@@ -131,7 +132,7 @@ pub use topo::GlueClass;
 /// re-exported from the kernel's read-back module so a façade user
 /// names one crate, not two. [`ReadbackError::Dangling`]'s payload is
 /// an [`EntityId`](topo::EntityId), carried with the keys.
-pub use topo::readback::{Pose, ReadbackError};
+pub use topo::readback::{CarrierKind, Pose, ReadbackError};
 
 // **Picking: the fourth door onto a name.** The three above answer
 // "which entities match this shape" (`select`), "where is this named

@@ -521,9 +521,13 @@ fn d_of_arcs(x0: f64, k: usize, start: usize) -> ProfileLoop<f64> {
 }
 
 /// The body's volume against `want`, to the quadrature pad.
-fn has_volume(label: &str, b: &Body<f64>, want: f64) {
+fn has_volume(
+    label: &str,
+    b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    want: f64,
+) {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
+        &topo::test_support::finished("the measured body", b.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

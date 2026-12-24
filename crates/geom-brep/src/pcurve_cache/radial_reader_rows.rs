@@ -18,9 +18,8 @@ test_utils::gated_to!["crates/geom-brep/src/pcurve_cache.rs"];
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::sym::with_session;
-use geom_core::{
-    Bounds, Decided, Interval, Margin, ParamSymbol, Point3, Real, Sign, Sym, SymBudget, Vec3,
-};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decided, Interval, Margin, ParamSymbol, Point3, Real, Sign, Sym, SymBudget, Vec3};
 
 use super::harmonic_sup_rows::band;
 use super::{Azimuth, chart_distance, chart_pcurve, ruling_direction};
