@@ -65,7 +65,7 @@ Five readings do not follow the rule yet. Each is marked *Not yet* in the sectio
 - on a sphere, a line read in a turned chart is still taken as past a cell where only part of it is.
 
 The other two are P2, because no false claim is known to follow from them:
-- on a sphere, a piece of boundary that reaches a few ulps past a pole's latitude is still taken as stopping at the pole, and pieces of one meridian a few ulps apart as one line;
+- on a sphere, a piece of boundary that ends a few ulps to either side of a pole's latitude is still taken as ending at the pole, and pieces of one meridian a few ulps apart as one line. A *spindle*, the surface of an arc turned about its own chord, has the first of these at its two tips, for a piece that runs past one;
 - where a side of a cell's piece of the face is a curve, and it stops a few ulps short of the end of its edge, it is still taken as reaching that end.
 
 All but the third are what is left of the allowance, so they are exceptions to your PR 8299 answer until their rows close.
