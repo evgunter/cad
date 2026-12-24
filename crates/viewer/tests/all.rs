@@ -386,3 +386,5 @@ mod source_readers;
 mod spaces;
 #[path = "spaces_review.rs"]
 mod spaces_review;
+#[path = "perf_probe_insertion.rs"]
+mod perf_probe_insertion;

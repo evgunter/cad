@@ -7,7 +7,8 @@
 //! each its own `Subtract`. A *repair* below is made by an oracle: the
 //! entity on the same carrier in the same read's new table, named by an
 //! explicit edit. So the counts are the least a person who picks right
-//! every time can do.
+//! every time can do. The viewer half is
+//! `crates/viewer/tests/perf_probe_insertion.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -185,7 +186,11 @@ impl Bench {
                 other => {
                     let said = format!("{other:?}");
                     if said.len() > 90 {
-                        format!("{}…[{} chars]", said.chars().take(70).collect::<String>(), said.len())
+                        format!(
+                            "{}…[{} chars]",
+                            said.chars().take(70).collect::<String>(),
+                            said.len()
+                        )
                     } else {
                         said
                     }
@@ -209,6 +214,12 @@ fn points(ev: &Evaluation<f64>, node: RecipeNodeId, key: EntityKey) -> Option<Ve
     };
     match key {
         EntityKey::Edge(e) => {
+            // A hole's rim between its two crossings of a plate edge ends
+            // on that edge's line and does not lie on it.
+            let curve = body.get_curve_geom(body.get_edge(e)?.curve)?;
+            if !matches!(curve.certified()?.carrier(), topo::Curve3::Line(..)) {
+                return None;
+            }
             let (a, b) = body.edge_vertices(e)?;
             Some(vec![at(a), at(b)])
         }
@@ -317,10 +328,45 @@ fn single() -> (Bench, Vec<Held>) {
     b.paint(b.plate, base);
     b.paint(c10, far);
     let held = vec![
-        Held { what: "fillet1", reader: Some(f1), at: c10, kind: EntityKind::Edge, on: TOP_FRONT },
-        Held { what: "paint@plate", reader: None, at: b.plate, kind: EntityKind::Face, on: LEFT },
-        Held { what: "paint@cut10", reader: None, at: c10, kind: EntityKind::Face, on: LEFT },
+        Held {
+            what: "fillet1",
+            reader: Some(f1),
+            at: c10,
+            kind: EntityKind::Edge,
+            on: TOP_FRONT,
+        },
+        Held {
+            what: "paint@plate",
+            reader: None,
+            at: b.plate,
+            kind: EntityKind::Face,
+            on: LEFT,
+        },
+        Held {
+            what: "paint@cut10",
+            reader: None,
+            at: c10,
+            kind: EntityKind::Face,
+            on: LEFT,
+        },
     ];
+    b.fresh_count();
+    (b, held)
+}
+
+/// One fillet selecting on the 5th cut's own output, and nothing else.
+fn on_the_fifth() -> (Bench, Vec<Held>) {
+    let mut b = chain();
+    let c5 = b.cuts[4];
+    let edge = one_on(&eval(&b.doc), c5, EntityKind::Edge, TOP_FRONT);
+    let f = b.fillet("fillet@cut5", c5, edge);
+    let held = vec![Held {
+        what: "fillet@cut5",
+        reader: Some(f),
+        at: c5,
+        kind: EntityKind::Edge,
+        on: TOP_FRONT,
+    }];
     b.fresh_count();
     (b, held)
 }
@@ -339,12 +385,24 @@ fn several(chained: bool) -> (Bench, Vec<Held>) {
     ] {
         let edge = one_on(&ev, c10, EntityKind::Edge, on);
         let f = b.fillet(what, c10, edge);
-        held.push(Held { what, reader: Some(f), at: c10, kind: EntityKind::Edge, on });
+        held.push(Held {
+            what,
+            reader: Some(f),
+            at: c10,
+            kind: EntityKind::Edge,
+            on,
+        });
     }
     for (what, on) in [("paintL@cut10", LEFT), ("paintR@cut10", RIGHT)] {
         let face = one_on(&ev, c10, EntityKind::Face, on);
         b.paint(c10, face);
-        held.push(Held { what, reader: None, at: c10, kind: EntityKind::Face, on });
+        held.push(Held {
+            what,
+            reader: None,
+            at: c10,
+            kind: EntityKind::Face,
+            on,
+        });
     }
     if chained {
         let f1 = held[0].reader.unwrap();
@@ -357,11 +415,23 @@ fn several(chained: bool) -> (Bench, Vec<Held>) {
                 selection: Operand::select(f1, vec![edge]),
             },
         );
-        held.push(Held { what: "chamferA", reader: Some(g1), at: f1, kind: EntityKind::Edge, on: BOTTOM_BACK });
+        held.push(Held {
+            what: "chamferA",
+            reader: Some(g1),
+            at: f1,
+            kind: EntityKind::Edge,
+            on: BOTTOM_BACK,
+        });
         let ev = eval(&b.doc);
         let edge = one_on(&ev, g1, EntityKind::Edge, TOP_BACK);
         let g2 = b.fillet("filletB", g1, edge);
-        held.push(Held { what: "filletB", reader: Some(g2), at: g1, kind: EntityKind::Edge, on: TOP_BACK });
+        held.push(Held {
+            what: "filletB",
+            reader: Some(g2),
+            at: g1,
+            kind: EntityKind::Edge,
+            on: TOP_BACK,
+        });
     }
     b.fresh_count();
     (b, held)
@@ -371,9 +441,10 @@ fn several(chained: bool) -> (Bench, Vec<Held>) {
 fn names_of(b: &Bench, h: &Held) -> Vec<StableName> {
     match h.reader {
         Some(reader) => match b.doc.node(reader) {
-            Some(Node::Fillet { selection, .. } | Node::Chamfer { selection, .. }) => {
-                b.doc.selection(*selection).map_or(Vec::new(), |s| s.names.clone())
-            }
+            Some(Node::Fillet { selection, .. } | Node::Chamfer { selection, .. }) => b
+                .doc
+                .selection(*selection)
+                .map_or(Vec::new(), |s| s.names.clone()),
             _ => Vec::new(),
         },
         None => b
@@ -438,8 +509,14 @@ fn report(b: &Bench, b0: &Bench, ev0: &Evaluation<f64>, held: &[Held]) -> usize 
         };
         let right = named_on(&ev, h.at, h.kind, h.on);
         let answer = resolve_with_prior(
-            RunCtx { doc: &b.doc, eval: &ev },
-            RunCtx { doc: &b0.doc, eval: ev0 },
+            RunCtx {
+                doc: &b.doc,
+                eval: &ev,
+            },
+            RunCtx {
+                doc: &b0.doc,
+                eval: ev0,
+            },
             site,
             &held_name,
         );
@@ -449,7 +526,11 @@ fn report(b: &Bench, b0: &Bench, ev0: &Evaluation<f64>, held: &[Held]) -> usize 
                     "  | {:<13} | {op} | resolves{}{} | live pieces on its place: {}",
                     h.what,
                     if kept { "" } else { " (REWRITTEN by the edit)" },
-                    if right.contains(&held_name) { ", right entity" } else { ", NOT the entity meant" },
+                    if right.contains(&held_name) {
+                        ", right entity"
+                    } else {
+                        ", NOT the entity meant"
+                    },
                     right.len()
                 );
             }
@@ -464,23 +545,43 @@ fn report(b: &Bench, b0: &Bench, ev0: &Evaluation<f64>, held: &[Held]) -> usize 
                 };
                 println!(
                     "  | {:<13} | {op} | offers {} (right one at {:?}) | rebind_suggestions {} (right one at {:?}) | live pieces on its place: {}",
-                    h.what, f.offers.len(), rank(&f.offers), sugg.len(), rank(&sugg), right.len()
+                    h.what,
+                    f.offers.len(),
+                    rank(&f.offers),
+                    sugg.len(),
+                    rank(&sugg),
+                    right.len()
                 );
                 if let ResolveError::Vanished { diagnosis, .. } = &f.error {
-                    println!("  |{:15}| diagnosis {}", "", clip(&format!("{diagnosis:?}"), 170));
+                    println!(
+                        "  |{:15}| diagnosis {}",
+                        "",
+                        clip(&format!("{diagnosis:?}"), 170)
+                    );
                 }
-                println!("  |{:15}| said: {}", "", clip(&f.error.spoken(&b.doc, &ev).to_string(), 330));
+                println!(
+                    "  |{:15}| said: {}",
+                    "",
+                    clip(&f.error.spoken(&b.doc, &ev).to_string(), 330)
+                );
                 for o in f.offers.iter().take(3) {
                     println!("  |{:15}| offer: {}", "", clip(&b.short(o), 160));
                 }
             }
             Ok(Resolution::Indeterminate(i)) => {
                 broken += 1;
-                println!("  | {:<13} | {op} | INDETERMINATE {}", h.what, clip(&format!("{:?}", i.standing), 100));
+                println!(
+                    "  | {:<13} | {op} | INDETERMINATE {}",
+                    h.what,
+                    clip(&format!("{:?}", i.standing), 100)
+                );
             }
             Err(refusal) => {
                 broken += 1;
-                println!("  | {:<13} | {op} | the resolve door refuses {refusal:?}", h.what);
+                println!(
+                    "  | {:<13} | {op} | the resolve door refuses {refusal:?}",
+                    h.what
+                );
             }
         }
     }
@@ -520,14 +621,23 @@ fn repair(mut b: Bench, ev0: &Evaluation<f64>, held: &[Held]) -> (usize, usize, 
             let names = names_of(&b, h);
             let stale: Option<StableName> = match h.reader {
                 Some(_) => names.into_iter().find(|n| table.lookup(n).is_none()),
-                None => names.into_iter().find(|n| *n == old && table.lookup(n).is_none()),
+                None => names
+                    .into_iter()
+                    .find(|n| *n == old && table.lookup(n).is_none()),
             };
             let Some(stale) = stale else { continue };
             let right = named_on(&ev, h.at, h.kind, h.on);
             match (&right[..], h.reader) {
                 ([to], reader) => {
                     let body = reader.map(|_| last(&b.doc, h.at));
-                    b.apply("rebind", &DocEdit::Rebind { body, from: stale, to: to.clone() });
+                    b.apply(
+                        "rebind",
+                        &DocEdit::Rebind {
+                            body,
+                            from: stale,
+                            to: to.clone(),
+                        },
+                    );
                     wrote.push(format!("{}: Rebind", h.what));
                 }
                 ([], _) => wrote.push(format!("{}: NOTHING LIVE THERE", h.what)),
@@ -545,7 +655,14 @@ fn repair(mut b: Bench, ev0: &Evaluation<f64>, held: &[Held]) -> (usize, usize, 
                 }
                 (several, None) => {
                     let body = last(&b.doc, h.at);
-                    b.apply("clear", &DocEdit::ClearAppearance { body, name: stale, kind: AttrKind::Color });
+                    b.apply(
+                        "clear",
+                        &DocEdit::ClearAppearance {
+                            body,
+                            name: stale,
+                            kind: AttrKind::Color,
+                        },
+                    );
                     for to in several {
                         b.paint(h.at, to.clone());
                     }
@@ -561,7 +678,11 @@ fn repair(mut b: Bench, ev0: &Evaluation<f64>, held: &[Held]) -> (usize, usize, 
                 && ev.appearance.is_lossless();
             for h in held {
                 if let Some(e) = h.reader.and_then(|r| fixture::own_failure(&ev, r)) {
-                    println!("  STILL REFUSES {}: {}", h.what, clip(&format!("{:?}", e.kind), 200));
+                    println!(
+                        "  STILL REFUSES {}: {}",
+                        h.what,
+                        clip(&format!("{:?}", e.kind), 200)
+                    );
                 }
             }
             println!(
@@ -581,7 +702,12 @@ fn case(title: &str, start: &(Bench, Vec<Held>), edit: impl FnOnce(&mut Bench)) 
     let ev0 = eval(&b0.doc);
     for h in held {
         if let Some(r) = h.reader {
-            assert!(ev0.stand(r).is_ok(), "{} builds at the start: {:?}", h.what, ev0.node_error(r));
+            assert!(
+                ev0.stand(r).is_ok(),
+                "{} builds at the start: {:?}",
+                h.what,
+                ev0.node_error(r)
+            );
         }
     }
     assert!(ev0.appearance.is_lossless());
@@ -606,7 +732,11 @@ fn insert_cut(b: &mut Bench) {
 #[test]
 fn a_insert_a_cut_mid_chain() {
     let start = single();
-    let after = case("A. insert a cut between 4 and 5 (one fillet, two paints)", &start, insert_cut);
+    let after = case(
+        "A. insert a cut between 4 and 5 (one fillet, two paints)",
+        &start,
+        insert_cut,
+    );
     // F: both names.
     let (b0, held) = &start;
     let ev0 = eval(&b0.doc);
@@ -616,16 +746,30 @@ fn a_insert_a_cut_mid_chain() {
     println!("\n== F. the filleted edge's StableName, read in cut10");
     println!("  before: {}", b0.short(&old));
     println!("  after:  {}", after.short(&new));
-    println!("  before, Debug ({} chars): {old:?}", format!("{old:?}").len());
-    println!("  after, Debug ({} chars): {new:?}", format!("{new:?}").len());
+    println!(
+        "  before, Debug ({} chars): {old:?}",
+        format!("{old:?}").len()
+    );
+    println!(
+        "  after, Debug ({} chars): {new:?}",
+        format!("{new:?}").len()
+    );
     println!("  before, Display: {old}");
     println!("  after, Display:  {new}");
 }
 
 #[test]
 fn a_insert_a_cut_mid_chain_with_more_selected() {
-    case("A5. insert a cut, FIVE selected on cut10", &several(false), insert_cut);
-    case("A7. insert a cut, five on cut10 and two chained", &several(true), insert_cut);
+    case(
+        "A5. insert a cut, FIVE selected on cut10",
+        &several(false),
+        insert_cut,
+    );
+    case(
+        "A7. insert a cut, five on cut10 and two chained",
+        &several(true),
+        insert_cut,
+    );
 }
 
 /// `id` deleted by the viewer's gesture, as one action.
@@ -639,7 +783,9 @@ fn gesture(b: &mut Bench, id: RecipeNodeId) {
         .iter()
         .map(|e| clip(&format!("{e:?}"), 24))
         .collect();
-    b.log.push(format!("ONE gesture; deletes {deleted:?}; hand-over edits {wrote:?}"));
+    b.log.push(format!(
+        "ONE gesture; deletes {deleted:?}; hand-over edits {wrote:?}"
+    ));
     let doc = b.doc.clone();
     let mut run = Recording::start(&doc, Tol::witness());
     splice.apply(&mut run).expect("the splice applies");
@@ -647,7 +793,8 @@ fn gesture(b: &mut Bench, id: RecipeNodeId) {
     b.edits += 1;
     for row in fixture::without_anonymous(&recorded.maintenance) {
         let said = format!("{row:?}");
-        b.maintenance.push(said.split([' ', '{']).next().unwrap().to_owned());
+        b.maintenance
+            .push(said.split([' ', '{']).next().unwrap().to_owned());
     }
     b.doc = recorded.doc;
 }
@@ -678,19 +825,40 @@ fn b_swap_two_cuts() {
 #[test]
 fn c_delete_a_cut() {
     let s = single();
-    case("C1. delete gesture on the Subtract cut5", &s, |b| gesture(b, b.cuts[4]));
-    case("C2. delete gesture on cut5's tool copy", &s, |b| gesture(b, b.tools[4]));
-    case("C2b. delete gesture on cut5's tool profile", &s, |b| gesture(b, b.profiles[4]));
-    case("C3. re-point cut6 by hand, then DeleteNode cut5", &s, delete_by_hand);
-    case("C4. DeleteNode cut5, then re-point cut6 by hand", &s, delete_first);
+    case("C1. delete gesture on the Subtract cut5", &s, |b| {
+        gesture(b, b.cuts[4])
+    });
+    case("C2. delete gesture on cut5's tool copy", &s, |b| {
+        gesture(b, b.tools[4])
+    });
+    case("C2b. delete gesture on cut5's tool profile", &s, |b| {
+        gesture(b, b.profiles[4])
+    });
+    case(
+        "C3. re-point cut6 by hand, then DeleteNode cut5",
+        &s,
+        delete_by_hand,
+    );
+    case(
+        "C4. DeleteNode cut5, then re-point cut6 by hand",
+        &s,
+        delete_first,
+    );
 }
 
 #[test]
 fn c_delete_a_cut_with_more_selected() {
-    for (title, start) in [("FIVE selected", several(false)), ("five and two chained", several(true))] {
-        case(&format!("C5 ({title}). delete gesture on cut5's tool"), &start, |b| {
-            gesture(b, b.tools[4]);
-        });
+    for (title, start) in [
+        ("FIVE selected", several(false)),
+        ("five and two chained", several(true)),
+    ] {
+        case(
+            &format!("C5 ({title}). delete gesture on cut5's tool"),
+            &start,
+            |b| {
+                gesture(b, b.tools[4]);
+            },
+        );
         case(&format!("C5 ({title}). by hand"), &start, delete_by_hand);
     }
 }
@@ -701,7 +869,11 @@ fn circle_arg(b: &mut Bench, hole: usize, arg: StepArg, to: f64) {
         &format!("h{} {arg:?} = {to}", hole + 1),
         &DocEdit::SetParam {
             node,
-            slot: SlotId::Profile { loop_: 0, step: 0, arg },
+            slot: SlotId::Profile {
+                loop_: 0,
+                step: 0,
+                arg,
+            },
             value: SlotValue::Formula(len(to)),
             fresh: Vec::new(),
         },
@@ -711,20 +883,30 @@ fn circle_arg(b: &mut Bench, hole: usize, arg: StepArg, to: f64) {
 #[test]
 fn d_change_a_hole() {
     let s = single();
-    case("D1. hole 5's radius 0.2 -> 0.3", &s, |b| circle_arg(b, 4, StepArg::Radius, 0.3));
-    case("D2. hole 5 moves to y = 0.05, through the filleted edge", &s, |b| {
-        circle_arg(b, 4, StepArg::CenterY, 0.05);
+    case("D1. hole 5's radius 0.2 -> 0.3", &s, |b| {
+        circle_arg(b, 4, StepArg::Radius, 0.3)
     });
+    case(
+        "D2. hole 5 moves to y = 0.05, through the filleted edge",
+        &s,
+        |b| {
+            circle_arg(b, 4, StepArg::CenterY, 0.05);
+        },
+    );
 }
 
 #[test]
 fn e_insert_a_fillet_early() {
-    case("E. a fillet of the top back edge between cuts 2 and 3", &single(), |b| {
-        let c2 = b.cuts[1];
-        let edge = one_on(&eval(&b.doc), c2, EntityKind::Edge, TOP_BACK);
-        let f = b.fillet("filletEARLY", c2, edge);
-        b.repoint(b.cuts[2], f);
-    });
+    case(
+        "E. a fillet of the top back edge between cuts 2 and 3",
+        &single(),
+        |b| {
+            let c2 = b.cuts[1];
+            let edge = one_on(&eval(&b.doc), c2, EntityKind::Edge, TOP_BACK);
+            let f = b.fillet("filletEARLY", c2, edge);
+            b.repoint(b.cuts[2], f);
+        },
+    );
 }
 
 /// The operations the delete gesture and the takeover write names in.
@@ -741,7 +923,9 @@ fn g_who_rewrites_names() {
     b.repoint(b.cuts[2], f);
     b.fresh_count();
     gesture(&mut b, f);
-    println!("\n== G1. insert the early fillet, then delete it by the gesture, repairing nothing between");
+    println!(
+        "\n== G1. insert the early fillet, then delete it by the gesture, repairing nothing between"
+    );
     println!("  {:?}", b.log);
     report(&b, &b0, &ev0, &held);
     let distinct: BTreeSet<_> = b.maintenance.iter().collect();
@@ -755,5 +939,274 @@ fn the_start_document_is_what_it_says() {
     let ev = eval(&b.doc);
     assert_eq!(held.len(), 3);
     let own = one_on(&ev, b.plate, EntityKind::Edge, TOP_FRONT);
-    assert!(matches!(own.path.first(), Some(RoleSeg::RimEdge(CapEnd::End, _))));
+    assert!(matches!(
+        own.path.first(),
+        Some(RoleSeg::RimEdge(CapEnd::End, _))
+    ));
+}
+
+#[test]
+fn h_a_selection_on_the_edited_cut_itself() {
+    let s = on_the_fifth();
+    case(
+        "A1. insert a cut between 4 and 5; the fillet selects on cut5 itself",
+        &s,
+        insert_cut,
+    );
+    case(
+        "D2'. hole 5 moves through the filleted edge; the fillet selects on cut5 itself",
+        &s,
+        |b| {
+            circle_arg(b, 4, StepArg::CenterY, 0.05);
+        },
+    );
+}
+
+#[test]
+fn h_the_hole_through_the_edge_and_back() {
+    let s = single();
+    case("D2 again, counting straight pieces only", &s, |b| {
+        circle_arg(b, 4, StepArg::CenterY, 0.05)
+    });
+    case(
+        "D3. hole 5 through the edge and back, repairing nothing between",
+        &s,
+        |b| {
+            circle_arg(b, 4, StepArg::CenterY, 0.05);
+            circle_arg(b, 4, StepArg::CenterY, 2.0);
+        },
+    );
+}
+
+#[test]
+fn h_the_delete_gesture_then_a_re_point_by_hand() {
+    let s = single();
+    println!("\n== C2 in full: what the gesture plans for cut5's tool");
+    let b = &s.0;
+    let plan = editor_core::continuation::splice(&b.doc, b.tools[4])
+        .unwrap()
+        .unwrap();
+    println!(
+        "  cut5 is {:?}, cut6 is {:?}, h6's copy is {:?}, cut4 is {:?}",
+        b.cuts[4], b.cuts[5], b.tools[5], b.cuts[3]
+    );
+    println!("  edits: {:?}", plan.edits);
+    println!("  cut6 before: {:?}", b.doc.node(b.cuts[5]));
+    let after = case(
+        "C2c. the gesture on cut5's tool, then cut6.from = cut4 by hand",
+        &s,
+        |b| {
+            gesture(b, b.tools[4]);
+            let ev = eval(&b.doc);
+            println!(
+                "  after the gesture alone, cut6: {:?}",
+                fixture::own_failure(&ev, b.cuts[5]).map(|e| &e.kind)
+            );
+            b.repoint(b.cuts[5], b.cuts[3]);
+        },
+    );
+    drop(after);
+    case(
+        "C2d. the gesture (five and two chained), then cut6.from = cut4 by hand",
+        &several(true),
+        |b| {
+            gesture(b, b.tools[4]);
+            b.repoint(b.cuts[5], b.cuts[3]);
+        },
+    );
+    // The refusal's own recourse: "repair the edge it derives from".
+    let mut b = s.0.clone();
+    insert_cut(&mut b);
+    let ev0 = eval(&s.0.doc);
+    let ev = eval(&b.doc);
+    let c5 = b.cuts[4];
+    let from = one_on(&ev0, c5, EntityKind::Edge, TOP_FRONT);
+    let to = one_on(&ev, c5, EntityKind::Edge, TOP_FRONT);
+    println!("\n== A, following the refusal's recourse: rebind the edge it derives from, at cut5");
+    for body in [Some(last(&b.doc, c5)), Some(last(&b.doc, b.cuts[9])), None] {
+        let answer = b.doc.apply(
+            &DocEdit::Rebind {
+                body,
+                from: from.clone(),
+                to: to.clone(),
+            },
+            Tol::witness(),
+        );
+        println!(
+            "  body {:?}: {}",
+            body.map(|v| b.var(v)),
+            answer.map_or_else(
+                |e| clip(&format!("refused: {e:?}"), 60),
+                |_| "applied".to_owned()
+            )
+        );
+    }
+}
+
+/// A placement's copy of a body, a fillet selecting on the copy, and the
+/// two actions that write names unasked: the takeover and the delete.
+#[test]
+fn i_the_takeover_and_the_delete_write_rebinds() {
+    let doc = ProfileDoc::empty_derived("perf-probe-takeover", Tol::witness());
+    let (doc, plate) = block(doc, (0.0, L), (0.0, W), H);
+    let (doc, copy) = fixture::insert(doc, fixture::stood(plate));
+    let edge = fixture::end_rim(&doc, plate, 0);
+    let (doc, _) = fixture::insert(
+        doc,
+        Node::Fillet {
+            radius: len(R),
+            selection: Operand::select(copy, vec![edge]),
+        },
+    );
+    let (doc, tool) = crate::blocks::block_on(doc, plate, (4.0, 5.0), (1.0, 2.0), -1.0, 3.0);
+    let (doc, cut) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: plate.into(),
+            tool: tool.into(),
+        },
+    );
+    let kinds = |edits: &[Edit]| -> Vec<String> {
+        edits
+            .iter()
+            .map(|e| clip(&format!("{e:?}"), 2000))
+            .collect()
+    };
+    let source = doc.copied_read(copy).expect("a placement reads a source");
+    let took = editor_core::take_over(
+        &doc,
+        &[source],
+        &Operand::Node(cut),
+        &Default::default(),
+        &editor_core::CancelToken::new(),
+        Tol::witness(),
+    )
+    .expect("the takeover applies");
+    println!("\n== G2. take_over(copy of the plate := cut), the edits it records");
+    for e in kinds(&took.edits) {
+        println!("  {e}");
+    }
+    println!(
+        "  maintenance: {:?}",
+        fixture::without_anonymous(&took.maintenance)
+    );
+    println!(
+        "  evaluation: every node builds: {}",
+        took.doc
+            .ids()
+            .iter()
+            .all(|&n| eval(&took.doc).stand(n).is_ok())
+    );
+    let plan = editor_core::continuation::splice(&took.doc, tool)
+        .unwrap()
+        .unwrap();
+    println!(
+        "== G3. then the delete gesture on the cut's tool, the edits it records before its deletes"
+    );
+    for e in kinds(&plan.edits) {
+        println!("  {e}");
+    }
+    let start = took.doc.clone();
+    let mut run = Recording::start(&start, Tol::witness());
+    plan.apply(&mut run).unwrap();
+    let done = run.finish().unwrap();
+    println!(
+        "  maintenance: {:?}",
+        fixture::without_anonymous(&done.maintenance)
+    );
+    let ev = eval(&done.doc);
+    println!(
+        "  every node builds: {}",
+        done.doc.ids().iter().all(|&n| ev.stand(n).is_ok())
+    );
+}
+
+/// A chain of blends alone, where the delete gesture does hand over: the
+/// plate, `filletE`, `chamferG` on it, `filletH` on that, a paint on
+/// `chamferG`'s output. Delete `filletE`.
+#[test]
+fn i_the_delete_gesture_in_a_chain_of_blends() {
+    let doc = ProfileDoc::empty_derived("perf-probe-blends", Tol::witness());
+    let (doc, plate) = block(doc, (0.0, L), (0.0, W), H);
+    let mut b = Bench {
+        doc,
+        label: BTreeMap::from([(plate, "plate".to_owned())]),
+        plate,
+        tools: Vec::new(),
+        profiles: Vec::new(),
+        cuts: Vec::new(),
+        edits: 0,
+        maintenance: Vec::new(),
+        log: Vec::new(),
+    };
+    let edge = |b: &Bench, at, on| one_on(&eval(&b.doc), at, EntityKind::Edge, on);
+    let name = edge(&b, plate, TOP_BACK);
+    let e = b.fillet("filletE", plate, name);
+    let name = edge(&b, e, TOP_FRONT);
+    let g = b.fillet("filletG", e, name);
+    let name = edge(&b, g, BOTTOM_FRONT);
+    let h = b.fillet("filletH", g, name);
+    let name = edge(&b, h, BOTTOM_BACK);
+    let i = b.fillet("filletI", h, name);
+    let face = one_on(&eval(&b.doc), g, EntityKind::Face, LEFT);
+    b.paint(g, face);
+    let held = vec![
+        Held {
+            what: "filletG",
+            reader: Some(g),
+            at: e,
+            kind: EntityKind::Edge,
+            on: TOP_FRONT,
+        },
+        Held {
+            what: "filletH",
+            reader: Some(h),
+            at: g,
+            kind: EntityKind::Edge,
+            on: BOTTOM_FRONT,
+        },
+        Held {
+            what: "filletI",
+            reader: Some(i),
+            at: h,
+            kind: EntityKind::Edge,
+            on: BOTTOM_BACK,
+        },
+        Held {
+            what: "paint@G",
+            reader: None,
+            at: g,
+            kind: EntityKind::Face,
+            on: LEFT,
+        },
+    ];
+    b.fresh_count();
+    let b0 = b.clone();
+    let ev0 = eval(&b0.doc);
+    println!(
+        "\n== G4. plate > filletE > filletG > filletH > filletI, paint on G; delete filletE by the gesture"
+    );
+    let plan = editor_core::continuation::splice(&b.doc, e)
+        .unwrap()
+        .unwrap();
+    println!(
+        "  hand-over edits: {:?}",
+        plan.edits
+            .iter()
+            .map(|x| clip(&format!("{x:?}"), 700))
+            .collect::<Vec<_>>()
+    );
+    gesture(&mut b, e);
+    println!("  maintenance: {:?}", b.maintenance);
+    for (what, node) in [("filletG", g), ("filletH", h), ("filletI", i)] {
+        let ev = eval(&b.doc);
+        let why = fixture::own_failure(&ev, node).map(|x| clip(&format!("{:?}", x.kind), 60));
+        println!("  {what}: builds {}, {why:?}", ev.stand(node).is_ok());
+    }
+    let mut left = held;
+    // filletG now reads the plate, so its reference has moved.
+    left[0].at = plate;
+    left.remove(0);
+    report(&b, &b0, &ev0, &left);
+    repair(b, &ev0, &left);
 }
