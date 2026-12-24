@@ -1191,6 +1191,21 @@ impl<T: Real> Curve3<T> {
         }
     }
 
+    /// **A spline's knot spans' ends**, ascending in the carrier's
+    /// parameter: a clamped one's over its domain, a loop's over its base
+    /// turn ([`PeriodicNurbs3::turn_breaks_in`]). `None` for a closed form,
+    /// which is one piece.
+    #[must_use]
+    pub fn knot_breaks(&self) -> Option<Vec<T>> {
+        match self {
+            Curve3::Nurbs(net) => Some(net.knot_values().breakpoints().collect()),
+            Curve3::Periodic(turn) => Some(turn.turn_breaks_in()),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                None
+            }
+        }
+    }
+
     /// **The carrier read as a circle**: its own [`Circle`] (the sibling of
     /// [`Self::as_line`]), `None` for
     /// every other kind.

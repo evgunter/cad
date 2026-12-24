@@ -82,7 +82,7 @@ pub(crate) fn foot(
     seed: Point3<f64>,
     band: Band,
 ) -> Result<(f64, f64), SsiError> {
-    crate::stopped_foot::foot(s.project(seed), band, MarchRead::SeedFoot)
+    crate::stopped_foot::nearest_foot(s.project(seed), band, MarchRead::SeedFoot)
         .map(|f| (f.iterate().u, f.iterate().v))
         .map_err(|run| SsiError::FootPointInconclusive {
             t: f64::NAN,
@@ -422,5 +422,39 @@ impl<T: Copy> Banked<T> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use geom_core::spline::KnotVector;
+
+    /// **The march's seed takes no far foot that wasn't read for the
+    /// nearest**: a metre over a flat net, one of whose far corners is no
+    /// number. Red against the seed's foot read by
+    /// [`crate::stopped_foot::foot`].
+    #[test]
+    fn a_seed_whose_far_foot_was_not_read_for_the_nearest_is_refused() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let over = |corner: f64| {
+            let rows = [(0.0, 0.0), (1.0, 0.0), (2.0, corner)];
+            let flat = NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                rows.into_iter()
+                    .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+                    .collect(),
+                vec![1.0; 6],
+            )
+            .unwrap();
+            foot(&flat, Point3::new(0.25, 0.5, 1.0), band)
+        };
+        assert_eq!(over(0.0).ok(), Some((0.125, 0.5)));
+        assert!(matches!(
+            over(f64::NAN),
+            Err(SsiError::FootPointInconclusive { .. })
+        ));
     }
 }
