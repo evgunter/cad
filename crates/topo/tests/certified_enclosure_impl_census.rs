@@ -158,7 +158,7 @@ struct Roster {
 }
 
 /// The rosters, one per door value in the tree.
-const ROSTERS: [Roster; 11] = [
+const ROSTERS: [Roster; 12] = [
     Roster {
         door: "AnchorPlace",
         file: "crates/geom-brep/src/extent.rs",
@@ -192,6 +192,12 @@ const ROSTERS: [Roster; 11] = [
              `f64`, not a certification right, so a new `CertifiedEnclosure` impl forms no \
              `OffsetFitLane` and owes this roster nothing",
         ),
+    },
+    Roster {
+        door: "DraftDoor",
+        file: "crates/topo/src/props.rs",
+        helper: "holds_the_certified_draft_door",
+        formed: Formed::CertifyingScalars,
     },
     Roster {
         door: "QuadLane",

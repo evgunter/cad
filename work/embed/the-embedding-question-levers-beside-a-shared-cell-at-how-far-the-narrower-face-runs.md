@@ -276,3 +276,12 @@ waits on. Main's gate, tier 3's kept far run, is unchanged on this head.
 ## Closed
 
 Landed with PR 8408 (`embed/near-run`), merged 2026-12-20 (`a2e32723fa`) after a dual review (letter H; `docs/second-reviewer-log/rows/PR-8408.md`). It builds the first and the third of `[topology.tiers]`' three distances beside what two faces share, in `topo::clearance::part_distance::ask`: a part off what they share, and neither face wholly within the other's band. They run before the walk, and their refusal is held (Ev's ruling B on PR 8452). Main's certificate gate stays in. The second distance is its own unit, `the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`, and its fork is `[ev]` PR 9619.
+
+## 2026-12-14: the extent's rows are gone (`embed/contact-depth`, PR 8634)
+
+The question reads no extent (PRs 8533, 8537, 8634): `extent_of`, the
+test-only `parts` it fed and the question's kept runs are removed, and
+with them the rows that read only them, among them
+`the_pairs_sines_are_summed_and_each_side_is_its_enclosures_sign` and
+`an_eared_strip_in_band_reads_its_ears_run`. The fold and the flat strip
+rows are kept, ported to read no run.

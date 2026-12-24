@@ -724,8 +724,8 @@ class SelectRefusal(PncadError):
     """`Evaluation.select_where` could not answer — the Rust door's
     own typed refusal, crossing under its own name.
 
-    `reason` is `in_band`, `tied_disagrees`, `unreadable`,
-    `frame_refused` (a candidate's body could not be read into the
+    `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
+    (a face whose lean nothing bounds), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
@@ -2542,6 +2542,44 @@ class Node:
         `DocEdit.set_param`; a designation that has come to denote the
         wrong face is repaired by `DocEdit.rebind`.
         """
+
+    @staticmethod
+    def draft(
+        target: _BodyArg,
+        walls: list[str],
+        neutral: _PoseRead,
+        pull: _PoseRead,
+        angle: _AngleArg,
+    ) -> Node:
+        """Tilt plane walls of `target` so that each makes `angle` with
+        the `pull`, turning about the line it meets the `neutral` plane
+        in.
+
+        `walls` is face names as TEXT, in any order; a repeat keeps its
+        first occurrence. `neutral` is a plane, or a frame's coordinate
+        plane read through its role; its normal may point either way.
+        `pull` is a direction or an axis, or a role that is one
+        (`RoleRead(plane, "normal")`). Both read `target`'s space alone,
+        as a split's tool does.
+
+        `angle` is the wall's OWN angle with the pull afterwards, not an
+        amount added to the lean it had. A positive angle turns the
+        wall's outward normal toward the pull, so an outside wall and a
+        pocket's wall drafted together both release along it; at zero the
+        wall is parallel to the pull.
+
+        The drafted body keeps `target`'s names for every face, edge and
+        vertex. A name of the wrong kind, or a plane or pull of the wrong
+        kind, refuses at the insert; an unresolvable name
+        (`select_resolve`), an empty selection, a curved wall or
+        neighbour, a plane that misses a wall, or walls that run into
+        each other (`draft`) refuse typed at `evaluate`, each naming its
+        walls as the document does. `angle` mints a literal in the node's
+        `draft_angle` slot, and the plane and the pull are its `neutral`
+        and `pull` slots, each a pose's `Var`, all moved by
+        `DocEdit.set_param`; a wall that
+        has come to denote the wrong face is repaired by
+        `DocEdit.rebind`."""
 
     @staticmethod
     def fillet(target: _BodyArg, radius: _LengthArg, selection: list[str]) -> Node:
@@ -4399,8 +4437,8 @@ class DocEdit:
         site no selection holds (a mate's heads, an appearance key).
 
         THE name repair, and the only one. A selection stores stable
-        names — a fillet's edges, a chamfer's, a shell's open faces —
-        and an upstream edit can leave one denoting something else or
+        names — a fillet's edges, a chamfer's, a shell's open faces, a
+        draft's walls — and an upstream edit can leave one denoting something else or
         nothing at all. This says what it now denotes, ONCE: no alias
         table persists and nothing follows automatically, so a second
         name needing the same repair is a second edit. Each rewritten
@@ -4714,7 +4752,7 @@ class Doc:
 
         The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
-        `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
+        `shell`, `draft`, `split`, `mirror`, `union`, `intersect`, `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,
         `instantiate_part`, `measure`, `assertion`.
 
@@ -5712,6 +5750,19 @@ class Cmp:
     Greater: Final[Cmp]
     Less: Final[Cmp]
 
+class Lean:
+    """How a face leans against `GeomPred.face_lean`'s pull, by the normal
+    pointing out of the material. Every face it reads is exactly one:
+    `With` the pull and nowhere against it (a drafted wall, the cap the
+    pull is named by), `Against` it and nowhere with it (an undercut
+    wall, the cap at the other end), `Parallel` to it (an undrafted
+    wall), or `Both` in different parts (a rod lying across the pull)."""
+
+    With: Final[Lean]
+    Against: Final[Lean]
+    Parallel: Final[Lean]
+    Both: Final[Lean]
+
 class SegPat:
     """A pattern over ONE role segment: which variant, which side,
     what its sub-name arguments look like."""
@@ -5769,9 +5820,9 @@ class GeomPred:
 
     The atoms split EXACT/DECIDED and the split is typed, not
     flattened: the three kind atoms read the carrier's enum tag —
-    total, cannot refuse — while `plane_distance` is a real length
-    comparison through the margin funnel, whose in-band candidates
-    refuse as `SelectRefusal` rather than being silently included or
+    total, cannot refuse — while `plane_distance` and `face_lean` are
+    real length comparisons through the margin funnel, whose in-band
+    candidates refuse as `SelectRefusal` rather than being silently included or
     dropped."""
 
     @staticmethod
@@ -5809,6 +5860,32 @@ class GeomPred:
         `SelectRefusal` (`not_a_length`) at `select_where`. Nor is
         there a document to read a name against, so a formula that
         writes one refuses here: `EvalError`, `unlowered_name`."""
+
+    @staticmethod
+    def face_lean(pull: str, leans: Lean | list[Lean]) -> GeomPred:
+        """DECIDED: how the face leans against a pull direction is one of
+        these leans. A list is a set, and an empty list matches nothing:
+        `Lean.Parallel` is the walls still to draft,
+        `[Lean.Against, Lean.Both]` every face that leans back anywhere
+        (the undercuts, and the cap away from the pull), and
+        `[Lean.With, Lean.Parallel]` all that a half drawn off along the
+        pull releases.
+
+        The pull is the way the planar face `pull` faces: its outward
+        normal, so the rule moves with the body. `pull` is named as
+        `plane_distance`'s `face` is, and refuses as it does. The
+        opposite pull is asked for by the opposite `Lean`s.
+
+        A face leans one way where one of its steepest lines moves more
+        than ε sideways as it leans that way: on a planar wall, the sine
+        of its lean times its longest such line. The whole face answers,
+        never its surface past its edges. It refuses `SelectRefusal`
+        wherever the answer could change whether the face is in the set:
+        `in_band` between ε and K·ε, and on a face whose run is
+        bounded too loosely to say, though its lean may not be in doubt;
+        `lean_unread` on a spline or a spindle face. Putting `surface_kind` ahead of this atom
+        leaves the faces of the other kinds out of the answer, so look at
+        them by themselves."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name
@@ -6842,9 +6919,9 @@ class Evaluation:
 
         Raises `SelectRefusal`, typed, where the Rust door refuses:
         exact atoms are total, but a decided atom's in-band margin, a
-        tied name whose candidates disagree, or an unreadable
-        candidate refuse rather than silently including or dropping
-        anything."""
+        tied name whose candidates disagree, an unreadable candidate, or
+        a face whose lean nothing bounds refuse rather than silently
+        including or dropping anything."""
     def face_frame(self, node: NodeId | Var | IndexedRead, name: str) -> Pose:
         """Where the named face SITS — its carrier's frame, as of THIS
         evaluation. The forward twin of the materializers: they hand

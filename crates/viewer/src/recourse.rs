@@ -829,6 +829,8 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::Naming { .. }
         | K::Shell { .. }
         | K::ShellLaneUnsupported { .. }
+        | K::Draft { .. }
+        | K::DraftLaneUnsupported { .. }
         | K::WitnessBifurcation { .. }
         | K::SpaceMismatch { .. }
         | K::CrossingUnverified { .. }

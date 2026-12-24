@@ -4393,8 +4393,10 @@ fn chords_of(curve: Curved, chord: f64) -> Option<usize> {
 /// vertex's the closing one, or none at an open path's tip — `None` for
 /// a line, the stored carrier and sweep for an arc — so this reads the
 /// loop exactly as the kernel stores it, and every point along an arc is
-/// the kernel's own evaluation of it ([`Arc2::point_from`],
-/// [`Ellipse2::point_from`], from the segment's start vertex).
+/// the kernel's own evaluation of it
+/// ([`Arc2::point_from`](pncad::geom_core::Arc2::point_from),
+/// [`Ellipse2::point_from`](pncad::geom_core::Ellipse2::point_from), from
+/// the segment's start vertex).
 ///
 /// # Errors
 ///

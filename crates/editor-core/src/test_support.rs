@@ -1174,6 +1174,8 @@ pub enum VerbatimKind {
     Intact,
     /// `VerbatimEdge::Reflected`: a mirror's image.
     Reflected,
+    /// `VerbatimEdge::Drafted`: a drafted body's cells.
+    Drafted,
     /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
     Copied,
 }
@@ -1188,11 +1190,12 @@ pub enum VerbatimKind {
 /// (`tests/names_verbatim_edge_evaluator.rs`). The match has no
 /// wildcard, so an edge kind added to `VerbatimEdge` does not compile
 /// until it is mirrored here.
-pub fn verbatim_kind<P>(node: &Node<P>) -> Option<VerbatimKind> {
+pub fn verbatim_kind<P>(doc: &crate::doc::Doc<P>, node: &Node<P>) -> Option<VerbatimKind> {
     use crate::names::VerbatimEdge;
-    Some(match crate::names::verbatim_edge(node)? {
+    Some(match crate::names::verbatim_edge(doc, node)? {
         VerbatimEdge::Intact { .. } => VerbatimKind::Intact,
         VerbatimEdge::Reflected { .. } => VerbatimKind::Reflected,
+        VerbatimEdge::Drafted { .. } => VerbatimKind::Drafted,
         VerbatimEdge::Copied { .. } => VerbatimKind::Copied,
     })
 }
