@@ -464,7 +464,7 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// `face`'s cover, read on first ask, once per reader, with the
     /// question whether it holds the face's stored points asked once
     /// beside it. A plane face's cover is the convex hull of its
-    /// boundary's edge covers, each hulled with its stored ends
+    /// boundary's edge covers, each holding its stored ends
     /// ([`crate::cover::face_cover`]: a plane bounds no region whole), so
     /// it holds every stored vertex by its construction, to rounding. The
     /// hold is decided on the nearest distance charged that rounding
@@ -511,7 +511,7 @@ fn held<T: geom_brep::ScalarLanes>(
     assert!(
         !matches!(surface, Some(Surface::Plane { .. })),
         "{}: its plane face's cover, the convex hull of its boundary's edge covers each \
-         hulled with its stored ends, does not hold a stored vertex of the face, past the \
+         holding its stored ends, does not hold a stored vertex of the face, past the \
          rounding its distance is charged",
         EntityId::Face(face)
     );
@@ -1167,7 +1167,7 @@ mod wedge_reach_rows {
 
     /// **A plane face's cover that misses one of its stored vertices is
     /// the kernel's bug, and panics**: the cover is the convex hull of
-    /// the face's boundary's edge covers, each hulled with its stored
+    /// the face's boundary's edge covers, each holding its stored
     /// ends, so a miss can be only the cover's. A cover standing a metre
     /// off the face's one vertex stands in for one.
     #[test]

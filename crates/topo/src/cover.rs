@@ -825,8 +825,8 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
 }
 
 /// **An upper bound on `x·e` over `face`**, `e` unit: the greatest of its
-/// boundary's support along `e` ([`boundary_cover`]: each edge's carrier
-/// over its own span, hulled with its ends) and `x·e` at its carrier's
+/// boundary's support along `e` ([`boundary_cover`]: each edge's cover,
+/// [`edge_cover_of`]) and `x·e` at its carrier's
 /// crests ([`carrier_crests`]), less each placed definitely out of the
 /// face ([`crest_off_face`]). A face with an
 /// outline ([`outer_bounds`]) is compact, and a linear function's greatest

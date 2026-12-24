@@ -31,9 +31,14 @@ read through it. These do not.
   line's points at the two ends of its interval.
 - `link.rs`, a cone's touch along an edge: which side of the apex the edge's
   ends stand on.
+- `census.rs`, `meetings`: a loop's straight edge that has no certified curve,
+  between its two loop ends. It has no description to give it two planes.
 
 **They read the stored line:**
 
+- `boolean/face_reading.rs`, the place beside a boundary edge that was left
+  undecided: it reads that edge on `member.curve`, and keeps no parameter of
+  it.
 - `face_boundary.rs`, `FaceBoundary::stored_spans`: the boolean's crossing pass
   (`carrier_cross.rs`, `read_boundary`), which keeps the parameter that it finds
   and splits the edge there.
@@ -52,13 +57,15 @@ both cured there.
 
 **What it costs.** Over a box a chord's direction is as wide as the box over the
 edge's length, so these leave undecided what the door decides. At `f64` the
-door's line is the chord, so nothing differs from the readers of the bare one.
+door's line is the chord, drawn from the edge's first vertex, so it differs from
+the bare one by rounding at most, where a reader draws that in its loop's order.
 No document has been seen to lose a leaf to it.
 
 **What moving one risks.** The door's reading is the chord's own expression with
 a value no wider, so what the bare chord certifies should stay certified. That is
-measured on the readers that PR 10137 moved (400 random blocks and 2,000 random
-splits and booleans, none lost), and not on these.
+measured on the readers that PR 10137 moved (none of main's certificates lost
+on 1,600 generated models, 400 random pairs of blocks and 160 random booleans),
+and not on these.
 
 **What done is.** Each takes the edge's course, the ones that keep a parameter
 hand it on in the frame that the operation splits in, and a type tells the two
