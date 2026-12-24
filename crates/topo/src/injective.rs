@@ -3358,8 +3358,7 @@ fn tie_alone<'a>(x: &Piece<'a>, y: &Piece<'_>, near: &Near) -> Option<(VertexKey
 /// short enough cell may read:
 /// - a face leaning along the ray on one side of `ψ`. The arm asks that lean
 ///   to be zero at the band over the cell's reach ([`opening`]); here it is
-///   levered at the tie's arm. At any lean a body is likely to have, a cell
-///   short enough is at the walk's depth floor or under it;
+///   levered at the tie's arm. LEANTEXT;
 /// - a curve off `ψ` past the band over this cell's part of it.
 ///
 /// **Why the arm may be asked where [`past_read`] may not.** The
@@ -25637,7 +25636,7 @@ pub(crate) fn pencil_plane_read(
 ///
 /// With such a point the sub-pair holding it on both sides exists at
 /// every depth and both its parts are stuck there again, so no split
-/// reaches a certificate and the walk would refuse at its depth floor.
+/// reaches a certificate, however fine the walk goes.
 /// Without one, a split parts what the two are stuck at: a part that has
 /// shed its vertex may be presented, and the other's carrier then signs
 /// it. So this is a cost guard that only refuses what exhaustion would,

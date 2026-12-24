@@ -354,10 +354,15 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
 
 /// The embedding question over `faces` of `built`, tier 3 having passed.
 fn ask(what: &str, built: &Built, faces: Vec<FaceKey>) -> Embedding {
+    ask_within(what, built, faces, budgets())
+}
+
+/// [`ask`] within `budgets`.
+fn ask_within(what: &str, built: &Built, faces: Vec<FaceKey>, budgets: Budgets) -> Embedding {
     let band = Band::linear(tol()).unwrap();
     let geometric = crate::geometric(&built.body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 passes: {e:?}"));
-    crate::clearance::embedded(&geometric, faces, band, budgets()).verdict
+    crate::clearance::embedded(&geometric, faces, band, budgets).verdict
 }
 
 /// The pair holding the shared edge refuses of its own reading: a part
@@ -456,42 +461,118 @@ const SHORT_CORNER_FACES: &Faces = &[
     ("n5", &["Q1", "Q2", "N"]),
 ];
 
-/// The poses [`the_short_corner`] is built in: every one of [`poses`] at
-/// `f64`, down to an ε of `1e-9`. A face beside the short edge is a sliver,
-/// whose Newell plane does not close within the band at `Interval`, nor at a
-/// finer ε ([`plane_refusal`]).
-fn short_corner_poses() -> Vec<Pose> {
+/// The poses [`the_short_corner`] is built in for `row`: every one of
+/// [`poses`] at `f64`, down to an ε of `1e-9`. A face beside the short edge
+/// is a sliver, whose Newell plane does not close within the band at
+/// `Interval`, nor at a finer ε ([`plane_refusal`]): `row` stands down there.
+fn short_corner_poses(row: &str) -> Vec<Pose> {
     if SCALAR == "f64" && tol().eps() >= 1e-9 {
-        poses()
-    } else {
-        Vec::new()
+        return poses();
     }
+    test_utils::vacuity::stood_down(
+        row,
+        &format!(
+            "at {SCALAR} and ε {:e} the slivers beside the short edge have no plane",
+            tol().eps()
+        ),
+    );
+    Vec::new()
 }
 
 /// **A corner whose edge is a few hundred ε long is certified, on faces a
-/// metre across**: `F` against `G` of [`the_short_corner`] at `d = 300ε`,
+/// metre across**, and one of 40ε: `F` against `G` of [`the_short_corner`],
 /// either first, `Embedded` in every pose. A cell parts the two at `V` once
 /// it holds the corner and not the short edge's end; the depth floor, a
 /// share of the face, stops well above that. Red where the walk does not
-/// split past the floor (`FINE_SPLITS`).
+/// split past the floor (`FINE_SPLITS`), or splits only cells wider than 64ε
+/// there (`FINE_CELL`).
 #[test]
 fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
-    let d = 300.0 * tol().eps();
-    for pose in short_corner_poses() {
-        let built = the_short_corner(d, false, pose);
-        for faces in [["F", "G"], ["G", "F"]] {
-            let pair = ask(
-                pose.name,
-                &built,
-                faces.map(|name| built.faces[name]).to_vec(),
-            );
-            assert!(
-                matches!(pair, Embedding::Embedded),
-                "{}, {faces:?}: {pair:?}",
-                pose.name
-            );
+    for pose in short_corner_poses("a corner read past the depth floor") {
+        for d in [300.0, 40.0] {
+            let built = the_short_corner(d * tol().eps(), false, pose);
+            for faces in [["F", "G"], ["G", "F"]] {
+                let of = faces.map(|name| built.faces[name]).to_vec();
+                let pair = ask(pose.name, &built, of);
+                assert!(
+                    matches!(pair, Embedding::Embedded),
+                    "{}, {d}ε, {faces:?}: {pair:?}",
+                    pose.name
+                );
+            }
         }
     }
+}
+
+/// The corner of 300ε as built, asked within `budgets`, where the depth
+/// floor stops above its edge: at an ε of `1e-9`. `None` where `row` stands
+/// down.
+fn the_corner_past_the_floor(row: &str) -> Option<impl Fn(Budgets) -> Embedding> {
+    if SCALAR != "f64" || (tol().eps() - 1e-9).abs() > 1e-12 {
+        test_utils::vacuity::stood_down(
+            row,
+            &format!(
+                "at {SCALAR} and ε {:e} the corner is not built, or needs no split past the floor",
+                tol().eps()
+            ),
+        );
+        return None;
+    }
+    let built = the_short_corner(300.0 * tol().eps(), false, POSES[0]);
+    let of = ["F", "G"].map(|name| built.faces[name]).to_vec();
+    Some(move |budgets| ask_within(POSES[0].name, &built, of.clone(), budgets))
+}
+
+/// **A deeper depth dial never loses an answer a shallower one gives**: the
+/// corner is refused at 39, a floor of the caller's own, and `Embedded` at
+/// 40 and at every deeper one. Red where the splits past the floor are
+/// granted at the shipped depth alone, or at any.
+#[test]
+fn a_corner_read_past_the_floor_is_read_at_every_deeper_dial() {
+    let Some(asked) = the_corner_past_the_floor("the corner at each depth dial") else {
+        return;
+    };
+    for (max_cell_depth, embedded) in [(39, false), (40, true), (41, true), (44, true), (48, true)]
+    {
+        let got = asked(Budgets {
+            max_cell_depth,
+            ..budgets()
+        });
+        let as_said = match got {
+            Embedding::Embedded => embedded,
+            Embedding::Refused(EngineRefusal::Uncertified { .. }) => !embedded,
+            _ => false,
+        };
+        assert!(as_said, "at {max_cell_depth}: {got:?}");
+    }
+}
+
+/// **A question stopped after it has split past the floor refuses by the
+/// floor**, by the first pair it met there: over every pair budget from one
+/// that stops the corner above the floor to one that certifies it, it is
+/// refused by the budget, then by the floor, then `Embedded`. Red where the
+/// refusal named is the last pair's, which is the budget's.
+#[test]
+fn a_question_stopped_past_the_floor_refuses_by_the_floor() {
+    let Some(asked) = the_corner_past_the_floor("the refusal named past the floor") else {
+        return;
+    };
+    let mut told: Vec<&str> = (140..=200)
+        .map(|max_cell_pairs| {
+            let got = asked(Budgets {
+                max_cell_pairs,
+                ..budgets()
+            });
+            match got {
+                Embedding::Refused(EngineRefusal::Budget { .. }) => "the pair budget",
+                Embedding::Refused(EngineRefusal::Uncertified { .. }) => "the floor",
+                Embedding::Embedded => "embedded",
+                _ => panic!("within {max_cell_pairs} pairs: {got:?}"),
+            }
+        })
+        .collect();
+    told.dedup();
+    assert_eq!(told, ["the pair budget", "the floor", "embedded"]);
 }
 
 /// **A face crossing another just past a corner's short edge is never
@@ -505,7 +586,7 @@ fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
 /// leaves the corner refuses the pair.
 #[test]
 fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
-    for pose in short_corner_poses() {
+    for pose in short_corner_poses("a crossing past a short edge") {
         for d in [17.0, 40.0, 300.0] {
             let built = the_short_corner(d * tol().eps(), true, pose);
             for faces in [["F", "G"], ["G", "F"]] {

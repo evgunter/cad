@@ -23,7 +23,8 @@ refuses, on valid bodies.
 cell still wider than `FINE_CELL` = 16 ε may be split, and one question may
 take `FINE_SPLITS` = 2,048 such splits. A question that spends them refuses
 as it does at the floor, naming the pair it met there first. A caller that
-dials a floor of its own is answered at it.
+dials a shallower floor is answered at it; at the shipped one or a deeper one
+the splits past it are granted.
 
 ## What was measured
 
@@ -39,8 +40,8 @@ gate's branch, with the floor alone and with the splits past it:
   vertex. It is cause 13 of
   `fourteen-bodies-refused-where-two-faces-meet-at-one-vertex` (branch
   `embedgate/tangent-at-a-vertex`), which this unit closes. The next is 586, a
-  plate's reflex corner beside a short edge at `1e-12`, and 533 is a corner
-  edge of 300 ε.
+  plate's reflex corner beside a short edge at `1e-12`, and 533 is the two bosses
+  beside a hole's long edge, whose corner edge is 300 ε.
 - 4 ε in place of 16 frees the same tests; 64 ε loses both reflex corners at
   `1e-12`.
 - With the faces in reverse order every question gives the same answer in the
@@ -58,5 +59,8 @@ gate's branch, with the floor alone and with the splits past it:
 - Which cells are split past the floor is the walk's order, so near the
   allowance the order of the faces may decide whether there is an answer. None
   measured did.
-- A question that no finer cell can answer costs up to 2,048 more splits before
-  it refuses.
+- A question that no finer cell can answer costs more before it refuses. The
+  2,048 bounds how finely it reads and not its work: a split past the floor may
+  leave cells above it, whose splits are not counted. Two bodies that spent the
+  allowance went from 1,261 splits to 3,794. The pair budget bounds the work, as
+  before.
