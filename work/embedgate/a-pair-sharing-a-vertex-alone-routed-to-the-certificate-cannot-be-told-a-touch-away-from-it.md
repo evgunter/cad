@@ -177,7 +177,8 @@ and the pair budget, both named in the refusal.
   each benign;
 - a per-pair depth (`VertexAloneDepth`, 56), a cap on fineness: at 56 it
   changed a slow-set result,
-  `record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`
+  `record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded`
+  (a typed refusal then, and named for it)
   at 1e-6, refused on the cap before its typed refusal (its walk reaches
   a vertex-alone pair 76 splits deep first). A pair's split count is held
   near twice the cell depth floor (80) by that floor, so a cap sparing

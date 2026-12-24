@@ -3417,61 +3417,70 @@ fn crossing_wedge() -> Part {
     )
 }
 
+/// A drum and `part`, a wedge whose edge crosses the drum's top rim at
+/// `(0, −1, 1)` as [`crossing_wedge`]'s does, asked with that meeting tied
+/// and with nothing tied.
+fn crossed_drum(part: Part) -> (Embedding, Embedding) {
+    let at = Point3::new(0.0, -1.0, 1.0);
+    let (body, corners, top) = drum_and_parts(&[part]);
+    let end = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
+        .map(|(v, _)| v)
+        .expect("the wedge edge's far end");
+    let edge = edge_between(&body, corners[0], end);
+    let ties = RecordTies {
+        meetings: vec![crate::rest_facts::MeetingTie {
+            edges: [top, edge],
+            at,
+            params: [param_of(&body, top, at), param_of(&body, edge, at)],
+        }],
+        ..RecordTies::default()
+    };
+    (
+        verdict_tied(&body, ties),
+        verdict_tied(&body, RecordTies::default()),
+    )
+}
+
 /// **A line crossing a drum's rim circle, decided, is cut there on all
-/// four faces, and the question refuses it typed at the shared vertex.**
-/// The unit drum and [`crossing_wedge`], one solid, the meeting kept by
-/// hand as tier 3′ keeps a decided record's, asked of the question
-/// directly: the wedge's edge is cut on its two planar faces, the circle
-/// on the drum's top (a plane) and on its wall (a cylinder, on which the
-/// circle is a coordinate line), under one name. Tied, it refuses
-/// `Uncertified` at the shared vertex (`Departure`): the departure has
-/// no separator through a line and an arc
-/// (`work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`),
-/// the unit's known refusal, never `Embedded`. Untied: `Crosses`. With a
+/// four faces, and the two solids are embedded.** The unit drum and
+/// [`crossing_wedge`], one solid, the meeting kept by hand as tier 3′ keeps
+/// a decided record's, asked of the question directly: the wedge's edge is
+/// cut on its two planar faces, the circle on the drum's top (a plane) and
+/// on its wall (a cylinder, on which the circle is a coordinate line), under
+/// one name. The body is valid: a point `m` off the wedge's edge has
+/// `y = z − 2 − 0.4·m`, so `y ≤ −1` where `z ≤ 1`, and the drum has the one
+/// point `(0, −1, 1)` there. Tied: `Embedded`. Untied: `Crosses`. With a
 /// block through the wall beside it:
 /// [`a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`].
 #[test]
-fn a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex() {
-    let at = Point3::new(0.0, -1.0, 1.0);
-    let tied = |extra: &[Part]| {
-        let mut parts = vec![crossing_wedge()];
-        parts.extend_from_slice(extra);
-        let (body, corners, top) = drum_and_parts(&parts);
-        let end = body
-            .vertex_points()
-            .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
-            .map(|(v, _)| v)
-            .expect("the wedge edge's far end");
-        let edge = edge_between(&body, corners[0], end);
-        let ties = RecordTies {
-            meetings: vec![crate::rest_facts::MeetingTie {
-                edges: [top, edge],
-                at,
-                params: [param_of(&body, top, at), param_of(&body, edge, at)],
-            }],
-            ..RecordTies::default()
-        };
-        (
-            verdict_tied(&body, ties),
-            verdict_tied(&body, RecordTies::default()),
-        )
-    };
-    let (got, untied) = tied(&[]);
-    assert!(
-        matches!(
-            got,
-            Embedding::Refused(crate::clearance::EngineRefusal::Uncertified {
-                shared: crate::clearance::SharedCell::Vertex(_),
-                arm: crate::clearance::CertificateArm::Departure,
-                ..
-            })
-        ),
-        "tied: {got:?}"
-    );
+fn a_line_crossing_a_drums_rim_is_cut_there_and_embedded() {
+    let (got, untied) = crossed_drum(crossing_wedge());
+    assert!(matches!(got, Embedding::Embedded), "tied: {got:?}");
     assert!(
         matches!(untied, Embedding::Crosses(_)),
         "untied: {untied:?}"
     );
+}
+
+/// **A wedge that leans into the drum past the tied crossing is never
+/// embedded.** One side of [`crossing_wedge`] is turned past the plane
+/// `z = y + 2`, which the drum lies under and touches at the tie alone. The
+/// drum's rim leaves that plane by `x²/2`, so a lean of `κ` in 0.3 m of `x`
+/// cuts `κ²/0.045` into the drum: 0.2 m, 2e-5 m and 2e-9 m here. Red if the
+/// tie, or the sphere through the rim that parts [`crossing_wedge`] from the
+/// drum's top, answers for the side that leans.
+#[test]
+fn a_wedge_leaning_into_the_drum_past_a_tied_crossing_is_never_embedded() {
+    for lean in [1e-1, 1e-3, 1e-5] {
+        let (o, along, _, other) = crossing_wedge();
+        let (got, _) = crossed_drum((o, along, [-0.3, lean, -lean], other));
+        assert!(
+            !matches!(got, Embedding::Embedded),
+            "a lean of {lean:e}: {got:?}"
+        );
+    }
 }
 
 /// A block through the drum's wall at `x ∈ [0.9, 1.2]`, `y ∈ [0.3,
@@ -3571,9 +3580,9 @@ fn resting_part(theta: f64) -> Part {
 /// `(0, −1, 1)` kept (the crossing of [`crossing_wedge`], or the corner
 /// resting there), a block through the drum's wall away from it
 /// ([`THROUGH_WALL`]) is found: `Crosses` on the wall where the block
-/// goes through it. The crossing's own reading at the tie refuses
-/// `Departure` ([`a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`]),
-/// so this tells the block's crossing apart from it.
+/// goes through it. Without the block each is embedded
+/// ([`a_line_crossing_a_drums_rim_is_cut_there_and_embedded`],
+/// [`a_vertex_resting_on_a_drums_rim_is_shared_and_only_there`]).
 #[test]
 fn a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim() {
     let at = Point3::new(0.0, -1.0, 1.0);
