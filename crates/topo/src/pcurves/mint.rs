@@ -246,10 +246,7 @@ impl PcurveMintError {
         f: &mut core::fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
-        let builders = |recourse: &'static str| match at {
-            Some(at) if at.is_file() => geom_brep::recourse::defect_ending(at),
-            _ => recourse,
-        };
+        let builders = |recourse: &'static str| geom_brep::recourse::builders_ending(recourse, at);
         match self {
             Self::Stale { role, key } => write!(
                 f,
@@ -258,7 +255,7 @@ impl PcurveMintError {
             Self::NoCarrier { half_edge } => write!(
                 f,
                 "the edge of half-edge {half_edge} is null scaffolding with no carrier yet, \
-                 so it has no chart image. {}",
+                 so it has no chart image{}",
                 builders(
                     "Recourse: describe the edge \
                      (`Body::set_edge_curve`), then ask again"
@@ -272,7 +269,7 @@ impl PcurveMintError {
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
                 "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
-                 its face's chart. {}",
+                 its face's chart{}",
                 builders(
                     "Recourse: drop the face's rows if it was edited after they were stored, \
                      for the finish to derive them again; if that derivation refuses too, repair \
@@ -289,7 +286,7 @@ impl PcurveMintError {
             Self::LoopNotClosed { face } => write!(
                 f,
                 "the pcurves of a loop of face {face} do not close in its chart (the \
-                 azimuth advance is neither zero nor one full period). {}",
+                 azimuth advance is neither zero nor one full period){}",
                 builders(
                     "Recourse: drop the \
                      loop's rows after any surgery, for the finish to derive them again; if that \
@@ -310,7 +307,7 @@ impl PcurveMintError {
             Self::MissingCache { half_edge } => write!(
                 f,
                 "half-edge {half_edge} carries no pcurve although its face's chart mints \
-                 them: the body changed after its rows were completed. {}",
+                 them: the body changed after its rows were completed{}",
                 builders(
                     "Recourse: finish the \
                      body, which completes its rows, and report the op that returned it"
@@ -320,7 +317,7 @@ impl PcurveMintError {
                 f,
                 "a face stores no pcurve although its chart mints them and every one \
                  derives and certifies: the body was not finished after it was built or \
-                 edited. {}",
+                 edited{}",
                 builders(
                     "Recourse: finish the body, which completes its rows, and report the \
                      op that returned it"
@@ -329,7 +326,7 @@ impl PcurveMintError {
             Self::RowInterval { half_edge } => write!(
                 f,
                 "the pcurve of half-edge {half_edge} is stated over a carrier interval that \
-                 is not its edge's: the body changed after minting. {}",
+                 is not its edge's: the body changed after minting{}",
                 builders(
                     "Recourse: re-mint the \
                      body, and report the op that returned it"

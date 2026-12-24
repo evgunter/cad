@@ -208,12 +208,39 @@ fn a_coordinate_that_overflows_refuses_at_its_record() {
                 assert_eq!(
                     e.render(),
                     format!(
-                        "step import: entity #81: token '{stated}' is a number too large for \
-                         the kernel to hold"
+                        "step import: entity #81: token '{stated}' is a number past the range a \
+                         file's numbers are read in"
                     )
                 );
             }
             other => panic!("{stated}: must refuse MalformedReal, got {other:?}"),
         }
+    }
+}
+
+/// **A distance that finite numbers of the file overflow is told as one
+/// that cannot be measured**: no ε_in reads it, so none is offered, and
+/// no clause is left empty where one would stand.
+#[test]
+fn a_distance_that_overflows_offers_no_epsilon() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/freecad/box_hole.step"
+    );
+    let base = std::fs::read_to_string(path).unwrap();
+    let stated = "#98 = CARTESIAN_POINT('',(2.,0.,1.));";
+    assert_eq!(base.matches(stated).count(), 1, "the record is stated once");
+    let m = base.replace(stated, "#98 = CARTESIAN_POINT('',(2.,0.,1.E160));");
+    let e = import_step(&m, &ImportOptions::default(), Tol::witness())
+        .map(|_| ())
+        .expect_err("a coordinate whose square overflows is refused");
+    let text = e.render();
+    assert!(text.contains("is not a finite number"), "{text}");
+    assert!(
+        text.ends_with("Recourse: re-export the file from a valid model"),
+        "{text}"
+    );
+    for absent in ["NaN", " inf", "≥", ", ,"] {
+        assert!(!text.contains(absent), "{absent:?}: {text}");
     }
 }

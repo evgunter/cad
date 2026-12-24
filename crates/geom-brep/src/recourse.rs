@@ -187,35 +187,19 @@ pub fn at_rest(at: Option<ReadAt>) -> Option<ReadAt> {
     at.map(|at| at.or_run(Reading::AtRest))
 }
 
-/// **The door a finding over a body at rest is read at**: the import door
-/// where the finding is read there, and at rest otherwise, a payload read
-/// at no door included, since such a finding's `Display` states its at-rest
-/// words.
-#[must_use]
-pub fn rest_door(at: Option<ReadAt>) -> ReadAt {
-    at.unwrap_or(ReadAt::Run(Reading::AtRest))
-        .or_run(Reading::AtRest)
-}
-
-/// **The door of a construction's own refusal**: the import door where it
-/// is read there, and a build otherwise, a payload read at no door
-/// included. [`rest_door`]'s sibling, for an ending the holder writes at
-/// every door.
-#[must_use]
-pub fn build_door(at: Option<ReadAt>) -> ReadAt {
-    at.unwrap_or(ReadAt::Run(Reading::Build))
-        .or_run(Reading::Build)
-}
-
-/// **The defect ending of an arm that names one culprit at every run
-/// door**, `own`: at the import door the file's, as every defect ending
-/// there is ([`ReadAt::culprit`]).
-#[must_use]
-pub fn own_defect_ending(own: Culprit, at: Option<ReadAt>) -> &'static str {
-    match at {
-        Some(at @ ReadAt::File(_)) => at.culprit().ending(),
-        Some(ReadAt::Run(_)) | None => own.ending(),
-    }
+/// **An arm's words of its own at the run doors, and the file's defect at
+/// the import door**, each after its joint (`". …"`), and nothing where the
+/// refusal is read at no door: `run` speaks to whoever built the body, whom
+/// a file's reader is not.
+pub fn builders_ending<R: core::fmt::Display>(
+    run: R,
+    at: Option<ReadAt>,
+) -> impl core::fmt::Display {
+    core::fmt::from_fn(move |f| match at {
+        Some(ReadAt::File(_)) => write!(f, "{}", defect_after(at)),
+        Some(ReadAt::Run(_)) => write!(f, ". {run}"),
+        None => Ok(()),
+    })
 }
 
 /// **The three items of a refusal written once for both readings**: a
@@ -288,10 +272,23 @@ pub fn defect_ending(at: impl Into<ReadAt>) -> &'static str {
 ///
 /// The formatter's.
 pub fn defect_ended(f: &mut core::fmt::Formatter<'_>, at: Option<ReadAt>) -> core::fmt::Result {
-    match at {
-        Some(at) => write!(f, ". {}", defect_ending(at)),
-        None => Ok(()),
+    write!(f, "{}", defect_after(at))
+}
+
+/// [`defect_ended`] as a value, for an arm that writes it inside a
+/// sentence. An arm that names one culprit whatever run door reads it
+/// passes [`at_build`]`(at)` or [`at_rest`]`(at)`, so which culprit a door
+/// names stands in [`ReadAt::culprit`] alone.
+#[must_use]
+pub fn defect_after(at: Option<ReadAt>) -> impl core::fmt::Display + Copy {
+    #[derive(Clone, Copy)]
+    struct After(Option<&'static str>);
+    impl core::fmt::Display for After {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            self.0.map_or(Ok(()), |ending| write!(f, ". {ending}"))
+        }
     }
+    After(at.map(defect_ending))
 }
 
 /// The unreadable-margin note at `at`, by its culprit

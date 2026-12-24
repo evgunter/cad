@@ -9934,20 +9934,25 @@ fn witness_too_close(decision: Option<crate::LoopDecision>) -> &'static str {
         .map_or("", |(_, sentence)| sentence.as_str())
 }
 
-/// `said`, a reason's own words, with the ending at `at` of the culprit
-/// it names, where it is a defect.
-fn ended_as(
-    said: std::borrow::Cow<'static, str>,
+/// The ending at `at`, after its joint, of the culprit a census reason
+/// names whatever run door reads it: the kernel's is a build's, a stored
+/// body's is at rest's. Empty for a reason that ends itself, and at no
+/// door.
+pub(crate) fn fault_after(
     fault: Option<geom_core::Culprit>,
     at: Option<geom_brep::recourse::ReadAt>,
-) -> std::borrow::Cow<'static, str> {
+) -> String {
+    use geom_brep::recourse::defect_after;
     match fault {
-        Some(own) => format!(
-            "{said}. {}",
-            geom_brep::recourse::own_defect_ending(own, at)
-        )
-        .into(),
-        None => said,
+        Some(geom_core::Culprit::Kernel) => {
+            // reads-at: build — the kernel's own reading, at every run door
+            defect_after(geom_brep::recourse::at_build(at)).to_string()
+        }
+        Some(geom_core::Culprit::Stored(_)) => {
+            // reads-at: at_rest — a stored body, at every run door
+            defect_after(geom_brep::recourse::at_rest(at)).to_string()
+        }
+        None => String::new(),
     }
 }
 
@@ -10376,9 +10381,10 @@ mod normal_fault_rows {
     #[test]
     fn a_normals_abort_ends_by_its_row() {
         let fault = TouchUnread::NormalFault(NormalAbort::KernelFault);
+        let at = Some(geom_brep::recourse::Reading::AtRest.into());
         for (what, text) in [
-            ("a touch", fault.sentence(None)),
-            ("a touch on a line", fault.sentence_on_line(None)),
+            ("a touch", fault.sentence(at)),
+            ("a touch on a line", fault.sentence_on_line(at)),
         ] {
             assert!(text.ends_with(KERNEL_DEFECT_ENDING), "{what}: {text}");
         }
@@ -10401,7 +10407,7 @@ mod normal_fault_rows {
 /// the census runs at the base, on the body copied out. The premise covers
 /// exactly the readers the census runs at rest alone: the flush pairs'
 /// meeting ([`normal_at`]) and the overlap closure, which ask this, and
-/// the cross-solid backstop, whose sentence for either row of
+/// the cross-solid backstop, whose sentence for
 /// [`TouchUnread::NormalFault`] is the kernel's
 /// (`TouchUnread::backstop_sentence`). [`wedge`], which the Boolean also
 /// reads on a result whose operands may hold such a torus, carries the
@@ -10539,10 +10545,7 @@ impl TouchUnread {
                 "they touch on a curved edge where two readings of where the touch lies on \
                  it disagree"
             }
-            // Either row: the backstop runs at rest alone, where a torus
-            // outside the convention reaching it passed tier 3's own gate
-            // ([`at_rest_fault`]), the kernel's fault.
-            Self::NormalFault(_) => {
+            Self::NormalFault(NormalAbort::KernelFault) => {
                 "they touch at a point where the kernel cannot read one of their faces' \
                  normals at all"
             }
@@ -10563,7 +10566,7 @@ impl TouchUnread {
         self,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> std::borrow::Cow<'static, str> {
-        ended_as(self.at_rest_on_line().0, self.fault(), at)
+        (self.at_rest_on_line().0.into_owned() + &fault_after(self.fault(), at)).into()
     }
 
     /// [`Self::sentence_on_line`] with its standing at rest, chosen
@@ -10603,18 +10606,18 @@ impl TouchUnread {
         self,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> std::borrow::Cow<'static, str> {
-        ended_as(self.at_rest().0, self.fault(), at)
+        (self.at_rest().0.into_owned() + &fault_after(self.fault(), at)).into()
     }
 
     /// The culprit a reason that is a defect names at every run door,
     /// whose ending follows its words; `None` for a reason that ends
-    /// itself. A normal that aborts names the kernel in either row: the
-    /// backstop runs at rest alone, where a torus outside the convention
-    /// reaching it passed tier 3's own gate ([`at_rest_fault`]).
+    /// itself.
     pub(crate) fn fault(self) -> Option<geom_core::Culprit> {
         use geom_core::{Culprit, StoredCulprit};
         match self {
-            Self::OffInterior | Self::NormalFault(_) => Some(Culprit::Kernel),
+            Self::OffInterior | Self::NormalFault(NormalAbort::KernelFault) => {
+                Some(Culprit::Kernel)
+            }
             Self::Corrupt | Self::LoneLoop => Some(Culprit::Stored(StoredCulprit::KernelOrFile)),
             Self::InBand
             | Self::PieceInBand
@@ -18236,7 +18239,7 @@ mod tests {
         let text = errors
             .iter()
             .find(|e| matches!(e, ValidationError::ContactContradicted { .. }))
-            .map(ToString::to_string)
+            .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
             .unwrap_or_default();
         assert!(
             text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
@@ -25871,7 +25874,7 @@ mod same_solid_tangent_lines {
             let text = errors
                 .iter()
                 .find(|e| matches!(e, ValidationError::MaterialOnBothSides { .. }))
-                .map(ToString::to_string)
+                .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
                 .unwrap_or_default();
             assert!(
                 text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),

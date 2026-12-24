@@ -781,9 +781,12 @@ impl PointInSolidError {
             Self::BaseUncopied { source, .. } => write!(
                 f,
                 "cannot tell what is inside the solid: {}",
-                crate::props::MassPropsError::BaseUncopied {
-                    source: source.clone()
-                }
+                geom_brep::recourse::read_at(
+                    &crate::props::MassPropsError::BaseUncopied {
+                        source: source.clone()
+                    },
+                    at
+                )
             ),
             Self::VolumeUncertified => write!(
                 f,

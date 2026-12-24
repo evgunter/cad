@@ -11681,7 +11681,7 @@ mod tests {
             ),
         ] {
             let (merged, err) = said(carrier, cause);
-            let text = err.to_string();
+            let text = err.render(geom_brep::recourse::Reading::Build);
             assert!(
                 matches!(err, BooleanError::EdgeUndescribed { .. }),
                 "{label}: {err:?}"

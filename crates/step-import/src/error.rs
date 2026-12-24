@@ -258,8 +258,8 @@ pub enum StepImportError {
         overridden: bool,
     },
     /// A real token gives no finite f64: it is not a Part 21 real, or it
-    /// is one too large for the kernel to hold in its own units (`1.E999`,
-    /// or a length that overflows as its unit scales it).
+    /// is one past the range of an f64, as written (`1.E999`) or once its
+    /// unit scales it (`1.E306` in kilometres).
     MalformedReal {
         /// The entity instance carrying the token.
         id: u64,
@@ -647,11 +647,12 @@ impl StepImportError {
                 }
                 Ok(())
             }
-            // A token that parses is a real the kernel cannot hold.
+            // A token that parses is a real past an f64, before or after its
+            // unit scales it.
             Self::MalformedReal { id, token } if token.parse::<f64>().is_ok() => write!(
                 f,
-                "step import: entity #{id}: token '{token}' is a number too large for the \
-                 kernel to hold"
+                "step import: entity #{id}: token '{token}' is a number past the \
+                 range a file's numbers are read in"
             ),
             Self::MalformedReal { id, token } => write!(
                 f,
@@ -1119,6 +1120,12 @@ mod nested_at_the_door {
         let text = e.render();
         assert_eq!(text.matches(DAMAGED_FILE_ENDING).count(), 2, "{text}");
         assert!(!text.contains("kernel defect"), "{text}");
+        // Printed plainly it is the payload, which names no culprit.
+        let plain = e.to_string();
+        assert!(
+            !plain.contains("kernel defect") && !plain.contains("damaged"),
+            "{plain}"
+        );
     }
 
     /// **An instance the graft refuses is the file's too**: the body
@@ -1135,6 +1142,11 @@ mod nested_at_the_door {
         let text = e.render();
         assert!(text.ends_with(DAMAGED_FILE_ENDING), "{text}");
         assert!(!text.contains("kernel bug"), "{text}");
+        let plain = e.to_string();
+        assert!(
+            !plain.contains("kernel bug") && !plain.contains("damaged"),
+            "{plain}"
+        );
     }
 }
 

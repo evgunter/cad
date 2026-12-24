@@ -42,19 +42,29 @@ Note (PR 5464, 2026-10-20): Ev ruled on that PR that the import door names the f
 
 - 2026-12-23 (IMPORTGATE implementer, PR 10231): opened, its trigger closed. What this
   needs now that every finding of the import's gate is read at the file's door:
-  - **The panic belongs where a finding is read at a run door**, never in
-    `topo::validate_geometric` or a classifier's decision. The import's gate
-    runs the same function and gets the same typed findings, and
-    `StepImportError::render` reads each at `ReadAt::File`, so a panic on
-    `ReadAt::Run(Reading::AtRest)` cannot fire inside the gate through its
-    words. `SizedDecision::words`'s at-rest arm is such a place.
-  - **Two reads at rest do run on an import's findings, and must not panic.**
-    `ValidationError`'s `Display`, and so `StepImportError`'s, reads at no
-    door, and `geom_brep::recourse::rest_door` sends that to at rest, so a
-    caller that formats an import's refusal with `{}` reaches the at-rest
-    words. `ValidationError::refusal` reads its standing at rest whoever
-    asks. Either ends the payload with no door's ending, or keeps its typed
-    words.
-  - The findings end at the door through `rest_door(at)` in
-    `ValidationError::particulars`, and the classifiers of
+  - **The panic belongs in `Shows::ending`** (`crates/geom-core/src/predicate.rs`),
+    in its `RefusedReading::Defect(StoredCulprit::KernelOrFile)` arm, where the
+    reading is known to be a defect and the door to be at rest. Not in
+    `topo::validate_geometric` or a classifier's decision: the import's gate
+    runs the same function, gets the same typed findings, and reads each at `ReadAt::File`
+    (`StepImportError::render`), so an at-rest panic in a finding's words
+    cannot fire inside the gate.
+  - **Not in `SizedDecision::words`**, though its at-rest arm picks the
+    culprit. `words` (`crates/geom-brep/src/recourse.rs`) runs before the
+    margin is looked at, for every arm that carries a margin or a certain
+    sign, and `standing` calls it as well as `recourse`. A panic there also
+    fires on an undecided reading, which clause (iv) does not make a defect,
+    and on a caller that only ranks a refusal. PR 10231's reviewer planted
+    it: 5 tests of `validate::` and 12 of `certify` fail, among them
+    `the_floor_sentence_is_said_once_on_the_undecided_route`, whose reading
+    is undecided. `Shows::ending` needs no door of its own: the culprit it is
+    handed tells it, `StoredCulprit::KernelOrFile` at rest and
+    `StoredCulprit::File` at the import door.
+  - **One read at rest does run on an import's findings, and must not panic**:
+    `ValidationError::refusal` reads its standing at rest whoever asks. Their
+    `Display` is no other: read at no door, it is the payload and reaches no
+    ending.
+  - A finding's own defect sentence is `defect_after(at_rest(at))` in
+    `ValidationError::particulars` and the types it holds
+    (`geom_brep::recourse`), not `Shows::ending`; the classifiers of
     `crates/topo/src/validate.rs` take the door as an argument.

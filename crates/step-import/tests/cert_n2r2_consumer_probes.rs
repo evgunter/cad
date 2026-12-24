@@ -310,7 +310,8 @@ fn n2r2_class12_step_import_overflow_real() {
         e.render()
     );
     assert!(
-        e.render().contains("too large for the kernel to hold"),
+        e.render()
+            .contains("past the range a file's numbers are read in"),
         "{}",
         e.render()
     );

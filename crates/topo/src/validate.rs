@@ -3557,6 +3557,12 @@ impl UncoveredCause {
     }
 }
 
+/// The door whose words [`ValidationError`]'s classifiers are asked for
+/// where a finding is read at none: its payload takes what they say was
+/// found and drops the ending.
+// reads-at: at_rest — a payload's classified words, their ending dropped
+const PAYLOAD_WORDS: ReadAt = ReadAt::Run(Reading::AtRest);
+
 /// The subject of [`ValidationError::CensusEscalated`] on a pose.
 pub(crate) const BODY_TOUCH_SUBJECT: &str = "whether two parts of the body touch";
 
@@ -5327,9 +5333,13 @@ impl ValidationError {
         // body's own data ends as the gate's door does: at rest, or at the
         // import door, where that data is the file's.
         // reads-at: at_rest — validation is the at-rest door, or the import door
-        let door = geom_brep::recourse::rest_door(at);
-        let defect = geom_brep::recourse::defect_ending(door);
+        let rest = geom_brep::recourse::at_rest(at);
+        let defect = geom_brep::recourse::defect_after(rest);
+        let door = rest.unwrap_or(PAYLOAD_WORDS);
         let ended = |ending: Option<String>| ending.map(|e| format!(". {e}")).unwrap_or_default();
+        // The ending `door` gave a classified refusal, after its joint;
+        // nothing where the finding is read at no door.
+        let tail = |ending: &dyn fmt::Display| ended(at.map(|_| ending.to_string()));
         match self {
             Self::OutsideSessionBox { walls } => write!(
                 f,
@@ -5346,7 +5356,8 @@ impl ValidationError {
                 write!(
                     f,
                     "{cause}, so the kernel cannot show the body inside the \
-                     {SESSION_BOX_EXTENT:e} m session box. {recourse}"
+                     {SESSION_BOX_EXTENT:e} m session box{}",
+                    tail(&recourse)
                 )
             }
             Self::Band { error } => write!(
@@ -5373,7 +5384,8 @@ impl ValidationError {
                 write!(
                     f,
                     "a face's fitted offset surface no longer certifies against the surface \
-                     it approximates: {why}. {recourse}"
+                     it approximates: {why}{}",
+                    tail(&recourse)
                 )
             }
             Self::ApproxLaneUnsupported { scalar, .. } => write!(
@@ -5444,8 +5456,8 @@ impl ValidationError {
                 let (why, recourse, _) = classify_certify(error, door);
                 write!(
                     f,
-                    "an edge's stored curve does not certify against its faces: {why}. \
-                     {recourse}"
+                    "an edge's stored curve does not certify against its faces: {why}{}",
+                    tail(&recourse)
                 )
             }
             Self::DescriptionNotAdjacent { .. } => write!(
@@ -5482,12 +5494,21 @@ impl ValidationError {
                 self.incidence_ending(at)
             ),
             Self::SliverDihedral { check, cause, .. } => {
-                write!(f, "{}. {}", check.lead(), check.end(cause).render(door))
+                write!(
+                    f,
+                    "{}{}",
+                    check.lead(),
+                    tail(&check.end(cause).render(door))
+                )
             }
             Self::MixedDihedral { stations, .. } => write!(
                 f,
-                "along an edge, {stations}. {}",
-                stations.ending(format_args!("Recourse: {}", WEDGE.lever), defect)
+                "along an edge, {stations}{}",
+                ended(rest.map(|at| {
+                    let defect = defect_ending(at);
+                    let lever = format_args!("Recourse: {}", WEDGE.lever);
+                    stations.ending(lever, defect).to_string()
+                }))
             ),
             Self::TransverseNotIntrinsic { .. } => write!(
                 f,
@@ -5507,7 +5528,7 @@ impl ValidationError {
             Self::JoinableVertexAtRest { .. } => write!(
                 f,
                 "two edges meeting at a vertex lie on one curve and are one edge, so the \
-                 operation that finished the body did not join them. {defect}"
+                 operation that finished the body did not join them{defect}"
             ),
             Self::JoinUndecidedAtRest { undecided } => match undecided.diag() {
                 Some(diag) => write!(
@@ -5536,7 +5557,7 @@ impl ValidationError {
             Self::MergeableFacesAtRest { .. } => write!(
                 f,
                 "two faces either side of an edge lie on one surface facing one way and are one \
-                 face, so the operation that finished the body did not merge them. {defect}"
+                 face, so the operation that finished the body did not merge them{defect}"
             ),
             Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
                 crate::merge_faces::MergeCoplanarError::Escalated { diag, .. } => write!(
@@ -5552,7 +5573,7 @@ impl ValidationError {
                     f,
                     concat!(
                         crate::merge_faces::extent_unread!("a face's"),
-                        ", so {} is unread. {}"
+                        ", so {} is unread{}"
                     ),
                     MERGE_SUBJECT, defect
                 ),
@@ -5573,8 +5594,8 @@ impl ValidationError {
                 f,
                 "two faces lie flat against each other from opposite sides at an edge, \
                  which no contact declaration can make valid: either the body has zero \
-                 thickness here, or one face is inside-out. {}",
-                if door.is_file() {
+                 thickness here, or one face is inside-out{}",
+                tail(&if door.is_file() {
                     geom_core::move_recourse!(concat!(
                         "so the body has thickness here; if it already has, report the \
                          inside-out face ",
@@ -5585,22 +5606,22 @@ impl ValidationError {
                         "so the body has thickness here; if it already has, report the \
                          inside-out face as a kernel defect"
                     )
-                }
+                })
             ),
             Self::LoopRoleInverted { .. } => write!(
                 f,
                 "a flat face's boundary runs the wrong way round (its outline and holes are \
-                 swapped, or the face is inside-out). {defect}"
+                 swapped, or the face is inside-out){defect}"
             ),
             Self::CurvedSenseInverted { .. } => write!(
                 f,
                 "a curved face is inside-out: its stored orientation disagrees with its \
-                 boundary. {defect}"
+                 boundary{defect}"
             ),
             Self::SeamRegionOvercovered { times, .. } => write!(
                 f,
                 "the faces of one sphere overlap: together they cover their region {times} \
-                 times. {defect}"
+                 times{defect}"
             ),
             Self::SeamRegionCoverUnresolved { .. } => write!(
                 f,
@@ -5613,24 +5634,24 @@ impl ValidationError {
                     SingularityLies::Interior => write!(
                         f,
                         "{what} lies inside a face on that surface rather than at one of its \
-                         corners. {defect}"
+                         corners{defect}"
                     ),
                     SingularityLies::InsideEdge { .. } => write!(
                         f,
                         "{what} lies inside an edge of a face on that surface rather than at \
-                         one of its corners. {defect}"
+                         one of its corners{defect}"
                     ),
                 }
             }
             Self::WrapTipOffChartSingularity { .. } => write!(
                 f,
                 "an edge a face walks out to its tip and back stops short of that face's pole \
-                 or apex, where its tip has to lie. {defect}"
+                 or apex, where its tip has to lie{defect}"
             ),
             Self::WrapTipWithoutChartSingularity { .. } => write!(
                 f,
                 "an edge a face walks out to its tip and back lies on a surface with no pole or \
-                 apex, so its tip has nowhere to lie. {defect}"
+                 apex, so its tip has nowhere to lie{defect}"
             ),
             Self::WrapTipUndecided { cause, .. } => write!(
                 f,
@@ -5713,7 +5734,7 @@ impl ValidationError {
             }
             Self::NegativeVolume { .. } => write!(
                 f,
-                "a solid encloses negative volume, so it is inside-out. {defect}"
+                "a solid encloses negative volume, so it is inside-out{defect}"
             ),
             Self::SliverInsideOut { .. } => write!(
                 f,
@@ -5726,7 +5747,8 @@ impl ValidationError {
                 write!(
                     f,
                     "a solid's volume could not be computed to check that it is not \
-                     inside-out: {why}. {recourse}"
+                     inside-out: {why}{}",
+                    tail(&recourse)
                 )
             }
             Self::Pcurve { finding } => {
@@ -5739,7 +5761,8 @@ impl ValidationError {
                 };
                 write!(
                     f,
-                    "a face's boundary could not be mapped onto its surface: {why}. {recourse}"
+                    "a face's boundary could not be mapped onto its surface: {why}{}",
+                    tail(&recourse)
                 )
             }
             Self::RingMeetsOuter { contact, .. } => write!(
@@ -5761,9 +5784,9 @@ impl ValidationError {
                 f,
                 concat!(
                     geom_core::undecided!("whether a hole in a face touches the face's outline"),
-                    ". {}"
+                    "{}"
                 ),
-                hole_inside_end(&source.margin).render(door)
+                tail(&hole_inside_end(&source.margin).render(door))
             ),
             Self::RingOutsideOuter { .. } => write!(
                 f,
@@ -5790,9 +5813,9 @@ impl ValidationError {
                 f,
                 concat!(
                     geom_core::undecided!("whether two holes in a face touch"),
-                    ". {}"
+                    "{}"
                 ),
-                holes_apart_end(&source.margin).render(door)
+                tail(&holes_apart_end(&source.margin).render(door))
             ),
             Self::RingInsideRing { .. } => write!(
                 f,
@@ -5804,13 +5827,14 @@ impl ValidationError {
                 write!(
                     f,
                     "whether a hole in a face lies inside another of its holes could not be \
-                     decided: {why}. {recourse}"
+                     decided: {why}{}",
+                    tail(&recourse)
                 )
             }
             Self::PinchCornerCrossed { .. } => write!(
                 f,
                 "a face's boundary passes one point twice and crosses itself there, so a \
-                 corner of the face holds another of its edges. {defect}"
+                 corner of the face holds another of its edges{defect}"
             ),
             Self::PinchCornerEscalated { source, .. } => write!(
                 f,
@@ -5818,9 +5842,9 @@ impl ValidationError {
                     geom_core::undecided!(
                         "whether a face's boundary crosses itself at a point it passes twice"
                     ),
-                    ". {}"
+                    "{}"
                 ),
-                pinch_corner_end(&source.margin).render(door)
+                tail(&pinch_corner_end(&source.margin).render(door))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {
                 crate::TieRefused::InBand(_) => write!(
@@ -5830,28 +5854,28 @@ impl ValidationError {
                             "whether two edges that leave a vertex along one direction curve \
                              apart there"
                         ),
-                        ". {}"
+                        "{}"
                     ),
-                    cause.end().render(door)
+                    tail(&cause.end().render(door))
                 ),
                 crate::TieRefused::Unread => write!(
                     f,
                     "two edges leave a vertex along one direction, and how they curve apart \
-                     there could not be read. {}",
-                    cause.end().render(door)
+                     there could not be read{}",
+                    tail(&cause.end().render(door))
                 ),
                 crate::TieRefused::CurveAlike => write!(
                     f,
                     "two edges leave a vertex along one direction and curve alike there, so \
-                     whether they part is not decided by their curvature. {}",
-                    cause.end().render(door)
+                     whether they part is not decided by their curvature{}",
+                    tail(&cause.end().render(door))
                 ),
                 crate::TieRefused::Narrow(crate::TieGap::Zero) => write!(
                     f,
                     "two edges that meet at a vertex stay within the tolerance of each other \
                      along the shorter of them, and are not read as one curve there, so what \
-                     lies between them is too thin to build. {}",
-                    cause.end().render(door)
+                     lies between them is too thin to build{}",
+                    tail(&cause.end().render(door))
                 ),
                 crate::TieRefused::Narrow(crate::TieGap::InBand(_)) => write!(
                     f,
@@ -5860,9 +5884,9 @@ impl ValidationError {
                             "whether two edges that meet at a vertex stand apart along the \
                              shorter of them"
                         ),
-                        ". {}"
+                        "{}"
                     ),
-                    cause.end().render(door)
+                    tail(&cause.end().render(door))
                 ),
             },
             Self::RingNestingUndecided { source, .. } => {
@@ -5870,7 +5894,8 @@ impl ValidationError {
                 write!(
                     f,
                     "whether a hole in a face lies inside the face's outline could not be \
-                     decided: {why}. {recourse}"
+                     decided: {why}{}",
+                    tail(&recourse)
                 )
             }
             Self::CycleOffFaceSide { .. } => write!(
@@ -5884,27 +5909,25 @@ impl ValidationError {
                     geom_core::undecided!(
                         "which side of one loop of a face's boundary another lies on"
                     ),
-                    ". {}"
+                    "{}"
                 ),
-                cycles_nest_end(&source.margin).render(door)
+                tail(&cycles_nest_end(&source.margin).render(door))
             ),
             Self::EssentialCyclesUnpaired { .. } => write!(
                 f,
                 "a face on a torus has boundary loops running round the torus that are not \
-                 the two edges of one band of it, so the face encloses no single region. \
-                 {defect}"
+                 the two edges of one band of it, so the face encloses no single region{defect}"
             ),
             // The region the shell bounds is the one out of range: its
             // winding counts the material there twice, or below none.
             Self::ShellWinding { bounded, .. } => write!(
                 f,
                 "a shell of a solid is placed where its other shells make the space it bounds \
-                 count as material {bounded} times, not 0 or 1. {defect}"
+                 count as material {bounded} times, not 0 or 1{defect}"
             ),
             Self::SolidOuterShells { outer, .. } => write!(
                 f,
-                "a solid holds {outer} separate pieces of material, and a solid is one piece. \
-                 {defect}"
+                "a solid holds {outer} separate pieces of material, and a solid is one piece{defect}"
             ),
             Self::VolumeSignUnresolved { limit, volume, .. } => {
                 write!(
@@ -5959,10 +5982,10 @@ impl ValidationError {
                     match margin {
                         Some(diag) => write!(
                             f,
-                            "; and its volume's enclosure holds zero: {}. {defect}",
+                            "; and its volume's enclosure holds zero: {}{defect}",
                             crate::props::EnclosureWords(diag.margin)
                         ),
-                        None => write!(f, "; and its volume's enclosure holds zero. {defect}"),
+                        None => write!(f, "; and its volume's enclosure holds zero{defect}"),
                     }
                 }
                 OrientationUnread::Ray(source) => write!(
@@ -5983,25 +6006,23 @@ impl ValidationError {
                 witness.split(" — ").next().unwrap_or(witness),
                 crate::contact::CONTACT_RECOURSE_MARKED
             ),
-            // Nobody declared or recorded a contact of a body a file holds.
-            Self::StaleContactDeclaration { declaration } if door.is_file() => write!(
-                f,
-                "{declaration} names a contact the geometry does not have. {defect}"
-            ),
             Self::StaleContactDeclaration { declaration } => write!(
                 f,
-                "{declaration} names a contact the geometry does not have. \
-                 Recourse: where you declared the contact, remove that declaration, \
-                 or move the geometry so the contact exists; where an operation \
-                 recorded it, this is a kernel defect: report it"
+                "{declaration} names a contact the geometry does not have{}",
+                // Nobody declared or recorded a contact of a body a file holds.
+                geom_brep::recourse::builders_ending(
+                    "Recourse: where you declared the contact, remove that declaration, \
+                     or move the geometry so the contact exists; where an operation \
+                     recorded it, this is a kernel defect: report it",
+                    at
+                )
             ),
             Self::ContactContradicted { record, verdict } => write!(
                 f,
-                "the recorded {} contact is contradicted {}: {}. {}",
+                "the recorded {} contact is contradicted {}: {}{defect}",
                 record.class.name(),
                 verdict.witness(),
                 verdict.fact(),
-                defect,
             ),
             // Two long edges' ends read past their rounding: the
             // precision limit, whose recourse is no move apart.
@@ -6009,17 +6030,18 @@ impl ValidationError {
                 let (subject, recourse) = census_escalated_words(cause);
                 write!(
                     f,
-                    concat!("{}", geom_core::undecided!(), ". {}"),
+                    concat!("{}", geom_core::undecided!(), "{}"),
                     subject,
-                    recourse.render(door)
+                    tail(&recourse.render(door))
                 )
             }
             Self::CensusUnsupported { subject, cause } => {
                 let (why, recourse, _) = classify_census_cause(cause, door);
                 write!(
                     f,
-                    "{} could not be checked: {why}. {recourse}",
-                    subject_noun(subject)
+                    "{} could not be checked: {why}{}",
+                    subject_noun(subject),
+                    tail(&recourse)
                 )
             }
             Self::CensusLaneUnsupported { .. } => write!(
@@ -6033,7 +6055,7 @@ impl ValidationError {
             Self::ArcEndOffCorner { gaps, .. } => write!(
                 f,
                 "a face's boundary reads an arc's end off its corner where certification pinned \
-                 it: {gaps}. {defect}"
+                 it: {gaps}{defect}"
             ),
             Self::CensusUndecidable {
                 a, b, what, fault, ..
@@ -6045,15 +6067,13 @@ impl ValidationError {
                     (EntityId::Solid(_), EntityId::Solid(_)) => "two parts",
                     _ => "two parts of the body",
                 },
-                ended(
-                    fault.map(|own| { geom_brep::recourse::own_defect_ending(own, at).to_owned() })
-                )
+                crate::census::fault_after(*fault, at)
             ),
             Self::FaceThroughEdgeWedge { witness, .. } => write!(
                 f,
                 "an edge lies in a face of its own part at {witness}, and the face passes \
                  through the material the edge bounds, so the edge pairs two faces with \
-                 the face between them. {defect}"
+                 the face between them{defect}"
             ),
             Self::FaceThroughEdgeWedgeUndecided { witness, why, .. } => write!(
                 f,
@@ -6064,7 +6084,7 @@ impl ValidationError {
             Self::CoincidentWedgesOverlap { witness, .. } => write!(
                 f,
                 "two edges lie along one line at {witness}, and the material each bounds \
-                 overlaps the other's, so the line holds material twice. {defect}"
+                 overlaps the other's, so the line holds material twice{defect}"
             ),
             Self::CoincidentWedgesOverlapUndecided { witness, why, .. } => write!(
                 f,
@@ -6075,7 +6095,7 @@ impl ValidationError {
             Self::BoundaryCrossesItself { witness, .. } => write!(
                 f,
                 "a part touches itself at {witness}, and its faces there cross each other or \
-                 face both ways about one region, so they bound no one material. {defect}"
+                 face both ways about one region, so they bound no one material{defect}"
             ),
             Self::BoundaryCrossesItselfUndecided { witness, why, .. } => write!(
                 f,
@@ -6105,14 +6125,14 @@ impl ValidationError {
                 f,
                 "two faces of one part are pinched together along a line at {witness} with \
                  material between them on both sides, and no edge lies on the line, which owes \
-                 two cusp edges. {defect}"
+                 two cusp edges{defect}"
             ),
             Self::MaterialOnBothSides {
                 witness, ruling, ..
             } => write!(
                 f,
                 "two faces of one part touch along a line at {witness} where {}, so the part's \
-                 material lies on both sides of a face there. {defect}",
+                 material lies on both sides of a face there{defect}",
                 ruling.fact()
             ),
             Self::DanglingTopology { from, to } => {
@@ -15290,79 +15310,83 @@ mod tests {
         }
     }
 
-    /// **At the import door every finding is the file's** (D4 ¶1 (iv)):
-    /// what the gate reads there is stored in the file or derived from it,
-    /// so no arm of any finding names the kernel as the culprit, and one
-    /// that ends in the defect ending at rest ends in the file's, or by
-    /// the file's ε_in where that reaches it. The last resort's note is no
-    /// culprit and is a door's own words
-    /// ([`geom_core::KERNEL_LIMIT_RECOURSE`]). The samples hold every
-    /// variant (`errors_display_without_panicking`'s
-    /// roster), so an arm added with a constant ending fails here.
+    /// **No refusal read at the import door names the kernel for a defect,
+    /// and one that is a defect at rest says something of the file**: its
+    /// ending is the file's writer's, or it names the file's ε_in. Read at
+    /// no door, no refusal names a culprit, so what prints one plainly
+    /// tells a file's reader nothing of the kernel either.
+    ///
+    /// What it reads is [`door_texts`](crate::test_support_samples::doors::door_texts):
+    /// the findings' samples, and the refusals they hold. An error type
+    /// with no sample there is not seen.
     #[test]
     fn at_the_import_door_no_finding_blames_the_kernel() {
-        let file = super::ReadAt::File(geom_core::FileCoincidence::new(1e-6));
         let eps_in = "the file's declared coincidence distance ε_in";
+        // The last resort's note says what the refusal may be, and blames
+        // no one; the file's program is the one party told of a defect.
+        let blames = |text: &str| {
+            let told = [
+                "; this may indicate a kernel bug worth reporting",
+                "; this refusal may indicate a kernel bug worth reporting",
+                geom_core::DAMAGED_FILE_ENDING,
+                geom_core::to_the_files_writer!(),
+            ]
+            .iter()
+            .fold(text.to_owned(), |told, own| told.replace(own, ""));
+            [
+                "kernel defect",
+                "kernel bug",
+                "kernel fault",
+                "internal:",
+                "report it",
+                "report this",
+                "kernel invariant",
+                "report the op",
+            ]
+            .into_iter()
+            .find(|word| told.contains(word))
+        };
         let mut named = 0;
         let mut problems = Vec::new();
-        for (label, e) in import_door_samples() {
-            let rest = e.render(Reading::AtRest);
-            let text = e.render(file);
-            let blame = text
-                .replace("; this may indicate a kernel bug worth reporting", "")
-                .replace(
-                    "; this refusal may indicate a kernel bug worth reporting",
-                    "",
-                );
-            // The file's program is the one party told of a defect.
-            let told = blame
-                .replace(geom_core::DAMAGED_FILE_ENDING, "")
-                .replace(geom_core::to_the_files_writer!(), "");
-            for word in ["kernel defect", "kernel bug", "report it", "report the op"] {
-                if told.contains(word) {
-                    problems.push(format!("{label}: says {word:?}: {text}"));
+        for crate::test_support_samples::doors::DoorTexts {
+            label,
+            plain,
+            rest,
+            file,
+        } in crate::test_support_samples::doors::door_texts()
+        {
+            if let Some(word) = blames(&file) {
+                problems.push(format!("{label}: says {word:?}: {file}"));
+            }
+            if let Some(word) = blames(&plain) {
+                problems.push(format!("{label}: at no door says {word:?}: {plain}"));
+            }
+            for text in [&plain, &rest, &file] {
+                if text.contains(". .") || text.contains("..") {
+                    problems.push(format!("{label}: a joint is doubled: {text}"));
                 }
+            }
+            if plain.contains(geom_core::DAMAGED_FILE_ENDING) {
+                problems.push(format!("{label}: at no door names the file: {plain}"));
             }
             let defect_at_rest =
                 rest.ends_with(DEFECT) || rest.ends_with(geom_core::KERNEL_DEFECT_ENDING);
-            if text.ends_with(geom_core::DAMAGED_FILE_ENDING) {
+            if file.ends_with(geom_core::DAMAGED_FILE_ENDING) {
                 named += 1;
-            } else if defect_at_rest && !text.contains(eps_in) {
-                problems.push(format!("{label}: a defect at rest names no file: {text}"));
+            } else if defect_at_rest && !file.contains(eps_in) {
+                problems.push(format!("{label}: a defect at rest names no file: {file}"));
             }
         }
-        assert!(problems.is_empty(), "{}", problems.join("\n"));
+        assert!(
+            problems.is_empty(),
+            "{}\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
         assert!(
             named > 100,
             "the file's defect ending is exercised: {named}"
         );
-    }
-
-    /// The samples, and the nested refusals a finding renders whole whose
-    /// own arms state a defect.
-    fn import_door_samples() -> Vec<(String, ValidationError)> {
-        use crate::props::{MassPropsError, ShellClassifyError};
-        let mut all = crate::test_support_samples::validation_error_samples();
-        let solid = crate::entity::SolidKey::default();
-        for source in [
-            MassPropsError::Corrupt { what: "a face" },
-            MassPropsError::Face {
-                face: FaceKey::default(),
-                source: geom_brep::props::PropsError::HolesExceedFace,
-            },
-        ] {
-            all.push((
-                format!("ShellRoleUndecided/Props/{source:?}"),
-                ValidationError::ShellRoleUndecided {
-                    solid,
-                    error: ShellClassifyError::Props {
-                        shell: crate::entity::ShellKey::default(),
-                        source,
-                    },
-                },
-            ));
-        }
-        all
     }
 
     /// No ending this module renders tells the user to lower the

@@ -2452,8 +2452,8 @@ impl FindingFamily {
 
     /// The family's one recourse, where it is one sentence whatever the
     /// finding, the same at every run door and the file's at the import
-    /// door; `None` where the family is one decision whose ending
-    /// reads the finding's verdict and margin, or (the session box) where
+    /// door, and nothing of a door's where it is read at none; `None`
+    /// also where the family is one decision whose ending reads the finding's verdict and margin, or (the session box) where
     /// a member's recourse is its cause's.
     #[must_use]
     pub fn recourse(self, at: Option<geom_brep::recourse::ReadAt>) -> Option<&'static str> {
@@ -2461,9 +2461,7 @@ impl FindingFamily {
             Self::Tolerance => Some(crate::validate::TOLERANCE),
             Self::Structure | Self::Scaffolding | Self::Description => {
                 // reads-at: at_rest — a finding is about a body at rest
-                Some(geom_brep::recourse::defect_ending(
-                    geom_brep::recourse::rest_door(at),
-                ))
+                geom_brep::recourse::at_rest(at).map(geom_brep::recourse::defect_ending)
             }
             Self::SessionBox
             | Self::Certificate
@@ -2729,7 +2727,7 @@ mod tests {
                 "{predicate}: its decision, reason and cause"
             );
             let recourse = got.unwrap().recourse();
-            let own = finding.to_string();
+            let own = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 own.ends_with(recourse.as_ref()) && recourse.starts_with("Recourse"),
                 "{predicate}: the finding's own recourse {recourse:?}, in {own:?}"

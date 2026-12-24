@@ -479,8 +479,10 @@ fn as_real(id: u64, value: &Value, expected: &'static str) -> Result<f64, StepIm
 
 /// `read`, what the kernel holds of the number `value` states, where it
 /// is finite: every real of the file passes here as parsed, and a length
-/// or an angle again once its unit has scaled it, so no infinity reaches
-/// a construction.
+/// or an angle again once its unit has scaled it, so no number read from
+/// the file is an infinity. What is computed from two finite numbers can
+/// still overflow, and is read where it is computed
+/// ([`crate::interpret::Refusal`]).
 fn in_kernel_units(id: u64, value: &Value, read: f64) -> Result<f64, StepImportError> {
     match value {
         Value::Number(raw) if !read.is_finite() => Err(StepImportError::MalformedReal {

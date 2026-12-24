@@ -1573,12 +1573,42 @@ pub enum EulerOpError {
     ApproxUncertified,
 }
 
+/// **The ending of a sized reading the band left undecided, at `at`**: a
+/// build's names the operation's inputs where the margin could not be read;
+/// any other door's reads stored geometry, and says whose fault that may be.
+fn undecided_ending(diag: &geom_core::Indeterminate, lever: &str, at: ReadAt) -> String {
+    if at.is_build() {
+        diag.ending(lever)
+    } else {
+        diag.ending_noted(lever, geom_brep::recourse::unreadable_margin_note(at))
+    }
+}
+
+/// The ending of an edge whose stations disagree, after its joint: the
+/// lever at first order, else the defect of the stored body it was read off.
+fn stations_after(
+    stations: geom_brep::dihedral::MixedStations,
+    lever: &'static str,
+    at: Option<ReadAt>,
+) -> String {
+    // reads-at: at_rest — a stored body is at rest at every run door
+    geom_brep::recourse::at_rest(at)
+        .map(|at| {
+            let defect = geom_brep::recourse::defect_ending(at);
+            format!(
+                ". {}",
+                stations.ending(format_args!("Recourse: {lever}"), defect)
+            )
+        })
+        .unwrap_or_default()
+}
+
 impl EulerOpError {
     /// This refusal's text, a certification refusal's ending read at `at`
     /// ([`CertifyError::render`]): the door that reports the refusal
     /// decides where it is read, the STEP import door with the file's
-    /// ε_in. Every other arm ignores `at`. Its `Display` is the payload
-    /// alone.
+    /// ε_in. So is every arm that ends in a defect, an unreadable margin's
+    /// note or a decision's ending. Its `Display` is the payload alone.
     #[must_use]
     pub fn render(&self, at: impl Into<ReadAt>) -> String {
         self.text(Some(at.into()))
@@ -1777,12 +1807,12 @@ impl EulerOpError {
                 }),
             )
             .to_string(),
-            Self::SplitSmoothEscalated { diag, .. } => diag
-                .undecided(
-                    "whether a piece of a split smooth edge stays smooth along its span",
-                    diag.ending(crate::split::SMOOTH_PIECE_LEVER),
-                )
-                .to_string(),
+            Self::SplitSmoothEscalated { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether a piece of a split smooth edge stays smooth along its span",
+                at.map(|at| undecided_ending(diag, crate::split::SMOOTH_PIECE_LEVER, at)),
+            )
+            .to_string(),
             Self::SplitSmoothUnspanned { diag, .. } => geom_brep::recourse::undecided_at(
                 diag,
                 "whether a piece of a split smooth edge stays smooth between the points it is \
@@ -1795,25 +1825,19 @@ impl EulerOpError {
                 }),
             )
             .to_string(),
-            Self::SplitSmoothBendEscalated { diag, .. } => diag
-                .undecided(
-                    "whether the faces of a piece of a split smooth edge curve apart along it \
+            Self::SplitSmoothBendEscalated { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether the faces of a piece of a split smooth edge curve apart along it \
                      or share their curvature there",
-                    diag.ending(crate::split::SMOOTH_PIECE_LEVER),
-                )
-                .to_string(),
+                at.map(|at| undecided_ending(diag, crate::split::SMOOTH_PIECE_LEVER, at)),
+            )
+            .to_string(),
             Self::SplitSmoothRefuted {
                 mixed: Some(stations),
                 ..
             } => format!(
-                "along a piece of a split smooth edge, {stations}. {}",
-                stations.ending(
-                    format_args!("Recourse: {}", crate::split::SMOOTH_PIECE_LEVER),
-                    geom_brep::recourse::own_defect_ending(
-                        geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
-                        at
-                    ),
-                )
+                "along a piece of a split smooth edge, {stations}{}",
+                stations_after(*stations, crate::split::SMOOTH_PIECE_LEVER, at)
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
                 "a piece of a split smooth edge reads a corner at every station along it, against \
@@ -1821,24 +1845,16 @@ impl EulerOpError {
                  Recourse: {}",
                 crate::split::SMOOTH_PIECE_LEVER
             ),
-            Self::RestJoinUndecided { diag, .. } => diag
-                .undecided(
-                    "whether the faces along an edge at rest meet smoothly or at a corner",
-                    diag.ending(REST_JOIN_LEVER),
-                )
-                .to_string(),
-            Self::RestJoinMixed { stations, .. } => {
-                format!(
-                    "along an edge at rest, {stations}. {}",
-                    stations.ending(
-                        format_args!("Recourse: {REST_JOIN_LEVER}"),
-                        geom_brep::recourse::own_defect_ending(
-                            geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
-                            at
-                        ),
-                    )
-                )
-            }
+            Self::RestJoinUndecided { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether the faces along an edge at rest meet smoothly or at a corner",
+                at.map(|at| undecided_ending(diag, REST_JOIN_LEVER, at)),
+            )
+            .to_string(),
+            Self::RestJoinMixed { stations, .. } => format!(
+                "along an edge at rest, {stations}{}",
+                stations_after(*stations, REST_JOIN_LEVER, at)
+            ),
             Self::PcurveSplit {
                 edge,
                 half_edge,

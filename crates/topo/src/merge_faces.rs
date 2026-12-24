@@ -927,20 +927,25 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
 /// description was offered on a fitted carrier, whose miss may be the
 /// fit's limit (`geom_brep::recourse::Unsized::Fit`); otherwise the
 /// defect ending, since the kernel constructed an exact carrier, or its
-/// walk broke. At the import door either is the file's.
+/// walk broke. At the import door either is the file's. After its joint, and
+/// empty where the refusal is read at no door.
 pub(crate) fn undescribed_ending(
     cause: Option<&EulerOpError>,
     fitted: bool,
     at: Option<geom_brep::recourse::ReadAt>,
 ) -> String {
     // reads-at: build — the merge built the description, so its ending is a build's
-    let door = geom_brep::recourse::build_door(at);
-    match cause {
-        Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
-            .ending(door)
-            .unwrap_or_else(|| geom_brep::recourse::defect_ending(door).to_owned()),
-        _ => geom_brep::recourse::defect_ending(door).to_owned(),
-    }
+    let Some(door) = geom_brep::recourse::at_build(at) else {
+        return String::new();
+    };
+    let ending = match cause {
+        Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error.ending(door),
+        _ => None,
+    };
+    format!(
+        ". {}",
+        ending.unwrap_or_else(|| geom_brep::recourse::defect_ending(door).to_owned())
+    )
 }
 
 impl DescribeRefusal {
@@ -1472,8 +1477,11 @@ impl MergeCoplanarError {
             Self::OneRecordUncertified { error } => write!(
                 f,
                 "merge_coplanar_faces: a face the merge decided one carrier with its run does \
-                 not certify on the record the run was left on: {error}. {}",
-                geom_brep::recourse::own_defect_ending(geom_core::Culprit::Kernel, at)
+                 not certify on the record the run was left on: {error}{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: build — the merge built the record, at a build
+                    geom_brep::recourse::at_build(at)
+                )
             ),
             Self::ClassUnheld { refusal } => write!(f, "merge_coplanar_faces: {refusal}"),
             Self::PairExtentUnread { face } => write!(
@@ -1553,17 +1561,20 @@ impl MergeCoplanarError {
                     write!(f, " ({})", refusal_payload(cause))?;
                 }
                 f.write_str(". The body is untouched")?;
-                match at {
-                    Some(_) => write!(f, ". {}", undescribed_ending(cause.as_deref(), *fitted, at)),
-                    None => Ok(()),
-                }
+                f.write_str(&undescribed_ending(cause.as_deref(), *fitted, at))
             }
             Self::KeptBoundaryOffFace { diag, .. } => write!(
                 f,
                 "{}",
-                diag.undecided(
+                geom_brep::recourse::undecided_at(
+                    diag,
                     edge_on_faces_subject!("an edge of a face the merge keeps"),
-                    diag.lever_ending(EDGE_ON_FACES_LEVER)
+                    at.map(|at| {
+                        geom_brep::recourse::LeverOnly {
+                            lever: EDGE_ON_FACES_LEVER,
+                        }
+                        .recourse(RefusedArm::Undecided(diag), at)
+                    })
                 )
             ),
             Self::KeptBoundaryUndecided {
@@ -1608,14 +1619,14 @@ impl MergeCoplanarError {
                 ..
             } => write!(
                 f,
-                "along an edge of a face the merge keeps, {stations}. {}",
-                stations.ending(
-                    CROSS_OR_SMOOTH,
-                    geom_brep::recourse::own_defect_ending(
-                        geom_core::Culprit::Stored(geom_core::StoredCulprit::KernelOrFile),
-                        at
-                    )
-                )
+                "along an edge of a face the merge keeps, {stations}{}",
+                // reads-at: at_rest — a stored body is at rest at every run door
+                geom_brep::recourse::at_rest(at)
+                    .map(|at| format!(
+                        ". {}",
+                        stations.ending(CROSS_OR_SMOOTH, geom_brep::recourse::defect_ending(at))
+                    ))
+                    .unwrap_or_default()
             ),
             Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,

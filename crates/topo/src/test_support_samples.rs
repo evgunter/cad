@@ -2797,6 +2797,161 @@ fn session_box_uncovered_causes() -> Vec<(
     ]
 }
 
+/// The refusals the at-rest gate can hold, read at each door.
+#[cfg(test)]
+pub(crate) mod doors {
+    use super::*;
+
+    /// One refusal's words at each door it can be read at, and at none.
+    pub(crate) struct DoorTexts {
+        /// Which refusal, by its family and `Debug`.
+        pub(crate) label: String,
+        /// Its `Display`: the payload, at no door.
+        pub(crate) plain: String,
+        /// Read over a body at rest.
+        pub(crate) rest: String,
+        /// Read at the import door.
+        pub(crate) file: String,
+    }
+
+    /// **Every refusal the at-rest gate can hold, at each door**: the
+    /// findings, the refusals they print whole, each held by the finding that
+    /// prints it, and each family by itself, so that a refusal nested deeper
+    /// than a finding's sample holds is still read.
+    pub(crate) fn door_texts() -> Vec<DoorTexts> {
+        use crate::boolean::BooleanError as B;
+        use crate::euler::EulerOpError as E;
+        use crate::merge_faces::MergeCoplanarError as M;
+        use geom_brep::recourse::{Ended, ReadAt, Reading};
+
+        fn read<R: Ended + core::fmt::Debug + core::fmt::Display>(
+            family: &str,
+            all: impl IntoIterator<Item = R>,
+            out: &mut Vec<DoorTexts>,
+        ) {
+            out.extend(all.into_iter().map(|e| DoorTexts {
+                label: format!("{family}/{e:?}"),
+                plain: e.to_string(),
+                rest: e.ended(ReadAt::Run(Reading::AtRest)),
+                file: e.ended(ReadAt::File(geom_core::FileCoincidence::new(1e-6))),
+            }));
+        }
+
+        let edge = EdgeKey::default();
+        let face = FaceKey::default();
+        let mut euler = vec![E::SplitSmoothRefuted { edge, mixed: None }];
+        for diag in diags() {
+            euler.push(E::RestJoinUndecided { edge, diag });
+            euler.push(E::SplitSmoothEscalated { edge, diag });
+            euler.push(E::SplitSmoothBendEscalated { edge, diag });
+            euler.push(E::SplitSmoothUnspanned { edge, diag });
+            euler.push(E::SplitParamEscalated { edge, diag });
+        }
+        euler.extend(
+            certify_errors()
+                .into_iter()
+                .map(|error| E::RebasedCarrier { edge, error }),
+        );
+        euler.extend(
+            pcurve_certify_errors()
+                .into_iter()
+                .map(|error| E::PcurveSplit {
+                    edge,
+                    half_edge: HalfEdgeKey::default(),
+                    error,
+                }),
+        );
+        let mut merge = vec![
+            M::InputNotClosed { errors: vec![] },
+            M::ResultNotClosed { errors: vec![] },
+            M::GroupNotClosed { errors: vec![] },
+            M::PoisonedSurfaceDescription { face },
+            M::PairExtentUnread { face },
+            M::UnsupportedConfiguration { edge },
+            M::PeriodClosure { edge },
+            M::KeptBoundaryMixed {
+                face,
+                edge,
+                stations: None,
+            },
+        ];
+        merge.extend(diags().map(|diag| M::KeptBoundaryOffFace { face, edge, diag }));
+        merge.extend(band_errors().into_iter().map(|error| M::Band { error }));
+        merge.extend(
+            pcurve_mint_errors()
+                .into_iter()
+                .map(|source| M::Pcurve { source }),
+        );
+        for error in &euler {
+            merge.push(M::Op {
+                error: error.clone(),
+            });
+            merge.push(M::OneRecordUncertified {
+                error: error.clone(),
+            });
+        }
+        for error in certify_errors() {
+            for fitted in [false, true] {
+                merge.push(M::KeptBoundaryUndescribed {
+                    face,
+                    edge,
+                    fitted,
+                    failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
+                    cause: Some(Box::new(E::RebasedCarrier { edge, error })),
+                });
+            }
+        }
+
+        let mut out = Vec::new();
+        let held = validation_error_samples()
+            .into_iter()
+            .map(|(_, e)| e)
+            .chain(mass_props_errors().into_iter().map(|source| {
+                ValidationError::ShellRoleUndecided {
+                    solid: SolidKey::default(),
+                    error: crate::props::ShellClassifyError::Props {
+                        shell: ShellKey::default(),
+                        source,
+                    },
+                }
+            }))
+            .chain(
+                merge
+                    .iter()
+                    .map(|refusal| ValidationError::MergeUndecidedAtRest {
+                        edge,
+                        refusal: Box::new(refusal.clone()),
+                    }),
+            );
+        read("finding", held, &mut out);
+        read("mint", pcurve_mint_errors(), &mut out);
+        read("mass", mass_props_errors(), &mut out);
+        read("props", props_errors(), &mut out);
+        read("certify", certify_errors(), &mut out);
+        read("pcurve", pcurve_certify_errors(), &mut out);
+        read("offset", offset_fit_errors(), &mut out);
+        read("chart", chart_region_errors(), &mut out);
+        read("contain", contain_errors(), &mut out);
+        read("solid", point_in_solid_errors(), &mut out);
+        read("euler", euler, &mut out);
+        read("merge", merge, &mut out);
+        read(
+            "boolean",
+            [
+                B::JoinDesync { what: "w" },
+                B::EdgeUndescribed {
+                    edge,
+                    failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
+                    cause: None,
+                    fitted: false,
+                },
+            ],
+            &mut out,
+        );
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use geom_brep::recourse::DoorCheck as _;

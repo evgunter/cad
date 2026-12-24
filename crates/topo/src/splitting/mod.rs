@@ -1852,7 +1852,7 @@ mod gate_reads_carried_records {
                 );
                 let text =
                     SplitError::Finish(err.clone()).render(geom_brep::recourse::Reading::Build);
-                let own = findings[0].to_string();
+                let own = findings[0].render(geom_brep::recourse::Reading::AtRest);
                 let recourse = escalation.recourse();
                 assert!(
                     own.ends_with(recourse.as_ref())

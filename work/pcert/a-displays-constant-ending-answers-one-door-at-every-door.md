@@ -47,9 +47,9 @@ Every ending that a finding of the at-rest gate, or a merge refusal at import,
 can reach takes the import door: `validate.rs`'s classifiers take the door and
 its constant `DEFECT` is gone; `merge_faces::undescribed_ending`,
 `FindingFamily::recourse`, `PropsError`, `MassPropsError` and the census's
-defect reasons read `recourse::{rest_door, build_door, own_defect_ending}`. At
-the two run doors, and in a payload's `Display`, each still says what it said:
-a door that is not the import's is fixed inside `rest_door`, `build_door`,
-`at_rest` and `at_build`, and that is what is left of this row, with the
-helpers above that no import reaches (`shell.rs`, `splitting/mod.rs`,
+defect reasons read `recourse::{defect_after, builders_ending}`. Read at no
+door each writes its payload alone, so the `Display` of these types names no
+culprit and no door's lever. What is left of this row is the run doors, where
+`at_rest` and `at_build` still fix which of the two is read, and the helpers
+above that no import reaches (`shell.rs`, `splitting/mod.rs`,
 `replace_face.rs`, `pieces.rs`, `refusal_routes.rs`, `contain.rs`, `profile`).

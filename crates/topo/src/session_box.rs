@@ -1376,7 +1376,7 @@ mod tests {
                     "{what}, {tier}: the box's refusal of {faces} faces, alone: {errors:?}"
                 );
                 for error in &errors {
-                    let said = error.to_string();
+                    let said = error.render(geom_brep::recourse::Reading::AtRest);
                     assert!(
                         said.starts_with(says)
                             && said.contains("session box")
