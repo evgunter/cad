@@ -1699,3 +1699,48 @@ fn a_trace_between_two_edges_in_one_sector_answers_as_seams_off() {
         }
     }
 }
+
+/// **Two flat faces whose rims both run on through a node they share
+/// alone are embedded**: on each of three bodies above, every pair of
+/// plane faces, asked alone (`topo::clearance::embedded`). Such a pair's
+/// planes meet along `x`, square to both rims, and one rim bends across
+/// the plane that holds both tangents, so each face is parted from the
+/// other in pieces cut at the node (`topo::injective`). Red if either is
+/// read there whole.
+#[test]
+fn flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let half = || fin(across(&rod(0.0, 4.0)));
+    for (what, built) in [
+        ("foot ∖ rod", topo::subtract(&fin(foot()), &half(), tol)),
+        (
+            "mouth ∪ rod",
+            topo::union(&fin(square_mouth()), &half(), tol),
+        ),
+        (
+            "mouth ∪ oblique rod",
+            topo::union(&fin(square_mouth()), &fin(oblique_rod()), tol),
+        ),
+    ] {
+        let b = fin(body(built, what));
+        let flat: Vec<_> = b
+            .faces()
+            .filter(|(_, face)| {
+                matches!(b.get_surface(face.surface), Ok(geom::Surface::Plane { .. }))
+            })
+            .map(|(f, _)| f)
+            .collect();
+        for (i, &f) in flat.iter().enumerate() {
+            for &g in &flat[i + 1..] {
+                let got = embedded(&b.geometric(), vec![f, g], band, budgets).verdict;
+                assert_eq!(got, Embedding::Embedded, "{what}: {f:?} and {g:?}");
+            }
+        }
+    }
+}
