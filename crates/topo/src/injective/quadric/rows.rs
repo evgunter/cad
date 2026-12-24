@@ -12,13 +12,13 @@ use super::super::{
     Piece, Presentation, Presented, Rim, Side, Surface, Unpresented, Use, VertexKey, Zero, at,
     between_splines, closing_crease, mid, second_order_edge,
 };
-use super::{Beside, JetFrame, Quadric, SplineRect, parted, parted_at};
+use super::{Beside, Quadric, SplineRect, parted, parted_at, world};
 
 /// `f`'s coefficients: `f = Σ c[i][j]·xⁱ·yʲ`.
 pub(in crate::injective) type Height = [[f64; 4]; 4];
 
 /// `κ·x²/2`, a wall of curvature `κ` across the edge.
-pub(in crate::injective) fn bent(kappa: f64) -> Height {
+fn bent(kappa: f64) -> Height {
     let mut c = [[0.0; 4]; 4];
     c[2][0] = kappa / 2.0;
     c
@@ -57,13 +57,7 @@ fn wall_within(c: &Height, pose: &Affine3<f64>, loose: f64) -> Surface<Interval>
 
 /// [`wall_within`] over `x ∈ [0, speed]`, its chart running across the edge
 /// at `speed` metres a unit, and the edge on its side `edge`.
-pub(in crate::injective) fn patch(
-    c: &Height,
-    speed: f64,
-    edge: Side,
-    pose: &Affine3<f64>,
-    loose: f64,
-) -> Surface<Interval> {
+fn patch(c: &Height, speed: f64, edge: Side, pose: &Affine3<f64>, loose: f64) -> Surface<Interval> {
     let bernstein = |i: usize, k: usize| -> f64 {
         const CHOOSE: [[f64; 4]; 4] = [
             [1.0, 0.0, 0.0, 0.0],
@@ -610,11 +604,7 @@ fn an_edges_height_is_read_from_where_the_separator_was_chosen() {
 /// derivative the gradient's own turn.
 #[test]
 fn the_quadrics_value_and_derivatives_are_one_functions() {
-    let world = JetFrame::about(
-        Point3::origin(),
-        Vec3::new(0.0, 0.0, 1.0),
-        Vec3::new(1.0, 0.0, 0.0),
-    );
+    let world = world();
     let psi = Quadric {
         frame: world,
         tt: at(0.7),

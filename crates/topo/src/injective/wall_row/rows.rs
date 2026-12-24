@@ -7,13 +7,13 @@ use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Affine3, Interval, Point3, Real as _, Sign, Vec3};
 
 use super::super::margin_rows::{along, band, key};
-use super::super::quadric::rows::{Height, poses, wall, with};
+use super::super::quadric::rows::{Height, net, poses, wall, with};
 use super::super::{
     Along, Ball, Boundary, Cache, ChartCurve, Curved, Departs, End, FaceKey, Form, Implicit, Local,
     Map, Piece, Presentation, Presented, Psi, Rim, RunOn, Side, Surface, Zero, at, run_edge,
     unsigned_by_row,
 };
-use super::departs;
+use super::{departs, may_read};
 
 /// The wall's slope across the edge.
 const SLOPE: f64 = 0.5;
@@ -30,11 +30,20 @@ fn quadratic() -> Knots<Interval> {
     Knots::from(knots).fixture_at(Interval::from_f64)
 }
 
+/// Where a tent stands: between the middles of two stretches of a whole
+/// curve's sixteen (`0.469` and `0.531`), and inside one of them.
+const TENT: [f64; 3] = [0.502, 0.512, 0.522];
+
 /// What one row asks: the wall, its edge and the plane.
 #[derive(Clone, Copy)]
 struct Asked {
     wall: Height,
     bend: f64,
+    /// A tent of this height on the wall, flat but over [`TENT`].
+    wall_tent: f64,
+    /// A tent of this height, along `y`, on the chart curve, straight but over
+    /// [`TENT`].
+    curve_tent: f64,
     /// The stored curve's `z` controls, and how far it is moved along `y`:
     /// `moved` all along it, and `leant` more at its end.
     z: [f64; 3],
@@ -53,6 +62,8 @@ impl Asked {
         Self {
             wall: sloped(bend),
             bend,
+            wall_tent: 0.0,
+            curve_tent: 0.0,
             z: [0.0; 3],
             moved: 0.0,
             leant: 0.0,
@@ -88,15 +99,50 @@ impl Asked {
             n: n.map(at),
             q: q.map(at),
         };
-        (wall(&self.wall, pose), boundary, plane)
+        (self.surface(pose), boundary, plane)
+    }
+
+    /// The wall. With a tent it is straight along `x` between its knots.
+    fn surface(&self, pose: &Affine3<f64>) -> Surface<Interval> {
+        if self.wall_tent == 0.0 {
+            return wall(&self.wall, pose);
+        }
+        let [a, top, b] = TENT;
+        let mut points = Vec::new();
+        for x in [0.0, a, top, b, 1.0] {
+            let raised = if x == top { self.wall_tent } else { 0.0 };
+            for y in [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0] {
+                let p = Point3::new(x, y, SLOPE * (y - 0.5) + raised);
+                points.push(pose.transform_point(p).map(at));
+            }
+        }
+        net(vec![0.0, 0.0, a, top, b, 1.0, 1.0], 1, points)
+    }
+
+    /// The wall's chart curve.
+    fn chart_curve(&self) -> geom::NurbsCurve2<Interval> {
+        let on = |points: &[[f64; 2]]| -> Vec<_> {
+            let point = |&[u, v]: &[f64; 2]| geom_core::Point2::new(at(u), at(v));
+            points.iter().map(point).collect()
+        };
+        let [a, top, b] = TENT;
+        let (knots, points) = if self.curve_tent == 0.0 {
+            let controls = [[0.0, 0.5], [0.5, 0.5], [1.0, 0.5 - self.bend]];
+            (quadratic(), on(&controls))
+        } else {
+            let knots = KnotVector::clamped(vec![0.0, 0.0, a, top, b, 1.0, 1.0], 1).unwrap();
+            let raised = 0.5 + self.curve_tent;
+            let controls = [[0.0, 0.5], [a, 0.5], [top, raised], [b, 0.5], [1.0, 0.5]];
+            let knots = Knots::from(knots).fixture_at(Interval::from_f64);
+            (knots, on(&controls))
+        };
+        let weights = vec![at(1.0); points.len()];
+        geom::NurbsCurve2::new(knots, points, weights).unwrap()
     }
 
     /// The wall's part of the cell, met along the edge.
     fn presented<'a>(&self, surface: &'a Surface<Interval>) -> Presented<'a> {
-        let controls = [[0.0, 0.5], [0.5, 0.5], [1.0, 0.5 - self.bend]];
-        let points = controls.map(|[u, v]| geom_core::Point2::new(at(u), at(v)));
-        let row = geom::NurbsCurve2::new(quadratic(), points.to_vec(), vec![at(1.0); 3]).unwrap();
-        let row = geom_brep::Pcurve::General(std::sync::Arc::new(row));
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(self.chart_curve()));
         let chart = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
         let form = Form::of(surface, chart).expect("a form");
         assert!(matches!(form, Form::Row(_)), "read by its enclosures");
@@ -161,13 +207,14 @@ fn a_wall_leaves_the_plane_that_holds_its_image_of_the_edge() {
 }
 
 /// **A plane tilted off the edge is not read as holding it**: through the
-/// one end of the edge, and off the vertex at the other by 3 ε, by 1.02 ε
-/// and by 0.98 ε, which is conceded. Red if the image is read at its start, or at points short of
-/// its end without its rate between them.
+/// one end of the edge, and off the vertex at the other by 3 ε, by 1.01 ε
+/// and by 0.98 ε, which is conceded. Red if the image is read at its start, or
+/// at points short of its end without its rate between them, or if the rate is
+/// taken half as far as the stretch's end.
 #[test]
 fn a_plane_tilted_off_the_edges_end_is_read_only_within_eps() {
     let zero = band().zero();
-    for (share, want) in [(3.0, UNREAD), (1.02, UNREAD), (0.98, ABOVE)] {
+    for (share, want) in [(3.0, UNREAD), (1.01, UNREAD), (0.98, ABOVE)] {
         for tilt in [share * zero, -share * zero] {
             let at_the_end = Asked {
                 tilt,
@@ -191,11 +238,11 @@ fn a_plane_tilted_off_the_edges_end_is_read_only_within_eps() {
 }
 
 /// **The image's own error is read between points too**: the stored curve
-/// leaves the image within the plane, by 1.02 ε at its end and by 0.98 ε.
-/// Red if its rate is not read.
+/// leaves the image within the plane, by 1.01 ε at its end and by 0.98 ε.
+/// Red if its rate is not read, or half as far.
 #[test]
 fn an_image_off_the_edges_end_is_read_only_within_eps() {
-    for (share, want) in [(1.02, UNREAD), (0.98, ABOVE)] {
+    for (share, want) in [(1.01, UNREAD), (0.98, ABOVE)] {
         let asked = Asked {
             leant: share * band().zero(),
             ..Asked::of(0.0)
@@ -223,6 +270,84 @@ fn an_edge_off_the_plane_between_its_ends_is_not_read() {
     }
 }
 
+/// **A wall that rises off the plane inside one stretch is not read there**:
+/// flat but for a tent between the middles of two stretches, 3 ε high and 30 ε,
+/// over a stored edge that stays in the plane. The points at the middles are all
+/// on it. Red if the wall's partials are read at the middles and not over their
+/// stretches.
+#[test]
+fn a_wall_that_rises_inside_one_stretch_is_not_read() {
+    for (height, want) in [(1e-3, ABOVE), (3.0, UNREAD), (30.0, UNREAD)] {
+        let asked = Asked {
+            wall_tent: height * band().zero(),
+            ..Asked::of(0.0)
+        };
+        assert_eq!(asked.read(), want, "a tent of {height} ε");
+    }
+}
+
+/// **A chart curve that bends inside one stretch is read over it**: straight but
+/// for a tent there, 3 ε high and 30 ε, which takes the wall's image off the
+/// plane by half as much and off the stored edge by as much. Red if the curve's
+/// rate is read at the middles alone.
+#[test]
+fn a_chart_curve_that_bends_inside_one_stretch_is_not_read() {
+    for (height, want) in [(1e-3, ABOVE), (3.0, UNREAD), (30.0, UNREAD)] {
+        let asked = Asked {
+            curve_tent: height * band().zero(),
+            ..Asked::of(0.0)
+        };
+        assert_eq!(asked.read(), want, "a tent of {height} ε");
+    }
+}
+
+/// **The plane's normal may be of any length**, and the plane a face's own
+/// carrier, as the arm hands it: 0.98 ε off is conceded and 1.02 ε is not. Red
+/// if the plane's value is taken for a distance undivided.
+#[test]
+fn a_normal_of_any_length_reads_the_same_distance() {
+    for (share, want) in [(0.98, true), (1.02, false)] {
+        let asked = Asked {
+            lift: share * band().zero(),
+            ..Asked::of(0.0)
+        };
+        let (surface, boundary, _) = asked.built(&Affine3::identity());
+        let p = asked.presented(&surface);
+        let q = Point3::new(at(0.0), at(0.0), at(asked.lift));
+        for length in [0.25, 1.0, 4.0] {
+            let n = Vec3::new(at(0.0), at(0.0), at(length));
+            for psi in [
+                Psi::Linear { n, q },
+                Psi::Carrier(Implicit::Plane { o: q, n }),
+            ] {
+                let read = departs(&psi, &p, &boundary, band()).is_some();
+                assert_eq!(read, want, "{share} ε, a normal {length} long: {psi:?}");
+            }
+        }
+    }
+}
+
+/// **A closed edge is not read over its join** ([`super::CarrierLaps`]): one
+/// whose ends are one vertex, over its own span and over one that runs a tenth
+/// past it. Red if a stretch over the join is read as if the curve went on.
+#[test]
+fn a_closed_edge_is_not_read_over_its_join() {
+    let asked = Asked::of(0.0);
+    let (surface, mut boundary, plane) = asked.built(&Affine3::identity());
+    boundary.edges[0].ends = [key(1); 2];
+    let held = |t| {
+        let mut p = asked.presented(&surface);
+        let Zero::Curve(_, c) = &mut p.zero else {
+            panic!("a curved side");
+        };
+        c.t = t;
+        let row = super::WallRow::of(&plane, &p).expect("a row");
+        super::held(&plane, &row, &boundary.edges[0], band())
+    };
+    assert_eq!(held((0.0, 1.0)), Some(true), "its own span");
+    assert_eq!(held((0.5, 1.1)), None, "over the join");
+}
+
 /// **A wall that crosses the plane again beside the edge is read only short
 /// of where it turns back**: it leaves the edge at the slope, bends down,
 /// turns at `y = 0.55` and crosses at `y = 0.6`. Red if the wall's rate is
@@ -245,8 +370,8 @@ fn a_wall_that_crosses_the_plane_beside_the_edge_is_not_read_there() {
 /// **The plane's distance and the image's own error share one ε**: the
 /// plane lifted off the edge, the stored curve moved off the image within
 /// the plane, and both, to either side: a wall whose image runs across the
-/// plane beside the edge by more than that is not read. Red if the image's error is not read, or if each is
-/// held within ε alone.
+/// plane beside the edge by more than that is not read. Red if the image's
+/// error is not read, or if each is held within ε alone.
 #[test]
 fn the_plane_and_the_images_own_error_are_conceded_one_eps_together() {
     let zero = band().zero();
@@ -269,34 +394,79 @@ fn the_plane_and_the_images_own_error_are_conceded_one_eps_together() {
     }
 }
 
-/// **What is not read**: the curve run on past a vertex, or along the next
-/// edge, whose far part is not this edge's; an edge the boundary does not
-/// hold; and a carrier that is no plane. Red for each condition dropped.
+/// **What is not read, nor exempted** ([`may_read`]): the curve run on past a
+/// vertex, or along the next edge, whose far part is not this edge's; a side at a
+/// vertex and along two edges; a wall in no chart of its own, and a face that is
+/// no spline; and a carrier that is no plane. An edge the boundary does not hold
+/// is not read. Red for each condition dropped.
 #[test]
 fn only_a_plane_along_the_edge_itself_is_read() {
     let asked = Asked::of(0.0);
     let (surface, boundary, plane) = asked.built(&Affine3::identity());
-    let read = |psi: &Psi, change: &dyn Fn(&mut Curved)| {
-        let mut p = asked.presented(&surface);
-        let Zero::Curve(_, c) = &mut p.zero else {
-            panic!("a curved side");
-        };
-        change(c);
-        departs(psi, &p, &boundary, band()).is_some()
+    let cylinder = Surface::Cylinder {
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        ),
+        radius: geom::Radius::fixture(at(1.0), geom_core::Tol::witness()),
     };
-    assert!(read(&plane, &|_| ()), "the control");
-    assert!(!read(&plane, &|c| c.past = Some(key(2))), "past a vertex");
+    // Whether it is read, and whether it is exempt.
+    let asks = |psi: &Psi, change: &dyn Fn(&mut Presented<'_>)| {
+        let mut p = asked.presented(&surface);
+        change(&mut p);
+        let read = departs(psi, &p, &boundary, band()).is_some();
+        (read, may_read(psi, &p))
+    };
+    let curved = |change: &dyn Fn(&mut Curved)| {
+        asks(&plane, &|p| {
+            let Zero::Curve(_, c) = &mut p.zero else {
+                panic!("a curved side");
+            };
+            change(c);
+        })
+    };
     let run = RunOn {
         edge: key(9),
         end: End::Finish,
     };
-    assert!(!read(&plane, &|c| c.run = Some(run)), "along the next edge");
-    assert!(!read(&plane, &|c| c.along = along(9)), "another edge");
+    const NEITHER: (bool, bool) = (false, false);
+    assert_eq!(asks(&plane, &|_| ()), (true, true), "the control");
+    assert_eq!(curved(&|c| c.past = Some(key(2))), NEITHER, "past a vertex");
+    assert_eq!(curved(&|c| c.run = Some(run)), NEITHER, "along the next");
+    let at_a_vertex = curved(&|c| c.along.vertex = Some(key(1)));
+    assert_eq!(at_a_vertex, NEITHER, "a side at a vertex");
+    let two = curved(&|c| c.along.edges.push(key(9)));
+    assert_eq!(two, NEITHER, "along two edges");
+    let another = curved(&|c| c.along = along(9));
+    assert!(!another.0, "an edge the boundary does not hold");
+    let mapped = asks(&plane, &|p| {
+        p.map = Map::Affine {
+            o: [at(0.0); 2],
+            a: [at(1.0), at(0.0)],
+            b: [at(0.0), at(1.0)],
+        };
+    });
+    assert_eq!(mapped, NEITHER, "in no chart of its own");
+    let off = asked.presented(&surface);
+    let off = Presented {
+        surface: &cylinder,
+        map: Map::Chart,
+        x: off.x,
+        y: off.y,
+        zero: off.zero,
+        corner: false,
+        cache: Cache::default(),
+        origin: None,
+    };
+    assert!(!may_read(&plane, &off), "a cylinder is not exempt");
+    let read = departs(&plane, &off, &boundary, band());
+    assert!(read.is_none(), "a cylinder is not read");
     let sphere = Psi::Carrier(Implicit::Sphere {
         c: Point3::new(at(0.5), at(0.5), at(1.0)),
         r: at(1.0),
     });
-    assert!(!read(&sphere, &|_| ()), "a sphere");
+    assert_eq!(asks(&sphere, &|_| ()), NEITHER, "a sphere");
 }
 
 /// **A wall met along a row is not stuck where a plane may sign it**

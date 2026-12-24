@@ -139,6 +139,15 @@ pub(super) struct Off {
     depth: Interval,
 }
 
+/// The world's own frame: a jet read in it has the world's components.
+pub(super) fn world() -> JetFrame {
+    JetFrame::about(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    )
+}
+
 /// A face's part beside the edge: its presentation, and the one side of it
 /// that holds the edge.
 #[derive(Clone, Copy)]
@@ -177,12 +186,7 @@ impl Beside<'_, '_> {
 
     /// The face's partials at the side's parameter `c`, as numbers.
     fn numbers(&self, c: f64) -> Option<Partials<Vec3<f64>>> {
-        let world = JetFrame::about(
-            Point3::origin(),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        );
-        let j = Partials::of(&self.jet(&world, self.point(c))?);
+        let j = Partials::of(&self.jet(&world(), self.point(c))?);
         Some(Partials {
             x: vmid(j.x),
             y: vmid(j.y),

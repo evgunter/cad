@@ -4474,9 +4474,10 @@ impl Zero {
     /// meets it at a vertex alone.
     ///
     /// Asked only of a presentation the carrier arm has signed
-    /// ([`departure`]), which is [`sign_on`] with no partner. That reads
-    /// no side or curve run on past the shared cell and no side through a
-    /// vertex ([`past_read`], [`through_read`]), so a `Past`, a `Through`
+    /// ([`departure`]), by [`sign_on`] with no partner or by
+    /// [`wall_row::departs`]. Neither reads a side or curve run on past the
+    /// shared cell, or a side through a vertex ([`past_read`],
+    /// [`through_read`], [`wall_row::WallRow::of`]), so a `Past`, a `Through`
     /// and a past [`Curved`] never arrive here and no turn is checked on
     /// one: the first two answer `false` with the zeros that lie along
     /// nothing, and a curve answers by its edges whether it is read past
@@ -24546,9 +24547,10 @@ fn first_order(
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
-            // proves. A spline wall's image of the edge has no closed form
-            // to read the carrier along ([`Form::Row`]); a plane's is read
-            // by the image's own bound ([`wall_row`]).
+            // proves. A spline wall may meet the edge along a chart curve
+            // with no closed form ([`Form::Row`]), which `sign_on` reads no
+            // carrier along: there a carrier that is a plane is held to the
+            // wall's image of the edge by a bound on it ([`wall_row`]).
             let signed = |p: &Presented<'_>| {
                 sign_on(&psi, None, p, None, band)
                     .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
@@ -25508,9 +25510,11 @@ fn signs_run(surface: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -
 /// partner's carrier is the one arm left, and it signs no side a row
 /// bounds, but where it is a plane and the face a spline wall ([`wall_row`]):
 /// `psi`, the carrier the arm has, exempts such a side, which a smaller cell
-/// may read. That every smaller cell holding the vertex is read along that
-/// edge's row again, or not at all, is read off the code, not shown: the
-/// row is a fact of the edge's chart curve, not of the cell. Not on a
+/// may read. For any other side the locus rests on two things that are read off
+/// the code, not shown: that no smaller cell is signed by the partner's carrier
+/// along a row, and that every smaller cell holding the vertex is read along
+/// that edge's row again, or not at all, as the row is a fact of the edge's
+/// chart curve and not of the cell. Not on a
 /// sphere, whose poses may read a smaller cell beside the row as a
 /// parallel, which a carrier signs ([`present`]).
 fn unsigned_by_row(
