@@ -15,14 +15,14 @@ use super::{Piece, PieceSpan, SplineArc, crossings_of, spline_crossings};
 
 /// The steepness of the spline's cubic term: past the band within a few
 /// hundredths of the meeting.
-const K: f64 = 100.0;
+const K: f64 = 10.0;
 
 /// The spline's half-span in `v`.
 const HALF: f64 = 0.1;
 
 /// The band every row reads at.
 fn band() -> Band {
-    Band::new(1e-9, 1e-8).unwrap()
+    Band::new(1e-6, 1e-5).unwrap()
 }
 
 /// The cubic Bézier spline over `u ∈ [0, 1]` whose point at
@@ -97,14 +97,14 @@ fn iso_line() -> PieceSpan<f64> {
 }
 
 /// `piece`, met at the origin by the spline at three sines: at `0.5` and
-/// `0.05` it is one crossing; at `10⁻⁴` the cubic turns within the band's
+/// `0.2` it is one crossing; at `0.05` the cubic turns within the band's
 /// reach of the meeting as a touch does, no reading decides it a crossing,
 /// and the path says nothing.
 fn counts_what_is_decided(what: &str, piece: fn() -> PieceSpan<f64>) {
     for (s, want) in [
         (0.5, "Ok(Some(1))"),
-        (0.05, "Ok(Some(1))"),
-        (1e-4, "Ok(None)"),
+        (0.2, "Ok(Some(1))"),
+        (0.05, "Ok(None)"),
     ] {
         let got = crossings(piece(), &across_the_axis(s));
         assert_eq!(got, want, "{what} at the sine {s}");

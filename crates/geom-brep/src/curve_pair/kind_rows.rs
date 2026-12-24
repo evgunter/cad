@@ -302,3 +302,37 @@ fn a_crossing_in_a_touchs_reach_is_undecided() {
     assert!(!reads(0.5 * b.escalate()), "one stretch");
     assert!(reads(40.0 * b.escalate()), "two");
 }
+
+/// **A stop's pair says a crossing where its window's basin is proved, and
+/// neither where it is not**: the line `y = 0` met at the origin by the
+/// cubic `y = g·x + x³`, one meeting each time and no touch. At `g = 0.05`
+/// the basin over the way out of the band is proved, and at `0.02` it is
+/// not (ε = 1e-6). Red where a stop falls back to undecided, and where a
+/// sine merely definite decides.
+#[test]
+fn a_stop_says_crossing_only_on_its_basin() {
+    for (g, crosses) in [(0.05, true), (0.02, false)] {
+        let vector = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let third = 1.0 / 3.0;
+        let points = [
+            (-1.0, -g - 1.0),
+            (-third, 1.0 - g * third),
+            (third, g * third - 1.0),
+            (1.0, g + 1.0),
+        ];
+        let points = points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        let net = geom::NurbsCurve3::new(vector, points, vec![1.0; 4]).unwrap();
+        let cubic = (Curve3::Nurbs(Arc::new(net)), (0.0, 1.0));
+        for (a, b) in [(&cubic, &level(0.0)), (&level(0.0), &cubic)] {
+            let met = read(a, b, 1e-6);
+            let [m] = met.points[..] else {
+                panic!("g {g}: one meeting, {met:?}")
+            };
+            let said = matches!(
+                (m.kind, crosses),
+                (MeetingKind::Crossing, true) | (MeetingKind::Undecided, false)
+            );
+            assert!(said, "g {g}: {m:?}");
+        }
+    }
+}

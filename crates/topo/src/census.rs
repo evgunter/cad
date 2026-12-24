@@ -26679,11 +26679,19 @@ mod arc_interiors {
                 Facing::Same => front,
                 Facing::Opposite => {
                     let sides = body.edge(eb).unwrap().record();
-                    [sides.he_plus, sides.he_minus]
+                    let back = [sides.he_plus, sides.he_minus]
                         .map(|h| body.face_of_half_edge(h).unwrap())
                         .into_iter()
                         .find(|&f| f != front)
-                        .unwrap()
+                        .unwrap();
+                    let key = body.get_face(fa).unwrap().surface;
+                    let on = FaceSurface::Shared {
+                        key,
+                        sense: geom_brep::FaceSense::ALONG,
+                    };
+                    body.set_face_surface_unvouched_for_tests(back, on)
+                        .expect("the back face on the first piece's record");
+                    back
                 }
             };
             let geo = snapshot(&body);

@@ -36,6 +36,10 @@ pub enum MeetingKind<T: Real> {
     },
     /// The meeting is at an end of one of the spans at least. That curve
     /// stops there, so the two neither cross nor touch as whole curves do.
+    /// It does not say whether they are also tangent there: an end can lie
+    /// within a touch's arc, and its tangents are then as arbitrary as an
+    /// off-extremum touch's
+    /// (`work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material`).
     AtEnd,
     /// A point of a run the two share, which is neither.
     Along,
