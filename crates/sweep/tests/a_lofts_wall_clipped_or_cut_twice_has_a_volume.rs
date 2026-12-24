@@ -289,12 +289,22 @@ fn weighed(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
     (got.volume, got.volume_pad)
 }
 
-/// `body` is `loft` inside `sides`, and its mesh closes: its half-width.
+/// The widest half-width a piece here may have, of its volume. An image read
+/// over more than its edge widens the bracket to a quarter of the volume and
+/// more, which holds any answer; the pieces' own stay under a sixtieth.
+const WIDEST: f64 = 0.05;
+
+/// `body` is `loft` inside `sides`, to a bracket that says so, and its mesh
+/// closes: its half-width.
 fn held(what: &str, body: &AtRestBody<f64>, loft: Loft, sides: &[Half]) -> f64 {
     let ((volume, pad), want) = (weighed(what, body), loft.volume(sides));
     assert!(
         (volume - want).abs() <= pad + MIDPOINT * want + 20.0 * loft.off.abs(),
         "{what}: {volume} ± {pad:e}, and the clipped sections integrate to {want}"
+    );
+    assert!(
+        pad <= WIDEST * want,
+        "{what}: ± {pad:e} says little of {want}"
     );
     let mesh = mesh::tessellate(body, 0.05, tol()).expect("the piece tessellates");
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: the mesh: {e:?}"));
