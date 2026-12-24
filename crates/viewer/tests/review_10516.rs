@@ -192,3 +192,37 @@ fn a_half_drawn_profile_is_never_a_whole_one() {
         println!("{what}: loops {:?} lit {:?} said {}", one.loops.iter().map(|l| (l.vertices.len(), l.end.closes(), l.points.last().copied())).collect::<Vec<_>>(), mark.lit, run.node_error(profile).expect("fails").kind);
     }
 }
+
+/// Writes, where `REVIEW_LAYOUT_DIR` says, a document whose free profile
+/// and path are free-moved, for another build to open.
+#[test]
+fn a_moved_outlines_layout_is_written_for_another_build() {
+    let Some(dir) = std::env::var_os("REVIEW_LAYOUT_DIR") else {
+        return;
+    };
+    let mut s = session();
+    let p = path(
+        &mut s,
+        &[Step::At(Point2::new(0.0, 0.0)), Step::LineTo(pt(0.04, 0.0))],
+    );
+    let profile = common::rectangle_in(&mut s, 0.01, 0.01);
+    s.pump();
+    for (node, by) in [(p, [0.0, 0.03, 0.0]), (profile, [0.0, -0.03, 0.0])] {
+        let frame = pncad::document::Frame::translation(by);
+        for op in [
+            SessionOp::BeginFreeMove { node },
+            SessionOp::PreviewFreeMove { node, frame },
+            SessionOp::CommitFreeMove { node },
+        ] {
+            let out = s.perform(op);
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        }
+    }
+    let to = std::path::PathBuf::from(dir).join("moved.pncad");
+    let out = s.perform(SessionOp::Save(to.clone()));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    println!(
+        "{}",
+        std::fs::read_to_string(viewer::layout::path_of(&to)).expect("the layout reads")
+    );
+}
