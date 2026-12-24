@@ -1194,12 +1194,13 @@ impl<T: Decide> WedgeWalk<'_, T> {
             // cut carries a span whose ends would not with nothing turned.
             let still = |r: SineReading<T>| kept_across(r.x, r.off, T::zero());
             let carriable = !cause.margin.is_invalid()
-                && crate::dihedral::decide_positive(
+                && geom_core::k_stats::one_sided(
                     WedgeChartRead::Span,
                     Margin::levered(still(held[0]).max(still(held[1])), arm.below()),
                     band,
+                    "the span is refused either way: this picks which end is said",
                 )
-                .is_ok();
+                .shows_positive();
             return Err(if carriable {
                 WedgeEscalation::spent(cause, out)
             } else {

@@ -1200,16 +1200,11 @@ impl JoinError {
             Self::TangentChordUnspanned { diag, spent, .. } => write!(
                 f,
                 "{}",
-                diag.undecided(
+                geom_brep::recourse::undecided_at(
+                    diag,
                     "whether a cut is tangent to a curved face along all of a ruling, between \
                      the points it is read at",
-                    geom_brep::recourse::span_ending(
-                        diag,
-                        *spent,
-                        at.unwrap_or(geom_brep::recourse::ReadAt::Run(
-                            geom_brep::recourse::Reading::Build
-                        ))
-                    )
+                    at.map(|at| geom_brep::recourse::span_ending(diag, *spent, at))
                 )
             ),
             Self::TangentChordBendEscalated { diag, .. } => write!(

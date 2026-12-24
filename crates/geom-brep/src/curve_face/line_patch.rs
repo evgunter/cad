@@ -1303,6 +1303,7 @@ pub fn read_measured<T: Decide>(
                     Grown::Unhulled => return Err(unhulled(pending)),
                     Grown::Open => {
                         cut_for = cut_for.then(pending.all());
+                        // question-mark: not-a-search — its one refusal is a net with no number in it, whole at any cell.
                         undecided(&walk, &mut stack, &mut unread, region, pending)?;
                         continue;
                     }
@@ -1310,6 +1311,7 @@ pub fn read_measured<T: Decide>(
             }
             Verdict::Open => {
                 cut_for = cut_for.then(pending.all());
+                // question-mark: not-a-search — its one refusal is a net with no number in it, whole at any cell.
                 undecided(&walk, &mut stack, &mut unread, region, pending)?;
                 continue;
             }
