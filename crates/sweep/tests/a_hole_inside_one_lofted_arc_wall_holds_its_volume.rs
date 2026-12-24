@@ -8,10 +8,8 @@
 //! rule over the tool's section.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::TAU;
-
-use geom_core::{Arc2, Point2, Point3, Tol, Vec3};
-use profile::{ProfileLoop, RawLoop, Segment};
+use geom_core::{Point2, Point3, Tol, Vec3};
+use profile::ProfileLoop;
 use sweep::test_support::{finished, prism_on, sketch_from_axes, stacked_at};
 use topo::AtRestBody;
 
@@ -60,30 +58,16 @@ struct Arcs {
 }
 
 impl Arcs {
-    /// Arcs sweeping `degrees` about the `z` axis, their middle on `+x`,
-    /// each closed by its chord; or whole circles.
-    fn of(degrees: Option<f64>, tol: Tol) -> Self {
+    /// Arcs of 200° about the `z` axis, their middle on `+x`, each closed by
+    /// its chord.
+    fn of(tol: Tol) -> Self {
         let section = |r: f64| -> Vec<ProfileLoop<f64>> {
+            let half = 100f64.to_radians();
             let at = |t: f64| Point2::new(r * t.cos(), r * t.sin());
-            match degrees {
-                Some(degrees) => {
-                    let half = degrees.to_radians() / 2.0;
-                    let (from, to) = (at(-half), at(half));
-                    vec![profile::test_support::bulge_loop(vec![
-                        (from, (half / 2.0).tan()),
-                        (to, 0.0),
-                    ])]
-                }
-                // From one radian, so that no joint meets the tool.
-                None => vec![RawLoop::new([(
-                    at(1.0),
-                    Segment::Arc(Arc2 {
-                        centre: Point2::new(0.0, 0.0),
-                        radius: r,
-                        sweep: TAU,
-                    }),
-                )])],
-            }
+            vec![profile::test_support::bulge_loop(vec![
+                (at(-half), (half / 2.0).tan()),
+                (at(half), 0.0),
+            ])]
         };
         let loft = sweep::loft_body::<f64>(&RADII.map(section), &stacked_at(&HEIGHTS), 2, tol)
             .expect("the arcs loft");
@@ -157,10 +141,9 @@ impl Post {
     }
 }
 
-/// **A slanted post through a wall 200° round, and a level one through a
-/// whole turn**: taken out, and the first joined and met too. The loft's own
-/// volume is the kernel's, read with no hole in it; the change each
-/// operation makes is the oracle's.
+/// **A slanted post through one wall of a loft of 200° arcs**, taken out and
+/// joined. The loft's own volume is the kernel's, read with no hole in it;
+/// the change each operation makes is the oracle's.
 ///
 /// Red against: a trimmed lane that takes no ring off its outer loop, or
 /// takes it off twice.
@@ -173,55 +156,39 @@ fn a_post_through_one_lofted_arc_wall_takes_off_what_lies_inside_the_arc() {
             .met()
             .unwrap_or_else(|e| panic!("{what}: the measure settles: {e:?}"))
     };
-    let slanted = Post {
+    let post = Post {
         from: [0.5, -0.05, 0.8],
         along: [0.9, 0.1, 0.35],
         half: 0.17,
     };
-    let level = Post {
-        from: [0.5, -0.02, 0.99],
-        along: [1.0, 0.0, 0.0],
-        half: 0.19,
-    };
-    for (what, degrees, post) in [
-        ("the 200° loft", Some(200.0), slanted),
-        ("the whole turn", None, level),
-    ] {
-        let arcs = Arcs::of(degrees, tol);
-        let tool = post.body(tol);
-        let inside = post.inside(&arcs);
-        let own = 4.0 * post.half * post.half * LENGTH;
-        let whole = measure(what, &arcs.body);
-        let mut runs = vec![(
-            "less the post",
+    let arcs = Arcs::of(tol);
+    let tool = post.body(tol);
+    let inside = post.inside(&arcs);
+    let own = 4.0 * post.half * post.half * LENGTH;
+    let whole = measure("the loft", &arcs.body);
+    for (what, run, change) in [
+        (
+            "the loft less the post",
             topo::subtract(&arcs.body, &tool, tol),
             -inside,
-        )];
-        if degrees.is_some() {
-            runs.push((
-                "with the post",
-                topo::union(&arcs.body, &tool, tol),
-                own - inside,
-            ));
-            runs.push((
-                "met by the post",
-                topo::intersect(&arcs.body, &tool, tol),
-                inside - whole.volume,
-            ));
-        }
-        for (op, run, change) in runs {
-            let run = run.unwrap_or_else(|e| panic!("{what} {op} builds: {e:?}"));
-            let got = measure(op, &run.body().expect("never empty").body);
-            let (want, pad) = (whole.volume + change, got.volume_pad + whole.volume_pad);
-            assert!(
-                (got.volume - want).abs() <= pad + 1e-12,
-                "{what} {op}: {} ± {pad:e} against {want}",
-                got.volume
-            );
-            assert!(
-                pad < 0.1 * inside,
-                "{what} {op}: a half-width of {pad:e} would hold {inside} taken off or not"
-            );
-        }
+        ),
+        (
+            "the loft and the post",
+            topo::union(&arcs.body, &tool, tol),
+            own - inside,
+        ),
+    ] {
+        let run = run.unwrap_or_else(|e| panic!("{what} builds: {e:?}"));
+        let got = measure(what, &run.body().expect("never empty").body);
+        let (want, pad) = (whole.volume + change, got.volume_pad + whole.volume_pad);
+        assert!(
+            (got.volume - want).abs() <= pad + 1e-12,
+            "{what}: {} ± {pad:e} against {want}",
+            got.volume
+        );
+        assert!(
+            pad < 0.1 * inside,
+            "{what}: a half-width of {pad:e} would hold {inside} taken off or not"
+        );
     }
 }

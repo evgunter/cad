@@ -34,7 +34,7 @@ failure-output = "immediate-final"
 #               loops_that_meet_refuse, loops_touching_at_a_corner_refuse_on_a_small_stack}
 #    1.3 s  geom-brep props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings
 #    1 to 27 s  sweep::all a_body_with_a_ringed_spline_face_is_usable (five rows)
-#   85 s  sweep::all a_hole_inside_one_lofted_arc_wall_holds_its_volume::a_post_through_one_lofted_arc_wall_takes_off_what_lies_inside_the_arc
+#   46 s  sweep::all a_hole_inside_one_lofted_arc_wall_holds_its_volume::a_post_through_one_lofted_arc_wall_takes_off_what_lies_inside_the_arc
 #   17 s  sweep::all a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes
 #   64 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
 # A nearly osculating sphere read, carried and certified at rest at its node
