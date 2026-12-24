@@ -672,9 +672,13 @@ fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
     }
 }
 
+/// What an instance reads of its part: the part's value, or why it has
+/// none.
+type Answered<T> = Result<PartValue<T>, PartFault>;
+
 /// One cache row: the resolved part, or the typed reason there is
 /// none. Keyed by `(DocRef, ambient ε bits)` — the module docs' key.
-type Rows<T> = BTreeMap<(DocRef, u64), Result<PartValue<T>, PartFault>>;
+type Rows<T> = BTreeMap<(DocRef, u64), Answered<T>>;
 
 /// **What the top builds its parts from**: the resolver, the options its
 /// parts inherit, and the charges its admission counts
@@ -766,7 +770,7 @@ pub(super) type Row<T> = ((DocRef, u64), PartValue<T>);
 pub(crate) struct EnteredPart<T: topo::AtRestPolicy + Decide> {
     /// What the instances of the part read; [`super::Canceled`] where the
     /// run was canceled before it was built.
-    pub(super) row: Result<Result<PartValue<T>, PartFault>, super::Canceled>,
+    pub(super) row: Result<Answered<T>, super::Canceled>,
     /// Whether the run after this one may take the row up: a faulted one
     /// is asked again.
     pub(super) carried: bool,
@@ -993,7 +997,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         cancel: &super::CancelToken,
         record: Option<Arc<Refusals>>,
         built: &mut super::underway::Built,
-    ) -> Result<Result<PartValue<T>, PartFault>, super::Canceled> {
+    ) -> Result<Answered<T>, super::Canceled> {
         let Some(resolver) = self.resolver else {
             return Ok(Err(PartFault::NoResolver));
         };
@@ -1098,7 +1102,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         cancel: &super::CancelToken,
         tol: Tol,
         record: Option<&Refusals>,
-    ) -> Result<Result<PartValue<T>, PartFault>, super::Canceled> {
+    ) -> Result<Answered<T>, super::Canceled> {
         let charged = self
             .costs
             .get(&(doc_ref, self.eps_bits))
@@ -1337,7 +1341,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
 /// `&`, from any thread. A place for each, filled once, by the step that
 /// enters the part, before any instance of it runs.
 pub(crate) struct Reached<T: topo::AtRestPolicy + Decide>(
-    BTreeMap<(DocRef, u64), OnceLock<Result<PartValue<T>, PartFault>>>,
+    BTreeMap<(DocRef, u64), OnceLock<Answered<T>>>,
 );
 
 impl<T: topo::AtRestPolicy + Decide> Reached<T> {
@@ -1361,7 +1365,7 @@ impl<T: topo::AtRestPolicy + Decide> Reached<T> {
     }
 
     /// `doc_ref` is entered, as `row`.
-    pub(super) fn fill(&self, doc_ref: DocRef, tol: Tol, row: Result<PartValue<T>, PartFault>) {
+    pub(super) fn fill(&self, doc_ref: DocRef, tol: Tol, row: Answered<T>) {
         let place = self.0.get(&(doc_ref, tol.eps().to_bits()));
         let filled = place.map(|place| place.set(row).is_ok());
         assert_eq!(filled, Some(true), "a part is entered once: {doc_ref:?}");
@@ -1375,13 +1379,13 @@ impl<T: topo::AtRestPolicy + Decide> Reached<T> {
     /// Where the part has a place and is not entered yet: the reader has
     /// no instance of it upstream, and would read what the schedule
     /// happened to have reached.
-    pub(crate) fn get(&self, doc_ref: &DocRef, tol: Tol) -> Result<PartValue<T>, PartFault> {
+    pub(crate) fn get(&self, doc_ref: &DocRef, tol: Tol) -> Answered<T> {
         self.row(&(*doc_ref, tol.eps().to_bits()))
             .cloned()
             .unwrap_or(Err(PartFault::NotEntered))
     }
 
-    fn row(&self, key: &(DocRef, u64)) -> Option<&Result<PartValue<T>, PartFault>> {
+    fn row(&self, key: &(DocRef, u64)) -> Option<&Answered<T>> {
         let place = self.0.get(key)?;
         assert!(
             place.get().is_some(),
