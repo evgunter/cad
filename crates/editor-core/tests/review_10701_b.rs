@@ -670,3 +670,158 @@ fn review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule() {
         "the cuts record otherwise under the seeds {unlike:?}"
     );
 }
+
+/// Where two strings first part, with a little of each around it.
+fn parting(a: &str, b: &str) -> String {
+    let at = a
+        .bytes()
+        .zip(b.bytes())
+        .position(|(x, y)| x != y)
+        .unwrap_or(a.len().min(b.len()));
+    let from = at.saturating_sub(160);
+    let cut = |s: &str| {
+        s.get(from..(at + 160).min(s.len()))
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    format!(
+        "at {at} of {} / {}:\n  serial: {}\n  drawn:  {}",
+        a.len(),
+        b.len(),
+        cut(a),
+        cut(b)
+    )
+}
+
+fn probe(name: &str, doc: &ProfileDoc) {
+    let serial = stands(&evaluated(doc, None, &EvalOptions::default()));
+    let failed: Vec<_> = serial
+        .iter()
+        .filter(|(_, s)| !s.starts_with("Ok("))
+        .map(|(id, s)| (id, s.chars().take(200).collect::<String>()))
+        .collect();
+    println!("== {name}: {} nodes, not ok: {failed:?}", serial.len());
+    let mut shown = BTreeSet::new();
+    for seed in 0..12u64 {
+        let opts = drawn(&EvalOptions::default(), seed, None);
+        let ran = stands(&on_pool(1, || evaluated(doc, None, &opts)));
+        let unlike: Vec<_> = serial
+            .iter()
+            .filter(|(id, s)| ran[id] != **s)
+            .map(|(id, s)| (*id, s.len() as i64, ran[id].len() as i64))
+            .collect();
+        println!("  seed {seed}: {unlike:?}");
+        for (id, ..) in unlike {
+            if shown.insert(id) {
+                println!("{}", parting(&serial[&id], &ran[&id]));
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "prints"]
+fn review_probe_other_things_kept_with_a_value() {
+    let start = || {
+        let doc = ProfileDoc::empty_derived("review-10701-b-probe", Tol::witness());
+        let (doc, base) = block(doc, (0.0, 4.0), (0.0, 4.0), 1.0);
+        let (doc, base) = fixture::insert(doc, fixture::stood(base));
+        let (doc, post) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+        let (doc, post) = fixture::slid(doc, base, post, [1.0, 1.0, 1.0]);
+        let (doc, both) = fixture::insert(
+            doc,
+            Node::Assemble {
+                members: Bodies::spelled(vec![base.into(), post.into()]),
+            },
+        );
+        (doc, base, both)
+    };
+    let tool = |doc: ProfileDoc, base: RecipeNodeId, at: [f64; 3]| {
+        let (doc, tool) = block(doc, (0.0, 0.5), (0.0, 0.5), 3.0);
+        fixture::slid(doc, base, tool, at)
+    };
+    // Two readers of a cut's door.
+    for which in ["cut", "meet", "union"] {
+        let (doc, base, both) = start();
+        let (doc, door) = if which == "cut" {
+            let (doc, t) = tool(doc, base, [3.0, 3.0, -1.0]);
+            fixture::insert(
+                doc,
+                Node::Subtract {
+                    from: both.into(),
+                    tool: t.into(),
+                },
+            )
+        } else {
+            let (doc, big) = block(doc, (0.0, 3.5), (0.0, 3.5), 4.0);
+            let (doc, big) = fixture::slid(doc, base, big, [0.25, 0.25, -1.0]);
+            if which == "meet" {
+                fixture::insert(
+                    doc,
+                    Node::Intersect {
+                        members: Bodies::spelled(vec![both.into(), big.into()]),
+                    },
+                )
+            } else {
+                fixture::insert(
+                    doc,
+                    Node::Union {
+                        members: Bodies::spelled(vec![both.into(), big.into()]),
+                    },
+                )
+            }
+        };
+        let (doc, t1) = tool(doc, base, [0.25, 3.0, -1.0]);
+        let (doc, t2) = tool(doc, base, [3.0, 0.25, -1.0]);
+        let (doc, _) = fixture::insert(
+            doc,
+            Node::Subtract {
+                from: door.into(),
+                tool: t1.into(),
+            },
+        );
+        let (doc, _) = fixture::insert(
+            doc,
+            Node::Subtract {
+                from: door.into(),
+                tool: t2.into(),
+            },
+        );
+        probe(&format!("two cuts of a {which} of an assembly"), &doc);
+    }
+    // Two readers of a plain value: no door.
+    let doc = ProfileDoc::empty_derived("review-10701-b-probe", Tol::witness());
+    let (doc, base) = block(doc, (0.0, 4.0), (0.0, 4.0), 1.0);
+    let (doc, base) = fixture::insert(doc, fixture::stood(base));
+    let (doc, t0) = tool(doc, base, [1.0, 1.0, -1.0]);
+    let (doc, plain) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: base.into(),
+            tool: t0.into(),
+        },
+    );
+    let (doc, t1) = tool(doc, base, [0.25, 3.0, -1.0]);
+    let (doc, t2) = tool(doc, base, [3.0, 0.25, -1.0]);
+    let (doc, _) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: plain.into(),
+            tool: t1.into(),
+        },
+    );
+    let (doc, _) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: plain.into(),
+            tool: t2.into(),
+        },
+    );
+    let (doc, _) = fixture::insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![plain.into(), t1.into()]),
+        },
+    );
+    probe("three readers of a plain cut", &doc);
+}
