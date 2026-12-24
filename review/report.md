@@ -149,10 +149,9 @@ round" is false as worded, in the body and on `crates/profile/README.md:287`.
 ### m2. Eight parts of the choice can be changed with every row green (claim 11). DEMONSTRATED
 
 23 mutants of `round_leg.rs`, `validate.rs` and `path/open.rs`, each on `profile`
-(950 rows). 9 went red, 14 stayed green. One of the 14 is two of the others together. Of
-the other 13, two change nothing (`t` over
-the lesser semi-axis; a corner undecided as a zero) and three are a panic in a
-branch, which says only that no row reaches it: an undecided `as_circle`, one
+(950 rows). 9 went red, 14 stayed green. One of the 14 is two of the others
+together. Of the other 13, two change nothing (`t` over the lesser semi-axis; a
+corner that reads zero) and three are a panic in a branch, which says only that no row reaches it: an undecided `as_circle`, one
 near a full turn, and an answer that is no arc. These eight are real gaps:
 
 | Changed | Where |
@@ -300,7 +299,7 @@ their own.
   assert. `DRAWS`, `SEED`, `G` and `ANSWERS` set them.
 - ε = 1e-6, 1e-9 and 1.37e-12 for the locus, joint census, M1 and claim 6. The
   rest at the default alone.
-- The PR's own rows at head: `profile`, `--lib --test all`, `ci` profile; the
+- The PR's own rows at head: `profile`, `--lib --test all`, `ci` profile, 950 passed; the
   five of `a_round_ellipse_sweeps_as_a_circle`, passed; the seven of
   `a_document_sweeps_along_its_path`, passed.
 - `review/mut.py`: the mutants on `profile`. `review/mut_rows.py`: the combined one
