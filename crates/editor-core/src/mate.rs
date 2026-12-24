@@ -6,10 +6,13 @@
 //! `to`, a pose read off a body in the target space. A mate reads only
 //! geometry: no space has roles it can read. The kind is the primitive: `Frame`–`Frame`
 //! coincides, `Axis`–`Axis` is coaxial, `Plane`–`Plane` rests,
-//! `Point`–`Point` is a ball and `Direction`–`Direction` is parallel.
-//! A plane, axis or direction mate holds its sense, same or opposed,
-//! beside its orientation ([`Sensed`]); a point or a frame mate holds
-//! neither, and a frame turned over is a `Flip` on its side. A mate holds
+//! `Point`–`Point` is a ball, `Direction`–`Direction` is parallel,
+//! `Pivot`–`Pivot` seats a rim on a rim and `Flag`–`Flag` rests two
+//! faces with an edge of each on one line.
+//! A plane, axis, pivot or direction mate holds its sense, same or
+//! opposed, beside its orientation ([`Sensed`]); a point, a flag or a
+//! frame mate holds neither, and a flag or a frame turned over is a
+//! `Flip` on its side. A mate holds
 //! no number: a standoff is a `Slide` on the target, and a freedom the
 //! bundle leaves is a value's (spec §1). It places and never checks.
 //!
@@ -94,7 +97,7 @@ impl MateSide {
 }
 
 /// **A mate's sense** (D10 `[placement.mates]`): whether the copy's
-/// plane, axis or direction lies the target's way (`Same`) or against it
+/// plane, axis, pivot or direction lies the target's way (`Same`) or against it
 /// (`Opposed`): two faces resting on each other are a plane mate
 /// `Opposed`, two laid flush `Same`.
 #[derive(
@@ -139,7 +142,7 @@ impl MateSense {
     }
 
     /// **The target's pose as the mate equates the copy's with it**:
-    /// `to` itself where `Same`, its plane, axis or direction reversed
+    /// `to` itself where `Same`, its plane, axis, pivot or direction reversed
     /// where `Opposed`.
     pub fn mated<T: geom_core::Real>(
         self,
@@ -148,9 +151,7 @@ impl MateSense {
         match self {
             Self::Same => to,
             Self::Opposed => to.sense_reversed().unwrap_or_else(|_| {
-                unreachable!(
-                    "the doors admit a sense on a plane, an axis or a direction mate alone"
-                )
+                unreachable!("the doors admit a sense on a mate fixing one direction alone")
             }),
         }
     }
@@ -162,7 +163,7 @@ impl core::fmt::Display for MateSense {
     }
 }
 
-/// **What a plane, axis or direction mate holds beside its two poses**
+/// **What a plane, axis, pivot or direction mate holds beside its two poses**
 /// (D10 `[placement.mates]`, `[placement.values]`): its sense, and its
 /// orientation. A frame has a sense a flip reverses
 /// ([`crate::pose::PoseAdmits::Sensed`]), but no frame mate holds one:
@@ -190,8 +191,8 @@ impl Sensed {
 }
 
 /// **Whether a mate of `kind` holds a sense and an orientation**: a
-/// plane, an axis and a direction, each fixing one direction; a point
-/// and a frame hold neither.
+/// plane, an axis, a pivot and a direction, each fixing one direction; a
+/// point, a flag and a frame hold neither.
 #[must_use]
 pub fn holds_sense(kind: crate::VarKind) -> bool {
     kind.symmetry()
@@ -200,8 +201,8 @@ pub fn holds_sense(kind: crate::VarKind) -> bool {
 
 /// **A mate** (D10, FORK-S3M, `[placement.mates]`): two poses of one
 /// kind, `on` read off the copied shapes' geometry and `to` off a body
-/// in the target space, and for a plane, an axis or a direction its
-/// sense and orientation. A mate reads only geometry, holds no number,
+/// in the target space, and for a plane, an axis, a pivot or a direction
+/// its sense and orientation. A mate reads only geometry, holds no number,
 /// declares no contact, and is a constraint of the placement that holds
 /// it, never a node.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -212,8 +213,8 @@ pub struct Mate<S: crate::Slot = crate::VarId> {
     /// The pose the copy's is equated with, defined by something placed
     /// or built in the target space, plainly or through a role.
     pub to: crate::pose::RoleRead<S::Read>,
-    /// **Its sense and orientation**, held by a plane, an axis or a
-    /// direction mate and by no other ([`holds_sense`];
+    /// **Its sense and orientation**, held by a plane, an axis, a pivot
+    /// or a direction mate and by no other ([`holds_sense`];
     /// [`MateFault::Unoriented`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sensed: Option<Sensed>,
@@ -259,8 +260,8 @@ impl<S: crate::Slot> Mate<S> {
 }
 
 /// **A mate as a gesture takes it** (D10 `[placement.values]`): its two
-/// poses, and its sense where it is a plane, an axis or a direction
-/// mate, with the orientation its author wrote beside it. An orientation
+/// poses, and its sense where it is a plane, an axis, a pivot or a
+/// direction mate, with the orientation its author wrote beside it. An orientation
 /// is written only beside a sense, so a gesture holding one without the
 /// other cannot be spelled. An unwritten orientation is the one the
 /// gesture writes, nearest where the copy stands ([`seat::seated`]); a
@@ -405,7 +406,7 @@ pub(crate) fn poses_equated<P>(
     (on, to, opposed != (on_flipped != to_flipped))
 }
 
-/// **The sides of a sensed mate that read their plane, axis or
+/// **The sides of a sensed mate that read their plane, axis, pivot or
 /// direction reversed** (D10 `[placement.mates]`), and the sense to
 /// write once each is read unflipped: an odd count of the flips that
 /// reverse what a side reads, along its definition in this document, up
@@ -1335,17 +1336,17 @@ pub enum MateFault {
         write: Orientation,
     },
     /// **A mate holding a sense and an orientation against its kind**
-    /// (D10 `[placement.mates]`): a plane, an axis or a direction mate
-    /// holding none, or a point or a frame mate holding them, beside
-    /// which there is no sense and no orientation ([`holds_sense`]).
+    /// (D10 `[placement.mates]`): a plane, an axis, a pivot or a
+    /// direction mate holding none, or a point, a flag or a frame mate
+    /// holding them, beside which there is no sense and no orientation ([`holds_sense`]).
     Unoriented {
         /// The mate.
         mate: MateRef,
         /// The kind its poses read.
         kind: crate::VarKind,
     },
-    /// **A side of a sensed mate reading its plane, axis or direction
-    /// reversed** (D10 `[placement.mates]`): an odd count of flips along
+    /// **A side of a sensed mate reading its plane, axis, pivot or
+    /// direction reversed** (D10 `[placement.mates]`): an odd count of flips along
     /// its definition in this document, up to a copy's carried pose
     /// ([`reversed_side`]). The mate holds the sense; refused at the
     /// edit door that writes the mate, and at evaluation where a
@@ -1729,8 +1730,8 @@ impl crate::spoken::Say for MateFault {
                 mate_(*mate),
                 format_args!(
                     " holds a sense, and {} {kind} mate fixes no one direction, so it holds no \
-                 sense and no orientation. Recourse: write neither, its rotation as spin values, \
-                 and a frame turned over as a flip on its side",
+                 sense and no orientation. Recourse: write neither, a rotation it leaves as \
+                 spin values, and a flag or a frame turned over as a flip on its side",
                     article(*kind)
                 )
             ),

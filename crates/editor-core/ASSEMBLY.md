@@ -95,14 +95,16 @@ node ids.
 
 **A mate equates two poses of one kind**, and the kind is the primitive:
 frames coincide, axes are coaxial, planes rest, points are a ball,
-directions are parallel.
+directions are parallel, pivots seat a rim on a rim, and flags rest two
+faces with an edge of each on one line.
 
 - `on` is read off the body being copied, `to` off geometry in the space
   the copy joins. There is no world frame and no part frame to read.
-- A mate holds no number. A plane, axis or direction mate holds a sense,
-  `Same` or `Opposed`, beside its orientation; two faces stacked are
-  `Opposed`. A point or frame mate has none, and turning a frame over is
-  a `Flip` on its side.
+- A mate holds no number. A plane, axis, pivot or direction mate holds a
+  sense, `Same` or `Opposed`, beside its orientation; two faces stacked
+  are `Opposed`. A point, flag or frame mate has none, and turning a
+  flag or a frame over is a `Flip` on its side. A flag's keeps its side:
+  the half-turn about the line in its plane perpendicular to its own.
 - A mate declares no contact. Whether two copies touch is the census's
   to find (A5).
 

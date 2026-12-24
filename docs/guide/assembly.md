@@ -146,8 +146,10 @@ target space. What it does depends on what the poses are:
 | two frames | makes them coincide |
 | two points | is a ball joint |
 | two directions | makes them parallel |
+| two pivots | seats a rim on a rim: coaxial, and centre on centre |
+| two flags | rests one face on the other with an edge of each on one line |
 
-For a plane, an axis or a direction you say which way it faces:
+For a plane, an axis, a pivot or a direction you say which way it faces:
 `sense=MateSense.Opposed` for two faces resting on each other, and
 `MateSense.Same` for two laid flush, or two axes running one way.
 
@@ -372,7 +374,7 @@ more:
 | `mate_unpinned` | a freedom is left unset |
 | `mate_overconstrained` | something is fixed twice: two plane mates both fix a normal, or a value sets what a mate already does |
 | `mate_no_chart` | a slide is written beside a point mate and a direction mate, which leave the copy nowhere to slide |
-| `mate_unoriented` | a plane, axis or direction mate has no `sense`, or a point or frame mate has one |
+| `mate_unoriented` | a plane, axis, pivot or direction mate has no `sense`, or a point, flag or frame mate has one |
 | `mate_reversed` | a side is read through a mirror. Write the other `sense` instead |
 
 `space_mismatch` refuses a mate whose `to` reads a body in another space

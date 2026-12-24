@@ -468,6 +468,10 @@ pub(crate) fn tightened<T: SolveScalar>(pose: PoseValue<T>) -> PoseValue<T> {
             normal: on_its_axis(normal),
             offset,
         },
+        PoseValue::Pivot { point, dir } => PoseValue::Pivot {
+            point,
+            dir: on_its_axis(dir),
+        },
         other => other,
     }
 }
@@ -566,11 +570,14 @@ pub(crate) struct ReadMate<T: Real> {
     pub(crate) on: PoseValue<T>,
     /// The pose it is equated with.
     pub(crate) to: PoseValue<T>,
+    /// Whether `to` runs against the target's own direction
+    /// ([`super::value::against`]).
+    pub(crate) against: bool,
 }
 
 /// **A pose's frame**: a rigid map carrying the pose of its kind at the
-/// origin (a point at the origin, a direction or an axis or a plane's
-/// normal along `z`, the identity frame) onto it. Which map is a
+/// origin (a point at the origin, a direction, an axis, a pivot or a
+/// plane's normal along `z`, the identity frame) onto it. Which map is a
 /// representative: two differ by an element of the kind's own
 /// symmetry, so a coset built through either is the same coset.
 ///
@@ -595,6 +602,8 @@ fn frame_of<T: SolveScalar>(
         PoseValue::Direction { dir } => aimed(geom_core::linalg::Point3::origin(), dir),
         PoseValue::Axis(line) => aimed(line.foot(), line.dir()),
         PoseValue::Plane { normal, offset } => aimed(PoseValue::plane_foot(normal, offset), normal),
+        PoseValue::Pivot { point, dir } => aimed(point, dir),
+        PoseValue::Flag(flag) => Ok(flag.frame()),
         PoseValue::Frame(f) => Ok(f),
     }
 }
@@ -607,6 +616,8 @@ pub(crate) fn pose_origin<T: SolveScalar>(pose: &PoseValue<T>) -> geom_core::lin
         PoseValue::Direction { .. } => geom_core::linalg::Point3::origin(),
         PoseValue::Axis(line) => line.foot(),
         PoseValue::Plane { normal, offset } => PoseValue::plane_foot(normal, offset),
+        PoseValue::Pivot { point, .. } => point,
+        PoseValue::Flag(flag) => flag.line().foot(),
         PoseValue::Frame(f) => f.origin(),
     }
 }
@@ -755,7 +766,7 @@ fn independent(mates: &[(crate::node::ConstraintId, SubgroupFamily)]) -> bool {
 /// written chain about the target space's own axes: no mate, or a lone
 /// point mate.
 pub(crate) fn chained(left: SubgroupFamily) -> bool {
-    left.frees_every_rotation()
+    left.turns() == 3
 }
 
 /// **Whether the mates' residual `left` leaves `coord`** (D10
@@ -771,16 +782,18 @@ pub(crate) fn chained(left: SubgroupFamily) -> bool {
 ///   it frees ([`slides_left`]); which of them the mate takes is the
 ///   source's geometry's to say, decided once where the chart is read
 ///   ([`super::NoChartWhy::SlidesDoNotSpan`]).
+/// - Every turn fixed, by a flag: the slide along its line, or along a
+///   read direction, and no carried axis, since no least turn carries
+///   one.
 pub(crate) fn leaves<R>(left: SubgroupFamily, coord: &super::Coord<R>) -> bool {
     use super::Coord;
     use SubgroupFamily as F;
     match coord {
         Coord::Spin(Some(_)) | Coord::SpinAbout(_) => chained(left),
-        Coord::Spin(None) => {
-            !chained(left) && matches!(left, F::Planar | F::Cylindrical | F::Parallel | F::Revolute)
-        }
-        Coord::Slide(None) => !chained(left) && matches!(left, F::Cylindrical | F::Parallel),
-        Coord::Slide(Some(_)) | Coord::SlideAlong(_) => slides_left(left) > 0,
+        Coord::Spin(None) => left.fixes_one_direction(),
+        Coord::Slide(None) => matches!(left, F::Cylindrical | F::Parallel | F::Prismatic),
+        Coord::Slide(Some(_)) => slides_left(left) > 0 && left.turns() > 0,
+        Coord::SlideAlong(_) => slides_left(left) > 0,
     }
 }
 
@@ -1224,7 +1237,8 @@ pub(crate) fn admits<P: crate::program::ProfilePayload>(
 }
 
 /// **One placement's bundle, solved.** `band` is the band a bundle with
-/// no mate decides its read directions' independence in. `equations` are the bundle's,
+/// no mate decides its read directions' independence in, and a flag mate
+/// whether a read direction runs along its line. `equations` are the bundle's,
 /// read once off its definitions ([`equations_of`]) — the reading the
 /// edit doors ask the rule of, so the door and the solve decide over
 /// one value. The bundle rule ([`overconstrained`]) refuses a
@@ -1233,8 +1247,9 @@ pub(crate) fn admits<P: crate::program::ProfilePayload>(
 /// its copy ([`unpinned`]). A bundle with no mate, or with a lone point
 /// mate, places its copy by the motion its values compose; any other
 /// folds its mates, and the values place the copy inside what they
-/// leave ([`super::value::settle`]) on the chart of the one mate fixing
-/// a direction.
+/// leave: on the chart of the one mate fixing a direction
+/// ([`super::value::settle`]), or along a flag mate's line
+/// ([`super::value::slid_along_a_flag`]).
 ///
 /// # Errors
 ///
@@ -1270,6 +1285,18 @@ pub(crate) fn solve_bundle<T: SolveScalar>(
         _ => {}
     }
     let coset = fold_bundle(placement, mates)?;
+    if let [
+        ReadMate {
+            to: PoseValue::Flag(to),
+            against,
+            ..
+        },
+    ] = mates
+    {
+        let line = to.own_line(*against);
+        let slid = super::value::slid_along_a_flag(coset.representative, line, values, band)?;
+        return Ok(Folded::Pinned(slid));
+    }
     Ok(Folded::Pinned(super::value::settle(coset, values, chart)?))
 }
 
@@ -1341,14 +1368,15 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
 /// above: to its point, its line or its plane
 /// ([`crate::pose::pose_distance`], unsigned), or to its frame's origin;
 /// a direction stands nowhere. A lever reads where the pose stands, so a
-/// frame is its origin here, where a selection's offset reads it as its
-/// `xy` plane.
+/// frame is its origin and a flag its line here, where a selection's
+/// offset reads each as its plane.
 pub(crate) fn distance_from<T: SolveScalar>(
     pose: &PoseValue<T>,
     about: geom_core::linalg::Point3<T>,
 ) -> f64 {
     match pose {
         PoseValue::Frame(f) => (about - f.origin()).norm().upper(),
+        PoseValue::Flag(flag) => distance_from(&PoseValue::Axis(flag.line()), about),
         _ => crate::pose::pose_distance(pose, about).map_or(0.0, |d| d.abs().upper()),
     }
 }
@@ -1462,8 +1490,8 @@ pub(crate) fn admit_mate<P: crate::program::ProfilePayload>(
 }
 
 /// **Whether a mate holds a sense and an orientation as its kind
-/// does**: a plane, an axis or a direction mate holds them, and a point
-/// or a frame mate neither ([`super::holds_sense`]). Asked by
+/// does**: a plane, an axis, a pivot or a direction mate holds them, and
+/// a point, a flag or a frame mate neither ([`super::holds_sense`]). Asked by
 /// [`admit_mate`], and where the bundle evaluates, which reads the sense
 /// of a mate whose kind holds one.
 ///
@@ -1484,7 +1512,7 @@ pub(crate) fn held_as_kind<P>(
 }
 
 /// **A sensed mate's sides, admitted** (D10 `[placement.mates]`): no
-/// side reads its plane, axis or direction reversed
+/// side reads its plane, axis, pivot or direction reversed
 /// ([`super::reversed_side`], [`MateFault::Reversed`]). Asked by the edit
 /// door of a mate being written, by [`admits`], and where the bundle
 /// evaluates, since a definition rewritten after the mate was written
@@ -1575,11 +1603,14 @@ mod tests {
             F::Cylindrical,
             F::Parallel,
             F::Spherical,
+            F::Revolute,
+            F::Prismatic,
         ];
         // A slide each kind's chart leaves, where it leaves one.
         let slide = |f: F| match f {
             F::Planar | F::Parallel => Some(Coord::slide(TargetAxis::X)),
             F::Cylindrical => Some(Coord::slide(TargetAxis::Z)),
+            F::Prismatic => Some(Coord::Slide(None)),
             _ => None,
         };
         for a in kinds {

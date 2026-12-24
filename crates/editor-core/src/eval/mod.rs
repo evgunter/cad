@@ -8484,6 +8484,10 @@ mod tag {
             SLIDE = 11,
             SPIN = 12,
             FACE_CHART = 13,
+            FLAG = 14,
+            CUT = 15,
+            PIVOT = 16,
+            PIVOT_AT = 17,
         }
         /// The role a pose read reads through
         /// ([`crate::pose::PoseRole`]), a plain read's included.
@@ -8498,6 +8502,10 @@ mod tag {
             ZX = 8,
             NORMAL = 9,
             DIRECTION = 10,
+            PIVOT_AXIS = 11,
+            PIVOT_POINT = 12,
+            FLAG_PLANE = 13,
+            FLAG_LINE = 14,
         }
         /// A union's or an intersect's argument form: a family read
         /// whole, or reads spelled.
