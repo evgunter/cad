@@ -169,6 +169,8 @@ struct Off {
     /// The wall's axis, turned about the pipe's direction at the leg's
     /// start (radians).
     lean: f64,
+    /// A bend's axis, tipped along the pipe at the leg's start (radians).
+    tip: f64,
 }
 
 /// The pipe's radius in a written file, mm.
@@ -313,7 +315,7 @@ fn wall(
                 (c, u, w) = (about + turn(from - about), turn(u), turn(w));
                 far = station(t, c, u, w, r);
                 struts = [0, 1].map(|j| t.edge(near.0[j], far.0[j], circles[j]));
-                let axis = a * off.lean.cos() + d * off.lean.sin();
+                let axis = a * off.lean.cos() + d * off.lean.sin() + was * off.tip;
                 let at = about - d * off.out + was * off.along;
                 let f = t.frame(p3(at), p3(axis), p3(was));
                 surface = t.add(format!(
@@ -405,6 +407,52 @@ fn a_bent_pipe_comes_back_as_it_was_swept() {
             );
         }
     }
+}
+
+/// **A pipe whose two rings are nearly one comes back** at the tolerance
+/// it was built at, whatever they differ by, its joint where it was swept;
+/// and what comes back is written as it was read.
+#[test]
+fn a_pipe_of_two_nearly_equal_bends_comes_back() {
+    let profile = Profile::new(SketchPlane::xy(), vec![circle(TUBE, 0.4)])
+        .validate(tol())
+        .expect("the section validates");
+    let mut swept = 0;
+    for wider in [1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
+        let legs = [bend(1.0, QUARTER), bend(1.0 + wider, 0.5)];
+        // The sweep refuses rings that its band does not tell apart.
+        let Ok(pipe) = path_sweep(&profile, &legs, tol()) else {
+            continue;
+        };
+        swept += 1;
+        let name = format!("rings 1 and 1 + {wider:e}");
+        // Its own volume: a sweep whose band reads the rings as one builds one.
+        let want = pipe
+            .body
+            .measure(topo::test_support::pinned_resolution::<f64>(tol()))
+            .expect("the pipe measures")
+            .enclosure
+            .volume;
+        let back = round_trip(&name, &pipe.body, want);
+        assert_eq!(made_of(&back), made_of(&pipe.body), "{name}");
+        let again = round_trip(&name, &back, want);
+        for (a, b) in joints(&back).into_iter().zip(joints(&again)) {
+            assert!(a.distance(b) < 1e-14, "{name}: {a:?} moved to {b:?}");
+        }
+    }
+    assert!(swept >= 4, "{swept} of the seven sweep");
+}
+
+/// The centres of a body's circles, by its edges' order.
+fn joints(body: &Body<f64>) -> Vec<Point3<f64>> {
+    body.edges()
+        .filter_map(
+            |(_, edge)| match body.get_curve_geom(edge.curve)?.certified()?.carrier() {
+                Curve3::Circle(circle) => Some(circle.frame().origin()),
+                _ => None,
+            },
+        )
+        .collect()
 }
 
 /// A hollow pipe's bore joins as its outside does, the Klein bottle's
@@ -532,6 +580,7 @@ fn moved(legs: &[Leg], unit: Off, miss: f64) -> Result<AtRestBody<f64>, StepImpo
         along: unit.along * by,
         tube: unit.tube * by,
         lean: unit.lean * by,
+        tip: unit.tip * by,
     };
     read(&written(RigidMotion::world(), legs, off).0)
 }
@@ -542,6 +591,7 @@ const OUT: Off = Off {
     along: 0.0,
     tube: 0.0,
     lean: 0.0,
+    tip: 0.0,
 };
 const ALONG: Off = Off {
     out: 0.0,
@@ -582,6 +632,56 @@ fn walls_whose_section_circles_agree_within_eps_are_joined() {
     }
 }
 
+/// **Where the walls place their joint, it does not follow the printed
+/// edge**, so it cannot drift from one round trip to the next: rings of
+/// 1 m and 1.1 m, one moved a twentieth of ε, touch half of ε from the edge
+/// the file states, and the joint is built where they touch.
+#[test]
+fn a_joint_the_walls_place_stands_where_they_place_it() {
+    let legs = [turn(1000.0, 0.0, 1.0), turn(1100.0, 0.0, 0.9)];
+    let body = moved(&legs, ALONG, 0.05 * tol().eps()).unwrap_or_else(|e| panic!("{}", e.render()));
+    let bends: Vec<_> = body
+        .faces()
+        .map(|(_, face)| body.get_surface(face.surface).unwrap().clone())
+        .filter(|surface| matches!(surface, geom::Surface::Torus { .. }))
+        .collect();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let own = geom_brep::shared_section_circle(&bends[0], &bends[bends.len() - 1], band);
+    let Ok(Some(Curve3::Circle(own))) = own else {
+        panic!("{own:?}");
+    };
+    let own = own.frame().origin();
+    let stated = Point3::new(1.0 - 1f64.cos(), 0.0, 1f64.sin());
+    assert!(own.distance(stated) > 0.1 * tol().eps(), "the file's place");
+    let off = joints(&body).into_iter().map(|at| at.distance(own));
+    let nearest = off.fold(f64::INFINITY, f64::min);
+    assert!(nearest < 1e-13, "{nearest:e} off the walls' own place");
+}
+
+/// **A bend tipped within ε at its own ring joins a ring of any size**: a
+/// lean is counted at the tube, which is what it moves.
+#[test]
+fn a_bend_tipped_within_eps_joins_a_much_larger_ring() {
+    let small = 300.0;
+    let tip = Off {
+        out: 0.0,
+        tip: 1.0 / small,
+        ..OUT
+    };
+    for ring in [5000.0, 20_000.0, 100_000.0] {
+        for toward in [0.0, 2.0, PI] {
+            // A quarter turn, whose end the tip leaves square to the bend.
+            let legs = [turn(ring, 0.0, 300.0 / ring), turn(small, toward, QUARTER)];
+            for part in [0.1, 0.3] {
+                let name = format!("ring {ring} into {small} toward {toward}, {part} of ε");
+                let body = moved(&legs, tip, part * tol().eps())
+                    .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
+                assert_eq!(made_of(&body).get("edge structural"), Some(&2), "{name}");
+            }
+        }
+    }
+}
+
 /// **A wall further off is not joined**: at three ε the circle's reading
 /// is undecided and refuses as that, and at a clear miss there is no
 /// circle to join on.
@@ -589,29 +689,25 @@ fn walls_whose_section_circles_agree_within_eps_are_joined() {
 fn a_wall_off_its_neighbours_section_circle_refuses() {
     // Clear of the run's band and of the file's own uncertainty.
     let clear = 1e3 * tol().eps().max(1e-9);
-    let across = [
+    match moved(&into_a_straight(), OUT, 3.0 * tol().eps()) {
+        Err(e @ StepImportError::BuildEscalated { source, .. }) => {
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::SectionCircleRead::Circles.erased())
+            );
+            let told = e.render();
+            assert!(
+                told.contains("so they touch along it") && !told.contains("tolerance below"),
+                "only touching joins the walls: {told}"
+            );
+        }
+        other => panic!("three ε off: {:?}", other.map(|b| made_of(&b))),
+    }
+    // A clear miss leaves the walls tangent there, on no circle.
+    for (name, legs, unit) in [
         ("two bends, along", two_bends(), ALONG),
         ("a straight, out", into_a_straight(), OUT),
-    ];
-    for (name, legs, unit) in across {
-        match moved(&legs, unit, 3.0 * tol().eps()) {
-            Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-                assert_eq!(
-                    source.predicate,
-                    Some(geom_brep::SectionCircleRead::Circles.erased()),
-                    "{name}"
-                );
-                let told = e.render();
-                assert!(
-                    told.contains("so they touch along it") && !told.contains("tolerance below"),
-                    "{name}: only touching joins the walls: {told}"
-                );
-            }
-            other => panic!("{name}, three ε off: {:?}", other.map(|b| made_of(&b))),
-        }
-    }
-    // A clear miss along the walls leaves them tangent there, on no circle.
-    for (name, legs, unit) in across {
+    ] {
         match moved(&legs, unit, clear) {
             Err(StepImportError::NotYetSupported { what, .. }) => assert!(
                 what.contains("along no circle of theirs"),

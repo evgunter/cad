@@ -18,7 +18,8 @@
 //!    the pair section for the pairs it serves,
 //!    [`geom_brep::crossing_section_circles`] first), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
-//!    [`geom_brep::shared_section_circle`]),
+//!    [`geom_brep::shared_section_circle`] or, where the surfaces do not
+//!    place that, [`geom_brep::section_circle_near`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -1174,7 +1175,7 @@ fn tangent(
         let circle_at = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band)
         {
             Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
-            Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
+            Ok(None) => pipe_joint(id, spec, (sa, sb), (file, band))
                 .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
                 .map_err(Err),
             Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
@@ -1230,6 +1231,34 @@ fn tangent(
     let carrier = running_with(id, locus, spec, file)?;
     on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(description, carrier))
+}
+
+/// **The section circle two legs of a pipe share, at the joint the file
+/// states**: the one the surfaces alone place
+/// ([`geom_brep::shared_section_circle`]) where the printed edge lies on
+/// it, so that a joint they place does not follow the printed one; else
+/// the one nearest the printed middle ([`geom_brep::section_circle_near`]),
+/// where rings too nearly equal to place it, or a lean that moves the
+/// place, hold one there. An edge whose gap from the first is undecided is
+/// asked there too, and whichever circle answers, its consumer reads the
+/// edge on it. A pair with none there answers as the surfaces alone do.
+fn pipe_joint(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    (file, band): (FileBand, geom_core::Band),
+) -> Result<Option<Curve3<f64>>, geom_core::Indeterminate> {
+    let own = geom_brep::shared_section_circle(sa, sb, band);
+    if let Ok(Some(circle)) = &own
+        && on_description(id, spec, circle, file).is_ok()
+    {
+        return own;
+    }
+    let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+    match geom_brep::section_circle_near(sa, sb, mid, band)? {
+        Some(circle) => Ok(Some(circle)),
+        None => own,
+    }
 }
 
 /// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring
