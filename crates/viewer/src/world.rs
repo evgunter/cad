@@ -338,6 +338,16 @@ impl Shown {
     }
 }
 
+/// **Whether `run`, a run as far as it has got, has no result for `node`
+/// yet.** Never of a whole run, which holds one for every node.
+pub fn is_owed(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+    // standing-read: admitted — asks only whether the run got to the node, never why it has no value
+    matches!(
+        run.stand(node),
+        Err(pncad::document::NodeStanding::NotAsked { .. })
+    )
+}
+
 /// **The landed run's standing, as the picture reads it**: the nodes
 /// in that run's order it leaves without a value — failed, poisoned
 /// through a failure, or never reached. A node added since the run is
@@ -373,6 +383,24 @@ impl RunStanding {
                 .filter(|&node| run.built(node).is_err())
                 .collect(),
         ))
+    }
+
+    /// **The standing of a run that is not whole**, `run` its settled
+    /// nodes: a node with no result yet lacks no value where the picture
+    /// draws the last body it finished (`pictured`), which is what its
+    /// readers read meanwhile.
+    pub fn in_part(run: &Evaluation<f64>, pictured: impl Fn(RecipeNodeId) -> bool) -> Self {
+        let mut lacking = Self::of(run).0;
+        std::sync::Arc::make_mut(&mut lacking)
+            .retain(|&node| !(is_owed(run, node) && pictured(node)));
+        Self(lacking)
+    }
+
+    /// This, with each of `nodes` without a value as well.
+    #[must_use]
+    pub fn lacking(mut self, nodes: impl IntoIterator<Item = RecipeNodeId>) -> Self {
+        std::sync::Arc::make_mut(&mut self.0).extend(nodes);
+        self
     }
 
     /// Whether the run leaves `node` without a value.

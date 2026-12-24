@@ -616,6 +616,20 @@ impl<'a> PickTarget<'a> {
         })
     }
 
+    /// **How far along `ray` it first meets this target**, in the ray's
+    /// own parameter; `None` where it does not. Nothing is named, so no
+    /// evaluation is asked: it answers for a body whose node has no value
+    /// any more, whose last tessellation is still drawn.
+    #[must_use]
+    pub fn met_at(&self, ray: &Ray) -> Option<f64> {
+        let (posed, t0) = posed_in_box(ray);
+        let ray = self.ray_in_frame(&posed);
+        (self.pick.candidates(&ray).iter())
+            .filter_map(|cand| crossed(&ray, &self.pick.triangle(cand)?.0.corners, -t0))
+            .map(|(t, _)| t0 + t)
+            .min_by(f64::total_cmp)
+    }
+
     /// A point of this target's mesh, where it is drawn.
     #[must_use]
     pub fn drawn_at(&self, point: Point3<f64>) -> Point3<f64> {
@@ -990,6 +1004,26 @@ struct PickEntry {
     picture: u64,
 }
 
+impl PickEntry {
+    /// Whether this is the pick of `body`, a node's value in `eval` under
+    /// `value`'s keys, at these tolerances.
+    fn answers(
+        &self,
+        eval: &Evaluation<f64>,
+        body: &crate::eval::Held<f64>,
+        value: &Keys,
+        delta: f64,
+        tol: Tol,
+    ) -> bool {
+        let keyed = self.content_key == value.content_key && self.naming_key == value.naming_key;
+        #[cfg(any(test, feature = "test-support"))]
+        let keyed = keyed && self.built_in == eval.computing_frame();
+        self.pick.document == eval.document
+            && self.tolerances == tolerance_bits(delta, tol)
+            && (keyed || self.body.same(body))
+    }
+}
+
 /// What the pick index reuses across pictures: the previous picture's
 /// [`NodePick`]s, by (node, body), the per-face patch memo under them,
 /// and beside it the per-patch pick tables under the entry
@@ -1148,6 +1182,33 @@ impl PickMemo {
     /// Whether the memo holds nothing.
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
+    }
+
+    /// **The bodies of `node` that the next [`NodePick::build_all_with`]
+    /// tessellates**, each with how many faces it has: those the memo does
+    /// not serve. None for a node with no body in `eval`.
+    #[must_use]
+    pub fn unserved(
+        &self,
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        delta: f64,
+        tol: Tol,
+    ) -> Vec<(u32, usize)> {
+        let (Ok(Some(sources)), Ok(stand)) = (node_sources(eval, node), eval.stand(node)) else {
+            return Vec::new();
+        };
+        let keys = Keys {
+            content_key: stand.content_key(),
+            naming_key: stand.naming_key(),
+        };
+        (sources.into_iter())
+            .filter(|(body, held, _, _)| {
+                !(self.nodes.get(&(node, *body)))
+                    .is_some_and(|entry| entry.answers(eval, held.holding(), &keys, delta, tol))
+            })
+            .map(|(body, held, _, _)| (body, held.holding().at_f64().faces().count()))
+            .collect()
     }
 
     /// The face-level memo under the node-level one.
@@ -1358,15 +1419,7 @@ impl NodePick {
         let tolerances = tolerance_bits(delta, tol);
         let picture = memo.picture;
         if let Some(entry) = memo.nodes.get_mut(&(node, body))
-            && entry.pick.document == eval.document
-            && entry.tolerances == tolerances
-            && {
-                let keyed =
-                    entry.content_key == value.content_key && entry.naming_key == value.naming_key;
-                #[cfg(any(test, feature = "test-support"))]
-                let keyed = keyed && entry.built_in == eval.computing_frame();
-                keyed || entry.body.same(body_arc.holding())
-            }
+            && entry.answers(eval, body_arc.holding(), &value, delta, tol)
         {
             entry.picture = picture;
             memo.patches.keep(&entry.keys);

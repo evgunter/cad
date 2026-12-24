@@ -9,13 +9,16 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, Module boundaries).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
+
+use pncad::document::RecipeNodeId;
 
 use crate::frame::{self, Badge, CheckRow};
 use crate::generation::Generation;
 use crate::nodes::NodeRow;
-use crate::pickindex::{PickIndex, PictureKey};
+use crate::pickindex::{LastDrawn, PickIndex, PictureKey};
 use crate::recourse::Offer;
 use crate::session::{Current, DocSession, LandedRun};
 
@@ -105,7 +108,23 @@ pub(super) struct Drawn {
     behind: Wait,
     /// Whether the rows' line says they are of an earlier document.
     pub(super) says_behind: bool,
+    /// The last body drawn of each node of the picture, drawn or stood in
+    /// for: what stands in the place of one that is being worked out again.
+    /// It holds the picture's nodes and no others.
+    last: LastDrawn,
+    /// The run each body of `last` is of.
+    last_of: BTreeMap<RecipeNodeId, Generation>,
+    /// Since when each node that is being worked out has been, or its last
+    /// body has been drawn in the place of a newer one.
+    awaited: BTreeMap<RecipeNodeId, f64>,
+    /// The time of this frame.
+    now: f64,
 }
+
+/// **How long a body from before the document as it stands is drawn before
+/// it is marked as one**, in seconds, and the words that go with it: an
+/// edit worked out within it changes the body and no mark.
+pub(super) const GLANCE: f64 = 0.2;
 
 impl Drawn {
     /// The index the picture is made of.
@@ -192,7 +211,14 @@ impl Drawn {
         });
         match run {
             None => (self.index, self.run) = (None, landed.cloned()),
-            Some(Some(run)) => (self.index, self.run) = (index, Some(run)),
+            Some(Some(run)) => {
+                if self.index.as_ref().map(|index| index.key())
+                    != index.as_ref().map(|index| index.key())
+                {
+                    self.remember(index.as_deref());
+                }
+                (self.index, self.run) = (index, Some(run));
+            }
             Some(None) => {}
         }
         self.coming.retain(|run| builds(run.generation()));
@@ -201,6 +227,59 @@ impl Drawn {
     /// Nothing is drawn: what is said is of the landed run.
     pub(super) fn nothing(&mut self, landed: Option<&Arc<LandedRun>>) {
         (self.index, self.run) = (None, landed.cloned());
+    }
+
+    /// The bodies of `index` are the last drawn.
+    fn remember(&mut self, index: Option<&PickIndex>) {
+        let Some(index) = index else {
+            return;
+        };
+        let mut of: BTreeMap<_, _> = (index.held().iter())
+            .filter_map(|part| Some((part.node(), *self.last_of.get(&part.node())?)))
+            .collect();
+        of.extend((index.parts().iter()).map(|part| (part.node(), index.generation())));
+        self.last_of = of;
+        self.last = LastDrawn::of(index.parts().iter().chain(index.held()).cloned());
+    }
+
+    /// The last body drawn of each node of the picture.
+    pub(super) fn last(&self) -> &LastDrawn {
+        &self.last
+    }
+
+    /// A frame begins at `now`.
+    pub(super) fn begins(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    /// **Take which nodes are behind the document**: those that `landed`
+    /// has no result for yet, while it goes on, and those whose last body
+    /// stands in the place of one it has.
+    pub(super) fn await_nodes(&mut self, landed: Option<&Arc<LandedRun>>) {
+        let mut behind: BTreeSet<RecipeNodeId> = BTreeSet::new();
+        if let Some(run) = landed {
+            if run.goes_on() {
+                behind.extend(run.owes());
+            }
+            let held = (self.index.iter()).flat_map(|index| index.held());
+            behind.extend(
+                held.map(pncad::select::NodePick::node)
+                    .filter(|node| self.last_of.get(node) != Some(&run.generation())),
+            );
+        }
+        self.awaited.retain(|node, _| behind.contains(node));
+        for node in behind {
+            self.awaited.entry(node).or_insert(self.now);
+        }
+    }
+
+    /// **The nodes marked as being worked out**: those behind the document
+    /// for a [`GLANCE`].
+    pub(super) fn marked(&self) -> BTreeSet<RecipeNodeId> {
+        (self.awaited.iter())
+            .filter(|(_, since)| self.now - **since >= GLANCE)
+            .map(|(&node, _)| node)
+            .collect()
     }
 
     /// Let the index go until the next frame, for a row to plant a fault in
@@ -324,9 +403,12 @@ impl Drawn {
 
     /// How long until a mark of work under way is due.
     pub(super) fn mark_due(&self, now: f64) -> Option<f64> {
-        [self.checking.due(now), self.behind.due(now)]
-            .into_iter()
+        let marks = (self.awaited.values())
+            .map(|since| since + GLANCE - now)
+            .filter(|left| *left > 0.0);
+        ([self.checking.due(now), self.behind.due(now)].into_iter())
             .flatten()
+            .chain(marks)
             .reduce(f64::min)
     }
 }

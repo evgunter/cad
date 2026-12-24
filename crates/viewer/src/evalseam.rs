@@ -141,7 +141,7 @@ use pncad::select::PickMemo;
 use pncad::topo::AtRestBody;
 
 use crate::generation::{Generation, Moment};
-use crate::pickindex::{PickIndex, PickIndexError, PictureKey};
+use crate::pickindex::{LastDrawn, PickIndex, PickIndexError, PictureKey};
 use crate::recourse::{Answered, Question};
 use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product_of_evaluation};
 
@@ -394,6 +394,9 @@ pub struct IndexRequest {
     pub evaluation: Arc<Evaluation<f64>>,
     /// The ε the tessellation decides at.
     pub tol: Tol,
+    /// What is drawn of a node that `evaluation` has no result for yet;
+    /// nothing, of a whole run.
+    pub last: LastDrawn,
 }
 
 /// A finished index build, carrying **the whole key it was built for**.
@@ -488,6 +491,16 @@ pub trait IndexService {
     fn builds(&self, run: Generation) -> bool;
 }
 
+/// **What takes an index before the build it is on the way to is done**
+/// ([`PickIndex::build_in_steps`]).
+pub trait IndexSteps {
+    /// Take `index`, of what there is of the picture so far.
+    fn hand_out(&self, index: PickIndex);
+
+    /// Whether the picture being built is not wanted any more.
+    fn given_up(&self) -> bool;
+}
+
 /// Run one index build over the seam's memo, stamping the answer with
 /// the request's own key.
 ///
@@ -506,13 +519,22 @@ pub trait IndexService {
 /// placement's pick without touching it and a recomputed placement's unchanged
 /// faces without meshing them; the answer is byte-identical to a build
 /// with no memo, and the rows in `tests/index_memo.rs` are the proof.
-fn build_index(request: &IndexRequest, memo: &mut PickMemo) -> IndexDone {
-    let index = PickIndex::build_with(
-        &request.doc,
-        &request.evaluation,
+///
+/// `steps` is handed each index on the way to the one asked for, and says
+/// whether that one is wanted still; `None` where nobody can take one
+/// before the build is done.
+fn build_index(
+    request: &IndexRequest,
+    memo: &mut PickMemo,
+    steps: Option<&dyn IndexSteps>,
+) -> IndexDone {
+    let index = PickIndex::build_in_steps(
+        (&request.doc, &request.evaluation),
         request.key.clone(),
         request.tol,
         memo,
+        &request.last,
+        steps,
     );
     IndexDone {
         key: request.key.clone(),
@@ -556,7 +578,7 @@ impl IndexService for InlineIndexer {
 
     fn poll(&mut self) -> Option<IndexDone> {
         let request = self.pending.take()?;
-        Some(build_index(&request, &mut self.memo))
+        Some(build_index(&request, &mut self.memo, None))
     }
 
     fn busy(&self) -> bool {
@@ -1430,13 +1452,15 @@ mod threaded {
     use pncad::document::CancelToken;
 
     use crate::generation::Generation;
+    use crate::pickindex::{PickIndex, PictureKey};
 
     use super::{
         CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService,
-        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, Ran,
-        RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService,
-        build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, IndexSteps,
+        PickMemo, Ran, RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest,
+        TrialService, build_index, run_certify, run_check, run_fit, run_once, run_trial,
+        start_range, step_range,
     };
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
@@ -1982,6 +2006,36 @@ mod threaded {
         /// The run of each job asked and not replaced, by its number. An
         /// answer answers every job up to its own number.
         asked: Vec<(u64, Generation)>,
+        /// The newest index on the way to one asked for.
+        on_the_way: Latest<IndexDone>,
+        /// The picture asked for last.
+        wanted: Latest<PictureKey>,
+    }
+
+    /// What the worker hands out of one build, and when it gives it up.
+    struct Steps {
+        building: PictureKey,
+        on_the_way: Latest<IndexDone>,
+        wanted: Latest<PictureKey>,
+    }
+
+    impl IndexSteps for Steps {
+        fn hand_out(&self, index: PickIndex) {
+            self.on_the_way.write(IndexDone {
+                key: index.key(),
+                memo: super::MemoReport::default(),
+                index: Ok(index),
+            });
+        }
+
+        /// **Only a later state of the same run gives a build up**: a run
+        /// has so many states and no more, so the last is built. A drag has
+        /// a new run at every step, and would never be drawn.
+        fn given_up(&self) -> bool {
+            self.wanted
+                .read(|wanted| *wanted != self.building && wanted.same_run(&self.building))
+                .unwrap_or(false)
+        }
     }
 
     impl ThreadIndexer {
@@ -1998,16 +2052,31 @@ mod threaded {
         /// picture would otherwise sit behind an indexing indicator
         /// forever with no failure anywhere to read.
         pub fn spawn() -> Result<Self, SpawnError> {
+            let on_the_way = Latest::<IndexDone>::default();
+            let wanted = Latest::<PictureKey>::default();
+            let (out, newest) = (on_the_way.clone(), wanted.clone());
             let inner = Coalescing::spawn(
                 Worker::Index,
                 "viewer-index",
                 PickMemo::new(),
                 nobody(),
-                |memo, request| build_index(&request, memo),
+                move |memo, request: IndexRequest| {
+                    let steps = Steps {
+                        building: request.key.clone(),
+                        on_the_way: out.clone(),
+                        wanted: newest.clone(),
+                    };
+                    let done = build_index(&request, memo, Some(&steps));
+                    // The index asked for is newer than any on the way to it.
+                    out.take();
+                    done
+                },
             )?;
             Ok(Self {
                 inner,
                 asked: Vec::new(),
+                on_the_way,
+                wanted,
             })
         }
     }
@@ -2019,6 +2088,7 @@ mod threaded {
             // hands its answer up. Latest wins for the one that has
             // not started — that one costs nothing to drop.
             let run = request.key.generation();
+            self.wanted.write(request.key.clone());
             if self.inner.submit(request).is_some() {
                 // The one replaced is the one asked last.
                 self.asked.pop();
@@ -2030,7 +2100,7 @@ mod threaded {
             let done = self.inner.poll();
             let answered = self.inner.answered;
             self.asked.retain(|&(number, _)| number > answered);
-            done
+            done.or_else(|| self.on_the_way.take())
         }
 
         fn busy(&self) -> bool {
@@ -2505,6 +2575,10 @@ mod threaded {
 
         fn take(&self) -> Option<T> {
             self.held().take()
+        }
+
+        fn read<R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
+            self.held().as_ref().map(read)
         }
     }
 

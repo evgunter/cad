@@ -465,6 +465,11 @@ pub enum IdMapError {
 pub enum PickIndexError {
     /// The patch ids did not form a bijection.
     Ids(IdMapError),
+    /// The picture was given up before it was built: the run it is of has
+    /// got further, and a later one is asked for
+    /// ([`PickIndex::build_in_steps`]). No window hears it, which has asked
+    /// for that one.
+    GivenUp,
     /// Two parts claimed one (node, body). Each drawn body owns one
     /// window of each entity kind, and a second part for the same
     /// address would leave one of them answering for the other's
@@ -533,6 +538,7 @@ impl Say for PickIndexError {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Ids(error) => error.say(f, by),
+            Self::GivenUp => f.write_str("a later picture is being built"),
             Self::DrawnTwice { node, body } => say!(
                 f,
                 Said(&DrawnBody::new(*node, *body), by),
@@ -1348,11 +1354,21 @@ enum Near {
 /// `PartialEq` and not `Eq`: [`DisplayTolerance`] is a float, so the
 /// key inherits its equivalence and nothing here strengthens it. `Clone`
 /// and not `Copy`: the shows are a set, shared rather than copied.
+///
+/// A run shown as it goes is a picture for each state of it
+/// ([`Self::in_part`]), and one state is several while its bodies are
+/// tessellated ([`Self::on_the_way`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PictureKey {
     generation: Generation,
     delta: DisplayTolerance,
     shown: Shown,
+    /// Which landing of the generation it is of
+    /// ([`crate::session::LandedRun::part`]).
+    part: u32,
+    /// Which index handed out on the way to this picture's own it is;
+    /// `None` for its own.
+    step: Option<u32>,
 }
 
 impl PictureKey {
@@ -1364,7 +1380,50 @@ impl PictureKey {
             generation,
             delta,
             shown,
+            part: 0,
+            step: None,
         }
+    }
+
+    /// This picture, of landing `part` of its generation.
+    #[must_use]
+    pub fn in_part(self, part: u32) -> Self {
+        Self { part, ..self }
+    }
+
+    /// The `step`th picture on the way to this one: what of it is
+    /// tessellated by then.
+    #[must_use]
+    pub fn on_the_way(self, step: u32) -> Self {
+        Self {
+            step: Some(step),
+            ..self
+        }
+    }
+
+    /// The picture this is on the way to, itself where it is on the way to
+    /// none.
+    #[must_use]
+    pub fn wanted(&self) -> Self {
+        Self {
+            step: None,
+            ..self.clone()
+        }
+    }
+
+    /// Whether this is another picture of `other`'s run: of the same
+    /// generation, tessellation and shows.
+    #[must_use]
+    pub fn same_run(&self, other: &Self) -> bool {
+        self.wanted().in_part(0) == other.wanted().in_part(0)
+    }
+
+    /// Where this stands among the pictures of one document, a later one
+    /// after an earlier.
+    #[must_use]
+    pub fn turn(&self) -> (Generation, u32, u32) {
+        let step = self.step.unwrap_or(u32::MAX);
+        (self.generation, self.part, step)
     }
 
     /// The shows part — what the picture draws beyond the default.
@@ -1377,8 +1436,9 @@ impl PictureKey {
     /// tessellation and shows.
     #[must_use]
     pub fn is_before(&self, later: &Self) -> bool {
-        self.generation < later.generation
-            && Self::of(later.generation, self.delta, self.shown.clone()) == *later
+        (self.generation, self.part) < (later.generation, later.part)
+            && self.delta == later.delta
+            && self.shown == later.shown
     }
 
     /// The run half — what the index was built from.
@@ -1391,6 +1451,28 @@ impl PictureKey {
     #[must_use]
     pub fn delta(&self) -> DisplayTolerance {
         self.delta
+    }
+}
+
+/// **The last body drawn of each node of a document**, for a run that has
+/// not got to the node yet: what stands in its place meanwhile
+/// ([`PickIndex::held`]). Shared: the meshes are the picture's it is of.
+#[derive(Clone, Debug, Default)]
+pub struct LastDrawn(std::sync::Arc<BTreeMap<RecipeNodeId, Vec<NodePick>>>);
+
+impl LastDrawn {
+    /// Of these bodies.
+    pub fn of(parts: impl IntoIterator<Item = NodePick>) -> Self {
+        let mut last: BTreeMap<RecipeNodeId, Vec<NodePick>> = BTreeMap::new();
+        for part in parts {
+            last.entry(part.node()).or_default().push(part);
+        }
+        Self(std::sync::Arc::new(last))
+    }
+
+    /// The bodies drawn of `node`, none where it had none.
+    pub fn of_node(&self, node: RecipeNodeId) -> &[NodePick] {
+        self.0.get(&node).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -1407,6 +1489,9 @@ impl PictureKey {
 pub struct PickIndex {
     key: PictureKey,
     parts: Vec<NodePick>,
+    /// The bodies drawn in the place of nodes with no result yet, each the
+    /// last its node finished ([`PickIndex::held`]).
+    held: Vec<NodePick>,
     /// The drawn bodies with no part, in document order.
     undrawn: Vec<UndrawnBody>,
     ids: IdMap,
@@ -1470,7 +1555,8 @@ impl PickIndex {
         tol: Tol,
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
-        Self::assemble(doc, eval, key, |node, bodies| match bodies {
+        let whole = Beside::whole();
+        Self::assemble(doc, eval, key, &whole, |node, bodies| match bodies {
             // standing-read: admitted — held as an `UndrawnBody`; `frame::index_badge` says only a
             // copy `nodes::cause_row` names no row for, whose standing the graph draws unchanged
             None => NodePick::build_all(eval, node, delta, tol),
@@ -1505,15 +1591,97 @@ impl PickIndex {
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Result<Self, PickIndexError> {
+        let index = Self::build_beside(doc, eval, key, tol, memo, &Beside::whole());
+        memo.end_picture();
+        index
+    }
+
+    /// [`PickIndex::build_with`] of a run as far as it has got, `beside` it
+    /// what is drawn where it has nothing to draw yet. The picture is not
+    /// closed on the memo.
+    fn build_beside(
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+        key: PictureKey,
+        tol: Tol,
+        memo: &mut PickMemo,
+        beside: &Beside<'_>,
+    ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
-        let index = Self::assemble(doc, eval, key, |node, bodies| match bodies {
+        Self::assemble(doc, eval, key, beside, |node, bodies| match bodies {
             // standing-read: admitted — the memoised build; the same route as the one above
             None => NodePick::build_all_with(eval, node, delta, tol, memo),
             Some(bodies) => bodies
                 .iter()
                 .map(|&body| NodePick::build_with(eval, node, body, delta, tol, memo))
                 .collect(),
-        });
+        })
+    }
+
+    /// **[`PickIndex::build_with`], handing out what there is on the way.**
+    ///
+    /// `last` is what is drawn of a node that `eval` has no result for yet.
+    /// Before each body that takes long to tessellate, the picture without
+    /// it is handed to `steps`, where that differs from the last one
+    /// handed out: a body not tessellated yet is drawn as one whose node
+    /// has no result yet, so what stood in its place stands there still,
+    /// its inputs where it never had a picture. The bodies are taken from
+    /// the least work to the most.
+    ///
+    /// # Errors
+    ///
+    /// As [`PickIndex::build`]; [`PickIndexError::GivenUp`] where `steps`
+    /// says, between two bodies, that the picture is not wanted any more.
+    /// What was tessellated stays on the memo.
+    pub fn build_in_steps(
+        (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
+        key: PictureKey,
+        tol: Tol,
+        memo: &mut PickMemo,
+        last: &LastDrawn,
+        steps: Option<&dyn crate::evalseam::IndexSteps>,
+    ) -> Result<Self, PickIndexError> {
+        let delta = key.delta().get();
+        let mut waiting = match steps {
+            Some(_) => to_tessellate(doc, eval, &key, tol, memo, last),
+            None => Vec::new(),
+        };
+        // From the most work to the least, so that the least is popped.
+        waiting.sort_by_key(|body| core::cmp::Reverse((body.triangles, body.node, body.body)));
+        let mut handed_out = 0;
+        let mut news = true;
+        // A body that refuses is said by the picture's own index alone, and
+        // waits on the way there: each index would try it again.
+        let mut refused = BTreeSet::new();
+        while let (Some(steps), Some(next)) = (steps, waiting.last().copied()) {
+            if steps.given_up() {
+                return Err(PickIndexError::GivenUp);
+            }
+            if news && next.triangles >= LONG_TO_TESSELLATE {
+                let beside = Beside {
+                    last,
+                    waiting: (waiting.iter().map(|body| body.node))
+                        .chain(refused.iter().copied())
+                        .collect(),
+                };
+                let key = key.clone().on_the_way(handed_out);
+                steps.hand_out(Self::build_beside(doc, eval, key, tol, memo, &beside)?);
+                handed_out += 1;
+                news = false;
+            }
+            waiting.pop();
+            // standing-read: admitted — tessellated ahead of the walk that reads the refusal
+            if NodePick::build_with(eval, next.node, next.body, delta, tol, memo).is_err() {
+                refused.insert(next.node);
+            }
+            news |=
+                !refused.contains(&next.node) && waiting.iter().all(|body| body.node != next.node);
+        }
+        let beside = Beside {
+            last,
+            waiting: BTreeSet::new(),
+        };
+        let index = Self::build_beside(doc, eval, key, tol, memo, &beside);
         memo.end_picture();
         index
     }
@@ -1526,6 +1694,7 @@ impl PickIndex {
         doc: &Doc<ProfileProgram>,
         eval: &Evaluation<f64>,
         key: PictureKey,
+        beside: &Beside<'_>,
         mut build_parts: impl FnMut(
             RecipeNodeId,
             Option<Vec<u32>>,
@@ -1538,13 +1707,22 @@ impl PickIndex {
         // built once, for the bodies some drawing of it covers — a family
         // less the members read alone, a `⊔`'s piece alone. A body two
         // drawings cover is one part.
-        let run_standing = crate::world::RunStanding::of(eval);
+        let run_standing = beside.standing(eval);
         let picture = crate::world::Picture::showing(doc, &run_standing, key.shown());
+        let mut held = Vec::new();
         let mut outside = BTreeSet::new();
         let mut stand_ins = BTreeMap::new();
         for node in picture.nodes() {
             if let Some(space) = doc.node_space(node) {
                 spaces.insert(node, space);
+            }
+            if beside.has_none_yet(eval, node) {
+                held.extend(
+                    (beside.last.of_node(node).iter())
+                        .filter(|part| picture.drawn.iter().any(|d| d.draws(node, part.body())))
+                        .cloned(),
+                );
+                continue;
             }
             match build_parts(node, picture.indices(doc, node)) {
                 Ok(built) => {
@@ -1592,6 +1770,7 @@ impl PickIndex {
             outlines,
             key,
             parts,
+            held,
             undrawn,
             ids,
             patches,
@@ -1751,6 +1930,50 @@ impl PickIndex {
     /// The drawn parts, in id order.
     pub fn parts(&self) -> &[NodePick] {
         &self.parts
+    }
+
+    /// **The bodies drawn in the place of nodes that have no result yet**,
+    /// each the last its node finished. They are no parts of the index: no
+    /// face, edge or name is read off one. A cursor over one is refused
+    /// ([`PickError::NotYet`]), and one behind it is not reached.
+    pub fn held(&self) -> &[NodePick] {
+        &self.held
+    }
+
+    /// The bodies of [`Self::held`] that `display` shows.
+    pub fn shown_held<'a>(
+        &'a self,
+        display: &'a DisplayView,
+    ) -> impl Iterator<Item = &'a NodePick> {
+        (self.held.iter()).filter(|part| !display.hides(part.node(), part.body()))
+    }
+
+    /// The held body `ray` meets first, and how far along.
+    fn held_at(&self, ray: &Ray, display: &DisplayView) -> Option<(RecipeNodeId, f64)> {
+        self.shown_held(display)
+            .filter_map(|part| Some((part.node(), drawn_target(display, part).met_at(ray)?)))
+            .min_by(|(_, a), (_, b)| a.total_cmp(b))
+    }
+
+    /// Whether `mark` is seen along `ray`: neither a face nor a held body
+    /// is in front of it.
+    fn sees(
+        &self,
+        eval: &Evaluation<f64>,
+        display: &DisplayView,
+        ray: &Ray,
+        mark: &Mark<'_>,
+    ) -> Result<bool, PickError> {
+        if let Some((_, held)) = self.held_at(ray, display) {
+            let at = mark.on.map_or(mark.point, |on| on.drawn_at(mark.point));
+            let along = (at - ray.origin).dot(ray.dir) / ray.dir.dot(ray.dir);
+            if held < along {
+                return Ok(false);
+            }
+        }
+        // standing-read: admitted — the occlusion probe's read: the parts are built from the
+        // evaluation the ray is asked of
+        mark_in_front(eval, &self.drawn_targets(display), ray, mark).map_err(PickError::HitTest)
     }
 
     /// **The one body this picture draws of `node`**, or `None` where it
@@ -1953,7 +2176,7 @@ impl PickIndex {
         display: &DisplayView,
         focus: &BTreeSet<u32>,
     ) -> Result<SceneMesh, SceneError> {
-        self.scene_marked(display, focus, &BTreeSet::new())
+        self.scene_marked(display, focus, &BTreeSet::new(), &BTreeSet::new())
     }
 
     /// [`PickIndex::scene_focused`], marking the patches in `site` — a
@@ -1967,6 +2190,7 @@ impl PickIndex {
         display: &DisplayView,
         focus: &BTreeSet<u32>,
         site: &BTreeSet<u32>,
+        faded: &BTreeSet<RecipeNodeId>,
     ) -> Result<SceneMesh, SceneError> {
         let mut parts: Vec<ScenePart<'_>> = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
@@ -1988,8 +2212,15 @@ impl PickIndex {
                 ),
                 outside: self.is_outside(part.node(), part.body()),
                 stand_in: self.stands_in_for(part.node(), part.body()).is_some(),
+                faded: false,
             });
         }
+        parts.extend(self.shown_held(display).map(|part| ScenePart {
+            faded: faded.contains(&part.node()),
+            probe: display.space_frame(part.node()),
+            placed: crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+            ..ScenePart::plain(part.mesh(), &[])
+        }));
         if parts.is_empty() {
             // Refusing here would leave the PREVIOUS picture on screen
             // under an error line, so the document would go on showing
@@ -2718,6 +2949,8 @@ impl PickIndex {
     /// before it ran, on the cursors it matters most on. So the tie
     /// rides along and only the callers whose answer is a face raise
     /// it.
+    ///
+    /// Empty where a held body is in front ([`PickIndex::held`]).
     fn seed(
         &self,
         eval: &Evaluation<f64>,
@@ -2729,8 +2962,31 @@ impl PickIndex {
         let ray = camera
             .ray_through(cursor, viewport)
             .map_err(PickError::Camera)?;
-        self.front_of(eval, &ray, display)
-            .map_err(PickError::HitTest)
+        let front = self
+            .front_of(eval, &ray, display)
+            .map_err(PickError::HitTest)?;
+        let blocked = (self.held_at(&ray, display))
+            .is_some_and(|(_, held)| front.iter().all(|hit| held < hit.t));
+        Ok(if blocked { Vec::new() } else { front })
+    }
+
+    /// **The node whose held body the cursor is on**, with nothing in front
+    /// of it.
+    fn on_held(
+        &self,
+        front: &[PickHit],
+        camera: &Camera,
+        viewport: ViewportSize,
+        cursor: [f64; 2],
+        display: &DisplayView,
+    ) -> Result<Option<RecipeNodeId>, PickError> {
+        if !front.is_empty() || self.held.is_empty() {
+            return Ok(None);
+        }
+        let ray = camera
+            .ray_through(cursor, viewport)
+            .map_err(PickError::Camera)?;
+        Ok(self.held_at(&ray, display).map(|(node, _)| node))
     }
 
     /// **The frame this index draws `node`'s one body at** in its
@@ -2838,6 +3094,9 @@ impl PickIndex {
             Some(Near::Profile(pick)) => return Ok(Some(Hovered::Profile(pick.node))),
             Some(Near::Datum(node)) => return Ok(Some(Hovered::Datum(node))),
             None => {}
+        }
+        if let Some(node) = self.on_held(&front, camera, viewport, cursor, display)? {
+            return Err(PickError::NotYet { node });
         }
         if front.is_empty() {
             return Ok(None);
@@ -2978,11 +3237,7 @@ impl PickIndex {
                 on: Some(drawn_target(display, part)),
                 point,
             };
-            // standing-read: admitted — the occlusion probe's read; the same argument as
-            // `pick_face`'s above
-            if mark_in_front(eval, &self.drawn_targets(display), &ray, &mark)
-                .map_err(PickError::HitTest)?
-            {
+            if self.sees(eval, display, &ray, &mark)? {
                 return Ok(Some(vertex.clone()));
             }
         }
@@ -3211,11 +3466,7 @@ impl PickIndex {
                 Line::Edge(rank) => chord_mark(bodies[rank], &candidate, s, display),
                 Line::Outline(_) => Mark { on: None, point },
             };
-            // standing-read: admitted — the occlusion probe's read; the same argument as
-            // `pick_face`'s above
-            let shown = mark_in_front(eval, &self.drawn_targets(display), &ray, &mark)
-                .map_err(PickError::HitTest)?;
-            if !shown {
+            if !self.sees(eval, display, &ray, &mark)? {
                 continue;
             }
             return Ok(Some(match line {
@@ -3358,7 +3609,8 @@ impl PickIndex {
     /// # Errors
     ///
     /// [`PickError`]: the camera's refusal for a cursor the viewport
-    /// cannot un-project, or the hit-test service's.
+    /// cannot un-project, the hit-test service's, or a click on a body
+    /// whose node has no result yet.
     pub fn op_for(
         &self,
         eval: &Evaluation<f64>,
@@ -3401,7 +3653,11 @@ impl PickIndex {
             PickAction::ClearHover => return Ok(SessionOp::Hover(None)),
             PickAction::Hover(cursor) | PickAction::Select(cursor) => cursor,
         };
-        let hovered = self.hovered_for(eval, camera, viewport, cursor, display, aim)?;
+        let hovered = match self.hovered_for(eval, camera, viewport, cursor, display, aim) {
+            // Nothing there is lit; a click there says why.
+            Err(PickError::NotYet { .. }) if matches!(action, PickAction::Hover(_)) => None,
+            hovered => hovered?,
+        };
         Ok(match action {
             PickAction::Hover(_) => SessionOp::Hover(hovered),
             // select-pick: admitted — the viewport pick itself
@@ -4060,6 +4316,96 @@ pub enum PickError {
     /// The picked vertex has no name here — [`VertexNameFault`], per
     /// arm.
     VertexName(VertexNameFault),
+    /// The cursor is on the last body of a node that has no result yet
+    /// ([`PickIndex::held`]), or, for a tool, on a body drawn in the place
+    /// of such a node: nothing there is of the document as it stands.
+    NotYet {
+        /// The node being worked out.
+        node: RecipeNodeId,
+    },
+}
+
+/// The triangles from which on a body takes long to tessellate, against
+/// what handing out the picture without it costs.
+const LONG_TO_TESSELLATE: usize = 8_192;
+
+/// The triangles a face is taken to have in a body never tessellated.
+const TRIANGLES_PER_FACE: usize = 32;
+
+/// A body to tessellate, and the work that is, in triangles.
+#[derive(Clone, Copy)]
+struct ToTessellate {
+    node: RecipeNodeId,
+    body: u32,
+    triangles: usize,
+}
+
+/// The bodies of the picture `key` that `memo` does not serve.
+fn to_tessellate(
+    doc: &Doc<ProfileProgram>,
+    eval: &Evaluation<f64>,
+    key: &PictureKey,
+    tol: Tol,
+    memo: &PickMemo,
+    last: &LastDrawn,
+) -> Vec<ToTessellate> {
+    let beside = Beside {
+        last,
+        waiting: BTreeSet::new(),
+    };
+    let picture = crate::world::Picture::showing(doc, &beside.standing(eval), key.shown());
+    let mut waiting = Vec::new();
+    for node in picture.nodes() {
+        let bodies = picture.indices(doc, node);
+        for (body, faces) in memo.unserved(eval, node, key.delta().get(), tol) {
+            if (bodies.as_ref()).is_some_and(|bodies| !bodies.contains(&body)) {
+                continue;
+            }
+            let before = (last.of_node(node).iter()).find(|part| part.body() == body);
+            let triangles = before.map_or(faces * TRIANGLES_PER_FACE, |part| {
+                pncad::mesh::validate::triangle_count(part.mesh())
+            });
+            waiting.push(ToTessellate {
+                node,
+                body,
+                triangles,
+            });
+        }
+    }
+    waiting
+}
+
+/// **What is drawn beside what a run has got to**: nothing, for a whole
+/// run.
+struct Beside<'a> {
+    /// The last body drawn of each node.
+    last: &'a LastDrawn,
+    /// The nodes with a result whose bodies are not tessellated yet.
+    waiting: BTreeSet<RecipeNodeId>,
+}
+
+impl Beside<'static> {
+    fn whole() -> Self {
+        static NONE: std::sync::LazyLock<LastDrawn> = std::sync::LazyLock::new(LastDrawn::default);
+        Self {
+            last: &NONE,
+            waiting: BTreeSet::new(),
+        }
+    }
+}
+
+impl Beside<'_> {
+    /// Whether there is nothing of `node`'s own to draw yet.
+    fn has_none_yet(&self, eval: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+        self.waiting.contains(&node) || crate::world::is_owed(eval, node)
+    }
+
+    /// The standing the picture reads.
+    fn standing(&self, eval: &Evaluation<f64>) -> crate::world::RunStanding {
+        let pictured = |node| !self.last.of_node(node).is_empty();
+        crate::world::RunStanding::in_part(eval, pictured)
+            .lacking((self.waiting.iter().copied()).filter(|&node| !pictured(node)))
+    }
 }
 
 /// Why a vertex the cursor won names no stable name (closed enum, D4
@@ -4376,6 +4722,12 @@ impl Say for PickError {
             Self::VertexName(fault) => {
                 say!(f, "the picked vertex has no name: ", Said(fault, by))
             }
+            Self::NotYet { node } => say!(
+                f,
+                "what is drawn there stands in for ",
+                by.node(*node),
+                ", which is still being worked out"
+            ),
         }
     }
 }

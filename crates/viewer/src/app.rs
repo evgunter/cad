@@ -733,6 +733,8 @@ pub struct ViewerApp {
     /// The failure-site patches the scene on screen was built with
     /// (`marks::site`): a scene is a function of these too.
     scene_site: BTreeSet<u32>,
+    /// The nodes whose last body the scene on screen draws faded.
+    scene_faded: BTreeSet<pncad::document::RecipeNodeId>,
     /// **Where every failure's site is lit, this frame** (`marks::site`):
     /// computed once, in [`ViewerApp::sync_scene`], and handed to the
     /// scene, the edge lane, the hover and the failed rows.
@@ -1559,6 +1561,7 @@ impl ViewerApp {
             scene_display: None,
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
+            scene_faded: BTreeSet::new(),
             site: marks::SiteMark::default(),
             planes: crate::pane::viewport::PlanesDrawn::default(),
             scene_placing: None,
@@ -1683,6 +1686,9 @@ impl ViewerApp {
         // its place: its picture may be drawn after that.
         self.session.settle_checks();
         let before = self.session.landed_run().cloned();
+        // Each result is shown as it comes, the last body drawn of a node
+        // standing in its place until then.
+        self.session.show_part_way(Some(self.drawn.last().clone()));
         self.session.pump();
         if let Some(before) = before
             && self.session.landed_generation() != Some(before.generation())
@@ -1800,6 +1806,16 @@ impl ViewerApp {
         let picks = &self.picks;
         self.drawn
             .draw(index, self.session.landed_run(), |run| picks.builds(run));
+        self.drawn.await_nodes(self.session.landed_run());
+        let faded: BTreeSet<_> = match self.drawn.index() {
+            Some(index) if !index.held().is_empty() => {
+                let marked = self.drawn.marked();
+                (index.held().iter().map(|part| part.node()))
+                    .filter(|node| marked.contains(node))
+                    .collect()
+            }
+            _ => BTreeSet::new(),
+        };
         // The scene is a function of (index, display state, focus): a
         // display or selection change over a current index still owes
         // exactly one rebuild.
@@ -1847,6 +1863,7 @@ impl ViewerApp {
             && self.scene_display == Some(display_revision)
             && self.scene_focus == focus
             && self.scene_site == site
+            && self.scene_faded == faded
             && self.scene_placing == placing
         {
             return;
@@ -1864,12 +1881,13 @@ impl ViewerApp {
         } else {
             Vec::new()
         };
-        match index.scene_marked(&view, &focus, &site) {
+        match index.scene_marked(&view, &focus, &site, &faded) {
             Ok(mesh) => {
                 self.scene_of = Some(index.key());
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
                 self.scene_site = site;
+                self.scene_faded = faded;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.follow_the_edited(stands, from);
@@ -1905,6 +1923,7 @@ impl ViewerApp {
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
                 self.scene_site = site;
+                self.scene_faded = faded;
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
                 // The index stays the one to try, and minted no id of the
@@ -1937,8 +1956,16 @@ impl ViewerApp {
             self.session.outstanding(),
             crate::session::Outstanding::Evaluating
         );
-        let held = self.picks.held().cloned();
-        let later = arrived.filter(|index| drawn < Some(index.generation()) && forward(index));
+        // Another document's last picture stands until there is something
+        // of this one to draw.
+        let waits = drawn.is_none() && self.session.landed_run().is_some_and(|run| run.goes_on());
+        let shows = |index: &Arc<crate::pickindex::PickIndex>| {
+            !waits || !index.parts().is_empty() || !index.held().is_empty()
+        };
+        let turn = self.drawn.index().map(|index| index.key().turn());
+        let held = self.picks.held().cloned().filter(shows);
+        let later = arrived
+            .filter(|index| turn < Some(index.key().turn()) && forward(index) && shows(index));
         held.filter(|index| resting || forward(index))
             .or(later)
             .or_else(|| self.drawn.index().cloned())
@@ -2163,6 +2190,7 @@ impl ViewerApp {
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
         self.scene_site = BTreeSet::new();
+        self.scene_faded = BTreeSet::new();
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -3896,6 +3924,7 @@ impl eframe::App for ViewerApp {
         if core::mem::take(&mut self.derived.release_focus) {
             crate::widgets::let_go_of_the_focused_edit(ui.ctx());
         }
+        self.drawn.begins(ui.input(|input| input.time));
         self.sync_scene();
         self.drawn.read_checks(
             &self.session,
