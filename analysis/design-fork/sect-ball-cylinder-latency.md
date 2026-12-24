@@ -9,3 +9,4 @@ Draw: first byte 85 -> 3 designers; second byte 227, mod 3 = 2 -> Fable is C.
 (Versions as the harness lists them at dispatch; checked against each report.)
 
 Tokens as the harness reports them: C 271,371 (first report).
+- A saw designer C's timer source (no results) in a process listing, and added its coaxial-rod control after that.
