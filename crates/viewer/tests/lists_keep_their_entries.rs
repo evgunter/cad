@@ -7,7 +7,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common::{self, drawn, len, near, session_insert};
 use pncad::document::{
@@ -176,17 +176,35 @@ fn outside(session: &DocSession) -> BTreeSet<RecipeNodeId> {
         .collect()
 }
 
-/// No body is drawn twice.
-fn drawn_once(session: &DocSession, what: &str) {
-    let doc = session.committed_doc();
-    let picture = viewer::world::Picture::of(doc, &session.run_standing());
-    for (at, one) in picture.drawn.iter().enumerate() {
-        for other in &picture.drawn[..at] {
-            let twice = one.node == other.node
-                && (0..64).any(|body| one.covers.covers(body) && other.covers.covers(body));
-            assert!(!twice, "{what}: drawn twice: {one:?} and {other:?}");
+/// A node, its body, and which members of a half.
+type Body = (RecipeNodeId, u32, Option<BTreeSet<u32>>);
+
+/// How many times the product shows each body, through its lists and the
+/// copies of them: a body in two placed lists is there twice.
+fn times_shown(doc: &Doc<ProfileProgram>) -> BTreeMap<Body, usize> {
+    let mut times = BTreeMap::new();
+    let entries = viewer::lists::product(doc).into_iter();
+    let mut next: Vec<_> = entries.map(|entry| (RecipeNodeId::WORLD, entry)).collect();
+    while let Some((list, entry)) = next.pop() {
+        let read = viewer::lists::shows(doc, list, &entry.reads).expect("a body");
+        let copied = doc.copied_read(read.node);
+        let copied = copied.and_then(|read| doc.operation_of(doc.through_sources(read).read));
+        let below = [Some(read.node), copied].into_iter().flatten();
+        let below: Vec<_> = below
+            .flat_map(|at| {
+                let entries = viewer::lists::entries(doc, at).into_iter();
+                entries.map(move |entry| (at, entry))
+            })
+            .collect();
+        if below.is_empty() {
+            for body in (0..64).filter(|&body| read.covers.covers(body)) {
+                let body = (read.node, body, read.of_half.clone());
+                *times.entry(body).or_default() += 1;
+            }
         }
+        next.extend(below);
     }
+    times
 }
 
 /// `op` performed: the product then holds `volume`, and what is newly
@@ -203,6 +221,7 @@ fn pressed(
 ) {
     let before = session.committed_doc().clone();
     let stood = outside(session);
+    let most = times_shown(&before).into_values().max();
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
     session.pump();
@@ -212,7 +231,11 @@ fn pressed(
         Out::Made => Some(made.expect("it makes a body")),
         Out::Node(node) => Some(node),
     };
-    drawn_once(session, what);
+    let now = times_shown(session.committed_doc()).into_values().max();
+    assert!(
+        now <= most.max(Some(1)),
+        "{what}: a body is in the product {now:?} times"
+    );
     let newly = &outside(session) - &stood;
     assert_eq!(newly, want.into_iter().collect(), "{what}: outside");
     then(session.committed_doc(), made);
@@ -330,7 +353,13 @@ fn each_member_cut_takes_the_familys_place() {
         pressed(&mut session, cut, form, kept, Out::Nothing, |doc, made| {
             let mut got = listed(doc);
             got.retain(|entry| *entry != whole(beside));
-            assert_eq!(got, [whole(made.expect("a cut"))], "{form}: cut");
+            let made = made.expect("a cut");
+            let want = if form == "its members" {
+                (0..3).map(|at| only(made, at)).collect()
+            } else {
+                vec![whole(made)]
+            };
+            assert_eq!(got, want, "{form}: cut");
         });
         let plane = common::cut_across(&session, beside, A[2] / 2.0);
         let each = |plane| {
@@ -350,7 +379,10 @@ fn each_member_cut_takes_the_familys_place() {
                 let made = made.expect("a split");
                 let mut got = listed(doc);
                 got.retain(|entry| *entry != whole(beside));
-                assert_eq!(got, [only(made, 0), only(made, 1)], "{form}: split");
+                let each = if form == "its members" { 3 } else { 1 };
+                let halves = |_| [only(made, 0), only(made, 1)];
+                let want: Vec<_> = (0..each).flat_map(halves).collect();
+                assert_eq!(got, want, "{form}: split");
             },
         );
         let mirror = SessionOp::EachMember(EachMember::Mirror {
@@ -1031,7 +1063,7 @@ fn a_list_and_a_body_it_lists_are_united_at_every_depth() {
         let held = session.combine_offer(&cut).op;
         assert!(
             matches!(
-                held.as_deref(),
+                held.as_ref().map_err(|held| &**held),
                 Err(Refusal::ListedInOperand { built: None, .. })
             ),
             "{what}: {held:?}"
@@ -1065,7 +1097,8 @@ fn each_member_over_a_part_of_a_family_keeps_to_that_part() {
         cut.clone(),
         "cut",
         stood,
-        Out::Nothing,
+        // Member 0, which the product never listed.
+        Out::Made,
         |doc, made| {
             let made = made.expect("a cut");
             assert_eq!(listed(doc), [only(made, 1), only(made, 2), whole(beside)]);
