@@ -1953,28 +1953,26 @@ mod tests {
         Contact::new(body, vs.next().unwrap(), vs.next().unwrap()).unwrap()
     }
 
+    /// The body whose cap touches itself, and that cap: a brick's top.
+    fn source<T: Decide + AtRestPolicy>(tol: Tol) -> (Body<T>, FaceKey) {
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let made = topo::test_support::prism_z::<T>(&square, 0.0, 1.0, tol);
+        (made.body, made.top_face)
+    }
+
     fn read<T: Decide + AtRestPolicy>(
+        (source, cap): &(Body<T>, FaceKey),
         of: &Pinched<T>,
         faces: [FaceKey; 2],
         tol: Tol,
     ) -> Result<(FaceKey, FaceKey), BlendError> {
-        let source = prism(
-            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
-                .map(|(x, y)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero()))
-                .to_vec(),
-            T::one(),
-            tol,
-        );
-        which_is_the_ring(
-            contact(&source.body),
-            (&source.body, source.cap(Cap::Top)),
-            (&of.body, faces),
-            Band::linear(tol).unwrap(),
-        )
+        let band = Band::linear(tol).unwrap();
+        which_is_the_ring(contact(source), (source, *cap), (&of.body, faces), band)
     }
 
     fn told_apart<T: Decide + AtRestPolicy>() {
         let tol = Tol::witness();
+        let source = source::<T>(tol);
         let straight = [2.5, 3.0, 5.0, 9.0, 12.0, 40.0].map(Void::Straight);
         for void in straight
             .into_iter()
@@ -1983,7 +1981,8 @@ mod tests {
             let of = pinched::<T>(void, tol);
             let (cap, ring) = (of.cap, of.ring);
             for faces in [[cap, ring], [ring, cap]] {
-                let got = read(&of, faces, tol).unwrap_or_else(|e| panic!("{void:?}: {e}"));
+                let got =
+                    read(&source, &of, faces, tol).unwrap_or_else(|e| panic!("{void:?}: {e}"));
                 assert_eq!(got, (cap, ring), "{void:?}");
             }
         }
@@ -2007,9 +2006,10 @@ mod tests {
     #[test]
     fn a_void_too_thin_to_read_refuses_with_the_readers_reason() {
         let tol = Tol::witness();
+        let source = source::<f64>(tol);
         for void in [0.5, 1.2, 1.5].map(Void::Straight) {
             let of = pinched::<f64>(void, tol);
-            let got = read(&of, [of.cap, of.ring], tol);
+            let got = read(&source, &of, [of.cap, of.ring], tol);
             let Err(e @ BlendError::CapTurnUnread { unread, .. }) = &got else {
                 panic!("{void:?}: {got:?}")
             };
@@ -2029,9 +2029,10 @@ mod tests {
     #[test]
     fn two_loops_that_turn_one_way_are_a_defect() {
         let tol = Tol::witness();
+        let source = source::<f64>(tol);
         let of = pinched::<f64>(Void::Straight(40.0), tol);
         for f in [of.cap, of.ring] {
-            let got = read(&of, [f, f], tol);
+            let got = read(&source, &of, [f, f], tol);
             assert!(
                 matches!(got, Err(BlendError::BodyNotIntact { .. })),
                 "{got:?}"
