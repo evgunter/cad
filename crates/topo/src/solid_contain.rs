@@ -1609,7 +1609,10 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
     // A point ring bounds no area and is a point of the boundary: a hit
     // on it, or in its band, is a graze.
     for ring in area.point_rings() {
-        if !matches!(crate::contain::one_vertex_at(p, ring.point, band), Ok(None)) {
+        if !matches!(
+            crate::contain::one_vertex_at(crate::contain::ContainRead::Vertex, p, ring.point, band,),
+            Ok(None)
+        ) {
             return Ok(None);
         }
     }
@@ -7167,7 +7170,9 @@ mod boxed_query_rows {
     #[test]
     fn a_boxed_query_of_a_thin_slab_answers_as_its_points() {
         let w = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-        prisms("slab", &w, 1e-6, [1.0, 1.0, 1e-6], 0x9999_aaaa_bbbb_cccc);
+        // A slab as thin as the tolerance has no edge between its faces.
+        let h = (100.0 * Tol::witness().eps()).max(1e-6);
+        prisms("slab", &w, h, [1.0, 1.0, h], 0x9999_aaaa_bbbb_cccc);
     }
 
     #[test]
