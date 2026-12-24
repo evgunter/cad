@@ -718,7 +718,7 @@ fn every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate() {
 #[test]
 fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
     use topo::clearance::{
-        Budgets, CellBudget, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
+        Budgets, CellFloor, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
         embedded,
     };
     let tol = Tol::witness();
@@ -774,8 +774,8 @@ fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
                         arm: CertificateArm::Departure,
                         ..
                     }) => parted += 1,
-                    Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::RunFloor { .. },
+                    Embedding::Refused(EngineRefusal::Floor {
+                        at: CellFloor::Run { .. },
                         ..
                     }) => stopped += 1,
                     _ => {}
