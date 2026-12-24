@@ -30,4 +30,8 @@ a spline edge of both solids with the edge's other end, and goes on to this.
 lies on (then its image is chosen wrong) or one that it does not (then the
 join asks the wrong face).
 
+The same refusal is stop 16 of
+`work/splice/a-loft-cut-in-two-does-not-unite-again.md`, for a loft's own
+halves; this row holds the pose of two lofts built apart.
+
 Done when that row's union builds to the two volumes' sum.
