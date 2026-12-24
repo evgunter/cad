@@ -29,15 +29,24 @@ fn draw(r: &mut R) -> Draw {
         short, turn: if r.n(2) == 0 { 0.0 } else { r.c(-0.7, 0.7, short) } }
 }
 
-struct Stage { name: &'static str, verdicts: Vec<geom_core::k_stats::Verdict>, open: Vec<(String, bool)>, err: Option<String> }
+struct Stage { name: &'static str, verdicts: Vec<geom_core::k_stats::Verdict>, names: Vec<geom_core::k_stats::Mark>, open: Vec<(String, bool)>, err: Option<String> }
 fn stage<R>(log: &mut Vec<Stage>, name: &'static str, f: impl FnOnce() -> Result<R, String>) -> Option<R> {
     let (out, rec) = geom_core::k_stats::detached(f);
     let r = rec.recorded();
+    // Every channel by name: one that the kernel adds stops the build here.
+    let geom_core::k_stats::Recorded { verdicts: _, escalations: _, marks } = r;
+    let names = standing(marks);
     let open = r.escalations.iter().map(|e| (format!("{}", e.predicate()), topo::clearance::sliver(&e.source).is_some())).collect();
     let (out, err) = match out { Ok(o) => (Some(o), None), Err(e) => (None, Some(e)) };
-    log.push(Stage { name, verdicts: r.verdicts.clone(), open, err });
+    log.push(Stage { name, verdicts: r.verdicts.clone(), names, open, err });
     out
 }
+/// The names of the candidates that stand, which a tree with PR 10267
+/// compares beside the verdicts (`VerdictRow::standing`).
+#[cfg(feature = "names")]
+fn standing(marks: &[geom_core::k_stats::Mark]) -> Vec<geom_core::k_stats::Mark> { marks.iter().copied().filter(geom_core::k_stats::Mark::stands).collect() }
+#[cfg(not(feature = "names"))]
+fn standing(_: &[geom_core::k_stats::Mark]) -> Vec<geom_core::k_stats::Mark> { Vec::new() }
 fn e(e: &dyn core::fmt::Debug) -> String { format!("{e:?}").chars().take(300).collect() }
 macro_rules! draw_at { ($B:ty, $d:expr, $t:expr, $tol:expr) => {{
     use topo::test_support as fx;
@@ -119,6 +128,32 @@ macro_rules! control_at { ($B:ty, $op:expr, $t:expr, $tol:expr) => {{
     }
     log
 }} }
+/// The names' own control: two finished blocks in one body, the second at
+/// height `up`, read by the validation searches. At 1 they touch, and the
+/// record must name what stands; at 1.5 they are clear.
+macro_rules! contact_at { ($B:ty, $up:expr, $t:expr, $tol:expr) => {{
+    use topo::test_support as fx;
+    type B = $B;
+    let (up, t, tol): (f64, B, Tol) = ($up, $t, $tol);
+    let k = <B as Real>::from_f64;
+    let mut log = Vec::<Stage>::new();
+    let block = |p: [(f64, f64); 4], z: (f64, f64), moves: bool| {
+        let mut body = Body::<B>::new();
+        fx::prism_ops(&mut body, &p, z, |x, y, z| {
+            let i = p.iter().position(|&q| q == (x, y)).unwrap();
+            Point3::new(if moves && (i == 1 || i == 2) { k(x) + t } else { k(x) }, k(y), k(z))
+        }, fx::FaceGeometry::Certified, tol);
+        fx::describe_as_intersections(&mut body, tol);
+        fx::finished("block", body, tol)
+    };
+    let a = stage(&mut log, "operand", || Ok(block([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)], (0.0, 1.0), true))).unwrap();
+    let b = stage(&mut log, "operand2", || Ok(block([(0.375, 0.2), (1.5, 0.2), (1.5, 0.8), (0.375, 0.8)], (up, up + 1.0), false))).unwrap();
+    let mut both: Body<B> = (*a).clone();
+    topo::graft_disjoint_all_keyed(&mut both, &b).unwrap();
+    // A contact with no record is refused: what is asked here is the record.
+    stage(&mut log, "searches", || { let _ = topo::validate_pseudomanifold(&both, &Default::default(), tol); Ok(()) });
+    log
+}} }
 fn over(half: f64, f: impl FnOnce(Boxed) -> Vec<Stage>) -> Vec<Stage> {
     let budget = geom_core::SymBudget { max_terms: 4096, max_degree: 128 };
     let retry = if std::env::var_os("NO_RETRY").is_some() { geom_core::SymRetry::none() } else { geom_core::SymRetry::kept_atom() };
@@ -140,6 +175,10 @@ fn leaf(boxed: &[Stage], point: &[Stage], operands: bool) -> String {
             let i = x.verdicts.iter().zip(&y.verdicts).position(|(p, q)| p != q);
             return match i { Some(i) => { let (p, q) = (&x.verdicts[i], &y.verdicts[i]); format!("PARTS {} box {} {:?} point {} {:?}", x.name, p.predicate, p.sign, q.predicate, q.sign) } None => format!("PARTS {} length {} {}", x.name, x.verdicts.len(), y.verdicts.len()) };
         }
+        if x.names != y.names {
+            let i = x.names.iter().zip(&y.names).position(|(p, q)| p != q);
+            return match i { Some(i) => format!("NAMES {} box {:?} point {:?}", x.name, x.names[i], y.names[i]), None => format!("NAMES {} length {} {}", x.name, x.names.len(), y.names.len()) };
+        }
     }
     if a.len() != b.len() { return "PARTS stages".into(); }
     "CERTIFIES".into()
@@ -152,7 +191,7 @@ fn says(half: f64, b: impl FnOnce(Boxed) -> Vec<Stage> + Send, p: impl FnOnce() 
         let open: usize = point.iter().map(|s| s.open.len()).sum();
         let Some(boxed) = guard(Box::new(move || over(half, b))) else { return "ops=PANIC | leaf=PANIC | all=PANIC".to_owned() };
         let ops = boxed.iter().find_map(|s| s.err.as_ref().map(|e| format!("{} {}", s.name, e.chars().take(90).collect::<String>()))).unwrap_or("OK".into());
-        format!("ops={ops} | leaf={} | all={} | pointopen {open}", leaf(&boxed, &point, false), leaf(&boxed, &point, true))
+        format!("ops={ops} | leaf={} | all={} | names={} | pointopen {open}", leaf(&boxed, &point, false), leaf(&boxed, &point, true), point.iter().map(|s| s.names.len()).sum::<usize>())
     }).unwrap().join().unwrap()).replace('\n', " ")
 }
 fn main() {
@@ -161,6 +200,7 @@ fn main() {
     let tol = Tol::witness();
     if a[1] == "control" {
         for op in 0..3 { println!("CONTROL {op} | {}", says(1e-4, move |t| control_at!(Boxed, op, t, tol), move || control_at!(f64, op, 0.0, tol))); }
+        for up in [1.0, 1.5] { println!("CONTACT {up} | {}", says(1e-4, move |t| contact_at!(Boxed, up, t, tol), move || contact_at!(f64, up, 0.0, tol))); }
         return;
     }
     let (seed, count): (u64, usize) = (a[1].parse().unwrap(), a[2].parse().unwrap());
