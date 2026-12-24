@@ -630,3 +630,15 @@ their offer, out of `a-curved-faces-loop-that-crosses-itself-passes-tier-3`
 unequal lobes on a spline face reads as good and gives a wrong volume.
 Told them that it is a P0 wherever such a body finishes. The other curved
 charts stay here. At 9830's state sync, say so in the row.
+
+**The meter's run: my candidate measured, and dropped (2026-12-24).** A
+run read only straight across the edge refuses real bodies: a 1 mm edge
+between two 10 m faces that lean 17° over it (`contact9_side_codes`)
+reads 1.7e-10, where the faces part by 5e-7. So R stays the face's run,
+from the edge's line to wherever the face gets, and the words change. The
+reason: the README asks whether a move within the band could turn the
+surfaces tangent, and a face moves whole. Both reviewers raised it as
+their MAJOR, so one of them has been asked to break the argument before
+the merge. BOXFINISH's disc rule and merge of main (`d8df2f974d`) are
+taken: without the rule a disc's run read 0 and the two-hole plate lost
+every certified leaf.
