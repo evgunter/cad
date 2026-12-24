@@ -238,7 +238,10 @@ mod undecided_text {
     #[test]
     fn an_undecided_name_this_crate_does_not_decide_ends_sized() {
         assert_eq!(
-            node("roster_unknown_probe", MarginDiag::value(5e-9)),
+            node(
+                geom_core::test_support::StandIn::Reading.erased(),
+                MarginDiag::value(5e-9)
+            ),
             "an unnamed decision is undecided: margin 5e-9 lies inside the ambiguity band \
              (1e-9, 1e-8). Recourse: move the geometry, or, if this size is intended, tighten \
              the tolerance below 5e-10 m — no recourse is recorded for this decision"

@@ -54,6 +54,7 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
 pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
@@ -221,7 +222,7 @@ pub use dihedral::{
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
     SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
-    dihedral_side, regular_jet,
+    dihedral_side, interior_crease_at, regular_jet,
 };
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
@@ -295,7 +296,7 @@ pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegm
 pub use newell::{NewellError, NewellRead, newell_plane};
 pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
-    IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row, reversed_column,
+    IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
@@ -400,7 +401,7 @@ pub use ssi::{
     march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi,
     spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
 };
-pub use ssi::{BoundaryRead, MarchRead, PartnerZeroRead, SectionLimbRead};
+pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLimbRead};
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
