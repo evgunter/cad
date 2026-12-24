@@ -1,0 +1,455 @@
+//! **A list takes a family less members it names by key** (DESIGN
+//! `[repetition]`, *Reading a family*; REFERENCES DM4 and DM6):
+//! `[a, …xs less xs[k]]` at every seat that reads a `Bodies`.
+//!
+//! The fixture: a unit block, and a row of its copies two apart along x,
+//! so the copy at index `i` stands between `2i` and `2i + 1`, and what a
+//! list holds is read off the drawn bodies as the indices standing there
+//! ([`standing`]).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeSet;
+
+use crate::fixture::{self, insert, step};
+use editor_core::{
+    AuthoredNode, Bodies, BodyRead, Dimension, DocEdit, EditError, EvalOptions, Evaluation,
+    Formula, FreeValue, FreeVar, InputFault, Node, NodeErrorKind, Operand, OperandSlot, ProfileDoc,
+    RecipeNodeId, SlotId, Spell, StableName, TargetAxis, VarDecl, VarId, VarName,
+};
+use geom_core::Tol;
+
+/// A unit block, a row of `n` copies of it two apart along x, and the
+/// row's index.
+fn row_of(n: i64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, VarId) {
+    let doc = ProfileDoc::empty_derived("a-list-leaves-out-members", Tol::witness());
+    let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let (doc, block) = fixture::prism(doc, square, 1.0);
+    let (doc, k, row) = fixture::row(doc, block, ("k", n), TargetAxis::X, 2.0);
+    (doc, block, row, k)
+}
+
+fn count(i: i64) -> Formula {
+    Formula::count(i)
+}
+
+/// `row` less the members at `keys`.
+fn less(row: RecipeNodeId, keys: &[i64]) -> Spell<Formula> {
+    Spell::less(row, keys.iter().map(|&i| vec![count(i)]).collect())
+}
+
+fn list(entries: Vec<Spell<Formula>>) -> Bodies<Formula> {
+    Bodies::Spelled(entries)
+}
+
+fn assemble(entries: Vec<Spell<Formula>>) -> AuthoredNode {
+    Node::Assemble {
+        members: list(entries),
+    }
+}
+
+fn run(doc: &ProfileDoc) -> Evaluation<f64> {
+    fixture::run(doc, &EvalOptions::default())
+}
+
+/// The indices of the copies of `block` standing in `id`'s body, which
+/// is ∅ where there are none.
+fn standing(ev: &Evaluation<f64>, id: RecipeNodeId, block: RecipeNodeId) -> Vec<i64> {
+    let framed = |id| match ev.value(id).map(|v| v.payload.one_body()) {
+        Some(Some(body)) => body,
+        _ => panic!("{id:?} is no body: {:?}", ev.stand(id)),
+    };
+    let Some(held) = framed(id) else {
+        return Vec::new();
+    };
+    let motion = framed(block)
+        .expect("the block has a body")
+        .relative(held)
+        .expect("one space");
+    let at: BTreeSet<i64> = held
+        .body()
+        .vertex_points()
+        .map(|(_, p)| motion.map_or(p, |m| m.transform_point(p)).x)
+        .map(|x| (x / 2.0 + 0.1).floor() as i64)
+        .collect();
+    at.into_iter().collect()
+}
+
+fn refusal(ev: &Evaluation<f64>, id: RecipeNodeId) -> NodeErrorKind {
+    fixture::own_failure(ev, id)
+        .unwrap_or_else(|| panic!("{id:?} builds: {:?}", ev.stand(id)))
+        .kind
+        .clone()
+}
+
+/// **Every reader of a `Bodies` takes the members that stay**, and names
+/// them as it names them in the whole family: a union, an assemble, an
+/// intersect of a row with a bar over all of it, and a subtract's tools.
+/// Red if a seat reads the family whole, or keys a member by its place
+/// among those left.
+#[test]
+fn every_list_seat_takes_a_family_less_a_member() {
+    let (doc, block, row, _) = row_of(4);
+    let bar = vec![(-0.5, 0.0), (8.0, 0.0), (8.0, 1.0), (-0.5, 1.0)];
+    let own = fixture::space(&doc, block);
+    let (doc, bar) = fixture::prism(doc, bar, 1.0);
+    let still = editor_core::Placed::of(&doc, Vec::new(), Vec::new());
+    let (doc, bar) = insert(
+        doc,
+        Node::place(
+            BodyRead::plain(Operand::source(BodyRead::plain(bar))),
+            Operand::Var(own),
+            still.bundle(),
+        ),
+    );
+    let (doc, joined) = insert(
+        doc,
+        Node::Union {
+            members: list(vec![less(row, &[1])]),
+        },
+    );
+    let (doc, whole) = insert(
+        doc,
+        Node::Union {
+            members: list(vec![less(row, &[])]),
+        },
+    );
+    let (doc, beside) = insert(doc, assemble(vec![less(row, &[0, 2])]));
+    // The members that stay stand apart, so no material is in all three.
+    let (doc, met) = insert(
+        doc,
+        Node::Intersect {
+            members: list(vec![Spell::One(BodyRead::plain(bar)), less(row, &[0, 1, 2])]),
+        },
+    );
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: BodyRead::plain(whole),
+            tool: list(vec![less(row, &[2])]),
+        },
+    );
+    let ev = run(&doc);
+    for (what, id, stay) in [
+        ("a union", joined, vec![0, 2, 3]),
+        ("a union leaving none out", whole, vec![0, 1, 2, 3]),
+        ("an assemble leaving two out", beside, vec![1, 3]),
+        ("an intersect leaving three out", met, vec![3]),
+        ("a cut by all but one", cut, vec![2]),
+    ] {
+        assert_eq!(standing(&ev, id, block), stay, "{what}");
+    }
+    let names = |id: RecipeNodeId| -> BTreeSet<StableName> {
+        let all = fixture::table(&ev, id).iter().map(|(name, _)| name.clone());
+        all.map(|name| fixture::renoded(&name, id, whole)).collect()
+    };
+    let (less, all) = (names(joined), names(whole));
+    assert!(less.len() < all.len(), "a member's names are gone");
+    assert!(less.is_subset(&all), "the others are named as they were");
+}
+
+/// **A key is read as a member's is**: one outside the family's range
+/// refuses typed, naming it; the members that stay follow the count.
+/// Red if a key is wrapped, clamped or passed over.
+#[test]
+fn a_left_out_key_outside_the_family_is_unresolved_and_typed() {
+    let (doc, block, row, k) = row_of(3);
+    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
+    for (n, stay) in [(3, vec![0, 2]), (5, vec![0, 2, 3, 4]), (2, vec![0])] {
+        let doc = fixture::recount(doc.clone(), k, count(n));
+        assert_eq!(standing(&run(&doc), rest, block), stay, "at a count of {n}");
+    }
+    let short = fixture::recount(doc, k, count(1));
+    assert!(
+        matches!(
+            refusal(&run(&short), rest),
+            NodeErrorKind::MemberOutOfRange { input, at } if input == row && at == [1]
+        ),
+        "the key left the range"
+    );
+}
+
+/// **A key left out twice is refused**: at the door where the two are
+/// written alike, however the second is written, and at evaluation where
+/// two variables come to one value. A key of the wrong rank is refused at
+/// the door.
+#[test]
+fn a_key_named_twice_is_refused() {
+    let (doc, _, row, _) = row_of(3);
+    let twice = |refused: EditError| match refused {
+        EditError::IndexedRead { fault, .. } => fault,
+        other => panic!("an indexed-read refusal, not {other:?}"),
+    };
+    let seat = OperandSlot::Member(0);
+    let written = fixture::insert_refused(&doc, assemble(vec![less(row, &[1, 0, 1])]));
+    assert_eq!(twice(written), InputFault::LeftOutTwice { seat, key: 2 });
+    let ranked = Spell::less(row, vec![vec![count(0), count(1)]]);
+    assert_eq!(
+        twice(fixture::insert_refused(&doc, assemble(vec![ranked]))),
+        InputFault::LeftOutRank {
+            seat,
+            key: 0,
+            found: 2,
+            rank: 1
+        }
+    );
+
+    // The slot door writes a key's index, and cannot make two one.
+    let (held, rest) = insert(doc.clone(), assemble(vec![less(row, &[1, 0])]));
+    let slot = SlotId::LeftOut { seat, key: 1, k: 0 };
+    let set = |i| DocEdit::SetStructuralParam {
+        node: rest,
+        slot,
+        expr: count(i),
+        fresh: Vec::new(),
+    };
+    let refused = editor_core::apply(&held, &set(1), Tol::witness())
+        .expect_err("the second key would be the first");
+    assert_eq!(twice(refused), InputFault::LeftOutTwice { seat, key: 1 });
+    let (moved, _) = step(held, set(2));
+    assert!(matches!(moved.node(rest), Some(Node::Assemble { .. })));
+
+    // Two variables may come to one value, which only evaluation sees.
+    let named = |doc: ProfileDoc, name: &str, value| {
+        let def = VarDecl::Free(FreeVar::Count { value });
+        let name = VarName::new(name).unwrap();
+        step(doc, DocEdit::DeclareVar { name, def }).0
+    };
+    let doc = named(named(doc, "a", 1), "b", 2);
+    let read = |name: &'static str| {
+        vec![Formula::named(
+            VarName::from_static(name),
+            Dimension::Count,
+        )]
+    };
+    let twins = Spell::less(row, vec![read("a"), read("b")]);
+    let (doc, rest) = insert(doc, assemble(vec![twins]));
+    let _ = run(&doc).value(rest).expect("two keys leave two out");
+    let var = doc.var_named("b").unwrap();
+    let (doc, _) = step(
+        doc,
+        DocEdit::SetVarValue {
+            var: var.into(),
+            value: FreeValue::Count(1),
+        },
+    );
+    assert!(
+        matches!(
+            refusal(&run(&doc), rest),
+            NodeErrorKind::MemberLeftOutTwice { input, at } if input == row && at == [1]
+        ),
+        "two keys of one member"
+    );
+}
+
+/// **The entry is what a file holds**: saved and loaded it is the same
+/// document, and a splice that leaves none out is written as it was
+/// before keys could be. A file naming a key twice refuses.
+#[test]
+fn a_left_out_key_is_saved_and_loaded() {
+    let (doc, _, row, _) = row_of(3);
+    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
+    let (doc, _) = insert(doc, assemble(vec![less(row, &[])]));
+    let text = editor_core::save(&doc, Tol::witness()).expect("saves");
+    let loaded = editor_core::load(&text, Tol::witness()).expect("loads");
+    assert!(loaded.bit_eq(&doc), "the same document");
+    assert_eq!(text.matches("\"less\"").count(), 1, "only where a key is");
+    let seat = OperandSlot::Member(0);
+    let key = doc
+        .slot(rest, SlotId::LeftOut { seat, key: 0, k: 0 })
+        .expect("the key is a slot");
+    let id = serde_json::to_string(&key).unwrap();
+    let (head, tail) = text.split_once("\"less\"").expect("the keys are written");
+    let again = tail.replacen(&id, &format!("{id}], [{id}"), 1);
+    assert!(
+        editor_core::load(&format!("{head}\"less\"{again}"), Tol::witness()).is_err(),
+        "one key written twice"
+    );
+}
+
+/// **A mate reads no member the list leaves out** ([`member_of`], the
+/// mate vocabulary's one gate): a face of one is none of the `⊔`'s, and a
+/// face of any other is that member's.
+///
+/// [`member_of`]: editor_core::member_of
+#[test]
+fn a_face_of_a_left_out_member_is_none_of_the_lists() {
+    let (doc, _, row, k) = row_of(3);
+    let (doc, whole) = insert(doc, assemble(vec![less(row, &[])]));
+    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
+    let ev = run(&doc);
+    let faces = editor_core::all_faces(&ev, whole);
+    assert_eq!(faces.len(), 18, "six for each of the three");
+    for name in faces {
+        let of = match name.path.as_slice() {
+            [editor_core::RoleSeg::From { of, .. }] => match of.path.first() {
+                Some(editor_core::RoleSeg::Member { at, .. }) => at.clone(),
+                other => panic!("a member's name, not {other:?}"),
+            },
+            other => panic!("a name the list carries, not {other:?}"),
+        };
+        let name = fixture::renoded(&name, whole, rest);
+        let read = editor_core::member_of(&doc, &editor_core::SitedRef::new(rest, name));
+        assert_eq!(read.is_some(), of != [(k, 1)], "the face of member {of:?}");
+    }
+}
+
+/// **A list keeps what it leaves out through a split and an inline**:
+/// moved into a part with the row it reads, and brought back, it holds
+/// the members it held.
+#[test]
+fn a_split_and_an_inline_carry_what_a_list_leaves_out() {
+    use crate::fixture::resolver::{PartStore, with_resolver};
+    let (doc, block, row, _) = row_of(3);
+    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
+    let (doc, _) = fixture::place(doc, rest);
+    let corners = |doc: &ProfileDoc, opts: &EvalOptions| {
+        let ev = fixture::run(doc, opts);
+        let body = fixture::product_in_world(doc, &ev, Tol::witness()).expect("gathers");
+        let at = |x: f64| (x * 8.0).round() as i64;
+        let points = body.points().map(|(_, p)| [at(p.x), at(p.y), at(p.z)]);
+        points.collect::<BTreeSet<_>>()
+    };
+    let before = corners(&doc, &EvalOptions::default());
+    assert_eq!(before.len(), 16, "two blocks");
+    let cut = BTreeSet::from([block, row, rest]);
+    let part = editor_core::DocumentId::derive("a-list-leaves-out-members-part");
+    let split = fixture::split_world(&doc, &cut, part, Tol::witness(), None)
+        .unwrap_or_else(|e| panic!("splits: {e}"));
+    let mut store = PartStore::default();
+    store.insert(split.part.clone(), Tol::witness());
+    let opts = with_resolver(store.clone());
+    assert_eq!(corners(&split.remainder, &opts), before, "in a part");
+    let resolver: std::sync::Arc<dyn editor_core::PartResolver> = std::sync::Arc::new(store);
+    let back = editor_core::inline(&split.remainder, split.instance, &resolver, Tol::witness())
+        .unwrap_or_else(|e| panic!("inlines: {e}"));
+    assert_eq!(corners(&back.doc, &opts), before, "and back");
+}
+
+/// **The kept evaluation is the fresh one**: a list whose left-out key
+/// moves, or that leaves out another number of keys, is built again over
+/// a prior run. Red if the content key does not hash what is left out.
+#[test]
+fn a_moved_key_rebuilds_the_list() {
+    let (doc, block, row, _) = row_of(3);
+    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
+    let mut prior = run(&doc);
+    for (keys, stay) in [
+        (&[2][..], vec![0, 1]),
+        (&[2, 0][..], vec![1]),
+        (&[][..], vec![0, 1, 2]),
+    ] {
+        let members = list(vec![less(row, keys)]);
+        let (doc, _) = step(
+            doc.clone(),
+            DocEdit::SetMembers {
+                node: rest,
+                members,
+            },
+        );
+        prior = fixture::run_with_prior(&doc, &prior);
+        assert_eq!(standing(&prior, rest, block), stay, "leaving out {keys:?}");
+    }
+}
+
+/// **A pick of the family through a copy of the list holds the members
+/// that stay**, by the variable the list read it through.
+#[test]
+fn a_pick_of_the_family_through_a_copy_holds_the_members_that_stay() {
+    let (doc, _, row, _) = row_of(3);
+    let (doc, rest) = insert(doc, assemble(vec![less(row, &[0])]));
+    let (doc, copy) = insert(doc, fixture::stood(rest));
+    let read = doc.output(row, 0).unwrap();
+    let pick = Operand::pick(Operand::Node(copy), vec![read]);
+    let (doc, _) = step(
+        doc,
+        DocEdit::SetProduct {
+            product: Some(pick),
+        },
+    );
+    let ev = run(&doc);
+    let product = editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("it gathers");
+    let xs: BTreeSet<i64> = product
+        .body
+        .points()
+        .map(|(_, p)| (p.x * 2.0).round() as i64)
+        .collect();
+    assert_eq!(xs.len(), 4, "two blocks: {xs:?}");
+}
+
+fn deleted(doc: &ProfileDoc, id: RecipeNodeId) -> ProfileDoc {
+    let splice = editor_core::continuation::splice(doc, id)
+        .expect("the delete splices")
+        .expect("the node is live");
+    let mut recording = editor_core::Recording::start(doc, Tol::witness());
+    splice.apply(&mut recording).expect("the splice applies");
+    recording.finish().expect("the action finishes").doc
+}
+
+/// What the product's list, or the slot itself, holds, written out.
+fn shown(doc: &ProfileDoc) -> String {
+    let var = doc.product().expect("a product");
+    match doc.operation_of(var).and_then(|at| doc.node(at)) {
+        Some(node @ Node::Assemble { .. }) => match node.written(doc) {
+            Node::Assemble { members } => format!("{members:?}"),
+            _ => unreachable!("written as it is"),
+        },
+        _ => format!("{var:?}"),
+    }
+}
+
+/// **A member handed back rejoins its family** (DM6): a fillet of one
+/// member, shown beside the family less that member, is deleted, and the
+/// list shows the family as before. A member some other key leaves out
+/// stays out; a member of another family stays an entry of its own; a
+/// `⊔` left holding the one family is the slot's no more.
+#[test]
+fn a_member_handed_back_rejoins_its_family() {
+    let (doc, block, row, _) = row_of(4);
+    let (doc, world) = fixture::place_each(doc, row);
+    let family = doc.output(world, 0).unwrap();
+    let edge = editor_core::all_edges(&run(&doc), block)[0].clone();
+    let (doc, other) = insert(doc, fixture::stood(block));
+    let fillet = |doc, i| {
+        let selection = Operand::select(
+            BodyRead::indexed(Operand::Var(family), vec![count(i)]),
+            vec![edge.clone()],
+        );
+        insert(
+            doc,
+            Node::Fillet {
+                radius: fixture::len(0.1),
+                selection,
+            },
+        )
+    };
+    let product = |doc: ProfileDoc, entries: Vec<Spell<Formula>>| {
+        let (doc, all) = insert(doc, assemble(entries));
+        let product = Some(Operand::Node(all));
+        step(doc, DocEdit::SetProduct { product }).0
+    };
+    let single = Spell::One(BodyRead::plain(other));
+    let out = |keys: &[i64]| {
+        Spell::less(
+            Operand::Var(family),
+            keys.iter().map(|&i| vec![count(i)]).collect(),
+        )
+    };
+    let (doc, rounded) = fillet(doc, 1);
+    let result = Spell::One(BodyRead::plain(rounded));
+
+    let listed = product(
+        doc.clone(),
+        vec![single.clone(), out(&[3, 1]), result.clone()],
+    );
+    let was = product(doc.clone(), vec![single.clone(), out(&[3])]);
+    assert_eq!(shown(&deleted(&listed, rounded)), shown(&was));
+
+    // The family alone, in the slot's own list, is the slot's again.
+    let alone = deleted(&product(doc.clone(), vec![out(&[1]), result.clone()]), rounded);
+    assert_eq!(alone.product(), Some(family), "the slot reads the family");
+
+    // A list that does not leave the member out is handed the member.
+    let member = Spell::One(BodyRead::indexed(Operand::Var(family), vec![count(1)]));
+    let handed = deleted(&product(doc.clone(), vec![out(&[2]), result]), rounded);
+    assert_eq!(shown(&handed), shown(&product(doc, vec![out(&[2]), member])));
+}
