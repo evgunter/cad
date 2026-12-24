@@ -343,6 +343,7 @@ fn a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does() 
         vec![
             (Coord::Spin(Some(TargetAxis::X)), ang(0.3)),
             (Coord::Spin(Some(TargetAxis::Y)), ang(-0.2)),
+            (Coord::slide(TargetAxis::Z), len(0.5)),
         ],
     );
     let (doc, outline) = insert(
@@ -388,11 +389,16 @@ fn a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does() 
         doc,
         fixture::stood(BodyRead::plain(Operand::output(block, 0))),
     );
-    let on = fixture::plane(Operand::select(Operand::output(copy, 0), vec![wall]));
-    let (doc, _) = fixture::mated(doc, copy, fixture::opposed(on, floor), &[]);
+    let on = fixture::plane(Operand::select(Operand::output(block, 0), vec![wall]));
+    let values = [
+        (Coord::slide(TargetAxis::Y), len(0.7)),
+        (Coord::slide(TargetAxis::Z), len(-0.4)),
+        (Coord::SPIN, ang(0.3)),
+    ];
+    let (doc, _) = fixture::mated(doc, copy, fixture::opposed(on, floor), &values);
     let vertices = |doc: &ProfileDoc| {
         let ev = plain(doc);
-        assert!(ev.usable(copy).is_ok(), "{:?}", ev.stand(copy).err());
+        assert!(ev.usable(copy).is_ok(), "{:?}", ev.node_error(copy));
         editor_core::all_vertices(&ev, copy)
             .into_iter()
             .map(|v| {

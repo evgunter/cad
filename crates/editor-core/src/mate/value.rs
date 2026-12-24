@@ -666,7 +666,9 @@ impl<T: SolveScalar> Chart<T> {
             Seat::Depth(depth) if a == j => Some([self.n.x, self.n.y, self.n.z][j] * depth),
             Seat::Line { foot, copy_foot } if a != j => {
                 let across = (foot - Point3::origin()) - *r * (copy_foot - Point3::origin());
-                Some(across.dot(self.mated_axis(j, a)))
+                // Across `d`, so its part along `S·e_a` is its part along
+                // the mated axis, which differs by a part along `d`.
+                Some(across.dot(self.carried(a)))
             }
             Seat::Depth(_) | Seat::Line { .. } | Seat::Free => None,
         }
@@ -1617,13 +1619,9 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
         // widen it by the turn's own width levered over the origin's
         // distance, twice.
         let turned = match residual_turn_point(left).or(chart.line()) {
-            Some(at) => turn_to(at, chart.about, v, measured)?
-                .compose(m)
-                .map_err(motion)?,
-            None => turn_to(Point3::origin(), chart.about, v, measured)?
-                .turn_alone()
-                .compose(m.turn_alone())
-                .and_then(|turn| turn.standing_at(m.origin()))
+            Some(at) => turn_to(at, chart.about, v, measured, m)?,
+            None => turn_to(Point3::origin(), chart.about, v, measured, m.turn_alone())?
+                .standing_at(m.origin())
                 .map_err(motion)?,
         };
         m = if T::spins_by_frames() {
@@ -2247,32 +2245,41 @@ impl<T: SolveScalar> DatumFrame<T> {
     }
 }
 
-/// **The turn about the line through `at` along `d` that takes a copy
-/// spun `measured` to `v`'s spin**: by the difference of the two, or,
-/// for a spin written as a fraction of a turn, the measured spin undone
-/// and then the written turn made, each from its own sine and cosine,
-/// so the written one is exact where its form is. A measured spin that
-/// is exactly zero has nothing to undo but, at a dual, how it moves,
-/// which the written angle carries.
+/// **The copy at `m`, spun `measured`, turned about the line through `at`
+/// along `d` to `v`'s spin**: by the difference of the two, or, for a
+/// spin written as a fraction of a turn, the measured spin undone and
+/// then the written turn made, each from its own sine and cosine, so the
+/// written one is exact where its form is.
+///
+/// A measured spin that is exactly zero has nothing to undo, but at a
+/// dual it may move, and then undoing it carries the copy's origin back
+/// about the line at that rate. The copy's turn is not so corrected: only
+/// a box lane reads an exact zero, and it sets the turn from the chart's
+/// frames ([`SolveScalar::spins_by_frames`]).
 fn turn_to<T: SolveScalar, A>(
     at: Point3<T>,
     d: UnitVec3<T>,
     v: &ReadValue<T, A>,
     measured: T,
+    m: RigidMotion<T>,
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
+    let by = |angle| RigidMotion::rotation_about_axis_by(at, d, angle);
     match v.turns {
         Some(_) if measured.exactly_zero() => {
-            let by = (v.by - measured).read_exactly(v.by);
-            RigidMotion::rotation_about_axis_by(at, d, crate::expr::angle_of(by, v.turns))
+            let o = m.origin();
+            let back = o - d.get().cross(o - at) * measured;
+            let undone = Point3::new(
+                back.x.read_exactly(o.x),
+                back.y.read_exactly(o.y),
+                back.z.read_exactly(o.z),
+            );
+            m.standing_at(undone)
+                .and_then(|m| by(v.angle())?.compose(m))
         }
-        Some(_) => RigidMotion::rotation_about_axis_by(at, d, v.angle()).and_then(|written| {
-            written.compose(RigidMotion::rotation_about_axis_by(
-                at,
-                d,
-                Angle::radians(-measured),
-            )?)
-        }),
-        None => RigidMotion::rotation_about_normalized_axis(at, d.get(), v.by - measured),
+        Some(_) => by(v.angle())
+            .and_then(|written| written.compose(by(Angle::radians(-measured))?)?.compose(m)),
+        None => RigidMotion::rotation_about_normalized_axis(at, d.get(), v.by - measured)
+            .and_then(|turn| turn.compose(m)),
     }
     .map_err(NodeErrorKind::Motion)
 }
@@ -2298,7 +2305,9 @@ fn residual_turn_point<T: geom_core::Real>(g: Subgroup<T>) -> Option<Point3<T>> 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::{Chart, Charted, Coord, Mint, ReadValue, RigidMotion, Seat, read_back, settle};
+    use super::{
+        Chart, Charted, Coord, Mint, ReadValue, RigidMotion, Seat, heading_of, read_back, settle,
+    };
     use crate::mate::coset::{Coset, Subgroup};
     use crate::mate::{MateRef, Orientation, TargetAxis};
     use crate::node::{ConstraintId, RecipeNodeId};
@@ -3160,7 +3169,7 @@ mod tests {
         /// Whether the target's own direction is the mated one reversed.
         against: bool,
         /// The slides.
-        slides: &'a [Option<TargetAxis>],
+        slides: &'a [Coord],
         /// Whether the spin is written as a fraction of a turn.
         turned: bool,
     }
@@ -3189,9 +3198,9 @@ mod tests {
             let (mut e, mut off) = ([0.0; 3], [0.0; 3]);
             e[j] = if back { -1.0 } else { 1.0 };
             (off[(j + 1) % 3], off[(j + 2) % 3]) = (0.6, 0.8);
-            let copy = unit(vec(e) * p[0].cos() + vec(off) * p[0].sin());
+            let copy = unit(vec(e) + vec(off) * p[0]);
             let [d, w] = self.target;
-            let target = unit(vec(d) * p[1].cos() + vec(w) * p[1].sin());
+            let target = unit(vec(d) + vec(w) * p[1]);
             let feet = [
                 Point3::origin() + vec([0.4, -0.7, 0.2]) + vec([0.3, 0.1, -0.2]) * p[2],
                 Point3::origin() + vec([-0.5, 0.6, 1.1]) + vec([-0.4, 0.2, 0.5]) * p[2],
@@ -3229,9 +3238,13 @@ mod tests {
                 value(1, Coord::SPIN, k(0.4) + p[3], None)
             };
             let mut values = vec![spin];
-            for (i, along) in (2..).zip(self.slides) {
+            let along = heading_of(&PoseValue::Direction { dir: target });
+            for (i, coord) in (2..).zip(self.slides) {
                 let by = k(0.35 * f64::from(i)) - p[3] * k(f64::from(i));
-                values.push(value(i, Coord::Slide(*along), by, None));
+                values.push(ReadValue {
+                    line: matches!(coord, Coord::SlideAlong(_)).then_some(along),
+                    ..value(i, *coord, by, None)
+                });
             }
             let coset = crate::mate::solve::fold_cosets([(&on, &to)])
                 .expect("bounded")
@@ -3268,23 +3281,29 @@ mod tests {
         let oblique = norm(Vec3::new(0.3, -0.2, 0.9));
         let toward = norm(oblique.cross(Vec3::new(1.0, 2.0, 3.0)));
         let flat = |v: Vec3<f64>| [v.x, v.y, v.z];
-        let targets = [
-            [flat(oblique), flat(toward)],
-            [[0.0, 0.0, 1.0], [0.8, -0.6, 0.0]],
-        ];
         let step = 1e-5;
         let (mut cases, mut off_axis) = (0, 0);
         for kind in [PoseKind::Plane, PoseKind::Axis, PoseKind::Direction] {
             for (j, back) in [(0, false), (0, true), (1, false), (1, true), (2, false)] {
-                let [own, b, c] = [j, (j + 1) % 3, (j + 2) % 3].map(TargetAxis::of_index);
-                let sets: Vec<Vec<Option<TargetAxis>>> = match kind {
-                    PoseKind::Plane => vec![vec![Some(b), Some(c)]],
-                    PoseKind::Axis => vec![vec![None], vec![Some(own)]],
-                    PoseKind::Direction => vec![
-                        vec![Some(own), Some(b), Some(c)],
-                        vec![None, Some(b), Some(c)],
-                    ],
+                let [own, b, c] =
+                    [j, (j + 1) % 3, (j + 2) % 3].map(|a| Coord::slide(TargetAxis::of_index(a)));
+                let mated = Coord::Slide(None);
+                let read = Coord::SlideAlong(crate::pose::RoleRead::plain(crate::VarId::WORLD));
+                let sets = match kind {
+                    PoseKind::Plane => vec![vec![b, c]],
+                    PoseKind::Axis => vec![vec![mated], vec![own], vec![read]],
+                    PoseKind::Direction => vec![vec![own, b, c], vec![mated, b, c]],
                 };
+                // The copy's own direction, so nothing is turned where
+                // nothing moves.
+                let mut same = [[0.0; 3]; 2];
+                same[0][j] = if back { -1.0 } else { 1.0 };
+                (same[1][(j + 1) % 3], same[1][(j + 2) % 3]) = (0.28, -0.96);
+                let targets = [
+                    [flat(oblique), flat(toward)],
+                    [[0.0, 0.0, 1.0], [0.8, -0.6, 0.0]],
+                    same,
+                ];
                 for slides in &sets {
                     for (target, against, turned) in targets
                         .into_iter()
@@ -3319,6 +3338,11 @@ mod tests {
                                     Interval::from_f64(if q == i { 1.0 } else { 0.0 }),
                                 )
                             }));
+                            assert_eq!(
+                                (one.1, iv.1),
+                                (Some(j), Some(j)),
+                                "{case:?}: a dual selects by value"
+                            );
                             let (one, iv) = (entries(&one.0), entries(&iv.0));
                             let at = |h: f64| {
                                 let (m, on) = case
@@ -3365,7 +3389,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((cases, off_axis), (150, 150));
+        assert_eq!((cases, off_axis), (270, 270));
     }
 
     /// The band-edge fixture: a target direction `d` oblique to every
