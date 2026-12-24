@@ -108,7 +108,9 @@ and no union of a cut loft's halves has reached them outside the
 prototype. 1 and 8 rest on
 one reading of two spline faces as one surface, by the distance between
 their nets (`crates/topo/README.md`;
-`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). 6 looks answerable by
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+PR 10428 makes that reading and answers 8 by it. The crossing stage's use of
+it, 1, comes after PR 10440. 6 looks answerable by
 the reading that answers 2; 7 by the order the topology gives the germs;
 10 by showing that the merge dissolves the edge; and 11 by the chart
 reading that edge descriptions use (`pcurves::seam_reading`), which reads
