@@ -1426,15 +1426,14 @@ impl ChartMargin {
 }
 
 /// **The section's direction over the window `rect`** of a wall crossed by
-/// `φ`'s partner, in the world and not normalised: `S_t φ_a − S_a φ_t`, `t`
-/// the chart direction `along` and `a` square to it, which is the cross
-/// product of the wall's normal and the partner's gradient. Where `φ_a`
-/// has one sign it is divided by its size, which moves no direction: near
-/// a node both slopes run over many times their least, together, and a
-/// box of the product holds directions no point of the window has. And a lower
-/// bound on the sine between those two: `φ_a` over the wall's stretch along
-/// `a` and the gradient's length is the cosine between the gradient and a
-/// tangent of the wall, which is at most that sine.
+/// `φ`'s partner, in the world and not normalised: `S_u φ_v − S_v φ_u`,
+/// which is the cross product of the wall's normal and the partner's
+/// gradient. And a lower bound on the sine between those two: `φ`'s slope
+/// along a chart axis, over the wall's stretch along it and the gradient's
+/// length, is the cosine between the gradient and a tangent of the wall,
+/// which is at most that sine. The better of the two axes bounds it, short
+/// by `√2` at most of what one square to the section would say on a chart
+/// whose axes are square and even.
 ///
 /// Both are read off `φ`'s own slopes, as [`chart_transverse_margin`] reads
 /// its margin, and not off two normals enclosed apart: near a tangency
@@ -1445,33 +1444,28 @@ pub(super) fn chart_section<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     phi: ChartPhi<'_>,
     rect: UvWindow,
-    along: (f64, f64),
 ) -> ([Interval; 3], f64) {
-    let (x, y) = (Interval::point(along.0), Interval::point(along.1));
+    let (no, one) = (Interval::point(0.0), Interval::point(1.0));
     let seated = phi.seat(boxes, Some(rect));
     let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(rect));
-    let read = |e: [Interval; 2]| seated.boxes.transverse_readings(rect, n, e[0], e[1]);
-    let square = read([-y, x]);
-    let across = slope_across(boxes, phi, (rect, [-y, x]), square.along);
-    let along = slope_across(boxes, phi, (rect, [x, y]), read([x, y]).along);
-    let per = Interval::point(square.sup) * Interval::point(phi.gradient_sup(boxes, rect));
-    // Nothing, where the slope holds zero or no length reads.
-    let sine = across
-        .ends()
-        .map_or(f64::NAN, |a| certified_lo(Interval::point(a.mig()) / per));
+    let gradient = Interval::point(phi.gradient_sup(boxes, rect));
+    let [(along_u, by_u), (along_v, by_v)] = [[one, no], [no, one]].map(|e| {
+        let read = seated.boxes.transverse_readings(rect, n, e[0], e[1]);
+        let slope = slope_across(boxes, phi, (rect, e), read.along);
+        let per = Interval::point(read.sup) * gradient;
+        // Nothing, where the slope holds zero or no length reads.
+        let sine = slope
+            .ends()
+            .map_or(f64::NAN, |a| certified_lo(Interval::point(a.mig()) / per));
+        (slope, sine)
+    });
     let [u, v] = [true, false].map(|along_u| {
         let d = boxes.deriv_box(rect, along_u);
         [d.x, d.y, d.z]
     });
-    let (t, a) = match across.ends().filter(|a| a.mig() > 0.0) {
-        Some(ends) => {
-            let sign = Interval::point(1.0_f64.copysign(ends.lo()));
-            (sign, sign * along / across)
-        }
-        None => (across, along),
-    };
-    let section = |k: usize| (u[k] * x + v[k] * y) * t - (v[k] * x - u[k] * y) * a;
-    (core::array::from_fn(section), sine)
+    let section = core::array::from_fn(|k| u[k] * along_v - v[k] * along_u);
+    // `max` takes the axis that reads.
+    (section, by_u.max(by_v))
 }
 
 #[cfg(test)]
@@ -4609,6 +4603,39 @@ pub(super) mod tests {
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         (wall, ball)
+    }
+
+    /// **The section's direction and sine are read whichever way it runs
+    /// across the chart**: a flat wall of unit speeds crossed at 0.3 rad by a
+    /// plane, along `u`, along `v` and between them. Red against either axis
+    /// read alone for the sine, and against the two slopes exchanged.
+    #[test]
+    fn a_sections_direction_is_read_whichever_way_it_crosses_the_chart() {
+        let k = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+        let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let net = vec![at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)];
+        let wall = NurbsSurface::new(k().unwrap(), k().unwrap(), net, vec![1.0; 4]).unwrap();
+        let boxes = NurbsBoxes::new(&wall);
+        let w = UvWindow::new(0.4, 0.6, 0.4, 0.6).unwrap();
+        let angle = 0.3f64;
+        for turn in [0.0, 0.5, 0.785, 1.2, core::f64::consts::FRAC_PI_2, 2.0] {
+            let (sin, cos) = f64::sin_cos(turn);
+            let run = geom_core::Vec3::new(cos, sin, 0.0);
+            let normal = geom_core::Vec3::new(-sin * angle.sin(), cos * angle.sin(), angle.cos());
+            let partner = Surface::Plane {
+                frame: geom::Frame::new(at(0.5, 0.5), normal, run),
+            };
+            let form = super::super::residual::ImplicitForm::of(&partner).expect("a plane");
+            let (section, sine) = super::chart_section(&boxes, ChartPhi(&form), w);
+            let exact = angle.sin();
+            assert!(
+                sine <= exact && sine >= 0.7 * exact,
+                "{turn}: a sine of {sine}, of {exact}"
+            );
+            let [x, y, z] = section.map(|c| 0.5 * (c.lo() + c.hi()));
+            let along = (x * run.x + y * run.y) / (x * x + y * y + z * z).sqrt();
+            assert!(along.abs() > 1.0 - 1e-9, "{turn}: {section:?}");
+        }
     }
 
     /// **A wall boxed in a frame of its own is read at no point as the

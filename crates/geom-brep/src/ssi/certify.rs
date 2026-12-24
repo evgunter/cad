@@ -3364,14 +3364,13 @@ fn runs_once(run: super::onward::Run<'_>, reach: super::onward::Reach) -> Result
 }
 
 /// The hull over `part` of the pcurve of `spans`, padded by `pad` within
-/// `window`: the chart window beside a part of the carrier, and the
-/// direction the image runs across it.
+/// `window`: the chart window beside a part of the carrier.
 fn window_beside(
     spans: &[super::onward::Channels<2>],
     part: (f64, f64),
     pad: (f64, f64),
     window: ((f64, f64), (f64, f64)),
-) -> Option<(UvWindow, (f64, f64))> {
+) -> Option<UvWindow> {
     let hull = super::onward::hull_over(spans, part)?;
     let side = |x: Interval, pad: f64, (lo, hi): (f64, f64)| {
         let x = x.ends()?;
@@ -3381,15 +3380,7 @@ fn window_beside(
         side(hull[0], pad.0, window.0)?,
         side(hull[1], pad.1, window.1)?,
     );
-    // The way the image runs over the part.
-    let mut ends = super::onward::parts(spans, part);
-    let (first, from) = ends.next()?;
-    let (last, to) = ends.last().unwrap_or((first, from));
-    let (p, q) = (first.at(from.0)?, last.at(to.1)?);
-    let [x, y] = core::array::from_fn(|k| super::onward::middle(q[k] - p[k]));
-    let length = libm::hypot(x, y);
-    let run = (x / length, y / length);
-    Some((UvWindow::new(u.0, u.1, v.0, v.1)?, run))
+    UvWindow::new(u.0, u.1, v.0, v.1)
 }
 
 /// The spans of an image, for [`window_beside`].
@@ -3430,26 +3421,17 @@ fn chart_runs_once<'p, T: Decide + Bounds + CertifiedEnclosure + 'p>(
         images.extend(image_spans(pcurve).ok_or(unread)?);
     }
     // The world's, as the carrier is: no pair's frame.
-    let crossing = |(rect, run)| {
-        let (tangent, sine) = super::enclose::chart_section(boxes, phi, rect, run);
+    let crossing = |rect| {
+        let (tangent, sine) = super::enclose::chart_section(boxes, phi, rect);
         super::onward::Crossing::new(tangent, sine)
     };
-    let stretches = links
+    let stretches: Vec<_> = links
         .iter()
-        .map(|(w, rect)| {
-            let across = if w.node {
-                None
-            } else {
-                let (_, run) = window_beside(&images, w.ends, pad, (w.rect.u, w.rect.v))?;
-                Some(crossing((*rect, run)))
-            };
-            Some(super::onward::Stretch {
-                params: w.ends,
-                crossing: across,
-            })
+        .map(|(w, rect)| super::onward::Stretch {
+            params: w.ends,
+            crossing: (!w.node).then(|| crossing(*rect)),
         })
-        .collect::<Option<Vec<_>>>()
-        .ok_or(unread)?;
+        .collect();
     let beside = |k: usize, part: (f64, f64)| {
         let rect = links.get(k)?.0.rect;
         let share = stretches.get(k)?.crossing?.section_beside(reach);
@@ -3504,8 +3486,8 @@ fn pair_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
         let [au, av, bu, bv] = links.get(k)?.0.0;
         let share = stretches.get(k)?.crossing?.section_beside(reach);
         let [a, b] = [pads.0, pads.1].map(|pad| (share * pad.0, share * pad.1));
-        let (a, _) = window_beside(&images.0, part, a, (au, av))?;
-        let (b, _) = window_beside(&images.1, part, b, (bu, bv))?;
+        let a = window_beside(&images.0, part, a, (au, av))?;
+        let b = window_beside(&images.1, part, b, (bu, bv))?;
         let normals = [wall_normal(na.boxes(), a), wall_normal(nb.boxes(), b)];
         Some(super::onward::Crossing::of(&normals))
     };

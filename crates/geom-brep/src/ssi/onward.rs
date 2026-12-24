@@ -349,9 +349,6 @@ impl Run<'_> {
 /// How often the box beside a node is halved toward it for a heading.
 const NODE_HALVINGS: usize = 16;
 
-/// The halvings a node's box may take of its own.
-const NODE_WORK: usize = 256;
-
 /// The section's direction over a stretch: a unit axis, and the cone about
 /// it that holds the section's tangent over the box, by a lower bound on
 /// its cosine and an upper one on its sine; and the enclosure `tangent` of
@@ -499,18 +496,12 @@ pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
                 None => return Fall::Unread,
             },
         };
-        // A node's box takes no more of the budget than its share, so that
-        // what it leaves unread starves no other.
-        let whole = fixed.is_some().then(|| walk.lend(NODE_WORK));
         for (s, part) in parts(run.spans, stretch.params) {
             match walk.over(behind, s, (k, fixed), part) {
                 Some(b) if b.sure > enough => return Fall::Past(b.sure),
                 Some(b) => behind = b,
                 None => return Fall::Unread,
             }
-        }
-        if let Some(whole) = whole {
-            walk.work = whole;
         }
     }
     if behind.most.is_finite() {
@@ -727,11 +718,6 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// Sets the budget aside for one of `halvings`, and returns it.
-    fn lend(&mut self, halvings: usize) -> Counter {
-        core::mem::replace(&mut self.work, counter(halvings))
-    }
-
     /// `behind` after `part` of the span `s` in stretch `k`, read along
     /// `fixed` in a node's box; `None` where a row does not read.
     fn over(
@@ -903,8 +889,9 @@ mod tests {
     /// In a node's box a carrier that runs back by 2 ε is not bounded by ε,
     /// along the section it came in on, or out along the node's other
     /// branch and back, at whatever angle that crosses; one that runs on to
-    /// the node is, though its section turns in the box. Red under a
-    /// node's box read along the mouth's direction alone.
+    /// the node is, though its section turns in the box. Neither is said to
+    /// be sure. Red under a node's box read along the mouth's direction
+    /// alone, and under a sure fall read in one.
     #[test]
     fn a_node_box_holds_no_way_back() {
         let eps = 1e-3;
@@ -930,7 +917,10 @@ mod tests {
                 stretches: &stretches,
                 beside: &|_, _| Some(Crossing::of(&normals)),
             };
-            matches!(backs_up(run, eps, 1 << 10), Fall::Within(by) if by <= eps)
+            match backs_up(run, eps, 1 << 10) {
+                Fall::Within(by) => by <= eps,
+                other => panic!("nothing is sure in a node's box: {other:?}"),
+            }
         };
         assert!(said(&[[1.1, 0.0, 0.0]]), "straight on");
         assert!(said(&[[1.05, 0.02, 0.0], [1.1, 0.06, 0.0]]), "turning");
