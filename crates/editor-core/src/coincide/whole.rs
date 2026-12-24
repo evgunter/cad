@@ -62,6 +62,13 @@ pub(super) struct Whole<'d> {
     proven: RefCell<Vec<Vec<Option<bool>>>>,
     /// The nodes that read each node, once asked for.
     readers: OnceCell<BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>>,
+    /// The operations each row's cells were taken in through, once asked
+    /// for.
+    cells: OnceCell<Vec<Vec<Vec<RecipeNodeId>>>>,
+    /// [`Ask::OnAPart`]'s answers so far, and [`Ask::SlotReading`]'s: many
+    /// rows ask one of each, and each reads much of the document.
+    on_a_part: RefCell<BTreeMap<RecipeNodeId, bool>>,
+    slot_readings: RefCell<BTreeMap<VarId, Option<(RecipeNodeId, SlotId)>>>,
 }
 
 /// **The whole document, its answers recorded**: what a proof is handed
@@ -83,6 +90,9 @@ impl<'d> Whole<'d> {
                     .collect(),
             ),
             readers: OnceCell::new(),
+            cells: OnceCell::new(),
+            on_a_part: RefCell::default(),
+            slot_readings: RefCell::default(),
         }
     }
 
@@ -115,8 +125,14 @@ impl<'d> Whole<'d> {
             Ask::Sense(a, b) => Told::Sense(self.stated.sense(a, b)),
             Ask::Class(key) => Told::Class(self.stated.class(key)),
             Ask::Reached(key) => Told::Reached(self.stated.reached(key)),
-            Ask::OnAPart(node) => Told::OnAPart(replay::stands_on_a_part(self.doc, *node)),
-            Ask::SlotReading(var) => Told::SlotReading(self.doc.the_slot_reading(*var)),
+            Ask::OnAPart(node) => Told::OnAPart(
+                *(self.on_a_part.borrow_mut().entry(*node))
+                    .or_insert_with(|| replay::stands_on_a_part(self.doc, *node)),
+            ),
+            Ask::SlotReading(var) => Told::SlotReading(
+                *(self.slot_readings.borrow_mut().entry(*var))
+                    .or_insert_with(|| self.doc.the_slot_reading(*var)),
+            ),
             Ask::Resting(placement) => Told::Resting(self.resting(*placement)),
         }
     }
@@ -135,15 +151,18 @@ impl<'d> Whole<'d> {
         let below: BTreeSet<RecipeNodeId> = super::edit::closed([placement], |at| {
             readers.get(&at).cloned().unwrap_or_default()
         });
+        let cells = self.cells.get_or_init(|| {
+            let of = |row| replay::cells_of(self.doc, row);
+            self.rows
+                .iter()
+                .map(|(_, rows)| rows.iter().map(of).collect())
+                .collect()
+        });
         let proven = self.proven.borrow();
         let mut resting = 0;
-        for ((_, rows), proven) in self.rows.iter().zip(proven.iter()) {
-            for (row, proven) in rows.iter().zip(proven) {
-                if *proven == Some(false)
-                    || !replay::cells_of(self.doc, row)
-                        .iter()
-                        .any(|node| below.contains(node))
-                {
+        for (cells, proven) in cells.iter().zip(proven.iter()) {
+            for (cells, proven) in cells.iter().zip(proven) {
+                if *proven == Some(false) || !cells.iter().any(|node| below.contains(node)) {
                     continue;
                 }
                 (*proven)?;
