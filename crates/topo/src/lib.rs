@@ -1458,17 +1458,6 @@ pub mod test_support {
 
     pub use crate::test_support_volume::{VolumeOracle, assert_volume_relations, volume_relations};
 
-    /// A Boolean refusal escalated on `diag` under the question `decision`,
-    /// for a row that compares or renders one without running the
-    /// operation that raises it.
-    #[must_use]
-    pub const fn escalated(
-        decision: crate::BooleanDecision,
-        diag: geom_core::Indeterminate,
-    ) -> crate::BooleanError {
-        crate::BooleanError::Escalated { decision, diag }
-    }
-
     /// **Which decision a Boolean refusal came from**, as the executed-
     /// offer harness keys it (`test_utils::offer`), and whether it is the
     /// kernel's own defect. Two refusals of one decision carry one key: a

@@ -376,7 +376,7 @@ fn same_door_matches_a_rejection_by_its_reading() {
             geom_core::Sign::Zero => SizedPass::NonZero,
             _ => SizedPass::Zero,
         };
-        topo::test_support::escalated(
+        topo::BooleanError::escalated_on(
             topo::BooleanDecision::Coincidence(
                 topo::Coincide::Sectors,
                 topo::DeclarationRead::Moot,
@@ -411,7 +411,7 @@ fn same_door_matches_a_rejection_by_its_reading() {
         "two rejected zeros within the zero band of each other are one door"
     );
     let passing = |passes| {
-        topo::test_support::escalated(
+        topo::BooleanError::escalated_on(
             topo::BooleanDecision::Coincidence(
                 topo::Coincide::Sectors,
                 topo::DeclarationRead::Moot,
