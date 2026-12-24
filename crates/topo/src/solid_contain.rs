@@ -2905,7 +2905,8 @@ enum RootSide {
 ///
 /// - **A vertex** of a decided edge waits where the ray comes closest to
 ///   it ([`Waiting`]), and is read where the count reaches it.
-/// - **An edge** whose lines' gap is within the band ([`edge_gap`]) and
+/// - **An edge** passed behind the ray's start reads nothing, and is not
+///   asked its gap. One whose lines' gap is within the band ([`edge_gap`]) and
 ///   whose closest point lies definitely inside it is met; one whose
 ///   gap nothing read sets the ray aside there. One whose
 ///   closest point is not shown inside an end is not met, and waits
@@ -2971,6 +2972,17 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
             meets.wait(faces, at, ray, Place::End { inside, past, gap });
             continue;
         }
+        // Passed behind the ray's start, the edge reads nothing, whatever
+        // its gap ([`edge_gap::Start::Behind`]).
+        let start = aside(
+            rows.advance(),
+            Margin::of(past_start(ray, at.without_tangent())),
+            band,
+            "an edge not shown behind the start is met by its gap, and its crossing is read ahead",
+        );
+        if start.shows() == Some(Sign::Negative) {
+            continue;
+        }
         let Some(gap) = Reach::of(
             geom_core::k_stats::decide_magnitude(rows.edge(), Margin::of(pass.gap[0]), band)
                 .map_err(N::erase),
@@ -2978,9 +2990,6 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         .met() else {
             continue;
         };
-        if edge_gap::start(ray, (at, at), rows, band) == edge_gap::Start::Behind {
-            continue;
-        }
         let gap = gap.map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
         meets.meet(Met {
             edge: pass.edge,
