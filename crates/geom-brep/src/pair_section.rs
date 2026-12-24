@@ -1693,6 +1693,8 @@ pub enum SectionRead<T: Real> {
 /// operation can use. A pair with no bounded side (two cylinders, a
 /// plane and a cylinder) is read over it; a pair with a sphere or a
 /// torus side is read over that side's own ball and does not read it.
+/// A reader that holds the region the pair's own faces can share
+/// ([`pair_section_over`]) hands it as a cover instead.
 ///
 /// `lane` is the march door: a spline wall (an approximating surface read
 /// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
@@ -1705,9 +1707,51 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
+    pair_section_read(a, b, region.map(crate::Reach::Ball), lane, band)
+}
+
+/// **[`pair_section`] over the region the pair's own faces can share**
+/// (C3): `region` held as a cover, every point where a face on one
+/// carrier can meet a face on the other in the operation, padded by the
+/// band (the section table's door builds it, `topo`'s
+/// `glue::section_door`). Each arm reads off it the bound it needs: plane
+/// × cone its window along the cone's axis from its apex
+/// ([`crate::Reach::Region`], so an apex no face of the pair reaches is
+/// not read), every other pair that reads a region the cover's ball
+/// ([`crate::Reach::ball`]).
+///
+/// # Errors
+///
+/// As [`pair_section`].
+pub fn pair_section_over<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    region: Option<geom::cover::Cover<T>>,
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
+    pair_section_read(a, b, region.map(crate::Reach::Region), lane, band)
+}
+
+/// [`pair_section`] and [`pair_section_over`]: `region` a ball or a
+/// cover ([`crate::Reach::Ball`], [`crate::Reach::Region`]).
+fn pair_section_read<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    region: Option<crate::Reach<T>>,
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
-    let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
+    // The region's ball, for every arm but plane × cone, which reads the
+    // region itself.
+    let region_of = |pair| {
+        region
+            .as_ref()
+            .map(crate::Reach::ball)
+            .ok_or(SectionError::NoRegion { pair })
+    };
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => cylinder_sphere(pose?, band).map(SectionRead::Built),
@@ -1788,7 +1832,9 @@ pub fn pair_section<T: Decide>(
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
         Arm::PlaneCone => {
-            let region = region_of("plane×cone")?;
+            let region = region.clone().ok_or(SectionError::NoRegion {
+                pair: "plane×cone"
+            })?;
             match PlaneConePose::decide(a, b, region, band) {
                 Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
                 None => wrong("a plane and a cone"),

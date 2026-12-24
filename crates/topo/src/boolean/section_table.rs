@@ -233,7 +233,11 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// Reads surface `ka` of A against `kb` of B at the reader's band,
     /// the band the pair is classified and carried at, through the
     /// table's march door: the section on the pair's first read, the held
-    /// one after, at the same band. `None` where the value does not build
+    /// one after, at the same band. A pair traced in ℝ³ is read over
+    /// `domain`, the region the pair's own faces can share (C3,
+    /// `glue::section_door`'s `pair_domains`), held as a cover
+    /// ([`geom_brep::pair_section_over`]); with none, over the
+    /// operation's region ([`Self::region_for`]). `None` where the value does not build
     /// the kind pair. The glue door keeps two splines out
     /// (`glue::section_door`): their section is read with the rows and
     /// corners they share handed in, which the guard reads and the table
@@ -243,16 +247,25 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         &mut self,
         (ka, sa): (SurfaceKey, &geom::Surface<T>),
         (kb, sb): (SurfaceKey, &geom::Surface<T>),
+        domain: Option<geom::cover::Cover<T>>,
     ) -> Option<&Result<PairSection<T>, SectionError>> {
         use std::collections::btree_map::Entry;
         let band = self.band;
-        let region = self.table.region_for(sa, sb);
+        let traced = geom_brep::pair_section::traced_in_r3(sa.kind(), sb.kind());
+        let domain = domain.filter(|_| traced);
+        let region = match &domain {
+            Some(cover) => Some(ExtentBall::of_cover(cover)),
+            None => self.table.region_for(sa, sb),
+        };
         let lane = self.table.lane;
         let key = PairKey { a: ka, b: kb };
         match self.table.pairs.entry(key) {
             Entry::Occupied(held) => Some(held.into_mut().read(lane)),
             Entry::Vacant(slot) => {
-                let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
+                let read = match match domain {
+                    Some(cover) => geom_brep::pair_section_over(sa, sb, Some(cover), lane, band),
+                    None => geom_brep::pair_section(sa, sb, region, lane, band),
+                } {
                     // A door that lists the pair's components on the value
                     // (a cone with a coaxial sphere or torus, two cones of
                     // one aperture on parallel axes) is held as the value's
