@@ -4625,14 +4625,15 @@ fn flat_run_turn<T: crate::props::AtRestPolicy>(
         |ask| -> Result<Result<Sign, Ended<Option<crate::LoopTurnUnread>>>, BooleanError> {
             // Each attempt is a check: a run that turns has a corner off
             // its chord, so the two cannot answer differently. On a wall the
-            // corners are held to the ruling, which stands for a chord not
-            // computed yet, and the same follows where that chord is built:
-            // it then runs within ε of the ruling (`folds_back`). So the run
-            // and the chord lie in a strip 2ε wide round the wall, in which
-            // no point stands more than ε off them. Nor does the area read:
-            // each level across the strip meets the loop in some n places,
-            // and the turns there cover at most n·ε of it, so that all the
-            // levels sum to no more than ε times the loop's length.
+            // chord is a section, which may stand far beside the segment
+            // between its ends, and the corners are held to that segment.
+            // They are asked only where every edge left is straight, a
+            // ruling there, so that the run stands at one azimuth; and the
+            // closing is laid from the azimuth of its one end to that of
+            // the other (`chart_island_region`), so it stands there too.
+            // A loop in a strip 2ε wide has no point more than ε off it,
+            // and its area is no more than ε times its length, so no turn
+            // is read.
             checking(|| match ask {
                 Ask::Turn => match turn()? {
                     LoopWinding::Wound(Ok(turn)) => Ok(Ok(turn.into())),

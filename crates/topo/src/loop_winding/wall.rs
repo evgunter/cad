@@ -32,6 +32,10 @@
 //! loop like any other. An edge that the run goes along both ways is left
 //! out where its two images are one curve. Two images a period apart are a
 //! seam, whose two sides the region lies between, and both stay.
+//!
+//! *Not yet:* a run whose chord goes on round the wall, so that the two wind
+//! round the axis and have no turn, is closed the long way back and read
+//! (`work/scalar/a-run-that-winds-round-a-whole-wall-is-read-as-an-island.md`).
 
 use geom_brep::props::SegmentTerm;
 use geom_brep::{Channel, Pcurve};
@@ -210,7 +214,7 @@ impl<T: Decide> WallEdge<'_, T> {
 }
 
 /// **The region of a loop on a wall**, unrolled.
-pub(crate) struct WallRegion<T: Real> {
+pub(crate) struct WallRegion<T: AtRestPolicy> {
     /// The region, as it is laid out.
     pub(crate) region: Region<'static, T>,
     radius: T,
