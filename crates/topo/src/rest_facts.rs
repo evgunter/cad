@@ -350,14 +350,14 @@ pub struct Tier3Facts<T: geom_core::Real> {
 
 /// **The ties a solid's confirmed records make, as the injectivity
 /// question reads them** (`[topology.tiers]`, the finished body): two
-/// vertices one shared vertex, line edges tied end to end one shared
-/// edge. Derived at each finish from the records it confirmed; the
-/// records store no witness, and the one point kept here, a meeting's,
-/// is the confirm's own reading of the record's cells.
+/// vertices one shared vertex, edges tied end to end one shared edge.
+/// Derived at each finish from the records it confirmed; the records store
+/// no witness, and the one point kept here, a meeting's, is the confirm's
+/// own reading of the record's cells.
 #[derive(Clone, Debug)]
 pub(crate) struct RecordTies<T: geom_core::Real> {
     pub(crate) vertices: Vec<[VertexKey; 2]>,
-    /// **Each class of line edges tied end to end**, the least edge first,
+    /// **Each class of edges tied end to end**, the least edge first,
     /// each with whether it runs the other way from the least. Every pair
     /// of a class is a confirmed record of its own
     /// (`census::self_ties`).
@@ -379,7 +379,7 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// (`clearance::PointTies::spans`).
     pub(crate) spans: Vec<SpanTie>,
     /// **Each line edge a record ties along part of a planar face's
-    /// interior**, with the two vertices that end the overlap: the
+    /// interior**, with the two points that end the overlap: the
     /// question reads the overlap as a slit of the face, a rim of no loop
     /// with a use each way (`clearance::PointTies::slits`).
     pub(crate) slits: Vec<SlitTie>,
@@ -466,8 +466,12 @@ impl<T: geom_core::Real> RecordTies<T> {
             met(v, &[f]);
         }
         for slit in slits {
-            for v in slit.ends {
-                met(v, &[slit.face]);
+            for end in slit.ends {
+                // A meeting reaches the slit's face with its own edges'
+                // below: the face holds the edge the slit's crosses.
+                if let TiePoint::Vertex(v) = end {
+                    met(v, &[slit.face]);
+                }
             }
         }
         // A tie along an edge: its faces share the edge, so no run is kept
@@ -636,12 +640,14 @@ impl<T: geom_core::Real> MeetingTie<T> {
 }
 
 /// A line edge a record ties along part of a planar face's interior, and
-/// the two vertices that end the overlap ([`RecordTies::slits`]).
+/// the two points that end the overlap ([`RecordTies::slits`]): a vertex, or
+/// the recorded meeting of the edge with an edge of the face's rim, by its
+/// place among the same ties' [`RecordTies::meetings`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SlitTie {
     pub(crate) edge: EdgeKey,
     pub(crate) face: FaceKey,
-    pub(crate) ends: [VertexKey; 2],
+    pub(crate) ends: [TiePoint; 2],
 }
 
 /// Two line edges a record ties along part of one line, and the two
