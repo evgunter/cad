@@ -1840,3 +1840,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 07:45Z **PR 10455 merged** (tracker). **PR 10451:** pin becomes the two unions at 1e-9 and 1e-6, one cause (the op's gate asks tier 3′, whose side there is in band); pushes after the plane PR. **The steep foot: letter M**, one review, into main after 10384.
 
 2026-12-24 07:48Z **TIE-CORNER diagnosed (plane-vertex lane):** one face fills another's notch corner in one plane, sharing two lines; no single line parts them. Read piece by piece, each piece against its own shared edge, all three brick bodies and 82 of 84 new unions embed, with 525 fewer splits. **Ruled local, H, dual, into the gate:** every piece accounted for, the concession made once, must-refuse rows first. The two left are another shape (a vertex shared alone).
+
+2026-12-24 07:48Z **PR 10463 opened** (a cone's apex in the notch between two lines; draft, 999c474161, stacked on PR 10452). **Letter H, tier dual**, before any byte; drawn once 10452's new head is merged in and its sweep run is done. Its two bodies also need PR 10264, and at 1e-12 the line's closed form.
