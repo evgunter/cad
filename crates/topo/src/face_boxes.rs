@@ -61,7 +61,7 @@ const WALKED_RINGS: usize = bvh::LEAF_SIZE;
 /// [`crate::entity::Face::rings`]. A planar ring bounds a region inside
 /// the convex hull of its edges, so a point of the plane more than the
 /// pad from the box is outside the ring and off its boundary. A ring that
-/// is a lone vertex has a poison box.
+/// is a point has a poison box.
 #[derive(Debug, Clone)]
 struct RingBoxes(Bvh);
 
@@ -76,6 +76,7 @@ impl RingBoxes {
         if let Ok(area) = view.area_loops() {
             for (i, ring) in area.rings() {
                 boxes[i] = ring
+                    .cycle_loop()
                     .edges()
                     .into_iter()
                     // cover-reader: prunes — a ring's box is its edges': a looser one only has the point walk a ring it is outside

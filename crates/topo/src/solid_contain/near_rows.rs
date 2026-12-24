@@ -96,7 +96,7 @@ fn a_point_far_from_a_face_does_not_resolve_it() {
 
 /// **A point and a box of points about it leave one record**, though the
 /// box reaches a face's box and the point does not: a drive compares the
-/// two (ledger row F65). The point stands above a brick's top past the
+/// two (ledger row F66). The point stands above a brick's top past the
 /// pad, and the box's low end inside the pad and past the band.
 #[test]
 fn a_box_that_reaches_a_faces_box_records_as_its_point() {

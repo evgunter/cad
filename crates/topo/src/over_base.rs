@@ -258,7 +258,7 @@ where
             carried,
             arrivals: crate::finish::Arrivals {
                 by_solid: arrivals.by_solid,
-                kept: None,
+                kept: crate::finish::KeptArrivals::Derived,
             },
         },
     ))
