@@ -974,7 +974,7 @@ pub(super) fn apex_node<'s, T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on [`super::Coincide::Sectors`] where a
+/// [`BooleanError::Escalated`] on [`super::Coincide::Sectors`] where a
 /// ray reading is in band; a desync where the node's arc ends are other
 /// than one per ray, or `dir` runs along two of its rays or none.
 pub(super) fn apex_arc<T: Decide>(

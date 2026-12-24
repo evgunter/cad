@@ -904,7 +904,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SplitReduceError`'s arms, for the `Split/Reduce/` rows.
         pub(super) const SPLIT_REDUCE_ERROR: SplitReduceError = [
-            Band, CurvedBooleanUnsupported, CurvedEdgeUnsupported, CrossingEscalated,
+            Band, CurvedBooleanUnsupported, WallSection, CrossingEscalated,
             TangencyUnsupported, KnifeEdge, SliverVertex, SliverSection, SliverSector,
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
@@ -2504,6 +2504,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
     use topo::{
         EdgeKey, EntityId, FaceKey, FinishDesync as D, JoinError as J, LoopKey, ShellKey,
         SplitError, SplitFinishError as F, SplitReduceError as R, VertexKey,
+        splitting::WallSectionFault as W,
     };
     let (face, edge, vertex) = (FaceKey::default(), EdgeKey::default(), VertexKey::default());
     let reduce = [
@@ -2515,7 +2516,60 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 kind: geom::SurfaceKind::Nurbs,
             },
         ),
-        ("CurvedEdgeUnsupported", R::CurvedEdgeUnsupported { edge }),
+        (
+            "WallSection(Section)",
+            R::WallSection {
+                face,
+                why: W::Section(geom_brep::SectionError::Escalated(
+                    geom_brep::SectionMargin::fixture(diag(), geom_brep::SectionQuestion::Pose),
+                )),
+            },
+        ),
+        (
+            "WallSection(Carry)",
+            R::WallSection {
+                face,
+                why: W::Carry(geom_brep::CarryError::Escalated(
+                    geom_brep::CarryMargin::fixture(diag()),
+                )),
+            },
+        ),
+        (
+            "WallSection(Undecided)",
+            R::WallSection {
+                face,
+                why: W::Undecided(diag()),
+            },
+        ),
+        ("WallSection(Node)", R::WallSection { face, why: W::Node }),
+        (
+            "WallSection(NoNormal)",
+            R::WallSection {
+                face,
+                why: W::NoNormal,
+            },
+        ),
+        (
+            "WallSection(InnerLoop)",
+            R::WallSection {
+                face,
+                why: W::InnerLoop,
+            },
+        ),
+        (
+            "WallSection(LoopUnplaced)",
+            R::WallSection {
+                face,
+                why: W::LoopUnplaced,
+            },
+        ),
+        (
+            "WallSection(Unpaired)",
+            R::WallSection {
+                face,
+                why: W::Unpaired,
+            },
+        ),
         (
             "CrossingEscalated",
             R::CrossingEscalated {
