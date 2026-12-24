@@ -60,14 +60,27 @@ impl Text {
     }
     /// [`Self::face`] with its `same_sense` stated.
     pub fn face_sensed(&mut self, surface: usize, uses: &[(usize, bool)], sense: bool) -> usize {
-        let uses: Vec<usize> = uses
-            .iter()
-            .map(|&(e, fwd)| self.add(format!("ORIENTED_EDGE('',*,*,#{e},{})", flag(fwd))))
-            .collect();
-        let lp = self.add(format!("EDGE_LOOP('',({}))", refs(&uses)));
-        let bound = self.add(format!("FACE_OUTER_BOUND('',#{lp},.T.)"));
+        self.face_loops(surface, &[uses], sense)
+    }
+    /// [`Self::face_sensed`] with further loops after its outer one.
+    pub fn face_loops(&mut self, surface: usize, loops: &[&[(usize, bool)]], sense: bool) -> usize {
+        let mut bounds = Vec::new();
+        for (i, uses) in loops.iter().enumerate() {
+            let uses: Vec<usize> = uses
+                .iter()
+                .map(|&(e, fwd)| self.add(format!("ORIENTED_EDGE('',*,*,#{e},{})", flag(fwd))))
+                .collect();
+            let lp = self.add(format!("EDGE_LOOP('',({}))", refs(&uses)));
+            let kind = if i == 0 {
+                "FACE_OUTER_BOUND"
+            } else {
+                "FACE_BOUND"
+            };
+            bounds.push(self.add(format!("{kind}('',#{lp},.T.)")));
+        }
         self.add(format!(
-            "ADVANCED_FACE('',(#{bound}),#{surface},{})",
+            "ADVANCED_FACE('',({}),#{surface},{})",
+            refs(&bounds),
             flag(sense)
         ))
     }
