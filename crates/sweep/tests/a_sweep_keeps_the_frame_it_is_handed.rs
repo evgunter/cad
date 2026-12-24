@@ -1462,12 +1462,10 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872. A line is
-/// then read on a plane at its two ends (`geom_brep::WithinBandRead::LineEnd`,
-/// PR 10346) where it was read once, at a free parameter: one symbolic
-/// decision more for each of the partial washer's twelve such readings,
-/// its two caps' four edges each and the four of them that bound its flat
-/// walls, 497 → 509. The full washer has no line on a plane.
+/// only, the full washer 394 → 570 and the partial 640 → 872. Whether a
+/// line lies on a plane is then asked at the line's two ends, each a
+/// theorem, where limb 2 asked once at a free parameter: 24 decisions for
+/// 12 on the partial washer, 497 → 509, and the full asks none.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
