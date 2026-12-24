@@ -5320,7 +5320,7 @@ mod tests {
             !session.committed_doc().bit_eq(&before),
             "the removal landed"
         );
-        let ev = pncad::document::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             session.committed_doc(),
             None,
             &pncad::document::CancelToken::new(),

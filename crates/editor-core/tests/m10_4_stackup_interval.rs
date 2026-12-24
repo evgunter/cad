@@ -43,11 +43,11 @@ use editor_core::stackup::{
     BindingViolation, Chamber, DivergedAt, LiftRefusal, RecordReading, Rss, Sensitivity,
     SensitivityOutcome, SensitivityRefusal, StackupRefusal, Unavailable, sensitivities, stackup,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Dimension, Distribution, DocEdit,
     EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
     ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, ValuePayload, VarId, VarName,
-    evaluate,
 };
 use geom_core::Tol;
 
@@ -872,8 +872,8 @@ fn tangent_poison_forfeits_its_uses_and_never_refuses() {
 /// **Claim 3 — the binding is red-capable.** A handed build of record
 /// that read other inputs than the passes — another revision (a value
 /// edit, a structural edit), another document, another tolerance, other
-/// parameter bits, no pin, a canceled prefix — gets its typed violation
-/// and never a sensitivity; a fresh pinned one binds. Every arm but
+/// parameter bits, no pin — and a driver canceled before its own build get
+/// a typed violation and never a sensitivity; a fresh pinned one binds. Every arm but
 /// `Parts` is here; `msolve14_run_scalar::a5_sensitivities_cross_a_seated_mate`
 /// has that one, over an assembly.
 #[test]
@@ -1043,21 +1043,25 @@ fn the_binding_is_red_capable_on_a_stale_build() {
         "a build, and a point sample, are builds"
     );
 
-    // A canceled prefix validates nothing.
+    // A driver whose own run is canceled validates nothing.
     let cancel = CancelToken::new();
     cancel.cancel();
-    let partial = evaluate::<f64>(
+    let stop = editor_core::Stop {
+        cancel,
+        ..editor_core::Stop::default()
+    };
+    let stopped = sensitivities(
         &doc,
+        measure,
+        Some(&handed),
         None,
-        &cancel,
-        &EvalOptions {
-            pin: true,
-            ..EvalOptions::default()
-        },
+        false,
+        None,
+        &stop,
         Tol::witness(),
     );
     assert_eq!(
-        refusal(&doc, &partial),
+        stopped.err(),
         Some(SensitivityRefusal::Binding(BindingViolation::Incomplete))
     );
 }
@@ -1811,7 +1815,7 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
     // (`work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a loft section's seed rides to the measure and its box certifies",
         &[
             "a boxed section certifies at Interval",

@@ -83,6 +83,8 @@ mod cascade_delete;
 mod certify_reads;
 #[path = "certify_reads_review.rs"]
 mod certify_reads_review;
+#[path = "checks_at_rest.rs"]
+mod checks_at_rest;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
@@ -382,6 +384,8 @@ test_utils::every_suite_file_is_aggregated!();
 mod review_10254;
 #[path = "review_10401.rs"]
 mod review_10401;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

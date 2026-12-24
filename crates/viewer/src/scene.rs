@@ -232,6 +232,9 @@ pub enum SceneError {
     /// the nodes its sentence names as the gathered document held them
     /// ([`held_by`]). Boxed so the refusal stays a small `Err`.
     NoProduct(Box<ProductError>, HeldNodes),
+    /// The document's evaluation stopped before it finished, so there is
+    /// nothing to gather.
+    Stopped(pncad::document::Stopped),
     /// The body did not tessellate at this δ.
     NotTessellated(TessellateError),
     /// The tessellation was empty — nothing to look at.
@@ -317,6 +320,7 @@ impl SceneError {
                     crate::nodes::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
                 )
             }
+            Self::Stopped(stopped) => write!(f, "the document did not evaluate: {stopped}"),
             Self::NotTessellated(error) => {
                 write!(
                     f,
@@ -958,10 +962,13 @@ fn no_product(error: ProductError, doc: &Doc<ProfileProgram>) -> SceneError {
 ///
 /// # Errors
 ///
-/// [`SceneError::NoProduct`] for every way the placements fail to gather.
+/// [`SceneError::NoProduct`] for every way the placements fail to gather,
+/// and [`SceneError::Stopped`] where the document's families pass the
+/// member budget.
 pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<AtRestBody<f64>, SceneError> {
     let cancel = CancelToken::new();
-    let evaluation = evaluate::<f64>(doc, None, &cancel, &EvalOptions::default(), tol);
+    let evaluation = evaluate::<f64>(doc, None, &cancel, &EvalOptions::default(), tol)
+        .map_err(|run| SceneError::Stopped(run.into()))?;
     // standing-read: admitted — `scene_of`'s headless path; no chrome surface draws its refusal
     let product = pncad::document::product_recorded(doc, &evaluation, tol)
         .map_err(|error| no_product(error, doc))?;
@@ -1015,13 +1022,13 @@ pub fn product_of_evaluation(
 /// The scene of a product SOMEONE ELSE gathered.
 ///
 /// **Takes the aggregate, never the pair that would produce one.** A
-/// gather is the expensive step on this path, and a landing has
+/// gather is the expensive step on this path, and a landing's check has
 /// already paid for one ([`crate::session::DocSession::landed_body`]);
 /// a door that took `(doc, evaluation)` here would gather the same
 /// product a second time. Not per frame — the drawn picture is built
 /// by [`crate::pickindex::PickIndex`], per placement, and never comes through
-/// here — but once for every caller that asks, which is the shape the
-/// landing already paid to avoid. [`scene_of`] is this function with a gather of
+/// here — but once for every caller that asks, which is the shape that
+/// one gather avoids. [`scene_of`] is this function with a gather of
 /// its own, kept for callers that have no seam — the two share every
 /// step after the body exists, so a document drawn from a background
 /// run and one drawn inline cannot differ.
@@ -1394,9 +1401,9 @@ pub enum ProbeStop {
 ///
 /// # What it is handed
 ///
-/// **The gathered body, not the pair it came from.** The landing this
-/// fit follows already gathered the product once
-/// ([`crate::session::DocSession::land`]), and a fit that gathered
+/// **The gathered body, not the pair it came from**, where the check of
+/// the landing it prices is in and has gathered the product
+/// ([`crate::session::DocSession::settle`]): a fit that gathered
 /// again would pay a whole second gather on the one path a user reads
 /// as "how long Open takes". Measured on a 165-body, 990-face
 /// document (dev profile, this lane): 87 ms to gather, against 2.4 ms

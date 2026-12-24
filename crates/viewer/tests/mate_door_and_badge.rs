@@ -103,7 +103,8 @@ fn the_mate_door_commits_through_undo_redo_and_saves() {
 /// counts it rather than report the product clear.
 #[test]
 fn the_at_rest_badge_checks_a_space_of_its_own() {
-    use pncad::document::{CancelToken, EvalOptions, evaluate, load, save};
+    use editor_core::test_support::evaluate;
+    use pncad::document::{CancelToken, EvalOptions, load, save};
     let tol = Tol::witness();
     let bench = asm::bench("r2badge", tol);
     let text = std::fs::read_to_string(&bench.asm_path).unwrap();

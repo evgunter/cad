@@ -16,8 +16,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, DocumentId, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, evaluate,
+    CancelToken, DocumentId, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
 };
 use fixture::{len, on_frame, square};
 use geom_core::Tol;
