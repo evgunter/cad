@@ -2031,7 +2031,7 @@ fn walk<P: crate::program::ProfilePayload>(
             at = operation(doc, at, read)?;
             continue;
         }
-        while at != name.node {
+        if at != name.node {
             read = match crate::names::verbatim_edge(doc, node(at)?) {
                 // A copy carries its source's names verbatim.
                 Some(VerbatimEdge::Copied {
@@ -2077,6 +2077,7 @@ fn walk<P: crate::program::ProfilePayload>(
                 None => return Err(Unwalked::Through(at)),
             };
             at = operation(doc, at, read)?;
+            continue;
         }
         let seg = name.path.first().ok_or(Unwalked::Unclassified(at))?;
         let of = match origin(seg) {

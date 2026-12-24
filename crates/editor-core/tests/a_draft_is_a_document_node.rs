@@ -354,6 +354,45 @@ fn a_drafted_edge_fillets_and_a_deleted_draft_hands_its_readers_the_box() {
     volume_is(body(&ev, fillet), 24.0 - quarter);
 }
 
+/// **A name read in a draft goes on when what it was drafted from is
+/// deleted**: a copy of a chamfered block, drafted, and chamfered again
+/// at the opposite edge, by the first chamfer's name for it. Deleting the
+/// first chamfer drafts a copy of the block, and the edge returns to the
+/// block's name.
+#[test]
+fn a_name_carried_through_a_draft_returns_when_its_minter_is_deleted() {
+    let (doc, block) = block();
+    let struts = fixture::prism_edges(&doc, block, 4);
+    let (near, far) = (struts[2].clone(), struts[8].clone());
+    let read = |node| Operand::output(node, 0);
+    let (doc, first) = fixture::insert(doc, Node::chamfer(read(block), len(0.5), vec![near]));
+    let (doc, copy) = fixture::insert(doc, fixture::stood(read(first)));
+    // The block's own four walls, and not the one the chamfer made.
+    let own = |wall| fixture::member_name(&doc, first, block, wall);
+    let walls = sides(&doc, block).into_iter().map(own).collect();
+    let carried = own(far);
+    let base = own(caps(block)[0].clone());
+    let at = |name| Operand::select(read(copy), vec![name]);
+    let node = Node::draft(
+        read(copy),
+        walls,
+        fixture::plane(at(base)),
+        fixture::axis(at(carried.clone())),
+        ang(TWO),
+    );
+    let (doc, draft) = fixture::insert(doc, node);
+    let (doc, last) = fixture::insert(doc, Node::chamfer(read(draft), len(0.25), vec![carried]));
+    assert_eq!(body(&eval::<f64>(&doc), last).faces().count(), 8);
+
+    let splice = editor_core::continuation::splice(&doc, first)
+        .expect("the delete splices")
+        .expect("the chamfer is live");
+    let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    splice.apply(&mut run).expect("the splice applies");
+    let doc = run.finish().expect("the action finishes").doc;
+    assert_eq!(body(&eval::<f64>(&doc), last).faces().count(), 7);
+}
+
 /// **The draft computes in its part's frame**: a copy of the block placed
 /// turned and moved, drafted along its own axis read off it, is the same
 /// frustum.
@@ -559,37 +598,39 @@ fn a_refusal_names_its_walls_as_the_document_does() {
 }
 
 /// **A feature passed by several walls at once is refused of the draft,
-/// not of one wall**: a box shelled 0.2 thick, every wall inside and out
-/// drafted far enough that the walls of the two boxes have gone past each
-/// other. Which wall did it is not known, and the sentence says so.
+/// not of one wall**: an open box with walls 0.2 thick, drafted inside
+/// and out from half its height. By the rim each side has moved
+/// `tan 8° = 0.14` into the wall between them, so the mouth has outgrown
+/// the outline, and which wall did it is not known.
 #[test]
-fn a_shell_too_thin_for_the_angle_refuses_of_no_one_wall() {
+fn a_box_too_thin_for_the_angle_refuses_of_no_one_wall() {
     let (doc, block) = block();
+    let open = caps(block)[1].clone();
     let (doc, part) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), Vec::new()),
+        Node::shell(Operand::output(block, 0), len(0.2), vec![open]),
     );
     let walls = upright(&eval::<f64>(&doc), part);
     assert_eq!(walls.len(), 8);
-    let base = facing(&doc, part, [0.0, 0.0, -1.0], [0.0; 3]);
-    let top = facing(&doc, part, [0.0, 0.0, 1.0], [0.0, 0.0, 2.0]);
-    let read = BodyRead::plain(Operand::output(part, 0));
-    let scene = Scene::new("a shell", doc, read, walls, [base, top]);
-    let (doc, draft) = scene.drafted(scene.doc.clone(), 8.0 * DEG);
+    let node = from_level(&doc, part, walls, 1.0, 8.0 * DEG);
+    let (doc, draft) = fixture::insert(doc, node);
     let (error, cited) = draft_refusal(&doc, draft);
     assert!(
         matches!(error, DraftError::Passes { wall: None, .. }),
         "{error:?}"
     );
-    assert!(cited.is_empty(), "{cited:?}");
-    let text = refusal(&doc, draft).to_string();
-    assert!(
-        text.starts_with(
-            "the draft op refused: at the draft angle some of the selected walls have moved past \
-             the whole feature bounded by "
-        ),
-        "{text}"
+    // What was passed is said by its name, and no wall is.
+    let [feature] = cited.as_slice() else {
+        panic!("the feature alone is cited, got {cited:?}")
+    };
+    let said = format!(
+        "the draft op refused: at the draft angle some of the selected walls have moved past the \
+         whole feature bounded by {feature}. Recourse: use an angle nearer to zero, or "
     );
+    let text = refusal(&doc, draft).to_string();
+    assert!(text.starts_with(&said), "{text}");
+    // 5° leaves 0.025 between them.
+    body(&eval::<f64>(&at_angle(&doc, draft, 5.0 * DEG)), draft);
 }
 
 /// The refusals of one wall: the plane that misses it, a cap parallel to
@@ -782,9 +823,13 @@ fn scenes() -> Vec<Scene> {
     );
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(pair, 0)));
     let piece = doc.output(here, 0).expect("a copy's body");
+    // The walls are named as the piece names them, and the plane's face
+    // as the whole copy does.
     let walls = two(&doc, solid);
+    let of_pair = |name| fixture::member_name(&doc, pair, here, name);
+    let caps_of = caps(solid).map(of_pair);
     let read = BodyRead::plain(Operand::pick(Operand::Node(copy), vec![piece]));
-    out.push(Scene::new("a pick", doc, read, walls, caps(solid)));
+    out.push(Scene::new("a pick", doc.clone(), read, walls, caps_of));
 
     let (doc, solid, copy) = turned_copy();
     let walls = two(&doc, solid);
@@ -846,8 +891,13 @@ fn the_faces_the_walk_calls_the_sources_are_those_the_draft_left() {
                 .find(|(held, _)| *held == name)
                 .unwrap_or_else(|| panic!("{what}: {name} is no face of what the draft read"));
             let left = before.iter().zip(is).all(|(a, b)| (a - b).abs() < 1e-9);
-            let walked = construction(&doc, read, &name, Tol::witness())
-                .unwrap_or_else(|e| panic!("{what}: {name} walks: {e}"));
+            let walk = |read| {
+                construction(&doc, read, &name, Tol::witness())
+                    .unwrap_or_else(|e| panic!("{what}: {name} walks: {e}"))
+            };
+            let walked = walk(read);
+            let copied = walk(doc.output(source, 0).expect("a body"));
+            assert_eq!(walked.origin, copied.origin, "{what}: {name}");
             assert_eq!(
                 walked.maps.contains(&Map::Drafted(draft)),
                 !left,
@@ -860,17 +910,16 @@ fn the_faces_the_walk_calls_the_sources_are_those_the_draft_left() {
 }
 
 /// **Two drafts of one member are two walls and one cap**: at different
-/// angles, a wall both turned is no one construction, neither with the
-/// other's nor with the member's own, and a cap both left is one.
+/// angles, a wall both turned is no one construction with the other's,
+/// and a cap both left is one.
 #[test]
 fn two_drafts_of_one_member_share_what_both_left_alone() {
-    use editor_core::coincide::construction;
+    use editor_core::coincide::{Map, construction};
     let (doc, family) = blocks();
     let walls = sides(&doc, family);
     let read = BodyRead::member(family, &[0]);
     let scene = Scene::new("a member", doc, read, walls.clone(), caps(family));
-    let (doc, own) = fixture::insert(scene.doc.clone(), fixture::stood(scene.read.clone()));
-    let (doc, a) = scene.drafted(doc, TWO);
+    let (doc, a) = scene.drafted(scene.doc.clone(), TWO);
     let (doc, b) = scene.drafted(doc, 5.0 * DEG);
     let names: Vec<_> = planes(&doc, a).into_iter().map(|(name, _)| name).collect();
     assert_eq!(names.len(), 6);
@@ -884,11 +933,11 @@ fn two_drafts_of_one_member_share_what_both_left_alone() {
         };
         let turned = walls.contains(bare);
         assert_eq!(of(a, name) == of(b, name), !turned, "{name}");
-        // The copy the walk passes through on its way to the member's own
-        // is a map of its own, and no draft.
-        let is = of(own, name);
-        assert_eq!(of(a, name).origin, is.origin);
-        assert_eq!(of(a, name).maps.len() > is.maps.len(), turned, "{name}");
+        assert_eq!(
+            of(a, name).maps.contains(&Map::Drafted(a)),
+            turned,
+            "{name}"
+        );
     }
 }
 

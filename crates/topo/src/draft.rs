@@ -755,11 +755,13 @@ impl<T: Real> DraftError<T> {
     /// a corner's vertex before the walls at it. A draft has one operand
     /// and keeps every key, so each is the operand's.
     ///
-    /// Empty where the refusal is about no one entity, so that it stands
-    /// at the draft: a refusal of the angle or of the empty selection, a
-    /// feature passed by no one wall that is known ([`Self::Passes`],
-    /// whose sentence still says the feature), and the arms that carry
-    /// another layer's refusal ([`Self::Carry`], [`Self::NotValid`]).
+    /// A feature passed by no one wall that is known ([`Self::Passes`])
+    /// is cited alone: the refusal is about the draft, and no entity of
+    /// its operand is that.
+    ///
+    /// Empty where the refusal names no entity: a refusal of the angle or
+    /// of the empty selection, and the arms that carry another layer's
+    /// refusal ([`Self::Carry`], [`Self::NotValid`]).
     #[must_use]
     pub fn site(&self) -> Vec<EntityId> {
         use EntityId::{Edge, Face, Vertex};
@@ -792,11 +794,11 @@ impl<T: Real> DraftError<T> {
             Self::Interfere { wall, other } | Self::InterferenceUncertified { wall, other, .. } => {
                 vec![Face(*wall), Face(*other)]
             }
-            Self::Passes { wall: None, .. } => Vec::new(),
-            Self::Passes {
-                wall: Some(wall),
-                feature,
-            } => vec![Face(*wall), Face(*feature)],
+            Self::Passes { wall, feature } => wall
+                .iter()
+                .chain([feature])
+                .map(|&face| Face(face))
+                .collect(),
             Self::BoundaryUnread { face, .. } => vec![Face(*face)],
             Self::PassUnread { feature, .. } => vec![Face(*feature)],
             Self::RecordedTouch { wall, cell } => vec![Face(*wall), cell.entity()],
