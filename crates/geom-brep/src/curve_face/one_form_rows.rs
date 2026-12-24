@@ -19,6 +19,8 @@ use geom_core::{Interval, Point3, UnitVec3, Vec3};
 
 use super::end_root::{self, SpanEnd};
 use super::line_quadric::{self, Centred, LineTorusQuartic};
+use crate::conic_distance::{self, ConicDistance};
+use crate::ssi::enclose::{Box3, implicit_enclosure};
 use crate::ssi::residual::ImplicitForm;
 
 /// The run of each carrier read, and the parameters it is read at: its
@@ -78,9 +80,10 @@ fn raw(p: Point3<f64>) -> [f64; 3] {
     [p.x, p.y, p.z]
 }
 
-/// `f` at `p` from the point's residual in metres: `f` is that residual
-/// times a factor positive off the axis and the apex.
-fn from_the_residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
+/// `f` at `p` from the point's residual in metres, and from the box
+/// reading's: `f` is each times a factor positive off the axis and the
+/// apex.
+fn from_the_residuals(s: &Surface<f64>, p: Point3<f64>) -> [f64; 2] {
     let axis = geom::Line {
         origin: s.frame().unwrap().origin(),
         dir: s.frame().unwrap().axis_unit(),
@@ -100,12 +103,26 @@ fn from_the_residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         }
         _ => panic!("no canonical form"),
     };
-    crate::implicit_residual(s, p) * factor
+    // The box reading divides a torus's form by its sum squared, and not by
+    // the distance's other factor.
+    let boxed = match *s {
+        Surface::Torus { ring, .. } => {
+            let (big, r) = (ring.major_radius(), ring.minor_radius());
+            4.0 * r * (rho.powi(2) + h.powi(2) + big.powi(2) - r.powi(2))
+        }
+        _ => factor,
+    };
+    [
+        crate::implicit_residual(s, p) * factor,
+        mid(implicit_enclosure(s, Box3::between(p, p))) * boxed,
+    ]
 }
 
 /// The readings at a point of any carrier.
 fn at_a_point(s: &Surface<f64>, p: Point3<f64>, out: &mut Vec<(&'static str, f64)>) {
-    out.push(("implicit_residual", from_the_residual(s, p)));
+    let [residual, boxed] = from_the_residuals(s, p);
+    out.push(("implicit_residual", residual));
+    out.push(("implicit_enclosure", boxed));
     let form = ImplicitForm::of(s).unwrap();
     out.push(("ImplicitForm", mid(form.value(form.framed_point(p)))));
 }
@@ -333,6 +350,51 @@ fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
     }
 }
 
+/// The conic distance's step on a torus, `F` and its three derivatives.
+fn step_jet(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<[f64; 4]> {
+    let conic = c.conic().unwrap();
+    let surface = conic_distance::Surface::of(s).filter(|s| s.steps_the_quartic().is_some())?;
+    Some(ConicDistance::new(&conic, surface).step_jet(theta))
+}
+
+/// **The conic distance's step has the conic form's derivatives.** Its
+/// value is a product read off the distance; its derivatives are the
+/// expanded form's, spelled there again.
+#[test]
+fn the_conic_distances_step_is_the_forms_jet() {
+    let c = circle();
+    let torus = &surfaces()[4];
+    let Surface::Torus { frame, ring } = *torus else {
+        panic!("the last kind is the torus");
+    };
+    let axis = geom::Line {
+        origin: frame.origin(),
+        dir: frame.axis_unit(),
+    };
+    let radii = (ring.major_radius(), ring.minor_radius());
+    let form = crate::implicit::conic_torus_form(&c.conic().unwrap(), axis, radii.0, radii.1).f;
+    for t in AT {
+        let step = step_jet(torus, &c, t).unwrap();
+        let jet = form.jet_at(t).map(|x| x.value);
+        for (k, (a, b)) in step.iter().zip(jet).enumerate() {
+            assert!(
+                (a - b).abs() < 1e-12 * b.abs().max(1.0),
+                "derivative {k} at {t}: the step's {a}, the form's {b}"
+            );
+        }
+    }
+}
+
+/// The circle read against each kind.
+fn circle() -> Curve3<f64> {
+    Curve3::circle(
+        Point3::new(0.7, -0.1, 0.5),
+        Vec3::new(0.5, 0.6, -0.3).normalize(),
+        geom_core::Size::fixture(0.8),
+        Vec3::new(0.6, -0.5, 0.0).normalize(),
+    )
+}
+
 /// **The spellings agree**, each with every other, at five points of a
 /// line and of a circle against each kind, to rounding. Red where one
 /// spelling's coefficient, sign or power of the weight drifts.
@@ -342,12 +404,7 @@ fn the_canonical_forms_spellings_read_one_number() {
         origin: Point3::new(0.9, 0.2, -0.4),
         dir: UnitVec3::squared(Vec3::new(-0.6, 0.5, 0.7)),
     };
-    let circle = Curve3::circle(
-        Point3::new(0.7, -0.1, 0.5),
-        Vec3::new(0.5, 0.6, -0.3).normalize(),
-        geom_core::Size::fixture(0.8),
-        Vec3::new(0.6, -0.5, 0.0).normalize(),
-    );
+    let circle = circle();
     for s in &surfaces() {
         for t in AT {
             let straight = Curve3::Line(line);

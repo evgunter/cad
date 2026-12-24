@@ -80761,6 +80761,80 @@ mod torus_carrier_rows {
         }
     }
 
+    /// **A curve's `ψ` on a wall, a ball, a cone and a ring is the form
+    /// over its factor**, at angles round a circle whose centre and both
+    /// directions are off the axis, so that every harmonic is read. The
+    /// closed forms here are of the point's distance from the axis and
+    /// its height, squared by nothing of [`Trig::psi`]'s.
+    #[test]
+    fn a_curves_psi_is_the_form_over_its_factor() {
+        let axis = geom_core::UnitVec3::exact_z();
+        let (c, a, b) = (
+            Vec3::new(0.7, -0.4, 1.1),
+            Vec3::new(0.9, 0.3, -0.2),
+            Vec3::new(-0.1, 0.6, 0.5),
+        );
+        let curve = Trig {
+            c: pt(c),
+            a: a.map(iv0),
+            b: b.map(iv0),
+        };
+        let (sin, cos) = 0.5_f64.sin_cos();
+        let r = 0.8;
+        for t in [0.0, 0.7, 1.9, 3.3, 5.2] {
+            let q = c + a * f64::cos(t) + b * f64::sin(t);
+            let (rho, h) = (q.x.hypot(q.y), q.z);
+            assert!(h > 0.1, "the curve stays on the cone's upper nappe");
+            let kinds = [
+                (
+                    Implicit::Cylinder {
+                        o: pt(zero()),
+                        axis,
+                        r: iv0(r),
+                    },
+                    (rho - r) * (rho + r) / r,
+                ),
+                (
+                    Implicit::Sphere {
+                        c: pt(zero()),
+                        r: iv0(r),
+                    },
+                    (rho.hypot(h) - r) * (rho.hypot(h) + r) / r,
+                ),
+                (
+                    Implicit::Cone {
+                        apex: pt(zero()),
+                        axis,
+                        cos: iv0(cos),
+                        sin: iv0(sin),
+                        nappe: iv0(1.0),
+                    },
+                    (rho * cos - h * sin) * (rho * cos + h * sin) / (h * sin),
+                ),
+                (
+                    Implicit::Torus {
+                        c: pt(zero()),
+                        axis,
+                        major: iv0(BIG),
+                        minor: iv0(SMALL),
+                    },
+                    ((rho - BIG).powi(2) + h * h - SMALL * SMALL)
+                        * ((rho + BIG).powi(2) + h * h - SMALL * SMALL)
+                        / (SMALL * (BIG - SMALL) * (BIG + SMALL)),
+                ),
+            ];
+            for (kind, closed) in kinds {
+                let read = curve
+                    .psi(&Psi::Carrier(kind), iv0(t))
+                    .expect("a carrier reads");
+                assert!(
+                    (read.hi() - closed.abs()).abs() < 1e-12 * closed.abs().max(1.0),
+                    "{kind:?} at {t}: {read:?} against {closed}"
+                );
+            }
+        }
+    }
+
     /// **Item: the bound where `R − r` is small, near the centre**, where
     /// `d̄² − r²` is least (`R² − r²` at the centre) and the divisor is
     /// tight: the ring `(1.1, 1)` about `z`, read along circles of radius
