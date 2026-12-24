@@ -81,5 +81,4 @@ wants `BracketBudget`. The lower end is the `0.7Kε` dip. So which of the
 two refusals a turned dip gets moves with ε, and the row's "at every ε the
 rows run at" holds only for 1e-6, 1e-9 and 1e-12, where it passes on the
 same main. Both refusals are sound. 1.37e-12 is the least ε that the
-admission floor (PR 9580) admits, so once that lands CI runs the row
-there. Not traced further.
+kernel admits since PR 9580 (`.config/least-eps`). Not traced further.

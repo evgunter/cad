@@ -19,8 +19,7 @@ cost: E
 
 Two pairs read 121 and no other reads more than 36. The row allows 120.
 It passes at 1e-12, 1e-9 and 1e-6. 1.37e-12 is the least ε that the
-admission floor (PR 9580) admits, so once that lands it is a row that CI
-runs.
+kernel admits since PR 9580 (`.config/least-eps`).
 
     CAD_TOLERANCE_EPS=1.37e-12 cargo nextest run -p topo \
       --ignore-default-filter -E 'test(a_notched_plate_over_a_family_ends_at_its_verdict)'
