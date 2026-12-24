@@ -138,7 +138,8 @@ reading does not determine. The family's map names the coincidence
 (`refusal_routes::CoincidenceQuestion`), and the raise takes the typed
 `Option<DeclarationRead>` (`BooleanError::with_read`), never a
 `BooleanDecision`; `None` is a site that takes no declaration. A reading of
-the family with no such question is split off.
+the family with no such question is split off. `WithinSectorRead` is one
+such family: `Sectors`, with the caller's read, or none at the star's cut.
 - `FactoredCrossingRead::{EndOnPartner, PlaneSide}`: `VertexOnCurvedFace`.
   `PlaneSide` has the caller's read in `factored_crossing.rs`, and none at
   the node's landing there and in `node.rs`. `InBisector`:
@@ -203,7 +204,7 @@ Two of these sites choose the question by comparing the key today:
 (`census::is_span_precision`).
 
 **3a. A door that answers one thing from readings of several families**
-(`RimUnread`, `census::WedgeRefusal`, `OrderFault`, `SectionError`) fixes
+(`RimUnread`, `census::WedgeRefusal`, `SectionError`) fixes
 no question by its family: those families ask other things elsewhere. The
 consumer's map is over the error's variants instead, which is PR 9460's
 "typed fact it branched on" ("A higher crate that asks its own question of
@@ -215,7 +216,11 @@ struct with a private field, built only in the door's module from the
 `From<Indeterminate>`. The map lives in `boolean/`, total over the variants
 with no `_` arm. Two consumers that ask different questions each have a map;
 one consumer that asks two is a split. In order: `RimUnread` (reviewed, as
-the others copy it), `WedgeRefusal`, `OrderFault`, `SectionError`.
+the others copy it), `WedgeRefusal`, whose inputs arrive erased
+(`NormalAtError::Escalated`, `SectorFault::Rung`) and are typed first, and
+`SectionError`. `OrderFault` is not one of them: every reading it holds is
+a `GermOrderRead`, whose side and order ask how the sectors coincide and
+whose sense asks the directions' sense, so it carries that family.
 
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),
