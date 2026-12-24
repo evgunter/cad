@@ -2049,6 +2049,9 @@ fn census_the_door_per_row_over_the_corpus() {
 /// `unproven/<replay>/<recourse>`, a variable edit by its kind alone and
 /// a mate by its pose's.
 pub(crate) fn proof_words(proof: &Proof) -> String {
+    if std::env::var_os("WHOLE").is_some() {
+        return format!("{proof:?}");
+    } // TEMP
     match proof {
         Proof::Structural(rung) => format!("{rung:?}"),
         Proof::Unproven {
@@ -2123,6 +2126,9 @@ pub(crate) fn at_rest_rows(
 #[ignore = "a census: run in release with --nocapture"]
 fn census_the_door_over_the_corpus() {
     for cd in crate::corpus::documents() {
+        if std::env::var("ONLY").is_ok_and(|o| o != cd.name) {
+            continue;
+        } // TEMP
         let ev = run(&cd.doc);
         let nodes: Vec<(RecipeNodeId, &[NamedCoincidence])> = ev
             .order
@@ -2508,8 +2514,12 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     );
     let job = job.expect("a row asks for the door");
     at_rest.settle(
-        job.run(&doc, &editor_core::Stop::default())
-            .expect("an uncanceled door"),
+        job.run(
+            &doc,
+            &editor_core::Stop::default(),
+            &editor_core::coincide::KeptProofs::default(),
+        )
+        .expect("an uncanceled door"),
     );
     assert_eq!(at_rest, sync);
 }

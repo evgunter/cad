@@ -687,6 +687,10 @@ pub struct CheckRequest {
     pub evaluation: Arc<Evaluation<f64>>,
     /// The ε the checks decide at.
     pub tol: Tol,
+    /// The coincidence door's answers from the landings before: the rows
+    /// it answers are settled with the report, and the door is asked the
+    /// rest.
+    pub kept: coincide::KeptProofs,
 }
 
 /// A finished check job.
@@ -743,7 +747,16 @@ fn read_product(request: &CheckRequest, cancel: &CancelToken) -> Option<ProductR
     let check = |subject: Subject<'_, f64>| {
         // standing-read: admitted — the registry's refusal is kept beside the report, and
         // drawn as its own words
-        run_checks_at_rest_on(doc, evaluation, subject, &checks_config(), tol)
+        let (mut report, door) =
+            run_checks_at_rest_on(doc, evaluation, subject, &checks_config(), tol)?;
+        // What the door has said of a row that reads the same is said
+        // again with the report, so an edit beside every row leaves none
+        // pending.
+        let door = door.and_then(|mut door| {
+            let whole = door.settle_kept(doc, &Stop::default(), &request.kept, &mut report);
+            (!whole).then_some(door)
+        });
+        Ok((report, door))
     };
     // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
     // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
@@ -840,6 +853,10 @@ pub struct DoorRequest {
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The door's rows.
     pub job: DoorJob,
+    /// The door's answers from the landings before, which this one's are
+    /// put beside: of an edit's rows, those it reads anew are proved, and
+    /// no others.
+    pub kept: coincide::KeptProofs,
 }
 
 /// A finished door job.
@@ -903,9 +920,11 @@ impl DoorService for InlineProver {
             generation: request.generation,
             // The inline seam holds no token: its cancel drops the
             // pending request before it runs.
-            findings: request
-                .job
-                .run(&request.doc, &pncad::document::Stop::default()),
+            findings: request.job.run(
+                &request.doc,
+                &pncad::document::Stop::default(),
+                &request.kept,
+            ),
         })
     }
 
@@ -2258,9 +2277,11 @@ mod threaded {
                     (),
                     |(), request: DoorRequest, cancel| DoorDone {
                         generation: request.generation,
-                        findings: request
-                            .job
-                            .run(&request.doc, &pncad::document::Stop::canceled_by(cancel)),
+                        findings: request.job.run(
+                            &request.doc,
+                            &pncad::document::Stop::canceled_by(cancel),
+                            &request.kept,
+                        ),
                     },
                 )?,
             })

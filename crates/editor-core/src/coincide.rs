@@ -120,15 +120,14 @@ pub use kept::KeptProofs;
 pub use replay::with_replay_session;
 
 /// The nodes a replay of `row` runs with what they read
-/// ([`replay::reads_of`]), for a test that times the replay alone. A
-/// traced sweep's heading is left out: its profile is upstream of a cell.
+/// ([`replay::reads_of`]), for a test that times the replay alone.
 #[cfg(any(test, feature = "test-support"))]
 pub fn reads_of(
     doc: &crate::ProfileDoc,
     node: RecipeNodeId,
     row: &NamedCoincidence,
 ) -> Vec<RecipeNodeId> {
-    replay::reads_of(doc, node, &Decided::of(row), None)
+    replay::reads_of(doc, node, &Decided::of(row))
 }
 
 /// **What a contact record's positional input is**: the input a
@@ -1288,7 +1287,8 @@ pub fn prove_keeping<P: crate::program::ProfilePayload>(
 }
 
 /// **The answers [`prove_keeping`] would give without proving anything**:
-/// each row's, `None` for one it would have to prove.
+/// each row's, `None` for one it would have to prove. `stop` is the one
+/// they would be proved under, for its member budget alone.
 ///
 /// # Panics
 ///
@@ -1299,12 +1299,14 @@ pub fn proved_already<P: crate::program::ProfilePayload>(
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],
     resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
     tol: geom_core::Tol,
-    member_budget: u64,
+    stop: &crate::Stop,
     kept: &KeptProofs,
 ) -> Vec<Vec<Option<Proof>>> {
     let rows = decided(nodes);
     match P::evaluable(doc) {
-        Some(doc) => ask::Door::new((doc, &rows), resolver, (tol, member_budget), kept).already(),
+        Some(doc) => {
+            ask::Door::new((doc, &rows), resolver, (tol, stop.member_budget), kept).already()
+        }
         None => by_the_recipe(doc, &rows, tol)
             .into_iter()
             .map(|proofs| proofs.into_iter().map(Some).collect())

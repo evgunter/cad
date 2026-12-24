@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use super::cut::{Cut, Parts, Resolved, Seeds};
 use super::kept::{Answer, Inputs, KeptProofs, Kind, Run};
-use super::replay::{self, Left, Session};
+use super::replay::{self, FromCells, Left, Session};
 use super::whole::{Asking, Rows, Whole};
 use super::{
     Canceled, Decided, NamedCell, Proof, Rung, Traced, Unreplayed, axes_one, constructions, edit,
@@ -86,7 +86,7 @@ impl<'a> Door<'a> {
         let settled = if kept.iter().flatten().all(Option::is_some) {
             kept
         } else {
-            replay::in_session(self.tol, stop, |session| {
+            replay::in_session(self.doc, self.tol, stop, |session| {
                 self.settle(Some(&Asker { session, stop }))
             })?
         };
@@ -123,25 +123,27 @@ impl<'a> Door<'a> {
             Answer::Proven(rung) => {
                 self.whole.settle(at, true);
                 settled[at.0][at.1] = Some(Proof::Structural(rung));
-                false
+                None
             }
             Answer::Left(why) => {
                 self.whole.settle(at, false);
                 left.push((at, why));
-                false
+                None
             }
-            Answer::AskNode => true,
+            Answer::AskNode(cells) => return Some(cells),
             Answer::Said(_) => unreachable!("only the edit's question says a whole answer"),
         };
         let places =
             (0..self.rows.len()).flat_map(|n| (0..self.rows[n].1.len()).map(move |k| (n, k)));
-        let mut deciding: Vec<At> = Vec::new();
+        let mut deciding: Vec<(At, FromCells)> = Vec::new();
         for (question, answer) in self.answers(places.map(|at| self.by_cells(at)), asker)? {
-            if proven(question.at, answer, &mut left) {
-                deciding.push(question.at);
+            if let Some(cells) = proven(question.at, answer, &mut left) {
+                deciding.push((question.at, cells));
             }
         }
-        let deciding = deciding.into_iter().map(|at| self.by_node(at));
+        let deciding = deciding
+            .into_iter()
+            .map(|(at, cells)| self.by_node(at, cells));
         for (question, answer) in self.answers(deciding, asker)? {
             proven(question.at, answer, &mut left);
         }
@@ -184,7 +186,7 @@ impl<'a> Door<'a> {
                     }
                     let (answer, asked) = self.whole.recorded(|whole| match inputs.kind {
                         Kind::Cells => self.ask_cells(asker, &question, (row, whole)),
-                        Kind::Node => self.ask_node(asker, &question, (row, whole)),
+                        Kind::Node => Self::ask_node(asker, &question, row),
                         Kind::Edit => {
                             let shared = edits.take().filter(|(held, of, _)| {
                                 Arc::ptr_eq(held, cut)
@@ -261,6 +263,7 @@ impl<'a> Door<'a> {
                 node: *node,
                 ordinal: None,
                 budget: self.budget,
+                cells: None,
                 left: None,
                 named: Vec::new(),
                 parts: None,
@@ -284,8 +287,9 @@ impl<'a> Door<'a> {
         question
     }
 
-    fn by_node(&self, at: At) -> Question {
+    fn by_node(&self, at: At, cells: FromCells) -> Question {
         let mut question = self.question(at, Kind::Node, true);
+        question.inputs.cells = Some(cells);
         question.inputs.ordinal = Some(self.ordinal(at));
         question
     }
@@ -329,12 +333,9 @@ impl<'a> Door<'a> {
                 return left(Unreplayed::NotReplayed);
             }
             let resolver = handed(&question.inputs);
-            return Ok(said(asker.session.by_its_node(
-                cut,
-                (node, row, 0),
-                read,
-                resolver,
-            )?));
+            return Ok(said(
+                asker.session.by_its_copies(cut, row, read.0, resolver)?,
+            ));
         }
         if whole.on_a_part(node) {
             return left(Unreplayed::ThroughAPart);
@@ -342,31 +343,22 @@ impl<'a> Door<'a> {
         Ok(asker
             .session
             .by_its_cells(cut, row, read)?
-            .map_or(Answer::AskNode, Answer::Proven))
+            .map_or_else(Answer::AskNode, Answer::Proven))
     }
 
-    /// The symbolic rungs, at the node that decided the row.
-    fn ask_node(
-        &self,
-        asker: &Asker<'_>,
-        question: &Question,
-        (row, whole): (&Decided, &Asking<'_>),
-    ) -> Result<Answer, Canceled> {
-        let doc = question.cut.doc();
-        let walked = constructions(doc, row, self.tol);
-        let traced = traced(doc, whole, row, &walked, self.tol);
-        let read = (axes_one(doc, whole, &walked), heading(traced));
-        let at = (
-            question.inputs.node,
-            row,
-            question.inputs.ordinal.unwrap_or_default(),
-        );
-        Ok(said(asker.session.by_its_node(
-            &question.cut,
-            at,
-            read,
-            None,
-        )?))
+    /// The row's own margin, at the node that decided it.
+    fn ask_node(asker: &Asker<'_>, question: &Question, row: &Decided) -> Result<Answer, Canceled> {
+        let Inputs {
+            node,
+            ordinal,
+            cells: Some(cells),
+            ..
+        } = &question.inputs
+        else {
+            unreachable!("a node is asked of a row its cells left")
+        };
+        let at = (*node, row, ordinal.unwrap_or_default());
+        Ok(said(asker.session.by_its_node(&question.cut, at, cells)?))
     }
 
     /// What separates an unproven row's cells, and the edit that would

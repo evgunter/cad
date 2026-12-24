@@ -12,6 +12,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use pncad::document::coincide::KeptProofs;
 use pncad::document::{CancelToken, CheckId, coincide};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{DoorDone, DoorRequest, DoorService, InlineEvaluator};
@@ -129,7 +130,11 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     assert_ne!(second.generation, first.generation);
     let stale = first
         .job
-        .run(&first.doc, &pncad::document::Stop::default())
+        .run(
+            &first.doc,
+            &pncad::document::Stop::default(),
+            &KeptProofs::default(),
+        )
         .expect("an uncanceled door");
     held.seen().answers.push(DoorDone {
         generation: first.generation,
@@ -158,7 +163,11 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     // are in the report.
     let found = second
         .job
-        .run(&second.doc, &pncad::document::Stop::default())
+        .run(
+            &second.doc,
+            &pncad::document::Stop::default(),
+            &KeptProofs::default(),
+        )
         .expect("an uncanceled door");
     held.seen().answers.push(DoorDone {
         generation: second.generation,
@@ -178,7 +187,11 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     // twice.
     let again = second
         .job
-        .run(&second.doc, &pncad::document::Stop::default())
+        .run(
+            &second.doc,
+            &pncad::document::Stop::default(),
+            &KeptProofs::default(),
+        )
         .expect("an uncanceled door");
     held.seen().answers.push(DoorDone {
         generation: second.generation,
@@ -230,6 +243,7 @@ fn the_threaded_door_seam_answers_the_newest_landing() {
             generation,
             doc: Arc::clone(&doc),
             job: job.clone(),
+            kept: KeptProofs::default(),
         });
     }
     let mut answers = Vec::new();

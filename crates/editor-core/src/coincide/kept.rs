@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::cut::{Cut, Parts, Resolved, Seeds};
-use super::replay::Left;
+use super::replay::{FromCells, Left};
 use super::whole::{Ask, Told, Whole};
 use super::{Decided, Proof, Rung};
 use crate::ident::DocRef;
@@ -55,6 +55,8 @@ pub(super) struct Inputs {
     pub(super) ordinal: Option<usize>,
     /// The member budget its evaluations are held to.
     pub(super) budget: u64,
+    /// What its cells left, for [`Kind::Node`].
+    pub(super) cells: Option<FromCells>,
     /// What the row was left with, for [`Kind::Edit`].
     pub(super) left: Option<Left>,
     /// The cut's variables that have a name, for [`Kind::Edit`].
@@ -70,8 +72,8 @@ pub(super) enum Answer {
     Proven(Rung),
     /// Not proven, and left with this.
     Left(Left),
-    /// Not proven by its cells: its node is asked.
-    AskNode,
+    /// Not proven by its cells, which leave this: its node is asked.
+    AskNode(FromCells),
     /// An unproven row's whole answer.
     Said(Box<Proof>),
 }

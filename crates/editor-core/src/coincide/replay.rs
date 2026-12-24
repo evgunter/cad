@@ -184,6 +184,23 @@ impl Left {
 /// A rung that proved a row, or what the replay leaves of it.
 type Proved = Result<Rung, Left>;
 
+/// **What a row's cells leave where they do not prove it**
+/// ([`Session::by_its_cells`]), for the node that decided it to go on
+/// from ([`Session::by_its_node`]): plain data, so it is kept, and the
+/// verdict on the cells is not taken twice.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct FromCells {
+    /// What the row is left with whatever its own margin proves: its
+    /// verdict is proven on a Zero that is not, or was not read.
+    settled: Option<Left>,
+    /// The first component not established, of two cells with an axis.
+    component: Option<Component>,
+    /// The verdict's own open Zeros, as a variable edit reads them
+    /// ([`gap`]): `None` where it left none, and the deciding margin's
+    /// are read.
+    gap: Option<Option<[crate::VarId; 2]>>,
+}
+
 /// **A row the door answers without a replay**: what its site alone says
 /// of its faces, and why it is not replayed.
 pub(super) fn unread(row: &Decided, why: Unreplayed) -> Left {
@@ -225,8 +242,14 @@ struct Last {
 pub(super) struct Replay(ReadEvaluation<Lane>);
 
 /// **`then` run with the door's session open** ([`with_replay_session`]),
-/// held to `stop`'s member budget for each cut it replays.
+/// for cuts of `doc`, each held to `stop`'s member budget.
+///
+/// Every variable of `doc` is made a symbol first. A symbol the session
+/// has not seen makes it forget the forms it has built, so a cut that
+/// brought the first of one would have every form of the cuts before it
+/// built again. No proof reads one that its cut does not hold.
 pub(super) fn in_session<R>(
+    doc: &crate::ProfileDoc,
     tol: Tol,
     stop: &crate::Stop,
     then: impl FnOnce(&Session<'_>) -> R,
@@ -236,6 +259,14 @@ pub(super) fn in_session<R>(
         ..EvalOptions::default()
     });
     with_replay_session(symbols, |opts| {
+        let scope = crate::analysis::symbol_scope(doc.id(), None);
+        for (var, free) in doc.free_vars() {
+            if let crate::FreeVar::Continuous { .. } = free {
+                // Refused only by a lane that carries no axis, which this
+                // one does, and each cut's own replay would say so.
+                let _ = <Lane as crate::analysis::AxisScalar>::axis_of_in(scope, var, 0.0, 0.0);
+            }
+        }
         then(&Session {
             opts,
             band: Band::linear(tol),
@@ -296,8 +327,8 @@ impl Session<'_> {
     }
 
     /// **Whether what `row`'s cells are read in proves it**: the rung
-    /// that does, or `None` where the node that decided it is to be asked
-    /// ([`Self::by_its_node`]). Its axes are one by the mates where
+    /// that does, or what they leave the node that decided it, which is
+    /// to be asked ([`Self::by_its_node`]). Its axes are one by the mates where
     /// `stated`, its heading unread where `heading`. Asked of a row the
     /// first rung leaves, whose node stands on no part.
     ///
@@ -312,14 +343,14 @@ impl Session<'_> {
         cut: &Arc<Cut>,
         row: &Decided,
         (stated, heading): (bool, Option<Heading>),
-    ) -> Result<Option<Rung>, Canceled> {
+    ) -> Result<Result<Rung, FromCells>, Canceled> {
         // Neither rung reads any other row.
         let one = matches!(
             row.relation,
             topo::Relation::SameOriented | topo::Relation::SameOpposite
         );
         if heading.is_none() && !one {
-            return Ok(None);
+            return Ok(Err(FromCells::default()));
         }
         let readers = cells_of(cut.doc(), row)
             .into_iter()
@@ -329,34 +360,59 @@ impl Session<'_> {
         Ok(self.read_cells((cut.doc(), &replay), row, (stated, heading)))
     }
 
-    /// The rung of [`Self::by_its_cells`], read off `ev`.
+    /// [`Self::by_its_cells`], read off `ev`.
     fn read_cells(
         &self,
         (doc, ev): (&crate::ProfileDoc, &ReadEvaluation<Lane>),
         row: &Decided,
         (stated, heading): (bool, Option<Heading>),
-    ) -> Option<Rung> {
-        let band = self.band.ok()?;
+    ) -> Result<Rung, FromCells> {
+        // A run whose tolerance makes no band takes no decision.
+        let Ok(band) = self.band else {
+            return Err(FromCells::default());
+        };
         // The document's own Zeros: each mark is read off the bodies this
-        // replay built, and no residual is read here.
-        let standing = Standing::of((doc, ev), row, [None; 2]);
-        let whole = |read| standing.settle(read).is_ok();
+        // replay built.
+        let standing = Standing::of((doc, ev), row, pose_kinds(ev, row));
         if heading
             .and_then(|heading| {
                 swept_along(doc, ev, heading, pair_arm(ev, row, band)?, band, self.tol)
             })
-            .is_some_and(whole)
+            .is_some_and(|read| standing.settle(read).is_ok())
         {
-            return Some(Rung::MarginIdentity);
+            return Ok(Rung::MarginIdentity);
         }
-        matches!(carrier_verdict(ev, row, band, stated), Some(Ok(read)) if whole(read))
-            .then_some(Rung::CarrierVerdict)
+        let settled = |left| FromCells {
+            settled: Some(left),
+            ..FromCells::default()
+        };
+        let read_gap = |read: Option<Rests>| read.and_then(|read| gap(doc, read));
+        match carrier_verdict(ev, row, band, stated) {
+            Some(Ok(read)) => match standing.settle(read) {
+                Ok(()) => Ok(Rung::CarrierVerdict),
+                Err(left) => Err(settled(left)),
+            },
+            Some(Err(CarrierFail::Frame)) => Err(settled(Left {
+                reads: standing.reads,
+                ..Left::unread(Unreplayed::Frame)
+            })),
+            Some(Err(CarrierFail::Left(component, _, read))) => Err(FromCells {
+                component: Some(component),
+                gap: Some(read_gap(read)),
+                ..FromCells::default()
+            }),
+            Some(Err(CarrierFail::Undischarged(_, Some(ball)))) => Err(FromCells {
+                gap: Some(read_gap(Some(ball))),
+                ..FromCells::default()
+            }),
+            Some(Err(CarrierFail::Undischarged(_, None))) | None => Err(FromCells::default()),
+        }
     }
 
-    /// **The symbolic rungs for `row`, read at the node that decided it**
-    /// too, or for an at-rest row off its two copies: the rung that
-    /// proved it, or what the replay leaves. `at` is its ordinal among
-    /// `node`'s rows at its site.
+    /// **Whether `row`'s own margin proves it**, read at the node that
+    /// decided it, for a row its cells leave with `cells`: the rung that
+    /// does, or what the replay leaves of the row. `at` is its ordinal
+    /// among `node`'s rows at its site.
     ///
     /// # Errors
     ///
@@ -364,21 +420,35 @@ impl Session<'_> {
     pub(super) fn by_its_node(
         &self,
         cut: &Arc<Cut>,
-        (node, row, at): (RecipeNodeId, &Decided, usize),
-        (stated, heading): (bool, Option<Heading>),
+        at: (RecipeNodeId, &Decided, usize),
+        cells: &FromCells,
+    ) -> Result<Proved, Canceled> {
+        let readers = reads_of(cut.doc(), at.0, at.1).into_iter().collect();
+        let replay = self.replay(cut, readers, None)?;
+        prove_at_node((cut.doc(), &replay), at, cells, self.cancel)
+    }
+
+    /// **The carrier verdict on an at-rest row's two copies**, its axes
+    /// one by the mates where `stated`, the copies' parts resolved
+    /// through `resolver`: the census is not re-run, so nothing else is
+    /// read of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Canceled`] once the check's token is canceled.
+    pub(super) fn by_its_copies(
+        &self,
+        cut: &Arc<Cut>,
+        row: &Decided,
+        stated: bool,
         resolver: Option<Arc<dyn crate::part::PartResolver>>,
     ) -> Result<Proved, Canceled> {
-        let readers = reads_of(cut.doc(), node, row, heading)
-            .into_iter()
-            .collect();
+        let readers = cells_of(cut.doc(), row).into_iter().collect();
         let replay = self.replay(cut, readers, resolver)?;
-        prove_row(
-            (cut.doc(), &replay),
-            (node, row, at),
-            (stated, heading),
-            (self.band, self.tol),
-            self.cancel,
-        )
+        if self.cancel.is_canceled() {
+            return Err(Canceled);
+        }
+        Ok(prove_at_rest((cut.doc(), &replay), row, stated, self.band))
     }
 
     /// `doc`, a cut with an edit made, replayed as far as `readers` and
@@ -412,17 +482,19 @@ impl Session<'_> {
     }
 
     /// Whether `replay` proves `row` off its two cells alone
-    /// ([`Self::by_its_cells`]).
+    /// ([`Self::by_its_cells`]), and what they leave where it does not;
+    /// `None` for a row no replay is read for ([`asks`]).
     pub(super) fn proves_by_its_cells(
         &self,
         (doc, replay): (&crate::ProfileDoc, &Replay),
         (node, row): (RecipeNodeId, &Decided),
         read: (bool, Option<Heading>),
-    ) -> bool {
-        asks(doc, node, row) && self.read_cells((doc, &replay.0), row, read).is_some()
+    ) -> Option<Result<Rung, FromCells>> {
+        asks(doc, node, row).then(|| self.read_cells((doc, &replay.0), row, read))
     }
 
-    /// **Whether `replay` proves `row`** as [`Self::by_its_node`] would.
+    /// **Whether `replay` proves a row its cells leave with `cells`** at
+    /// the node that decided it, as [`Self::by_its_node`] would.
     ///
     /// # Errors
     ///
@@ -430,18 +502,10 @@ impl Session<'_> {
     pub(super) fn proves(
         &self,
         (doc, replay): (&crate::ProfileDoc, &Replay),
-        (node, row, at): (RecipeNodeId, &Decided, usize),
-        read: (bool, Option<Heading>),
+        at: (RecipeNodeId, &Decided, usize),
+        cells: &FromCells,
     ) -> Result<bool, Canceled> {
-        Ok(asks(doc, node, row)
-            && prove_row(
-                (doc, &replay.0),
-                (node, row, at),
-                read,
-                (self.band, self.tol),
-                self.cancel,
-            )?
-            .is_ok())
+        Ok(prove_at_node((doc, &replay.0), at, cells, self.cancel)?.is_ok())
     }
 }
 
@@ -456,28 +520,25 @@ fn asks(doc: &crate::doc::Doc<ProfileProgram>, node: RecipeNodeId, row: &Decided
 }
 
 /// **Every node a proof of `row` reads**: the operations its cells were
-/// taken in through, the profile its heading is read off, and, for any
-/// row but an at-rest one, the node that decided it. A run of those
+/// taken in through and, for any row but an at-rest one, the node that
+/// decided it. A run of those
 /// evaluates what they read in turn ([`crate::eval::evaluate_reads`]),
 /// and a read of any other node stops the door
 /// ([`ReadEvaluation::table`] and its siblings).
 ///
 /// An at-rest row is read off its two copies alone, never at the node it
 /// stands under: the first copy's placement, which reads nothing of the
-/// second's, or a `⊔`, which reads every member. The heading's profile is
-/// upstream of a cell of every row there is today, and is named because
-/// the proof reads it.
+/// second's, or a `⊔`, which reads every member. The heading's profile
+/// is asked for with the cells ([`Session::by_its_cells`]).
 pub(super) fn reads_of(
     doc: &crate::doc::Doc<ProfileProgram>,
     node: RecipeNodeId,
     row: &Decided,
-    heading: Option<Heading>,
 ) -> Vec<RecipeNodeId> {
     (row.site != topo::DecisionSite::CensusAtRest)
         .then_some(node)
         .into_iter()
         .chain(cells_of(doc, row))
-        .chain(heading.map(|h| h.profile))
         .collect()
 }
 
@@ -527,17 +588,48 @@ pub(super) fn stands_on_a_part(doc: &crate::doc::Doc<ProfileProgram>, node: Reci
     false
 }
 
-/// The two symbolic rungs for one row, `at` its ordinal among its
-/// node's rows at its site, its two axes read as the mates state them
-/// where `stated` ([`carrier_verdict`]); a traced sweep's row whose
-/// heading is `heading` is first read for that heading ([`swept_along`]);
-/// an at-rest row is read off the copies by the carrier verdict alone
-/// (the census is not re-run). Canceled before it discharges a margin.
-fn prove_row(
+/// The carrier verdict on an at-rest row's copies
+/// ([`Session::by_its_copies`]).
+fn prove_at_rest(
+    (doc, ev): (&crate::doc::Doc<ProfileProgram>, &ReadEvaluation<Lane>),
+    row: &Decided,
+    stated: bool,
+    band: Result<Band, BandError>,
+) -> Proved {
+    let reads = pose_kinds(ev, row);
+    let left = |why| {
+        Err(Left {
+            reads,
+            ..Left::unread(why)
+        })
+    };
+    let standing = Standing::of((doc, ev), row, reads);
+    if let Some(why) = at_rest_unbuilt(ev, row) {
+        return left(why);
+    }
+    // A run whose tolerance makes no band takes no decision.
+    let Ok(band) = band else {
+        return left(Unreplayed::Refused);
+    };
+    match carrier_verdict(ev, row, band, stated) {
+        Some(Ok(read)) => standing.settle(read).map(|()| Rung::CarrierVerdict),
+        Some(Err(CarrierFail::Undischarged(why, ball))) => {
+            Err(standing.open(numeric(why), None, ball))
+        }
+        Some(Err(CarrierFail::Left(component, why, read))) => {
+            Err(standing.open(unestablished(why), Some(component), read))
+        }
+        Some(Err(CarrierFail::Frame)) => left(Unreplayed::Frame),
+        None => left(Unreplayed::OtherDecisions),
+    }
+}
+
+/// The margin that decided a row, read at its node
+/// ([`Session::by_its_node`]). Canceled before it discharges it.
+fn prove_at_node(
     (doc, ev): (&crate::doc::Doc<ProfileProgram>, &ReadEvaluation<Lane>),
     (node, row, at): (RecipeNodeId, &Decided, usize),
-    (stated, heading): (bool, Option<Heading>),
-    (band, tol): (Result<Band, BandError>, Tol),
+    cells: &FromCells,
     cancel: &crate::CancelToken,
 ) -> Result<Proved, Canceled> {
     if cancel.is_canceled() {
@@ -550,27 +642,6 @@ fn prove_row(
             ..Left::unread(why)
         }))
     };
-    let standing = Standing::of((doc, ev), row, reads);
-    if row.site == topo::DecisionSite::CensusAtRest {
-        if let Some(why) = at_rest_unbuilt(ev, row) {
-            return left(why);
-        }
-        // A run whose tolerance makes no band takes no decision.
-        let Ok(band) = band else {
-            return left(Unreplayed::Refused);
-        };
-        return Ok(match carrier_verdict(ev, row, band, stated) {
-            Some(Ok(read)) => standing.settle(read).map(|()| Rung::CarrierVerdict),
-            Some(Err(CarrierFail::Undischarged(why, ball))) => {
-                Err(standing.open(numeric(why), None, ball))
-            }
-            Some(Err(CarrierFail::Left(component, why, read))) => {
-                Err(standing.open(unestablished(why), Some(component), read))
-            }
-            Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
-            None => return left(Unreplayed::OtherDecisions),
-        });
-    }
     // A family's rows are its members', in member order, as a value's
     // are its own.
     let Some(coincidences) = ev.coincidences(node) else {
@@ -584,32 +655,19 @@ fn prove_row(
     else {
         return left(Unreplayed::OtherDecisions);
     };
-    if let (Some(heading), Ok(band)) = (heading, band)
-        && let Some(arm) = pair_arm(ev, row, band)
-        && let Some(read) = swept_along(doc, ev, heading, arm, band, tol)
-        && standing.settle(read).is_ok()
-    {
-        return Ok(Ok(Rung::MarginIdentity));
+    if let Some(left) = &cells.settled {
+        return Ok(Err(left.clone()));
     }
+    let standing = Standing::of((doc, ev), row, reads);
     let deciding = Rests::on(replayed.margin);
-    let (mut component, mut residual) = (None, Some(deciding));
-    if let Ok(band) = band {
-        match carrier_verdict(ev, row, band, stated) {
-            Some(Ok(read)) => return Ok(standing.settle(read).map(|()| Rung::CarrierVerdict)),
-            Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
-            Some(Err(CarrierFail::Left(left, _, read))) => {
-                (component, residual) = (Some(left), read);
-            }
-            Some(Err(CarrierFail::Undischarged(_, Some(ball)))) => residual = Some(ball),
-            Some(Err(CarrierFail::Undischarged(_, None))) | None => {}
-        }
-    }
-    if cancel.is_canceled() {
-        return Err(Canceled);
-    }
     Ok(match deferred::discharge_or_why(replayed.margin) {
         Ok(()) => standing.settle(deciding).map(|()| Rung::MarginIdentity),
-        Err(why) => Err(standing.open(numeric(why), component, residual)),
+        Err(why) => Err(Left {
+            component: cells.component,
+            gap: cells.gap.unwrap_or_else(|| gap(doc, deciding)),
+            reads,
+            ..Left::of(numeric(why))
+        }),
     })
 }
 

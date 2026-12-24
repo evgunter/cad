@@ -39,7 +39,7 @@ use super::stated::{self, Stated};
 use super::whole::Asking;
 use super::{
     Axes, Canceled, Component, Construction, Decided, Heading, Map, MateEdit, MatePose, NamedCell,
-    Origin, Recourse, Traced, Untried, Walked, constructions, one_axis, replay,
+    Origin, Recourse, Rung, Traced, Untried, Walked, constructions, one_axis, replay,
     stated_by_the_mates,
 };
 use crate::node::RecipeNodeId;
@@ -472,26 +472,6 @@ impl<'a> Edits<'a> {
         Ok(Some(drops))
     }
 
-    /// Whether `edited`'s replay proves the row off its cells.
-    fn by_its_cells(&self, edited: &Edited, (node, row, _): Row<'_>) -> bool {
-        edited.replayed.as_ref().is_some_and(|(_, replay)| {
-            self.session.proves_by_its_cells(
-                (&edited.doc, replay),
-                (node, row),
-                edited.read(row, self.tol),
-            )
-        })
-    }
-
-    /// Whether `edited`'s replay proves the row.
-    fn replayed(&self, edited: &Edited, at: Row<'_>) -> Result<bool, Canceled> {
-        let Some((_, replay)) = &edited.replayed else {
-            return Ok(false);
-        };
-        let read = edited.read(at.1, self.tol);
-        self.session.proves((&edited.doc, replay), at, read)
-    }
-
     /// **The variable edit that settles `at`, whose gap is a
     /// constant times the difference of `pair`** ([`super::replay`]): the
     /// slot reading one reads the other, the named one where one of the
@@ -531,20 +511,19 @@ impl<'a> Edits<'a> {
             let proven = match &mut edited {
                 Some(edited) => {
                     let cells: BTreeSet<RecipeNodeId> = edited.cells(row, tol).collect();
-                    let deciding: BTreeSet<RecipeNodeId> =
-                        cells.iter().copied().chain([node]).collect();
                     let (session, resolver) = (self.session, self.resolver.as_ref());
                     if edited.first_rung(row, tol) {
                         true
                     } else {
                         edited.replay(session, cells, resolver)?;
-                        if self.by_its_cells(edited, at) {
-                            true
-                        } else if row.site == topo::DecisionSite::CensusAtRest {
-                            false
-                        } else {
-                            edited.replay(session, deciding, resolver)?;
-                            self.replayed(edited, at)?
+                        match edited.by_its_cells(session, at, tol) {
+                            Some(Ok(_)) => true,
+                            Some(Err(left)) if row.site != topo::DecisionSite::CensusAtRest => {
+                                let deciding = replay::reads_of(&edited.doc, node, row);
+                                edited.replay(session, deciding.into_iter().collect(), resolver)?;
+                                edited.by_its_node(session, at, &left)?
+                            }
+                            Some(Err(_)) | None => false,
                         }
                     }
                 }
@@ -602,6 +581,32 @@ impl Edited {
         replay::cells_of(&self.doc, row)
             .into_iter()
             .chain(heading.map(|h| h.profile))
+    }
+
+    /// Whether its replay proves the row off its cells, and what they
+    /// leave where it does not; `None` for a row no replay is read for.
+    fn by_its_cells(
+        &self,
+        session: &replay::Session<'_>,
+        (node, row, _): Row<'_>,
+        tol: geom_core::Tol,
+    ) -> Option<Result<Rung, replay::FromCells>> {
+        let (_, replay) = self.replayed.as_ref()?;
+        session.proves_by_its_cells((&self.doc, replay), (node, row), self.read(row, tol))
+    }
+
+    /// Whether its replay proves the row, which its cells leave with
+    /// `cells`, at the node that decided it.
+    fn by_its_node(
+        &self,
+        session: &replay::Session<'_>,
+        at: Row<'_>,
+        cells: &replay::FromCells,
+    ) -> Result<bool, Canceled> {
+        match &self.replayed {
+            Some((_, replay)) => session.proves((&self.doc, replay), at, cells),
+            None => Ok(false),
+        }
     }
 
     /// Replays `readers` and what they read, in the check's own session.
@@ -872,7 +877,7 @@ mod tests {
             ("both", one(&one(&doc, foot), top), true),
         ];
         let row = Decided::of(row);
-        let answers = replay::in_session(tol, &stop, |session| {
+        let answers = replay::in_session(&doc, tol, &stop, |session| {
             edited.each_ref().map(|(what, edited, _)| {
                 let cells = replay::cells_of(edited, &row);
                 let replay = session
@@ -880,7 +885,7 @@ mod tests {
                     .expect("not canceled");
                 let proven =
                     session.proves_by_its_cells((edited, &replay), (union, &row), (true, None));
-                (*what, proven)
+                (*what, matches!(proven, Some(Ok(_))))
             })
         });
         assert_eq!(answers, edited.map(|(what, _, proven)| (what, proven)));
