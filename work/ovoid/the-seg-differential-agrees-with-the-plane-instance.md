@@ -2,11 +2,10 @@
 id: the-seg-differential-agrees-with-the-plane-instance
 kind: unit
 title: a differential of profile::seg against the plane instance agrees over profile's rejection rows, pair-contact rows and reach fuzz
-status: parked
+status: open
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms, a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point]
 ---
 
 

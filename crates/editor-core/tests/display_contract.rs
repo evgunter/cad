@@ -296,7 +296,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Members, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotInDocument, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -306,10 +306,6 @@ test_utils::f6_variants! {
 fn node_standing_display_names_its_content_and_no_door() {
     let node = RecipeNodeId::new(0, tagged(6));
     let cases = [
-        (
-            NodeStanding::NotEvaluated { node },
-            vec!["node 000000000006", "no result", "canceled", "re-evaluate"],
-        ),
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
@@ -1477,7 +1473,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 value: 0.0,
                 k: geom_core::tolerance::DEFAULT_K,
             },
-            vec!["recorded ε", "is not admissible", "at least 1.97e-13 m"],
+            vec!["recorded ε", "is not admissible", "at least 1.37e-12 m"],
         ),
         (
             SnapshotError::ConstraintNotMinted {

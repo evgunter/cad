@@ -17,13 +17,13 @@ use crate::wire::doctored;
 use editor_core::AuthoredNode;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, Axis3, CancelToken, Dimension, DocEdit, DocumentId,
     EntityKind, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, GeomPred, LoopProgram,
     MeasurePrimitive, NamePat, Node, NodeErrorKind, NodeStanding, PersistError, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector,
-    SnapshotError, StableName, Stand, SurfaceKindSet, ValuePayload, VarName, apply, evaluate,
-    select_where,
+    SnapshotError, StableName, Stand, SurfaceKindSet, ValuePayload, VarName, apply, select_where,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -927,10 +927,7 @@ fn r2_a_violated_assertion_is_invisible_to_every_shared_node() {
     for (id, y) in c.stands() {
         let x = a.stand(id);
         assert!(
-            !matches!(
-                x,
-                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
-            ),
+            !matches!(x, Err(NodeStanding::NotInDocument { .. })),
             "shared"
         );
         match (x, y) {

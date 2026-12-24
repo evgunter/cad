@@ -1144,29 +1144,27 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
 }
 
 /// **A nearly osculating node is listed, carried to and certified at
-/// rest, or refuses typed where the band or the arithmetic ends**: the
+/// rest, or escalates where the band ends**: the
 /// unit sphere about `(0, 0, 1)` resting on `z = 0.505x² + 0.495y²` over
 /// `[−0.1, 0.1]²`, whose curvatures at the node are within 1% of the
 /// sphere's, so along its arcs the surfaces cross at a sine of about a
 /// hundredth of the distance from the node in metres.
 ///
-/// - Down to ε 1e-11 the node is listed at the origin with its four arcs,
+/// - Below ε 1e-6 the node is listed at the origin with its four arcs,
 ///   each carried to it, and each arc's whole chord certifies at rest.
 /// - At ε 1e-6 the arcs' transversality over the last window before the
 ///   node's box is in the band, and the pair escalates on it.
-/// - Below 1e-11 it is read (at 5e-12) or refuses at one place (at 7e-12,
-///   4e-12 and 1e-12): limb 3 proves an arc's boxes and links
-///   and does not place its end on the wall's side within ε. `φ`'s
-///   certified width at a point there, about 1e-15, over its slope of
-///   about 2e-3 per metre across the arc, is half of ε at 1e-12, and the
-///   reading needs a certified sign on either side of the end within ε,
-///   so which of them reads turns on where the arc's end rounds
-///   (`work/sectarms/a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung.md`).
+/// - An arc's end on the wall's side is placed at every ε down to 1e-12,
+///   where `φ` changes by about 2e-15 over ε, less than its interval
+///   arithmetic rounds by.
 ///
 /// Red at the default ε against limb 3's transverse slope read at first
 /// order alone (every window of the tube straddles, at every rung, and
 /// the pair refuses `Pinched`), and against the accounting's cells read
-/// on the wall's box alone (it runs out of cells).
+/// on the wall's box alone (it runs out of cells). Red at 3e-12 against
+/// a side's crossing left where its residual first settles, and at 1e-12
+/// against that together with `φ` at a point read in intervals alone,
+/// where either by itself still places the end.
 #[test]
 fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     let wall = separable(
@@ -1186,13 +1184,6 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
             matches!(&read, Err(SectionError::Escalated(e))
                 if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased())),
             "at {eps:e} the arcs cross within the band: {read:?}"
-        );
-        return;
-    }
-    if let (true, Err(SectionError::Unaccounted { cause })) = (eps < 1e-11, &read) {
-        assert!(
-            cause.contains("comes within the tolerance of the carrier's"),
-            "at {eps:e} what is not read is an arc's end: {cause}"
         );
         return;
     }
@@ -1230,15 +1221,14 @@ type Posed<'a> = &'a dyn Fn(f64) -> Surface<f64>;
 /// the sphere, and by a hundredth on the others.
 ///
 /// Red against the wall written along the partner's stored axes: the
-/// sphere's turned frames then leave chords uncertified at rest.
+/// sphere's turned frames then leave chords uncertified at rest. Red at
+/// 1e-12 against a sphere's form read at a point through its stored frame:
+/// the turned ones then refuse on the tube's margin.
 #[test]
 fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
     let eps = Tol::witness().eps();
-    if !(1e-9..=1e-8).contains(&eps) {
-        // Coarser, the sphere's loops close within the band; finer, some
-        // arc's end on the wall's side is not placed, as
-        // [`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]
-        // pins, whatever the frame.
+    if eps > 1e-8 {
+        // The sphere's loops close within the band.
         return;
     }
     let frame = |origin, axis: Vec3<f64>, u: Vec3<f64>, (about, by): (Vec3<f64>, f64)| {
@@ -1303,9 +1293,9 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 /// world's axes: every turned pair then names no ray.
 #[test]
 fn a_node_pair_carries_however_it_is_turned() {
-    if !(1e-9..1e-7).contains(&Tol::witness().eps()) {
-        // Finer, some arc's end on the wall's side is not placed, turned
-        // or not.
+    if Tol::witness().eps() >= 1e-7 {
+        // The arcs cross within the band
+        // ([`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]).
         return;
     }
     let one = geom::Radius::fixture(1.0, Tol::witness());
@@ -1427,10 +1417,17 @@ fn beside_a_side(
 ///
 /// Red against a rung read past the first window that straddles, which
 /// reads up to half as many windows again: the bound is on the windows
-/// whose margin is read, 189 where ε is 1e-8 of the ball's radius.
+/// whose margin is read, 189 where ε is 1e-8 of the ball's radius. Red
+/// where ε is 1e-10 of it against `φ` at a point read in intervals alone:
+/// the loop's start is then not placed.
 #[test]
 fn a_nearly_osculating_node_against_a_side_is_carried_to() {
-    for share in [1e-8, 1e-9, 5e-10] {
+    for share in [1e-8, 1e-9, 5e-10, 3e-10, 1e-10] {
+        // The wall reaches a fifth of the radius out, and the session's box
+        // a kilometre.
+        if 0.2 * band().zero() / share > 1e3 {
+            continue;
+        }
         let (read, (ball, wall, r), (windows, _)) = beside_a_side(share);
         let read = read.unwrap_or_else(|e| panic!("at {share:e} the pair is read: {e:?}"));
         let [node] = read.nodes() else {
@@ -1468,20 +1465,14 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
     }
 }
 
-/// **The same node on a smaller ball, or a larger one, refuses typed at a
-/// bounded cost** ([`beside_a_side`]). Where
-/// ε is 1e-6 of the ball's radius two crossings of the side are within the
-/// band of each other; at 1e-7 the loop's transverse margin is in band;
-/// and at 1e-10 its tube is a graph, and the loop's start is not placed
-/// within ε (between 5e-10 and 1e-10 that turns on how the start rounds).
+/// **The same node on a smaller ball refuses typed at a bounded cost**
+/// ([`beside_a_side`]). Where ε is 1e-6 of the ball's radius two crossings
+/// of the side are within the band of each other, and at 1e-7 the loop's
+/// transverse margin is in band.
 /// At most one arc is asked its certificate, and 560 windows are read.
 #[test]
 fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
-    for (share, expected) in [
-        (1e-6, "a crossing"),
-        (1e-7, "the margin"),
-        (1e-10, "the loop's start"),
-    ] {
+    for (share, expected) in [(1e-6, "a crossing"), (1e-7, "the margin")] {
         let (read, _, (windows, arcs)) = beside_a_side(share);
         let named = match &read {
             Err(SectionError::Pinched { predicate })
@@ -1493,11 +1484,6 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
                 if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased()) =>
             {
                 "the margin"
-            }
-            Err(SectionError::Unaccounted { cause })
-                if cause.contains("comes within the tolerance of the carrier's start") =>
-            {
-                "the loop's start"
             }
             _ => "another answer",
         };

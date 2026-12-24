@@ -490,19 +490,9 @@ pub fn write_step<W: std::io::Write>(
 /// `part21_basic_alphabet_bounds`). Anything else that needs to
 /// mention the alphabet names it without the numbers.
 ///
-/// **The band is a DISCLOSED COPY of one rule.** `step_import`'s
-/// `string_body` is the mirror of this writer on the read path, over
-/// the same paragraph of the same standard. They are stated
-/// separately because the two crates share no dependency but the
-/// kernel, which is no home for a text-format constant
-/// (`docs/DESIGN.md`'s `## Layering`); the edge that does exist runs
-/// the other way and is a DEV-dependency for the round-trip oracle,
-/// which cannot carry a shipped constant. A leaf crate below both
-/// would be the workspace's own precedent (`test-utils`) and is a
-/// heavy answer for one range. If Part 21's alphabet is ever read
-/// differently, both sites move. The identical band in `stl`'s
-/// `SolidName` is NOT this rule and does not move with it (that site
-/// says so).
+/// The band is the writer's alone: `step_import` carries a string as its
+/// file wrote it and has no alphabet to refuse by. The identical band in
+/// `stl`'s `SolidName` is another rule, and does not move with this one.
 fn quoted(s: &str, context: &'static str) -> Result<String, StepExportError> {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('\'');

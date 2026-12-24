@@ -2,10 +2,13 @@
 id: a-fate-cut-along-a-spline-edge-has-no-description-the-door-certifies
 kind: issue
 title: a fate cut along a spline edge hands the edge door a chart description with no image, which it refuses for a spline carrier in either sense
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: sectarms/a-fitted-edge-lies-on-its-glued-face
+pr: 10440
+closed: 2026-12-24
 ---
 
 
@@ -42,3 +45,7 @@ same way. That last was seen once, on a wavier loft, and has no row.
 certifies (on a plane the image is the control net's own coordinates, with
 the same knots and weights), with a Boolean that cuts at one, run forward
 and run back, and the merge's re-chart onto a plane reads the same one.
+
+## Closed (SECTARMS, 2026-12-24)
+
+The edge door derives the image of a spline on any analytic chart, forward or run back, and bounds the edge's distance from it over the whole span, as it bounds a stated image (`StatedChart`, `crates/geom-brep/src/certify.rs`). The fate cut and the merge's re-chart hand on the spec they always did. The row above now builds: the half less the brick across the cut, the half in common with the brick on its own side, and its union with that brick, which cuts nothing and re-charts at the merge (`a_cut_half_against_a_brick_flush_with_its_cut`). The door's own rows are `Stated::Derived` in `pcurve_cache/analytic_net_rows.rs`, and `a_spline_certifies_on_a_planes_chart_with_no_stated_image_run_either_way` in `tests/analytic_rung3_certificate.rs`.

@@ -2739,6 +2739,10 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
     }
 }
 
+/// What [`checks_badge`] says while nothing is found and a check still
+/// runs.
+pub const CHECKS_PENDING: &str = "checks: pending";
+
 /// **How many requirements stand where** ([`crate::nodes::Judged`]), of
 /// those that are not met: what [`checks_badge`] counts ahead of the
 /// findings.
@@ -2823,11 +2827,23 @@ impl RequirementCount {
 /// not a finding, and nor is a requirement whose answer is owed: alone
 /// the badge says pending, and alongside anything counted it says more
 /// may come.
+///
+/// A landing's own checks run at rest too, and until they are in, every
+/// one of them is pending, so the badge says the same of them as of the
+/// coincidence door that follows them.
+///
+/// **`pending` is whether it may say so.** The Checks window's own rows
+/// lose nothing while it does not, so a caller for whom the wait is still
+/// short leaves it out, where there is anything else to say
+/// ([`checks_say`]).
 pub fn checks_badge(
     report: Option<&ChecksReport>,
     refused: Option<&str>,
     requirements: RequirementCount,
+    pending: bool,
 ) -> Badge {
+    let pending = pending
+        && (requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty()));
     let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
     for finding in report.iter().flat_map(|report| &report.findings) {
         *counts
@@ -2843,8 +2859,6 @@ pub fn checks_badge(
         )
         .collect::<Vec<_>>()
         .join(", ");
-    let pending =
-        requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty());
     // What the registry did where it made no report.
     let unmade = match (report, refused) {
         (Some(_), _) => None,
@@ -2853,7 +2867,7 @@ pub fn checks_badge(
     };
     let more = if pending { ", more pending" } else { "" };
     let words = match (found.is_empty(), unmade) {
-        (true, None) if pending => "checks: pending".to_owned(),
+        (true, None) if pending => CHECKS_PENDING.to_owned(),
         (true, None) => "checks: clear".to_owned(),
         (true, Some(unmade)) => format!("checks: {unmade}{more}"),
         (false, None) => format!("checks: {found}{more}"),
@@ -2871,6 +2885,14 @@ pub fn checks_badge(
     Badge::read(Subject::Document, words, tone)
         .opens()
         .detailed(detail)
+}
+
+/// Whether [`checks_badge`] has more to say than that checks are pending
+/// or that they found nothing: a count, or why there is no report.
+#[must_use]
+pub fn checks_say(report: Option<&ChecksReport>, requirements: RequirementCount) -> bool {
+    requirements.counted().next().is_some()
+        || report.is_none_or(|report| !report.findings.is_empty())
 }
 
 /// **What the toolbar says of the parts whose file is not what the
@@ -3085,6 +3107,26 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
             "pending (running at rest, cancelled by the next edit): {}",
             report
                 .pending
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
+
+/// **The Checks window's line while its rows are of an earlier document**
+/// than the one shown.
+pub const BEHIND_LINE: &str = "these were found before the last change";
+
+/// **The Checks window's line for the checks turned off**, `None` where
+/// none is.
+pub fn skipped_line(report: &ChecksReport) -> Option<String> {
+    (!report.skipped.is_empty()).then(|| {
+        format!(
+            "not run (severity Off): {}",
+            report
+                .skipped
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
@@ -3374,6 +3416,18 @@ pub fn check_rows(
     (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
+    check_rows_after(report, (landed, evaluation), current, &[])
+}
+
+/// **[`check_rows`], after `before`**, the rows last read: while there is
+/// no `current`, a finding that had a row among them keeps the acts it had
+/// there, for the window to draw in their place and not to be pressed.
+pub fn check_rows_after(
+    report: &ChecksReport,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    current: Option<Current<'_>>,
+    before: &[CheckRow],
+) -> Vec<CheckRow> {
     let by = report.speaker(landed).within(evaluation);
     let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
@@ -3384,12 +3438,15 @@ pub fn check_rows(
             keys.push(key.clone());
             // Read off `current` only where the finding is its own.
             let ran = current.and_then(|current| current.finding(finding));
-            let offers = ran.map_or_else(Vec::new, |ran| {
-                crate::recourse::offers(Failure::Run(ran)).drawn
-            });
+            let stood = before.iter().find(|row| row.key == key);
+            let offers = match (ran, current, stood) {
+                (Some(ran), ..) => crate::recourse::offers(Failure::Run(ran)).drawn,
+                (None, None, Some(stood)) => stood.offers.clone(),
+                (None, ..) => Vec::new(),
+            };
             // Where the carried assertion is drawn as its control, the
             // headline leaves that act out.
-            let headline = if ran.is_some() {
+            let headline = if ran.is_some() || !offers.is_empty() {
                 finding.headline_beside_its_assertion(by)
             } else {
                 finding.headline(by)
@@ -3784,7 +3841,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 /// when there is nothing to say. Its nodes are said as `doc` holds
 /// them: the landed document the gather was taken of.
 ///
-/// The gather's verdict is a READ: computed once when a pair lands,
+/// The gather's verdict is a READ: computed once for a landed pair,
 /// held by the session, and consulted by a reader deciding what to do
 /// about the product on screen. It is not the outcome of anything the
 /// reader just did — the frame an Open lands on is exactly the frame
@@ -4282,7 +4339,7 @@ mod tests {
 
     /// A run of `doc`.
     fn evaluated(doc: &Doc<ProfileProgram>) -> Evaluation<f64> {
-        pncad::document::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             None,
             &pncad::document::CancelToken::new(),
@@ -4797,10 +4854,6 @@ mod tests {
                 }),
                 BadgeSite::NodeStatus,
             ),
-            (
-                ProductError::Read(NodeStanding::NotEvaluated { node }),
-                BadgeSite::NodeStatus,
-            ),
         ] {
             assert_eq!(
                 badge_site(quiet.kind()),
@@ -5097,7 +5150,7 @@ mod tests {
         let space = Withdrawn {
             held: Held::Space(id),
             cause: AdmissionFault::NotASpace {
-                space: Box::new(doc.spoken_space(id)),
+                space: Box::new(crate::spaces::Stands::at(&doc, id)),
             },
         };
         let two = [gone_body(3), space];

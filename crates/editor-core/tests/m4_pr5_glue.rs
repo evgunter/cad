@@ -29,7 +29,7 @@ use topo::validate_pseudomanifold;
 /// a table is published, and the rows that carry the rule are
 /// `docm8_flat_merged`'s (the corpus walk and the mint-site rows).
 fn run(doc: &ProfileDoc) -> editor_core::Evaluation<f64> {
-    let ev = editor_core::evaluate(
+    let ev = editor_core::test_support::evaluate(
         doc,
         None,
         &editor_core::CancelToken::new(),

@@ -25,3 +25,11 @@ The same reading, `Ruled::ceiling` over the crossing's core, at the finest band.
 - PR 9749's review scanned 59 crossing poses in both orders: 58 rows build at 1e-9 and 34 at 1e-12. Among those that escalate: the rod of radius `0.5` at `0.3` and at `0.5` off the generator, and the rod of radius `10` at `0.6`.
 
 Band P2, that row's: it reaches ordinary poses, not only narrow cones.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`).** At the least admitted
+ε, 1.37e-12, the three rod poses' ceilings are under the band. The two moved
+rods build
+(`the-moved-rods-meets-answer-no-point-within-them-at-the-least-eps`). The
+rod at `π/3` escalates its section on another ruling reading,
+`RulingRead::CutStraddle` over `[-3.87e-11, 3.26e-11]`, and
+`escalates_at_the_finest` pins that.

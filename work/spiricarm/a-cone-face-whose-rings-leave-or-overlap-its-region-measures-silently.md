@@ -12,8 +12,8 @@ opened: 2026-10-11
 
 ## What
 
-`geom_brep::props::curved::cone_face_closed_form` reads a cone face's
-area off the vector area of all its loops. It decides that each loop
+`geom_brep::props::curved::cone_face_contribution` reads a cone face's
+area off its boundary's chart area, summed over all its loops. It decides that each loop
 closes, goes round the axis at most once and meets itself at no vertex,
 and that each ring is contractible, wound against the outer loop and,
 together, no bigger than it (`HolesExceedFace`). It does **not** decide

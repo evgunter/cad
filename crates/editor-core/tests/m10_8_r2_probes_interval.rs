@@ -181,7 +181,7 @@ fn pad_built(
     // The bore joins the body's space where it is drawn.
     let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),

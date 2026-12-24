@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
-blocked_on: [ellipse-to-draws-the-stretched-circle-from-a-point-tip, a-spheroid-face-tessellates-within-its-own-sizing-theorem, a-spheroid-writes-exact-step-as-a-surface-of-revolution]
+blocked_on: [a-spheroid-face-tessellates-within-its-own-sizing-theorem, a-spheroid-writes-exact-step-as-a-surface-of-revolution]
 ---
 
 

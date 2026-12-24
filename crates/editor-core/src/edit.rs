@@ -2983,8 +2983,8 @@ pub enum EditError {
     /// entity kind the seat reads no selection of, a singleton not
     /// naming one entity, or a set out of its stored order (edges sorted and
     /// deduplicated, faces each once). The construction doors
-    /// ([`Node::fillet`], [`Node::chamfer`], [`Node::shell`]) write the
-    /// stored order; a selection that arrives without it is refused
+    /// ([`Node::fillet`], [`Node::chamfer`], [`Node::shell`],
+    /// [`Node::draft`]) write the stored order; a selection that arrives without it is refused
     /// rather than repaired, because a repair would move the content key
     /// behind the caller's back.
     SelectionShape {
@@ -4728,7 +4728,11 @@ impl EditError {
             Self::PickPath { node, slot, at } => {
                 say!(
                     f,
-                    PicksNoPiece(sentence!(by.mention(node), format_args!("'s {slot}")), *at)
+                    PicksNoPiece {
+                        read: sentence!(by.mention(node), format_args!("'s {slot}")),
+                        picks: slot.agree("picks", "pick"),
+                        at: *at,
+                    }
                 )?;
                 tail.recourse(
                     f,
@@ -4742,7 +4746,10 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} is not a selection a document stores: {fault}")
+                    format_args!(
+                        "'s {slot} {} not a selection a document stores: {fault}",
+                        slot.agree("is", "are")
+                    )
                 )?;
                 match fault.count_bound() {
                     Some((entity, holds)) => tail.recourse(
@@ -4753,8 +4760,8 @@ impl EditError {
                         f,
                         format_args!(
                             "author the names in the stored order (an edge set sorted, a face \
-                             set naming each face once), as the fillet, chamfer and shell \
-                             builders do"
+                             set naming each face once), as the fillet, chamfer, shell and \
+                             draft builders do"
                         ),
                     ),
                 }
@@ -4763,7 +4770,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} reads "),
+                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
                     by.operand(read),
                     ", which is not a variable of this document"
                 )?;
@@ -4776,7 +4783,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} reads "),
+                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
                     by.var(source),
                     ", a source whose body is no longer in this document"
                 )?;
@@ -4792,18 +4799,22 @@ impl EditError {
                     by.mention(input),
                     format_args!(
                         " defines {} outputs ({}), so naming it alone does not say which its \
-                     {slot} reads",
+                     {slot} {}",
                         ports.len(),
-                        ports.join(", ")
+                        ports.join(", "),
+                        slot.agree("reads", "read")
                     )
                 )?;
-                tail.recourse(f, format_args!("name the port the {slot} reads"))
+                tail.recourse(
+                    f,
+                    format_args!("name the port the {slot} {}", slot.agree("reads", "read")),
+                )
             }
             Self::DefinesNothing { input, slot } => {
                 say!(
                     f,
                     by.mention(input),
-                    format_args!(" defines nothing a {slot} could read")
+                    format_args!(" defines nothing {}{slot} could read", slot.agree("a ", ""))
                 )?;
                 tail.recourse(f, format_args!("read an operation that defines a value"))
             }
@@ -4967,7 +4978,11 @@ impl EditError {
                     say!(
                         f,
                         by.mention(node),
-                        format_args!("'s {} reads ", by.slot(node.id(), *slot)),
+                        format_args!(
+                            "'s {} {} ",
+                            by.slot(node.id(), *slot),
+                            slot.agree("reads", "read")
+                        ),
                         by.var(var),
                         format_args!(
                             ", which is {} {found}, where it takes {expected}",
@@ -6571,12 +6586,18 @@ impl crate::Say for Maintenance {
             ),
             Self::StrandedRead { node, slot, var } => say!(
                 f,
-                sentence!(by.mention(node), format_args!("'s {slot} reads ")),
+                sentence!(
+                    by.mention(node),
+                    format_args!("'s {slot} {} ", slot.agree("reads", "read"))
+                ),
                 by.var(var),
                 ", which this edit deleted with its operation, so \
                  ",
                 by.mention(node),
-                format_args!(" refuses until the {slot} reads a live value")
+                format_args!(
+                    " refuses until the {slot} {} a live value",
+                    slot.agree("reads", "read")
+                )
             ),
             Self::StrandedSelection {
                 var,
@@ -8917,7 +8938,7 @@ impl Recording<'_, crate::ProfileProgram> {
         };
         let tried = apply_spaced(self.doc(), &raw, None);
         let tried = tried.map_err(|e| self.end(e))?;
-        let solved = crate::evaluate(&tried.doc, self.served, cancel, opts, self.tol);
+        let solved = self.solved(&tried.doc, opts, cancel);
         let along = match crate::SolvedPoses::of(&tried.doc, &solved).fault(placement) {
             Some(crate::MateFault::NoChart {
                 why: crate::NoChartWhy::SlidesDoNotSpan { write, .. },
@@ -8996,12 +9017,8 @@ impl Recording<'_, crate::ProfileProgram> {
         read: &'r std::cell::OnceCell<crate::Evaluation<f64>>,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> &'r crate::Evaluation<f64> {
-        use crate::NodeStanding::{NotEvaluated, NotInDocument};
         let held = |ev: &crate::Evaluation<f64>, id| {
-            !matches!(
-                ev.stand(id),
-                Err(NotEvaluated { .. } | NotInDocument { .. })
-            )
+            !matches!(ev.stand(id), Err(crate::NodeStanding::NotInDocument { .. }))
         };
         match self.served {
             Some(ev)
@@ -9024,7 +9041,22 @@ impl Recording<'_, crate::ProfileProgram> {
         opts: &crate::EvalOptions,
         cancel: &crate::CancelToken,
     ) -> crate::Evaluation<f64> {
-        crate::evaluate(self.doc(), self.served, cancel, opts, self.tol)
+        self.solved(self.doc(), opts, cancel)
+    }
+
+    /// `doc` evaluated, or, where the run stopped, as much of it as
+    /// settled: a gesture reads where a copy stands, and where the run
+    /// did not get to it the gesture refuses as it does where nothing
+    /// stands there.
+    fn solved(
+        &self,
+        doc: &Doc<crate::ProfileProgram>,
+        opts: &crate::EvalOptions,
+        cancel: &crate::CancelToken,
+    ) -> crate::Evaluation<f64> {
+        let served = self.served.map(|ev| ev as &dyn crate::PriorRun<f64>);
+        crate::evaluate(doc, served, cancel, opts, self.tol)
+            .unwrap_or_else(|stopped| stopped.settled_alone())
     }
 }
 
@@ -11998,13 +12030,20 @@ mod tests {
 /// **The sentence a pick that picks no piece is refused in**
 /// ([`pick_fault`]'s answer), its subject the read refused: the edit
 /// door's seat, the product slot's read, the load door's variable.
-pub(crate) struct PicksNoPiece<S>(pub(crate) S, pub(crate) Option<usize>);
+pub(crate) struct PicksNoPiece<S> {
+    /// The read refused.
+    pub(crate) read: S,
+    /// The verb, agreeing with it.
+    pub(crate) picks: &'static str,
+    /// The step of the path that names no piece.
+    pub(crate) at: Option<usize>,
+}
 
 impl<S: crate::Put> crate::Put for PicksNoPiece<S> {
     fn put(self, f: &mut Sentence) {
-        crate::Put::put(self.0, f);
-        let _ = f.write_str(" picks no piece: ");
-        let _ = match self.1 {
+        crate::Put::put(self.read, f);
+        let _ = write!(f, " {} no piece: ", self.picks);
+        let _ = match self.at {
             Some(at) => write!(
                 f,
                 "step {} of its path names no one operand of the assemble the walk reaches",
@@ -12078,7 +12117,14 @@ impl crate::Say for ProductReadFault {
                 "it reads a body that reads an index, which is one member at each value; the \
                  product reads a family its binder yields",
             ),
-            Self::Path { at } => say!(f, PicksNoPiece("it", *at)),
+            Self::Path { at } => say!(
+                f,
+                PicksNoPiece {
+                    read: "it",
+                    picks: "picks",
+                    at: *at
+                }
+            ),
         }
     }
 }

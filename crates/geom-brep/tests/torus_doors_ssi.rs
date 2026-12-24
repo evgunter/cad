@@ -357,7 +357,7 @@ fn the_germ_rows_two_donuts() {
             "tangent (TorusTorus)",
             "1 loops",
         ],
-        &[(1e-12, 5, "step budget")],
+        &[(test_utils::least_eps(), 5, "step budget")],
     );
 }
 

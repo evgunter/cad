@@ -10,7 +10,7 @@ use core::cmp::Ordering;
 
 use interval_transcendentals::DInterval;
 
-use super::Dyadic;
+use super::{Dyadic, Expansion};
 
 /// **A commutative ring an exact predicate is evaluated in.** An
 /// instance holds the real value a polynomial in finite `f64`
@@ -36,6 +36,17 @@ pub trait ExactRing: Clone {
     /// `−self`.
     #[must_use]
     fn negated(&self) -> Self;
+    /// `self · v` by a finite coordinate.
+    #[must_use]
+    fn scaled(&self, v: f64) -> Self {
+        self.times(&Self::coord(v))
+    }
+    /// The same value in the instance's shortest form, which only its cost
+    /// reads: an [`Expansion`]'s products cost their factors' lengths.
+    #[must_use]
+    fn compressed(&self) -> Self {
+        self.clone()
+    }
 }
 
 /// `a − b`, component by component.
@@ -81,6 +92,73 @@ pub fn cross<R: ExactRing>(a: &[R; 3], b: &[R; 3]) -> [R; 3] {
 #[must_use]
 pub fn det3<R: ExactRing>(a: &[R; 3], b: &[R; 3], c: &[R; 3]) -> R {
     dot(a, &cross(b, c))
+}
+
+/// **A first harmonic's terms across a plane**: `A² + B² − D²` and
+/// `[A, B, D]`, as [`super::harmonic_belly`] names them, from the stored
+/// data alone. The one body of the expansions' reading and of the dyadic
+/// one ([`super::harmonic_belly_dyadic`]).
+#[must_use]
+pub(super) fn harmonic_terms<R: ExactRing>(
+    curve: &crate::StoredHarmonic<f64>,
+    o: [f64; 3],
+    n: [f64; 3],
+) -> (R, [R; 3]) {
+    let crate::StoredHarmonic {
+        at,
+        axis: w,
+        u_ref: u,
+        semi: (a, b),
+        phase: (c0, s0),
+    } = *curve;
+    let product = |x: f64, y: f64| R::coord(x).scaled(y);
+    let big_a = product(u[0], n[0])
+        .plus(&product(u[1], n[1]))
+        .plus(&product(u[2], n[2]))
+        .scaled(a)
+        .compressed();
+    // `w · (u × n)`, its six products apart, as `triple_product` sums them.
+    let mut across = R::int(0);
+    for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
+        across = across.plus(&product(u[j], n[k]).scaled(w[i]));
+        across = across.minus(&product(u[k], n[j]).scaled(w[i]));
+    }
+    let big_b = across.scaled(b).compressed();
+    let mut d = R::int(0);
+    for i in 0..3 {
+        d = d.plus(&product(at[i], n[i])).minus(&product(o[i], n[i]));
+    }
+    let d = d
+        .minus(&big_a.scaled(c0))
+        .minus(&big_b.scaled(s0))
+        .compressed();
+    let squares = big_a
+        .times(&big_a)
+        .plus(&big_b.times(&big_b))
+        .minus(&d.times(&d));
+    (squares, [big_a, big_b, d])
+}
+
+/// **The depressed quartic's `Δ` and `D`**
+/// ([`super::quartic_sign_algebra`]'s formula). The one body of the
+/// expansions' reading and of the dyadic one
+/// ([`super::quartic_sign_algebra_dyadic`]).
+#[must_use]
+pub(super) fn quartic_terms<R: ExactRing>(p: f64, q_hat: f64, s: f64) -> [R; 2] {
+    let square = |x: f64| R::coord(x).scaled(x);
+    let (p2, q2, s2) = (square(p), square(q_hat), square(s));
+    let mut disc = s2.scaled(s).scaled(256.0);
+    for term in [
+        p2.times(&s2).scaled(-128.0),
+        q2.scaled(p).scaled(s).scaled(144.0),
+        q2.times(&q2).scaled(-27.0),
+        p2.times(&p2).scaled(s).scaled(16.0),
+        p2.times(&q2).scaled(p).scaled(-4.0),
+    ] {
+        disc = disc.plus(&term.compressed());
+    }
+    let depth = p2.scaled(-16.0).plus(&R::coord(s).scaled(64.0));
+    [disc.compressed(), depth.compressed()]
 }
 
 /// The sign an enclosure decides: `None` where it holds zero and is not
@@ -140,6 +218,51 @@ impl ExactRing for Dyadic {
 
     fn negated(&self) -> Self {
         Self::negated(self)
+    }
+}
+
+/// Exact while every product's lowest bit is at or above the least
+/// subnormal and nothing overflows, which the caller checks on its inputs
+/// (`super::kept_exactly`, [`super::quartic_sign_algebra`]) and on the
+/// answer's finiteness.
+impl ExactRing for Expansion {
+    fn coord(v: f64) -> Self {
+        let mut out = Self::default();
+        out.add(v);
+        out
+    }
+
+    /// `v` is within `2⁵³`, so it is a double.
+    fn int(v: i64) -> Self {
+        debug_assert!(v.unsigned_abs() <= 1 << 53, "{v} is no double");
+        #[allow(clippy::cast_precision_loss)]
+        Self::coord(v as f64)
+    }
+
+    fn plus(&self, o: &Self) -> Self {
+        let mut out = self.clone();
+        out.add_expansion(o);
+        out
+    }
+
+    fn minus(&self, o: &Self) -> Self {
+        self.plus(&o.negated())
+    }
+
+    fn times(&self, o: &Self) -> Self {
+        Self::times(self, o)
+    }
+
+    fn negated(&self) -> Self {
+        Self::negated(self)
+    }
+
+    fn scaled(&self, v: f64) -> Self {
+        Self::scaled(self, v)
+    }
+
+    fn compressed(&self) -> Self {
+        Self::compressed(self)
     }
 }
 

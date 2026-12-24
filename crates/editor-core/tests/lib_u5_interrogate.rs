@@ -54,11 +54,11 @@ use crate::fixture;
 use crate::fixture::len;
 use editor_core::NodeStanding;
 use editor_core::pose::{PoseDef, PoseRole, PoseValue, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, InterrogateError, Node, Operand, OperandSlot, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, VarKind, all_edges, all_faces, all_vertices, denotation,
-    edge_carrier_kind, edge_frame, entity_pose, evaluate, face_carrier_kind, face_frame,
-    vertex_position,
+    edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, vertex_position,
 };
 use geom_core::Tol;
 

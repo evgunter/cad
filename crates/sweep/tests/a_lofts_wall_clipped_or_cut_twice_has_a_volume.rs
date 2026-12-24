@@ -291,8 +291,12 @@ fn weighed(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
 
 /// The widest half-width a piece here may have, of its volume. An image read
 /// over more than its edge widens the bracket to a quarter of the volume and
-/// more, which holds any answer; the pieces' own stay under a sixtieth.
-const WIDEST: f64 = 0.05;
+/// more, which holds any answer; the pieces' own go by ε, and stay under two
+/// thirds of this at 1e-6 and at 1e-9.
+///
+fn widest() -> f64 {
+    1e-6 + 3e4 * tol().eps()
+}
 
 /// `body` is `loft` inside `sides`, to a bracket that says so, and its mesh
 /// closes: its half-width.
@@ -303,7 +307,7 @@ fn held(what: &str, body: &AtRestBody<f64>, loft: Loft, sides: &[Half]) -> f64 {
         "{what}: {volume} ± {pad:e}, and the clipped sections integrate to {want}"
     );
     assert!(
-        pad <= WIDEST * want,
+        pad <= widest() * want,
         "{what}: ± {pad:e} says little of {want}"
     );
     let mesh = mesh::tessellate(body, 0.05, tol()).expect("the piece tessellates");
@@ -442,9 +446,13 @@ fn a_nearly_symmetric_knotted_barrel_is_clipped() {
     }
 }
 
-/// **A clipped piece thinning from 0.4 to 10 ε** holds its closed form for
-/// as long as the cut builds; where the cut is too near the belly's top to
-/// tell it from touching, it refuses by name and no body comes out.
+/// The widest half-width a thinning piece may have, of its volume.
+const THIN: f64 = 0.03;
+
+/// **A clipped piece thinning from 0.4 to 10 ε** holds its closed form, and
+/// its mesh closes: at every zero while it is a millimetre wide, and on to
+/// 1e6 ε at a fine one. Nearer the belly's top the cut may refuse, and only
+/// as undecided whether the box's face passes the edge or touches it.
 ///
 /// Red against: a thin piece's volume lost to its half-width's floor, or a
 /// cut that builds a body of the wrong volume near the touch.
@@ -452,8 +460,7 @@ fn a_nearly_symmetric_knotted_barrel_is_clipped() {
 fn a_clipped_belly_thins_to_nothing() {
     let eps = tol().eps();
     let loft = BARREL.body();
-    let mut held_to = f64::INFINITY;
-    for width in [0.4, 1e-2, 1e-4, 1e4 * eps, 1e2 * eps, 10.0 * eps] {
+    for width in [0.4, 1e-2, 1e-4, 1e4 * eps, 10.0 * eps] {
         // On the piece `r − c = width − 0.4 s²` and the section is `2 r`
         // wide, `s` the height off the middle.
         let s = (width / 0.4).sqrt();
@@ -467,16 +474,23 @@ fn a_clipped_belly_thins_to_nothing() {
                     "{width:e} wide: {volume:e} ± {pad:e} against {want:e}"
                 );
                 assert!(
-                    pad < want,
-                    "{width:e} wide: ± {pad:e} says nothing of {want:e}"
+                    pad <= THIN * want,
+                    "{width:e} wide: ± {pad:e} says little of {want:e}"
                 );
-                held_to = held_to.min(width);
+                let mesh = mesh::tessellate(&piece, 0.05, tol()).expect("the piece tessellates");
+                mesh::validate::check_mesh(&mesh)
+                    .unwrap_or_else(|e| panic!("{width:e} wide: the mesh: {e:?}"));
             }
-            Err(e) => assert!(
-                !matches!(e, BooleanError::ResultInvalid { .. }),
-                "{width:e} wide refuses at its cut, not at its result: {e:?}"
-            ),
+            Err(e) => {
+                assert!(
+                    width < (1e6 * eps).min(1e-3),
+                    "{width:e} wide is no touch, and builds: {e:?}"
+                );
+                assert!(
+                    matches!(e, BooleanError::Escalated { .. }),
+                    "{width:e} wide refuses as a near touch: {e:?}"
+                );
+            }
         }
     }
-    assert!(held_to <= 1e-2, "the cut builds a centimetre from the top");
 }

@@ -2,8 +2,10 @@
 id: python-check-reason-speaks-escalated-at-build-where-the-kernel-says-at-rest
 kind: issue
 title: CheckFinding.reason speaks an escalated at-rest finding at Reading::Build where the kernel's own sentence uses Reading::AtRest
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
+pr: 10517
 priority: P3
 cost: E
 ---
@@ -22,3 +24,9 @@ only `errors.first()`, and `py/mesh.rs` `tessellate_err` picks `AtRest` too.
 
 What fixing it is: a `CheckEvidence::reason()` in editor-core that holds each arm's sentence at
 its own reading, which the binding then projects.
+
+## Closed
+
+PR 10517 retires `CheckEvidence::Escalated` and `Unsupported`, so there is no
+such finding to speak at two readings. `NotAtRest`, the arm left, is read at
+rest on both sides.

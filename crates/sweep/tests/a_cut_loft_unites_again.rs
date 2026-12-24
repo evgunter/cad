@@ -96,11 +96,11 @@ fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
 /// face inside a face of their own.** Two of its cut edges are splines lying
 /// in that plane. United with the brick across the plane it holds both
 /// volumes. Less that brick, and in common with the one on its own side, it
-/// is itself: the cut edges have to be drawn on the brick's face, where the
-/// edge door reads no image of a spline
-/// (`work/splice/a-fate-cut-along-a-spline-edge-has-no-description-the-door-certifies.md`),
-/// and both refuse there, typed. Red where either builds: hold it to the
-/// half's volume then.
+/// is itself: the cut edges are drawn on the brick's face, their images
+/// there derived from the splines and bounded over each span. Red against
+/// an edge door that derives no image of a spline: the first three
+/// operations refuse `Euler(DescriptionUncertified)`, and the union with
+/// the brick that holds the half refuses `OneRecordUncertified`.
 #[test]
 fn a_cut_half_against_a_brick_flush_with_its_cut() {
     let tol = Tol::witness();
@@ -116,21 +116,14 @@ fn a_cut_half_against_a_brick_flush_with_its_cut() {
     holds(&half, in_half, tol);
     let united = built(topo::union(&half, &other, tol));
     holds(&united, 4.87 * 100.0 + in_half, tol);
-    for refused in [
+    for itself in [
         topo::subtract(&half, &other, tol),
         topo::intersect(&half, &own, tol),
     ] {
-        assert!(
-            matches!(
-                refused,
-                Err(BooleanError::Euler(
-                    topo::EulerOpError::DescriptionUncertified {
-                        error: geom_brep::CertifyError::Unimplemented,
-                        ..
-                    }
-                ))
-            ),
-            "{refused:?}"
-        );
+        holds(&built(itself), in_half, tol);
     }
+    // The brick on the half's own side holds it, and is the union: the two
+    // coplanar faces merge, their spline edges restated on the plane.
+    let held = built(topo::union(&half, &own, tol));
+    holds(&held, 5.13 * 100.0, tol);
 }

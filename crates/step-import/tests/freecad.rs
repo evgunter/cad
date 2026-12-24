@@ -236,7 +236,7 @@ fn assert_sub_tolerance_obligation(row: &str) {
     let mut refused = Vec::new();
     for name in FREECAD_FIXTURES {
         match import_step(
-            &freecad_fixture(name),
+            freecad_fixture(name),
             &ImportOptions::default(),
             Tol::witness(),
         ) {
@@ -995,7 +995,7 @@ fn refusals_survive_the_dialect_relaxations() {
     // used to refuse here imports with the same census it has when the
     // same edge is stated `.T.`.
     let stated = import_step(
-        &freecad_fixture("box"),
+        freecad_fixture("box"),
         &ImportOptions::default(),
         Tol::witness(),
     )
@@ -1136,7 +1136,7 @@ fn refusals_survive_the_dialect_relaxations() {
             ),
         )
     };
-    let placed = import_step(&both("5."), &ImportOptions::default(), Tol::witness())
+    let placed = import_step(both("5."), &ImportOptions::default(), Tol::witness())
         .expect("one rigid placement over all of the file's content applies");
     let StepImport::Solid { body: moved, .. } = &placed else {
         panic!("a solid");
@@ -1455,7 +1455,7 @@ fn the_assembly_record_retains_the_occurrence_structure() {
 #[test]
 fn the_assembly_record_covers_a_file_that_places_nothing() {
     let imported = import_step(
-        &freecad_fixture("compound_two"),
+        freecad_fixture("compound_two"),
         &ImportOptions::default(),
         Tol::witness(),
     )

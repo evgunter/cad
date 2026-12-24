@@ -12,7 +12,7 @@
 //! asserted to FIRE, so the pin cannot go vacuous. A planar-only body
 //! (`topo`'s `rim_dim_boolean_twins`) never reaches either, nor the
 //! germ plane normal a plane × cylinder join reads
-//! (`topo::GermJoinRead::PlaneNormal`), which the same pipe boring a plate pins
+//! (`topo::GermJoinUnraisedRead::PlaneNormal`), which the same pipe boring a plate pins
 //! beside them.
 //!
 //! **The nightly executes this suite; the PR gate only builds it**: it is
@@ -206,27 +206,27 @@ fn bore_margins(scale: f64, name: geom_core::Predicate) -> Vec<f64> {
 
 /// **The bore's carrier-direction read is decided at the model's
 /// scale.** A plate face's normal where the join sections the wall
-/// (`topo::GermJoinRead::PlaneNormal`) is unit at rest, a pure number, levered
+/// (`topo::GermJoinUnraisedRead::PlaneNormal`) is unit at rest, a pure number, levered
 /// by the joined germ sites' reach from the plate face's origin, which
 /// here is the radius. So every margin is `scale`, and they sit `1e3`
 /// apart between the twins; the bare norm reads `1` at both.
 #[test]
 fn the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales() {
     // Pinned red at every row: the millimetre bore decides no
-    // `topo::GermJoinRead::PlaneNormal` at all
+    // `topo::GermJoinUnraisedRead::PlaneNormal` at all
     // (`work/honejoin/the-millimetre-bore-decides-no-germ-plane-normal.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the bore's carrier directions",
-        &["the bore decides topo::GermJoinRead::PlaneNormal at 1e-3"],
+        &["the bore decides topo::GermJoinUnraisedRead::PlaneNormal at 1e-3"],
         the_bores_carrier_directions_row,
     );
 }
 
 /// The row [`the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales`] runs.
 fn the_bores_carrier_directions_row() {
-    for name in [topo::GermJoinRead::PlaneNormal.erased()] {
+    for name in [topo::GermJoinUnraisedRead::PlaneNormal.erased()] {
         for scale in [1e-3, 1.0] {
             let margins = bore_margins(scale, name);
             assert!(!margins.is_empty(), "the bore decides {name} at {scale:e}");

@@ -27,8 +27,7 @@ point against a closed boundary has two readers, with two in-band stories
 piece) and two sets of work bounds.
 
 Not the same class, and not part of this row: the planar loops in model
-space (`splitting/containment.rs` `point_in_vertex_polygon` and
-`point_in_loop`, whose arc members count their crossings through
+space (`containment.rs` `polygon_walk` and `point_in_loop`, whose arc members count their crossings through
 `PiecedArc::crossings`) and the point-in-face door's model-space ray cast
 (`validate.rs` reports its `GRAZED` ending) read in a plane in space, not in
 a chart, by the same `ray_walk`; `cell_region` draws no polygon at all.

@@ -74,3 +74,29 @@ to the depth floor, refused on main in every pose
 This row stays open for the vertex case: it closes when the taper is
 `Embedded` in every pose, which needs that corner read and then the
 vertex routing.
+
+## 2026-12-23: an edge case with no length in the certificate (fix pass on PRs 8537 and 8634)
+
+Evidence for the edge case, which is not closed for every shape. The
+body is `no_lever::the_lid`
+(`crates/topo/src/near_run_bodies/no_lever.rs`) at `phi` of five bands,
+clear by 2.2 bands: `S` leaves the plate `P` about an edge one long and
+turns 175° at each of its ends. As built, `f64`, default ε, the pair
+`S`, `P` alone:
+
+| `P`'s corner at each end of the edge | pair budget | read |
+|---|---|---|
+| 176° (the row's) | 4,096 | `Embedded`, 64 splits |
+| 177.5° | 4,096 | `Embedded`, 57 splits |
+| 180°, the two edges in line | 8,192 | `Budget(Pairs)`, 8,189 splits |
+| 190° | 8,192 | `Budget(Pairs)`, 8,189 splits |
+
+The last two bodies are as valid as the first two. Main refuses all four.
+So a length is not all that stops such a pair: at a straight or a reflex
+corner of the wider face something else leaves the cells at the edge's
+ends undecided. Not traced, and not read at the full budget of 65,536.
+
+It is sensitive to the charts too. With the first body's two charts
+started along another edge of each face, the same pair spent a budget of
+1,024 pairs in four of the five poses (as built, one of 8,192 too), where it takes 64 to 223 splits
+with both started along the shared edge.

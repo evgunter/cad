@@ -64,6 +64,16 @@ pub(crate) fn sheet(chart: &NurbsSurface<f64>, uv: &[(f64, f64)]) -> (Body<f64>,
     holed_sheet(chart, uv, &[])
 }
 
+/// [`sheet`] with a corner on a side of the chart that is a point: `turn`
+/// ends at another place of that side than it starts at, the same point of
+/// space.
+pub(crate) fn sheet_round_a_point(
+    chart: &NurbsSurface<f64>,
+    turn: &[(f64, f64)],
+) -> (Body<f64>, FaceKey) {
+    sheet_of_turns(chart, turn, &[])
+}
+
 /// A body of one vertex at `at` of `chart`, its face's surface that chart,
 /// and its loop.
 pub(crate) fn seeded<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
@@ -122,6 +132,15 @@ fn holed_sheet(
     uv: &[(f64, f64)],
     rings: &[&[(f64, f64)]],
 ) -> (Body<f64>, FaceKey) {
+    sheet_of_turns(chart, &[uv, &uv[..1]].concat(), rings)
+}
+
+/// [`holed_sheet`] whose outer sides are `outer`'s, first point to last.
+fn sheet_of_turns(
+    chart: &NurbsSurface<f64>,
+    outer: &[(f64, f64)],
+    rings: &[&[(f64, f64)]],
+) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let (u_lo, u_hi) = chart.knot_values_u().domain();
     let within = |(u, v): (f64, f64)| (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
@@ -129,7 +148,7 @@ fn holed_sheet(
         let (u, v) = within(p);
         chart.eval(u, v)
     };
-    let (mut body, seed, lone) = seeded(chart.clone(), within(uv[0]));
+    let (mut body, seed, lone) = seeded(chart.clone(), within(outer[0]));
     // The iso lane's line limb reads the whole row or column, so a side
     // along a creased one, or off both iso directions, states its image
     // as a general degree-1 curve, which certifies over its own span.
@@ -172,12 +191,12 @@ fn holed_sheet(
     };
     let turn = |poly: &[(f64, f64)]| [poly, &poly[..1]].concat();
     let site = MevSite::Lone { r#loop: lone };
-    let (face, made) = round(&mut body, seed, &turn(uv), site, side);
+    let (face, made) = round(&mut body, seed, outer, site, side);
     for ring in rings {
-        // `made[k]` ends at `uv[k + 1]`: the strut leaves `uv[2]`, on the
-        // new face's half back to `uv[1]`.
+        // `made[k]` ends at `outer[k + 1]`: the strut leaves `outer[2]`, on
+        // the new face's half back to `outer[1]`.
         let he = made[1].he_minus;
-        let (to, spec) = side(&body, face, uv[2], ring[0]);
+        let (to, spec) = side(&body, face, outer[2], ring[0]);
         let strut = body
             .mev(MevSite::Fan { he1: he, he2: he }, to, spec, tol)
             .unwrap();

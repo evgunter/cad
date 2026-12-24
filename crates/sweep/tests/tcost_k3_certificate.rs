@@ -232,12 +232,24 @@ fn exhausting_lofts(what: &str, unit: f64, got: &Result<Body<f64>, sweep::LoftEr
 /// the box; its cover, the net, does not, and no point of it is past, so
 /// the box refuses it as a limit
 /// (`work/boxes/a-spline-faces-cover-is-its-whole-control-net.md`). Its
-/// size is fixed, so the arm is the same at every ε row. *Breaks if* the
-/// box reads a spline face's net as points of it (then past the box) or
-/// admits a cover past it.
+/// size is fixed, so the arm is the same at every ε row but the least:
+/// there the session-box door reads a carrier's stored extent against the
+/// box itself, and the prism's arcs of radius 900 m, centred 636 m up,
+/// reach 1,536 m, so an arc's certification refuses first, by its centre.
+/// *Breaks if* the box reads a spline face's net as points of it (then
+/// past the box) or admits a cover past it.
 #[test]
 fn the_exhausting_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit() {
     let s = crate::common::FAR_END / EXHAUSTING_REACH * EXHAUSTING;
+    let tol = Tol::witness();
+    if tol.eps() <= test_utils::least_eps() {
+        let got = try_arc_prism_at(s, 0.0).map(|_| ());
+        assert!(
+            format!("{got:?}").contains("PastRoundingReach { past: PastReach { what: Centre"),
+            "the least ε: an arc's centre is refused by its extent: {got:?}"
+        );
+        return;
+    }
     crate::common::refused_as_a_session_box_limit(
         "the exhausting prism, crest at the far end",
         EXHAUSTING_NET_REACH / EXHAUSTING * s,

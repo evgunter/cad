@@ -212,7 +212,7 @@ pub(crate) fn tetra_step_with(m: Option<f64>) -> String {
 #[test]
 fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
     let StepImport::Solid { body, .. } =
-        import_step(&tetra_step(), &ImportOptions::default(), Tol::witness())
+        import_step(tetra_step(), &ImportOptions::default(), Tol::witness())
             .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
     else {
         panic!("the tetrahedron is a solid")
@@ -350,7 +350,7 @@ const NORMALS: [(f64, f64, f64); 6] = [
 #[test]
 fn a_jogged_diagonal_keeps_its_general_row() {
     let tol = Tol::witness();
-    let StepImport::Solid { body, .. } = import_step(&tetra_step(), &ImportOptions::default(), tol)
+    let StepImport::Solid { body, .. } = import_step(tetra_step(), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
     else {
         panic!("the tetrahedron is a solid")

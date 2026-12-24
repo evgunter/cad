@@ -42,7 +42,7 @@ fn a_wall_at_its_required_clearance_holds() {
         }
         let operand = finished("the box", b, tol);
         let outer = operand.faces().map(|(k, _)| k).next().unwrap();
-        let shelled = crate::shell(&operand, WALL, tol).unwrap();
+        let shelled = crate::shell(&operand, WALL, tol, geom_core::WorkAllowance::ONE).unwrap();
         let inner = shelled.naming.inner_of(outer).unwrap();
         let body = &*shelled.body;
         let side = |face, which| {

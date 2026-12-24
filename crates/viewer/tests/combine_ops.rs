@@ -4267,7 +4267,7 @@ fn drawn_volume(session: &mut DocSession, tol: Tol) -> f64 {
     session.pump();
     let (landed, _) = session.landed_pair().expect("a run landed");
     let doc = crate::fixture::assemble_world_copies(landed.clone());
-    let ev = pncad::document::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &pncad::document::CancelToken::new(),

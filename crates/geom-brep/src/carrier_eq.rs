@@ -1177,7 +1177,7 @@ fn data_rungs<T: Decide>(
             unreachable!("every curved kind's ladder reads at least one datum")
         }
         IdentityLadder::Undecided(diag) => Err(CarrierEqError::Undecided {
-            coincidence: CoincidenceMeasure::not_zero(diag),
+            coincidence: CoincidenceMeasure::not_zero(diag.erased()),
             // The alignment this traversal was run under.
             relation: same,
         }),

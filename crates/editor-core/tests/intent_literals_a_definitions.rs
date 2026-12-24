@@ -21,12 +21,13 @@ use crate::fixture::{Recorder, insert, len, on_frame, prism_edges, square};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box, seed_env};
 use editor_core::persist::SnapshotError;
 use editor_core::stackup::{SensitivityOutcome, sensitivities};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CarryForwardDoor, Dimension, Distribution, DocEdit, DocumentId, EditError,
     EvalError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, InlineError, Maintenance,
     Node, NodeErrorKind, ParamBox, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId,
-    SeedError, UnitSym, VarDecl, VarId, VarName, analysis::var_env_over, apply, evaluate,
-    expr::ParamValue, inline, load, save,
+    SeedError, UnitSym, VarDecl, VarId, VarName, analysis::var_env_over, apply, expr::ParamValue,
+    inline, load, save,
 };
 use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::test_support::RawEnds as _;

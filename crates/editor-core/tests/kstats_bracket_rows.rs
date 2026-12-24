@@ -24,10 +24,11 @@ use crate::fixture;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
     FreeValue, FreeVar, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId,
-    VarName, evaluate,
+    VarName,
 };
 use fixture::resolver::{PartStore, with_resolver};
 use fixture::{insert, len, on_frame, run, square, step};
@@ -106,8 +107,11 @@ const PRE_PASS: usize = 56;
 /// mint and at the gate's re-certification, asks the session box of the
 /// edge first (`geom_brep::SessionBoxRead::Reach`): 24 more, and reads the edge's two
 /// faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`, one decision
-/// on a straight edge): 24 more.
-const EXTRUDE_LOG: usize = 929;
+/// on a straight edge): 24 more. After its box, each of those
+/// certifications asks the one length a line carrier stores, its axis
+/// point's distance from the box's centre, against the rounding reach
+/// (`geom_brep::SessionBoxRead::StoredReach`): 24 more.
+const EXTRUDE_LOG: usize = 953;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
 const LANE_OP: usize = 51;
@@ -118,9 +122,14 @@ const PLACEMENT_LOG: usize = 0;
 /// Each instance's own op: its pin, values on the world's axes composed
 /// as a motion (reading no pose and deciding no margin). The copy shares
 /// the part's product body under that motion, so it builds nothing, and
-/// it decides one thing: the placing door's ask of where the copy stands
-/// in its space (`geom_brep::SessionBoxRead::Reach`, `topo::session_box_at`).
-const INSTANCE_LOG: usize = 1;
+/// it decides nineteen things: the placing door's ask of where the copy
+/// stands in its space (`geom_brep::SessionBoxRead::Reach`, `topo::session_box_at`), and
+/// then of the stored extent of each of the box's six plane carriers and
+/// of its twelve certified edges' line carriers, each an origin, against
+/// the session box scaled by the run's reach
+/// (`geom_brep::SessionBoxRead::StoredReach`): a motion places an edge's carrier where
+/// no certification asked it.
+const INSTANCE_LOG: usize = 19;
 
 /// Two instances, both pinned to the world, so both ops do the same
 /// work. `o` reaches the part they copy.
@@ -171,9 +180,10 @@ fn the_instantiate_log_is_schedule_independent() {
 
 /// **A part inside a part**: two nested part evaluations, shielded. The
 /// outer instantiate nodes' logs are their own op's — equal to each
-/// other and to the same document under the parallel schedule — and,
-/// like a leaf's, one decision: a copy of the middle assembly's two
-/// solids shares them, and its placement asks once where it stands.
+/// other and to the same document under the parallel schedule: a copy
+/// of the middle assembly's two solids shares them, its placement asks
+/// once where it stands, and then asks the six plane carriers of each
+/// of its two boxes against the rounding reach, `1 + 2·6`.
 #[test]
 fn a_part_inside_a_part_keeps_the_outer_log_its_own_under_both_schedules() {
     let mut store = PartStore::default();
@@ -188,7 +198,8 @@ fn a_part_inside_a_part_keeps_the_outer_log_its_own_under_both_schedules() {
     let seq = logs(&run(&top, &opts), &top_ids);
     assert_eq!(seq[0], seq[1], "the two outer instances differ: {seq:?}");
     assert_eq!(
-        seq[0], INSTANCE_LOG,
+        seq[0],
+        1 + 2 * (INSTANCE_LOG - 1),
         "the outer op's own log over a two-solid part, and its pin's"
     );
     let par = logs(
@@ -241,8 +252,14 @@ fn a_cancelled_run_leaves_the_next_runs_logs_and_the_frame_stack_intact() {
         };
         let token = CancelToken::new();
         token.cancel();
-        let canceled = evaluate::<f64>(&doc, None, &token, &opts, Tol::witness());
-        assert_eq!(canceled.outcome, editor_core::EvalOutcome::Canceled);
+        let canceled = editor_core::test_support::evaluate_to_a_stop::<f64>(
+            &doc,
+            None,
+            &token,
+            &opts,
+            Tol::witness(),
+        );
+        assert_eq!(canceled.halted(), Some(editor_core::Halted::Canceled));
         // What the next run's out-of-bracket decisions land in is a
         // fresh outer frame: a leaked frame would sit beneath it and
         // change nothing here, so the direct read is the node logs.

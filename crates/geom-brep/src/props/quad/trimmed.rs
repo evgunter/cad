@@ -15,7 +15,7 @@ use super::cells::{
 };
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_slice, grid_slice_at,
-    grid_vec, knots_inside, newton_cotes_weights, norm_hi, normal_partials, range_spans,
+    grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partials, range_spans,
     refused_vec, rv_add, widen,
 };
 use super::run::{
@@ -316,9 +316,9 @@ const DENSITY_BANDS: usize = 64;
 ///   promise of its own; the factor bounds what the share may move it.
 ///
 /// A share that misses either is read again at the whole count, and that
-/// reading is the level's ([`climb_area`]). PR 9425's review: a (2, 1) rational
-/// chart with weights 1 : 7 : 1 along `u` read `[−0.099, 1.347]` at the
-/// share, which the gate refuses, and `[0.217, 0.722]` at 64 a chord.
+/// reading is the level's ([`climb_area`]). A (2, 1) rational
+/// chart with weights 1 : 10 : 1 along `u` misses at the share and settles
+/// at 64 a chord.
 fn area_settled(area: Interval, perimeter: f64, band: Band) -> bool {
     lever_met(area) && lo_or_refuse(area) > band.escalate() * perimeter
 }
@@ -1019,7 +1019,7 @@ fn area_at(
     cv: Collapse<'_>,
 ) -> Interval {
     let c = cross(&grid_vec(su, cu, cv), &grid_vec(sv, cu, cv));
-    (c[0].sqr() + c[1].sqr() + c[2].sqr()).sqrt()
+    norm(c)
 }
 
 /// The area integrand's CELL reading over one chart rectangle: the
@@ -1053,11 +1053,7 @@ fn area_cell(
         &grid_vec(suv, u, v),
         &grid_vec(svv, u, v),
     );
-    (
-        (c[0].sqr() + c[1].sqr() + c[2].sqr()).sqrt(),
-        norm_hi(d_u),
-        norm_hi(d_v),
-    )
+    (norm(c), norm_hi(d_u), norm_hi(d_v))
 }
 
 /// **The chart the lane reads**, as everything outside the flux rules
@@ -1238,14 +1234,13 @@ impl Quotient {
         ];
         let slices = grids.map(|g| grid_slice(g, Collapse::At(u)));
         move |v| {
-            let [a, au, av, w, wu, wv] = core::array::from_fn(|k| {
-                grid_slice_at(grids[k], slices[k].as_ref(), Collapse::At(v))
-            });
+            let [a, au, av, w, wu, wv] =
+                core::array::from_fn(|k| grid_slice_at(slices[k].as_ref(), Collapse::At(v)));
             let (w, wu, wv) = (w[0], wu[0], wv[0]);
             let (base, ta, tb) = (cross(&au, &av), cross(&au, &a), cross(&a, &av));
             let w3 = w.powi(3);
             let n: RVec3 = core::array::from_fn(|k| (w * base[k] - wv * ta[k] - wu * tb[k]) / w3);
-            (n[0].sqr() + n[1].sqr() + n[2].sqr()).sqrt()
+            norm(n)
         }
     }
 
@@ -2322,7 +2317,7 @@ impl QuotientIntegrand<'_> {
             q.wvv.as_ref(),
         ];
         let slices = grids.map(|g| grid_slice(g, u));
-        let at = |k: usize, v: Collapse<'_>| grid_slice_at(grids[k], slices[k].as_ref(), v);
+        let at = |k: usize, v: Collapse<'_>| grid_slice_at(slices[k].as_ref(), v);
         column_midpoint(
             column,
             top,
@@ -2362,7 +2357,7 @@ impl QuotientIntegrand<'_> {
             q.wuu.as_ref(),
         ];
         let slices = grids.map(|g| grid_slice(g, u));
-        let at = |k: usize, v: Collapse<'_>| grid_slice_at(grids[k], slices[k].as_ref(), v);
+        let at = |k: usize, v: Collapse<'_>| grid_slice_at(slices[k].as_ref(), v);
         column_mean(column, top, pieces, &|v| {
             let vecs: [RVec3; 7] = core::array::from_fn(|k| at(k, v));
             let [a, au, av, auu, auv, ..] = vecs;
@@ -2538,6 +2533,10 @@ fn chord_u_pieces(width: f64, reach: f64, scale: f64) -> usize {
 /// `G_g(u, v) = ∫_{v₀}^{v} g` — `g = |S_u×S_v|` is not polynomial, so
 /// it cannot be the exact rule the flux takes.
 ///
+/// `v₀` is the polygon's own lowest `v`: a closed loop's sum is the same
+/// from any `v₀`, and a column's cells and pads follow its length, so
+/// chart below the region would widen the area and add nothing to it.
+///
 /// **What runs instead is [`area_midpoint_taylor`](super::area::area_midpoint_taylor)'s OWN cell rule**,
 /// per sub-chord: `ℓ` is affine, so `∫_p^q G_g(u, ℓ(u)) du` is the
 /// integral of `g` over the trapezoid under the sub-chord, and that
@@ -2588,7 +2587,7 @@ fn chord_polygon_area<'g>(
 ) -> (Interval, usize, bool, f64) {
     let ku: Vec<f64> = kv_u.breakpoints().collect();
     let kvb: Vec<f64> = kv_v.breakpoints().collect();
-    let v0 = kvb[0];
+    let v0 = (cells.iter()).fold(f64::INFINITY, |lo, c| lo.min(c.a.1).min(c.b.1));
     let (lo_u, hi_u) = cells
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
@@ -2661,9 +2660,6 @@ fn chord_polygon_area<'g>(
                     .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
                 col = col + (pt(c1) - pt(c0)) * mean;
                 u_pads += 0.5 * hu.powi(2) * cell_gu * hv;
-            }
-            if top < v0 {
-                col = -col;
             }
             // **The trapezoid the chord really bounds, against the
             // rectangle just integrated.** `ℓ` is affine, so the two
@@ -2947,7 +2943,7 @@ fn trimmed_rounds<T: Decide>(
     // a whole-box hull inside a fixed-resolution midpoint rule is a pad
     // that does not shrink with the cell, which is how an ordinary
     // curved chart came out `DegenerateFace`.
-    let sup_g = (normal[0].sqr() + normal[1].sqr() + normal[2].sqr()).sqrt();
+    let sup_g = norm(normal);
     // The chart's own metric RATE, bounded above over the trim box:
     // the door crosses each cell's chart variation to metres with it
     // rather than taking a caller's length (`TrimChord`'s docs, and
@@ -2967,9 +2963,7 @@ fn trimmed_rounds<T: Decide>(
         ),
         None => (refused_vec(), Interval::refused().mag()),
     };
-    let col_g = (col_normal[0].sqr() + col_normal[1].sqr() + col_normal[2].sqr())
-        .sqrt()
-        .mag();
+    let col_g = norm(col_normal).mag();
     // `cost` does not count the pieces an iso chord's knot and crossing
     // cuts add, in either rule (the exact rule's cells have always been
     // counted so). The area's reads are charged to the call's entry by
@@ -3197,7 +3191,7 @@ impl Polygon {
                 None => (Interval::refused(), refused_vec()),
             };
             lune_f += a * hf.mag();
-            lune_g += a * (hc[0].sqr() + hc[1].sqr() + hc[2].sqr()).sqrt().mag();
+            lune_g += a * norm(hc).mag();
         }
         let winding = Winding::of(&cells, vertex_pad, gap_u);
         Ok(Self {
@@ -3968,7 +3962,7 @@ mod tests {
     /// did not settle. Level `ℓ` is the polygon at `IMAGE_INIT_PIECES · 2^ℓ`
     /// pieces an image ([`climb_area`]):
     ///
-    /// - (2, 1) rational, weights 1 : 7 : 1 along `u`, above `v = 0.3`, and
+    /// - (2, 1) rational, weights 1 : 40 : 1 along `u`, above `v = 0.3`, and
     ///   (2, 2), 1 : 40 : 1, from `v = 0`: neither settles on round 0's
     ///   polygon (the second reads about `[−4.06, 9.29]` there), so each climbs past level
     ///   0 and is accepted on an area whose middle is within 3 of its
@@ -3984,8 +3978,8 @@ mod tests {
     fn the_area_pass_climbs_only_where_the_share_is_not_the_answer() {
         let faces: [(&str, reference::Chart, f64, bool); 3] = [
             (
-                "(2, 1) 1:7:1",
-                curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 7.0, 1.0][i]),
+                "(2, 1) 1:40:1",
+                curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 40.0, 1.0][i]),
                 0.3,
                 true,
             ),
@@ -6954,7 +6948,7 @@ mod tests {
         }
         // A rational chart whose area climbs, at budgets that end the
         // climb at each level it reaches.
-        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 7.0, 1.0][i]);
+        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 40.0, 1.0][i]);
         let (ku, kvv, control) = net_of(&chart);
         let net = patch(&ku, &kvv, &control, &chart.weights);
         let chords = vec![
@@ -7353,14 +7347,14 @@ mod tests {
     }
 
     /// **A finer level's refusal is not the face's.** On the (2, 1)
-    /// `1 : 7 : 1` face, whose area climbs past level 0, a polygon that
+    /// `1 : 40 : 1` face, whose area climbs past level 0, a polygon that
     /// refuses at every count but level 0's leaves the face level 0's
     /// area, settled, whether the climb meets it in the call that read
     /// level 0 or resumes on it. With nothing held the refusal is
     /// the call's.
     #[test]
     fn a_level_whose_polygon_refuses_leaves_the_area_read() {
-        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 7.0, 1.0][i]);
+        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 40.0, 1.0][i]);
         let (ku, kvv, control) = net_of(&chart);
         let net = patch(&ku, &kvv, &control, &chart.weights);
         let chords = vec![
@@ -7459,7 +7453,7 @@ mod tests {
     }
 
     /// **The area is the face's, not the window's.** On the (2, 1)
-    /// `1 : 7 : 1` rational face, whose area climbs past round 0's
+    /// `1 : 40 : 1` rational face, whose area climbs past round 0's
     /// polygon to settle, a call over the whole schedule and a one-round
     /// window at round 3 read the same area to the bit, and a window
     /// handed the schedule's held area reads it again and spends nothing
@@ -7468,7 +7462,7 @@ mod tests {
     /// schedule's too.
     #[test]
     fn the_area_is_the_faces_not_the_windows() {
-        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 7.0, 1.0][i]);
+        let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 40.0, 1.0][i]);
         let (ku, kvv, control) = net_of(&chart);
         let net = patch(&ku, &kvv, &control, &chart.weights);
         let chords = vec![
@@ -7696,14 +7690,14 @@ mod tests {
     /// **A face that measures records the extent gate once**, on the area
     /// it answers with ([`face_extent`]'s doc). Three accepted faces: one
     /// the share settles, one read again at the whole count, and one that
-    /// climbs a level. Choosing what to read next records nothing, and
+    /// climbs two levels. Choosing what to read next records nothing, and
     /// neither does a call whose caller accepts no round.
     #[test]
     fn a_face_that_measures_records_the_extent_gate_once() {
-        for (what, weight, bottom, least) in [
+        for (what, weight, bottom, level) in [
             ("the share", 2.0, 0.0, 0),
-            ("the whole count", 4.0, 0.3, 0),
-            ("a level", 7.0, 0.3, 1),
+            ("the whole count", 7.0, 0.3, 0),
+            ("levels", 40.0, 0.3, 2),
         ] {
             let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, weight, 1.0][i]);
             let (ku, kvv, control) = net_of(&chart);
@@ -7731,7 +7725,7 @@ mod tests {
                     .unwrap()
                 });
                 let held = run.held.unwrap();
-                assert!(held.level >= least, "fixture, {what}: {held:?}");
+                assert_eq!(held.level, level, "fixture, {what}: {held:?}");
                 let asked = recorded
                     .recorded()
                     .verdicts

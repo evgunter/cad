@@ -195,7 +195,7 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     let eps = Tol::witness().eps();
     let (mut before, mut change) = if eps.to_bits() == 1e-6f64.to_bits() {
         (0.3865, 0.3866)
-    } else if eps.to_bits() == 1e-12f64.to_bits() {
+    } else if eps.to_bits() == test_utils::least_eps().to_bits() {
         (0.3999, 0.4)
     } else {
         (0.399_574, 0.399_576)
@@ -444,7 +444,8 @@ fn review_the_cuts_root_leaf_alone() {
 #[ignore = "reviewer instrument: prints where the cut's whole-box leaf stops"]
 fn review_where_the_cuts_whole_box_leaf_stops() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, EvalOptions, Evaluation};
     for half in [0.025, 0.05, 0.1] {
         let doc = tilted_cut(0.5, half);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -512,7 +513,7 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
                             &x[..x.len().min(700)]
                         )
                     }
-                    Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+                    Err(NodeStanding::NotInDocument { .. }) => {
                         format!("node {i}: absent")
                     }
                     Err(_) => format!("node {i}: other"),
@@ -533,7 +534,7 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
 /// **Reviewer row: the cut's ± 0.05 root leaf parts at the subtract, its
 /// volume check decided.** The cut evaluated once over its whole ± 0.05
 /// box builds every node; the subtract's row holds the decisions of one
-/// face pair more than the witness's (more `topo::ReduceRead::VertexFaceSide` and
+/// face pair more than the witness's (more `topo::VertexFaceRead::Plane` and
 /// `geom_brep::PlaneEqRead::Parallel` choices), which is the parting of 2026-12-13; and
 /// the subtract's `topo::AtRestRead::VolumeExact` check is decided over the box
 /// (check 7 reads the walk's own sum at an enclosing scalar). So the
@@ -546,7 +547,8 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
 #[test]
 fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, EvalOptions, Evaluation};
     let half = 0.05;
     let doc = tilted_cut(0.5, half);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -589,7 +591,7 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
             .count()
     };
     for name in [
-        topo::ReduceRead::VertexFaceSide.erased(),
+        topo::VertexFaceRead::Plane.erased(),
         geom_brep::PlaneEqRead::Parallel.erased(),
     ] {
         assert!(

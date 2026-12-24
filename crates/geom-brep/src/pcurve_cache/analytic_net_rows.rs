@@ -1,10 +1,12 @@
 //! **A spline net stated on an analytic chart is read bounded over its
-//! span** (`certify.rs` `stated_analytic_bound`, through
+//! span** (`certify.rs` `analytic_chart_bound`, through
 //! `pcurve_cache::read_net_bound`): a net off its plane, cylinder, cone,
 //! sphere or torus anywhere on the span, between every sample of the
 //! edge's schedule and of the sampled read alike, does not get an edge
 //! certificate. A definite miss ends read off the chart, one in the band
-//! ends in the read's lever, and a net on its chart still certifies.
+//! ends in the read's lever, and a net on its chart still certifies. A
+//! net that states no image is read so too: its image is derived from it,
+//! by a sampled read that does not see the bump.
 //!
 //! The ruled charts' carrier is a ruling (`Ruled`) as a polyline or a
 //! higher-degree net whose controls sit on the ruling at their Greville
@@ -204,6 +206,12 @@ impl Net {
 enum Stated {
     Iso,
     General,
+    /// It states none, and the certificate derives it from the carrier.
+    Derived,
+}
+
+impl Stated {
+    const ALL: [Self; 3] = [Self::Iso, Self::General, Self::Derived];
 }
 
 fn spec_of<T: Real>(
@@ -214,9 +222,12 @@ fn spec_of<T: Real>(
 ) -> EdgeCurveSpec<T> {
     let c = T::from_f64;
     let (_, _, _, p0, p1) = chart.ruling();
-    let image = match stated {
+    let description = match stated {
         // Each chart's ruling is a row or a column of it.
-        Stated::Iso => Pcurve::iso_line_for_tests(p0, [p1[0] - p0[0], p1[1] - p0[1]]).unwrap(),
+        Stated::Iso => EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_line_for_tests(p0, [p1[0] - p0[0], p1[1] - p0[1]]).unwrap(),
+        ),
         Stated::General => {
             let line = NurbsCurve2::new(
                 KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -224,11 +235,13 @@ fn spec_of<T: Real>(
                 vec![1.0, 1.0],
             )
             .unwrap();
-            Pcurve::General(Arc::new(line.fixture_at(T::from_f64)))
+            let image = Pcurve::General(Arc::new(line.fixture_at(T::from_f64)));
+            EdgeDescriptionSpec::chart_image(key, image)
         }
+        Stated::Derived => EdgeDescriptionSpec::chart(key),
     };
     EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, image),
+        description,
         carrier,
         param_start: c(0.0),
         param_end: c(1.0),
@@ -247,10 +260,11 @@ struct Door {
     name: &'static str,
     certify: fn(Ruled, &Net, Stated) -> Result<(), CertifyError>,
     read: Read,
-    /// The stated-image edge certificate of a net on a sphere or torus
-    /// over a window, stated by the projected image the mint derives for
-    /// its on-chart twin; `None` where the mint does not image the twin.
-    certify_round: fn(&Round, f64) -> Option<Result<(), CertifyError>>,
+    /// The edge certificate of a net on a round's sphere or torus over its
+    /// window: stated by the projected image the mint derives for the
+    /// round's own circle (`None` where the mint does not image that), or
+    /// stating none.
+    certify_round: CertifyRound,
     /// `net_bound_refusal` on a witness net on the plane.
     refusal: fn(crate::edge_nurbs::AnalyticRung3Refusal) -> PcurveCertifyError,
 }
@@ -289,21 +303,30 @@ macro_rules! door_at {
                     band(),
                     |c, w, s, b| super::limb2_offset_sup(c, w, s, super::Limb2Locus::Face, b),
                 )
+                .map(drop)
             },
-            certify_round: |round, miss| {
+            certify_round: |round, net, image| {
                 let c = <$t as Real>::from_f64;
                 let (t0, t1) = round.window;
                 let surface = round.surface().fixture_at(geom_core::lift::Embed);
-                let on = Curve3::Nurbs(Arc::new(round.net(0.0).fixture_at(c)));
-                let image = crate::chart_pcurve_over(&on, c(t0), c(t1), &surface, band()).ok()?;
-                let carrier = Curve3::Nurbs(Arc::new(round.net(miss).fixture_at(c)));
+                let image = match image {
+                    RoundImage::Twins => {
+                        let on = Curve3::Nurbs(Arc::new(round.net(0.0).fixture_at(c)));
+                        Some(crate::chart_pcurve_over(&on, c(t0), c(t1), &surface, band()).ok()?)
+                    }
+                    RoundImage::Derived => None,
+                };
+                let carrier = Curve3::Nurbs(Arc::new(net.fixture_at(c)));
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
                 let key = table.insert(surface);
                 let (start, end) = (carrier.eval(c(t0)), carrier.eval(c(t1)));
                 EdgeCurve::certify(
                     EdgeCurveSpec {
-                        description: EdgeDescriptionSpec::chart_image(key, image),
+                        description: image.map_or_else(
+                            || EdgeDescriptionSpec::chart(key),
+                            |image| EdgeDescriptionSpec::chart_image(key, image),
+                        ),
                         carrier,
                         param_start: c(t0),
                         param_end: c(t1),
@@ -348,11 +371,12 @@ fn is_lever(got: &Result<(), CertifyError>) -> bool {
 }
 
 /// **The witness**: a net a millimetre off its plane, cylinder or cone
-/// between both sample sets, stated as an iso line or a degree-1 curve in
-/// UV, ends read off the chart; the same net on its chart certifies.
+/// between both sample sets, its image an iso line, a degree-1 curve in
+/// UV or derived from the net, ends read off the chart; the same net on
+/// its chart certifies.
 fn the_witness(door: Door) {
     for chart in Ruled::ALL {
-        for stated in [Stated::Iso, Stated::General] {
+        for stated in Stated::ALL {
             let got = (door.certify)(chart, &witness(1e-3), stated);
             assert!(
                 is_off(&got),
@@ -385,23 +409,26 @@ fn a_net_a_millimetre_off_its_analytic_chart_between_the_samples_ends_off_interv
 /// nor certified; under half the band's zero it certifies.
 fn narrowed(door: Door) {
     let b = band();
-    for chart in Ruled::ALL {
-        let off = (door.certify)(chart, &witness(4.0 * b.escalate()), Stated::Iso);
+    for (chart, stated) in Ruled::ALL
+        .into_iter()
+        .flat_map(|c| [Stated::Iso, Stated::Derived].map(|s| (c, s)))
+    {
+        let off = (door.certify)(chart, &witness(4.0 * b.escalate()), stated);
         assert!(
             is_off(&off),
-            "{chart:?} at {}: a bump four times the band's escalation ends off: {off:?}",
+            "{chart:?} {stated:?} at {}: a bump four times the band's escalation ends off: {off:?}",
             door.name
         );
-        let lever = (door.certify)(chart, &witness(in_band()), Stated::Iso);
+        let lever = (door.certify)(chart, &witness(in_band()), stated);
         assert!(
             is_lever(&lever),
-            "{chart:?} at {}: a bump in the band ends in the lever: {lever:?}",
+            "{chart:?} {stated:?} at {}: a bump in the band ends in the lever: {lever:?}",
             door.name
         );
-        let on = (door.certify)(chart, &witness(0.5 * b.zero()), Stated::Iso);
+        let on = (door.certify)(chart, &witness(0.5 * b.zero()), stated);
         assert!(
             on.is_ok(),
-            "{chart:?} at {}: a bump under the band's zero certifies: {on:?}",
+            "{chart:?} {stated:?} at {}: a bump under the band's zero certifies: {on:?}",
             door.name
         );
     }
@@ -415,6 +442,64 @@ fn a_bump_narrowed_toward_the_band_ends_by_its_height_f64() {
 #[test]
 fn a_bump_narrowed_toward_the_band_ends_by_its_height_interval() {
     narrowed(INTERVAL);
+}
+
+/// **The witness on a sphere and on a torus, no image stated**: a circle
+/// on the chart with one control pushed `miss` off it at `t = 1/128`, the
+/// push gone `1/256` either side, between every sample. The image is the
+/// carrier's projection, which the samples find on it, so only the net's
+/// own bound sees the bump: a millimetre, and four times the band's
+/// escalation, end off; in the band it ends in the lever; on its chart, and
+/// under half the band's zero, it certifies.
+fn the_round_witness(door: Door) {
+    for torus in [false, true] {
+        let round = Round {
+            torus,
+            phi: 0.3,
+            tilt: 0.7,
+            add: Vec::new(),
+            window: (0.0, 1.0),
+        };
+        for (height, miss) in [
+            (Height::Off, 1e-3),
+            (Height::Off, Height::Off.miss()),
+            (Height::InBand, in_band()),
+            (Height::On, 0.5 * band().zero()),
+            (Height::On, 0.0),
+        ] {
+            // `None` is an image the mint does not derive; this states none.
+            let got =
+                (door.certify_round)(&round, &round.bumped(miss), RoundImage::Derived).unwrap();
+            assert!(
+                height.admits(&got, read(&got)),
+                "{} {height:?} {miss:e} at {}: {got:?}",
+                round.name(),
+                door.name
+            );
+        }
+    }
+}
+
+#[test]
+fn a_net_off_its_sphere_or_torus_between_the_samples_ends_by_its_height_f64() {
+    the_round_witness(F64);
+}
+
+#[test]
+fn a_net_off_its_sphere_or_torus_between_the_samples_ends_by_its_height_interval() {
+    the_round_witness(INTERVAL);
+}
+
+/// [`Door::certify_round`].
+type CertifyRound = fn(&Round, &NurbsCurve3<f64>, RoundImage) -> Option<Result<(), CertifyError>>;
+
+/// How a round's edge states its chart image.
+#[derive(Clone, Copy, Debug)]
+enum RoundImage {
+    /// The projected image of the round's own circle, on its chart.
+    Twins,
+    /// It states none.
+    Derived,
 }
 
 /// A height relative to the band: on the chart, in the band, or four
@@ -575,6 +660,33 @@ impl Round {
         .unwrap()
     }
 
+    /// This circle on its chart, pushed `miss` off it at `t = 1/128` alone:
+    /// each of three knots there is as many as the degree, so the net
+    /// passes through its controls at them, and moving the middle one
+    /// moves nothing past the other two.
+    fn bumped(&self, miss: f64) -> NurbsCurve3<f64> {
+        let (a, b) = (1.0 / 256.0, 1.0 / 128.0);
+        let net = self
+            .net(0.0)
+            .refine_knots(&[b - a, b - a, b, b, b + a, b + a])
+            .unwrap();
+        let at = net.eval(b);
+        let out = if self.torus {
+            let core = Vec3::new(self.phi.cos(), self.phi.sin(), 0.0) * BIG;
+            at - (Point3::origin() + core)
+        } else {
+            at - Point3::origin()
+        };
+        let push = out * (miss / out.norm());
+        let on_it = |p: Point3<f64>| (p - at).norm() < 1e-12;
+        assert_eq!(
+            net.control().iter().filter(|&&p| on_it(p)).count(),
+            1,
+            "the one control on the circle at 1/128"
+        );
+        net.map_points(|p| if on_it(p) { p + push } else { p })
+    }
+
     fn name(&self) -> &'static str {
         if self.torus { "torus" } else { "sphere" }
     }
@@ -639,7 +751,7 @@ fn a_nets_read_on_an_analytic_chart_ends_by_its_supremum() {
                     door.name,
                     fuzz::replay()
                 );
-                let Some(got) = (door.certify_round)(&round, miss) else {
+                let Some(got) = (door.certify_round)(&round, &circle, RoundImage::Twins) else {
                     unimaged += 1;
                     continue;
                 };

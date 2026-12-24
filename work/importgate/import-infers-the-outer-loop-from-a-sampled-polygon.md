@@ -33,6 +33,8 @@ The containment gap is `boundary_distance × floor`, the chart distance times th
 
 A ring clear outside a candidate ends it (`contains_all = false; break`), and one touching its boundary refuses the file, so which is stated first decides between passing the candidate over and refusing. Read every ring before judging the candidate, or pin that no order changes the outcome. It takes a face of three bounds or more.
 
+- 2026-12-24 (PR 10265): off a sphere only a bound that turns against every other is a candidate now, so with three bounds or more there is one, and no ring is a candidate at all. The order still decides which refusal the file gets where one ring is outside that candidate and another touches it.
+
 ## Merged from `step-import-reads-area-signs-raw-outside-decide` (2026-12-24)
 
 The orientation check reads each polygon's shoelace area by its raw sign (`area == 0.0`, `is_sign_positive`), summed about the chart's origin, so a thin ring far along its chart can cancel to rounding and refuse a valid face as `OrientationContradicts`. `geom_brep::PolygonOrientation::of_polygon` (PR 8777) gives the exact sign.

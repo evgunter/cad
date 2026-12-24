@@ -455,6 +455,7 @@ fn found_at_the_origin() -> Found<Boxed> {
         point: Point3::origin(),
         on_a: on,
         on_b: on,
+        kind: super::MeetingKind::Undecided,
     });
     found
 }
@@ -512,7 +513,7 @@ fn a_ring_is_read_past_an_open_distance() {
             let bracket = Bracket::open();
             let ring = ring(found, Point3::origin(), band());
             let left = bracket.finish().escalations.len();
-            assert!(matches!(ring, Ring::In), "{ring:?}");
+            assert!(matches!(ring, Ring::In(_)), "{ring:?}");
             assert_eq!(left, 0, "an answered ring leaves nothing open");
         }
     });
@@ -643,7 +644,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
 /// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
 /// reading that a box cannot take is
-/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
+/// `work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`'s.
 #[test]
 fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(geom_core::Predicate, Sign)>, usize) {

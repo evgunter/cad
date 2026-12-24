@@ -96,7 +96,8 @@ fn eps_rows_export_identical_bytes() {
     // independent — PR 6; the writer adds nothing).
     let exe = std::env::current_exe().unwrap();
     let mut rows = Vec::new();
-    for row in ["1e-6", "1e-9", "1e-12"] {
+    let least = test_utils::least_eps().to_string();
+    for row in ["1e-6", "1e-9", least.as_str()] {
         // Self re-exec: name the probe by MODULE PATH, not by bare fn name.
         // `tests/all.rs` aggregates every suite into one binary, so libtest
         // sees this probe as `<this_module>::print_stl_hashes`. Stripping the leading

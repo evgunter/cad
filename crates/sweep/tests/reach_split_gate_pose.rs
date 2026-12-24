@@ -457,7 +457,7 @@ fn a_cut_clear_of_the_face_splits_in_every_pose() {
     // row passes or stops otherwise.
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the posed sphere faces",
         &["Pcurve", "Escalated", "EnvelopeTerm(Radius)"],
         a_cut_clear_of_the_face_splits_in_every_pose_row,

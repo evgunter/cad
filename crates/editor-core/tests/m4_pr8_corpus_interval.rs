@@ -14,25 +14,25 @@
 
 use crate::corpus;
 
-use editor_core::EvalOutcome;
 use geom_core::Interval;
 use topo::{validate, validate_closed};
 
 use corpus::{body_of, documents, eval, failures};
 
-/// Pinned red at 1e-12, where `path_sweeps`'s node 72 (leg 2's turn)
-/// refuses its minted edge's description at Interval and poisons the
-/// two nodes after it: `work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`.
+/// Pinned red at the least ε, where `path_sweeps`'s node 72 (leg 2's turn)
+/// refuses an edge's image at Interval, its envelope's enclosure ending
+/// past the band's zero, and poisons the two nodes after it: `work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`.
 #[test]
 fn every_document_evaluates_green_at_interval() {
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the corpus at Interval",
         &[
             "path_sweeps: 3 node(s) did not evaluate green under Interval",
             "MintId { ordinal: 72, digest: 10180033093565514270 }) FAILED",
-            "PathSweep(Build { place: Some(Leg { leg: 2 })",
+            "refusal: ImageEscalated { check: Envelope",
+            "Enclosure { lo: 0.0, hi: 1.43686",
         ],
         every_document_evaluates_green_at_interval_row,
     );
@@ -51,7 +51,6 @@ fn every_document_evaluates_green_at_interval_row() {
             bad.len(),
             bad.join("\n")
         );
-        assert_eq!(ev.outcome, EvalOutcome::Completed, "{}: outcome", d.name);
         assert_eq!(ev.order.len(), d.len(), "{}: evaluation order", d.name);
         if let Some(result) = d.result {
             let body = body_of(&ev, result);

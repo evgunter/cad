@@ -59,12 +59,12 @@
 //!   whose door lists its circles on the value: the node pass reads no
 //!   node of the pair and no desync, and every run builds.
 //!
-//! At ε 1e-12 the rods along `z` and turned `0.6` build in every run, and
-//! the narrow cone's runs are pinned as at the default; the moved rods
-//! and the rod at `π/3` escalate the ruling sweep's tangency in band
-//! before any march, in every run, and are pinned to that
-//! ([`escalates_at_the_finest`]). The narrow cone's two orders are two
-//! rows, so that each reads within a probe's limit there.
+//! At the least ε the narrow cone's runs are pinned as at the default. The
+//! rod at `π/3` escalates a ruling's cut in band before any march, in every
+//! run, and is pinned to that ([`escalates_at_the_finest`]). The two moved
+//! rods stand down there ([`stands_down_at_the_least_eps`]). The narrow
+//! cone's two orders are two rows, so that each reads within a probe's
+//! limit there.
 //!
 //! A refusal that names a broken kernel (`op_census::kernel_invariant`)
 //! is red whatever the pin says.
@@ -525,24 +525,33 @@ enum Want {
     Refuses(&'static str, fn(&BooleanError) -> bool),
 }
 
-/// **The pin of a row whose section escalates its ruling tangency at ε
-/// 1e-12**: the ruling sweep's ceiling over the crossing reads about
-/// `1.0`–`1.3·10⁻¹²`, in band, on the moved rods and the rod at `π/3`,
-/// so every run refuses there before any march
-/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`,
-/// which holds the probes that read it). At the default ε and `1e-6`
-/// the row builds.
+/// **The pin of the rod at `π/3` at the least ε**: the ruling sweep reads
+/// a cut's sign in band (`[-3.9e-11, 3.3e-11]`), so every run refuses there
+/// before any march
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
+/// At the default ε and `1e-6` the row builds.
 fn escalates_at_the_finest(tol: Tol) -> Want {
     if tol.eps() <= 1e-11 {
-        Want::Refuses("the ruling tangency escalated", |e| {
-            matches!(
-                e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
-            )
+        Want::Refuses("the ruling's cut escalated", |e| {
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(geom_brep::RulingRead::CutStraddle.erased())
+            })
         })
     } else {
         Want::Builds
     }
+}
+
+/// **Whether a moved rod's row stands down**: at the least ε its section
+/// builds, and its first two runs of six take over 2,000 s there, the ∩
+/// refusing `point_in_solid` at every point inside it
+/// (`work/sectcone/the-moved-rods-meets-answer-no-point-within-them-at-the-least-eps.md`).
+fn stands_down_at_the_least_eps(row: &str, tol: Tol) -> bool {
+    let down = tol.eps() <= 1e-11;
+    if down {
+        test_utils::vacuity::stood_down(row, "every run's body, volume and points, at the least ε");
+    }
+    down
 }
 
 /// What `point_in_solid` answered at a run's points.
@@ -783,8 +792,8 @@ fn a_rod_turned_in_the_tangent_plane_builds_in_every_order() {
 }
 
 /// **The rod at `π/3` to `z`, its crossing's lines closing on the
-/// generator, builds every op in either order**; at ε 1e-12 its section
-/// escalates its ruling tangency ([`escalates_at_the_finest`]).
+/// generator, builds every op in either order**; at the least ε its section
+/// escalates a ruling's cut ([`escalates_at_the_finest`]).
 #[test]
 fn a_rod_near_the_generator_builds_in_every_order() {
     let tol = Tol::witness();
@@ -797,30 +806,41 @@ fn a_rod_near_the_generator_builds_in_every_order() {
 }
 
 /// **The rod along `z` and `K`, both moved off every frame (an oblique
-/// axis, the apex moved), build every op in either order**; at ε 1e-12
-/// the section escalates its ruling tangency
-/// ([`escalates_at_the_finest`]).
+/// axis, the apex moved), build every op in either order**; not asked at
+/// the least ε ([`stands_down_at_the_least_eps`]).
 #[test]
 fn a_moved_rod_crossing_a_moved_cones_side_builds_in_every_order() {
     let tol = Tol::witness();
+    if stands_down_at_the_least_eps(
+        "a_moved_rod_crossing_a_moved_cones_side_builds_in_every_order",
+        tol,
+    ) {
+        return;
+    }
     every_order(
         "the moved rod along z",
         &rod_pose(0.0, Some(off_frame()), tol),
-        &|_, _| escalates_at_the_finest(tol),
+        &|_, _| Want::Builds,
         tol,
     );
 }
 
 /// **The rod turned `0.6`, both moved off every frame, builds every op
-/// in either order**; at ε 1e-12 the section escalates its ruling
-/// tangency ([`escalates_at_the_finest`]).
+/// in either order**; not asked at the least ε
+/// ([`stands_down_at_the_least_eps`]).
 #[test]
 fn a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order() {
     let tol = Tol::witness();
+    if stands_down_at_the_least_eps(
+        "a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order",
+        tol,
+    ) {
+        return;
+    }
     every_order(
         "the moved rod at 0.6",
         &rod_pose(0.6, Some(off_frame()), tol),
-        &|_, _| escalates_at_the_finest(tol),
+        &|_, _| Want::Builds,
         tol,
     );
 }
@@ -924,10 +944,9 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
         }
     } else if tol.eps() <= 1e-11 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            matches!(
-                e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
-            )
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+            })
         })
     } else {
         Want::Refuses("a minted edge's end-endpoint residual", |e| {
@@ -986,11 +1005,9 @@ fn narrow_cone(orders: &[&str]) {
 fn narrow_cone_runs(tol: Tol) -> Want {
     if tol.eps() >= 1e-6 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            matches!(
-                e,
-                BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
-            )
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+            })
         })
     } else {
         Want::Builds

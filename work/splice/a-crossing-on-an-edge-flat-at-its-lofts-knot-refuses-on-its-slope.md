@@ -44,9 +44,10 @@ the knot, where the slope is ordinary.
 
 ## Closed (`sectarms/a-wall-clipped-or-cut-twice-has-a-volume`)
 
-The walk halves a piece whose slope row is past its lever at its least
-coefficient, while the greatest one's sign is posed and the numbers stand
-within the session box. Where no coefficient is posed it refuses as before.
+The walk trusts a piece's slope where it is one-signed and posed at its
+least coefficient, and otherwise halves the piece while the greatest one's
+sign is posed, whichever sign rounding gives the least. Where no
+coefficient is posed it refuses.
 The rail alone is `composite/flat_at_a_knot_rows.rs`; the barrel's volumes at
 eight depths, and three of a barrel a few ε off symmetric, are `sweep`'s
 `a_lofts_wall_clipped_or_cut_twice_has_a_volume`.

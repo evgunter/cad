@@ -716,7 +716,7 @@ fn the_off_face_touches_build_at_every_scale() {
     // (`work/orbit/the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the off-face touches at every scale",
         &[
             "Union refused: Escalated { decision: Coincidence(TangentLocus, Moot)",

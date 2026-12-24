@@ -37,3 +37,7 @@ Trace the reading at both scalars. If the dual's base bracket is the `Interval` 
 The row is pinned red at 1e-12 (`test_utils::pinned_red::row`) on this item.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p editor-core --ignore-default-filter -E 'test(=review_replay_switch_rows::a_dual_over_interval_stands_where_interval_stands)'` (passes under the pin; remove the pin to see the parting).
+
+## 2026-12-24: at the least ε, 1.37e-12, both scalars stop on one reading
+
+`Interval` passes the mapped source there and refuses edge `21v1`'s envelope on surface `10v1`, `[0, 1.4369e-12]`, as it describes the edge. `Dual<Interval>` refuses the same enclosure at the same edge and surface, at its finish. So the node still parts, on where the refusal is raised and no longer on what is read. Main at `bdca7df337` reads the same at that ε. The row's pin reads this stop.

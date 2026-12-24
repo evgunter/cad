@@ -11,6 +11,9 @@ ball per pip and one union of the six, fed straight into a subtract.
 """
 
 import math
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -353,6 +356,38 @@ class TestTheFrameValue(unittest.TestCase):
         )
         self.assertIsNotNone(refusal.zero)
         self.assertIsNotNone(refusal.escalate)
+
+    def test_a_tolerance_that_forms_no_band_refuses_as_the_frames_own(self):
+        """The two rotating constructors decide their axis in the run's
+        band, and a tolerance too large to form one is refused as the
+        band, never in the axis's words. The tolerance is the process's,
+        so the row runs in a child."""
+        child = subprocess.run(
+            [sys.executable, "-c", _NO_BAND],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            env={**os.environ, "CAD_TOLERANCE_EPS": "1e308"},
+        )
+        self.assertEqual(child.returncode, 0, child.stderr[-3000:])
+        self.assertEqual(child.stdout.split(), ["band", "band"])
+
+
+# Prints the `variant` each rotating constructor's FrameError carries.
+_NO_BAND = """
+from pncad import Frame, FrameError, m, rad
+
+axis, still = (0.0, 0.0, 1.0), (0 * m, 0 * m, 0 * m)
+for build in (
+    lambda: Frame.rotate_by_turns_then_translate(axis, 1, 4, still),
+    lambda: Frame.rotate_then_translate(axis, 1.0 * rad, still),
+):
+    try:
+        build()
+    except FrameError as refusal:
+        print(refusal.variant)
+"""
 
 
 if __name__ == "__main__":
