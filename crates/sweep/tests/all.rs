@@ -186,6 +186,8 @@ mod a_line_edges_carrier_ends_at_its_vertices;
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_loft_says_what_its_sections_differ_in.rs"]
 mod a_loft_says_what_its_sections_differ_in;
+#[path = "a_lofted_arc_is_one_wall_through_its_points.rs"]
+mod a_lofted_arc_is_one_wall_through_its_points;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]

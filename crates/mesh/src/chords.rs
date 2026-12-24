@@ -943,7 +943,12 @@ impl FaceLattice {
                          schedule has no certified UV step bound",
                     )
                 })?;
-                let joints = spline_image(cache.pcurve(), (t0, t1), ek)?;
+                let creased = body
+                    .face_surface(fk)
+                    .ok()
+                    .and_then(|s| s.spline_chart())
+                    .is_none_or(|c| c.knot_values_u().structure().crease_runs().next().is_some());
+                let joints = spline_image(cache.pcurve(), (t0, t1), creased, ek)?;
                 (cache, joints)
             }
         };
@@ -1005,9 +1010,15 @@ fn chart_image(image: &Pcurve<f64>, ek: EdgeKey) -> Result<(), TessellateError> 
 /// schedule cuts the span at `t0 + span·sub_arc_joint(k, spans)`, the
 /// joint's own parameter ([`Schedule`]). That needs the rim's turn to be
 /// this edge's interval, bit for bit.
+///
+/// `creased` is whether the chart has a C⁰ knot in `u` at all. A wall of a
+/// loft written over one weight has none, however many sub-arcs its rim's
+/// arc has, so its rim asks for no point at a joint and an edge covering
+/// part of the arc is scheduled as any other.
 fn spline_image(
     image: &Pcurve<f64>,
     (t0, t1): (f64, f64),
+    creased: bool,
     ek: EdgeKey,
 ) -> Result<usize, TessellateError> {
     let refuse = |note| TessellateError::UnsupportedCurve { edge: ek, note };
@@ -1019,7 +1030,7 @@ fn spline_image(
             ..
         } => {
             let spans = geom_brep::iso_arc_spans(breaks);
-            if spans > 1 {
+            if creased && spans > 1 {
                 if *arc_t0 != t0 || *angle != t1 - t0 {
                     return Err(refuse(
                         "an arc-rim pcurve whose turn is not its edge's parameter interval, so \

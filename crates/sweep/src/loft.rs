@@ -3,11 +3,12 @@
 //!
 //! The topology is EXTRUDE'S with different geometry (item 6(i)):
 //! bottom cap from section 0, top cap from section k−1, one NURBS wall
-//! per profile segment ([`crate::skin::body_walls`]) cut at every C⁰
-//! knot its `u` carries, the sections' sub-arc joints
-//! ([`fn@sub_arc_walls`], [`fn@segment_pieces`]), wall–wall seams as the
-//! walls' `u ∈ {0, 1}` boundary iso-curves, struts swept per vertex and
-//! per joint. At v-degree 1 through `k ≥ 3` sections that wall is one
+//! per profile segment ([`crate::skin::body_walls`]), wall–wall seams as
+//! the walls' `u ∈ {0, 1}` boundary iso-curves, struts swept per vertex. A
+//! wall that still carries a C⁰ knot in `u`, a joint between the pieces an
+//! arc is written in, is cut there ([`fn@sub_arc_walls`],
+//! [`fn@segment_pieces`]) with a strut per joint; `body_walls` says which.
+//! At v-degree 1 through `k ≥ 3` sections that wall is one
 //! per slab, built from its two sections' rows: the body is `k − 1` such laminae swept
 //! one on the next, each interior section a ring of rims between two
 //! slabs' walls, each in the row `v = 1` of the wall below it and
@@ -177,11 +178,13 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     pub bottom: FaceKey,
     /// Wall faces `[loop][segment][sub-arc][slab]`, loops in canonical
     /// order (outer first), segments in canonical order, sub-arcs along
-    /// the segment, slabs in stacking order. A segment's wall is cut at
-    /// every C⁰ knot its skinned surface carries in `u`, the sub-arc
-    /// joints of an arc wider than the sub-arc ceiling in any section
-    /// (`crate::skin::segment_curve`), so a lofted circle is four walls
-    /// and a segment with no such joint is one. At v-degree ≥ 2, and
+    /// the segment, slabs in stacking order. A segment is one wall however
+    /// wide its arcs, so a lofted circle is as many walls as its author
+    /// drew arcs. Only a wall that is not held over one weight
+    /// (`crate::skin::body_walls`) is cut, at every C⁰ knot its skinned
+    /// surface carries in `u`: the joints between the sub-arcs that an arc
+    /// wider than the ceiling is written in (`crate::skin::segment_curve`),
+    /// in any section. At v-degree ≥ 2, and
     /// through two sections, each sub-arc has one wall,
     /// `side_faces[l][j][q][0]`, on the stretch of
     /// `LoftGeometry.walls[l][j]` between its joints; at v-degree 1
@@ -205,11 +208,9 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// The seams inside a segment, `[loop][segment][joint][slab]`:
     /// `joints[l][j][q][s]` is the seam between segment `j`'s
     /// sub-arc walls `q` and `q + 1` across slab `s`, wall `q`'s `u = 1`
-    /// boundary iso and wall `q + 1`'s `u = 0`. It is a crease in general: smooth
-    /// where every section's joint there is one of arcs of one sweep
-    /// (one weight), as a sweep's are, or at v-degree 1
-    /// (`crates/sweep/README.md`, the sub-arc walls). Empty for a
-    /// segment of one wall;
+    /// boundary iso and wall `q + 1`'s `u = 0`. It is a crease in general.
+    /// Empty for a segment of one wall, which every segment held over one
+    /// weight is ([`Self::side_faces`]);
     /// `None` where the segment is held flat in the slab, its joints
     /// one point in both sections.
     pub joint_edges: Vec<Vec<Vec<Vec<Option<EdgeKey>>>>>,
@@ -385,11 +386,10 @@ pub enum LoftError {
     /// rim's description is a lane choice (D3), so both readings end in
     /// the same lever, never a tolerance offer.
     ///
-    /// No input is known to reach this: the loft cuts every wall at each
-    /// sub-arc joint any section puts in it, so a rim is one
-    /// rational-quadratic span, at end weights the arc rim's image
-    /// states, and the case that did reach it (sections whose arcs split
-    /// into different numbers of sub-arcs) builds
+    /// No input is known to reach this: a wall's row is its section's arc at
+    /// the arc's own parameter, which the arc rim's image states, and the
+    /// case that did reach it (sections whose arcs split into different
+    /// numbers of sub-arcs) builds
     /// (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
     /// It stays typed rather than assumed away.
     SectionRim {
@@ -1038,11 +1038,13 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     let strips = compat.iter().map(|lp| strip_points(lp)).collect();
     let pinned = stacking::stacking_door(places, canonical, &strips, &joints, v_degree, band, tol)?;
     let (walls, section_params) = body_walls(
+        curves,
         compat,
         v_degree,
         shares,
         &|l, j, s| pinned.at(l, j, s),
         &|l, j, i, s| pinned.joint_at(l, j, i, s),
+        &|l, j, s| pinned.flat(l, j, s),
         &joints,
     )
     .map_err(LoftError::Skin)?;
@@ -1144,10 +1146,11 @@ fn profile_refusal(e: profile::ProfileError) -> LoftError {
 /// at (ascending, the domain's ends left out). The skin writes an arc
 /// wider than the sub-arc ceiling as sub-arcs joined at a double knot
 /// ([`crate::skin::segment_curve`]), and the compatible net carries
-/// every section's joints in every row, so a segment's wall is C⁰ at
-/// the union of its sections' joints; a face chart is C¹ by its knot
-/// structure strictly inside its cell (DESIGN `[topology]`), so the loft
-/// cuts there. A wall with no crease is itself, uncut.
+/// every section's joints in every row. A wall held over one weight has
+/// them out of its knots and is itself, uncut; one that is not
+/// ([`body_walls`]) is C⁰ at the union of its sections' joints, and a face
+/// chart is C¹ by its knot structure strictly inside its cell (DESIGN
+/// `[topology]`), so the loft cuts there.
 ///
 /// # Errors
 ///
@@ -1277,7 +1280,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 .structure_ends()
                 .map(geom_core::Ends::pair)
                 .ok_or(LoftError::SectionStructure)?;
-            let m = crate::skin::sub_arc_count(lo);
+            let m = geom_brep::sub_arc_count(lo);
             let steps = T::integer(m);
             let delta = arc.sweep / steps;
             let tan_q = geom_brep::sub_arc_tan_quarter(delta);
@@ -1544,6 +1547,37 @@ fn hinge_at_rest<T: Decide + topo::AtRestPolicy>(
     })
 }
 
+/// The ends of a one-segment loop's sweep through every slab
+/// ([`crate::swept::TurnKept`]).
+struct SlabEnds {
+    far_kept: topo::HalfEdgeKey,
+    near_in_wall: topo::HalfEdgeKey,
+    near_face: FaceKey,
+}
+
+impl crate::swept::TurnKept for SlabEnds {
+    fn far_kept(&self) -> topo::HalfEdgeKey {
+        self.far_kept
+    }
+
+    fn near_in_wall(&self) -> topo::HalfEdgeKey {
+        self.near_in_wall
+    }
+
+    fn near_face(&self) -> FaceKey {
+        self.near_face
+    }
+}
+
+/// What that sweep minted between its ends, in stacking order: each slab's
+/// wall, its strut (`None` where the slab pins the loop's vertex) and each
+/// interior section's rim.
+struct SlabTurn {
+    walls: Vec<FaceKey>,
+    struts: Vec<Option<EdgeKey>>,
+    rims: Vec<EdgeKey>,
+}
+
 /// Assembles the loft BODY from its skinned geometry (module docs),
 /// over sections the stacking door has already accepted.
 ///
@@ -1564,9 +1598,9 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     };
 
     // ---- The walls: one per segment per slab ([`body_walls`]), each
-    // cut at its creases into one per sub-arc ([`sub_arc_walls`]). A
-    // segment's slabs share its compatible strip's `u` knots, so they cut
-    // alike. Pieces are numbered along each loop, every segment's
+    // cut at its creases, where it has any ([`sub_arc_walls`]). A segment's
+    // slabs are all held over one weight, with no crease, or all on its
+    // compatible strip's `u` knots, so they cut alike. Pieces are numbered along each loop, every segment's
     // sub-arcs in turn; `owner[l][q]` is piece `q`'s (segment, sub-arc).
     // Slab boundary `b ∈ 0 ..= slabs` sits at section `at(b)`. ----
     let k = canonical.len();
@@ -1684,8 +1718,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // (`swept::lay_lamina`): the seed face's chain is minted at the
     // BOTTOM vertices and survives as the TOP cap after the sweep; the
     // mef'd close face is the bottom cap, its loop reversed so the
-    // outward normal opposes stacking. Every loop is cut into two
-    // segments or more (module docs), so none is swept whole. ----
+    // outward normal opposes stacking. A one-segment loop is swept
+    // whole there, where its full turn is one wall. ----
     // One surgery scope for the whole assembly: the tier-1
     // postcondition is this door's, paid once over the finished body
     // (`topo::surgery`), and the tier-2 check below subsumes it.
@@ -1695,20 +1729,90 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
         sense: geom_brep::FaceSense::ALONG,
     };
+    // A one-segment loop whose full turn is one wall is swept whole here:
+    // its top slab first, then down through the slabs
+    // below, so the face each step opens is the next slab's wall and the
+    // last is the near cap. A slab that pins the loop's vertex has no
+    // strut: its two rims meet at the one vertex.
+    let full_turn = |body: &mut Body<T>,
+                     li: usize,
+                     ring: topo::LoopKey,
+                     near_cap: FaceSurface<T>|
+     -> Result<(SlabEnds, SlabTurn), LoftError> {
+        let point = |b: usize| q_at[at(b)][li][0];
+        let below = |s: usize| match s {
+            0 => near_cap.clone(),
+            s => wall_surface(li, 0, s - 1),
+        };
+        let top = body.mef(
+            MefSite::Lone { r#loop: ring },
+            rim_spec(at(slabs), li, 0, point(slabs)),
+            wall_surface(li, 0, slabs - 1),
+            tol,
+        )?;
+        let mut stack = SlabTurn {
+            walls: Vec::with_capacity(slabs),
+            struts: Vec::with_capacity(slabs),
+            rims: Vec::with_capacity(slabs),
+        };
+        let (mut wall, mut minus) = (top.face, top.he_minus);
+        let mut in_wall = top.he_plus;
+        for s in (0..slabs).rev() {
+            stack.walls.push(wall);
+            let (upper, lower) = (point(s + 1), point(s));
+            let strut = if pinned_at(li, 0, s) {
+                None
+            } else {
+                let strut = body.mev(
+                    MevSite::Fan {
+                        he1: minus,
+                        he2: minus,
+                    },
+                    lower,
+                    EdgeCurveSpec::line_between(upper, lower),
+                    tol,
+                )?;
+                minus = strut.he_minus;
+                Some(strut.edge)
+            };
+            stack.struts.push(strut);
+            let rim = body.mef(
+                MefSite::Chords {
+                    he1: minus,
+                    he2: minus,
+                },
+                rim_spec(at(s), li, 0, lower),
+                below(s),
+                tol,
+            )?;
+            if s > 0 {
+                stack.rims.push(rim.edge);
+            }
+            (wall, minus, in_wall) = (rim.face, rim.he_minus, rim.he_plus);
+        }
+        stack.walls.reverse();
+        stack.struts.reverse();
+        stack.rims.reverse();
+        let ends = SlabEnds {
+            far_kept: top.he_plus,
+            near_in_wall: in_wall,
+            near_face: wall,
+        };
+        Ok((ends, stack))
+    };
     let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
     let lamina = crate::swept::lay_lamina(
         &mut body,
         places[0].frame(),
         &lamina_loops,
         bq,
-        |li| unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments"),
+        |li| q_at[at(slabs)][li][0],
         bottom_cap,
-        |_, li, _, _| -> Result<(crate::swept::FullTurn, ()), LoftError> {
-            unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments")
-        },
+        full_turn,
         tol,
     )?;
-    let (seed, bottom_face, bases) = (lamina.seed, lamina.start_face, lamina.hes);
+    let (seed, bottom_face, bases, mut early) =
+        (lamina.seed, lamina.start_face, lamina.hes, lamina.early);
     let top_face = seed.face;
 
     // ---- Phases 3–4: per loop, slab after slab, sweep struts and
@@ -1723,6 +1827,13 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let mut section_rims: Vec<(EdgeKey, usize, usize, usize)> = Vec::new();
     let mut one_wall_junctions: Vec<(EdgeKey, OneWall)> = Vec::new();
     for (li, base) in bases.iter().enumerate() {
+        if let Some(turn) = early[li].take() {
+            let below = |(s, rim)| (rim, li, 0, s);
+            section_rims.extend(turn.rims.into_iter().enumerate().map(below));
+            side_faces.push(vec![turn.walls.into_iter().map(Some).collect()]);
+            seam_edges.push(vec![turn.struts]);
+            continue;
+        }
         let n = base.len();
         let mut base = base.clone();
         let mut faces: Vec<Vec<Option<FaceKey>>> = vec![Vec::with_capacity(slabs); n];
@@ -1844,6 +1955,27 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 let ending = geom_brep::boundary_iso_u(walls[li][prev][s].as_ref(), true)
                     .map_err(|source| LoftError::SeamStructure { source })?;
                 let wall_key = face_surface_key(&body, wall);
+                if before == wall {
+                    // A full turn's strut is its wall's wrap edge in `u`
+                    // (D1), run top to bottom as the turn laid it: on the
+                    // reflected parameter `t ∈ [−1, 0]`, `v = −t`, the
+                    // reflection of the column that is exact.
+                    let spec = EdgeCurveSpec {
+                        description: EdgeDescriptionSpec::wrap_iso(
+                            wall_key,
+                            T::zero(),
+                            T::one(),
+                            T::zero(),
+                            -T::one(),
+                            T::zero(),
+                        ),
+                        carrier: Curve3::Nurbs(Arc::new(carrier.reversed())),
+                        param_start: -T::one(),
+                        param_end: T::zero(),
+                    };
+                    body.set_edge_curve(strut, spec, tol)?;
+                    continue;
+                }
                 let shared = one_row(
                     (&walls[li][j][s], &carrier),
                     (&walls[li][prev][s], &ending),

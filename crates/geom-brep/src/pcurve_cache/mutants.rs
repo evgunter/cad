@@ -424,6 +424,12 @@ pub(super) fn arc_rim_span_unpaid() -> bool {
     on("arc-rim-span-unpaid")
 }
 
+/// A wide arc row's knots off its arc's joints inside the band left out of
+/// its envelope (its row is `weighted_row_rows`).
+pub(super) fn arc_row_knots_unpaid() -> bool {
+    on("arc-row-knots-unpaid")
+}
+
 /// An arc rim's weight lever read with `12/27` for `16/27`, under-reading
 /// the tangential miss a short sub-arc's weight costs (its row is
 /// `iso_arc_weight_rows::a_short_sub_arc_pays_its_tangential_miss`).

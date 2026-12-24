@@ -1408,6 +1408,16 @@ where
         self.value.point_value()
     }
 
+    /// The value and the derivative in every slot.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        let mut same = self.value.same_in_every_channel(other.value);
+        self.deriv.zip(other.deriv, |a, b| {
+            same &= a.same_in_every_channel(b);
+            a
+        });
+        same
+    }
+
     fn structure_positive(self) -> bool {
         self.value.structure_positive()
     }

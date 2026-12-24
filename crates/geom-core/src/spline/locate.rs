@@ -348,6 +348,15 @@ pub trait SpanLocate: sealed::Sealed + Real {
             .is_some_and(|v| other.point_value() == Some(v))
     }
 
+    /// **Whether `other` is this value in every channel**: one point on
+    /// the value channel ([`SpanLocate::same_structure`]) and, at a
+    /// wrapper, one derivative or one symbol beside it. An exact form that
+    /// two values share only while they are equal is read here: where they
+    /// agree at a point and part as a parameter moves, the shared form
+    /// holds the value and not the derivative, so `false` sends its caller
+    /// to the form that holds both.
+    fn same_in_every_channel(self, other: Self) -> bool;
+
     /// **The spans of a carrier whose knots are held in the scalar** and
     /// may be wider than a point (C6): every nonempty span some member's
     /// parameter can lie in, for some member's knots, hulled as the
@@ -488,6 +497,10 @@ impl SpanLocate for f64 {
         (!self.is_nan()).then_some(self)
     }
 
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.same_structure(other)
+    }
+
     fn plain_constant(self) -> Option<f64> {
         self.point_value()
     }
@@ -522,6 +535,10 @@ mod tests {
         assert!(!wide.same_structure(point));
         assert!(Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.25, -3.0)));
         assert!(!Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.5, 1.0)));
+        // Every channel: the derivative takes part.
+        assert!(Dual64::new(0.25, 1.0).same_in_every_channel(Dual64::new(0.25, 1.0)));
+        assert!(!Dual64::new(0.25, 1.0).same_in_every_channel(Dual64::new(0.25, -3.0)));
+        assert!(!wide.same_in_every_channel(wide));
         assert!(!f64::NAN.same_structure(f64::NAN));
         assert!(Interval::from_bounds(-0.0, 0.0).same_structure(Interval::from_bounds(0.0, 0.0)));
     }

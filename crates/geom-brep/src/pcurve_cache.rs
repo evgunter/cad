@@ -11425,6 +11425,25 @@ fn iso_arc_envelope<T: Decide>(
         .map_err(|source| PcurveCertifyError::ChartRow { source })?;
     // --- The construction's EXACT structure (C6). ---
     let spans = iso_arc_spans(breaks);
+    if spans != 0 && b.degree() > 2 {
+        let (hull, slack_knots) = weighted_arc_row(
+            &b,
+            (p0.x, pd.x),
+            (at0, angle),
+            (spans, ends),
+            circle,
+            stretch_u,
+            band,
+            &esc,
+        )?;
+        #[cfg(test)]
+        let slack_span = if mutants::arc_rim_span_unpaid() {
+            T::zero()
+        } else {
+            slack_span
+        };
+        return Ok(hull + slack_v + slack_knots + slack_span);
+    }
     if spans == 0 || b.knots_f64_interim().degree() != 2 {
         return Err(bad(
             "an arc rim whose chart column is not a quadratic — the rational-quadratic \
@@ -11672,6 +11691,169 @@ fn iso_arc_envelope<T: Decide>(
         slack_span
     };
     Ok(hull + slack_v + slack_affine + slack_knots + slack_weight + slack_span)
+}
+
+/// **The arc rim on a row over a weight of its own** (degree above 2):
+/// the bound on `sup |B(g(t)) − C(t)|`, and what the image's placement and
+/// the row's knots add to it, for an arc of `m` equal sub-arcs that starts
+/// at `at0` and turns by `angle`.
+///
+/// The skin writes a section's arc over the weight that every section of
+/// its wall shares, which moves no point of it and leaves its parameter
+/// alone. So the row is the arc's own rational-quadratic form of `m`
+/// sub-arcs, read at the row's own parameter, and the image's map is that
+/// form's ([`Pcurve::IsoArc`], with no `ends`). The bound is
+/// [`weighted_row::RowSpans::distance`] over each span of the row, against
+/// that form.
+///
+/// **Each of the arc's own joints is a knot of the row**, since the two
+/// sides of it are two polynomials. One off by `Δ`, as a file prints it,
+/// moves a point by at most `Δ·stretch_u`, which is decided and paid as
+/// the quadratic class pays it. A knot that is no joint of this arc is
+/// another section's, and is read where it is. `(from, along)` is the
+/// image's start and displacement on the row; it runs the row's whole
+/// domain, forward or back, and an end off the domain's is paid the same
+/// way.
+#[allow(clippy::too_many_arguments)] // one parameter per named quantity
+fn weighted_arc_row<T: Decide>(
+    b: &NurbsCurve3<T>,
+    (from, along): (T, T),
+    (at0, angle): (T, T),
+    (m, ends): (usize, &[T]),
+    circle: &geom::Circle<T>,
+    stretch_u: SupSpeed<T>,
+    band: Band,
+    esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
+) -> Result<(T, T), PcurveCertifyError> {
+    use geom::Conic;
+    use weighted_row::{Form, RowSpans};
+    let bad = |what: &'static str| PcurveCertifyError::IsoUnsupported { what };
+    if !ends.is_empty() {
+        return Err(bad(
+            "an arc rim that states end weights on a chart row above degree 2 — such a row \
+             keeps its arc's own parameter, and its image states none",
+        ));
+    }
+    let (cu0, cu1) = b.knot_values().domain();
+    let Some((reversed, slack_start)) =
+        side_of(from, cu0, cu1, stretch_u, T::zero(), band, esc)?
+    else {
+        return Err(bad(
+            "an arc rim whose u-start is on neither domain end — the class is a \
+             FULL-DOMAIN traversal of the chart's column, forward or reversed, and a \
+             start that is not a domain end is neither",
+        ));
+    };
+    let far = if reversed { cu0 } else { cu1 };
+    let slack_affine = slack_start.max(stretch_u.to_meters((from + along - far).abs()));
+    let Some(row) = RowSpans::of(b) else {
+        return Err(bad("an arc rim whose chart row's knots do not index its net"));
+    };
+    // Where along the arc each breakpoint of the row is, as the image runs
+    // it: `m` times the fraction, so joint `k` is at `k`.
+    let steps = T::integer(m);
+    let at = |u: T| {
+        let into = if reversed { cu1 - u } else { u - cu0 };
+        into / (cu1 - cu0) * steps
+    };
+    let breaks: Vec<T> = row
+        .ends
+        .iter()
+        .map(|e| e.0)
+        .chain(row.ends.last().map(|e| e.1))
+        .collect();
+    let mut places: Vec<T> = breaks.iter().map(|&u| at(u)).collect();
+    // The row's two ends are the arc's, and each joint is the breakpoint
+    // nearest it.
+    let mut knot_dev = T::zero();
+    for k in 0..=m {
+        let joint = T::integer(k);
+        let nearest = (0..places.len()).min_by(|&i, &j| {
+            let off = |i: usize| (places[i] - joint).abs().value_channel();
+            off(i).total_cmp(&off(j))
+        });
+        let Some(i) = nearest else { continue };
+        knot_dev = knot_dev.max((places[i] - joint).abs() / steps * (cu1 - cu0));
+        places[i] = joint;
+    }
+    match decide(
+        IsoImageRead::Boundary,
+        Margin::metered_sup(knot_dev, stretch_u),
+        band,
+    )
+    .map_err(|e| esc(e.erased()))?
+    {
+        Sign::Zero => {}
+        Sign::Positive | Sign::Negative => {
+            return Err(bad(
+                "an arc rim whose chart row has no knot at a joint of its arc's sub-arcs — \
+                 the row is not this circle's rational-quadratic form",
+            ));
+        }
+    }
+    // The arc's own form over sub-arc `k`: its end points and its tangent
+    // intersection, `(1, cos(h/2), 1)`.
+    let h = angle / steps;
+    let half = T::from_f64(0.5);
+    let (sin_half, cos_half) = (h * half).sin_cos();
+    let push = sin_half.powi(2) / (cos_half * (T::one() + cos_half));
+    let on = |a: T| circle.point_at(at0 + a);
+    let own = |k: usize| {
+        let base = h * T::integer(k);
+        let middle = base + h * half;
+        let tangent = on(middle) - circle.second_derivative_at(at0 + middle) * push;
+        Form::of(
+            &[on(base), tangent, on(base + h)].map(|p| p - row.origin),
+            vec![T::one(), cos_half, T::one()],
+        )
+    };
+    let hull = row.distance(|i| {
+        let (a, b) = (places[i], places[i + 1]);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let k = (((a + b) * half).value_channel().max(0.0) as usize).min(m - 1);
+        let within = |x: T| x - T::integer(k);
+        own(k).quadratic_over(within(a), within(b))
+    });
+    #[cfg(test)]
+    let knot_dev = if mutants::arc_row_knots_unpaid() {
+        T::zero()
+    } else {
+        knot_dev
+    };
+    Ok((hull, slack_affine + stretch_u.to_meters(knot_dev)))
+}
+
+/// **The whole turn of an arc whose ends are a chart row's**, in `(0, τ]`,
+/// about the carrier's axis: the angle from the row's first point to its
+/// last, or from its last to its first where the image runs back. A row
+/// that ends where it starts is one full turn. It is read off the points,
+/// because a row above degree 2 states no turn in its weights
+/// ([`arc_rim_turn`] reads a quadratic's). `None` where the band does not
+/// call which.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+pub(crate) fn arc_row_turn<T: Decide>(
+    row: &NurbsCurve3<T>,
+    circle: &geom::Circle<T>,
+    forward: bool,
+    band: Band,
+) -> Option<T> {
+    let frame = circle.frame();
+    let arm = |p: Option<&Point3<T>>| p.map(|p| *p - frame.origin());
+    let (first, last) = (arm(row.control().first())?, arm(row.control().last())?);
+    let (a, b) = if forward { (first, last) } else { (last, first) };
+    let read = Azimuth::of(frame.axis().dot(a.cross(b)), a.dot(b)).principal(band);
+    match decide(
+        IsoImageRead::ArcBranch,
+        Margin::metered(read, InfSpeed::new(circle.radius())),
+        band,
+    ) {
+        Ok(Sign::Positive) => Some(read),
+        Ok(Sign::Zero | Sign::Negative) => Some(read + T::tau()),
+        Err(_) => None,
+    }
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,
@@ -11994,19 +12176,10 @@ fn seam_envelope<T: Decide>(
     // and sup |S(P(t)) − C(t)| ≤ slack_u + hull + the banded
     // domain-excursion fold — each term an inequality, no
     // sampling. A RATIONAL column (`constant_weight` answers `None`)
-    // refuses typed: linear precision is a polynomial-basis fact.
+    // has no linear precision, and is compared with the line span by span
+    // ([`weighted_row`]).
     if let Some(geom::Line { origin, dir }) = carrier.as_line() {
         let (b, slack_u) = traversed_column(payload, u_start, stretch_u, band, esc)?;
-        if b.constant_weight().is_none() {
-            return Err(PcurveCertifyError::IsoUnsupported {
-                what: "a LINE seam on a RATIONAL chart column: the Greville hull \
-                           is a linear-precision fact and the rational basis has none \
-                           — a line ruling whose column is rational needs its line \
-                           re-expressed in that column's own space, the arc-rim \
-                           class's construction",
-            });
-        }
-        let (p, kn) = (b.knots_f64_interim().degree(), b.knot_values().values());
         let mut hull = T::zero();
         // The moving channel is decided to move (`run_iso_checks`),
         // so the `t_at` division is over a nonzero rate. The hull
@@ -12014,13 +12187,33 @@ fn seam_envelope<T: Decide>(
         // for an image trimmed to part of the domain that is
         // a superset bound: sound and conservative, and no
         // measured caller exercises the partial case.
-        for (i, cp) in b.control().iter().enumerate() {
-            // The Greville abscissa of the held knots, summed in
-            // order from the first (`f64`'s sum from `-0.0` is that).
-            let window = &kn[i + 1..=i + p];
-            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::integer(p);
-            let t_at = (xi - v0) / rate;
-            hull = hull.max((*cp - (origin + dir.get() * t_at)).norm());
+        let on = |v: T| origin + dir.get() * ((v - v0) / rate);
+        if b.constant_weight().is_some() {
+            let (p, kn) = (b.degree(), b.knot_values().values());
+            for (i, cp) in b.control().iter().enumerate() {
+                // The Greville abscissa of the held knots, summed in
+                // order from the first (`f64`'s sum from `-0.0` is that).
+                let window = &kn[i + 1..=i + p];
+                let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::integer(p);
+                hull = hull.max((*cp - on(xi)).norm());
+            }
+        } else {
+            // A row over a weight of its own has no linear precision. It is
+            // compared with the line's own form over each span, its two ends
+            // at unit weight: a straight side of a loft whose segment is an
+            // arc in another section.
+            let Some(row) = weighted_row::RowSpans::of(&b) else {
+                return Err(PcurveCertifyError::IsoUnsupported {
+                    what: "a LINE seam on a chart column whose knots do not index its net",
+                });
+            };
+            hull = row.distance(|i| {
+                let (v_lo, v_hi) = row.ends[i];
+                weighted_row::Form::of(
+                    &[on(v_lo) - row.origin, on(v_hi) - row.origin],
+                    vec![T::one(), T::one()],
+                )
+            });
         }
         // Domain containment, the siblings' gate verbatim on
         // this class's moving channel: the hull bound holds on
@@ -16411,6 +16604,7 @@ pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
 mod trim_error;
+mod weighted_row;
 pub use held_row::{HeldRow, span_piece};
 pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,

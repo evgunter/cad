@@ -1594,6 +1594,10 @@ impl crate::spline::SpanLocate for Interval {
         self.ends()?.point()
     }
 
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.same_structure(other)
+    }
+
     fn unasked_ends(self) -> Option<(f64, f64)> {
         let (lo, hi) = (self.0.lo(), self.0.hi());
         (!self.is_poison() && lo <= hi).then_some((lo, hi))
