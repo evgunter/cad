@@ -65,6 +65,7 @@
 //!   trim circle's radius ([`BlendError::ComputedSize`]).
 
 use geom::Surface;
+use geom::cover::{Core, Cover};
 use geom::{Curve3, EllipseInvalid};
 use geom_brep::{Convexity, SurfaceSide};
 use geom_core::UnitVec3;
@@ -3805,21 +3806,25 @@ fn revolved_section<T: Decide, B: Banded<T>>(
             "a band about a circular rim is neither a torus nor a frustum",
         ));
     };
-    let reached = match ball {
-        Some(ball) => {
-            let away = ball.centre - p;
-            vec![p, ball.centre + away.normalize() * ball.radius]
-        }
+    // Exact for both: the farthest point of the circle, or the farther
+    // foot. A section with no cover reads a poison lever, which escalates.
+    let section = match ball {
+        Some(ball) => Cover::circle(Core {
+            axis: geom::Line {
+                origin: ball.centre,
+                dir: ball.normal,
+            },
+            radius: ball.radius,
+        }),
         None => {
             let (a, b) = link.blend.trims(true);
-            vec![
-                p,
+            Cover::segment(
                 chamfer_setback_point(&a.curve, p),
                 chamfer_setback_point(&b.curve, p),
-            ]
+            )
         }
     };
-    let lever = geom_brep::points_diameter(&reached);
+    let lever = geom_brep::ExtentBall::of_cover_from(section.as_ref(), p).lever();
     let departure = cap_departure(vertex, tangent.get().cross(normal.normalize()), lever, band)?;
     match departure.sign {
         Sign::Zero => Ok(match kind {
