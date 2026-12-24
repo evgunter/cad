@@ -85,6 +85,12 @@ falls under CLAUDE.md's test. I did not look for a ratification.
    open on both, 48 build on neither, 12 hit the cap on both. None lost, none
    gained, none parts. Your 45 certified against my 36 may be draws that my
    cap cut; I did not check that. I did not repeat the 1,600.
+   One document too, on both trees at ± 1e-4 in one leaf (unions and
+   intersections, three cases): five of six certify on both. The union flush on
+   both long sides with its far side moving parts on both, at the same record
+   (12127 of 13477), with 8 open on main and 4 here. It certified at c911669b1.
+   The body says that this gain was given up, and it is right that main loses
+   nothing by it.
 4. **Frames: not mixed** (read). Each reader you list takes carrier and span
    from one call of `carrier_read`, or both from the stored curve. `courses`
    is used only where no parameter is kept. Only the method's name tells the
