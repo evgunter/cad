@@ -137,10 +137,15 @@ fn sharp_lid_in(
         &mut doc,
         Node::Revolve {
             profile: profile.into(),
-            axis: pncad::document::Pose2Def::moved(pncad::document::SketchAxis::X, [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ], Formula::turn_over(4).expect("a quarter turn")).into(),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: ang(TAU),
         },
         tol,
