@@ -193,6 +193,7 @@ mod over_base_delta_rows;
 mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
+mod draft;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -1902,10 +1903,11 @@ pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, CrossingsApartRead,
-    EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanRead, GermJoinRead, InsertRead,
-    InteriorCutRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead,
-    ReduceRead, SectionCertRead, SectorPairRead, SplineKnownRead, StretchReadingRead, TraceRead,
-    VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
+    DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanNappeRead, FanRead,
+    FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead, InteriorCutRead, NodeRead,
+    NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead,
+    SectorPairRead, SectorUnaskedRead, SplineKnownRead, StretchReadingRead, TraceRead,
+    VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
 pub use carve::{CarveError, NotOneSolid};
@@ -1925,6 +1927,9 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use cover::CoverRead;
+pub use draft::{
+    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, draft_faces,
+};
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
