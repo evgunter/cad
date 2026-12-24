@@ -402,3 +402,9 @@ Nothing dispatched.
 - 2026-12-24 — **The class, for any door that checks moved faces in
   pairs:** the pair reading is right only for faces whose own boundary does
   not cross itself, so that has to be asked first.
+- 2026-12-24 — **The font reader is on main** (PR 10295, `bc260e512a`).
+  Its gate was red for two breaks that main has already and for four of its
+  own tests over the fast set's limit, which are in the slow set now. No row
+  in an experiment (the reviewer comparison is over). Next on text:
+  `a-sketch-holds-text-in-a-font-that-the-document-carries`, which waits for
+  regions (PR 10225) alone.
