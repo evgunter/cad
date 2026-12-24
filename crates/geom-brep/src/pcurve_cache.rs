@@ -2609,7 +2609,7 @@ impl Pcurve<f64> {
     ///
     /// [`NoSpeedBound`]: a rational or out-of-domain net image (fitted
     /// or general: the bound reads the held net), a net whose derivative bound does not
-    /// certify, an arc rim with no sub-arc, a closed form outside its
+    /// certify on a knot span that `[t₀, t₁]` meets, at one knot or more, an arc rim with no sub-arc, a closed form outside its
     /// regime, a projected image through its chart's singular set.
     pub fn speed_bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
         if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
@@ -2641,56 +2641,7 @@ impl Pcurve<f64> {
                 image,
             } => speed::spiric_speeds((*major, *minor, *offset), image, (t0, t1)),
             Pcurve::FocalSection(image) => speed::focal_section_speeds(image),
-            Pcurve::Projected(image) => speed::projected_speeds(image, (t0, t1), None),
-        }
-    }
-
-    /// **The image's speed bound, read over many spans**: a reader whose
-    /// [`SpeedReader::bound`] answers [`Pcurve::speed_bound`] bit for bit,
-    /// with what a projected net's bound reads whatever the span (its
-    /// knot spans' `sup|C′|`) read once here rather than at every span.
-    ///
-    /// # Errors
-    ///
-    /// [`NoSpeedBound::NetUnbounded`]: a projected net whose derivative
-    /// bound does not certify, which every span's bound refuses too.
-    pub fn speed_reader(&self) -> Result<SpeedReader<'_>, NoSpeedBound> {
-        let net = match self {
-            Pcurve::Projected(image) => match image.carrier() {
-                FramedCarrier::Net(net) if speed::finite_input(self) => {
-                    Some(speed::NetSpans::of(net)?)
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        Ok(SpeedReader { image: self, net })
-    }
-}
-
-/// [`Pcurve::speed_bound`] over many spans of one image
-/// ([`Pcurve::speed_reader`]).
-#[derive(Debug)]
-pub struct SpeedReader<'a> {
-    image: &'a Pcurve<f64>,
-    net: Option<speed::NetSpans>,
-}
-
-impl SpeedReader<'_> {
-    /// [`Pcurve::speed_bound`] over `[t0, t1]`, bit for bit.
-    ///
-    /// # Errors
-    ///
-    /// As [`Pcurve::speed_bound`].
-    pub fn bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
-        match (self.image, &self.net) {
-            (Pcurve::Projected(image), Some(net)) => {
-                if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
-                    return Err(NoSpeedBound::NotASpan);
-                }
-                speed::projected_speeds(image, (t0, t1), Some(net))
-            }
-            _ => self.image.speed_bound(t0, t1),
+            Pcurve::Projected(image) => speed::projected_speeds(image, (t0, t1)),
         }
     }
 }
@@ -5956,7 +5907,6 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::CellBudget { .. }
         | E::StepBudget { .. }
         | E::FloorUnresolvable(_)
-        | E::SettlingUnresolvable(_)
         | E::StepCollapsed { .. }
         | E::StepUnusable { .. }
         | E::SeedRefinementFailed { .. }
@@ -8599,17 +8549,17 @@ fn periodic_envelope<T: Decide>(
 /// envelope can stand under the carrier's true distance from the
 /// surface by each frame's distance from its rotation times the lever it
 /// acts over. The chain holds two frames, the chart's and the
-/// carrier's; each column stands within the mint invariant's 8 u of its
+/// carrier's; each column stands within the mint invariant's 4 u of its
 /// rotation's (`geom_core::RigidMotion`'s "The mint invariant"), levered
 /// by a point's offset from that frame's origin, at most the session
 /// box's diagonal `D = 2√3·SESSION_BOX_EXTENT`. So the bound is
-/// `2·8·u·D`, about `6.2e-12` m (`√3` more counting a point's three
+/// `2·4·u·D`, about `3.1e-12` m (`√3` more counting a point's three
 /// coordinates on three columns). A point read through one stored frame
-/// and placed back, its arithmetic's rounding included, measures at
-/// worst 26.8 u of its lever on the frames found (`geom_core`'s
+/// and placed back, its arithmetic's rounding included, measures
+/// within 8 u of its lever on the frames found (`geom_core`'s
 /// `mint_rows::a_point_read_through_a_stored_frame_and_placed_back_is_within_the_floor`),
-/// inside the floor's 32 u, which is an empirical ceiling there with
-/// about 5 u of room. It is rounding of the stored numbers, which
+/// inside the floor's 32 u, which is an empirical ceiling there. It is
+/// rounding of the stored numbers, which
 /// the admission floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the
 /// one statement about `f64` rounding) has to cover; no term charges it.
 /// At `Interval` each frame is the enclosure of its rotation, so each
@@ -10291,7 +10241,7 @@ fn run_spiric_checks_as<T: Decide>(
             match read_identity(gates, band) {
                 IdentityLadder::Zero(_) => {}
                 IdentityLadder::Undecided(cause) => {
-                    return Err(identity_escalated(cause));
+                    return Err(identity_escalated(cause.erased()));
                 }
                 IdentityLadder::Apart { at, .. } => {
                     // Not the named torus. Only a CENTRE apart can leave
@@ -10323,7 +10273,7 @@ fn run_spiric_checks_as<T: Decide>(
                                   oval, and the chart is the other",
                         },
                         IdentityLadder::Apart { .. } => neither,
-                        IdentityLadder::Undecided(cause) => identity_escalated(cause),
+                        IdentityLadder::Undecided(cause) => identity_escalated(cause.erased()),
                     });
                 }
             }
@@ -15379,7 +15329,7 @@ fn torus_oblique_circle<T: Decide>(
             return Err(incidence::general_lane(shown, None));
         }
         IdentityLadder::Undecided(cause) => {
-            return Err(incidence::general_lane(shown, Some(cause)));
+            return Err(incidence::general_lane(shown, Some(cause.erased())));
         }
     }
     let d = w_r.normalize();

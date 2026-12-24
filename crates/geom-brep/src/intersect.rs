@@ -1695,13 +1695,13 @@ pub fn plane_plane_section<T: Decide>(
     };
     let (n1, n2) = (fa.axis(), fb.axis());
     if crate::carrier_pose::directions_parallel(
-        crate::carrier_pose::Directions::PlaneNormals,
+        crate::carrier_pose::Directions::PlaneNormals.name(),
         n1,
         n2,
         arm,
         band,
     )
-    .map_err(SectionError::Escalated)?
+    .map_err(|why| SectionError::Escalated(why.erased()))?
     {
         return Ok(PlanePlaneSection::Parallel);
     }
@@ -3284,7 +3284,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 ///    charged `u` and its seam a tilt `τ = 6u`, the value `Frame::square`
 ///    charged on the frame it re-squared. It bounds neither reading now:
 ///    read as its rotation the stored seam is square (tilt 0), read as
-///    stored it stands up to `16u` off (the mint invariant, 8 u per
+///    stored it stands up to `8u` off (the mint invariant, 4 u per
 ///    column); the difference is uncharged rounding of the stored frame,
 ///    as at every reader. Owed a re-posing with this step's charge.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
@@ -3675,7 +3675,7 @@ fn plane_torus_read<T: Decide>(
                     // Off the axis: the spiric's regime, read with the
                     // tilt that moves the minted ovals' plane beside it.
                     match geom::spiric_regime(ring, d, tilt.value(), PT_SPIRIC_REGIME, band)
-                        .map_err(SectionError::Escalated)?
+                        .map_err(|why| SectionError::Escalated(why.erased()))?
                     {
                         geom::SpiricRegime::TwoOvals => {}
                         geom::SpiricRegime::PastInnerEquator => {

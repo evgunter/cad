@@ -3920,4 +3920,4 @@ mod distance_rows;
 mod phase_rows;
 
 mod polynomial;
-pub use polynomial::{ConicPoly, MAX_DEGREE, Position, jet_product};
+pub use polynomial::{ConicPoly, MAX_DEGREE, Position, jet_product, trig_product};
