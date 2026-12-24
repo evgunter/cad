@@ -134,6 +134,14 @@ four edges convex on one side and concave on the other. So the statement
 above that every order builds at 0.7 is false there. The row is in the slow
 set. The cause is unknown and it is not bisected.
 
+**Square to round to square at v-degree 2 refuses here** (2026-12-24, from
+both reviews of PR 10667, matched by struts): "along an edge, the faces
+meet at a corner at sample 3 and smoothly at sample 4 … too near to
+classify", six times. Round to square to round at v-degree 2 builds, and so
+does square to round to square at v-degree 1, unless the circle touches the
+square's sides. Which of flat, fold and pinch its seams are was not
+measured, so whether a cut would build it is open.
+
 ## Weighed (2026-12-24)
 
 Two designers, one round, and a throwaway kernel probe. They agree, and
