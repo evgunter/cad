@@ -1,0 +1,18 @@
+# Review: the blend's reach reads its cells on the value channel, through a bracket half
+
+Common brief: `briefs/reviewer-common.md`. Verification follows `docs/prompts/ci-and-merging.md`: run what can tell you something. The frozen head, the PR and the commits that are this unit's own are in your prompt: the branch stands on PR 10875, which another reviewer reads, so leave that one's files alone except where this one leans on them. Parent row: `work/scalar/from-computed-claims-a-zero-tangent-at-a-dual.md`. Rule: `crates/geom-core/README.md` DL5.1 to DL5.3, and the `Bounds` scope rule in `crates/geom-core/src/real.rs`.
+
+**In one line.** `band_reach` read cells over a face at the scalar `T`, so a cell's corner (a computed `f64`) entered with a tangent of zero; now what is left once the reaches are built runs on `T::Value`, handed there by a new door, `Bounds::on_value` with a `BracketHalf`, and only selections leave.
+
+## Claims to falsify
+
+1. **What leaves is a selection.** `Consumed<T::Value>` carries rings with a `depth`, faces, and a refusal; `Unclear::projected` drops tangents on the way in. Follow each number that leaves to its last reader: is one built into geometry, returned to a caller as a size, or compared later with something that moves?
+2. **At a dual the answer is its base's**: the same verdict, the same refusal and margin, the same cycles consumed, on bodies of your own (clear, crossing, inside, at a floor, out of work, in band; one chain and two that meet). And the blend that is then built has the tangent it had: against a difference quotient at two step sizes.
+3. **`on_value` widens nobody's reach.** The scope rule in `real.rs` refuses a trait that hands every `T: ThatName` a deciding door and a bracket door at once. Try to reach a value channel's bracket from code that holds only `Decide`, only `ScalarLanes`, or only the half's clause; look at `read_cells<T: ScalarLanes> where T::Value: Bounds`, which decides and brackets under a clause that no marker names and the gate does not read. Is the sentence in the gate and in the door's doc enough for the next reader, or can the gate read this shape at small cost? If you think that it is a new seam of the ledger, say so and why: that would be Ev's.
+4. **The corner is a place.** `box_corner` enters a corner by `from_place`, where it entered as computed. At `Sym` a place is a number, and the box was cut from values that move. DL5.2 lets a place in where its reader decides the same wherever the place had been: is that so of every reading over a cell here, the least cell bound that a refusal's margin tells, `inside_bound`'s and `curve_in_core`'s depths included? Which identities prove now that did not, and is each true?
+5. **At `f64` nothing moved, to the bit**, and nothing got slower: the reach is projected whole (`Stretch::projected`, a clone at `f64`). Compare refusals' margins and built bodies with the base; time a refusal and a build on both.
+6. **The walk's own words hold** (PR 10835, just merged): floor before cap, one closure for a walk and its look for a floor, what is said in band. `CellAt` is handed as a function where a cell was made at `T`: is it needed, and is it the plainest way?
+7. **The two rows filed**: `the-ruling-sweep-reads-its-cells-at-t-and-hands-out-selections-as-t-points` and `a-cone-pairs-crossing-is-stored-at-its-found-angle-as-if-the-angle-stood-still` (its closed form is stated: check it on a pair of your own, the parallel cylinder that it leaves unchecked included; and its run at `Dual64`, by which it is P2).
+8. **The rows (tests) would have caught it**: put the old lines back, and see what reds or does not compile.
+
+The rest is yours: the style lane, and whatever the diff shows you that this list does not.
