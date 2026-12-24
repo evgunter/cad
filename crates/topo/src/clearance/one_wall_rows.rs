@@ -132,9 +132,24 @@ fn two_cells_one_to_one_each_alone_are_not_certified() {
     assert_eq!((certified, alone), (false, [true, true]));
 }
 
-/// Two faces of two senses are two sides of one wall, and are not read.
+/// **Two cells that touch where both faces run on are not certified**: the
+/// second face starts a hundredth of the turn past their line, over the first
+/// one, and the cells meet at one height, on a side that is no edge of either.
+///
+/// *Breaks if* two rectangles that end on one line are taken to end on an edge
+/// the faces share.
 #[test]
-fn two_faces_of_two_senses_are_not_read() {
+fn two_cells_that_touch_inside_both_faces_are_not_certified() {
+    let a = ((0.93, 0.95), (0.4, 0.5));
+    let b = ((-0.05, -0.03), (0.5, 0.6));
+    let over = past_the_line(0.01 * core::f64::consts::TAU);
+    assert_eq!(read(a, b, over), (false, [true, true]));
+}
+
+/// **Two faces of two senses that share an edge lie over each other**, on one
+/// side of it, and are not certified.
+#[test]
+fn two_faces_of_two_senses_are_not_certified() {
     let (a, b) = beside(0.02);
     assert!(!read(a, b, |b| b.sense = b.sense.reversed()).0);
 }

@@ -73,8 +73,16 @@ body whose splines do not close is read differently.
 ## Where it stands, 2026-12-24
 
 PR 10576 reads each wall face in its lap: every face alone, and each beside
-the caps, is `Embedded`, in `u` and in `v`. The whole solid is refused
-`Uncertified { Departure }` at a generator its two wall faces share, which is
-no matter of the seam
-(`two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them`).
-The three tests pass when that lands. This row stays open until they do.
+the caps, is `Embedded`, in `u` and in `v`. The two wall faces against each
+other are read in the wall's one chart
+(`two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them`),
+and the whole solid is `Embedded` with them: the bodies of
+`a_face_across_its_walls_seam_has_its_volume` and of
+`a_seam_with_a_gap_and_a_period_that_rounds_are_measured`.
+
+`a_face_of_iso_rows_across_its_walls_seam_has_its_volume` stays red on the
+gate. Its rims are cut on the seam, each piece a span of the rim's one closed
+curve, and each cap against each wall face spends the pair budget: the cap's
+run from its rim is nothing
+(`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run`, waiting on
+EMBED's PR 8537). This row stays open until that test passes.

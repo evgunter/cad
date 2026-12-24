@@ -2600,10 +2600,14 @@ pub(crate) fn certify_cells(
 ///
 /// **What it does not read**: an edge between the two that is no line of the
 /// chart, whose rectangle has no side on it; two rectangles that touch along
-/// a side on an edge the faces don't share, or at a corner alone; and two
-/// faces of two senses, which are two sides of one wall and no pair of
-/// neighbours on it. Each is left to the separators, which part it or not as
-/// they did.
+/// a side on an edge the faces don't share, or at a corner alone. Each is
+/// left to the separators, which part it or not as they did.
+///
+/// **Two senses** are asked nothing: the steps speak of where the faces lie in
+/// the chart, and not of which way they face. An edge's two uses run opposite
+/// ways, so two faces of one sense lie on its two sides, and two of two senses
+/// on one side of it, over each other. No rectangles of those stand apart or
+/// end on it from its two sides, and the pair is not certified.
 pub(crate) fn one_wall(
     (x, y): (&Piece<'_>, &Piece<'_>),
     near: &Near,
@@ -2614,9 +2618,6 @@ pub(crate) fn one_wall(
     band: Band,
     faces: (&FacePoses, &FacePoses),
 ) -> bool {
-    if x.boundary.sense != y.boundary.sense {
-        return false;
-    }
     // Step 1.
     let middle = |(lo, hi): (f64, f64)| geom::mid_param(lo, hi);
     let laid_by = |k: usize| {
