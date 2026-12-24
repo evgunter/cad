@@ -8,7 +8,7 @@
 use geom_brep::ScalarLanes;
 use geom_core::{Band, Dual64, Interval, Point2, Point3, RigidMotion, Sym, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
-use sweep::test_support::{brick, finished, stacked_at};
+use sweep::test_support::{finished, stacked_at};
 use topo::boolean::{PairUnread, PairVerdict, carrier_pair_decided};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult, FaceKey, Reflection};
 
@@ -291,27 +291,4 @@ fn lofts_sharing_a_wall_subtract_and_do_not_overlap() {
             "{united:?}"
         );
     }
-}
-
-/// **An edge inside the other loft's shared wall is read on the record**:
-/// the loft beside the barrel cut across, so that its cut edge runs up the
-/// middle of the barrel's wall. The glue decided the two walls one surface,
-/// so the edge is on the barrel's and no crossing of the two is searched
-/// for. The operation refuses later, at the corner that edge makes. Red
-/// where the crossing stage searches it (`SplineCrossingUnsettled`), or
-/// where the operation builds: hold it to the barrel's volume then.
-#[test]
-fn an_edge_inside_a_shared_wall_is_no_crossing() {
-    let a = finished("the barrel", barrel(), tol());
-    let b = finished("the loft beside it", beside(0, 0.0), tol());
-    let near = brick::<f64>((-9.0, 9.0), (-9.0, 0.1), (-9.0, 9.0), tol());
-    let half = match topo::intersect(&b, &finished("the near side", near, tol()), tol()) {
-        Ok(BooleanResult::Body(half)) => half.body,
-        other => panic!("the loft is cut: {other:?}"),
-    };
-    let left = topo::subtract(&a, &half, tol());
-    assert!(
-        matches!(left, Err(ref why) if !matches!(why, BooleanError::SplineCrossingUnsettled { .. })),
-        "{left:?}"
-    );
 }

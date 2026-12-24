@@ -28,7 +28,11 @@ spline, so a pair of spline faces reads `PairUnread::OutsideInventory`.
 - The class reading bounds a cell against a spline record by the nets' gap
   and the cell's certificate (`one_record.rs`, `spline_cells_hold`).
 
-Still owed: 3, 4 and 5 below. The union of two lofts across a shared wall,
+Still owed: 3, 4 and 5 below. An edge that bounds a glued face is still
+searched for crossings with the partner's surface, so a shared wall with an
+edge inside it refuses (`SplineCrossingUnsettled`): the branch
+`sectarms/a-fitted-edge-lies-on-its-glued-face` reads it on the record, for
+every kind of surface. The union of two lofts across a shared wall,
 and of a cut loft's halves, stops at the wall's own spline edges
 (`GermEdgeCarrierUnsupported`), which the row
 `a-loft-cut-in-two-does-not-unite-again` of PR 10300 lists. The halves' own

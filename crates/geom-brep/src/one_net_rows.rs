@@ -321,6 +321,82 @@ fn a_points_clearance_is_under_its_distance() {
     }
 }
 
+/// **Where two maps fit and turn the normal alike, the closer is read**: a
+/// flat patch is itself turned half round, up to one corner half a band
+/// width off. Turned, it reads the margin that it reads of itself.
+///
+/// *Breaks if* the first map that fits is read.
+#[test]
+fn the_closer_of_two_maps_is_read() {
+    let k = || Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap());
+    let corner = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let net = vec![
+        corner(0.0, 0.0, 0.5 * eps()),
+        corner(0.0, 1.0, 0.0),
+        corner(1.0, 0.0, 0.0),
+        corner(1.0, 1.0, 0.0),
+    ];
+    let a = NurbsSurface::new(k(), k(), net, vec![1.0; 4]).unwrap();
+    // The same points named from the far corner.
+    let b = a.reversed_u().reversed_v();
+    let held = one_surface(&a, &a, band()).unwrap();
+    assert_eq!(one_surface(&a, &b, band()).unwrap(), held);
+    let half_round = over(
+        &a,
+        |u| u,
+        |v| v,
+        |_, p| Point3::new(1.0 - p.x, 1.0 - p.y, p.z),
+    );
+    let read = one_surface(&a, &half_round, band()).unwrap();
+    assert!(read.charts_agree && read.margin != held.margin);
+}
+
+/// **A wall that curls round a point parts from it**, where no one plane
+/// parts the point from the wall's whole net: one cubic span round three
+/// sides of it, and three quarter turns on three spans. On the wall the
+/// clearance is not positive.
+///
+/// *Breaks if* the clearance is read off the whole patch's net, or a span is
+/// not halved.
+#[test]
+fn a_wall_that_curls_round_a_point_parts_from_it() {
+    let up = || Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap());
+    let raised = |ring: &[(f64, f64)]| {
+        (ring.iter())
+            .flat_map(|&(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, 2.0)])
+            .collect::<Vec<_>>()
+    };
+    let ring = [(1.0, 0.0), (4.0, 6.0), (-4.0, 6.0), (-1.0, 0.0)];
+    let k = Knots::from(KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).unwrap());
+    let cubic = NurbsSurface::new(k, up(), raised(&ring), vec![1.0; 8]).unwrap();
+    let s = 0.5_f64.sqrt();
+    let turns = [
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, 0.0),
+        (-1.0, -1.0),
+        (0.0, -1.0),
+    ];
+    let third = |i: u32| f64::from(i) / 3.0;
+    let knots = [0, 0, 0, 1, 1, 2, 2, 3, 3, 3].map(third).to_vec();
+    let weights = (0..7).flat_map(|i| [if i % 2 == 0 { 1.0 } else { s }; 2]);
+    let k = Knots::from(KnotVector::clamped(knots, 2).unwrap());
+    let arcs = NurbsSurface::new(k, up(), raised(&turns), weights.collect()).unwrap();
+    for (wall, inside, distance) in [
+        (&cubic, Point3::new(0.0, 1.0, 1.0), 1.0),
+        (&arcs, Point3::new(0.0, 0.0, 1.0), 1.0),
+        (&arcs, Point3::new(0.8, 0.0, 0.3), 0.2),
+    ] {
+        let read = hull_clearance(wall, inside);
+        assert!(read > 0.0 && read <= 2.0 * distance, "{inside:?}: {read:e}");
+        assert!(read >= 0.2 * distance, "{inside:?}: {read:e}");
+        let on = wall.eval(0.4, 0.7);
+        assert!(hull_clearance(wall, on) <= 1e-15);
+    }
+}
+
 /// The reading at `T`: one for the wall and its reversal, in band and past
 /// at the widths `f64` reads so.
 fn reads_at<T: Decide>(of: impl Fn(f64) -> T + Copy) {

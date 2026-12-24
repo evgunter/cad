@@ -562,6 +562,8 @@ promises. Here is how each is checked.
   comparing nets that a knot must first be inserted in, or a degree
   raised
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+  A spline face beside one on an analytic surface is not read either
+  (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
 - **A pole or an apex in a face is a vertex of it**, so that a reader in
   the chart meets a singular point only at a vertex. One function reads
   whether a vertex is there

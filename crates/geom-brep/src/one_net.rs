@@ -21,9 +21,12 @@
 //! are charged for what the map's rounding leaves between them
 //! (`knot_charge`).
 
+use core::ops::{Add, Mul};
+
 use geom::NurbsSurface;
 use geom_core::k_stats::{Pick, choose};
 use geom_core::spline::Knots;
+use geom_core::spline::pieces::span_row;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
 
 geom_core::decisions! {
@@ -211,7 +214,10 @@ fn knot_charge<T: Decide>(a: &Knots<T>, b: &Knots<T>) -> Option<Option<T>> {
 
 /// **Whether two spline surfaces are one, read on their nets** (module
 /// docs): one map between the two parametrisations under which the
-/// surfaces part by a distance decided zero.
+/// surfaces part by a distance decided zero. Where several maps that turn
+/// the normal one way fit, the reading is of the closest. Which map it was
+/// is not returned, since nothing is restated by one: a face that moves
+/// onto the other's record has its boundary described on it again.
 ///
 /// # Errors
 ///
@@ -221,39 +227,47 @@ pub fn one_surface<T: Decide>(
     b: &NurbsSurface<T>,
     band: Band,
 ) -> Result<OneSurface, NetsUndecided> {
-    let read: Vec<_> = fits(a, b)
-        .into_iter()
-        .map(|fit| {
-            let read = geom_core::k_stats::decide_reported(
-                OneNetRead::Surface,
-                Margin::of(fit.part),
-                band,
-            );
-            (read, fit.charts_agree)
+    let read = [true, false].map(|charts_agree| {
+        surfaces_part(a, b, charts_agree).map(|part| {
+            geom_core::k_stats::decide_reported(OneNetRead::Surface, Margin::of(part), band)
         })
-        .collect();
-    let zero = read.iter().find_map(|(r, agree)| match r {
-        Ok(d) if d.sign == Sign::Zero => Some((d.margin, *agree)),
-        _ => None,
     });
-    let Some((margin, charts_agree)) = zero else {
-        let open = read.iter().find_map(|(r, _)| r.as_ref().err());
-        return Err(match (open, read.first()) {
-            (Some(open), _) => NetsUndecided::InBand(open.erased()),
-            (None, Some((Ok(past), _))) => NetsUndecided::Past(*past),
-            (None, _) => NetsUndecided::NoBasis,
-        });
+    let zero = |r: &Option<Result<Decided, _>>| match r {
+        Some(Ok(d)) if d.sign == Sign::Zero => Some(d.margin),
+        _ => None,
     };
-    let folded = read
-        .iter()
-        .any(|(r, agree)| *agree != charts_agree && !matches!(r, Ok(d) if d.sign != Sign::Zero));
-    if folded {
-        return Err(NetsUndecided::Folded(margin));
+    let [agree, against] = &read;
+    match (zero(agree), zero(against)) {
+        (Some(margin), Some(_)) => Err(NetsUndecided::Folded(margin)),
+        (Some(margin), None) => sided(margin, true, against.as_ref()),
+        (None, Some(margin)) => sided(margin, false, agree.as_ref()),
+        (None, None) => {
+            let mut read = read.iter().flatten();
+            Err(match read.clone().find_map(|r| r.as_ref().err()) {
+                Some(open) => NetsUndecided::InBand(open.erased()),
+                None => match read.next() {
+                    Some(Ok(past)) => NetsUndecided::Past(*past),
+                    _ => NetsUndecided::NoBasis,
+                },
+            })
+        }
     }
-    Ok(OneSurface {
-        margin,
-        charts_agree,
-    })
+}
+
+/// One surface at `margin`, unless the maps that turn the normal the other
+/// way left theirs open: then the patch may be folded.
+fn sided(
+    margin: MarginDiag,
+    charts_agree: bool,
+    other: Option<&Result<Decided, geom_core::Escalation<OneNetRead>>>,
+) -> Result<OneSurface, NetsUndecided> {
+    match other {
+        Some(Err(_)) => Err(NetsUndecided::Folded(margin)),
+        Some(Ok(_)) | None => Ok(OneSurface {
+            margin,
+            charts_agree,
+        }),
+    }
 }
 
 /// **How far `a` and `b` part at most, their normals agreeing where
@@ -272,28 +286,202 @@ pub fn surfaces_part<T: Decide>(
         .reduce(T::min)
 }
 
-/// The most directions [`hull_clearance`] tries. It ends by itself in a
-/// few; this bounds a cycle that rounding makes.
+/// The most directions [`parted`] tries. It ends by itself in a few; this
+/// bounds a cycle that rounding makes.
 const TURNS: usize = 32;
 
-/// **How far `p` stands off `patch`, from below**: the patch lies in the
-/// hull of its control points, the weights being positive, so a unit `d`
-/// with `d·(p − Pᵢ) ≥ m` at every control point puts the whole patch at
-/// least `m` from `p`. The largest such `m` over the directions tried, or
-/// not positive where none parts them.
+/// How often [`hull_clearance`] halves a span both ways. A quarter turn's
+/// eighth stands off its chord by a thousandth of its radius.
+const HALVINGS: usize = 3;
+
+/// The share of a piece's size its clearance is good enough at.
+const GOOD: f64 = 0.125;
+
+/// **How far `p` stands off `patch`, from below**: the least, over the
+/// patch's spans, of how far `p` stands off the hull of the span's own
+/// Bézier net ([`parted`]), the weights being positive. A span is halved
+/// both ways, up to [`HALVINGS`] times, where its hull puts `p` nearer than
+/// [`GOOD`] of the hull's size: so a wall that curls round `p` parts from it
+/// piece by piece. Not positive where some piece's hull is not parted
+/// from `p`.
+pub fn hull_clearance<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> T {
+    spans_from(patch, p)
+        .and_then(|spans| {
+            spans
+                .into_iter()
+                .map(|span| span.clearance(HALVINGS))
+                .reduce(T::min)
+        })
+        .unwrap_or(-T::one())
+}
+
+/// A Bézier piece of a patch seen from a point `p`: its homogeneous net
+/// `(wᵢ·(p − Pᵢ), wᵢ)`, `rows` rows along `u`.
+struct Piece<T: Decide> {
+    from: Vec<Vec3<T>>,
+    weights: Vec<T>,
+    rows: usize,
+}
+
+/// Each span of `patch` as a [`Piece`]; `None` where its net and its knots
+/// do not match, which no patch built does.
+fn spans_from<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> Option<Vec<Piece<T>>> {
+    let (ku, kv) = (patch.knot_values_u(), patch.knot_values_v());
+    let ((pu, tu), (pv, tv)) = ((ku.degree(), ku.values()), (kv.degree(), kv.values()));
+    let across = patch.control_counts().1;
+    let whole = |k: &Knots<T>| {
+        let s = k.structure();
+        (s.first_span()..=s.last_span())
+            .filter(|&i| s.span_is_nonempty(i))
+            .collect::<Vec<_>>()
+    };
+    let mut out = Vec::new();
+    for &i in &whole(ku) {
+        for &j in &whole(kv) {
+            let mut piece = Piece {
+                from: Vec::new(),
+                weights: Vec::new(),
+                rows: pu + 1,
+            };
+            for row in i - pu..=i {
+                let at = row * across + j - pv..row * across + j + 1;
+                let weights = patch.weights().get(at.clone())?;
+                let from: Vec<_> = (patch.control().get(at)?.iter().zip(weights))
+                    .map(|(&q, &w)| (p - q) * w)
+                    .collect();
+                let ends = (*tv.get(j)?, *tv.get(j + 1)?);
+                piece.from.extend(span_row(&from, tv, j - pv, ends)?);
+                piece.weights.extend(span_row(weights, tv, j - pv, ends)?);
+            }
+            let ends = (*tu.get(i)?, *tu.get(i + 1)?);
+            piece.from = along_u(&piece.from, pv + 1, |c| span_row(c, tu, i - pu, ends))?;
+            piece.weights = along_u(&piece.weights, pv + 1, |c| span_row(c, tu, i - pu, ends))?;
+            out.push(piece);
+        }
+    }
+    Some(out)
+}
+
+/// `of` on each column of a row-major net `across` wide.
+fn along_u<V: Copy>(
+    net: &[V],
+    across: usize,
+    of: impl Fn(&[V]) -> Option<Vec<V>>,
+) -> Option<Vec<V>> {
+    let columns: Vec<Vec<V>> = (0..across)
+        .map(|c| {
+            of(&net
+                .iter()
+                .skip(c)
+                .step_by(across)
+                .copied()
+                .collect::<Vec<_>>())
+        })
+        .collect::<Option<_>>()?;
+    let rows = columns.first()?.len();
+    (0..rows)
+        .flat_map(|r| columns.iter().map(move |c| c.get(r).copied()))
+        .collect()
+}
+
+/// A Bézier row's two halves, by de Casteljau.
+fn halves<T: Decide, V: Copy + Add<Output = V> + Mul<T, Output = V>>(row: &[V]) -> [Vec<V>; 2] {
+    let half = T::from_f64(0.5);
+    let mut row = row.to_vec();
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    while let (Some(&first), Some(&last)) = (row.first(), row.last()) {
+        left.push(first);
+        right.push(last);
+        row = row.windows(2).map(|w| (w[0] + w[1]) * half).collect();
+    }
+    right.reverse();
+    [left, right]
+}
+
+impl<T: Decide> Piece<T> {
+    /// How far zero stands off the piece, from below.
+    fn clearance(&self, halvings: usize) -> T {
+        let points: Vec<_> = (self.from.iter().zip(&self.weights))
+            .map(|(&v, &w)| v * (T::one() / w))
+            .collect();
+        let whole = parted(&points);
+        let zero = Point3::new(T::zero(), T::zero(), T::zero());
+        let size = diagonal(&points.iter().map(|&v| zero + v).collect::<Vec<_>>());
+        if halvings == 0 || !positive(size * T::from_f64(GOOD) - whole) {
+            return whole;
+        }
+        let mut least: Option<T> = None;
+        for quarter in self.quarters() {
+            let read = quarter.clearance(halvings - 1);
+            let so_far = least.map_or(read, |m| m.min(read));
+            // No better than the whole's: the rest can only lower it.
+            if !positive(so_far - whole) {
+                return whole;
+            }
+            least = Some(so_far);
+        }
+        least.unwrap_or(whole)
+    }
+
+    /// The piece halved both ways.
+    fn quarters(&self) -> Vec<Self> {
+        let across = self.from.len() / self.rows;
+        let split_v = |side: usize| Self {
+            from: rows_half::<T, _>(&self.from, across, side),
+            weights: rows_half::<T, _>(&self.weights, across, side),
+            rows: self.rows,
+        };
+        let split_u = |of: &Self, side: usize| {
+            let half = |c: &[Vec3<T>]| Some(take(halves::<T, _>(c), side));
+            let half_w = |c: &[T]| Some(take(halves::<T, _>(c), side));
+            Some(Self {
+                from: along_u(&of.from, across, half)?,
+                weights: along_u(&of.weights, across, half_w)?,
+                rows: of.rows,
+            })
+        };
+        [0, 1]
+            .into_iter()
+            .flat_map(|v| {
+                let strip = split_v(v);
+                [split_u(&strip, 0), split_u(&strip, 1)]
+            })
+            .flatten()
+            .collect()
+    }
+}
+
+/// One of the two.
+fn take<V>([left, right]: [V; 2], side: usize) -> V {
+    if side == 0 { left } else { right }
+}
+
+/// Half `side` of every row of a net `across` wide.
+fn rows_half<T: Decide, V: Copy + Add<Output = V> + Mul<T, Output = V>>(
+    net: &[V],
+    across: usize,
+    side: usize,
+) -> Vec<V> {
+    net.chunks(across)
+        .flat_map(|row| take(halves::<T, _>(row), side))
+        .collect()
+}
+
+/// **How far zero stands off the hull of `from`, from below**: a unit `d`
+/// with `d·v ≥ m` at every point `v` puts the whole hull at least `m` from
+/// zero. The largest such `m` over the directions tried, or not positive
+/// where none parts them.
 ///
 /// Every direction gives a true bound, so which are tried decides only how
-/// often a point off the patch is read as such. Each is `p` less the
-/// nearest point to it of a few control points' hull ([`nearest`]), to which
-/// the control point that bounded the last direction is added (Gilbert,
-/// Johnson and Keerthi). At most three bear the hull's nearest point, so
-/// the directions close on it in a few turns, however near `p` stands, down
-/// to where the difference's own rounding turns its direction: some 1e-10 of
-/// the patch's size, nearer than which a point can read as not parted. They
-/// end where the bound is half that distance, past which it can no more
-/// than double.
-pub fn hull_clearance<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> T {
-    let from: Vec<Vec3<T>> = patch.control().iter().map(|&q| p - q).collect();
+/// often a point off the patch is read as such. Each is the nearest point to
+/// zero of a few points' hull ([`nearest`]), to which the point that bounded
+/// the last direction is added (Gilbert, Johnson and Keerthi). At most three
+/// bear the hull's nearest point, so the directions close on it in a few
+/// turns, however near zero stands, down to where the difference's own
+/// rounding turns its direction: some 1e-10 of the patch's size, nearer than
+/// which a point can read as not parted. They end where the bound is half
+/// that distance, past which it can no more than double.
+fn parted<T: Decide>(from: &[Vec3<T>]) -> T {
     let half = T::from_f64(0.5);
     let mut best = -T::one();
     let Some(&start) = from.first() else {
@@ -309,7 +497,7 @@ pub fn hull_clearance<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> T {
         // choice names: only the next direction reads that.
         let (mut least, mut at) = (x.dot(start), start);
         let mut named = least;
-        for &v in &from {
+        for &v in from {
             let along = x.dot(v);
             least = least.min(along);
             if positive(named - along) {
@@ -327,7 +515,7 @@ pub fn hull_clearance<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> T {
     best
 }
 
-/// Which side of zero `x` reads, for [`hull_clearance`]'s next direction.
+/// Which side of zero `x` reads, for a clearance's next direction or piece.
 fn positive<T: Decide>(x: T) -> bool {
     choose(OneNetRead::Support, Margin::of(x), "F63") == Pick::Positive
 }
