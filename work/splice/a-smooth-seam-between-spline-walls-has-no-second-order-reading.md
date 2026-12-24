@@ -75,7 +75,15 @@ advance, and the shared row's certificate reads the touch over the whole
 row. In a scratch copy that states the shared row in the `Smooth` arm too,
 on PR 10458's head, the union builds at 1e-6 and 1e-9 in both orders, of
 the two volumes' sum. What is left for this row's reading is a smooth seam
-that is no row of both walls. The stop at 1e-12 is before any describing.
+that is no row of both walls.
+
+The stop at 1e-12 was before any describing, at the meeting of the two
+walls' corner edges at the rim's vertex: the walk's polish refused its one
+step where the two are parallel to a rounding. The same stop came at 1e-9
+for walls 1e-16 to 3e-12 off smooth. The polish now takes the least-norm step
+there (`crates/geom-brep/src/curve_pair/polish.rs`, `pair_held`), and with
+the describer's cure and PR 10458's guard all three ops build at 1.37e-12
+too, in both orders, exactly smooth.
 
 With the interior-loop guard that reads a side two spline walls share (PR
 10458), the difference and the intersection of the pair build at 1e-9; the
