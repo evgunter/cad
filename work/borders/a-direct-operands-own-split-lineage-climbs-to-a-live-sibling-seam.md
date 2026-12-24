@@ -2,11 +2,12 @@
 id: a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam
 kind: issue
 title: Borders reads a Direct operand's own split lineage up to a live sibling edge and credits a piece with the sibling's discard seam
-status: open
+status: dispatched
 opened: 2026-10-26
 priority: P2
 cost: M
 refs: [borders-records-a-join-twice-and-reads-lineage-three-ways]
+branch: borders/lost-regions-by-extent
 ---
 
 
@@ -91,3 +92,4 @@ also end that walk. In the near shape, though, the walk is what gives
 that order the right answer. So whether the fix lands alone is that
 row's design question to decide.
 
+**Rides `borders-records-a-join-twice-and-reads-lineage-three-ways`** (its "Decided, and the unit"), 2026-12-24.
