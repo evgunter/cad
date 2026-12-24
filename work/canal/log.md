@@ -186,3 +186,9 @@ PR 10443 (a fitted face's volume): the single review says
 APPROVE-WITH-FIXES, no MAJOR; sound, and the area the same to the bit. One
 missed case (a face on part of a net long in `v` still pays for the net)
 and tests that miss four ways for the cost to return are in its fix pass.
+
+PR 10408 (the contact): both reviews in, both APPROVE-WITH-FIXES, no wrong
+class that a body can reach. Thirteen points taken: an operation that moves
+a support refuses where it cannot restate (the glue and replace-face do
+neither today), the fixtures' nets are corrected, arms that no row holds get
+one or go, and the slow union rows are replaced by cheap ones.
