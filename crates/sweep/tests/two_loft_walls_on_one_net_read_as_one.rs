@@ -89,9 +89,11 @@ fn answers<T: ScalarLanes + topo::AtRestPolicy>(a: &Body<T>, b: &Body<T>) -> Vec
 
 /// **A wall two lofts share, built apart**: opposed, on one surface where
 /// the walls stand within ε of each other, undecided in band, and on no one
-/// record past it, every point of each then being past the band from the
-/// other, whichever corner the second loft starts at; and the fifteen other pairs
-/// have no one record, those that share an edge with the wall among them.
+/// record at 12 band widths. The move is along `y`, and the wall leans at its
+/// corners, so they stand 10.7ε off the other wall and the side edges'
+/// midpoints 12ε. Whichever corner the second loft starts at; and the fifteen
+/// other pairs have no one record, those that share an edge with the wall
+/// among them.
 #[test]
 fn a_wall_two_lofts_share_reads_one_within_the_band() {
     let a = barrel();
@@ -103,7 +105,7 @@ fn a_wall_two_lofts_share_reads_one_within_the_band() {
             (0.99, "one, opposed"),
             (1.01, "undecided"),
             (9.9, "undecided"),
-            (10.1, "none"),
+            (12.0, "none"),
         ] {
             let b = beside(first, widths * tol().eps());
             let mut expected = vec!["none"; 15];
