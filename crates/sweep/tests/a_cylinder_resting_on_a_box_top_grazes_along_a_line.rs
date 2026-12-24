@@ -197,6 +197,16 @@ fn a_fold_step_handed_a_tangency_off_its_touch_records_its_row() {
         "the premise: the line runs through no box face's interior, so no touch"
     );
     let step = &run.steps[0];
+    for (what, contacts) in [
+        ("the judgement", judged.body.contacts()),
+        ("the step", step.body.contacts()),
+    ] {
+        assert_eq!(
+            contacts.edge_face().count(),
+            1,
+            "{what} records the box's edge lying in the wall: {contacts:?}"
+        );
+    }
     assert_eq!(
         step.restated,
         [(

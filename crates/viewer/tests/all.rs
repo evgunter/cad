@@ -108,6 +108,8 @@ mod door_at_rest;
 mod drawn_on_face;
 #[path = "drive.rs"]
 mod drive;
+#[path = "dropped_files.rs"]
+mod dropped_files;
 #[path = "each_member.rs"]
 mod each_member;
 #[path = "edge_pick.rs"]
@@ -124,6 +126,8 @@ mod face_offset;
 mod focus_highlight;
 #[path = "frame_policy.rs"]
 mod frame_policy;
+#[path = "frame_steps.rs"]
+mod frame_steps;
 #[path = "free_move_box.rs"]
 mod free_move_box;
 #[path = "gesture_placements.rs"]
@@ -166,6 +170,8 @@ mod mirror_authoring;
 mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "narrow_window.rs"]
+mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
 #[path = "placement_editor.rs"]
@@ -180,6 +186,8 @@ mod review_10098;
 mod review_10098_reads;
 #[path = "review_10145.rs"]
 mod review_10145;
+#[path = "review_10194.rs"]
+mod review_10194;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]
@@ -293,6 +301,8 @@ mod review_gui4_r2;
 mod review_m10_1_r1;
 #[path = "review_named_press.rs"]
 mod review_named_press;
+#[path = "review_narrow_window.rs"]
+mod review_narrow_window;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]

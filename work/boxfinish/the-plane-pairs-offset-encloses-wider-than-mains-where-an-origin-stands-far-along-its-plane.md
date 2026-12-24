@@ -67,3 +67,25 @@ row schedules a re-spelling, so it waits for the door and is re-judged
 with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## Re-judged with the read door on (2026-12-23): gone over a box, still there where nothing moves
+
+Over a box the door reads the offset of a plane moved along its normal
+at its members' range at any distance of the origin. What this row
+measured is plain `Interval` on fixed planes, where the door is shut.
+`PairReading::of` has a new spelling since
+(`n₁·(o₂ − o₁) + (n₁ × n₂)·((c − o₂) × n₂)`), measured again on
+PR 9973 over 20,000 coplanar pairs a distance, its upper end against
+the signed difference's:
+
+| one origin along its plane | median | 90th percentile | largest offset read |
+|---|---|---|---|
+| 0.5 | 0.41 | 1.32 | 1.5e-15 |
+| 30 | 2.06 | 2.81 | 3.1e-14 |
+| 1e3 | 2.30 | 3.09 | 1.3e-12 |
+| 1e6 | 2.30 | 3.11 | 1.7e-9 |
+
+So a factor of two in rounding remains at the site. It decides a pose
+only where the coordinates' own rounding is the band's size, and it
+buys the identity proof under a sign factor. Not a box's re-spelling;
+no verdict is known to move on it.
