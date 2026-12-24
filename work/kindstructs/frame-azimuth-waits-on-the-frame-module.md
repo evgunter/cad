@@ -5,6 +5,8 @@ title: Frame::azimuth, the third angle birth, waits on PR 6463's geom::frame mod
 status: open
 opened: 2026-11-03
 refs: [6463]
+priority: P3
+cost: E
 ---
 
 
