@@ -4,6 +4,8 @@ kind: issue
 title: Main red (slow set): offer_rows::every_sphere_offer_passes_just_below_it reads Pass where four Sphere(Apart) rows should raise their refusal
 status: open
 opened: 2026-12-02
+priority: P2
+cost: M
 ---
 
 

@@ -19,3 +19,10 @@ From E1e's review (PR 6430, review 1, fix list P5). E1e made every refusal whose
 ## The question
 
 Should each become `Ended` and write its inner refusal through `recourse::read_at(e, at)`, so its doors end it? That is a meaning change at those doors: an ending appears where none did. That is why it was not part of E1e, which moved endings and changed none.
+
+## Clean-up (2026-12-24)
+
+`PlaneNurbsRefusal`'s half is answered: it borrows `CertifyError`'s sentence
+and ends by its own `decided()` through `render(at)`. What is left is
+`topo::offset_derive`: `SectionVerdict::Ssi` and `FromMiddle` still write the
+`SsiError` through `Display`, beside `Closed`, which reads it at the door.

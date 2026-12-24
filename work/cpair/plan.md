@@ -6,7 +6,7 @@ cannot bound.
 
 Opened 2026-10-18 by FUSE's close (`work/README.md`, "A closed
 program's directory is deleted"; `docs/doc-ledger/fuse-leaves-the-tracker.md`).
-Every row refuses typed; none is a known wrong answer.
+The rows of the opening slate refuse typed. Of those filed since, `a-pose-reports-a-meeting-past-the-span-end-it-reads-it-on` holds a known wrong answer, a meeting invented within the band's gap.
 
 ## The slate
 

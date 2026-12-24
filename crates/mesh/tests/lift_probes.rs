@@ -82,9 +82,14 @@ fn spiric_hollows() -> Vec<Named> {
     ]
     .into_iter()
     .map(|(what, operand, t)| {
-        let hollow = topo::shell(&finished("the operand", operand, tol()), t, tol())
-            .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", operand, tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
+        .body;
         (what.to_owned(), Body::clone(&hollow))
     })
     .collect()

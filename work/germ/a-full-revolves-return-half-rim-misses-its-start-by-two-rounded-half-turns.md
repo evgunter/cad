@@ -2,8 +2,9 @@
 id: a-full-revolves-return-half-rim-misses-its-start-by-two-rounded-half-turns
 kind: issue
 title: a full revolve's return-half rim starts at fl(π) and runs fl(π) more, so it ends r·2·(π − fl(π)) short of its start vertex, past the band at ε = 1e-12 from r ≈ 4100
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [a-flat-frustums-revolve-refuses-its-rim-image-at-1e-12, conic-section-just-past-its-band-fails-certification-downstream]
@@ -63,3 +64,7 @@ Moved from GERMTAIL to GERM on 2026-11-20, by `git mv`, when GERMTAIL merged int
 ## Its witness is refused by the session box first (2026-11-21, ONEROUND `oneround/box-certify-ask`)
 
 `crates/sweep/tests/a_flat_frustum_revolves.rs`' `(1.55, 100)` row pinned this item's `EndpointEnd` at ε = 1e-12. Its base rim is 4.86 km across, past the session box, and certification now asks the box of each edge before any residual, so the frustum refuses by the box at every ε and the row no longer reaches the return-half rim. The item has no witness through a door until an in-box full revolve's return half misses its start past the band (its radius, `r·2·(π − fl(π))` against the band, wants about 4 km at 1e-12).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+No body reaches it. The miss is `r·2·(π − fl(π))`, which passes the band at ε = 1e-12 only for a rim of about 4 km, and `SESSION_BOX_EXTENT` is 1 km: `a_flat_frustum_revolves.rs` pins that the witness refuses `OutsideSessionBox` at every ε. A coarser ε needs a larger rim still.

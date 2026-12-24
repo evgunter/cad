@@ -2,8 +2,9 @@
 id: topo-tests-unit-cube-has-fifty-spellings
 kind: issue
 title: The unit cube is spelled 49 times across 19 suites, and three conventions for naming a nullary brick wrapper now coexist
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -70,3 +71,7 @@ also suite-local `fn cube` helpers, for example
 `a_widened_rotation_moves_a_body.rs:23`. Re-derive the population before
 taking it. The naming question against `geometric_cube` may already
 have been answered there.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It asks whether the unit cube deserves a name of its own beside `brick`, and calls the remedy a taste decision. `brick((0.0, 1.0), ..)` says what the body is, and the box doors are held equal by `cube_doors_agree.rs`, so no spelling can drift from another.

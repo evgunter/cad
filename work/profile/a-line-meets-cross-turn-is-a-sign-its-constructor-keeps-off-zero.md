@@ -4,6 +4,8 @@ kind: issue
 title: LineMeet::Cross.turn is a Sign its one constructor keeps off Zero, and the path door's reader answers a None it cannot meet
 status: open
 opened: 2026-12-05
+cost: E
+priority: P4
 ---
 
 
@@ -42,3 +44,5 @@ as `sgn: T`, a parameter that admits any number where its doc says
 can hold the sense as `geom_core::ArcSweep` (whose `sign` is the
 literal ±1) and take the scalar from it where the carrier is built,
 as `sugar::ArcCarrier` now does with its leg's `sweep`.
+
+**2026-12-24, tracker clean-up.** Banded P4, cost E: a type made tighter, with no wrong answer.

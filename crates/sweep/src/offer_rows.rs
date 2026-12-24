@@ -351,12 +351,12 @@ fn a_brick_grazing_a_tube_in_band_escalates_at_the_glue_door() {
     let gap = 5.5 * Band::linear(Tol::witness()).unwrap().zero();
     for k in 0..3 {
         let err = brick_below_a_tube(k, gap).expect_err("the graze refuses");
-        let topo::BooleanError::Escalated { diag, .. } = &err else {
+        let Some((_, diag)) = err.escalated() else {
             panic!("op {k}: escalates: {err:?}");
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::SectionPoseRead::PlaneCylinderGap.key()),
+            Some(geom_brep::SectionPoseRead::PlaneCylinderGap.erased()),
             "op {k}: {err:?}"
         );
         assert_eq!(

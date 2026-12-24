@@ -2,8 +2,9 @@
 id: a-projected-circles-azimuth-bound-is-loose-away-from-its-pole-approach
 kind: issue
 title: a projected circle's azimuth speed bound reads its full speed over its least lever, loose by about x/d away from its approach to a pole
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -20,3 +21,7 @@ Found by PR 8331's review (TESSLANE, branch `tesslane/near-pole-circle`, MAJOR 1
 **What a tight bound would read.** The azimuth's own rate rather than the whole speed over the lever: `|u′| = |(C − c)⊥ × C′| / ρ²` with `⊥` the component across the axis, bounded over a piece by an upper bound on the across-axis moment `|(C − c)⊥ × C′|` over a lower bound on `ρ²`. For a circle that moment is a closed-form trigonometric polynomial in `t`, so its sup over a piece reads as a harmonic's does.
 
 Not built: the ground is PR 8033's (`speed.rs`), and the unit that found it ships without it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-projected-splines-azimuth-bound-reads-the-whole-carrier-speed`
+
+Both are the lever form of `speed::projected_speeds`, on a conic and on a spline, and one tighter bound per chart serves both.

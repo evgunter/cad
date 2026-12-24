@@ -102,7 +102,7 @@ fn loft_inputs_are_its_profiles_in_order() {
     let node = doc.node(loft).expect("the loft node");
     assert_eq!(doc.upstream(loft), profiles);
     assert_eq!(
-        node.slots(),
+        node.own_slots(),
         vec![
             SlotId::StationSlide {
                 section: 1,
@@ -131,7 +131,7 @@ fn sweep_inputs_are_profile_then_path_and_it_carries_its_heading() {
     let (doc, sweep) = insert(doc, swept(profile, path));
     let node = doc.node(sweep).expect("the sweep node");
     assert_eq!(doc.upstream(sweep), vec![profile, path]);
-    assert_eq!(node.slots(), vec![SlotId::Heading]);
+    assert_eq!(node.own_slots(), vec![SlotId::Heading]);
     assert!(node.expr(SlotId::Heading).is_some());
 }
 

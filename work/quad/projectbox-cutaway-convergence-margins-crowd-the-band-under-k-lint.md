@@ -2,8 +2,9 @@
 id: projectbox-cutaway-convergence-margins-crowd-the-band-under-k-lint
 kind: issue
 title: k-lint (dev-probe) flags projectbox_cutaway's props_quad_converged margins at 1e-9 and 1e-12 (eps-coupled headroom under 1.5e2·eps; one zero-classified near the coincidence threshold)
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -50,3 +51,10 @@ built on `germ/klint-zero-arm-tally`. The eps-coupled headroom flags
 (rule 4) still gate and are this row's subject.
 
 Moved from QUADTAIL to QUAD on 2026-11-20, by `git mv`, when QUADTAIL merged into QUAD: QUADTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`props_quad_converged` was retired on 2026-10-23, and k-lint's rule (4)
+roster is empty since (`docs/K-REPORT.md`, "Retirement"): the target is
+a resolution, a sizing is not recorded, and nothing mints the name. A
+fresh sweep has no row that could raise these flags.

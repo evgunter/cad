@@ -4,7 +4,7 @@ kind: issue
 title: halves_at_rest re-finishes a split's halves without their records, so five test files never read tier 3′ on them, and unrecorded_shared_segments is vacuous beside a 3′ Ok
 status: open
 opened: 2026-12-07
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -41,3 +41,5 @@ Found by the review of PR 8721 (`heldrecords/exemption-out`), 2026-12-07, at S1 
 The `keeled_round` example above is wrong. The annulus-less-V subtract returns no records in any pose the pins use, so the fixture's `into_body` plus a bare `finished()` drops nothing. The EdgeEdgeOverlap the PR 8721 review saw on base was the split's own unrecorded circle pair. PR 8743 (`heldrecords/split-records`) records that pair (checked by that lane on its head).
 
 The class still stands. `halves_at_rest` re-finishes halves without the split's records, so its callers read no tier 3′ on what the split minted.
+
+Re-banded P2 → P3 (2026-12-24, tracker clean-up): it is a gap in what tests read, not a wrong answer.

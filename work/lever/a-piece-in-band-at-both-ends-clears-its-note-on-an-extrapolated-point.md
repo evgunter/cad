@@ -4,8 +4,9 @@ kind: issue
 title: rest::crosses clears a piece's in-band note on the extrapolated meet of two ends that are both in band
 status: open
 opened: 2026-12-11
-priority: P3
+priority: P2
 cost: M
+refs: [8333, 8972]
 ---
 
 
@@ -16,3 +17,20 @@ A body at the reader, pinned as the base's reading (`link::rest::crosses_rows::a
 Wanted: decide what `crosses` claims where both ends are in band (keep the note, or clear it only on a placement every point within the band of the piece shares), with the row turned to that, and measure what it moves. Not changed in PR 8333, whose aim is to refuse nothing the base decided.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Merged from `the-crossing-note-clears-on-a-stretch-that-misses-the-face` (2026-12-24)
+
+**The form to measure and, if it holds, build** (PR 8972's re-weighing,
+`analysis/design-fork/what-a-drawn-direction-is-levered-at`): clear the
+note only where the whole stretch of the piece on which the plane can be
+met decidedly misses the face. The stretch is the one `Cone::crossing`
+builds, from the in-band end to `between(end, other, w/(w + |o_other|))`
+with `w` the width the side refused at, tested by `Sector::misses`. No
+extrapolated direction is made, and `Dir::meet` refuses everywhere.
+
+PR 8333 keeps the base's reading through one named clearing door (ruled
+2026-12-11), because refusing the point outright moved 43 of 3,812
+battery bodies and two suite rows from Rest to refused. **Owed:** run
+the form over those 43 bodies and two rows. Any it does not hold was
+decided by the base on noise; it is listed with both ends' offsets and
+reported to Ev before the change lands (Ev's condition on PR 7140).

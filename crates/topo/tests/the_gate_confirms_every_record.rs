@@ -257,7 +257,10 @@ fn a_finished_body_names_the_bar_its_gate_paid() {
         .expect("the side that keeps the kiss");
     assert_eq!(side.bar(), Bar::Tier3Prime, "the split's side");
     assert_eq!(
-        topo::shell(&kiss, 0.1, tol()).unwrap().body.bar(),
+        topo::shell(&kiss, 0.1, tol(), geom_core::WorkAllowance::ONE)
+            .unwrap()
+            .body
+            .bar(),
         Bar::Tier3Prime,
         "the kiss's shell"
     );

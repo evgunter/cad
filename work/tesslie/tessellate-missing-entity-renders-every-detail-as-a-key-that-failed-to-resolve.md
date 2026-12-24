@@ -1,11 +1,11 @@
 ---
 id: tessellate-missing-entity-renders-every-detail-as-a-key-that-failed-to-resolve
 kind: issue
-title: mesh: TessellateError::MissingEntity says a referenced key failed to resolve for a degenerate polygon, a router defect, a memo miss and a broken cycle
+title: mesh: TessellateError::MissingEntity and ::Triangulation each render unlike causes with one sentence
 status: open
 opened: 2026-10-13
 priority: P3
-cost: E
+cost: M
 ---
 
 
@@ -22,3 +22,13 @@ Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when T
 Moved from TESSWORD to TESSLIE on 2026-11-20, by `git mv`, when TESSWORD merged into TESSLIE: TESSWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
 
 2026-11-20 (`tesslie/empty-patch`, PR 7196): `trimmed.rs`'s two "degenerate trimmed boundary" sites are gone. A loop of fewer than three points cannot occur any more: the chord pass's short-loop floor raises a short loop's edges until it has three. A loop of no signed area is decided by the constraint pass's parities: `BoundaryBoundsNoRegion` if the loops bound nothing, else `TrimLoopOrientation`.
+
+## Merged from `triangulation-names-nine-raising-sites-with-one-sentence` (2026-12-24)
+
+`TessellateError::Triangulation { face }` has the same shape. Its sentence was widened since to list every cause at once ("a point or a boundary constraint", or a placed point landing on a vertex, a side or a crease), so it is no longer false, but a refusal still cannot say which fired. The kinds, at sites in `trimmed.rs`, `planar.rs` and `join.rs`:
+
+- spade refused a point (NaN, or past `MAX_ALLOWED_VALUE`);
+- a boundary constraint would cross another;
+- the lane's own rules: a crease through a boundary point, a placed point on an existing one.
+
+Done when each kind is its own typed cause and its sentence says what that site decided.

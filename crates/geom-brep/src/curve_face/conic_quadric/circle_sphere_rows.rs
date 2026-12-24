@@ -143,7 +143,7 @@ fn a_coaxial_carrier_is_a_miss_off_the_sphere_and_coaxial_on_it() {
 }
 
 /// **A near-coaxial carrier that comes within the zero band is not a
-/// miss**, at any admissible `K`. The sphere's centre is `0.99·zero`
+/// miss**, at any `K`. The sphere's centre is `0.99·zero`
 /// off the carrier's axis, so the swing `A₁` is in the zero band, and
 /// its mean residual `−1.6e-9` is past the escalation threshold at
 /// `K = 1.5`; the swing carries the residual's top to `−7e-10`, inside

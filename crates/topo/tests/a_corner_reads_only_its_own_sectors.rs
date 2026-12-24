@@ -84,11 +84,14 @@ fn assert_corner_crossing(
     margin: f64,
     band: Band,
 ) {
-    let Err(err @ BooleanError::Escalated { decision, diag }) = out else {
+    let Err(err) = out else {
+        panic!("{label}: refuses on an escalation: {out:?}");
+    };
+    let Some((decision, diag)) = err.escalated() else {
         panic!("{label}: refuses on an escalation: {out:?}");
     };
     assert_eq!(
-        *decision,
+        decision,
         BooleanDecision::Coincidence(Coincide::CornerCrossing, DeclarationRead::Moot),
         "{label}: the corner's crossing question: {diag:?}"
     );
@@ -220,10 +223,8 @@ fn assert_the_far_edges_run_refused(
 /// (`topo::ContainRead::Edge`, margin `≈ 9.95e-6`), which the tool's fixture
 /// meets ahead of the corner above ε 1e-7.
 fn assert_edge_contact_first(label: &str, out: &Result<topo::BooleanResult<f64>, BooleanError>) {
-    let Err(BooleanError::Escalated {
-        decision: BooleanDecision::Containment { .. },
-        diag,
-    }) = out
+    let Some((BooleanDecision::Containment { .. }, diag)) =
+        out.as_ref().err().and_then(BooleanError::escalated)
     else {
         panic!("{label}: the edge contact's containment: {out:?}");
     };
@@ -251,11 +252,9 @@ fn six_at_the_design_tilt(psi: f64) -> Outcome {
         .into_iter()
         .find_map(|(_, out)| out.err())
         .map_or(Outcome::Pass, |err| Outcome::Refused {
-            key: match &err {
-                BooleanError::Escalated { decision, diag } => {
-                    format!("{decision:?} {:?}", diag.predicate)
-                }
-                other => format!("{other:?}"),
+            key: match err.escalated() {
+                Some((decision, diag)) => format!("{decision:?} {:?}", diag.predicate),
+                None => format!("{err:?}"),
             },
             defect: false,
             text: err.render(geom_brep::recourse::Reading::Build),

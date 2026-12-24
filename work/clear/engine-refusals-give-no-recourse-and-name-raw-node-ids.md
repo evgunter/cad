@@ -1,57 +1,59 @@
 ---
 id: engine-refusals-give-no-recourse-and-name-raw-node-ids
 kind: issue
-title: A clearance's engine refusals give no recourse and ClearanceRefusal renders raw node ids, both user-facing now
+title: A clearance's refusals and verdicts, now read by users, give no recourse and name faces by slot key, a sole body as 'body 0' and bounds in raw metres
 status: open
 opened: 2026-11-02
 priority: P2
 cost: M
 ---
 
-Found by the DOORS style review of PR 6292 (S-m11); reported by the
-lane as well.
+A clearance assertion's refusals and verdicts are read by a user: in the
+viewer's Properties row and Checks window, and through pncad's
+`ClearanceOutcome`. Their sentences were written for engine test rows.
+The words live in `EngineRefusal::say` (`crates/topo/src/clearance.rs`)
+and in `ClearanceRefusal`'s `Say` and `ClearanceReport::render`
+(`crates/editor-core/src/clearance.rs`). One pass over them should settle
+the five points below.
 
-A clearance assertion's third state is user-facing now (the viewer
-draws its sentence under the row; pncad's `ClearanceOutcome::Refused`
-carries it). Two things in that sentence were written for engine
-rows:
+**No recourse.** The engine's arms say what stopped the sweep and not
+what the author can do. `NotADistance`, `EmptyBand` and
+`NeedsCertifyingLane` already end in a `Recourse:`. Give each engine arm
+one in the shell op's mould (`cavity_refusal_ending`,
+`crates/topo/src/shell.rs`): the geometry's lever, not yet built, or the
+kernel's defect.
 
-- **No recourse.** `EngineRefusal::say` (`crates/topo/src/clearance.rs`,
-  e.g. the `Budget` arm at :625) states what stopped the sweep but
-  not what the author can do. `ClearanceRefusal::NotADistance`,
-  `EmptyBand` and `NeedsCertifyingLane` end in a `Recourse:`; the
-  engine's arms do not.
-- **Raw node ids.** `ClearanceRefusal`'s `Engine` arm names each side
-  as `body {i} of {node}` through the speaker it is rendered with
-  (`crates/editor-core/src/clearance.rs:704`). Rendered with
-  `Speaker::TAG` (its `Display`), that is a hex id like
-  `3fa9c1d2a0b1` rather than the seat's name.
+**A raw node id at one door.** The viewer and `pncad::analysis` render
+through the document's speaker. `pncad-py`'s `Value.assertion`
+(`crates/pncad-py/src/py/value.rs`) holds no document and renders by tag.
+It wants the document, or the sentence `clearances_at_nominal` has
+already spoken.
 
-## Repair shape
+## Merged from a-clearance-refusal-says-body-0-of-a-node
 
-A recourse per engine arm, in the shell op's mould
-(`crates/topo/src/shell.rs`'s `cavity_refusal_ending`: the geometry's
-lever, not-yet-built, or the kernel's defect). The viewer and pncad
-render through the document's speaker (`doc.spoken`). DOORS' next
-unit (the GUI's clearance consumer) is where the sentence is drawn.
+The `Engine` arm says `body {i} of {node}` for a node's only body too,
+where the viewer (`tree::DrawnBody`) says the node alone for its first
+body and `body N of …` past it. One body-scope phrase in
+`editor_core::spoken`, read by both, keeps one rule.
 
-## Update (2026-11-02, DOORS' `the-gui-has-no-clearance-consumer`)
+## Merged from clearance-bound-refusals-say-their-bound-in-raw-metres
 
-The raw-id half is closed at both doors that draw the sentence today:
-`pncad::analysis::ClearanceOutcome::of` takes the speaker and says a
-refusal through it (`Said(refusal, by)`), `clearances_at_nominal`
-passes the document's (`Speaker::of(doc)`), and the viewer's clearance
-row reads its `f64` refusal through the same door with the landed
-document's speaker (`viewer::nodes`'s `cleared`). A labelled side now
-reads `body 0 of Extrude "left" (…)`, never `body 0 of node <tag>`
-(`pncad/tests/all.rs`'s
-`a_clearance_refusal_names_each_side_as_the_document_says_it`).
-`ClearanceRefusal`'s own `Display` still says each node by tag, as a
-document-free rendering must, and one consumer still reads it there:
-`pncad-py`'s `Value.assertion` (`crates/pncad-py/src/py/value.rs`, the
-`ClearanceVerdict::Refused` arm's `r.to_string()`), which holds a value
-and no document — BIND's ground; it wants the document the value came
-from, or `clearances_at_nominal`'s already-spoken sentence. The recourse half is open: the engine's
-arms (`EngineRefusal::say`) still end without one.
+`NotADistance` and `EmptyBand` print the bound as a bare `f64`: `≥ -1 mm`
+reads "the bound -0.001 is not a distance". Say it as a length, or carry
+it typed so that a consumer spells it in its own notation.
 
-- 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+## Merged from a-refusal-names-faces-by-slot-keys-at-one-door-and-withholds-them-at-another
+
+`EngineRefusal::say` names each face as `face FaceKey(3v1) of {side}`,
+and the editor prints that to the user; `cavity_refusal_said`
+(`crates/topo/src/shell.rs`) withholds the same keys as ones "the user
+never saw". Take one policy: the stable name where the door has one, the
+side alone where it has none, and the key only in the payload. The
+shell's text also says "the search spent its budget" of a depth refusal
+that ended at its first finding, where no search was spent.
+
+## Merged from clearance-violated-verdict-names-its-pair-by-bare-keys
+
+`ClearanceReport::render` says "face … of the first scope and face … of
+the second" with each face by its key. It should follow the same policy.
+`serialize` already labels the two sides.

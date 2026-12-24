@@ -26,7 +26,7 @@ trim with no refusal.
 `curve_face::carrier_distance::between`
 (`crates/geom-brep/src/curve_face/carrier_distance.rs`) says whether the
 span stays on the surface between a crossing and a trim meeting. It bounds
-each piece by `carrier_speed::speed_between` and
+each piece by `carrier_speed::speed_sup_between` and
 `carrier_speed::curvature_hi_over`, both computed the same way. Where either
 falls short, `Between::Stays` is no certificate, and a meeting the span
 leaves the band on the way to can be read as the crossing's.

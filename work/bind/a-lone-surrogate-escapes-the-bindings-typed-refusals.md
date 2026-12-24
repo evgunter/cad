@@ -2,8 +2,9 @@
 id: a-lone-surrogate-escapes-the-bindings-typed-refusals
 kind: issue
 title: A lone surrogate in a Python str raises UnicodeEncodeError at extraction, not the door's typed refusal
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P4
 cost: M
 ---
@@ -45,3 +46,7 @@ stub says so once. The binding's census
 answer would be pinned per door.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The call is refused before the body runs, with Python's own `UnicodeEncodeError`, which says what is wrong. Wrapping every `&str` argument on the surface to change the class of that error costs more than it gives.

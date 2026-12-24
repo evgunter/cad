@@ -1,7 +1,7 @@
 ---
 id: a-torus-face-aims-at-a-fixed-chart-point-that-a-symmetric-pose-holds
 kind: issue
-title: A torus face aims at the chart point (π, π), which a symmetric pose holds
+title: A torus face aims at the chart point (π, π), which a symmetric pose holds and which can lie on the seam its two faces share
 status: open
 opened: 2026-10-27
 priority: P2
@@ -26,3 +26,9 @@ boundary arc stepped into the face by evaluation alone. A whole torus
 has no boundary to step from.
 
 Moved from SIDETIES to HONEJOIN on 2026-11-20, by `git mv`, when SIDETIES merged into HONEJOIN: SIDETIES held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Merged from `a-small-toruss-aims-land-on-its-faces-shared-seam-where-the-quartic-reads-in-band` (2026-12-24)
+
+A measured case of the same aim. `crates/sweep/tests/shell7_r2_probes.rs` `p3b_probe_the_tori_aimed_rays` (ignored), at ε 1e-12: the revolve-door torus with R 1e-10 and r 2e-11 (its tube 4Kε across) is two faces split on its inner equator, and `aim_at` aims both at `(π, π)`, which lies on that equator, the faces' shared seam. Each ray is set aside in band of the ray's quartic ladder (`line_quadric_torus_split` 8.0e-12 on main then, `line_quadric_torus_odd` 7.2e-12 with the near-normal aims). The volume reads the torus, which validates at rest either way. The tori at R 2e-8 and 2e-9 read by ray.
+
+To find with the fix: whether a torus face should be aimed at the middle of its own window, off the seam, as a cylinder's and a cone's are, and whether the quartic on a tube a few Kε across reads at any aim. The seam's own reading is `a-ray-meets-a-curved-faces-edge-in-band-by-each-faces-own-trim`.

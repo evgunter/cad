@@ -1,7 +1,7 @@
 ---
 id: limb-2s-round-memo-keys-an-uncertified-scalar-as-nan-and-drops-decoration
 kind: issue
-title: Limb 2's round memo keys an uncertified scalar as NaN and drops a certified one's decoration, and keys by a rule of its own
+title: Limb 2's memos key a certified scalar without its decoration, and two crate::memo users keep key spellings of their own
 status: open
 opened: 2026-10-31
 priority: P3
@@ -67,3 +67,7 @@ them (`limb2_memo::operands`).
 - **Open: one keying rule for every `crate::memo` user.** The three memos
   above share `Words`; `offset_meters::chart_key` and
   `carrier_net::basis_key` keep spellings of their own.
+
+## Clean-up (2026-12-24)
+
+Retitled to the two open points of the 2026-12-23 section.

@@ -25,6 +25,7 @@ from pncad import (
     Node,
     NodePick,
     Open,
+    Pose2Def,
     Start,
     TubeWindow,
     Via,
@@ -446,12 +447,9 @@ class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
             .arc_to(Via((1.0 * m, 0 * m), (r * m, 0.1 * m)))
             .line_to(Start)
         )
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
+        axis = Pose2Def.moved("y")
         ring = doc.insert(
-            Node.revolve(doc.insert(Node.profile(outline)), *axis, Formula.angle_in(360, deg))
+            Node.revolve(doc.insert(Node.profile(outline)), axis, Formula.angle_in(360, deg))
         )
         self.body = body_of(doc, ring)
 
@@ -567,12 +565,9 @@ class TestCrossCheckConverges(unittest.TestCase):
         )
         # The axis in the profile's own coordinates: its own +y
         # through (0, 0).
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
+        axis = Pose2Def.moved("y")
         ring = doc.insert(
-            Node.revolve(doc.insert(Node.profile(outline)), *axis, Formula.angle_in(360, deg))
+            Node.revolve(doc.insert(Node.profile(outline)), axis, Formula.angle_in(360, deg))
         )
         body = body_of(doc, ring)
         body.validate()

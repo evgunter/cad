@@ -5,6 +5,7 @@ title: cover::TorusChartWindow::open_loop abandons the torus window on any ring,
 status: open
 opened: 2026-11-14
 priority: P3
+cost: E
 ---
 
 

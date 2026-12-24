@@ -5,6 +5,7 @@ title: A thin slab's cap and end wall, asked alone at a band twice their distanc
 status: open
 opened: 2026-12-23
 priority: P2
+cost: M
 ---
 
 ## Finding

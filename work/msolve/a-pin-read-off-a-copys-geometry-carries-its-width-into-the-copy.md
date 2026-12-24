@@ -15,8 +15,9 @@ Found by PR 5267 (s3 C), after the named interim's world pin. The orchestrator a
 **Rows that still read a chain after the interim** (each holds the escalation at ε = 1e-12 alone, by `p2_gauges::encloses_or_escalates`, and encloses at every other ε):
 - `p2_gauge_offsets_and_spaces::a_seat_under_a_parametric_world_pin_poses_as_composed`: the base instance is pinned by `pin_at` at a pose off the identity with a lift appended (`pin_lifted`). Depending on the lift value, the instance or the `Transform` over it escalates (`SurfaceResidual`, an enclosure ±1.08e-12).
 - `p2_gauge_poses_and_doors::a_seat_under_a_two_parameter_world_pin_poses_as_composed`: the same, at the `Transform` over the seated top (`EndpointEnd`, [0, 1.01e-12]).
-- `msolve14_run_scalar`'s `INTERVAL_ESCALATIONS`: `pinned-chain` at 1e-12 (`carrier_endpoint_start`).
 
 **Measured, not re-baselined:** at the default ε and at 1e-6 every such row encloses.
 
 **Done when** a pin at a pose reads no geometry it can avoid (D: frames enter only at placement, a root's start cap reads nothing), or the interval solve carries the shared enclosure through the map without widening; the rows above then enclose at 1e-12 and drop their escalation clause.
+
+Re-read 2026-12-24 (tracker clean-up): `msolve14_run_scalar`'s `INTERVAL_ESCALATIONS` is empty now, so its `pinned-chain` row encloses and was dropped from the list above. The two `p2_gauge_*` rows still go through `encloses_or_escalates`.

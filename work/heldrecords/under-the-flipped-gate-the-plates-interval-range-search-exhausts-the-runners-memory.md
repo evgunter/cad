@@ -2,8 +2,9 @@
 id: under-the-flipped-gate-the-plates-interval-range-search-exhausts-the-runners-memory
 kind: issue
 title: Under the flipped gate, the plate's interval range search (docm9_range) runs out of memory where today's gate passes it in about a minute
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -33,3 +34,7 @@ flip, so the measurement ran without it.
 Read where the memory goes (the census at `Interval` over the plate's
 cylinder walls at each replayed leaf is the suspect, not shown), and
 bound it, before the flip.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Its evidence is what the census refuses inside one solid under the flip's variant (ii). Ev's PR 9621 and PR 9881 rule that the flip is not built through the census: `finish` asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), and the census's in-solid sweeps go. The test it measured no longer exists either.

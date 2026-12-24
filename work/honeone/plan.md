@@ -17,33 +17,24 @@ and no fallback, that every consumer reads (`docs/DESIGN.md`, D3
 
 ## Lanes
 
-- **The audit's four pair questions** (unbanded and unpriced, so
-  each is charged the default 3; band and price them before the
-  first dispatch): coincidence, coaxiality, point to
-  carrier, the section tables.
-- **The duplicate readers**: coplanarity, the cone side, `in_sector`
-  against `within`, germ orders, the conic-plane root, the in-plane
-  frame.
+- **The audit's four pair questions** (P1): coincidence, coaxiality,
+  point to carrier, the section tables.
+- **The duplicate readers**: the conic-plane root, the in-plane frame.
 
 ## The slate
 
-**15 budget points** of dispatchable P0, P1 and unbanded work against a
-ceiling of 30 (2026-11-02, with PREDTAIL's rows, below): the four
-unbanded audit rows and PREDTAIL's open P1. The table is HONEONE's own
-rows; PREDTAIL's follow it.
+The board's load column counts P0, P1 and unbanded rows only (`work/README.md`, Track size):
+here, the four audit rows and PREDTAIL's two P1. The table is HONEONE's
+own rows; PREDTAIL's follow it.
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P3 | `boolean-reads-two-faces-coplanar-three-ways-at-three-levers` | M | the boolean decides 'these two faces are coplanar' three ways, at three levers |
-| P3 | `cone-side-is-a-second-reader-of-a-directions-side-of-a-polygon-cone` | M | boolean::sectors::cone_side reads a direction's side of a polygon cone beside the census's link reader, levered where the census decides in metres |
-| P3 | `germ-orders-about-a-normal-have-two-homes` | M | The split's germ order and the boolean's pierce/strut orders read one question in two homes |
-| P3 | `in-sector-is-a-second-spelling-of-within` | M | sectors::in_sector and sectors::within read a direction's membership of a sector twice, at different levers |
 | P3 | `join-order-frames-are-built-three-ways-from-one-schedule` | E | The in-plane frame from SCHEDULE is built in containment's ray parity and splitting::order, and walked a third way in solid_contain |
-| P3 | `the-conic-plane-root-solve-has-three-homes` | M | the clamped-acos root solve of a conic against a plane is written three times, and each copy decides its graze arm on its own |
-| — | `carrier-coincidence-is-decided-by-seven-readings` | — | Whether two faces share a carrier is decided by seven readings, one with a runtime datum fallback and one that reads an unread pair as no merge |
-| — | `coaxiality-of-two-revolution-carriers-is-tested-five-ways` | — | Coaxiality of two revolution carriers is tested five ways, and glue's coaxial rows skip every pair but cylinder-sphere silently |
-| — | `point-to-carrier-distance-is-spelled-seven-times` | — | A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized in another |
-| — | `surface-pair-sections-are-classified-by-tables-beside-route` | — | Surface-pair sections are classified by five tables beside intersect::route, which only replace_face consults |
+| P3 | `the-conic-plane-root-solve-has-three-homes` | E | the clamped-acos root solve of a conic against a plane is written three times, and each copy decides its graze arm on its own |
+| P1 | `carrier-coincidence-is-decided-by-seven-readings` | H | Whether two faces share a carrier is decided by seven readings, one with a runtime datum fallback and one that reads an unread pair as no merge |
+| P1 | `coaxiality-of-two-revolution-carriers-is-tested-five-ways` | M | Coaxiality of two revolution carriers is tested five ways, and glue's coaxial rows skip every pair but cylinder-sphere silently |
+| P1 | `point-to-carrier-distance-is-spelled-seven-times` | H | A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized in another |
+| P1 | `surface-pair-sections-are-classified-by-tables-beside-route` | H | Surface-pair sections are classified by five tables beside intersect::route, which only replace_face consults |
 
 ## From PREDTAIL (merged 2026-11-02)
 
@@ -58,7 +49,7 @@ carries its 2026-10-25 re-census section, measured against main
 
 | pri | item | cost | status |
 |---|---|---|---|
-| P1 | `cone-nappe-is-decided-in-five-places` | H, design | parked on PR 5500 (PCERT), which rewrites `pcurve_cache`'s nappe sites |
+| P1 | `cone-nappe-is-decided-in-five-places` | H, design | open; PR 5500 (PCERT), which rewrote `pcurve_cache`'s nappe sites, has merged |
 | P1 | `contact-verify-spells-the-orientation-and-second-order-margins-beside-their-homes` | M | open |
 | P3 | `band-derivation-has-a-scalar-twin` | M, design | open |
 | P3 | `fixed-band-literals-are-an-unscoped-class` | H | open |
@@ -67,8 +58,7 @@ carries its 2026-10-25 re-census section, measured against main
 | P3 | `D46` | H | open |
 | P3 | `the-aspect-cap-stands-in-for-the-sliver-criterion` | M, design | open |
 | P3 | `f64-turn-rule-measures-headroom-against-f64-tau` | E | open |
-| P3 | `harmonic-crest-in-span-has-spellings-beside-arc-window` | M | open |
-| P3 | `parameter-span-levered-sites-outside-period-decide` | E | open |
+| P3 | `harmonic-crest-in-span-has-spellings-beside-arc-window` | E | open |
 | P3 | `pcurve-iso-arc-branch-decides-a-radian-gap-as-metres` | E | open |
 | P3 | `projected-turn-reads-short-at-a-window-wide-azimuth-inf` | E | open |
 | P3 | `spiric-turn-defect-inf-stays-global` | E | open |
@@ -81,14 +71,14 @@ their content: `S65` (TESS's pinched-wall witness), `S66` (PROBE's
 
 **Order for these rows:**
 
-1. The P1 rows first. `cone-nappe-is-decided-in-five-places`: once PR
-   5500 merges, re-census the fourteen sites, then send the per-point
+1. The P1 rows first. `cone-nappe-is-decided-in-five-places`:
+   re-census the fourteen sites, then send the per-point
    disposition question (escalate vs fold) to designers.
    `contact-verify-spells-the-orientation-and-second-order-margins-beside-their-homes`:
    re-read `contact_verify` against the tree first; stage 4 may have
    rebuilt or deleted it.
 2. The period turn rule's E follow-ups, as one short chain on one
-   branch: `f64-turn-rule-…`, `parameter-span-levered-sites-…`,
+   branch: `f64-turn-rule-…`,
    `pcurve-iso-arc-branch-…`, `projected-turn-…`, `spiric-turn-…`.
    Then `harmonic-crest-in-span-…`, which reads `ArcWindow` or keeps
    its own spelling with an agreement row, site by site.
@@ -144,8 +134,6 @@ Handed back 2026-11-03 with no P0/P1 row open. The material-reader arc is done: 
 | P2 | open | `recl-reads-one-wedge-pair-at-a-time-on-a-contact-line` | M |
 | P2 | open | `the-census-reads-a-wall-tangent-to-a-curved-face-as-undecided-where-the-parting-reads-its-bend` | M |
 | P3 | open | `a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie` | E |
-| P3 | open | `a-descent-along-one-bound-answers-for-a-whole-sheet` | M |
-| P3 | open | `a-face-inward-direction-is-spelled-in-five-places` | E |
 | P3 | open | `a-touched-faces-side-is-read-about-a-vertex-up-to-zero-off-the-face` | E |
 | P3 | open | `conic-bend-side-reads-no-slack` | E |
 | P3 | open | `edge-classes-mixes-decided-and-measured-rows` | M |
@@ -169,29 +157,22 @@ Nothing dispatched.
 
 ### The slate
 
-**27 budget points** of dispatchable work against a ceiling of 30, in 12 rows (2026-10-26).
-
 | pri | item | cost | status | title |
 |---|---|---|---|---|
-| P3 | `a-carrier-pair-tangency-is-read-by-three-methods` | — | open | A plane-sphere or sphere-sphere touch point and a plane-cylinder or cylinder-cylinder tangent line are each read by three methods |
-| P3 | `decided-coincidence-carries-a-synthetic-invalid-margin` | M | open | A coincidence decided Zero on every datum is reported with a synthetic MarginDiag::Invalid margin, as if a measurement had failed |
+| P3 | `a-carrier-pair-tangency-is-read-by-three-methods` | H | open | A plane-sphere or sphere-sphere touch point and a plane-cylinder or cylinder-cylinder tangent line are each read by three methods |
 | P3 | `great-arc-parity-is-read-twice-with-two-degeneracy-rules` | M | open | Crossing parity along a path is read twice, by ring_path's path_parity and sectors' cone_side, under two different degeneracy rules |
 | P3 | `split-cyl-ellipse-quarter-bound-overshoots-the-tilt-at-the-band-edge` | M | open | A split row on an ellipse-bounded cylinder face serves against an in-band truth: the quarter-parallelogram bound overshoots the tilt at the band edge |
 | P2 | `the-wedge-reach-counts-a-faces-run-along-its-edge` | M | open | The wedge reach is measured from the edge's middle, so a face's run along the edge counts as lever |
 | P3 | `the-wedge-reach-reads-each-faces-vertices-once-per-edge` | M | open | The wedge reach reads every vertex of both faces once per edge: O(deg²) per face over a pass, and each door builds a fresh reader |
-| P3 | `three-readers-of-one-point-along-a-carrier` | M | open | Three readers decide whether points are one point, each its own way, and splitting/order.rs keeps the sub-ε chain residual the carrier cluster now escalates |
-| P4 | `decide-across-and-carrier-eq-floor-are-two-spellings` | M | open | the section rows' decide_across and carrier_eq's reach floor are two spellings of one bracket |
-| P4 | `extent-ball-and-reach-are-two-statements-of-one-extent` | M | open | ExtentBall and Reach are two types for the consumed extent |
-| P4 | `measure-curve-reach-restates-the-span-lever` | E | open | editor-core's measure curve_reach restates the edge span lever, and has drifted from it |
-| P4 | `point-to-axis-rejection-is-spelled-by-hand-at-each-site` | E | open | the point-to-axis rejection is spelled by hand at each classifier site, beside Vec3::reject_from |
-| P4 | `spiric-and-spline-axial-levers-read-past-the-span` | M | open | a spiric edge's axial lever is its torus's support and a spline's its whole control net, past the span the edge holds |
+| P3 | `three-readers-of-one-point-along-a-carrier` | E | open | Three readers decide whether points are one point, each its own way, and splitting/order.rs keeps the sub-ε chain residual the carrier cluster now escalates |
+| P3 | `perpendicular-part-over-a-small-norm-outside-section-cert` | M | open | A vector's part square to an axis is spelled by hand at many sites, and where it is divided by its own small norm the direction tilts |
 
 ### Order
 
 1. The P3 correctness rows: `three-readers-of-one-point-…`,
-   `great-arc-parity-…`, `a-carrier-pair-tangency-…`,
-   `decided-coincidence-…`, then the `wedge_reach` pair.
-2. The P4 spelling rows batch into one lane.
+   `great-arc-parity-…`, `a-carrier-pair-tangency-…`, then the
+   `wedge_reach` pair.
+2. The spelling row, `perpendicular-part-…`.
 
 ### Review posture
 

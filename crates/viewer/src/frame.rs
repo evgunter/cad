@@ -237,6 +237,7 @@ use pncad::document::{
 use pncad::prelude::{EntityKind, StableName};
 use pncad::quantity::LengthUnit;
 
+use crate::axispick::AxisEvent;
 use crate::blend::BlendEvent;
 use crate::camera::CameraError;
 use crate::camera::Folded;
@@ -844,6 +845,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
@@ -1751,7 +1753,7 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // The reading node's own row refuses `UnresolvedRead` at the
         // next evaluation, before any poison from upstream, naming the
         // operand.
-        Maintenance::StrandedRead { .. } => Retold::Again,
+        Maintenance::StrandedRead { .. } | Maintenance::StrandedAxis { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.
         Maintenance::StrandedSpace { .. } => Retold::Again,
@@ -2486,8 +2488,15 @@ pub fn tool_notice(
 ) -> Message {
     // A miss is about the open tool, so it retires with it.
     let subject = match notice {
-        ToolNotice::Missed { .. } => Subject::Tool,
-        ToolNotice::Place(_)
+        ToolNotice::Missed { .. }
+        | ToolNotice::Axis(
+            AxisEvent::Missed(_)
+            | AxisEvent::Refused(_)
+            | AxisEvent::NotALine(_)
+            | AxisEvent::Waits(_),
+        ) => Subject::Tool,
+        ToolNotice::Axis(AxisEvent::Gone(_))
+        | ToolNotice::Place(_)
         | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
@@ -2524,7 +2533,14 @@ pub fn tool_notice(
         ToolNotice::Shell(event) => shell_retold(event),
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
-        ToolNotice::Missed { .. } => Retold::Again,
+        ToolNotice::Missed { .. }
+        | ToolNotice::Axis(
+            AxisEvent::Missed(_)
+            | AxisEvent::Refused(_)
+            | AxisEvent::NotALine(_)
+            | AxisEvent::Waits(_),
+        ) => Retold::Again,
+        ToolNotice::Axis(AxisEvent::Gone(_)) => Retold::Never,
         // Each holder's event, retold as its own tool's is.
         ToolNotice::Repick(event, _) => match event {
             crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
@@ -4000,7 +4016,7 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// (`<crate::app::ViewerApp as eframe::App>::ui`) before the panes
 /// draw whether or not the viewport is one of them. So it needs no
 /// sweeper, which is the defect
-/// `work/view/projection-fault-has-no-sweeper.md` records against the
+/// `work/vseam/projection-fault-has-no-sweeper.md` records against the
 /// field beside it. It outlives the view it describes by exactly one
 /// frame: the toolbar draws BEFORE the panes, so on the frame the
 /// viewport stops drawing this badge paints the count the previous

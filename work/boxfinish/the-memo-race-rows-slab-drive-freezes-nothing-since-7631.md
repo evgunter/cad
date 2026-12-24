@@ -4,7 +4,7 @@ kind: issue
 title: The memo race row's three slab drives freeze nothing since PR 7631, so its NEED column is vacuous; pinned, and what the row pins now is owed
 status: open
 opened: 2026-12-05
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -60,3 +60,7 @@ NEED 670 each); the two-hole plate at budget 8/3 (NEED 18 each) or 8/2
 (76 each). Each freezes forms its decisions build, but every leaf needs
 the same amount, so none gives the column two distinct values. Not
 searched further.
+
+## Band (2026-12-24, tracker clean-up)
+
+Moved from P2 to P3. This is a test that would miss a silent bug and not a known defect, and `work/README.md` puts tooling that prevents silent bugs at P3.

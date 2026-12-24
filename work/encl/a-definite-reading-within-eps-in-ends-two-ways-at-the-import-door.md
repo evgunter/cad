@@ -4,6 +4,9 @@ kind: issue
 title: geom-brep: at the import door, a sized decision's definite refused reading within ε_in ends in the door's sentence routed as undecided, and as at rest on the sign-certain arm
 status: open
 opened: 2026-10-14
+priority: P3
+cost: E
+design: true
 ---
 
 

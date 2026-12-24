@@ -114,6 +114,7 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
         VarKind::Point => "point",
         VarKind::Direction => "direction",
         VarKind::Axis => "axis",
+        VarKind::Axis2 => "axis_line",
         VarKind::Plane => "plane",
         VarKind::Frame => "frame",
         VarKind::Body => "body",
@@ -463,8 +464,8 @@ pub enum ErrorClass {
     /// wrapper's.
     NodePick,
     /// The advisory-check registry could not RUN: a placement without
-    /// a value, a tolerance that forms no band, placements that gather
-    /// into no product. The Python class is `ChecksError`.
+    /// a value, or placements that gather into no product. The Python
+    /// class is `ChecksError`.
     ///
     /// Not a finding. A check that ran and disagreed is a value in the
     /// report; this class means nothing was checked, which is the
@@ -565,14 +566,10 @@ pub enum ErrorClass {
 /// [`ErrorClass::QuantityOp`] is the other side of, and the reason the
 /// name `DimensionError` is published by no Python class at all.
 ///
-/// Two things this roster does NOT claim, because they are open and
-/// filed rather than decided here: the third row's `variant` where its
-/// two siblings say `kind`
-/// (`work/bind/literalerror-publishes-its-tag-under-two-names.md`), and
-/// a SEVENTH route — a replayed edit at `load` — which reaches
-/// `PersistError` with `inner_variant == "dimension"` and stops one
-/// rung above the check
-/// (`work/bind/persist-inner-variant-stops-one-rung-above-the-check.md`).
+/// One thing this roster does NOT claim, because it is open and filed
+/// rather than decided here: the third row's `variant` where its two
+/// siblings say `kind`
+/// (`work/bind/literalerror-publishes-its-tag-under-two-names.md`).
 #[doc(hidden)]
 pub const DIMENSION_DOORS: () = ();
 

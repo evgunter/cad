@@ -129,3 +129,13 @@ of both ops, 18 bodies, which still refuse `Uncertified { Departure }`
 face and the mirrored notched half donut) still refuse at 1e-12. The
 notched half donut's other four poses, which refused at every ε at
 `Interval`, are now embedded at every ε.
+
+## Merged from `the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric` (2026-12-24)
+
+One more torus and plane body refuses `Departure` only at `Interval` and
+ε 1e-12: the pierced ring turned about the generic axis, `3v1` × `6v5`
+across `5v7`, pinned by `waits_on_the_plane` in
+`crates/sweep/tests/a_torus_wall_corner_against_its_cutting_plane.rs`. Not
+traced: that the cause is this row's (the torus carrier's value on the plane's
+curve enclosed wider than the band) is a guess from its shape, and the first
+thing to read. If it is another cause, file it as its own row.

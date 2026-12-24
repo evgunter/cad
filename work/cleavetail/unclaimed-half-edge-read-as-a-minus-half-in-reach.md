@@ -2,10 +2,11 @@
 id: unclaimed-half-edge-read-as-a-minus-half-in-reach
 kind: issue
 title: a half-edge its own edge does not claim is read as that edge's minus half: 6 site(s) on this ground
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
-cost: E
+cost: C
 ---
 
 Filed by TOPO's fix pass on PR 3532 (the review's MINOR-3), which
@@ -88,3 +89,11 @@ self-pair checks, and `merge_faces.rs`' `#[cfg(test)]` tear hooks.
 | no owner | `unclaimed-half-edge-read-as-a-minus-half-unowned` | `crates/topo/src/pcurves.rs`, `is_plus`, ~:1199 | direction |
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## What is left (2026-12-24)
+
+One of this slate's six sites remains: the conic run term in `crates/topo/src/splitting/join.rs` (~1214), `let forward = edge.record().he_plus == he`. `describe_section_boundary` walks `proven_face(..).edges()`, which proves the claim before it reads the side, and the other four sites are gone.
+
+## Closed (2026-12-24, tracker clean-up): merged into `unclaimed-half-edge-reads-the-3532-table-does-not-list`
+
+One class with one repair, `Edge::claim` made reachable and its direction reading given one home, which that row owns. The sites left here are carried there.

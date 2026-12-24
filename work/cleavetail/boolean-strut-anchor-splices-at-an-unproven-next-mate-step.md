@@ -2,8 +2,9 @@
 id: boolean-strut-anchor-splices-at-an-unproven-next-mate-step
 kind: issue
 title: boolean insert's strut_anchor and mint_run step next(mate(·)) without proving the step starts at the site vertex, and a strut site's mev proves only the walk from the step it is handed
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [vertex-orbit-reads-no-start-vertex, kill-ops-anchor-emanating-on-an-unproven-next-mate-step]
@@ -56,3 +57,7 @@ is the vertex the strut hangs at.
 - Moved to HONESPLIT (`work/honesplit/`) by `git mv`, id and body unchanged: whose charter is split and carve bookkeeping, unproven walks and the reads nothing reaches. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`boolean::insert::orbit_step_at` checks that each orbit step lands on a half-edge starting at the vertex, and panics naming it otherwise. `mint_directed`, `mint_run` and `strut_anchor` all step through it.

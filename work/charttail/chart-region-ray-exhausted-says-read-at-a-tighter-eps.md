@@ -2,8 +2,9 @@
 id: chart-region-ray-exhausted-says-read-at-a-tighter-eps
 kind: issue
 title: topo: ChartRegionError's RayExhausted and TouchingBoundary Displays offer an unconditional, unvalued 'read the pair at a tighter ε'
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -40,3 +41,7 @@ menu's composing arms.
 End each arm in its lever, with a `Recourse:` marker. If the census's
 chart-region lane is a declarable coincidence, keep the menu at rest and
 say so in the arm.
+
+## Closed (2026-12-24, tracker clean-up): merged into `chart-refusal-prose-outgrows-the-viewer`
+
+`RayExhausted` is fixed (`ray_walk::NoRaySettled`). `TouchingBoundary` still offers the tighter ε, and goes with the rewrite.

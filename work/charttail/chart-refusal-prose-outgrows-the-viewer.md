@@ -1,12 +1,12 @@
 ---
 id: chart-refusal-prose-outgrows-the-viewer
 kind: issue
-title: topo: the chart-region refusals are too long for the viewer (Ev's concision request)
+title: topo: ChartRegionError's text needs one rewrite: arms too long for the viewer, a hand-spelled defect ending, an unvalued tighter ε, a chart named by string, a torn loop dropped
 status: open
 opened: 2026-09-22
 refs: [error-and-check-text-overflows-its-region]
 priority: P4
-cost: E
+cost: M
 ---
 
 
@@ -56,3 +56,34 @@ variant to a short reason and one recourse in the viewer's terms
 measured by `editor-core/tests/refusal_concision_at_rest.rs` and no
 longer by this row. This row's subject is unchanged: the sentence
 itself, as the callers that hold a `ChartRegionError` (through `CensusUnsupportedCause::ChartRegion`) directly still read it.
+
+## The unit (2026-12-24)
+
+`RayExhausted` is off the table above: it writes `ray_walk::NoRaySettled`.
+The other five long arms stand in `crates/topo/src/chart_region.rs`. The
+four sections below are the same enum, so one lane does them together.
+The band stays P4 throughout: each is refusal text. The dropped loop was
+P3, but its two faces already reach the reader, so what it lacks is a
+word.
+
+## Merged from `chart-region-corrupt-spells-its-kernel-defect-ending-by-hand`
+
+`Corrupt` ends "Rebuild the body through the Euler operators, and report
+this…" by hand. End it in `geom_core::KERNEL_OR_FILE_DEFECT_ENDING`, as
+`NoOutline` does.
+
+## Merged from `chart-region-ray-exhausted-says-read-at-a-tighter-eps`
+
+`TouchingBoundary` ends "or read the pair at a tighter ε", with no value.
+`[tolerance.recourse]` offers a tighter tolerance only with the value that
+the margin gives, and this arm carries no margin. End it in its lever.
+
+## Merged from `chart-region-arm-unbounded-names-its-chart-by-string`
+
+`ArmUnbounded { chart: &'static str }` is built from literals at each
+raising site. Carry `geom::SurfaceKind` and render its name.
+
+## Merged from `chart-region-face-area-drops-the-torn-loop`
+
+`face_area` maps `AreaMiss::Torn(loop)` to the keyless `Corrupt`. Give
+`Corrupt` the loop where its source names one.

@@ -2,8 +2,9 @@
 id: no-row-reads-the-reach-margins-rounding-terms
 kind: issue
 title: No row reads solid_contain::reach_margin's rounding_charge(terms): multiplied by zero it passes every topo row at two eps
-status: open
+status: closed
 opened: 2026-12-12
+closed: 2026-12-24
 ---
 
 
@@ -30,3 +31,7 @@ cancelling sums") and the far-centre row it names.
 Owed: a row whose passage and root stand far from the origin (opposite
 corners of the box, the least ε), where the reach reads definite only
 with the charge counted. Red against it dropped.
+
+## Closed (2026-12-24, tracker clean-up): merged into `no-row-reads-the-reach-margins-tilt`
+
+`no-row-reads-the-reach-margins-tilt` carries this row's sites and its fix.

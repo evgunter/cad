@@ -374,10 +374,10 @@ fn assert_role_isomorphic(theirs: &Authored, mine: &Authored) {
             other => other,
         };
         assert_eq!(
-            tn.slots().into_iter().map(relabel).collect::<Vec<_>>(),
-            mn.slots()
+            tn.own_slots().into_iter().map(relabel).collect::<Vec<_>>(),
+            mn.own_slots()
         );
-        for slot in tn.slots() {
+        for slot in tn.own_slots() {
             let tv = eval::<f64>(
                 &theirs.doc.slot_expansion(t_id, slot).unwrap(),
                 &theirs.doc.var_env(),

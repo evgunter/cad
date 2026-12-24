@@ -236,7 +236,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         pncad::topo::finish(pncad::topo::Built::of(solid), tol).expect("the operand: tier 3");
 
     // ---- the hollow ----
-    let sealed = pncad::topo::shell(&solid, WALL, tol)
+    let sealed = pncad::topo::shell(&solid, WALL, tol, pncad::geom_core::WorkAllowance::ONE)
         .expect("a five-kind vessel hollows in ONE call")
         .body;
     assert_eq!(
@@ -360,9 +360,15 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         .map(|(k, _)| k)
         .collect();
     assert_eq!(mouth.len(), 1, "the mouth is ONE annular face");
-    let cup = pncad::topo::shell_open(&solid, WALL, &mouth, tol)
-        .expect("the same vessel opens at its mouth")
-        .body;
+    let cup = pncad::topo::shell_open(
+        &solid,
+        WALL,
+        &mouth,
+        tol,
+        pncad::geom_core::WorkAllowance::ONE,
+    )
+    .expect("the same vessel opens at its mouth")
+    .body;
     assert_eq!(
         pncad::topo::validate_geometric(&cup, tol),
         Ok(()),

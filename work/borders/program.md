@@ -2,7 +2,7 @@
 id: borders
 kind: program
 title: BORDERS — a piece's Borders and the lineage it reads: the joins the records cannot place, the pieces named bare, and the unions that refuse by member order
-status: ready
+status: active
 opened: 2026-10-19
 group: api/names
 prefix: borders/

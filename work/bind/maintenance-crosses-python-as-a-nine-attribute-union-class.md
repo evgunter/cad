@@ -2,8 +2,9 @@
 id: maintenance-crosses-python-as-a-nine-attribute-union-class
 kind: issue
 title: Maintenance crosses Python as one class with nine attributes, seven of them None for a strand
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 refs: [2753]
 priority: P4
 cost: E
@@ -88,3 +89,7 @@ a stranded name's carrier, the orphaned declaration itself), and
 ## Narrowed (2026-10-02, RECIPE `declared-pairs-are-a-booleans-own-payload`)
 
 The `Declare` node is gone: declared pairs are a boolean's or union's own payload, so no delete can orphan a declaration, and `Maintenance::OrphanedDeclare` (`orphaned_declare`) no longer exists. What this row says of the orphan arm no longer applies; the rest stands.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+One class with every attribute present, and `None` where an arm has none, is this crate's convention at every refusal and report, so that `getattr` never raises. The getters match their arms with no wildcard. No caller is misled.

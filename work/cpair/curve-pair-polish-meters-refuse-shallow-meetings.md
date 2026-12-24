@@ -65,7 +65,8 @@ Two halves of one ball, the upper turned `θ` about a diameter, refuse
 every op `CurvedPierceUnsupported` at `θ ≤ 10³·Kε`. The cause is
 `meet(rim, rim)` → `Unsettled(Meter)` → `Unread`. Before the reader,
 main built this door at 1e-9. Filed as
-`a-ball-split-on-its-equator-and-turned-refuses-every-op-below-the-basin-floor`.
+`a-ball-split-on-its-equator-and-turned-refuses-every-op-below-the-basin-floor`,
+merged below.
 
 ## 2026-11-04 — the Interval half is closed; the meters' decision is ONECOPY's
 
@@ -97,3 +98,7 @@ from values only on an imported body, whose cells are not
 constructions. The row's tests use a margin of `ε/2` (bore `5e-4` at
 1e-6), which reads. A typed refusal, never a misanswer, so the row's
 P2 stands.
+
+## Merged from `a-ball-split-on-its-equator-and-turned-refuses-every-op-below-the-basin-floor` (2026-12-24)
+
+**The body door to land with the fix.** Take the ball `ball_poled_z(1, (3.7, −2.1, 0.4))`, cut by `z = 0.4` into its two hemispheres, the upper turned `θ` about the `y` diameter. The rims are great circles crossing at `θ`, and every op refuses `CurvedPierceUnsupported` at `θ` up to 1e-5 at ε 1e-9, 1e-4 at 1e-6 and 1e-6 at 1e-12. Main built the 1e-9 pose at `θ = 1e-5` before the reader. Volumes: `a ∪ b` is `4π/3 − ⅔θ`, `a ∩ b` is `⅔θ`, and each difference is `2π/3 − ⅔θ`. The door is `sweep/tests/a_rim_tilted_across_another_on_one_wall.rs` on the branch `cleave/circle-pair-touch-on-both` (PR 5190, closed unmerged); land it at all three ε. The first route above, a contact carried as a run, is what it needs.

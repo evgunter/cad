@@ -23,3 +23,5 @@ ON (each within z). The assertion is looser than the row by half a band.
 `Gap = 0` on a line edge holds only where both ends read zero (e.g. decide
 each end, or bound the midpoint by z/2 when the difference is decided), with
 a pin of a line whose one end is 1.2z off the tool reading nonzero.
+
+2026-12-24: still so. The reading is `line_off_plane` / `line_offset` in `eval/measure.rs` now, and its doc claims zero exactly where both ends are on, which the midpoint does not show.

@@ -1,7 +1,7 @@
 ---
 id: sqrt-up-respelled-where-a-zero-sup-moves-bits
 kind: issue
-title: Three sites re-spell sqrt_up as sqrt().next_up(), which reads an exact zero sup as the smallest subnormal
+title: nonrational_second_derivative_sup spells the rounded-up root as sqrt().next_up(), which reads an exact zero sup as the smallest subnormal
 status: open
 opened: 2026-10-01
 priority: P4
@@ -79,3 +79,7 @@ exact-zero sum it moves the bound from `5e-324` to `0.0`, and
 ## Read again, 2026-12-04: the door moves more than the zero
 
 Read, not run. `Certification::sqrt` (`crates/geom-core/src/interval/certification.rs`) steps each end one ulp outward "with no step where the root is provably exact (`√4 = 2`, `√0 = 0`)", and its row `sqrt_refuses_what_it_cannot_root_and_is_tight_where_exact` pins `√0.25` and `√2¹⁰⁰` exact too. So `sum_sq.sqrt().hi()` differs from `sum_sq.hi().sqrt().next_up()` by one ulp at every sum whose root is exact, not only at zero. The two readers are `step-export`'s `writer.rs` (a node count, under `committed_fixtures_are_byte_golden`) and `mesh/src/chords.rs` (a chord count), so the move wants a run of both, with any count that moves re-baselined.
+
+## Merged from `chords-m-bound-zero-arm-is-dead-because-the-curve-collapse-has-no-exact-zero-case` (2026-12-24, tracker clean-up)
+
+The reader that shows it: `crates/mesh/src/chords.rs`'s `m_bound == 0.0` arm is never taken by an integral carrier while the sup of a straight net reads `5e-324`. The count is 1 either way. The row to add is a collinear degree-2 carrier (controls `(0,0,0), (1,0,0), (2,0,0)`), whose `m_bound` is `0.0` and whose count is 1.

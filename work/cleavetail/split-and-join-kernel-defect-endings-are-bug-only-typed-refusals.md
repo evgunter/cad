@@ -41,9 +41,9 @@ containment reads and the piece sort.
   found into its own solid. `pieces.rs` is in no program's territory,
   and HONE's charter is the nearest.
 
-`work/cleavetail/kernel-bug-refusals-end-without-the-shared-ending.md` covers
-the same files' "(kernel bug)" tags. Its repair, which appends this
-constant, is the shape this row retires; see the note there.
+The same files' "(kernel bug)" tags were
+`kernel-bug-refusals-end-without-the-shared-ending`'s, merged below. Its
+repair, which appends this constant, is the shape this row retires.
 
 ## Repair shape
 
@@ -70,7 +70,7 @@ Doors: the Boolean doors, and the split doors through the finish and the join.
 - `crates/topo/src/splitting/finish.rs` `SplitFinishError` `Display`, `DegenerateSide` (~891), `TornComponent` (~896) and `Corrupt` (~903). **Class 2, likely**, each: the finish reads pieces it cut from a tier-1 body.
 - `crates/topo/src/chord_join.rs` `SplitJoinError` `Display`, `CutInvariant` (~659) and `Corrupt` (~662). **Class 2, likely**, each: as above.
 
-The prose arms are also listed by `kernel-bug-refusals-end-without-the-shared-ending` on this slate and by `work/encl/boolean-kernel-bug-refusals-end-without-the-shared-ending.md`. Those rows' repair, appending the constant, is the shape this row retires.
+The prose arms were also listed by `kernel-bug-refusals-end-without-the-shared-ending` and `boolean-kernel-bug-refusals-end-without-the-shared-ending`, both merged here. Their repair, appending the constant, is the shape this row retires.
 
 **Class 1** (`VolumeBackstop`): the volume decision's lever at the public door, shared with CLEAVE's repair of `ResultVolumeImplausible` (`classification-invariant-family-types-bug-only-states-against-d9-row-4`). The Boolean's own call panics.
 
@@ -85,3 +85,18 @@ The prose arms are also listed by `kernel-bug-refusals-end-without-the-shared-en
 PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle, `topo::test_support::volume_relations`), deleted the backstop: `BooleanError::{ResultVolumeImplausible, VolumeUnmeasured, VolumeCorrupt, VolumeUndecided}`, `BooleanDecision::VolumeBackstop`, `AtRestPolicy::gate_volume_backstop` and the `volume_backstop*` predicates are gone. Its `refusal_routes.rs` `VolumeBackstop` item is gone; the rest stand.
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Merged from kernel-bug-refusals-end-without-the-shared-ending
+
+These arms end in a "(kernel bug)" or "(corrupt body)" tag, or in nothing, instead of the shared constant. The repair is the one above (panic where only a kernel bug reaches the arm), and not to append the constant. Read again on 2026-12-24:
+
+- `SplitReduceError::ConsecutiveOnSectors` (`splitting/mod.rs`), `SplitJoinError::CutInvariant` and `Corrupt` (`chord_join.rs`), and `SplitFinishError::TornComponent` (`splitting/finish.rs`) still end in a tag. They are listed above.
+- `BooleanError::ClassificationInvariant` ("classification invariant violated: {what}") ends in nothing.
+- `SplitJoinError::SectionInvariant` ("curved-section invariant at face …") ends in nothing.
+
+These were listed on 2026-09-28 and have not been read again:
+
+- `topo::RevertError`'s link arms end in " (malformed body)" (`revert.rs`).
+- `topo::chart_region`'s `Corrupt` writes its own report sentence.
+- `topo::props::quad_lane`'s point lookup reports a corrupt body as `PropsError::QuadratureUnsupported`, whose render tells the user to state the face inside the certified inventory. That is a false recourse, not only a missing ending.
+- `topo::props`' `Corrupt`, `transform`'s `Corrupt` and `NullScaffold`, and `census`'s `Undecided::CorruptInstance` end in `KERNEL_OR_FILE_DEFECT_ENDING`. No file reaches a body torn at tier 1 (STEP import assembles through the public doors, and no `Body` is persisted), so the file variant is the wrong one for structural corruption.

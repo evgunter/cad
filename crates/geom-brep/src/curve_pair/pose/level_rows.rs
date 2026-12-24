@@ -78,7 +78,7 @@ fn the_levels_rounding_read_as_a_length_is_within_its_measured_bounds() {
     let emin = geom_core::tolerance::EPS_MIN;
     // (in the box, L, aspect, arc-held)
     let mut poses = Vec::new();
-    for eps in [emin, 1e-12, 1e-9] {
+    for eps in [emin, 1e-11, 1e-9] {
         let reach = Tolerance::with_eps(eps).rounding_reach();
         for arc_held in [false, true] {
             poses.push((false, reach, 3.0, arc_held));

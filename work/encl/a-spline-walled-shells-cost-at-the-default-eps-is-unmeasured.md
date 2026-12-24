@@ -1,18 +1,38 @@
 ---
 id: a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured
 kind: issue
-title: the offset fit's production cost on a spline-walled body at the default eps is unmeasured: the curved loft's shell, its one operand, stops at a top rim's at-rest certificate
-status: parked
+title: the curved loft's shell builds at the default eps, and about 100 s of its 110 s is the assembly, not split by stage
+status: open
 opened: 2026-12-11
 priority: P2
 cost: M
-blocked_on: [a-moved-lofts-top-rim-refuses-its-at-rest-certificate]
 ---
 
 
 Split from `offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart`
 (its §2) when that row closed on its §1, the sample cap's limits
 question. Owner: the offset fit's (`crates/geom-brep/src/offset_fit.rs`).
+
+## The shell completes (measured 2026-12-24, with PR 10212)
+
+`topo::shell` on `twisted_loft(0.3)` by 0.05, release build, one run each on
+a 4-core container, the four fitted walls' faces read at once:
+
+| ε | spans a wall | shell | of it, the volume |
+|---|---|---|---|
+| 1e-6 | 8 × 4 | 7.6 s | 0.7 s |
+| 1e-8 | 24 × 14 | 52 s | 1.9 s |
+| 1e-9 | 46 × 23 | 110 s | 7.7 s |
+
+The volume is each wall's first reading alone, no round of refining. It was
+1.8, 11.5 and 45 s until a cell read only its own spans' rows of the net
+(`PatchGrid::channel`); it was that dear on main too, for any face it was
+asked of. The rest, about 100 s at 1e-9, is everything before the volume:
+the four mints, the seams, the rims and their certificates. Before PR 10212
+the kernel spent it and then refused at the volume.
+
+What this row still owes is that rest, split by stage, and one `validate`
+call's tier-3 cost over the result's `Approx` faces.
 
 ## The measurement owed
 
@@ -44,16 +64,3 @@ At 1e-9 all four walls' fits certify first, each on 49 × 26 at round
 re-certification, so about 5 s of the 47.8 s is the fits'. The rest
 is spent after them, on the seams and rims, before the rim refuses;
 this measurement does not split it further.
-
-So the body-level figure still has no operand that completes: the
-shell stops at ISOTAIL's
-`a-moved-lofts-top-rim-refuses-its-at-rest-certificate`, and this row
-waits on it. At 1e-12 the operand stops at the fit by design (the
-parent row's close records why no cap that costs seconds reaches the
-saddle wall there), so the body-level cost is a default-ε question.
-
-## When it un-parks
-
-Shell the curved loft at 1e-9 and report: total wall, the four mints,
-everything after them broken out by stage, and one `validate` call's
-tier-3 cost over the result's `Approx` faces.

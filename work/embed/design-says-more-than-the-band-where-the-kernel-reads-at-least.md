@@ -5,6 +5,8 @@ title: DESIGN says a clear distance is more than the band, and also at least the
 status: open
 opened: 2026-12-22
 priority: P3
+cost: C
+design: true
 ---
 
 ## Finding
@@ -41,3 +43,7 @@ it. Read strictly, `[topology.tiers]` refuses it.
 It is one point of measure zero, and nothing is unsound at it. What is
 owed is one spelling: DESIGN's sentences made to say "at least", or the
 comparison made strict. The first is Ev's.
+
+## Merged from `the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another` (2026-12-24, tracker clean-up)
+
+A second place where the edge shows: the tight rim's witness stands at exactly K·ε. The `f64` door reads it as definite, and every certified enclosure of it straddles. Two designers (2026-12-13) would say the principle once: *a reading that cannot be told from the band's edge refuses as in band*.

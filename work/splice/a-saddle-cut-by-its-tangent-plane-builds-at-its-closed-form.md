@@ -2,8 +2,9 @@
 id: a-saddle-cut-by-its-tangent-plane-builds-at-its-closed-form
 kind: issue
 title: A saddle cut by its tangent plane refuses at the spline × plane pair, where its closed form is a straight section of two crossing lines
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P3
 cost: H
 refs: [a-spline-wall-cannot-say-whether-it-holds-a-pierce-point]
@@ -57,3 +58,11 @@ lattice, at ε 1e-6, 1e-9 and 1e-12, or refuses typed at the tangency
 by name; the pinned row turns into that.
 
 Moved from SPLICEFACE to SPLICE on 2026-11-02, by `git mv`, when SPLICEFACE merged into SPLICE (the track budget now counts P0 and P1 rows only).
+
+## The stop has moved (2026-12-24, tracker clean-up)
+
+The refusals listed above are history. Every op now refuses `Join(UnpairedLooseEnds { count: 4 })`: the wall's node with the plane is minted by no pass (`a_saddle_cut_by_its_tangent_plane_refuses_at_its_node_under_every_op`). `work/sectarms/a-saddle-cut-by-its-tangent-plane-leaves-its-nodes-four-chord-ends-unpaired` holds the cause, and closing it is what is left of this row.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-saddle-cut-by-its-tangent-plane-leaves-its-nodes-four-chord-ends-unpaired`
+
+The same run and the same end state. That row holds the present stop and its cause, and the closed forms are carried there.

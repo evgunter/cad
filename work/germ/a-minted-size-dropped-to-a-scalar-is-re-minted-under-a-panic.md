@@ -31,7 +31,7 @@ fact is decided:
   (`crates/sweep/src/swept.rs:1661`): a validated profile arc's
   radius, decided positive at `arc_radius` and held raw in
   `geom_core::Arc2`, re-minted under a documented panic
-  (`work/germ/a-validated-arcs-radius-is-held-raw-past-its-gate.md`
+  (`work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md`
   is this class's profile instance).
 
 ## The fix's shape

@@ -25,8 +25,18 @@ derivative over a sub-interval of its span, has three spellings:
 
 ## What a fix needs
 
-One home, chosen by width on the callers' real inputs (see
-`clear/restrict-derivative-widens-on-a-few-ulp-knot-span`), with the
-others routed through it.
+One home, chosen by width on the callers' real inputs (the measurement
+is below), with the others routed through it.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## Merged from restrict-derivative-widens-on-a-few-ulp-knot-span
+
+`SpanRow::restrict_derivative` differences across the span's own knots,
+so it is only as well conditioned as `U_{s+1} − U_s`. On a span a few
+ulps wide it was measured up to 1.85× wider than restricting first and
+then differencing. No fixture has such a span: the arc-spine and S-duct
+spans are about 1/16 and 1/12. Before choosing the home, measure a third
+order, the span's derivative net first and then the restriction (what
+`slope_over` does), on both wide and few-ulp spans, and keep whichever is
+no wider on either.

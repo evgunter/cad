@@ -2,8 +2,9 @@
 id: cfg-test-bare-spans-have-no-stated-disposition
 kind: issue
 title: seven bare spans inside cfg(test) doc comments sit beside ten bracketed links in the same two files, with no rule saying which is right
-status: open
+status: closed
 opened: 2026-09-11
+closed: 2026-12-24
 refs: [2332]
 priority: P4
 cost: E
@@ -59,3 +60,7 @@ lives. It is not worth a unit of its own; it should ride the next
 change that touches either file.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+Whether a doc comment in a test module links or names an item changes nothing: rustdoc renders none of them. The row says itself that this is not worth a unit.

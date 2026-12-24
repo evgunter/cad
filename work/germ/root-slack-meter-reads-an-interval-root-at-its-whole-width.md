@@ -48,3 +48,7 @@ the `f64` lane's. Either is a design question on the scalar seam, not
 a local fix.
 
 Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## 2026-12-24: what is left
+
+The measured case is gone: the circle × torus walk carries no slack meter since PR 9591. The meter is left on the cone's half-angle ladder (`conic_quadric.rs`, `ConeRootSlack`), where the `Interval` cost is unmeasured. Its re-posing (`work/oneround/`) retires the meter, so close this with it.

@@ -2,8 +2,9 @@
 id: plane-parallel-escalation-ends-four-ways
 kind: issue
 title: the planes-parallel decision's escalation ends four ways across topo's doors
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P4
 cost: C
 ---
@@ -45,3 +46,7 @@ at every door. A door whose escalation is really a different decision
 `Coincide::Planes`, the screen door's question, is gone with the glue door's conformal screen (`work/seal/a-tangent-reading-returns-a-verdict-and-only-a-record-is-contradicted`), and its frontier ending with it. The parallel rung now ends three ways: `Coincide::OnPlanes`, `BooleanDecision::Neighbours` and `merge_faces`' `DeclaredPlanes`.
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Coincide::OnPlanes` and `merge_faces`' `DeclaredPlanes` are gone. `MergeDecision::Neighbours` ends through `BooleanDecision::Neighbours`, so `PlaneRung::Parallel` has one ending, the sized one.

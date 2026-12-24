@@ -5,6 +5,7 @@ title: a ring run along a short ruling refuses JoinDesync 'ring-run winding is d
 status: open
 opened: 2026-10-16
 priority: P2
+cost: M
 ---
 
 Filed by TANG (U2p review, PR 5203), split out of

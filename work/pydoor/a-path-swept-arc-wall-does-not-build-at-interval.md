@@ -1,11 +1,11 @@
 ---
 id: a-path-swept-arc-wall-does-not-build-at-interval
 kind: issue
-title: path_sweep of a section with an arc wall along an L refuses to build at Interval at ε = 1e-12
+title: path_sweep of the D section along an L has not been re-run at Interval since its joints became shared rows
 status: open
 opened: 2026-12-06
-priority: P2
-cost: M
+priority: P3
+cost: E
 ---
 
 
@@ -63,3 +63,9 @@ C7's contact reader (`row_contact`), which reads it touching at
 ε = 1e-12 too, so the suite's row runs unpinned. The D was not re-run.
 
 Signed (PYDOOR chain-sweep lane, PR 8475).
+
+- 2026-12-24, tracker clean-up: P3, from P2: the bowed square builds at every ε (PR 9514); what is left is one section nobody re-ran.
+
+## Where it stands (2026-12-24, tracker clean-up)
+
+Add an `Interval` row for `d_section` to `crates/sweep/tests/a_profile_swept_along_a_chain_is_one_body.rs`, at each ε. If it builds, close this.

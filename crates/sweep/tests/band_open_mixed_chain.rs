@@ -283,8 +283,15 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = Tightest::Refuses(assert_shared_row_unadmitted);
-    run_row(what, &body, &rim, size, (3, 2), (-1.0, truth), tightest);
+    run_row(
+        what,
+        &body,
+        &rim,
+        size,
+        (3, 2),
+        (-1.0, truth),
+        Tightest::Builds,
+    );
 }
 
 /// **The teardrop's rim, which turns once, breaks at its turn into one

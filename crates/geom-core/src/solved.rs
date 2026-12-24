@@ -180,6 +180,28 @@ pub fn decide_reaching<T: Decide, N: Names>(
     )))
 }
 
+/// **A distance decided out to every candidate**: lengthened by `reach`,
+/// how far along another admissible candidate could lie, where the value
+/// it was read at has one. `None` is a value that is one stated number (a
+/// closed form's parameter, a held end), read alone: that is not a reach
+/// of zero, which is a bound, and over a bound no distance is proved zero
+/// ([`Margin::less`]).
+///
+/// # Errors
+///
+/// The band's escalation.
+pub fn decide_lengthened<T: Decide, N: Names>(
+    row: N,
+    length: Margin<T>,
+    reach: Option<f64>,
+    band: Band,
+) -> Result<Decided, N::Escalation> {
+    match reach {
+        None => crate::k_stats::decide_reported(row, length, band),
+        Some(reach) => crate::k_stats::decide_reported(row, length.less(-reach), band),
+    }
+}
+
 /// **Why [`decide_reaching_signed`] gave no sign**: one bound's reading
 /// in the band's escalation, or two bounds that each decided and
 /// disagree, the straddle ([`crate::k_stats::straddle`]). Both carry the
@@ -215,6 +237,10 @@ impl Unreached {
 /// candidates' points (a distance, a component along a unit, a height).
 /// `None` is a value with no other candidate (a closed-form root, an
 /// edge's own end), read once.
+///
+/// *Not yet*: over a box a refusal here is called final though the reach
+/// shrinks with the box
+/// (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
 ///
 /// # Errors
 ///
@@ -260,10 +286,7 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
                 unreachable!("two decided bounds are read above")
             };
             match hull {
-                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(Indeterminate {
-                    margin: hull,
-                    ..diag
-                })),
+                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(diag.on(hull))),
                 _ => Err(Unreached::InBand(diag)),
             }
         }

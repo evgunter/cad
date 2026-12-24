@@ -2,8 +2,9 @@
 id: registrations-sealed-inside-frozen-compounds
 kind: issue
 title: A registration cannot reach an identity sealed inside a frozen compound; discharge depends on which side of the term cap a spelling lands
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [3527]
@@ -52,3 +53,7 @@ which side of the term cap the spelling lands on, and here the SMALLER
 spelling lost the discharges.
 
 - 2026-11-02 — moved from RULES to SYM by `git mv` when RULES merged into SYM, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RULES had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The registration the six decisions leaned on is deleted (`register_rim_identity`), an arc stores its radius as its construction decided it, and forms are in lowest terms (PR 8960), so none of the six residuals is built as the row traced it. The pad that froze by the thousand reads 22 frozen in `sym11_exact_channel_rows.rs`. The general half, that a registration is read only where it was stated, is `the-registered-door-reads-a-fact-only-at-the-node-it-was-stated-on`.

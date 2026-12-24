@@ -3,6 +3,7 @@ id: adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam
 kind: issue
 title: The selection vocabulary cannot say 'the crease between two spheres': AdjacentKinds(Sphere, Sphere) also names every seam meridian, and only rim_of's CoSurface refusal separates them
 status: open
+rides_with: selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams
 opened: 2026-10-02
 refs: [3803, 7890, 3787]
 priority: P3
@@ -110,3 +111,7 @@ WIRE's priority-seam cut moved this row, keeping its id and body: WIRE keeps its
 Signed (WIRE orchestrator).
 
 Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged into REFS: WIRETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one REFS carries.
+
+## Where it stands (2026-12-24, tracker clean-up)
+
+This rides with `selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams`: both ask for an edge atom in the `GeomPred` vocabulary, and one design should answer both.

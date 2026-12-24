@@ -2,11 +2,11 @@
 id: a-loft-whose-wall-seam-turns-from-convex-to-concave-refuses
 kind: issue
 title: a loft whose sections match in count refuses where the edge between two walls turns from convex to concave along its length
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: H
-design: true
 ---
 
 
@@ -113,3 +113,7 @@ key Enter
 settle
 dump
 ```
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
+
+Both rows ask what the loft door does with a wall seam whose dihedral changes sign along its length. The survivor is older, holds the two remedies and is cited from EMBEDSMOOTH; the reproductions here moved to it.

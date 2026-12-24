@@ -123,7 +123,7 @@
 # checks stay on the commit that asked for the render: its CI ran
 # alongside this run, and the bot commits past it change only rendered
 # cells, which merge on that gate like a docs-only commit
-# (memories/orchestration-model.md). The `render-head` job below turns
+# (docs/prompts/ci-and-merging.md). The `render-head` job below turns
 # the head red when it cannot vouch for it. A lane that finds its branch moved by someone else during the
 # render commits nothing and fails (`.github/actions/rebaseline-lane`),
 # except on the default branch, which the nightly keeps converging. A PR

@@ -1,7 +1,7 @@
 ---
 id: dihedral-arm-lever-says-longer-for-an-arm-built-from-the-extent
 kind: issue
-title: The dihedral arm's lever says 'clearly longer' for an arm metered at the edge's extent
+title: The corner sense's size says 'length of the corner's shorter edge' for an arm metered at the edge's extent
 status: open
 opened: 2026-10-03
 priority: P4
@@ -45,3 +45,5 @@ Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority se
 `geom_brep::edge_extent` no longer exists (OFFSET, PR 5875). Its home is `geom_brep::extent`, beside the reach family, as three functions: `edge_extent_inf` (≤ the edge's diameter `D`: the chord, the minor-axis folds and the sampled pairs; the lever of a reading whose Zero only refuses), `edge_extent_sup` (≥ `D`; a reading whose Zero is acted on and whose definite signs only refuse) and `edge_reach_from` (the edge's farthest distance from a point of it; a reading that acts on every sign, read from that point). This row's citation is to the function now named `edge_extent_inf`.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+**2026-12-24, tracker clean-up:** the dihedral half is done: `DIHEDRAL_ARM`'s lever now says the faces "clearly run farther" and its size is a width. What is left is `CORNER_SENSE`'s size word in `boolean/refusal_routes.rs` and the pins in `recl.rs` and `sectors.rs`.

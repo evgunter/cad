@@ -90,7 +90,7 @@ line 1065: each band's rows from its own `row_bound`), and it grew 4070
 → 6500 cells. What is read off the code, not yet measured per band:
 
 - **Bands.** 224 → 352 is 8 more knot spans times the 16 dyadic reading
-  pieces each forces as a row (`rational-pieces-force-rows`).
+  pieces each forces as a row (`rational-wall-cell-grid-costs-more-than-the-whole-patch-schedule`).
 - **One face-wide metric.** `lattice_metric` (about line 738) is the
   geometric mean of the extreme band aspects, and `band_schedule`'s
   narrow-column raise (`let residual = b.aspect(du) / metric`, about

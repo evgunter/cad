@@ -428,7 +428,7 @@ fn arcs(list: &[(P, f64, f64, f64)]) -> Outline {
 /// `Interval` at ε = 1e-12, the row where a mixed chain can still refuse
 /// at the certified scalar ([`Tightest`]).
 pub(crate) fn tightest_interval<T>() -> bool {
-    core::any::type_name::<T>().contains("Interval") && tol().eps().to_bits() == 1e-12_f64.to_bits()
+    core::any::type_name::<T>().contains("Interval") && tol().eps() == test_utils::least_eps()
 }
 
 /// What a chain's fillet does at `Interval` at ε = 1e-12
@@ -1424,7 +1424,7 @@ fn rounded_outlines_at_their_limits_chamfer_whole() {
     let gap = 1e-7;
     let in_band = tol().eps() >= gap;
     let what = "s = R − 1e-7";
-    let tightest = tol().eps() <= 1e-12;
+    let tightest = tol().eps() <= test_utils::least_eps();
     if in_band {
         assert_screen_refuses(what, &o, 0.3 - gap);
     } else if tightest {

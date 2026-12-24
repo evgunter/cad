@@ -4,7 +4,7 @@ kind: unit
 title: topo's engine items are private to their engine, and engine-leaves is deleted
 status: open
 opened: 2026-12-11
-priority: P4
+priority: P2
 cost: X
 points: 12
 refs: [8965]
@@ -124,3 +124,15 @@ engine's inside, over ~42 names:
 The last step is compiler-driven. A cold `cargo check -p topo --tests`
 took 13 hours on the laptop this ran on, so it wants a faster box, or
 CI as the compiler.
+
+## Merged from `engine-leaves-by-visibility` (2026-12-24, tracker clean-up)
+
+What this one adds:
+
+- **What is left to check once the compiler holds the rule.** Every `pub` item of an engine is re-exported by `lib.rs`; no crate-visible item sits in an engine; and root code, or the other engine, names a door only through the crate root. Say for each whether a lint already holds it before a gate is written.
+- **`S5` waits on this row**, so that it is re-read when the import edges between the two engines are gone.
+- The move rows it waited on (`section-cert-classification-takes-no-body`, `bound-side-reading-waits-on-link-metric`, `corner-and-apex-readings-take-no-body`, `the-trace-still-reads-the-root-doors-in-topo`, `splitting-arc-readers-take-no-body`) hold single moves of the clusters above. Read each before moving its items.
+
+Cluster 2, the boolean's readings at rest, is ONECOPY's `the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes`: one lane takes the two together.
+
+Band P4 → P2 (2026-12-24): the merged row was P2 and `S5` (P2) is parked here. It is the last step of a ratified layering, and not a guard alone.

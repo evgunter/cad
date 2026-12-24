@@ -2,10 +2,11 @@
 id: a-wrapped-loft-needs-walls-whose-rim-is-one-point
 kind: issue
 title: the match that joins points facing the same way (wrap) needs loft walls whose rim on one section is a single point, which the loft refuses today
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: H
+branch: loftmatch/point-rim
 ---
 
 
