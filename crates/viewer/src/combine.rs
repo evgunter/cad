@@ -3575,7 +3575,8 @@ pub enum StepClearFault {
         /// ([`held_by`]).
         held: HeldNodes,
     },
-    /// The input's VALUE is several bodies, and a step clears one.
+    /// The input's VALUE is several bodies and no family of one each: a
+    /// split read whole.
     ///
     /// The body seat refuses a read of several bodies by its kind, so
     /// this is the value's own answer behind it: the door asks the
@@ -3655,7 +3656,7 @@ pncad::geom_brep::ended_by_write!(StepClearFault);
 
 impl core::error::Error for StepClearFault {}
 
-/// **The step that clears a body**: in metres along [`STEP_DIRECTION`],
+/// **The step that clears a body**, or a family's members together: in metres along [`STEP_DIRECTION`],
 /// the step that puts a copy's near side AT LEAST [`STEP_GAP`] of
 /// the body's width past the body's far side — so the two never touch,
 /// whatever the body's size. A pattern's row is spaced by it
@@ -3709,13 +3710,84 @@ pub fn step_clear_of(
         StepClearFault::NoValue { standing, held }
     })?;
     let spoken = || crate::nodes::Named::of(doc, node);
-    // A family built, and is no one body to step clear of.
     // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
-    // as drawn; this second read only tells a family (no one body to step clear of, `NotOneBody`)
-    // from one value
-    let Ok(value) = eval.usable(node) else {
-        return Err(StepClearFault::NotOneBody { input: spoken() });
+    // as drawn; this second read only tells a family, whose members clear together, from one value
+    let bodies = match eval
+        .stand(node)
+        .ok()
+        .and_then(pncad::document::Stand::family)
+    {
+        Some(family) => {
+            let mut bodies = Vec::new();
+            for (_, member) in &family.members.members {
+                match body_to_clear(member, port, spoken) {
+                    Ok(body) => bodies.push(body),
+                    // A member of no material is in nobody's way.
+                    Err(StepClearFault::Empty { .. } | StepClearFault::EmptyHalf { .. }) => {}
+                    Err(fault) => return Err(fault),
+                }
+            }
+            bodies
+        }
+        // standing-read: admitted — as above
+        None => match eval.usable(node) {
+            Ok(value) => vec![body_to_clear(value, port, spoken)?],
+            Err(_) => return Err(StepClearFault::NotOneBody { input: spoken() }),
+        },
     };
+    if bodies.is_empty() {
+        return Err(StepClearFault::Empty { input: spoken() });
+    }
+    let measured = |chord: f64| {
+        let meshes = bodies.iter().map(|body| {
+            pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
+                StepClearFault::Unmeasured {
+                    input: spoken(),
+                    error,
+                }
+            })
+        });
+        meshes.collect::<Result<Vec<_>, _>>()
+    };
+    let points = |meshes: &Vec<pncad::mesh::Mesh>| {
+        let points = meshes
+            .iter()
+            .flat_map(|mesh| mesh.positions.iter().copied());
+        points.collect()
+    };
+    let no_extent = || StepClearFault::NoExtent { input: spoken() };
+    let (meshes, chord) = measured_at_scale(measured, points)?.ok_or_else(no_extent)?;
+    // The step is stated in the bodies' space. Each is measured in its own
+    // frame, along that heading read into it, and stands where its frame's
+    // origin does along it, from the first's.
+    let direction = Vec3::from_array(STEP_DIRECTION);
+    let origin = |body: &pncad::document::Framed<f64>| {
+        let at = pncad::geom_core::Point3::origin();
+        let at = pncad::document::in_space(body).map_or(at, |map| map.transform_point(at));
+        Vec3::new(at.x, at.y, at.z).dot(direction)
+    };
+    let first = origin(bodies[0]);
+    let mut span: Option<(f64, f64)> = None;
+    for (body, mesh) in bodies.iter().zip(&meshes) {
+        let heading = body.heading_in_own(direction).map_err(|_| no_extent())?;
+        let (lo, hi) = spread_along(&mesh.positions, heading.to_array()).ok_or_else(no_extent)?;
+        let at = origin(body) - first;
+        let (from, to) = span.unwrap_or((lo + at, hi + at));
+        span = Some((from.min(lo + at), to.max(hi + at)));
+    }
+    let width = span
+        .map(|(lo, hi)| hi - lo)
+        .filter(|w| w.is_finite() && *w > 0.0)
+        .ok_or_else(no_extent)?;
+    Ok(clearance(width, width, chord, tol))
+}
+
+/// The one body that `value`, read at `port`, holds for a step to clear.
+fn body_to_clear(
+    value: &pncad::document::NodeValue<f64>,
+    port: Option<u8>,
+    spoken: impl Fn() -> crate::nodes::Named,
+) -> Result<&pncad::document::Framed<f64>, StepClearFault> {
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
@@ -3734,28 +3806,8 @@ pub fn step_clear_of(
             return Err(StepClearFault::Empty { input: spoken() });
         }
         None => value.payload.one_body().flatten(),
-    }
-    .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;
-    let measured = |chord: f64| {
-        pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
-            StepClearFault::Unmeasured {
-                input: spoken(),
-                error,
-            }
-        })
     };
-    let (mesh, chord) = measured_at_scale(measured, |mesh| mesh.positions.clone())?
-        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
-    // The step is stated in the body's space; the body is measured in
-    // its own frame, along that heading read into it.
-    let heading = body
-        .heading_in_own(Vec3::from_array(STEP_DIRECTION))
-        .map_err(|_| StepClearFault::NoExtent { input: spoken() })?
-        .to_array();
-    let width = width_along(&mesh.positions, heading)
-        .filter(|w| w.is_finite() && *w > 0.0)
-        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
-    Ok(clearance(width, width, chord, tol))
+    body.ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })
 }
 
 /// **Something measured off meshes cut fine for its own size**: `at`
@@ -3833,18 +3885,24 @@ impl StepClearFault {
     }
 }
 
-/// How far `points` spread along `direction` (normalized here): the
-/// largest projection less the smallest. `None` for no points or a
-/// zero direction.
+/// How far `points` spread along `direction` ([`spread_along`]).
 fn width_along(points: &[pncad::geom_core::Point3<f64>], direction: [f64; 3]) -> Option<f64> {
+    spread_along(points, direction).map(|(lo, hi)| hi - lo)
+}
+
+/// The smallest and the largest projection of `points` on `direction`
+/// (normalized here). `None` for no points or a zero direction.
+fn spread_along(
+    points: &[pncad::geom_core::Point3<f64>],
+    direction: [f64; 3],
+) -> Option<(f64, f64)> {
     let direction = Vec3::from_array(direction);
     let norm = direction.checked_nonzero_length().ok()?;
     let mut along = points
         .iter()
         .map(|p| Vec3::new(p.x, p.y, p.z).dot(direction) / norm);
     let first = along.next()?;
-    let (lo, hi) = along.fold((first, first), |(lo, hi), r| (lo.min(r), hi.max(r)));
-    Some(hi - lo)
+    Some(along.fold((first, first), |(lo, hi), r| (lo.min(r), hi.max(r))))
 }
 
 /// **One member of the family `of`, read alone** (D10 `[repetition]`):

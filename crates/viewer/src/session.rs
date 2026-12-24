@@ -6343,8 +6343,7 @@ impl DocSession {
     /// measure.
     pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
         let input = as_body(self.committed_doc(), input.clone());
-        self.require_read(&input, NodeKindWanted::Body)
-            .map_err(Arc::new)?;
+        self.require_placeable(&input).map_err(Arc::new)?;
         let Some((doc, eval)) = self.landed_pair().filter(|_| self.current().is_some()) else {
             return Err(Arc::new(Refusal::StepClear(StepClearFault::Waits(
                 Waits::Run,

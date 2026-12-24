@@ -388,3 +388,46 @@ fn the_rows_count_is_stated_once() {
         "one name"
     );
 }
+
+/// **The pattern tool presses a row of a row as the window does**: the pick,
+/// the spacing measured off what is picked, and the op, whose members clear
+/// each other. The tool says beforehand which count becomes a variable. Red
+/// if the measure refuses a pattern, which leaves the button dead, or if it
+/// clears one member and lays the copies over each other.
+#[test]
+fn the_tool_presses_a_row_of_a_row() {
+    use viewer::combine::{PATTERN_COUNT, PatternOutputChoice, PatternTool, row_spacing};
+    let (mut session, body, family) = a_row();
+    let doc = session.committed_doc();
+    let mut tool = PatternTool::new();
+    tool.pick(doc, family);
+    let read = tool.read().expect("the row is picked");
+    let index = common::family_index(doc, family);
+    let keys = viewer::combine::KeysOf::family(doc, &[index]).expect("its keys");
+    assert_eq!(
+        keys.said(doc).expect("one count is written out"),
+        "The count of k becomes the variable copies, which both patterns read."
+    );
+    assert!(
+        viewer::combine::KeysOf::family(doc, &[])
+            .expect("no keys")
+            .said(doc)
+            .is_none(),
+        "a pattern of {body:?} alone says nothing"
+    );
+    let clears = session.step_clear_of(&read).expect("the row is measured");
+    let spacing = row_spacing(clears, pncad::quantity::MM).expect("a figure");
+    let op = tool.linear_op(
+        PatternOutputChoice::Instances,
+        PATTERN_COUNT,
+        PatternDirection::Axis(viewer::combine::STEP_ALONG),
+        spacing,
+    );
+    let line = session_insert(&mut session, op.expect("a body is picked"));
+    session.pump();
+    let mut at: Vec<f64> = members(&session, line).iter().map(|(_, p)| p[0]).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at.len(), 12);
+    let apart = at.windows(2).all(|two| two[1] - two[0] > SIZE[0]);
+    assert!(apart, "no two boxes meet: {at:?}");
+}

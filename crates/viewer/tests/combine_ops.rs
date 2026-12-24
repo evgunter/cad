@@ -1667,12 +1667,11 @@ fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_
     );
 }
 
-/// **A pattern stands, and is no one body to step clear of**
-/// (`combine::step_clear_of`): its standing reads `built`, so a family
-/// is `NotOneBody`, named, never `NoValue` as if it had failed.
+/// **A pattern's members are cleared together**
+/// (`combine::step_clear_of`), so a pattern of it stands clear of it whole.
+/// Red if the step clears one member, or the pattern is refused as no body.
 #[test]
-fn a_patterns_step_clear_is_not_one_body_not_no_value() {
-    use viewer::combine::StepClearFault;
+fn a_patterns_step_clears_all_of_it() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let body = common::xy_box_in(&mut session, A);
@@ -1689,17 +1688,17 @@ fn a_patterns_step_clear_is_not_one_body_not_no_value() {
     );
     session.pump();
     let (doc, eval) = session.landed_pair().expect("the pattern landed");
-    let input: Operand = pattern.into();
-    let fault = viewer::combine::step_clear_of(doc, eval, &input, tol)
-        .expect_err("a family is no one body");
+    let step = |of: Operand| {
+        viewer::combine::step_clear_of(doc, eval, &of, tol).expect("it has a width to clear")
+    };
+    let (alone, row) = (step(body.into()), step(pattern.into()));
+    // Two boxes 50 mm apart: the row is one box and that step wide.
+    let wide = A[0] + 0.05;
+    assert!(alone > A[0] && alone < 0.05 + A[0], "one box: {alone}");
     assert!(
-        matches!(&fault, StepClearFault::NotOneBody { .. }),
-        "a built family is not one body, and has a value: {fault:?}"
+        row > wide && row < 1.5 * wide,
+        "the row, {wide} wide: {row}"
     );
-    // The body it repeats is one body, and clears.
-    let step =
-        viewer::combine::step_clear_of(doc, eval, &body.into(), tol).expect("the box is one body");
-    assert!(step > 0.0, "the box has a width: {step}");
 }
 
 /// **∅ has no material to step clear of, and the step says so**
