@@ -16,6 +16,13 @@ use geom_core::{Decide, Point2, Real};
 
 use super::{PIECES, WindowLoop, piece_cut};
 
+/// REVIEW: mutant switch, `ZZ_MUT=<n>`.
+pub(crate) fn zz(n: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("ZZ_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
+}
+
+
 /// **A stretch of an image**: the image over a span, read by its two ends
 /// and by its rate.
 struct Stretch<T: Real> {
@@ -80,7 +87,7 @@ impl<T: SpanLocate> Stretch<T> {
         );
         let w =
             mid(rate.u_min, rate.u_max) * dv + mid(rate.v_min, rate.v_max) * du + du * dv * half;
-        Some(w * (self.span.1 - self.span.0).powi(2) * half)
+        Some(w * (self.span.1 - self.span.0).powi(2) * half * if zz(13) { half } else { T::one() })
     }
 
     /// **The window the stretch spans**, from outside. A channel whose rate
@@ -98,6 +105,7 @@ impl<T: SpanLocate> Stretch<T> {
             return boxed();
         };
         let dt = (self.span.1 - self.span.0).abs();
+        let dt = if zz(4) { dt * T::from_f64(0.25) } else { dt };
         let past = |lo: T, hi: T| hi.max(T::zero()).min((T::zero() - lo).max(T::zero())) * dt;
         let (u, v) = (past(rate.u_min, rate.u_max), past(rate.v_min, rate.v_max));
         let ends = self.ends_window();
@@ -195,7 +203,7 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
     /// over.
     pub(super) fn spanned(self) -> ChartWindow<T> {
         let image = self.image;
-        if image.harmonic_rates().is_some() {
+        if image.harmonic_rates().is_some() && !zz(11) {
             return image.chart_box(self.span.0, self.span.1);
         }
         // The hull of the places read, and the stretches' windows.
@@ -214,13 +222,13 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
         }
         let mut read = Vec::new();
         let mut fresh = self.stretches;
-        for halvings in 0..=TURN_HALVINGS {
+        for halvings in 0..=(if zz(14) { 0 } else { TURN_HALVINGS }) {
             for stretch in core::mem::take(&mut fresh) {
                 held = held.hull(stretch.ends_window());
                 let window = stretch.window(image);
                 read.push((stretch, window));
             }
-            if halvings < TURN_HALVINGS {
+            if halvings < (if zz(14) { 0 } else { TURN_HALVINGS }) {
                 // Whether a stretch is worth halving, and no part of what is
                 // read.
                 let reaches = |w: &ChartWindow<T>| {
@@ -247,6 +255,9 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
             if fresh.is_empty() {
                 break;
             }
+        }
+        if zz(3) {
+            return held;
         }
         read.into_iter()
             .fold(held, |held, (_, window)| held.hull(window))
@@ -320,20 +331,35 @@ pub(super) fn area_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<Fac
     if steps.any(|step| step.stretches.is_empty()) {
         return None;
     }
+    // REVIEW mutant 20: the reading as it stood before (straight and
+    // harmonic images alone).
+    if zz(20)
+        && loops.iter().flat_map(|lp| &lp.steps).any(|step| {
+            step.image.harmonic_rates().is_none()
+                && step.image.iso_line_form().is_none()
+                && step.image.iso_arc_segment().is_none()
+        })
+    {
+        return None;
+    }
     let mut gaps = Vec::new();
     let mut about = None;
     for lp in &*loops {
         let ends: Vec<_> = lp.steps.iter().map(StepRead::ends).collect();
         let (first, last) = (ends.first()?.0, ends.last()?.1);
         about.get_or_insert(first.y);
-        gaps.extend(ends.windows(2).map(|pair| (pair[0].1, pair[1].0)));
+        if !zz(1) {
+            gaps.extend(ends.windows(2).map(|pair| (pair[0].1, pair[1].0)));
+        }
         let turns = T::integer(lp.turns?.unsigned_abs()) * Period::angle().length();
-        let exit = if lp.turns? < 0 {
+        let exit = if lp.turns? < 0 && !zz(7) {
             first.x - turns
         } else {
             first.x + turns
         };
-        gaps.push((last, Point2::new(exit, first.y)));
+        if !zz(2) {
+            gaps.push((last, Point2::new(exit, first.y)));
+        }
     }
     let about = about?;
     let under =
@@ -374,10 +400,13 @@ pub(super) fn area_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<Fac
             cuts = (2..MOST_CUTS)
                 .find(|&n| f64::from(n) >= short)
                 .unwrap_or(MOST_CUTS);
+            if zz(12) {
+                cuts = 2;
+            }
         }
         // No stretch has a slack left to fall, or there are as many as
         // are read.
-        if widest <= 0.0 || stretches().count() >= STRETCHES {
+        if widest <= 0.0 || stretches().count() >= if zz(9) { 8 } else { STRETCHES } {
             return None;
         }
         for step in loops.iter_mut().flat_map(|lp| &mut lp.steps) {
@@ -540,6 +569,103 @@ mod rows {
         geom_brep::chart_pcurve_over(&circle, -3.0, 3.2, &sphere, band).unwrap()
     }
 
+    /// REVIEW: `tilted` at any scalar.
+    fn tilted_at<T: geom_core::Decide>(tilt: f64) -> Pcurve<T> {
+        let band = geom_core::test_support::default_k_band(1e-9);
+        let f = T::from_f64;
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(f(x), f(y), f(z));
+        let sphere: Surface<T> = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(T::one(), Tol::witness()),
+        };
+        let axis = (tilt.sin(), 0.0, tilt.cos());
+        let c = 0.7_f64.cos();
+        let circle = Curve3::circle(
+            Point3::new(f(axis.0 * c), f(0.0), f(axis.2 * c)),
+            v3(axis.0, axis.1, axis.2),
+            geom_core::Size::fixture(f(0.7_f64.sin())),
+            v3(-tilt.cos(), 0.0, tilt.sin()),
+        );
+        geom_brep::chart_pcurve_over(&circle, f(-3.0), f(3.2), &sphere, band).unwrap()
+    }
+
+    /// REVIEW: the readings at `Interval` enclose the `f64` image's.
+    #[test]
+    fn zz_interval_readings_enclose_the_image() {
+        let hi = |x: Interval| x.certified_bracket().expect("a bracket").pair().1;
+        let lo = |x: Interval| x.certified_bracket().expect("a bracket").pair().0;
+        let mut sides = Vec::new();
+        for off in [1e-6_f64, 1e-3, 0.1, 0.9] {
+            for tilt in [0.7 + off, 0.7 - off] {
+                let image = tilted(tilt);
+                let boxed = tilted_at::<Interval>(tilt);
+                let mut rated = 0;
+                for (t0, len) in [-2.9, -1.0, -0.1, -0.5 * off, 0.0, 0.3, 1.7]
+                    .into_iter()
+                    .flat_map(|t0| (0..24).step_by(3).map(move |k| (t0, 1.3 * 0.5_f64.powi(k))))
+                {
+                    let span = (t0, t0 + len);
+                    let ispan = (Interval::from_f64(span.0), Interval::from_f64(span.1));
+                    let s = Stretch::of(&boxed, ispan, (boxed.eval(ispan.0), boxed.eval(ispan.1)));
+                    let n = 400;
+                    let at = |k: i32| image.eval(span.0 + (span.1 - span.0) * f64::from(k) / f64::from(n));
+                    let (mut plo, mut phi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+                    for p in (0..=n).map(at) {
+                        plo = (plo.0.min(p.x), plo.1.min(p.y));
+                        phi = (phi.0.max(p.x), phi.1.max(p.y));
+                    }
+                    let w = s.window(&boxed);
+                    let out = (lo(w.u_min) - plo.0)
+                        .max(phi.0 - hi(w.u_max))
+                        .max(lo(w.v_min) - plo.1)
+                        .max(phi.1 - hi(w.v_max));
+                    assert!(out <= 1e-12, "off {off} tilt {tilt} {span:?}: window misses by {out:e}");
+                    if let Some(slack) = s.slack() {
+                        rated += 1;
+                        let area = twice_area(&image, span);
+                        assert!(area <= hi(slack) + 1e-15 * len, "off {off} tilt {tilt} {span:?}: area {area:e} slack {:e}", hi(slack));
+                        let f = slack_f(&image, span);
+                        assert!(f.is_none_or(|f| f <= hi(slack) * (1.0 + 1e-9)), "f64 slack {f:?} past Interval's {:e}", hi(slack));
+                    }
+                }
+                // the whole step's window
+                for span in [(-3.0, 3.2), (-1.0, 0.4), (0.3, 2.9)] {
+                    let ispan = (Interval::from_f64(span.0), Interval::from_f64(span.1));
+                    let w = StepRead::of(&boxed, ispan, true).spanned();
+                    let wf = StepRead::of(&image, span, true).spanned();
+                    let n = 4000;
+                    let at = |k: i32| image.eval(span.0 + (span.1 - span.0) * f64::from(k) / f64::from(n));
+                    for p in (0..=n).map(at) {
+                        assert!(
+                            lo(w.u_min) <= p.x + 1e-12 && p.x <= hi(w.u_max) + 1e-12 && lo(w.v_min) <= p.y + 1e-12 && p.y <= hi(w.v_max) + 1e-12,
+                            "off {off} tilt {tilt} {span:?}: spanned misses {p:?}"
+                        );
+                    }
+                    println!("off {off} tilt {tilt} {span:?}: f64 {wf:?} interval u[{:.6},{:.6}] v[{:.6},{:.6}]", lo(w.u_min), hi(w.u_max), lo(w.v_min), hi(w.v_max));
+                }
+                // the side of the loop the circle and its chord close
+                for forward in [true, false] {
+                    let lp = WindowLoop { steps: vec![Some(((Interval::from_f64(-3.0), Interval::from_f64(3.2)), boxed.clone(), forward))], turns: Some(0) };
+                    let read = area_sense(&mut [LoopRead::of(&lp).expect("an image")]);
+                    let lpf = WindowLoop { steps: vec![Some(((-3.0, 3.2), image.clone(), forward))], turns: Some(0) };
+                    let readf = area_sense(&mut [LoopRead::of(&lpf).expect("an image")]);
+                    sides.push(format!("off {off} tilt {tilt} forward {forward}: interval {read:?} f64 {readf:?} rated {rated}"));
+                    if tilt > 0.7 {
+                        let want = if forward { FaceSense::ALONG } else { FaceSense::AGAINST };
+                        assert!(read.is_none_or(|r| r == want), "{sides:?}");
+                    }
+                }
+            }
+        }
+        for s in sides {
+            println!("{s}");
+        }
+    }
+
+    fn slack_f(image: &Pcurve<f64>, span: (f64, f64)) -> Option<f64> {
+        slack(image, span)
+    }
+
     /// **And so is a circle's tilted to a sphere's poles**, whose image is
     /// projected: over pieces of every length of circles standing from
     /// `1e-6` to `0.9` off the pole, the pieces beside the pole among them,
@@ -674,4 +800,266 @@ mod rows {
             }
         }
     }
+}
+
+/// REVIEW PROBE (not part of the change): what a face's loops read,
+/// against dense samples of their images. Returns (bad, info).
+pub(super) fn review_probe_loops(
+    loops: &[WindowLoop<f64>],
+    sense: FaceSense,
+    end: Option<f64>,
+) -> (Vec<String>, Vec<String>) {
+    let at_end = |v: f64| end.is_some_and(|e| (v.abs() - e).abs() < 1e-6);
+    let mut bad = Vec::new();
+    let mut info = Vec::new();
+    let n = 2048_usize;
+    let kind = |image: &Pcurve<f64>| match image {
+        Pcurve::General(_) => "general",
+        Pcurve::Fitted(_) => "fitted",
+        Pcurve::Projected(i) => {
+            if i.pole().is_some() {
+                "projected-pole"
+            } else if matches!(i.carrier(), FramedCarrier::Net(_)) {
+                "projected-net"
+            } else {
+                "projected"
+            }
+        }
+        Pcurve::Harmonic { .. } => "harmonic",
+        Pcurve::IsoLine { .. } => "isoline",
+        Pcurve::IsoArc { .. } => "isoarc",
+        Pcurve::Spiric { .. } => "spiric",
+        Pcurve::FocalSection(_) => "focal",
+    };
+    for (li, lp) in loops.iter().enumerate() {
+        let mut poly: Vec<Point2<f64>> = Vec::new();
+        let mut all_images = true;
+        for (si, step) in lp.steps.iter().enumerate() {
+            let Some((span, image, forward)) = step else {
+                all_images = false;
+                info.push(format!("loop {li} step {si}: no image"));
+                continue;
+            };
+            let at = |k: usize| span.0 + (span.1 - span.0) * (k as f64) / (n as f64);
+            let pts: Vec<Point2<f64>> = (0..=n).map(|k| image.eval(at(k))).collect();
+            let name = kind(image);
+            // continuity
+            let jump = pts
+                .windows(2)
+                .map(|w| (w[1].x - w[0].x).abs().max((w[1].y - w[0].y).abs()))
+                .fold(0.0, f64::max);
+            let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+            for p in &pts {
+                lo = (lo.0.min(p.x), lo.1.min(p.y));
+                hi = (hi.0.max(p.x), hi.1.max(p.y));
+            }
+            info.push(format!(
+                "loop {li} step {si}: {name} span {span:?} fwd {forward} rated {} u[{:.6},{:.6}] v[{:.6},{:.6}] maxjump {jump:.3e} turns {:?}",
+                is_rated(image), lo.0, hi.0, lo.1, hi.1, lp.turns
+            ));
+            if jump > 0.5 {
+                // refine between the two samples: a continuous image's jump
+                // falls as the samples close
+                let mut worst = 0.0_f64;
+                for k in 0..n {
+                    let d = (pts[k + 1].x - pts[k].x).abs().max((pts[k + 1].y - pts[k].y).abs());
+                    if d > 0.5 {
+                        let (mut a, mut b) = (at(k), at(k + 1));
+                        let (mut pa, mut pb) = (pts[k], pts[k + 1]);
+                        for _ in 0..60 {
+                            let m = 0.5 * (a + b);
+                            if m <= a || m >= b {
+                                break;
+                            }
+                            let pm = image.eval(m);
+                            let da = (pm.x - pa.x).abs().max((pm.y - pa.y).abs());
+                            let db = (pb.x - pm.x).abs().max((pb.y - pm.y).abs());
+                            if da >= db {
+                                b = m;
+                                pb = pm;
+                            } else {
+                                a = m;
+                                pa = pm;
+                            }
+                        }
+                        worst = worst.max((pb.x - pa.x).abs().max((pb.y - pa.y).abs()));
+                    }
+                }
+                if worst > 1e-3 {
+                    bad.push(format!("loop {li} step {si} {name}: eval jumps {worst} however near"));
+                }
+            }
+            // the whole step's window
+            let w = StepRead::of(image, *span, *forward).spanned();
+            let out = (w.u_min - lo.0).max(hi.0 - w.u_max).max(w.v_min - lo.1).max(hi.1 - w.v_max);
+            if !(out <= 1e-11) {
+                bad.push(format!(
+                    "loop {li} step {si} {name} span {span:?}: spanned misses a sample by {out:e}: {w:?} vs u[{},{}] v[{},{}]",
+                    lo.0, hi.0, lo.1, hi.1
+                ));
+            }
+            let loose = (lo.0 - w.u_min).max(w.u_max - hi.0).max(lo.1 - w.v_min).max(w.v_max - hi.1);
+            info.push(format!("   spanned excess {loose:.3e}"));
+            if image.harmonic_rates().is_none() {
+                // the reading as it stood: the image's boxes over PIECES pieces
+                let cut = |k| piece_cut(*span, k, PIECES);
+                let old = (0..PIECES)
+                    .map(|k| image.chart_box(cut(k), cut(k + 1)))
+                    .reduce(ChartWindow::hull)
+                    .unwrap_or(w);
+                let new_v = (lo.1 - w.v_min).max(w.v_max - hi.1);
+                let old_v = (lo.1 - old.v_min).max(old.v_max - hi.1);
+                let new_u = (lo.0 - w.u_min).max(w.u_max - hi.0);
+                let old_u = (lo.0 - old.u_min).max(old.u_max - hi.0);
+                info.push(format!("   OLDNEW {name} v excess old {old_v:.4e} new {new_v:.4e} | u excess old {old_u:.4e} new {new_u:.4e}"));
+            }
+            if is_rated(image) {
+                // sub-stretches: dyadic
+                let mut rated = 0;
+                let mut unrated = 0;
+                for level in 0..=9_u32 {
+                    let m = 1_usize << level;
+                    let stride = n / m;
+                    for j in 0..m {
+                        // only some at deep levels
+                        if level > 5 && j % 7 != 0 && j != m - 1 && j != 0 {
+                            continue;
+                        }
+                        let (a, b) = (j * stride, (j + 1) * stride);
+                        let s = Stretch::of(image, (at(a), at(b)), (pts[a], pts[b]));
+                        let Some(rate) = s.rate else {
+                            unrated += 1;
+                            continue;
+                        };
+                        rated += 1;
+                        let dt = at(b) - at(a);
+                        // mean rates within the stretch
+                        let mag = rate.u_min.abs().max(rate.u_max.abs()).max(rate.v_min.abs()).max(rate.v_max.abs());
+                        let step_k = ((b - a) / 16).max(1);
+                        let mut k = a;
+                        while k + step_k <= b {
+                            let h = at(k + step_k) - at(k);
+                            let (ru, rv) = ((pts[k + step_k].x - pts[k].x) / h, (pts[k + step_k].y - pts[k].y) / h);
+                            let tol = 1e-9 * (1.0 + mag) + 4e-15 / h;
+                            if ru < rate.u_min - tol || ru > rate.u_max + tol || rv < rate.v_min - tol || rv > rate.v_max + tol {
+                                bad.push(format!(
+                                    "loop {li} step {si} {name}: mean rate ({ru},{rv}) over [{},{}] outside rate box {rate:?} of [{},{}]",
+                                    at(k), at(k + step_k), at(a), at(b)
+                                ));
+                            }
+                            k += step_k;
+                        }
+                        // area against chord
+                        let o = pts[a];
+                        let mut twice = 0.0;
+                        for k in a..b {
+                            let (p, q) = (pts[k], pts[k + 1]);
+                            twice += (p.x - o.x) * (q.y - o.y) - (q.x - o.x) * (p.y - o.y);
+                        }
+                        let slack = s.slack().unwrap_or(f64::NAN);
+                        if !(twice.abs() <= slack * (1.0 + 1e-9) + 1e-15 * dt) {
+                            bad.push(format!(
+                                "loop {li} step {si} {name}: area {:e} past slack {slack:e} over [{},{}]",
+                                twice.abs(), at(a), at(b)
+                            ));
+                        }
+                        // window
+                        let w = s.window(image);
+                        let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+                        for p in &pts[a..=b] {
+                            lo = (lo.0.min(p.x), lo.1.min(p.y));
+                            hi = (hi.0.max(p.x), hi.1.max(p.y));
+                        }
+                        let out = (w.u_min - lo.0).max(hi.0 - w.u_max).max(w.v_min - lo.1).max(hi.1 - w.v_max);
+                        if !(out <= 1e-11) {
+                            bad.push(format!(
+                                "loop {li} step {si} {name}: stretch window misses by {out:e} over [{},{}]: {w:?}",
+                                at(a), at(b)
+                            ));
+                        }
+                    }
+                }
+                info.push(format!("   stretches rated {rated} unrated {unrated}"));
+            }
+            if *forward {
+                poly.extend(pts.iter().copied());
+            } else {
+                poly.extend(pts.iter().rev().copied());
+            }
+        }
+        if !all_images || poly.is_empty() {
+            continue;
+        }
+        if let Some(turns) = lp.turns {
+            let first = poly[0];
+            let exit = Point2::new(first.x + f64::from(turns) * core::f64::consts::TAU, first.y);
+            let last = *poly.last().unwrap_or(&first);
+            let gap_close = (last.x - exit.x).abs().max((last.y - exit.y).abs());
+            // joints
+            let mut worst_joint: f64 = 0.0;
+            let ends: Vec<_> = lp
+                .steps
+                .iter()
+                .flatten()
+                .map(|(span, image, forward)| {
+                    let (p, q) = (image.eval(span.0), image.eval(span.1));
+                    if *forward { (p, q) } else { (q, p) }
+                })
+                .collect();
+            for pair in ends.windows(2) {
+                let d = (pair[0].1.x - pair[1].0.x).abs().max((pair[0].1.y - pair[1].0.y).abs());
+                // a run along a pole's latitude is not a joint gap
+                let polar = at_end(pair[0].1.y)
+                    && (pair[0].1.y - pair[1].0.y).abs() < 1e-6;
+                if !polar {
+                    worst_joint = worst_joint.max(d);
+                } else {
+                    info.push(format!("   loop {li}: a polar run of {} in u", pair[1].0.x - pair[0].1.x));
+                }
+            }
+            let polar_close = at_end(last.y) && (last.y - exit.y).abs() < 1e-6;
+            info.push(format!(
+                "loop {li}: turns {turns}, closing gap {gap_close:.3e} (polar {polar_close}), worst joint {worst_joint:.3e}"
+            ));
+            if worst_joint > 1e-5 || (gap_close > 1e-5 && !polar_close) {
+                bad.push(format!(
+                    "loop {li}: a gap off a pole: joint {worst_joint:e}, closing {gap_close:e}"
+                ));
+            }
+            if turns == 0 {
+                poly.push(exit);
+                let about = first.y;
+                let twice: f64 = poly
+                    .windows(2)
+                    .map(|w| -((w[0].y - about) + (w[1].y - about)) * (w[1].x - w[0].x))
+                    .sum();
+                let read = LoopRead::of(lp).and_then(|mut l| {
+                    let s = area_sense(core::slice::from_mut(&mut l));
+                    let count: usize = l.steps.iter().map(|s| s.stretches.len()).sum();
+                    info.push(format!("   area_sense stretches after: {count}"));
+                    s
+                });
+                info.push(format!(
+                    "loop {li}: numeric twice area {twice:e}, area_sense {read:?}, face sense {sense:?}"
+                ));
+                // the same loop begun at each of its steps
+                for rot in 1..lp.steps.len() {
+                    let mut steps = lp.steps.clone();
+                    steps.rotate_left(rot);
+                    let turned = WindowLoop { steps, turns: lp.turns };
+                    let again = LoopRead::of(&turned).and_then(|mut l| area_sense(core::slice::from_mut(&mut l)));
+                    if again != read {
+                        bad.push(format!("loop {li}: area_sense {read:?} begun at step 0, {again:?} begun at step {rot}"));
+                    }
+                }
+                if let Some(s) = read {
+                    let numeric = if twice > 0.0 { FaceSense::ALONG } else { FaceSense::AGAINST };
+                    if s != numeric {
+                        bad.push(format!("loop {li}: area_sense {s:?} but numeric twice area {twice:e}"));
+                    }
+                }
+            }
+        }
+    }
+    (bad, info)
 }

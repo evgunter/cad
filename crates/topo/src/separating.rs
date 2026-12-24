@@ -257,7 +257,7 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     let held = [const { std::cell::OnceCell::new() }; 2];
     apart_by(x, y, axes, pad, band, &|body, f, _| {
         let of_x = core::ptr::eq(body, x.0) && matches!(x.1, Item::Face(own) if own == f);
-        held[usize::from(!of_x)]
+        held[if crate::cover::zz(6) { 0 } else { usize::from(!of_x) }]
             // cover-reader: refuses — the narrow phase reads each face's cover's support along a direction that turns with the pair: where it grants, a looser cover closes a gap that parts the pair
             .get_or_init(|| crate::cover::face_cover(body, f, band).ok())
             .clone()

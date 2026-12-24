@@ -32,6 +32,7 @@ pub(crate) use row_allowance::RowAllowance;
 
 use crate::live::{BoundaryMember, EdgeView, FaceView, linked, proven};
 use stretches::{LoopRead, StepRead, area_sense};
+pub(crate) use stretches::zz;
 
 geom_core::decisions! {
     /// What a face's cover is built on.
@@ -2179,13 +2180,35 @@ pub(crate) fn bounded_chart_window<T: Decide>(
     face: FaceKey,
     allowance: RowAllowance<T>,
 ) -> Option<ChartWindow<T>> {
+    let t = std::time::Instant::now();
+    let out = bounded_chart_window_in(body, face, allowance);
+    ZZ_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    ZZ_NANOS.fetch_add(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    if out.is_some() {
+        ZZ_SOME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    out
+}
+
+/// REVIEW counters: calls, nanoseconds, windows read.
+pub static ZZ_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[doc(hidden)]
+pub static ZZ_NANOS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[doc(hidden)]
+pub static ZZ_SOME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn bounded_chart_window_in<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    allowance: RowAllowance<T>,
+) -> Option<ChartWindow<T>> {
     let channels = ChartChannels::of(body.proven_face(face).surface().ok()?)?;
     let loops = face_window_steps(body, face);
     let mut outer = LoopRead::of(loops.first()?)?;
     if is_bounded_side(body, face, &mut outer) {
         return periodic_chart_window([Some(outer)], channels, allowance);
     }
-    if channels.ends.is_none() || loops.iter().all(WindowLoop::closes) {
+    if channels.ends.is_none() || (loops.iter().all(WindowLoop::closes) && !zz(16)) {
         // Where every loop closes, the outer one's area is not positive
         // under the face's sense and the rings only take from it, so the
         // side the latitudes ask for ([`poles_held`]) is not read either.
@@ -2738,6 +2761,38 @@ pub(crate) fn edge_end_point<T: Real>(
     )
     .start;
     body.linked_vertex_point(start, EntityId::HalfEdge(he), "start")
+}
+
+/// REVIEW: the window `StepRead::spanned` reads for the harmonic image
+/// `(u, v) = (t, cos t)` over `(-1, 1)`, and the same by its stretches.
+#[doc(hidden)]
+pub fn review_harmonic_window() -> String {
+    let free = |c, a, l| geom_brep::Channel::Free { c, a, b: 0.0, l };
+    let image: geom_brep::Pcurve<f64> = geom_brep::Pcurve::Harmonic {
+        u: free(0.0, 0.0, 1.0),
+        v: free(0.0, 1.0, 0.0),
+    };
+    let lp = WindowLoop { steps: vec![Some(((-1.0, 1.0), image, true))], turns: Some(0) };
+    let read = LoopRead::of(&lp).map(|l| l.steps.into_iter().map(StepRead::spanned).collect::<Vec<_>>());
+    format!("{read:?}")
+}
+
+/// REVIEW PROBE (not part of the change).
+#[doc(hidden)]
+pub fn review_probe(body: &Body<f64>, face: FaceKey) -> (Vec<String>, Vec<String>, f64) {
+    let loops = face_window_steps(body, face);
+    let end = body
+        .proven_face(face)
+        .surface()
+        .ok()
+        .and_then(ChartChannels::of)
+        .and_then(|c| c.ends);
+    let (bad, mut info) = stretches::review_probe_loops(&loops, body.proven_face(face).sense(), end);
+    let t = std::time::Instant::now();
+    let w = bounded_chart_window(body, face, band_allowance(Band::linear(geom_core::Tol::witness()).unwrap()));
+    let dt = t.elapsed().as_secs_f64();
+    info.push(format!("window {w:?}"));
+    (bad, info, dt)
 }
 
 /// [`periodic_chart_window`] of a construction row's loops.
