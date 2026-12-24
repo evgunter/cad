@@ -1936,8 +1936,8 @@ fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found(
 /// distance the ellipse is clear, and a tenth past it a parameter comes back
 /// where the ellipse is in the ball, or within the band's escalation of it.
 /// A line and a circle answer in closed
-/// form alike. A settled foot refused at the farthest point leaves nothing
-/// on the record. Red where a closed form's distance is not read.
+/// form alike. A settled foot refused at the farthest point leaves on
+/// the record that the question went unanswered, and no more. Red where a closed form's distance is not read.
 #[test]
 fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
     let c = ellipse(2.0, 1.0);
@@ -1954,10 +1954,9 @@ fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
         )
     });
     assert!(refused.is_err(), "{refused:?}");
-    assert!(
-        verdicts.is_empty() && escalations.is_empty(),
-        "{verdicts:?}"
-    );
+    assert!(escalations.is_empty(), "{escalations:?}");
+    let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
+    assert_eq!(verdicts, [(unanswered, geom_core::Sign::Zero)]);
     let line = Curve3::line(q + Vec3::unit_y(), crate::stated_direction(Vec3::unit_x()));
     let round = Curve3::circle(
         q + Vec3::unit_z() * 0.8,
