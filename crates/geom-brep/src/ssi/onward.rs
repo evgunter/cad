@@ -31,6 +31,7 @@
 //! round it, and going round again is no fall. So the carrier is read
 //! against its start as well ([`passes_start`]).
 
+use geom::NurbsCurve3;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::{Knots, restrict_segment};
 use geom_core::{Bounds as _, CertifiedBounds, Ends, Interval};
@@ -108,6 +109,21 @@ impl<const N: usize> Channels<N> {
     }
 }
 
+/// The spans of `net` about its own start, which is what a [`Run`] reads:
+/// its moves are differences, and a coordinate far from the origin is
+/// rounded no finer than its own spacing. `None` where a row does not
+/// read.
+pub(crate) fn net_spans<T: CertifiedBounds>(net: &NurbsCurve3<T>) -> Option<Vec<Channels<3>>> {
+    let mut coords = net.certified_coords();
+    for channel in &mut coords {
+        let start = point(middle(*channel.first()?));
+        for x in channel {
+            *x = *x - start;
+        }
+    }
+    Channels::of(net.knot_values(), &coords, net.weights())
+}
+
 /// `values` as certified enclosures.
 fn lifted<T: CertifiedBounds>(values: &[T]) -> Vec<Interval> {
     values
@@ -172,21 +188,77 @@ fn halved(part: (f64, f64), work: &mut Work) -> Option<[(f64, f64); 2]> {
     Some([(part.0, mid), (mid, part.1)])
 }
 
-/// **A stretch of the carrier and the section beside it**: its parameter
-/// range, and the two surfaces' normals enclosed over limb 3's box about
-/// it, `None` in a node's box, where their cross product vanishes.
-pub(crate) struct Stretch {
-    pub(crate) params: (f64, f64),
-    pub(crate) normals: Option<[[Interval; 3]; 2]>,
+/// The lengths a carrier is read by, in metres.
+#[derive(Clone, Copy)]
+pub(crate) struct Reach {
+    /// The most it may back up, or run past its start.
+    pub(crate) eps: f64,
+    /// How far any of its points stands from either surface at most: ε, or
+    /// limb 2's bound where that is read and is less.
+    pub(crate) off: f64,
+    /// The rung's: how far limb 3's tube reaches about it.
+    pub(crate) radius: f64,
 }
 
-/// The two surfaces' normals beside a part of stretch `k`, enclosed over
-/// limb 3's box about that part alone: what a halving reads finer. `None`
-/// where they do not read.
-pub(crate) type Beside<'a> = &'a dyn Fn(usize, (f64, f64)) -> Option<[[Interval; 3]; 2]>;
+/// **How two surfaces cross over a box**: the section's direction there,
+/// the cross product of their normals, not normalised, and a lower bound
+/// on the sine between them.
+#[derive(Clone, Copy)]
+pub(crate) struct Crossing {
+    tangent: [Interval; 3],
+    sine: f64,
+}
 
-/// The carrier's `spans`, its `stretches`, and the normals `beside` a
-/// part of one.
+impl Crossing {
+    /// Of the normals' cross product, enclosed as `tangent`, and a lower
+    /// bound on the `sine` between them; no number bounds nothing.
+    pub(crate) fn new(tangent: [Interval; 3], sine: f64) -> Self {
+        Self {
+            tangent,
+            // `max` takes zero where no sine reads.
+            sine: sine.max(0.0).min(1.0),
+        }
+    }
+
+    /// Of the cross product `tangent` of the `normals`, whose lengths alone
+    /// are read.
+    pub(crate) fn across(tangent: [Interval; 3], normals: &[[Interval; 3]; 2]) -> Self {
+        let norm = |v: &[Interval; 3]| Certification::sqrt(geom_core::interval::norm_sq(v));
+        let lengths = norm(&normals[0]) * norm(&normals[1]);
+        Self::new(tangent, low(norm(&tangent) / lengths))
+    }
+
+    /// Of two normals enclosed apart.
+    pub(crate) fn of(normals: &[[Interval; 3]; 2]) -> Self {
+        let tangent = geom_core::interval::cross(&normals[0], &normals[1]);
+        Self::across(tangent, normals)
+    }
+
+    /// **How far from a point of the carrier the section beside it can
+    /// lie**, as a share of the tube's `radius`, one at most: half of
+    /// [`tube_width`].
+    pub(crate) fn section_beside(&self, reach: Reach) -> f64 {
+        let half = 0.5 * tube_width(reach.off, self.sine);
+        // `min` takes the tube where no angle reads.
+        high(point(half) / point(reach.radius)).min(1.0)
+    }
+}
+
+/// **A stretch of the carrier and the section beside it**: its parameter
+/// range, and how the surfaces cross over limb 3's box about it, `None` in
+/// a node's box, where they touch.
+pub(crate) struct Stretch {
+    pub(crate) params: (f64, f64),
+    pub(crate) crossing: Option<Crossing>,
+}
+
+/// How the surfaces cross beside a part of stretch `k`, enclosed over
+/// limb 3's box about that part alone: what a halving reads finer. `None`
+/// where that does not read.
+pub(crate) type Beside<'a> = &'a dyn Fn(usize, (f64, f64)) -> Option<Crossing>;
+
+/// The carrier's `spans` about its own start ([`net_spans`]), its
+/// `stretches`, and the crossing `beside` a part of one.
 #[derive(Clone, Copy)]
 pub(crate) struct Run<'a> {
     pub(crate) spans: &'a [Channels<3>],
@@ -197,8 +269,7 @@ pub(crate) struct Run<'a> {
 impl Run<'_> {
     /// The section's heading beside `part` of stretch `k`.
     fn heading(&self, k: usize, part: (f64, f64)) -> Option<Heading> {
-        let [a, b] = (self.beside)(k, part)?;
-        Heading::of(&geom_core::interval::cross(&a, &b))
+        Heading::of(&(self.beside)(k, part)?.tangent)
     }
 
     /// **The heading a node's box `k` is read along**: the section's where it
@@ -221,6 +292,7 @@ impl Run<'_> {
         let mut best: Option<Heading> = None;
         for _ in 0..NODE_HALVINGS {
             if let Some(h) = self.heading(from, part)
+                && h.reads()
                 && best.is_none_or(|b| h.cosine > b.cosine)
             {
                 best = Some(h);
@@ -232,23 +304,27 @@ impl Run<'_> {
         best.map(|h| Heading {
             cosine: h.cosine.min(open.next_down()),
             sine: h.sine.max(open.next_up()),
+            tangent: None,
             ..h
         })
     }
 
     /// Which way the carrier runs along the section, `true` against it,
     /// read off its net progress: a structure choice, since the bounds
-    /// hold for either.
+    /// hold for either. So a stretch's own directions do where they read,
+    /// and only one that turns too far for them is halved.
     fn against(&self, work: &mut Work) -> bool {
         let mut forward = 0.0;
         for (k, stretch) in self.stretches.iter().enumerate() {
-            if stretch.normals.is_none() {
+            let Some(crossing) = &stretch.crossing else {
                 continue;
-            }
+            };
+            let whole = Heading::of(&crossing.tangent).filter(Heading::reads);
             let mut open: Vec<_> = parts(self.spans, stretch.params).collect();
             while let Some((s, part)) = open.pop() {
-                match self.heading(k, part) {
-                    Some(h) => forward += run(s, &h, part).unwrap_or(0.0),
+                let heading = whole.or_else(|| self.heading(k, part));
+                match heading.and_then(|h| run(s, &h, part)) {
+                    Some(on) => forward += on,
                     None => {
                         open.extend(halved(part, work).into_iter().flatten().map(|p| (s, p)));
                     }
@@ -265,46 +341,74 @@ const NODE_HALVINGS: usize = 16;
 /// The halvings a node's box may take of its own.
 const NODE_WORK: usize = 256;
 
-/// A lower bound on the sine between the normals enclosed by `n1` and
-/// `n2`; zero where none reads.
-pub(crate) fn sine(n1: &[Interval; 3], n2: &[Interval; 3]) -> f64 {
-    let norm = |v: &[Interval; 3]| Certification::sqrt(geom_core::interval::norm_sq(v));
-    let s = norm(&geom_core::interval::cross(n1, n2)) / (norm(n1) * norm(n2));
-    s.ends().map_or(0.0, |s| s.lo().clamp(0.0, 1.0))
-}
-
 /// The section's direction over a stretch: a unit axis, and the cone about
 /// it that holds the section's tangent over the box, by a lower bound on
-/// its cosine and an upper one on its sine.
+/// its cosine and an upper one on its sine; and the enclosure `tangent` of
+/// that tangent, not normalised, where one is read.
 #[derive(Clone, Copy)]
 struct Heading {
     axis: [Interval; 3],
     cosine: f64,
     sine: f64,
+    tangent: Option<[Interval; 3]>,
 }
 
 impl Heading {
-    /// The cone of `tangent` about its middle; `None` where the enclosure
-    /// reaches square to it.
+    /// The cone of `tangent` about its middle, and `tangent` itself; `None`
+    /// where it does not read.
+    ///
+    /// An enclosure that reaches square to its middle has no such cone, and
+    /// is held as every direction there is ([`Self::reads`] says no). Its
+    /// product with a move may still have one sign: where the wall is at
+    /// rest at an end, so that the enclosure holds zero there however short
+    /// the part is, a carrier that runs on from the end does not fall.
     fn of(tangent: &[Interval; 3]) -> Option<Self> {
+        if !tangent.iter().all(|t| t.is_certified()) {
+            return None;
+        }
         let mid = tangent.map(middle);
         let length = mid.iter().map(|m| m.powi(2)).sum::<f64>().sqrt();
+        let any = Self {
+            axis: [1.0, 0.0, 0.0].map(point),
+            cosine: -1.0,
+            sine: 1.0,
+            tangent: Some(*tangent),
+        };
         if !(length.is_finite() && length > 0.0) {
-            return None;
+            return Some(any);
         }
         let axis = mid.map(|m| point(m / length));
         let norm = |v: &[Interval; 3]| Certification::sqrt(geom_core::interval::norm_sq(v));
         let along = geom_core::interval::dot(&axis, tangent);
         let cosine = low(point(low(along)) / point(high(norm(tangent))));
+        if !(cosine.is_finite() && cosine > 0.0) {
+            return Some(Self { axis, ..any });
+        }
         let across = high(norm(&geom_core::interval::cross(&axis, tangent)));
         // `min` takes one where no length reads.
         let sine = high(point(across) / point(low(norm(tangent)))).min(1.0);
-        (cosine.is_finite() && cosine > 0.0).then_some(Self { axis, cosine, sine })
+        Some(Self {
+            axis,
+            cosine,
+            sine,
+            ..any
+        })
     }
 
-    /// The least and the most of the move `d` along any direction of the
-    /// cone, which is at most `d`'s part along the axis and all that is
-    /// left of `d` times the sine.
+    /// Whether the section's directions lie within a cone narrower than a
+    /// half-space.
+    fn reads(&self) -> bool {
+        self.cosine > 0.0
+    }
+
+    /// The least and the most of the move `d` along any direction the
+    /// section takes, by two bounds that each hold: over the cone, `d`'s
+    /// part along the axis and all that is left of `d` times the sine; and
+    /// `d`'s product with the tangent's own enclosure, over its length.
+    /// The cone's axis is the middle of that enclosure, and leans where the
+    /// enclosure is one-sided, as beside an end near a node: a move that no
+    /// direction there takes back falls along the cone and not along the
+    /// tangent.
     fn moves(&self, d: &[Interval; 3]) -> (f64, f64) {
         let along = geom_core::interval::dot(d, &self.axis);
         let rest = core::array::from_fn(|k| d[k] - self.axis[k] * along);
@@ -312,13 +416,27 @@ impl Heading {
         let room = point(high(point(rest) * point(self.sine)));
         let cosine = Interval::hull(point(self.cosine), point(1.0));
         let part = along * cosine;
-        (low(part - room), high(part + room))
+        let (least, most) = (low(part - room), high(part + room));
+        let Some(tangent) = &self.tangent else {
+            return (least, most);
+        };
+        let length = Certification::sqrt(geom_core::interval::norm_sq(tangent));
+        let product = geom_core::interval::dot(d, tangent);
+        // Each end over the length that takes it farthest out.
+        let over = |x: f64, length: f64| point(x) / point(length);
+        let (short, long) = (low(length), high(length));
+        let (lo, hi) = (low(product), high(product));
+        let own_least = low(over(lo, if lo < 0.0 { short } else { long }));
+        let own_most = high(over(hi, if hi < 0.0 { long } else { short }));
+        // `max` and `min` take the bound that reads.
+        (least.max(own_least), most.min(own_most))
     }
 
     /// The other way along the section.
     fn turned(self) -> Self {
         Self {
             axis: self.axis.map(|a| -a),
+            tangent: self.tangent.map(|t| t.map(|t| -t)),
             ..self
         }
     }
@@ -363,7 +481,7 @@ pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
         sure: 0.0,
     };
     for (k, stretch) in run.stretches.iter().enumerate() {
-        let fixed = match stretch.normals {
+        let fixed = match stretch.crossing {
             Some(_) => None,
             None => match run.at_node(k) {
                 Some(h) => Some(h),
@@ -384,26 +502,41 @@ pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
             walk.work = whole;
         }
     }
-    Fall::Within(behind.most)
+    if behind.most.is_finite() {
+        Fall::Within(behind.most)
+    } else {
+        Fall::Unread
+    }
 }
 
 /// How far the carrier runs over `part` along the middle of `heading`, for
-/// a choice that no bound rests on.
+/// a choice that no bound rests on. `None` where the heading is no cone and
+/// the move not of one sign along it.
 fn run(s: &Channels<3>, heading: &Heading, part: (f64, f64)) -> Option<f64> {
     let d = less(&s.at(part.1)?, &s.at(part.0)?);
-    Some(middle(geom_core::interval::dot(&d, &heading.axis)))
+    let (least, most) = heading.moves(&d);
+    let along = middle(geom_core::interval::dot(&d, &heading.axis));
+    if heading.reads() {
+        Some(along)
+    } else if least >= 0.0 {
+        Some(along.abs())
+    } else if most <= 0.0 {
+        Some(-along.abs())
+    } else {
+        None
+    }
 }
 
 /// **How far apart two points that stand for one point of the section can
-/// lie**, each within `eps` of both surfaces, which cross at no less than
+/// lie**, each within `off` of both surfaces, which cross at no less than
 /// the angle of `sine`.
 ///
-/// Within ε of two planes at the angle `θ` is a rhombus about their line,
-/// its half diagonals `ε / sin(θ/2)` and `ε / cos(θ/2)`: two of its points
-/// are at most `2 ε / sin(θ/2)` apart, no more than `4 ε / sin θ`, since
+/// Within `d` of two planes at the angle `θ` is a rhombus about their line,
+/// its half diagonals `d / sin(θ/2)` and `d / cos(θ/2)`: two of its points
+/// are at most `2 d / sin(θ/2)` apart, no more than `4 d / sin θ`, since
 /// `sin θ ≤ 2 sin(θ/2)`, and the same holds of `cos(θ/2)`.
-fn tube_width(eps: f64, sine: f64) -> f64 {
-    high(point(4.0) * point(eps) / point(sine))
+fn tube_width(off: f64, sine: f64) -> f64 {
+    high(point(4.0) * point(off) / point(sine))
 }
 
 /// What [`passes_start`] read.
@@ -423,68 +556,104 @@ pub(crate) enum Closing {
 ///
 /// Two points that stand for one point of the section are at most
 /// [`tube_width`] apart at the least angle the surfaces cross at in the
-/// box, and at most `slack`, how far apart two points of the tube
-/// that stand for one can be at all. One that leads the start by up to
+/// box, and no farther than the tube's `radius` lets two of its points
+/// that stand for one be at all. One that leads the start by up to
 /// `2 ε` is that much farther. The carrier's lead over its start there is
 /// read over every direction of the section in the box ([`Heading`]).
-/// The boxes from the first on that touch the start are the carrier
-/// leaving it: the section is a graph in each, over which the carrier
-/// stands ahead of its start however far it goes, and the first box off
-/// the start ends them. A chain that starts in a node's box does not pass its start, since the
+///
+/// **Leaving the start** is no lap. The carrier has left it where it has
+/// stood farther from it than two such points can lie. Until then it has
+/// gone round nothing while every box so far turns the section by less
+/// than square to where it set out, since it moves on along that one
+/// direction; past that, a loop smaller than the tube can have closed, and
+/// nothing is proved. The first box alone closes nothing: the section is a
+/// graph in it.
+///
+/// **It is surely past** where it has stood farther from its start than
+/// the tube reaches, and is back beside it, ahead, in a box that holds the
+/// two: the section is a graph there, so they stand on one piece of it. A
+/// box whose angle does not read tells no lap from the section beside it.
+///
+/// A chain that starts in a node's box does not pass its start, since the
 /// tube holds no node but at an end.
-pub(crate) fn passes_start(along: Run<'_>, (eps, slack): (f64, f64), halvings: usize) -> Closing {
+pub(crate) fn passes_start(
+    along: Run<'_>,
+    Reach { eps, off, radius }: Reach,
+    halvings: usize,
+) -> Closing {
+    // A point of the section stands beside the carrier's within the tube's
+    // pad, the radius along each axis: so two of the carrier's that stand
+    // for one are at most `2√3` radii apart.
+    let slack = 4.0 * radius;
     let Run {
         spans, stretches, ..
     } = along;
     let (Some(span), Some(first)) = (spans.first(), stretches.first()) else {
         return Closing::Unread;
     };
-    if first.normals.is_none() {
+    let Some(setting_out) = &first.crossing else {
         return Closing::Once;
-    }
+    };
     let Some(from) = span.at(span.span.0.max(first.params.0)) else {
         return Closing::Unread;
     };
     let mut work = Work::new(halvings);
-    let against = along.against(&mut work);
-    let mut left = false;
+    // Asked only where the carrier comes back beside its start.
+    let mut against = None;
+    // The farthest a whole box's carrier has stood from the start, and
+    // whether the section has turned by less than square since.
+    let mut farthest = 0.0f64;
+    let set_out = Heading::of(&setting_out.tangent);
+    let mut onward = true;
     let mut said = Closing::Once;
     for (k, stretch) in stretches.iter().enumerate() {
         // At a node's box, the chain's last, the arc ends.
-        let Some(normals) = &stretch.normals else {
+        let Some(crossing) = &stretch.crossing else {
             continue;
         };
-        let near = |points: &[[Interval; 3]], reach: f64| {
-            points
+        onward &= set_out
+            .is_some_and(|h| low(geom_core::interval::dot(&h.axis, &crossing.tangent)) >= 0.0);
+        // How far the hull of `points` stands from the start.
+        let away = |points: &[[Interval; 3]]| {
+            let hull = points
                 .iter()
                 .copied()
-                .reduce(|a, b| core::array::from_fn(|k| Interval::hull(a[k], b[k])))
-                .is_none_or(|h| {
-                    let off = core::array::from_fn(|k| h[k] - from[k]);
-                    let far = Certification::sqrt(geom_core::interval::norm_sq(&off));
-                    low(far) <= reach
-                })
+                .reduce(|a, b| core::array::from_fn(|k| Interval::hull(a[k], b[k])));
+            hull.map_or(0.0, |h| {
+                low(Certification::sqrt(geom_core::interval::norm_sq(&less(
+                    &h, &from,
+                ))))
+                .max(0.0)
+            })
         };
-        let sine = sine(&normals[0], &normals[1]);
-        let wide = tube_width(eps, sine);
+        let wide = tube_width(off, crossing.sine);
+        let beside = |apart: f64| high(point(apart) + point(2.0) * point(eps));
         // `min` takes the slack where no angle reads. The lead is past ε
         // before the reach ends.
-        let reach = high(point(wide.min(slack)) + point(2.0) * point(eps));
+        let reach = beside(wide.min(slack));
         let mut open: Vec<_> = parts(spans, stretch.params).collect();
         let whole: Option<Vec<_>> = open.iter().map(|(s, p)| s.points(*p)).collect();
-        let touches = whole.is_none_or(|w| near(&w.concat(), reach));
+        let whole = whole.map_or(0.0, |w| away(&w.concat()));
+        let left = farthest > reach;
+        // A lap goes farther than any two points that stand for one, and
+        // the start is in this box.
+        let laps = farthest > beside(slack) && beside(wide) <= radius;
+        farthest = farthest.max(whole);
+        if whole > reach {
+            continue;
+        }
         if !left {
-            left = !touches;
+            if k > 0 && !onward {
+                said = Closing::Unread;
+            }
             continue;
         }
-        if !touches {
-            continue;
-        }
+        let against = *against.get_or_insert_with(|| along.against(&mut work));
         while let Some((s, part)) = open.pop() {
             let Some(points) = s.points(part) else {
                 return Closing::Unread;
             };
-            if !near(&points, reach) {
+            if away(&points) > reach {
                 continue;
             }
             let heading = along.heading(k, part);
@@ -500,6 +669,7 @@ pub(crate) fn passes_start(along: Run<'_>, (eps, slack): (f64, f64), halvings: u
             if let Some(p) = s.at(geom::mid_param(part.0, part.1)) {
                 let far = Certification::sqrt(geom_core::interval::norm_sq(&less(&p, &from)));
                 if let Some((least, _)) = lead(&p)
+                    && laps
                     && high(far) <= reach
                     && least > eps
                 {
@@ -656,12 +826,12 @@ mod tests {
         ];
         let stretch = Stretch {
             params: (0.0, (net.len() - 1) as f64),
-            normals: Some(normals),
+            crossing: Some(Crossing::of(&normals)),
         };
         let run = Run {
             spans: &through(net),
             stretches: &[stretch],
-            beside: &|_, _| Some(normals),
+            beside: &|_, _| Some(Crossing::of(&normals)),
         };
         match backs_up(run, enough, 1 << 8) {
             Fall::Within(most) => most,
@@ -737,17 +907,17 @@ mod tests {
             let stretches = [
                 Stretch {
                     params: (0.0, 1.0),
-                    normals: Some(normals),
+                    crossing: Some(Crossing::of(&normals)),
                 },
                 Stretch {
                     params: (1.0, (net.len() - 1) as f64),
-                    normals: None,
+                    crossing: None,
                 },
             ];
             let run = Run {
                 spans: &through(&net),
                 stretches: &stretches,
-                beside: &|_, _| Some(normals),
+                beside: &|_, _| Some(Crossing::of(&normals)),
             };
             matches!(backs_up(run, eps, 1 << 10), Fall::Within(by) if by <= eps)
         };
@@ -759,6 +929,109 @@ mod tests {
             let out = [node[0] + 2.0 * eps * cos, 2.0 * eps * sin, 0.0];
             assert!(!said(&[node, out, node]), "out at {angle} and back");
         }
+    }
+
+    /// The square lap of side 2, each side one box, as [`passes_start`]
+    /// reads it in a tube of `radius`, its sides crossing at `sine`.
+    fn laps(times: usize, (sine, radius): (f64, f64)) -> Closing {
+        let eps = 1e-3;
+        let corners = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
+        let mut net = vec![[1.0, 0.0, 0.0]];
+        for _ in 0..times {
+            net.extend(corners.map(|[x, y]| [x, y, 0.0]));
+        }
+        net.push([1.0, 0.0, 0.0]);
+        let crossing = |k: usize| {
+            let (sin, cos) = (k as f64 * core::f64::consts::FRAC_PI_2).sin_cos();
+            let tangent = [-sin.round(), cos.round(), 0.0].map(point);
+            Crossing::new(tangent, sine)
+        };
+        let stretches: Vec<_> = (0..net.len() - 1)
+            .map(|k| Stretch {
+                params: (k as f64, k as f64 + 1.0),
+                crossing: Some(crossing(k)),
+            })
+            .collect();
+        let run = Run {
+            spans: &through(&net),
+            stretches: &stretches,
+            beside: &|k, _| Some(crossing(k)),
+        };
+        let off = eps;
+        passes_start(run, Reach { eps, off, radius }, 1 << 10)
+    }
+
+    /// A loop that never leaves the reach of its start is not told from two
+    /// of it, and neither is said: a narrower tube is. Where no angle reads,
+    /// that reach is the tube's.
+    #[test]
+    fn a_loop_inside_the_reach_of_its_start_is_not_told_from_two() {
+        for times in [1, 2] {
+            assert_eq!(laps(times, (0.0, 1.0)), Closing::Unread, "{times} laps");
+        }
+        assert_eq!(laps(1, (1.0, 0.25)), Closing::Once);
+        assert!(matches!(laps(2, (1.0, 0.25)), Closing::Past(_)));
+    }
+
+    /// A box whose angle does not read, on the carrier's first way out and
+    /// within the tube's reach of its start, is no second lap.
+    #[test]
+    fn a_box_with_no_angle_on_the_way_out_is_no_second_lap() {
+        let net = [0.0, 1.0, 2.0, 3.0].map(|x| [x, 0.0, 0.0]);
+        let crossing = |k: usize| Crossing::new([1.0, 0.0, 0.0].map(point), [1.0, 1.0, 0.0][k]);
+        let stretches: Vec<_> = (0..3)
+            .map(|k| Stretch {
+                params: (k as f64, k as f64 + 1.0),
+                crossing: Some(crossing(k)),
+            })
+            .collect();
+        let run = Run {
+            spans: &through(&net),
+            stretches: &stretches,
+            beside: &|k, _| Some(crossing(k)),
+        };
+        let (eps, off, radius) = (1e-3, 1e-3, 1.0);
+        assert_eq!(
+            passes_start(run, Reach { eps, off, radius }, 1 << 10),
+            Closing::Once
+        );
+    }
+
+    /// A square spiral whose last side runs beside its start, half a metre
+    /// out and ahead of it, in a box whose angle does not read: it is not
+    /// said to be a second lap, nor to be none.
+    #[test]
+    fn a_strand_beside_the_start_with_no_angle_is_not_said_to_pass_it() {
+        let net = [
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [-1.0, 1.0],
+            [-1.0, -1.0],
+            [1.5, -1.0],
+            [1.5, 1.0],
+        ]
+        .map(|[x, y]| [x, y, 0.0]);
+        let crossing = |k: usize| {
+            let (sin, cos) = (k as f64 * core::f64::consts::FRAC_PI_2).sin_cos();
+            let tangent = [-sin.round(), cos.round(), 0.0].map(point);
+            Crossing::new(tangent, if k == 4 { 0.0 } else { 1.0 })
+        };
+        let stretches: Vec<_> = (0..5)
+            .map(|k| Stretch {
+                params: (k as f64, k as f64 + 1.0),
+                crossing: Some(crossing(k)),
+            })
+            .collect();
+        let run = Run {
+            spans: &through(&net),
+            stretches: &stretches,
+            beside: &|k, _| Some(crossing(k)),
+        };
+        let (eps, off, radius) = (1e-3, 1e-3, 0.25);
+        assert_eq!(
+            passes_start(run, Reach { eps, off, radius }, 1 << 10),
+            Closing::Unread
+        );
     }
 
     /// Two laps of a square section, each side one box, on opposite sides of
@@ -786,15 +1059,23 @@ mod tests {
             let stretches: Vec<_> = (0..net.len() - 1)
                 .map(|k| Stretch {
                     params: (k as f64, k as f64 + 1.0),
-                    normals: Some(normals(k)),
+                    crossing: Some(Crossing::of(&normals(k))),
                 })
                 .collect();
             let run = Run {
                 spans: &through(&net),
                 stretches: &stretches,
-                beside: &|k, _| Some(normals(k)),
+                beside: &|k, _| Some(Crossing::of(&normals(k))),
             };
-            passes_start(run, (eps, 1.0), 1 << 10)
+            passes_start(
+                run,
+                Reach {
+                    eps,
+                    off: eps,
+                    radius: 0.25,
+                },
+                1 << 10,
+            )
         };
         let at = |[x, y]: [f64; 2]| [x, y, 0.0];
         let start = |out: f64| [1.0 + out, 0.0, 0.0];

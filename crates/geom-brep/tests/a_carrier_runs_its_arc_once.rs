@@ -8,20 +8,22 @@
 //! both surfaces everywhere, and its speed is never zero. Only which way
 //! it runs differs.
 //!
-//! Where the two surfaces cross at a small angle, points within ε of both
-//! spread across the section by ε over its sine, and a carrier may turn
-//! back along the section without coming back beside itself: only the
-//! tube's own reading sees it. A second turn there may lie wide of the
-//! first by more than 2 ε, which only the tube's sine tells.
+//! A carrier has room beside its section: ε where the surfaces cross
+//! square, and ε over the sine of their angle elsewhere. So it may run
+//! back while it crosses that room, square to the section at the middle of
+//! each span (the slants and the chevrons), and a second turn may lie wide
+//! of the first by more than 2 ε. Only the section's own direction and the
+//! tube's sine tell either.
 //!
 //! Red under:
 //!
-//! - the reading left out (every hairpin), or taken at the carrier's
+//! - the reading left out (every reversal), or taken at the carrier's
 //!   stations alone (every reversal between them);
 //! - a carrier refused for backing up at all (`0.9 ε`, and the chevrons'
 //!   half);
-//! - `ssi::onward`'s reading left out, at the stated tube or a wall's
-//!   (its chevron);
+//! - the reading taken along each span's own tangent (the slants);
+//! - the reading left out at the stated tube, or at a wall's (its
+//!   chevron);
 //! - the tube's sine left out of how far apart two turns can lie (the
 //!   spiral).
 
@@ -29,7 +31,7 @@
 
 use std::sync::Arc;
 
-use geom::test_support::hairpin::{hairpin, rounds};
+use geom::test_support::hairpin::{flat_and_bowl, hairpin, rounds};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::ssi::OneArcRefusal;
 use geom_brep::{AnalyticRung3Refusal, PlaneNurbsRefusal};
@@ -414,4 +416,38 @@ fn a_carrier_that_backs_up_while_it_crosses_the_tube_refuses() {
         }
     }
     assert!(missed.is_empty(), "not refused for its fall: {missed:#?}");
+}
+
+/// The circle two spline charts cross in, where neither chart's period
+/// would show a second turn: one turn is an edge, run either way, and so is
+/// one past its own start by less than ε; past ε it is not, nor a second
+/// turn.
+#[test]
+fn a_loop_on_two_charts_runs_one_turn() {
+    use core::f64::consts::TAU;
+    let eps = band().zero();
+    let [flat, bowl] = flat_and_bowl();
+    let read = |turn: f64| {
+        let axes = (Vec3::unit_x(), Vec3::unit_y());
+        let arcs = (24.0 * turn.abs() / TAU).ceil() as usize;
+        let net = rounds(Point3::origin(), axes, 1.0, turn, arcs);
+        chart(geom_brep::nurbs_pair_limbs(
+            &Curve3::Nurbs(Arc::new(net)),
+            (0.0, 1.0),
+            &flat,
+            &bowl,
+            fixture_lever(1.0),
+            band(),
+        ))
+    };
+    for turn in [TAU, -TAU, TAU + 0.5 * eps, TAU + 0.9 * eps] {
+        assert_eq!(read(turn), Ok(()), "{turn} rad");
+    }
+    for turn in [TAU + 1.1 * eps, TAU + 2.0 * eps, 2.0 * TAU] {
+        let said = read(turn);
+        assert!(
+            matches!(said, Err(OneArcRefusal::ComesBack { .. })),
+            "{turn} rad: {said:?}"
+        );
+    }
 }

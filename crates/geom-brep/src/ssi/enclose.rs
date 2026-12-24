@@ -1406,6 +1406,55 @@ impl ChartMargin {
     }
 }
 
+/// **The section's direction over the window `rect`** of a wall crossed by
+/// `φ`'s partner, in the world and not normalised: `S_t φ_a − S_a φ_t`, `t`
+/// the chart direction `along` and `a` square to it, which is the cross
+/// product of the wall's normal and the partner's gradient. Where `φ_a`
+/// has one sign it is divided by its size, which moves no direction: near
+/// a node both slopes run over many times their least, together, and a
+/// box of the product holds directions no point of the window has. And a lower
+/// bound on the sine between those two: `φ_a` over the wall's stretch along
+/// `a` and the gradient's length is the cosine between the gradient and a
+/// tangent of the wall, which is at most that sine.
+///
+/// Both are read off `φ`'s own slopes, as [`chart_transverse_margin`] reads
+/// its margin, and not off two normals enclosed apart: near a tangency
+/// the two turn together, and their product alone holds zero long after
+/// `φ`'s slope does not; and where the wall turns half round in the window
+/// its normals' box holds zero, whatever the angle.
+pub(super) fn chart_section<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    phi: ChartPhi<'_>,
+    rect: UvWindow,
+    along: (f64, f64),
+) -> ([Interval; 3], f64) {
+    let (x, y) = (Interval::point(along.0), Interval::point(along.1));
+    let seated = phi.seat(boxes, Some(rect));
+    let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(rect));
+    let read = |e: [Interval; 2]| seated.boxes.transverse_readings(rect, n, e[0], e[1]);
+    let square = read([-y, x]);
+    let across = slope_across(boxes, phi, (rect, [-y, x]), square.along);
+    let along = slope_across(boxes, phi, (rect, [x, y]), read([x, y]).along);
+    let per = Interval::point(square.sup) * Interval::point(phi.gradient_sup(boxes, rect));
+    // Nothing, where the slope holds zero or no length reads.
+    let sine = across
+        .ends()
+        .map_or(f64::NAN, |a| certified_lo(Interval::point(a.mig()) / per));
+    let [u, v] = [true, false].map(|along_u| {
+        let d = boxes.deriv_box(rect, along_u);
+        [d.x, d.y, d.z]
+    });
+    let (t, a) = match across.ends().filter(|a| a.mig() > 0.0) {
+        Some(ends) => {
+            let sign = Interval::point(1.0_f64.copysign(ends.lo()));
+            (sign, sign * along / across)
+        }
+        None => (across, along),
+    };
+    let section = |k: usize| (u[k] * x + v[k] * y) * t - (v[k] * x - u[k] * y) * a;
+    (core::array::from_fn(section), sine)
+}
+
 #[cfg(test)]
 std::thread_local! {
     /// How many windows' margins this thread has read

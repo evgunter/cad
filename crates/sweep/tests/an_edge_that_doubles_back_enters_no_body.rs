@@ -8,10 +8,8 @@
 //! `MixedDihedral` sees nothing. The strut of `Construct::mev` is the same
 //! carrier along the edge's line, out from its corner.
 //!
-//! A lofted prism's rim, between its flat cap and a spline wall, is
-//! described on its pair (`OnPair`), whose certificate proves incidence
-//! and no tube. With the sides' images minted anew nothing at rest sees
-//! the reversal either.
+//! Such a carrier may instead run back while it moves aside, square to its
+//! edge at the middle of each span (`slanted`).
 //!
 //! A lens lies between a flat face, a plane or a spline patch, and a
 //! spline bowl, its rim three edges of the circle they cross in. Neither
@@ -19,16 +17,16 @@
 //! often an edge goes round: without it the body finishes, at twice its
 //! volume.
 //!
-//! Red under the reading of how a carrier runs left out, at a section's
-//! certificate or at a pair's (`2 ε` and past), and under a carrier
+//! Red under the reading of how a carrier runs left out of a section's
+//! certificate (`2 ε` and past), and under a carrier
 //! refused for backing up at all (`0.9 ε`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 
-use geom::test_support::hairpin::{flat_and_bowl, hairpin, rounds};
-use geom::{Curve3, Surface};
+use geom::test_support::hairpin::{flat_and_bowl, hairpin, rounds, slanted};
+use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::ssi::OneArcRefusal;
 use geom_brep::{
     AnalyticRung3Refusal, CertifyError, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec,
@@ -56,13 +54,13 @@ fn cube(tol: Tol) -> Pose {
 }
 
 /// The segment `from to` on the line `on` of two of `body`'s planes,
-/// described as their section on a carrier that backs up by `back`.
-fn doubled(
+/// described as their section on the `carrier` made of the segment and the
+/// unit vector between the planes' normals.
+fn described_on(
     body: &Body<f64>,
     on: (Point3<f64>, Point3<f64>),
     (from, to): (Point3<f64>, Point3<f64>),
-    back: f64,
-    tol: Tol,
+    carrier: impl FnOnce((Point3<f64>, Point3<f64>), Vec3<f64>) -> NurbsCurve3<f64>,
 ) -> EdgeCurveSpec<f64> {
     let planes: Vec<_> = body
         .faces()
@@ -77,8 +75,7 @@ fn doubled(
     let [(a, na), (b, nb)] = planes[..] else {
         panic!("two faces hold the edge: {}", planes.len());
     };
-    let side = (na + nb).normalize();
-    let net = hairpin((from, to), side, 0.8 * tol.eps(), back, 0.5);
+    let net = carrier((from, to), (na + nb).normalize());
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(a, b),
@@ -101,9 +98,6 @@ fn turns_back(e: &EulerOpError) -> bool {
             }),
             ..
         } | EulerOpError::DescriptionUncertified {
-            error: CertifyError::CarrierComesBack { by: Some(_) },
-            ..
-        } | EulerOpError::DescriptionUncertified {
             error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc {
                 cause: OneArcRefusal::ComesBack { .. },
                 ..
@@ -119,12 +113,13 @@ fn an_edge_that_doubles_back_enters_no_body() {
     let eps = tol.eps();
     for back in [0.0, 0.9 * eps, 2.0 * eps, 0.2] {
         let (mut described, edge, ends) = cube(tol);
-        let spec = doubled(&described, ends, ends, back, tol);
+        let backed = |on, side| hairpin(on, side, 0.8 * eps, back, 0.5);
+        let spec = described_on(&described, ends, ends, backed);
         let set = described.set_edge_curve(edge, spec, tol);
 
         let (mut grown, _, (p, q)) = cube(tol);
         let tip = q + (q - p);
-        let spec = doubled(&grown, (p, q), (q, tip), back, tol);
+        let spec = described_on(&grown, (p, q), (q, tip), backed);
         let at = grown
             .half_edges()
             .find(|(_, h)| {
@@ -149,53 +144,27 @@ fn an_edge_that_doubles_back_enters_no_body() {
     }
 }
 
-/// The rim of a lofted prism, on its cap and a wall at once.
+/// The edge that runs back by tens or hundreds of ε while it crosses the
+/// room it has beside its planes, on a C¹ cubic: each span runs one way
+/// along its own middle tangent, and only the section's direction shows it
+/// backward.
 #[test]
-fn a_pairs_edge_that_doubles_back_enters_no_body() {
+fn an_edge_that_runs_back_as_it_moves_aside_enters_no_body() {
     let tol = Tol::witness();
     let eps = tol.eps();
-    let body: Body<f64> = sweep::test_support::loft_prism(tol);
-    let (key, sides, faces, ends) = body
-        .edges()
-        .find_map(|(key, e)| {
-            let curve = body.get_curve_geom(e.curve)?.certified()?;
-            let Curve3::Line { .. } = curve.carrier() else {
-                return None;
-            };
-            let sides = [e.he_plus, e.he_minus];
-            let on = sides.map(|h| {
-                let face = body.face_of_half_edge(h).unwrap();
-                body.get_face(face).unwrap().surface
-            });
-            let (from, to) = curve.params();
-            let at = (curve.carrier().eval(from), curve.carrier().eval(to));
-            Some((key, sides, on, at))
-        })
-        .expect("a prism has a straight rim");
-    let along = (ends.1 - ends.0).normalize();
-    let side = Vec3::unit_z().cross(along);
-    for back in [0.0, 0.9 * eps, 2.0 * eps, 0.05] {
-        let net = hairpin(ends, side, 0.8 * eps, back, 0.5);
-        let mut body = body.clone();
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::on_pair(SurfacePair::new(faces[0], faces[1])),
-            carrier: Curve3::Nurbs(Arc::new(net)),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        let set = body.set_edge_curve(key, spec, tol).map(drop);
-        if back <= eps {
-            set.unwrap_or_else(|e| panic!("backing up {back:e} m is within ε: {e:?}"));
-            for h in sides {
-                body.detach_pcurve(h);
-            }
-            topo::mint_pcurves(&mut body, tol).unwrap();
-            topo::finish(Built::of(body), tol)
-                .unwrap_or_else(|e| panic!("the prism finishes at {back:e} m: {e:?}"));
-        } else {
-            let e = set.expect_err("the rim doubles back");
-            assert!(turns_back(&e), "{back:e} m: {e:?}");
-        }
+    let width = 0.9 * eps * core::f64::consts::SQRT_2;
+    for (slope, least) in [(1e-2, 25.0), (1e-3, 250.0)] {
+        let (mut body, edge, ends) = cube(tol);
+        let spec = described_on(&body, ends, ends, |on, side| {
+            let (net, back) = slanted(on, (side, width), slope, 10.0 * eps);
+            assert!(back > least * eps, "it runs back by {back:e} m");
+            net
+        });
+        let e = body
+            .set_edge_curve(edge, spec, tol)
+            .map(drop)
+            .expect_err("the edge runs back along itself");
+        assert!(turns_back(&e), "slope {slope:e}: {e:?}");
     }
 }
 

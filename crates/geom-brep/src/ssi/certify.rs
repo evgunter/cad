@@ -2152,46 +2152,54 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     }
 
     /// **Whether the carrier runs `cover`'s arc once** ([`super::onward`]),
-    /// `cover` a cover of this carrier at `radius` that is a graph, `eps` the
-    /// most it may back up. A node's cube is read along the axis of the box beside
+    /// `cover` a cover of this carrier at the radius of `reach` that is a
+    /// graph. A node's cube is read along the axis of the box beside
     /// it, since the section's direction vanishes at the node.
     fn runs_once(
         &self,
         cover: &Cover<T>,
         (s1, s2): (&Surface<T>, &Surface<T>),
         nodes: CubeHalves,
-        (eps, radius): (f64, f64),
+        reach: super::onward::Reach,
     ) -> Result<(), Shortfall> {
+        let unread = Shortfall::TurnsBack { by: None };
         let links = &cover.links;
         let from = usize::from(nodes[0].is_some());
         let to = links.len().saturating_sub(usize::from(nodes[1].is_some()));
         if from >= to {
-            return Err(Shortfall::TurnsBack { by: None });
+            return Err(unread);
         }
+        // Limb 3's own quantity, along each axis of space.
+        let crossing = |about: Box3| {
+            let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
+            let tangent = axes.map(|e| graph_quantity(s1, s2, about, e));
+            let normals = [s1, s2].map(|s| super::enclose::implicit_gradient_enclosure(s, about));
+            super::onward::Crossing::across(tangent, &normals)
+        };
         let stretches: Vec<_> = links
             .iter()
             .zip(&cover.padded)
             .enumerate()
             .map(|(k, (link, b))| super::onward::Stretch {
                 params: link.span,
-                normals: (from..to)
-                    .contains(&k)
-                    .then(|| [s1, s2].map(|s| super::enclose::implicit_gradient_enclosure(s, *b))),
+                crossing: (from..to).contains(&k).then(|| crossing(*b)),
             })
             .collect();
         let cubes = self.cubes(nodes);
-        let beside = |_: usize, part: (f64, f64)| {
+        let beside = |k: usize, part: (f64, f64)| {
+            let own = stretches.get(k)?.crossing?;
+            let share = own.section_beside(reach);
             let [x, y, z] = super::onward::hull_over(&self.spans, part)?;
             let hull = Box3 { x, y, z };
-            let about = hull.pad(cubes.pad(hull, radius));
-            Some([s1, s2].map(|s| super::enclose::implicit_gradient_enclosure(s, about)))
+            Some(crossing(hull.pad(share * cubes.pad(hull, reach.radius))))
         };
+        let rows = super::onward::net_spans(self.carrier).ok_or(unread)?;
         let run = super::onward::Run {
-            spans: &self.spans,
+            spans: &rows,
             stretches: &stretches,
             beside: &beside,
         };
-        runs_once(run, (eps, radius))
+        runs_once(run, reach)
     }
 
     /// The cubes of the node ends `nodes` records, each about the
@@ -2543,7 +2551,13 @@ pub(crate) fn runs_once_within<T: Decide + Bounds + CertifiedEnclosure>(
     if !is_graph(cover.clearance) {
         return Ok(false);
     }
-    match base.runs_once(&cover, pair, [None; 2], (eps, radius)) {
+    // Its caller holds the carrier within ε of both surfaces.
+    let reach = super::onward::Reach {
+        eps,
+        off: eps,
+        radius,
+    };
+    match base.runs_once(&cover, pair, [None; 2], reach) {
         Ok(()) => Ok(true),
         Err(Shortfall::ComesBack { by }) => Err(OneArcRefusal::ComesBack { by }),
         Err(_) => Ok(false),
@@ -2570,7 +2584,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
     (radius, cube_ends): (f64, [CubeEnd; 2]),
-    (slab, ends, eps): (Option<Box3>, [Box3; 2], f64),
+    (slab, ends, reach): (Option<Box3>, [Box3; 2], super::onward::Reach),
 ) -> Option<Rung> {
     let nodes = cube_ends.map(CubeEnd::half);
     let tube = SsiTube::Spatial {
@@ -2613,9 +2627,9 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
             s2,
             (padded, slab),
             [end(0, ends[0], &first.e), end(1, ends[1], &last.e)],
-            eps,
+            reach.eps,
         )?;
-        base.runs_once(&cover, (s1, s2), nodes, (eps, radius))
+        base.runs_once(&cover, (s1, s2), nodes, reach)
     });
     #[allow(clippy::cast_possible_truncation)]
     Some(Rung {
@@ -3284,14 +3298,10 @@ fn wall_normal<T: geom_core::CertifiedBounds>(
 /// ([`super::onward::passes_start`]), decided.
 fn runs_past_no_start(
     run: super::onward::Run<'_>,
-    (eps, radius): (f64, f64),
+    reach: super::onward::Reach,
 ) -> Result<(), Shortfall> {
     use super::onward::Closing;
-    // A point of the section stands beside the carrier's within the tube's
-    // pad, the radius along each axis: so two of the carrier's that stand
-    // for one are at most `2√3` radii apart.
-    let slack = 4.0 * radius;
-    match super::onward::passes_start(run, (eps, slack), COVER_FLOOR) {
+    match super::onward::passes_start(run, reach, COVER_FLOOR) {
         Closing::Once => Ok(()),
         Closing::Past(by) => Err(Shortfall::ComesBack { by }),
         Closing::Unread => Err(Shortfall::TurnsBack { by: None }),
@@ -3304,10 +3314,11 @@ const NO_CLAMPED_VIEW: &str = "a periodic carrier has no clamped view over the b
 
 /// **Whether the carrier of `run` runs its chain's arc once**
 /// ([`super::onward`]): it does not run past its own start, and it backs up
-/// by no more than `eps`.
-fn runs_once(run: super::onward::Run<'_>, (eps, radius): (f64, f64)) -> Result<(), Shortfall> {
+/// by no more than ε.
+fn runs_once(run: super::onward::Run<'_>, reach: super::onward::Reach) -> Result<(), Shortfall> {
     use super::onward::Fall;
-    runs_past_no_start(run, (eps, radius))?;
+    let eps = reach.eps;
+    runs_past_no_start(run, reach)?;
     match super::onward::backs_up(run, eps, COVER_FLOOR) {
         Fall::Within(by) if by <= eps => Ok(()),
         Fall::Within(by) => Err(Shortfall::TurnsBack { by: Some(by) }),
@@ -3317,13 +3328,14 @@ fn runs_once(run: super::onward::Run<'_>, (eps, radius): (f64, f64)) -> Result<(
 }
 
 /// The hull over `part` of the pcurve of `spans`, padded by `pad` within
-/// `window`: the chart window beside a part of the carrier.
+/// `window`: the chart window beside a part of the carrier, and the
+/// direction the image runs across it.
 fn window_beside(
     spans: &[super::onward::Channels<2>],
     part: (f64, f64),
     pad: (f64, f64),
     window: ((f64, f64), (f64, f64)),
-) -> Option<UvWindow> {
+) -> Option<(UvWindow, (f64, f64))> {
     let hull = super::onward::hull_over(spans, part)?;
     let side = |x: Interval, pad: f64, (lo, hi): (f64, f64)| {
         let x = x.ends()?;
@@ -3333,7 +3345,15 @@ fn window_beside(
         side(hull[0], pad.0, window.0)?,
         side(hull[1], pad.1, window.1)?,
     );
-    UvWindow::new(u.0, u.1, v.0, v.1)
+    // The way the image runs over the part.
+    let mut ends = super::onward::parts(spans, part);
+    let (first, from) = ends.next()?;
+    let (last, to) = ends.last().unwrap_or((first, from));
+    let (p, q) = (first.at(from.0)?, last.at(to.1)?);
+    let [x, y] = core::array::from_fn(|k| super::onward::middle(q[k] - p[k]));
+    let length = libm::hypot(x, y);
+    let run = (x / length, y / length);
+    Some((UvWindow::new(u.0, u.1, v.0, v.1)?, run))
 }
 
 /// The spans of an image, for [`window_beside`].
@@ -3362,41 +3382,51 @@ fn chart_runs_once<'p, T: Decide + Bounds + CertifiedEnclosure + 'p>(
     boxes: &NurbsBoxes<'_, T>,
     phi: ChartPhi<'_>,
     (pad, layout): ((f64, f64), ChartLayout),
-    (eps, radius): (f64, f64),
+    reach: super::onward::Reach,
 ) -> Result<(), Shortfall> {
     let unread = Shortfall::TurnsBack { by: None };
     let (mut links, mut images) = (Vec::new(), Vec::new());
     for (pcurve, nodes) in pieces {
-        let (_, hulls) = span_hulls(pcurve).ok_or(unread)?;
-        for w in chart_tube_over(pcurve, &hulls, pad, nodes, layout).ok_or(unread)? {
+        for w in chart_tube(pcurve, pad, nodes, layout).ok_or(unread)? {
             let rect = UvWindow::new(w.rect.u.0, w.rect.u.1, w.rect.v.0, w.rect.v.1);
             links.push((w, rect.ok_or(unread)?));
         }
         images.extend(image_spans(pcurve).ok_or(unread)?);
     }
     // The world's, as the carrier is: no pair's frame.
-    let normals = |rect| {
-        let partner = ChartPhi::gradient(phi.0, boxes, Some(rect));
-        [wall_normal(boxes, rect), partner]
+    let crossing = |(rect, run)| {
+        let (tangent, sine) = super::enclose::chart_section(boxes, phi, rect, run);
+        super::onward::Crossing::new(tangent, sine)
     };
-    let stretches: Vec<_> = links
+    let stretches = links
         .iter()
-        .map(|(w, rect)| super::onward::Stretch {
-            params: w.ends,
-            normals: (!w.node).then(|| normals(*rect)),
+        .map(|(w, rect)| {
+            let across = if w.node {
+                None
+            } else {
+                let (_, run) = window_beside(&images, w.ends, pad, (w.rect.u, w.rect.v))?;
+                Some(crossing((*rect, run)))
+            };
+            Some(super::onward::Stretch {
+                params: w.ends,
+                crossing: across,
+            })
         })
-        .collect();
+        .collect::<Option<Vec<_>>>()
+        .ok_or(unread)?;
     let beside = |k: usize, part: (f64, f64)| {
         let rect = links.get(k)?.0.rect;
-        window_beside(&images, part, pad, (rect.u, rect.v)).map(normals)
+        let share = stretches.get(k)?.crossing?.section_beside(reach);
+        let pad = (share * pad.0, share * pad.1);
+        window_beside(&images, part, pad, (rect.u, rect.v)).map(crossing)
     };
-    let rows = crate::retrace::net_spans(carrier).ok_or(unread)?;
+    let rows = super::onward::net_spans(carrier).ok_or(unread)?;
     let run = super::onward::Run {
         spans: &rows,
         stretches: &stretches,
         beside: &beside,
     };
-    runs_once(run, (eps, radius))
+    runs_once(run, reach)
 }
 
 /// **Whether `carrier` runs its two-chart chain's arc once**
@@ -3408,7 +3438,7 @@ fn pair_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
     pieces: &[(&NurbsCurve2<T>, &NurbsCurve2<T>)],
     (na, nb): (&super::ChartedNurbs<'_, T>, &super::ChartedNurbs<'_, T>),
     pads: PairPads,
-    (eps, radius): (f64, f64),
+    reach: super::onward::Reach,
 ) -> Result<(), Shortfall> {
     let unread = Shortfall::TurnsBack { by: None };
     let (mut links, mut images) = (Vec::new(), (Vec::new(), Vec::new()));
@@ -3425,27 +3455,30 @@ fn pair_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
         .map(|(x, ..)| Some([normal(na, (x.0[0], x.0[1]))?, normal(nb, (x.0[2], x.0[3]))?]))
         .collect::<Option<Vec<_>>>()
         .ok_or(unread)?;
-    let rows = crate::retrace::net_spans(carrier).ok_or(unread)?;
+    let rows = super::onward::net_spans(carrier).ok_or(unread)?;
     let stretches: Vec<_> = links
         .iter()
         .zip(normals)
         .map(|((_, params), normals)| super::onward::Stretch {
             params: *params,
-            normals: Some(normals),
+            crossing: Some(super::onward::Crossing::of(&normals)),
         })
         .collect();
     let beside = |k: usize, part: (f64, f64)| {
         let [au, av, bu, bv] = links.get(k)?.0.0;
-        let a = window_beside(&images.0, part, pads.0, (au, av))?;
-        let b = window_beside(&images.1, part, pads.1, (bu, bv))?;
-        Some([wall_normal(na.boxes(), a), wall_normal(nb.boxes(), b)])
+        let share = stretches.get(k)?.crossing?.section_beside(reach);
+        let [a, b] = [pads.0, pads.1].map(|pad| (share * pad.0, share * pad.1));
+        let (a, _) = window_beside(&images.0, part, a, (au, av))?;
+        let (b, _) = window_beside(&images.1, part, b, (bu, bv))?;
+        let normals = [wall_normal(na.boxes(), a), wall_normal(nb.boxes(), b)];
+        Some(super::onward::Crossing::of(&normals))
     };
     let run = super::onward::Run {
         spans: &rows,
         stretches: &stretches,
         beside: &beside,
     };
-    runs_once(run, (eps, radius))
+    runs_once(run, reach)
 }
 
 /// The most boxes a two-chart tube's chain has: consecutive span windows
@@ -3827,7 +3860,16 @@ pub(crate) fn narrow_rung(
             &base,
             (s1, s2),
             (radius, nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node))),
-            (Some(slab), ends, band.zero()),
+            // At ε, whatever limb 2 read: its bound is not handed on.
+            (
+                Some(slab),
+                ends,
+                super::onward::Reach {
+                    eps: band.zero(),
+                    off: band.zero(),
+                    radius,
+                },
+            ),
         )
     })
 }
@@ -5049,7 +5091,15 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
     let widest = extent.ends().map_or(f64::NAN, Ends::hi);
+    // How far the carrier stands off its surfaces, for limb 3's reading of
+    // how it runs: limb 2's bound, which it has held within ε, and ε where
+    // limb 3 is asked alone.
     let eps = band.zero();
+    let off = match limbs {
+        Limbs::All => hull_sup.min(eps),
+        Limbs::Tube => eps,
+    };
+    let reach = |radius| super::onward::Reach { eps, off, radius };
     // A carrier of any other kind runs one way by its kind: a line, or a
     // conic or spiric over one turn at most.
     let net =
@@ -5085,7 +5135,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         &base,
                         (s1, s2),
                         (radius, nodes),
-                        (slab, ends, band.zero()),
+                        (slab, ends, reach(radius)),
                     ))
                 })?
             }
@@ -5145,8 +5195,13 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                                     let images = pieces.iter().enumerate();
                                     let images = images.map(|(k, p)| (*p, own(k)));
                                     let laid = (n.speeds().pad(radius), layout);
-                                    let reach = (eps, radius);
-                                    chart_runs_once((net, images), n.boxes(), phi, laid, reach)
+                                    chart_runs_once(
+                                        (net, images),
+                                        n.boxes(),
+                                        phi,
+                                        laid,
+                                        reach(radius),
+                                    )
                                 }),
                                 None => rung,
                             })
@@ -5177,7 +5232,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     .map(|rung| {
                         rung.map(|rung| match net {
                             Some(net) => rung.held_to(|| {
-                                pair_runs_once(net, &pieces, (na, nb), pads, (eps, radius))
+                                pair_runs_once(net, &pieces, (na, nb), pads, reach(radius))
                             }),
                             None => rung,
                         })

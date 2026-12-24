@@ -1,5 +1,7 @@
 //! **A carrier that doubles back along a segment**: it runs past a point,
-//! backs up, and goes on, within a stated width of the segment.
+//! backs up, and goes on, within a stated width of the segment. In
+//! hairpin turns ([`hairpin`]), or while it crosses that width
+//! ([`slanted`]).
 
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -257,4 +259,88 @@ pub fn flat_and_bowl() -> [NurbsSurface<f64>; 2] {
             0.25 * (square[i] + square[j] - 1.0)
         }),
     ]
+}
+
+/// **The segment `p q` on a C¹ cubic that runs back along it while it
+/// crosses its width**, and its backward span's length, in metres: from
+/// halfway on, a turn, a straight-on span that moves aside by most of
+/// `width` toward the unit vector `side` and back along the segment by
+/// `1/slope` of that, and a turn again. No turn is sharper than `turn`
+/// metres.
+///
+/// Each of the three spans runs at its middle parameter nearly square to
+/// the segment, and slightly forward, and is monotone along that
+/// direction. So a reading of each span against its own tangent sees no
+/// way back.
+///
+/// # Panics
+///
+/// Where the net is no spline: a `turn` that does not fit `width`, or a
+/// backward span as long as the segment.
+#[must_use]
+pub fn slanted(
+    (p, q): (Point3<f64>, Point3<f64>),
+    (side, width): (Vec3<f64>, f64),
+    slope: f64,
+    turn: f64,
+) -> (NurbsCurve3<f64>, f64) {
+    let len = (q - p).norm();
+    let u = (q - p) / len;
+    // Points and moves are (aside, along).
+    let (eta, bend) = (0.3 * width, 0.2 * width);
+    let back = (width - eta - 2.0 * bend) / slope;
+    // The backward span `B + D (4 (s - 1/2)^3 + 1/2) + E s`, whose tangent
+    // at its middle is `E`.
+    let (d, e) = ((slope * back, -back), (eta, 0.5 * slope * eta));
+    let lead = (3.0 * d.0 + e.0, 3.0 * d.1 + e.1);
+    let join = lead.0 / -lead.1;
+    assert!(bend > turn * join, "the turn fits");
+    let rise = 0.125 * join * (2.0 * bend - turn * join);
+    let start = 0.55 * len;
+    let b0 = (bend, start + rise);
+    let b3 = (b0.0 + d.0 + e.0, b0.1 + d.1 + e.1);
+    let end = (b3.0 + bend, b3.1 + rise);
+    // The joints' parameters: equal speeds on both sides of each.
+    let span = 1e-3;
+    let ease = span * 3.0 * turn / -lead.1;
+    let first = 0.55;
+    let joints = [
+        first,
+        first + ease,
+        first + ease + span,
+        first + 2.0 * ease + span,
+    ];
+    let (h0, h1) = (turn * first / ease, turn * (1.0 - joints[3]) / ease);
+    assert!(
+        h0 < 0.5 * start && h1 < 0.5 * (len - end.1),
+        "the lead-ins fit: {h0:e} {h1:e}"
+    );
+    // The joints are left out: each lies on its neighbours' segment.
+    let net = [
+        (0.0, 0.0),
+        (0.0, start / 3.0),
+        (0.0, start - h0),
+        (0.0, start + turn),
+        (b0.0 - turn * join, b0.1 + turn),
+        (b0.0 + d.0 + e.0 / 3.0, b0.1 + d.1 + e.1 / 3.0),
+        (b0.0 + 2.0 * e.0 / 3.0, b0.1 + 2.0 * e.1 / 3.0),
+        (b3.0 + turn * join, b3.1 - turn),
+        (end.0, end.1 - turn),
+        (end.0, end.1 + h1),
+        (0.0, end.1 + 2.0 * (len - end.1) / 3.0),
+        (0.0, len),
+    ];
+    let control: Vec<_> = net
+        .iter()
+        .map(|&(aside, along)| p + u * along + side * aside)
+        .collect();
+    let mut knots = vec![0.0; 4];
+    for t in joints {
+        knots.extend([t, t]);
+    }
+    knots.extend([1.0; 4]);
+    let weights = vec![1.0; control.len()];
+    let knots = KnotVector::clamped(knots, 3).expect("a clamped cubic row");
+    let net = NurbsCurve3::new(knots, control, weights).expect("a cubic net");
+    (net, back)
 }

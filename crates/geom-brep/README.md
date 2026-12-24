@@ -105,17 +105,16 @@ it:
    *Not yet*: the part of a tube past a closed wall's seam, beside an
    edge that does not cross it there, is not read
    (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
+   Nor is it read how a carrier runs that is described with no tube, on a
+   pair or by an image or a row
+   (`work/sectarms/an-edge-on-a-chart-image-or-row-may-run-back-along-itself.md`).
 
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
 three things: how steeply the surfaces cross along the edge, how far off
 the next branch is, and that the carrier runs the arc once. Where a
 pair's closed form already gives the first two, the tube's own proof is
 not needed (`intersect::tube_bounds`), and the third is read in the tube
-that the closed form states. A description that proves no tube (a pair's
-incidence, a chart image, a shared row) has its carrier read against
-itself: it does not come back within 2 ε of where it has been after going
-on from there by more than ε. That reach is twice ε because two points
-that each stand within ε of one curve can stand that far apart.
+that the closed form states.
 
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing

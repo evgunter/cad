@@ -1310,7 +1310,8 @@ mod side_rows {
 
     /// **An end is no node's that stands past the wall's side farther than
     /// ε from it**, on a wall slow or at rest at the side as on a fast one:
-    /// a trace of the row refuses, or certifies the end as an arc's. On
+    /// a trace of the row certifies the end as an arc's, or refuses where
+    /// the angle there is in the band. On
     /// the fast wall the node ε/2 past certifies as the end's.
     #[test]
     fn a_trace_reads_no_node_farther_past_the_side_than_eps() {
@@ -1321,8 +1322,16 @@ mod side_rows {
             let at = |p, node| traced(&plane, &skew(p, node, (0.2, a, from)), p);
             let near = at(1.0, -0.5 * eps).expect("the node ε/2 past the side");
             assert!(starts_at_a_node(&near.tube), "a {a} from {from}: {near:?}");
+            let arc = |c: crate::ssi::certify::SsiCertificate, p: f64, node: f64| {
+                let said = format!("a {a} from {from} p {p} node {node}: {c:?}");
+                assert!(!starts_at_a_node(&c.tube), "{said}");
+            };
+            // Its crossing angle is in the band at every ε.
+            let in_band = -30.0 * eps;
+            if let Ok(c) = at(1.0, in_band) {
+                arc(c, 1.0, in_band);
+            }
             for (p, node) in [
-                (1.0, -30.0 * eps),
                 (r, -0.5 * r),
                 (0.01 * r, -50.0 * r),
                 (1e-5, -0.5 * eps / 1e-5),
@@ -1330,12 +1339,12 @@ mod side_rows {
                 (0.0, -0.5),
                 (0.0, -20.0 * r),
             ] {
-                if let Ok(c) = at(p, node) {
-                    assert!(
-                        !starts_at_a_node(&c.tube),
-                        "a {a} from {from} p {p} node {node}: {c:?}"
-                    );
-                }
+                let c = at(p, node);
+                arc(
+                    c.unwrap_or_else(|e| panic!("a {a} from {from} p {p} node {node}: {e:?}")),
+                    p,
+                    node,
+                );
             }
         }
     }

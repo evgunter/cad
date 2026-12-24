@@ -616,8 +616,8 @@ pub enum SsiError {
         /// How many rungs were read whole, as graphs over their chain, and
         /// not proved one arc: a measure of the work, not of the ladder. A
         /// rung passed by, for a window over a stretch one of them refused,
-        /// is not counted. A carrier that surely does not run
-        /// the arc once ends the climb at the rung that shows it.
+        /// is not counted. A carrier that surely does not run the arc once
+        /// ends the climb at the rung that shows it.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,

@@ -71,8 +71,14 @@ No wrong answer downstream is shown: a plane cut across the edge refuses
   back described as its wall's row, or retraced from the section.
 
 **What holds it now.** Limb 3's tubes read how far the carrier falls back
-along the section, enclosed over the whole carrier, and whether it runs
-past its own start again (`ssi::onward`). Every other kind of description
-reads the carrier against itself (`retrace`), through one match at the end
-of the edge certificate that names a reading for each kind. More than ε
-refuses, typed; up to ε is not backing up.
+along the section (`crates/geom-brep/src/ssi/onward.rs`), against every
+direction that the section takes beside each part of it, enclosed over the
+whole carrier, and whether it runs past its own start again. More than ε
+refuses, typed; up to ε is not backing up. A carrier may also run back
+while it crosses the room it has beside the section, on a C¹ cubic with no
+hairpin: a reading of each span along its own tangent let 53 ε and 397 ε
+of that into a finished cube, and this one refuses it.
+
+**What is left** is every description with no tube, the `OnPair` prism
+above among them:
+`work/sectarms/an-edge-on-a-chart-image-or-row-may-run-back-along-itself.md`.
