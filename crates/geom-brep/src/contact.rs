@@ -1478,18 +1478,18 @@ enum Closest {
 
 /// **The piece whose margin lies closest to the band**, the earlier of
 /// two that tie: the margin's end nearest the band, read on the value
-/// channel ([`geom_core::SpanLocate::structure_bracket`]), so a dual and
+/// channel ([`geom_core::SpanLocate::structure_ends`]), so a dual and
 /// a symbolic build record the piece their base does. It picks which
 /// decision already taken is recorded and decides nothing. A margin with
-/// no bracket is closer than any.
+/// no certified ends is closer than any.
 fn closest<K, T: Decide>(pieces: impl IntoIterator<Item = (K, T)>, which: Closest) -> Option<K> {
     // The nearness to the band, least first.
     let near = |margin: T| {
         margin
-            .structure_bracket()
-            .map_or(f64::NEG_INFINITY, |(lo, hi)| match which {
-                Closest::Least => lo,
-                Closest::Greatest => -hi,
+            .structure_ends()
+            .map_or(f64::NEG_INFINITY, |ends| match which {
+                Closest::Least => ends.lo(),
+                Closest::Greatest => -ends.hi(),
             })
     };
     pieces
