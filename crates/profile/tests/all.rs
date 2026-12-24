@@ -263,3 +263,6 @@ mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
 mod a_recorded_radial_points_at_its_own_vertex;
 #[path = "circle_disc_containment_review.rs"]
 mod circle_disc_containment_review;
+
+#[path = "zz_probe_ellipse.rs"]
+mod zz_probe_ellipse;
