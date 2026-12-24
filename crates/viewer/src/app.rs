@@ -9152,7 +9152,7 @@ mod properties_pane_tests {
     }
 
     /// **A driven slot's row stays inside the Properties pane however
-    /// long its expression** — drawn by the real `slot_group_ui`. The
+    /// long its expression** — drawn by the real `slot_row_ui`. The
     /// field says the expression ahead of its value, cut short to the
     /// field's room, and the value whole; the whole expression is never
     /// painted on the row.
