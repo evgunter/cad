@@ -2033,6 +2033,29 @@ fn a_frustums_farthest_is_its_boxs_where_that_is_the_nearer() {
     assert!((far - 6f64.sqrt()).abs() < 1e-14, "the box's: {far}");
 }
 
+/// **Each end about a site is that site's, by its own name**: a segment
+/// out along `x` from 1 to 3, about the `z` axis, the origin and the unit
+/// circle about them.
+#[test]
+fn each_end_about_a_site_is_read_by_its_name() {
+    let ends = (Point3::new(1.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0));
+    let out = Cover::segment(ends.0, ends.1).unwrap();
+    let axis = Line {
+        origin: Point3::origin(),
+        dir: unit_at(Vec3::unit_z()),
+    };
+    let unit = Core { axis, radius: 1.0 };
+    for (site, near, far) in [
+        (Around::Line(axis), 1.0, 3.0),
+        (Around::Point(Point3::origin()), 1.0, 3.0),
+        (Around::Circle(unit), 0.0, 2.0),
+    ] {
+        assert_eq!(out.nearest_about(&site), near, "{site:?}");
+        assert_eq!(out.farthest_about(&site), far, "{site:?}");
+        assert_eq!(out.range_about(&site), (near, far), "{site:?}");
+    }
+}
+
 /// **A region's distance is its box's where the box is the tighter**:
 /// inside a solid of revolution's slab, tube or ball and outside the box.
 ///
