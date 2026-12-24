@@ -8191,12 +8191,13 @@ mod folded_run_rows {
         // `1 − cos x`, in its own digits.
         let sag = |x: f64| 2.0 * (0.5 * x).sin().powi(2);
         // Half the run's azimuth, and the crest and the semi-amplitude of
-        // the run's section and of the closing's.
+        // the run's section and of the closing's: some hundreds of metres, as far
+        // as a centre is read at the least ε.
         let mut cases = Vec::new();
         for past in [0.0, 0.5 * eps, 0.9 * eps] {
             for share in [0.5, -0.5] {
                 // Both ends `past` beside the closing's section.
-                let (half, crest, steep) = (1e-2, 0.8, 1e4);
+                let (half, crest, steep) = (0.04, 0.8, 400.0);
                 let wide = half + past;
                 let rise = steep * (sag(wide) - sag(half));
                 let lift = if past == 0.0 { 50.0 * eps } else { rise };
@@ -8205,7 +8206,7 @@ mod folded_run_rows {
                 cases.push((wide, (top, run), (crest, steep)));
             }
         }
-        for (half, slope) in [(1e-2, 30.0), (1e-2, 10.0), (0.1, 12.0)] {
+        for (half, slope) in [(0.06, 20.0), (0.05, 10.0), (0.1, 12.0)] {
             // The closing's section `shift` under both ends, 0.8 ε off them.
             let (rise, shift) = (0.5 * slope * half, 0.8 * eps * f64::hypot(1.0, slope));
             let (top, crest) = (0.2 + rise - 0.5 * shift, 0.2 + rise - shift);
