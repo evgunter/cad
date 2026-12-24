@@ -1918,6 +1918,7 @@ pub(super) fn ring_vertex_in<T: Decide + crate::props::AtRestPolicy>(
             what: "a face a ring vertex is minted in has no outline",
         })?
         .outer()
+        .cycle_loop()
         .first();
     Ok(body.ring_vertex(anchor, p, tol)?)
 }

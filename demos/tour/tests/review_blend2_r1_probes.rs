@@ -10,7 +10,6 @@
 
 use demo_tour::booleans::at_rest;
 use pncad::authoring::{p2, validated};
-use pncad::geom::Surface;
 use pncad::geom_core::{Point2, Point3, Tol, Vec2};
 use pncad::prelude::{ArcSweep, BlendError, Center, ConstructedLoop, Open, SketchPlane, Start};
 use pncad::prelude::{fillet_edges, mass_properties, subtract, validate_geometric};
@@ -100,27 +99,32 @@ fn volume(body: &Body<f64>) -> f64 {
     p.enclosure.volume
 }
 
-/// The multiset of a body's face shapes, said as sortable text — what
-/// "the same closed-form faces under different arena keys" means if it
-/// is true.
-fn face_shapes(body: &Body<f64>) -> Vec<String> {
-    let mut out: Vec<String> = body
-        .faces()
-        .map(|(fk, _)| match body.face_surface(fk) {
-            Ok(Surface::Torus { ring, .. }) => {
-                let major_radius = ring.major_radius();
-                let minor_radius = ring.minor_radius();
-                format!("torus {major_radius:.17e} {minor_radius:.17e}")
-            }
-            Ok(Surface::Sphere { radius, .. }) => format!("sphere {:.17e}", radius.get()),
-            Ok(Surface::Cylinder { radius, .. }) => format!("cyl {:.17e}", radius.get()),
-            Ok(Surface::Cone { half_angle, .. }) => format!("cone {:.17e}", half_angle.get()),
-            Ok(Surface::Plane { .. }) => "plane".to_string(),
-            other => format!("{:?}", other.map(Surface::kind)),
-        })
-        .collect();
-    out.sort();
-    out
+/// Whether two volumes of one construction are one sum taken in two
+/// orders: equal to a few units in the last place.
+fn summation_close(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 4.0 * f64::EPSILON * a.abs()
+}
+
+/// What a body is made of whatever its arena keys: its faces' surfaces
+/// and its vertices' points, every stored number to its digits, each
+/// list sorted.
+fn makeup(body: &Body<f64>) -> (Vec<String>, Vec<String>) {
+    let sorted = |mut all: Vec<String>| {
+        all.sort_unstable();
+        all
+    };
+    (
+        sorted(
+            body.faces()
+                .map(|(fk, _)| format!("{:?}", body.face_surface(fk).expect("a live face")))
+                .collect(),
+        ),
+        sorted(
+            body.vertex_points()
+                .map(|(_, p)| format!("{p:?}"))
+                .collect(),
+        ),
+    )
 }
 
 const ROLL: f64 = 0.05;
@@ -128,10 +132,13 @@ const ROLL: f64 = 0.05;
 /// **P1 — the e2e: four chained shared-wall rims in ONE call, through
 /// the public facade.** The PR's longest chain is three; this is four,
 /// on a fixture with no relation to the zone, the lantern or the bud.
-/// One call must build every band, stay tier-3 valid, and land on the
-/// same volume as the sequential composition — checked in TWO
+/// One call must build every band, stay tier-3 valid, and measure the
+/// volume of the sequential composition — checked in TWO
 /// sequential orders (bottom-up and top-down), since the refresh runs
-/// against a differently-carved body in each.
+/// against a differently-carved body in each. The bodies store the bands
+/// in different orders, so `mass_properties` adds the same terms in
+/// different orders and the volumes agree as such sums do
+/// ([`summation_close`]). That the bodies are one body is P2's.
 #[test]
 fn p1_four_chained_rims_carve_in_one_call_through_the_facade() {
     let (src, rims) = vase();
@@ -164,18 +171,24 @@ fn p1_four_chained_rims_carve_in_one_call_through_the_facade() {
     down.reverse();
     let down = sequential(&down);
     let v1 = volume(&one.body);
-    assert!(v1 == up, "one call == bottom-up: {v1:.17e} vs {up:.17e}");
-    assert!(v1 == down, "one call == top-down: {v1:.17e} vs {down:.17e}");
+    assert!(
+        summation_close(v1, up),
+        "one call == bottom-up: {v1:.17e} vs {up:.17e}"
+    );
+    assert!(
+        summation_close(v1, down),
+        "one call == top-down: {v1:.17e} vs {down:.17e}"
+    );
 }
 
-/// **P2 — the "same closed forms, different arena keys" mechanism the
-/// bud demo's one-ulp pin rests on, tested directly.** If the mechanism
-/// claim is true, the one-call and sequential bodies carry the same
-/// multiset of face shapes and the same entity census; only the keys
-/// (hence `mass_properties`' summation order) differ. Red would mean
-/// the ulp has some other source.
+/// **P2 — the one call and the sequential composition are one body under
+/// different arena keys**, in both orders: the same surfaces and the same
+/// vertex points to the bit, and the same census. Only the keys differ, and
+/// with them the order `mass_properties` adds the faces' terms in, which is
+/// all that P1 and the bud demo allow their volumes to differ by. Red would
+/// mean that the volumes differ for some other reason.
 #[test]
-fn p2_one_call_and_sequential_carry_the_same_face_shapes() {
+fn p2_one_call_and_sequential_are_one_body_under_different_keys() {
     let (src, rims) = vase();
     let all: Vec<EdgeKey> = VASE_RIMS
         .iter()
@@ -183,23 +196,6 @@ fn p2_one_call_and_sequential_carry_the_same_face_shapes() {
         .collect();
     let one =
         fillet_edges(&finished("src", src.clone(), tol()), &all, ROLL, tol()).expect("one call");
-    let (mut b, rims) = vase();
-    for &v in &VASE_RIMS {
-        b = fillet_edges(
-            &finished("b", b.clone(), tol()),
-            &rims.rim_in(&b, 0, v),
-            ROLL,
-            tol(),
-        )
-        .expect("sequential")
-        .body
-        .into_body();
-    }
-    assert_eq!(
-        face_shapes(&one.body),
-        face_shapes(&b),
-        "the same closed-form faces either way"
-    );
     let census = |body: &Body<f64>| {
         (
             body.vertices().count(),
@@ -207,7 +203,28 @@ fn p2_one_call_and_sequential_carry_the_same_face_shapes() {
             body.faces().count(),
         )
     };
-    assert_eq!(census(&one.body), census(&b), "the same census either way");
+    let mut down = VASE_RIMS;
+    down.reverse();
+    for (name, order) in [("bottom-up", VASE_RIMS), ("top-down", down)] {
+        let (mut b, rims) = vase();
+        for v in order {
+            b = fillet_edges(
+                &finished("b", b.clone(), tol()),
+                &rims.rim_in(&b, 0, v),
+                ROLL,
+                tol(),
+            )
+            .expect("sequential")
+            .body
+            .into_body();
+        }
+        assert_eq!(
+            makeup(&one.body),
+            makeup(&b),
+            "{name}: the same surfaces and vertex points"
+        );
+        assert_eq!(census(&one.body), census(&b), "{name}: the same census");
+    }
 }
 
 /// **P3 — what the refusal a consumer reads at the request's boundary
@@ -432,8 +449,10 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_no_split() {
 /// `refused`, the fillet of `edges` at `r`, with what builds in its place
 /// asked: its whole text.
 fn answered(body: &AtRestBody<f64>, edges: &[EdgeKey], r: f64, refused: BlendRefusal) -> String {
-    what_builds(body, edges, r, refused, tol(), || false)
-        .render(pncad::geom_brep::recourse::Reading::Build)
+    what_builds(body, edges, (r, pncad::quantity::M), refused, tol(), || {
+        false
+    })
+    .render(pncad::geom_brep::recourse::Reading::Build)
 }
 
 /// `body` finished for a blend door, which takes finished bodies only.

@@ -55,6 +55,8 @@ mod exact_q;
 mod refusal;
 mod span_fixtures;
 
+#[path = "a_circle_reads_its_standing_off_a_torus_to_its_own_digits.rs"]
+mod a_circle_reads_its_standing_off_a_torus_to_its_own_digits;
 #[path = "a_claim_reads_alike_at_every_scalar.rs"]
 mod a_claim_reads_alike_at_every_scalar;
 #[path = "a_drives_table_and_what_is_outside_it.rs"]
