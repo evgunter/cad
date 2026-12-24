@@ -468,7 +468,10 @@ fn a_held_operation_holds_only_what_reads_it() {
 #[cfg(debug_assertions)]
 #[test]
 fn a_run_is_copied_once_for_each_look() {
-    let doc = beside().doc;
+    let doc = ProfileDoc::empty_derived("schedule-looks", Tol::witness());
+    let (doc, _) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, _) = block(doc, (2.0, 3.0), (0.0, 1.0), 1.0);
+    let (doc, _) = block(doc, (4.0, 5.0), (0.0, 1.0), 1.0);
     let order: Vec<RecipeNodeId> = doc.ids().into_iter().collect();
     let copies = |looked_at: &[RecipeNodeId]| {
         let watch: Arc<RunWatch<'static, f64>> = Arc::default();
