@@ -1852,3 +1852,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 07:56Z **PR 10457 merged** (tracker). **The edge along a ruling becomes H, dual:** its body needs a slit that ends on the rod's rim, which cuts a cylinder's visit in two as on a plane; before any byte. Stacked on PR 10376, whose final head (4e4ab8d9dc, unpushed) waits on sweep's fast set.
 
 2026-12-24 07:57Z **PR 10466 opened (the wavy loft's cause 1: a plane read along a spline wall's own image of their edge), H, dual; drawn** at 7901fd53cc. Two spline tests have no verdict yet, run beside the merge base. Brief 58bc235f3ca. The host has six pairs' worth of queue, so this pair runs on my machine once the 10284 and 10363 agents are done.
+
+2026-12-24 07:58Z **The crossing read as a touch, on bodies (meetings lane):** a cavity whose shallow point comes 1e-7 to 1e-6 m out through its block is refused in 15 of 15 cases, but by `ShellWinding` alone; as two solids by `InstanceInterference` alone; the plate and corner by its pierces. So not shown safe: next, the same crossing in one connected shell, and the reading called directly at each tied point.
