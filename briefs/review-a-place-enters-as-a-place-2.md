@@ -1,6 +1,6 @@
 # Review: the blend's reach reads its cells on the value channel, through a bracket half
 
-Common brief: `briefs/reviewer-common.md`. Verification follows `docs/prompts/ci-and-merging.md`: run what can tell you something. The frozen head, the PR and the commits that are this unit's own are in your prompt: the branch stands on PR 10875, which another reviewer reads, so leave that one's files alone except where this one leans on them. Parent row: `work/scalar/from-computed-claims-a-zero-tangent-at-a-dual.md`. Rule: `crates/geom-core/README.md` DL5.1 to DL5.3, and the `Bounds` scope rule in `crates/geom-core/src/real.rs`.
+Common brief: `briefs/reviewer-common.md`. Verification follows `docs/prompts/ci-and-merging.md`: run what can tell you something. The frozen head and the PR are in your prompt. The branch stands on main and holds nothing of PR 10875 (the same row's first unit, in review beside this one); the two meet in one place, the step list of `scripts/gates/from-computed-sites.sh`. Parent row: `work/scalar/from-computed-claims-a-zero-tangent-at-a-dual.md`. Rule: `crates/geom-core/README.md` DL5.1 to DL5.3, and the `Bounds` scope rule in `crates/geom-core/src/real.rs`.
 
 **In one line.** `band_reach` read cells over a face at the scalar `T`, so a cell's corner (a computed `f64`) entered with a tangent of zero; now what is left once the reaches are built runs on `T::Value`, handed there by a new door, `Bounds::on_value` with a `BracketHalf`, and only selections leave.
 
