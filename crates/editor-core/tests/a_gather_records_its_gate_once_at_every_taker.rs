@@ -217,11 +217,9 @@ fn census_queries(marks: &[geom_core::k_stats::Mark]) -> usize {
 /// Before, the first taker at a box lane held the census twice (its own
 /// gate run and the census verdict read's) and the second once.
 ///
-/// What the census verdict read asks of its own (the graft's
-/// session-box ask, [`editor_core`]'s `Framed::graft_into`) is still
-/// logged by whichever taker reads it first, at every lane: borders'
-/// `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`.
-/// So the takers are held to the witness's taker by taker.
+/// What the census verdict read asks of its own (the graft's session-box
+/// ask, [`editor_core`]'s `Framed::graft_into`) every taker logs too, so
+/// the two takers hold one log.
 #[test]
 fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     let tol = Tol::witness();
@@ -241,10 +239,12 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     }
     let expected = held!(&witness);
     assert!(
-        expected[0].1 > 0 && expected[0].1 == expected[1].1,
-        "f64: each taker holds the gather's census once: {} and {} queries",
-        expected[0].1,
-        expected[1].1
+        expected[0].1 > 0,
+        "f64: the first taker holds the gather's census"
+    );
+    assert_eq!(
+        expected[0], expected[1],
+        "f64: the second taker holds what the first does"
     );
     let interval: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
     let budget = DriveConfig::default().symbolic.budget();
@@ -266,14 +266,44 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     }
 }
 
+/// **Four takers of one gather hold one log, one after another and side by
+/// side**, at both plain scalars: each logs what counting the gather asked,
+/// whichever of them asked first.
+///
+/// Red where the counting is logged by its first asker alone: one after
+/// another the first of the four then holds one verdict more than the rest,
+/// and side by side as many of them do as asked before one had answered.
+#[test]
+fn four_takers_of_one_gather_hold_one_log_whoever_asks_first() {
+    fn alike<T: editor_core::eval::OwnRecord>(lane: &str) {
+        let (doc, _, takers) = gathered(touching, 0.01, 4);
+        let run = |parallel| {
+            let opts = EvalOptions {
+                parallel,
+                ..EvalOptions::default()
+            };
+            let ev: Evaluation<T> =
+                evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+            takers.iter().map(|&t| record(&ev, t)).collect::<Vec<_>>()
+        };
+        let serial = run(false);
+        for (how, takers) in [("one after another", &serial), ("side by side", &run(true))] {
+            for (k, log) in takers.iter().enumerate() {
+                assert_eq!(log, &serial[0], "{lane}, {how}: taker {k}");
+            }
+        }
+    }
+    alike::<f64>("f64");
+    alike::<Interval>("Interval");
+}
+
 /// **A read of a gather's census verdict asks its gate nothing of its
 /// own**, at every lane: it logs at the box scalars what it logs at
 /// `f64`, none of the gate's decisions, and there the gate runs once for
 /// the read and the taker after it together, the taker relogging that
 /// run's record whole (borders'
 /// `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`,
-/// for a `⊔`'s gate; the read's own session-box ask is still its first
-/// reader's).
+/// for a `⊔`'s gate; what the read asks of its own every reader logs).
 ///
 /// The gate runs are counted on this thread (`topo::gates_on_this_thread`,
 /// a per-thread instrument). That is every run here: the evaluation is
@@ -365,14 +395,14 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 }
 
 /// **A leaf is not parted by the pairs its wider boxes let through.** Over
-/// a leaf 0.06 rad wide at `-0.35` the census is handed pairs of edges and
+/// a leaf 0.1 rad wide at `-0.35` the census is handed pairs of edges and
 /// faces the witness's boxes pass by. It decides each apart, which leaves
 /// nothing on the record (`geom_core::k_stats::read_candidate`), so the
-/// leaf holds the witness's record. With the read
-/// door shut one such pair is undecided over the leaf and apart at the
-/// witness: its escalation stays, and the drive splits the leaf. Red with
-/// a pair read apart kept (more verdicts than the witness's), and with an
-/// undecided one dropped.
+/// leaf holds the witness's record. With the read door shut, some pairs of
+/// edges are undecided over the leaf and apart at the witness: each stays
+/// on the record with its escalation and its name, and the drive splits the
+/// leaf. Red with a pair read apart kept (more verdicts than the
+/// witness's), and with an undecided one dropped.
 #[test]
 fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     use editor_core::analysis::{BoxAxis, ParamBox};
@@ -386,7 +416,7 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
         &EvalOptions::default(),
         tol,
     );
-    let (lo, hi) = (-0.38, -0.32);
+    let (lo, hi) = (-0.40, -0.30);
     let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
     let opts = EvalOptions {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
@@ -401,11 +431,14 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
                 evaluate(&doc, None, &CancelToken::new(), &opts, tol)
             })
             .0;
-        let at = |ev: &Evaluation<Sym<Interval>>| {
-            let stand = ev.stand(takers[0]).expect("the taker builds");
-            stand.escalations().len()
-        };
-        let escalations = at(&ev);
+        let stand = ev.stand(takers[0]).expect("the taker builds");
+        let escalations = stand.escalations().len();
+        let undecided = stand
+            .marks()
+            .iter()
+            .filter_map(geom_core::k_stats::Mark::candidate)
+            .filter(|(read, _)| *read == geom_core::k_stats::CandidateRead::Undecided)
+            .count();
         if door == "open" {
             assert_eq!(escalations, 0, "door open: the leaf decides everything");
             assert_eq!(
@@ -414,7 +447,10 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
                 "door open: the leaf holds the witness's record"
             );
         } else {
-            assert!(escalations > 0, "door shut: the undecided pair stays");
+            assert!(
+                escalations > 0 && undecided > 0,
+                "door shut: an undecided pair stays: {escalations} escalations, {undecided} named"
+            );
         }
     }
 }

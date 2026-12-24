@@ -354,6 +354,8 @@ mod a_tangent_joint_on_near_concentric_carriers;
 mod a_thin_cap_keeps_its_digits;
 #[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
+#[path = "a_thin_plug_in_a_pipes_wall_is_read.rs"]
+mod a_thin_plug_in_a_pipes_wall_is_read;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
@@ -1245,6 +1247,8 @@ mod sign_walk_plus_v;
 
 #[path = "shell_census_is_thread_count_invariant.rs"]
 mod shell_census_is_thread_count_invariant;
+#[path = "shell_pipe_tee.rs"]
+mod shell_pipe_tee;
 #[path = "shell_winding_curved.rs"]
 mod shell_winding_curved;
 
@@ -1731,6 +1735,8 @@ mod sphere_aims_reader_ties;
 mod volume_premises_door_bodies;
 #[path = "volume_premises_over_a_box.rs"]
 mod volume_premises_over_a_box;
+#[path = "walls_that_share_a_side.rs"]
+mod walls_that_share_a_side;
 
 #[path = "fallback_rows_review.rs"]
 mod fallback_rows_review;
