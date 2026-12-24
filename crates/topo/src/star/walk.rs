@@ -14,6 +14,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
 use super::departure::Departure;
+use super::place::{Around, dividers};
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
     SlitTips, WithinSectorRead, apex_corner_shape, apex_extrema_inside, apex_over_half_turn,
@@ -70,6 +71,9 @@ pub(crate) struct Divider<T: Real> {
     /// whose far side the walk cannot bound
     /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
+    /// Whether [`super::place()`] put it where it stands clear of every edge
+    /// and plane read beside it.
+    clear: bool,
 }
 
 impl<T: Decide> Divider<T> {
@@ -85,11 +89,26 @@ impl<T: Decide> Divider<T> {
                 None => Some(Vec3::zero()),
             },
             reach,
+            clear: false,
+        }
+    }
+
+    /// The divider, placed clear of all that is read beside it.
+    fn placed(self) -> Self {
+        Self {
+            clear: true,
+            ..self
         }
     }
 }
 
 impl<T: Real> Bound<T> {
+    /// Whether the bound is a divider that [`super::place()`] put clear of
+    /// every edge and plane read beside it.
+    pub(crate) fn clear(&self) -> bool {
+        matches!(self.leaves, Leaves::Divider(d) if d.clear)
+    }
+
     /// Whether the bound is an edge, not a divider.
     pub(crate) fn real(&self) -> bool {
         matches!(self.leaves, Leaves::Edge(_))
@@ -224,6 +243,38 @@ pub(crate) enum StarFault {
     Shape(FaceKey, SectorFault),
     /// Whether a datum's extremum lies inside a sector is in the band.
     Cut(FaceKey, Escalation<WithinSectorRead>),
+}
+
+impl<T: Decide> Sector<T> {
+    /// The directions the corner from `end` to `start` is divided at,
+    /// clear of `around` ([`dividers`]), from its end: turned from the
+    /// start about the face's normal, or at a cone's apex round its axis.
+    fn divided(
+        &self,
+        end: Vec3<T>,
+        start: Vec3<T>,
+        around: &Around,
+        band: Band,
+    ) -> Option<Vec<Vec3<T>>> {
+        let reach = self.seam.length().middle()?;
+        let ray = |angle: f64| {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: the turn a divider was placed at, any of which divides the corner
+            let angle = T::from_f64(angle);
+            match self.at {
+                StarFace::Tangent(normal) => {
+                    start * angle.cos() + normal.vec().cross(start) * angle.sin()
+                }
+                StarFace::Apex(apex) => apex.ruling_from(start, angle),
+            }
+        };
+        Some(
+            dividers(around, ray, end, (reach, band))?
+                .into_iter()
+                .map(ray)
+                .collect(),
+        )
+    }
 }
 
 impl<T: Real> Star<T> {
@@ -420,6 +471,76 @@ impl<T: Decide> Star<T> {
             star.sectors.extend(corner.sectors);
         }
         Ok(star)
+    }
+
+    /// The star's dividers, each by the index of the edge before it, its
+    /// corner's.
+    pub(super) fn dividers(&self) -> impl Iterator<Item = (usize, &Bound<T>)> {
+        let mut corner = 0;
+        self.bounds
+            .iter()
+            .enumerate()
+            .filter_map(move |(k, bound)| {
+                if bound.real() {
+                    corner = k;
+                }
+                (!bound.real()).then_some((corner, bound))
+            })
+    }
+
+    /// The corners with a divider in doubt ([`Around::doubts`]), as
+    /// [`Self::dividers`] names them.
+    pub(super) fn doubted(&self, around: &Around, band: Band) -> Vec<usize> {
+        let doubts = |(corner, bound): (usize, &Bound<T>)| match bound.leaves {
+            Leaves::Divider(d) => around
+                .doubts(bound.dir.get(), d.section, d.seam, band)
+                .then_some(corner),
+            Leaves::Edge(_) => None,
+        };
+        let mut corners: Vec<usize> = self.dividers().filter_map(doubts).collect();
+        corners.dedup();
+        corners
+    }
+
+    /// The corners `doubted` cut again, clear of `around`
+    /// ([`super::place`]).
+    pub(super) fn recut(&mut self, around: &Around, doubted: &[usize], band: Band) {
+        let n = self.bounds.len();
+        let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        let mut k = 0;
+        while k < n {
+            let (own, sector) = (self.bounds[k], self.sectors[k]);
+            let cuts = self.bounds[k + 1..]
+                .iter()
+                .take_while(|b| !b.real())
+                .count();
+            let next = self.start(k + cuts).dir;
+            let placed = match self.bounds.get(k + 1).map(|b| b.leaves) {
+                Some(Leaves::Divider(was)) if doubted.contains(&k) => sector
+                    .divided(own.dir.get(), next.get(), around, band)
+                    .map(|dirs| {
+                        let n = match sector.at {
+                            StarFace::Tangent(normal) => Some(normal.vec()),
+                            StarFace::Apex(_) => None,
+                        };
+                        let bound = |dir: Vec3<T>| Bound {
+                            he: own.he,
+                            dir: UnitVec3::squared(dir),
+                            leaves: Leaves::Divider(
+                                Divider::of(&sector, dir, n, was.reach).placed(),
+                            ),
+                        };
+                        dirs.into_iter().map(bound).collect::<Vec<_>>()
+                    }),
+                _ => None,
+            };
+            bounds.push(own);
+            // A corner no new divider reads clear in is left as it was.
+            bounds.extend(placed.unwrap_or_else(|| self.bounds[k + 1..=k + cuts].to_vec()));
+            sectors.resize(bounds.len(), sector);
+            k += 1 + cuts;
+        }
+        (self.bounds, self.sectors) = (bounds, sectors);
     }
 
     /// **The star refined against `datums`** (module docs of

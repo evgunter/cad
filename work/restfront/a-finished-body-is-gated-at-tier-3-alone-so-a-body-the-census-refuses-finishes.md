@@ -118,3 +118,13 @@ Moved from RESTGATE to RESTFRONT on 2026-11-20, by `git mv`, when RESTGATE merge
   Boolean all answer. PR 10571 decides a fold before the cut, so the loft
   will not make one. A body cut by hand, or imported cut, still can be.
   (LOFTMATCH orchestrator)
+
+- **A boss on a slab's corner beside a 300 ε edge** (2026-12-24, SECTARMS,
+  PR 10478). `review_arm_vs_reach_probes::review_tilted`, turned by 0.05
+  about `x`: main refused every op at a corner's divider, and they build
+  now, each volume within 3e-17 of an exact clip of the two prisms. Tier 3
+  passes. Tier 3′ cannot decide `A ∖ B`
+  (`BoundaryCrossesItselfUndecided`, `PieceInBand`, 6e-6 from the corner),
+  nor `B ∖ A` at θ > 0 (`CensusUndecidable`, `MayOverlap`, its two solids
+  touching at the corner). The bodies are right and the census undecided,
+  as at the row's older pose turned by −0.05 about `y`.

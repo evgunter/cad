@@ -35,6 +35,17 @@
 //! divider bends as its face's normal section along it, a ruling is
 //! straight.
 //!
+//! Those dividers are where a corner is cut with nothing read beside it. A
+//! divider is no geometry, so a verb places its corners' before it reads a
+//! side: [`place()`] cuts a corner again, wherever a reader may not decide
+//! a side of the walk's cut, in the widest gap that the edges and faces it
+//! is read beside leave ([`Around`]: the splitting plane, the pierced
+//! face, every star of both operands at the point), so a clean crossing is
+//! not read in band of a direction chosen here; a corner whose reach is
+//! too short for that keeps the walk's. The set belongs to the point, and
+//! one star is placed for all of a vertex's readings, so its cuts fall in
+//! the same pieces in each.
+//!
 //! A vertex within the band of a cone face's axis but off its apex has
 //! neither a decided tangent plane nor an apex there, and the walk refuses
 //! it as one fault ([`StarFault::NearAxis`]), which each verb maps into
@@ -171,10 +182,12 @@ mod cut;
 mod departure;
 
 mod order;
+mod place;
 mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
 pub(crate) use departure::{Behind, Departure};
 pub(crate) use order::{Ties, Turn, before, germ_order, leaned, same_sense, turn};
+pub(crate) use place::{Around, place};
 pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};

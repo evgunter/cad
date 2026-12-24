@@ -47,7 +47,7 @@ fn cylinder(phi: f64, tol: Tol) -> AtRestBody<f64> {
 /// reading wanted is `Built`. It is here so the poses that do it are a
 /// pin and not a panic: `the_seam_split_census_reads_no_side_inside_out`
 /// holds which they are, [`read`] how wide they stop
-/// ([`FLOOR_STOP_PAD`]), and
+/// ([`FLOOR_STOPS`]), and
 /// `a_seam_split_a_hair_off_tangency_reads_no_side_inside_out` that its
 /// family has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,10 +61,10 @@ enum Read {
 }
 
 /// The volume half-width (m³) an [`Read::Unsettled`] pose's sliver side
-/// stops at, about a volume of 2.67e-10: a pin of what is read at ε 1e-9,
-/// held to 1% either way. The wanted measure meets the pinned resolution
+/// stops at, by the pose's tilt `ψ`: 2600 volumes at `5·10⁻⁷`. A pin of
+/// what is read at ε 1e-9, held to 1% either way. The wanted measure meets the pinned resolution
 /// (work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md).
-const FLOOR_STOP_PAD: f64 = 7.039_484e-7;
+const FLOOR_STOPS: [(f64, f64); 2] = [(5e-7, 7.039_484e-7), (1e-6, 2.491_118e-7)];
 
 impl Read {
     /// One letter per reading, for the census's line.
@@ -84,7 +84,7 @@ impl Read {
 /// wall's tangent plane, its origin `l` along the rim's tangent, reads
 /// ([`Read`]). A side returned that tier 3 refuses, sides that miss `π`,
 /// a measure that stops short of the pinned resolution anywhere but its
-/// floor or at any width but [`FLOOR_STOP_PAD`], a side refused at rest
+/// floor or at any width but its [`FLOOR_STOPS`], a side refused at rest
 /// on anything but the ellipse's rounding or inside out, or a refusal
 /// the at-rest gate should have made, panics.
 fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
@@ -125,9 +125,10 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
                 }
             }
             if unsettled {
+                let pinned = FLOOR_STOPS.iter().find(|(tilt, _)| *tilt == psi);
                 assert!(
-                    (pad - FLOOR_STOP_PAD).abs() <= 1e-2 * FLOOR_STOP_PAD,
-                    "{pose}: the measure stops {FLOOR_STOP_PAD:e} wide as pinned, got {pad:e}"
+                    pinned.is_some_and(|(_, wide)| (pad - wide).abs() <= 1e-2 * wide),
+                    "{pose}: the measure stops as wide as pinned ({pinned:?}), got {pad:e}"
                 );
                 assert!(
                     (volume - PI).abs() <= pad + 1e-6,
@@ -286,15 +287,16 @@ fn the_seam_split_census_reads_no_side_inside_out() {
         );
     }
     assert!(inside_out.is_empty(), "no side reads inside out");
-    // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` off tangency, at
-    // both offsets and either normal, builds both sides and a side's
+    // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` and `10⁻⁶` off
+    // tangency, at both offsets and either normal, builds both sides and a side's
     // measure stops at its floor short of the pinned resolution. The
     // wanted reading is `Built`, the resolution met:
     // work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md
     let floor_stops: Vec<(u32, f64, f64, f64)> = if tol.eps() == 1e-9 {
-        [0.0, 0.1]
+        FLOOR_STOPS
             .into_iter()
-            .flat_map(|l| [1.0, -1.0].map(|sign| (1, 5e-7, l, sign)))
+            .flat_map(|(psi, _)| [0.0, 0.1].map(|l| (psi, l)))
+            .flat_map(|(psi, l)| [1.0, -1.0].map(|sign| (1, psi, l, sign)))
             .collect()
     } else {
         Vec::new()

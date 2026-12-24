@@ -90,6 +90,14 @@ fn boss(s: f64, theta: f64) -> [(f64, f64); 4] {
     ]
 }
 
+/// [`boss`] with its far corner at `(0.4, 0.3)`: the edge to it from the
+/// long edge's end is square to the hole's edge that it crosses, to
+/// within `θ²`.
+fn square_boss(s: f64, theta: f64) -> [(f64, f64); 4] {
+    let [o, p, _, r] = boss(s, theta);
+    [o, p, (0.4, 0.3), r]
+}
+
 /// The area of [`boss`] outside [`hole`]: the triangle between the long
 /// edges, out to where the boss's next edge crosses the hole's.
 fn poking(s: f64, theta: f64) -> f64 {
@@ -196,5 +204,28 @@ fn two_slabs_beside_a_short_arm() {
                 holds(&row, r, want);
             }
         }
+    }
+}
+
+/// **A boss whose edge crosses the hole's square to it**: where it does,
+/// the plate's top has a straight corner, and the boss's edge lies
+/// within `10ε` of square to it at the tenth of a unit the two are read
+/// at, `θ = 10√ε`. Square to the edge is where the star cuts a straight
+/// corner nothing is read beside; the cut is no edge of the plate's, so
+/// each op builds.
+///
+/// Mutant: cutting the corner square to its edge refuses the unions,
+/// `Coincidence(Sectors)`.
+#[test]
+fn a_boss_crossing_a_holes_edge_square_to_it() {
+    let s = 300.0 * tol().eps();
+    let theta = 10.0 * tol().eps().sqrt();
+    let quad = square_boss(s, theta);
+    let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let plate = prism(&[&square, &hole(s)], -0.5, 0.5);
+    let b = prism(&[&quad], 0.0, 1.0);
+    let v = (area(&quad), (4.0 - area(&hole(s))) * 0.5, 0.0);
+    for (op, r, want) in every_op_both_orders(&b, &plate, v, tol()) {
+        holds(op, r, want);
     }
 }

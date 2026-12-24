@@ -713,6 +713,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_divider_stands_clear_of_its_partner.rs"]
+mod a_divider_stands_clear_of_its_partner;
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
 #[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]

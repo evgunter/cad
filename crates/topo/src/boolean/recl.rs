@@ -404,7 +404,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 // dropped sector's direction names the piece of the kept
                 // face over it, wherever the join divides that face after;
                 // the kept sector's own may lie in another piece.
-                let inside = super::fate::bisector(other, band)?;
+                let inside = super::fate::inside(other, Some(own), band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,
                     dropped: super::fate::SectorAt {

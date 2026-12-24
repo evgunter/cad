@@ -933,7 +933,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .map(|n| crate::star::Datum::Plane(n.vec()))
         .into_iter()
         .collect();
-    let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, band)?;
+    let sectors = build_sectors(
+        orbit_body,
+        piercing,
+        vertex,
+        tips,
+        &crate::star::Around::plane(n_pierced.vec()),
+        &datum,
+        band,
+    )?;
     let n = sectors.len();
     // At a cone's apex the corner is subdivided by the pierced face's
     // tangent plane, and each germ is the face pair's section node's
@@ -1307,7 +1315,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                let inside = super::fate::bisector(s, band)?;
+                let inside = super::fate::inside(s, None, band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: pierced_op,
                     dropped: super::fate::SectorAt {
@@ -6235,6 +6243,7 @@ mod tests {
             Operand::A,
             vertex,
             &crate::sector_shape::SlitTips::default(),
+            &crate::star::Around::plane(Vec3::<f64>::unit_z()),
             &[],
             band,
         )
