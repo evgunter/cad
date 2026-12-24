@@ -4,6 +4,8 @@ kind: issue
 title: A plane cutting a slender cone nearly along its wall stores its ellipse at the vertex by the apex
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 Filed by ONEROUND's admission-floor unit (PR 9580), from its sweep of
@@ -33,6 +35,37 @@ parameter starts at a vertex: five rows went red at 1e-9, among them
 `the_envelope_covers_an_admitted_slant_error` (check
 `EnvelopeTerm(FidelityU)`), and
 `a_section_turned_at_interval_certifies_at_its_enclosures_width`.
+
+**Where it stands, by a reader's arithmetic** (PR 9580, delta read 2,
+`7ccd20cb`). For a cone of radius `r` at the piece and half-angle `α`, cut
+by a plane leaning `θ > α` from the axis, the vertex is `r/(θ + α)` up the
+axis. It passes a bound `B` only where the apex stands more than `2B` off
+and `α < θ < r/B − α`: a cut within about 1e-6 rad of a generator at the
+731 km of ε = 1e-9, by the other reader (`a872c582`). At the site, the
+section asked at a ball of radius `2r + 10` about the piece:
+
+| ε | radius | apex off | lean | the door |
+|---|---|---|---|---|
+| 1e-9 | 10 m | 2,000 km | 7e-6 rad | refuses, 102 km past |
+| 1e-9 | 10 m | 1,000 km | 1.5e-5 rad | admits |
+| 1.37e-12 | 0.5 m | 2,500 m | 2.5e-4 rad | refuses, 109 m past |
+| 1.37e-12 | 5 m | 5,000 m | 3e-3 rad | refuses, 248 m past |
+| 1.37e-12 | 0.5 m | 1,250 m | 5e-4 rad | admits |
+
+**Neither reader built a body that reaches it.** One tried 26 leaning cuts
+(13 poses, intersect and subtract, both ε, vertices from 227 m to 1,667 km
+off): each was refused before this door, not compared with main. The other
+cut the tank, the tube and the column thirteen ways each: every outcome is
+the same with the door off.
+
+**Beside it, two equal cylinders' ellipse**
+(`crates/geom-brep/src/pair_section/cylinders.rs`) is held at its centre,
+the axes' crossing, with a larger semi-axis of `r/sin(φ/2)` at a crossing
+angle `φ`. Two rods of radius 1 m pass the least ε's 1,002 m under about
+2 mrad by the semi-axis alone, and 731 km at 1e-9 under about 3 µrad. The
+probe of crossing rods (`analysis/oneround/admission-floor/COUNT.md`) found
+none that main builds and the door refuses, at angles from 1e-6 to 0.5; it
+was not aimed at that angle and radius.
 
 ## What would close it
 

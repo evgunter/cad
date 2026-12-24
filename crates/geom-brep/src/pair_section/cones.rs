@@ -4,8 +4,8 @@
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
 //! region, save a coaxial cylinder's circles, which the closed form
-//! lists unless the region is decided clear of them along the cone's axis,
-//! and which are listed whole.
+//! lists whole, save one the region is decided clear of along the cone's
+//! axis or whose ball lies outside the region.
 //!
 //! The pose reads, in order: each operand's convention (a cone's
 //! half-angle strictly inside a right angle, a cylinder's radius
@@ -471,6 +471,11 @@ impl<T: Decide> ConeRuledPose<T> {
     /// on that nappe. With the axes up to the band's zero `ε` apart the
     /// section stands up to `ε·cot α` along the axis from the circle, so
     /// the region is decided clear of that whole span.
+    ///
+    /// A circle listed is listed whole; one whose ball lies outside the
+    /// region is not listed. The circle on the far nappe of a slender cone
+    /// stands twice the apex's distance off, so leaving it out here is what
+    /// keeps a piece at one nappe from holding an edge at the other.
     fn coaxial_wall(
         cone: &Surface<T>,
         wall: &Surface<T>,
