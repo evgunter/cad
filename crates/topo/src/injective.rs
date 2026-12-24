@@ -43,7 +43,10 @@
 //!   sign over the cell, its sagitta at tier 3's run past the band
 //!   ([`curving`], [`curves_off`]). Across an end between two spline faces,
 //!   which have no such carrier, the quadric midway between them, each face
-//!   bending off it to its own side ([`quadric`]). At the vertex of a lens ([`lens`]),
+//!   bending off it to its own side ([`quadric`]); and across a crease of
+//!   theirs beside a vertex where it closes to a cusp, that quadric chosen at
+//!   the vertex, on tier 3's tie between their rims there
+//!   ([`closing_crease`]). At the vertex of a lens ([`lens`]),
 //!   two quadric faces between the same two conic arcs, tangent there,
 //!   the pencil ([`pencil`]): on one face the other's quadric is the
 //!   product of the two arcs' planes, each signed at first order, up to a
@@ -529,11 +532,12 @@ geom_core::decisions! {
         SecondOrder,
         /// Two faces at a tangent edge overlap only within the band.
         ///
-        /// The depth beside a tangent edge read by the quadric
-        /// ([`quadric`]), metres: how far the two faces' first derivatives
-        /// off the separator on the edge could carry them past it, each
-        /// onto its other side, before their bends overtake, the two
-        /// summed. `Zero` is conceded.
+        /// The depth read by the quadric ([`quadric`]) beside a tangent
+        /// edge, or a crease beside the vertex it closes to a cusp at,
+        /// metres: how far the two faces' first derivatives off the
+        /// separator on the edge, each where it runs against its face's
+        /// bend, could carry them past it, each onto its other side, before
+        /// their bends overtake, the two summed. `Zero` is conceded.
         EndDepth,
         /// A projected chart is one-to-one.
         ///
@@ -3284,7 +3288,8 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
     ) == Some(Sign::Positive)
 }
 
-/// **What the second-order arm at a tangent edge read** ([`second_order_edge`]).
+/// **What the second-order arm at a tangent edge read** ([`second_order_edge`]),
+/// or beside the vertex a crease closes at ([`closing_crease`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EndRead {
     /// A separator parts the two faces: one's carrier, which every piece of
@@ -3386,6 +3391,86 @@ fn second_order_edge(
     }
 }
 
+/// **Two spline faces across a crease that closes to a cusp at a vertex both
+/// cells hold** ([`quadric::parted_at`]), where no first-order separator
+/// parts them: their opening there is less than either face's bend over any
+/// cell.
+///
+/// **It rests on a fact of tier 3's**: a tie at the vertex between a rim of
+/// one face and a rim of the other ([`rims_tied`]), neither the crease,
+/// which says the two leave it along one ray and part at second order. The
+/// tangency is the body's, and with no such fact nothing is read
+/// (`crates/topo/README.md`, "Whose tangency is it?").
+///
+/// Read only where the crease is the one edge the pair is near, and each
+/// face presents its part by one rectangle with one side on it alone.
+/// - **A closed crease is not read**: both its ends are at the vertex, and
+///   the tie does not say which of them closes.
+/// - **Nor is a face that uses the crease twice**: that is a face against
+///   itself, whose two cells may lie on one side of the crease. They bend one
+///   way, which would refuse a sound pair at once.
+/// - **Nor is a face that is no spline**, by the quadric itself.
+///
+/// [`EndRead::Undecided`] for each of these, as where a smaller cell may
+/// serve, and the pair goes on; [`EndRead::Never`] is the quadric's alone.
+fn closing_crease(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    (px, py): (&Presentation<'_>, &Presentation<'_>),
+    classes: &EdgeClasses,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> EndRead {
+    let unread = EndRead::Undecided;
+    let &[(edge, Some(crate::EdgeClass::Crease(_)))] = classes else {
+        return unread;
+    };
+    let ends = |p: &Piece<'_>| {
+        let rim = p.boundary.edges.iter().find(|r| r.key == edge)?;
+        (!seam(rim) && !closed(rim)).then_some(rim.ends)
+    };
+    let (Some(ends), Some(_), Some(extent)) = (ends(x), ends(y), extent) else {
+        return unread;
+    };
+    let (Presentation::Of(px), Presentation::Of(py)) = (px, py) else {
+        return unread;
+    };
+    let beside = |p| sided(p, |zero| along_only(zero, edge, |e| *e == edge));
+    let (Some(qx), Some(qy)) = (beside(px), beside(py)) else {
+        return unread;
+    };
+    let reads: Vec<EndRead> = ends
+        .into_iter()
+        .filter(|v| x.local.vertices.contains(v) && y.local.vertices.contains(v))
+        .filter(|&v| rims_tied(x, y, v, edge))
+        .filter_map(|v| x.boundary.vertices.get(&v))
+        .map(|&at| quadric::parted_at(qx, qy, at, extent, band))
+        .collect();
+    [EndRead::Parted, EndRead::Never]
+        .into_iter()
+        .find(|read| reads.contains(read))
+        .unwrap_or(unread)
+}
+
+/// Whether tier 3 kept a tie at `v` between an edge of `x`'s face and one of
+/// `y`'s, neither the crease `edge` the two share.
+fn rims_tied(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, edge: EdgeKey) -> bool {
+    let of = |p: &Piece<'_>, e| e != edge && p.boundary.index(e).is_some();
+    tie_between(x.boundary, v, |e| of(x, e), |e| of(y, e)).is_some()
+}
+
+/// A rectangle whose zero is a side that `on` holds of, as the quadric reads
+/// it.
+fn sided<'p, 'a>(
+    p: &'p Presented<'a>,
+    on: impl Fn(&Zero) -> bool,
+) -> Option<quadric::Beside<'p, 'a>> {
+    match p.zero {
+        Zero::Side(side, _) if on(&p.zero) => Some(quadric::Beside { p, side }),
+        _ => None,
+    }
+}
+
 /// **Two spline faces across an end, read by the quadric between them**
 /// ([`quadric::parted`]), each presented by one rectangle with one side
 /// along `edge` ([`tangent_along`]).
@@ -3422,15 +3507,7 @@ fn between_splines(
     if unread(qx) || unread(qy) {
         return EndRead::Never;
     }
-    let beside = |p| -> Option<quadric::Beside<'_, '_>> {
-        let p: &Presented<'_> = p;
-        match p.zero {
-            Zero::Side(side, _) if tangent_along(&p.zero, edge, classes) => {
-                Some(quadric::Beside { p, side })
-            }
-            _ => None,
-        }
-    };
+    let beside = |p| sided(p, |zero| tangent_along(zero, edge, classes));
     match (beside(qx), beside(qy)) {
         (Some(x), Some(y)) => quadric::parted(x, y, extent, band),
         _ => EndRead::Undecided,
@@ -3476,12 +3553,7 @@ fn tangent_along(
     edge: EdgeKey,
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
 ) -> bool {
-    let along = match zero {
-        Zero::Side(_, a) => a,
-        Zero::Curve(_, c) => &c.along,
-        _ => return false,
-    };
-    let tangent = |e: &EdgeKey| {
+    along_only(zero, edge, |e| {
         classes.iter().any(|(k, class)| {
             k == e
                 && matches!(
@@ -3489,8 +3561,18 @@ fn tangent_along(
                     Some(crate::EdgeClass::End(_) | crate::EdgeClass::Seam)
                 )
         })
+    })
+}
+
+/// Whether a side or curve zero lies along `edge`, and `of` holds of every
+/// edge it lies along.
+fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool {
+    let along = match zero {
+        Zero::Side(_, a) => a,
+        Zero::Curve(_, c) => &c.along,
+        _ => return false,
     };
-    zero.along(edge) && along.edges.iter().all(tangent)
+    zero.along(edge) && along.edges.iter().all(of)
 }
 
 /// **The second-order arm at a vertex the pair shares alone, where an
@@ -5581,7 +5663,7 @@ type HalfLine<'a> = (&'a Rim, &'a Use, Iso);
 /// certified, or that holds no line, makes its vertex no chart corner.
 fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
     let mut meet: BTreeMap<VertexKey, Vec<Option<HalfLine<'_>>>> = BTreeMap::new();
-    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
+    for r in b.edges.iter().filter(|r| !seam(r)) {
         for u in &r.uses {
             for v in r.ends {
                 let line = u
@@ -23814,11 +23896,23 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    other face as their pencil: at a lens, where both faces are stuck and
 ///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
 ///    where they share one arc, last of all, its plane and one read off the
-///    carriers ([`arc_pencil`]).
+///    carriers ([`arc_pencil`]);
+/// 7. where 1 to 5 part nothing, and before the last of 6: across a seam,
+///    the second-order arm ([`seam_parted`]); across a crease of two spline
+///    faces beside the vertex it closes to a cusp at, the quadric between
+///    them ([`closing_crease`]).
+///
+/// Three more readings bring no separator of their own. They ask those of 2
+/// to 5 of a face presented another way:
+/// - a corner at a vertex shared alone in pieces, before the faces are read
+///   as stuck there ([`cut_apart`]);
+/// - a corner's curve over its other axis ([`across_the_line`]);
+/// - a piece whose zero is a shared vertex alone, parted there
+///   ([`parted_at_its_vertex`]), and a face at a notch in two pieces
+///   ([`notch_apart`]).
 ///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
-/// reads it alone ([`second_order_edge`]). Across a seam the arm is read
-/// last, where none of these parts the pair ([`seam_parted`]).
+/// reads it alone ([`second_order_edge`]).
 ///
 /// A face is presented through [`present`], so a sphere face the stored
 /// chart leaves unread is presented in the pose of one of its circles
@@ -23853,7 +23947,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// arm, or the first-order separators in a smaller cell, may part it.
 /// The arm itself refuses at once where no smaller cell can bring what it
 /// reads: no run, or two faces with no analytic carrier that the quadric
-/// between them does not part or read there ([`EndRead::Never`]).
+/// between them does not part or read there ([`EndRead::Never`]). So does a
+/// closing crease the quadric does not part at its vertex.
 ///
 /// **That refusal fires on no body today**: a fail-closed defence, not a
 /// reading. Tier 3 keeps a tie only where the funnel decided its sagitta
@@ -24607,6 +24702,20 @@ fn first_order(
     }
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
+    }
+    match closing_crease(x, y, (px, py), &classes, extent, band) {
+        EndRead::Parted => return Outcome::Certified { corner: false },
+        // Every cell that holds the vertex reads it so, and some pair of
+        // cells holds it at every depth.
+        EndRead::Never => {
+            return Outcome::Refuse(EngineRefusal::Uncertified {
+                a: x.face,
+                b: y.face,
+                shared,
+                arm: CertificateArm::SecondOrder,
+            });
+        }
+        EndRead::Undecided => {}
     }
     // A node of one shared arc: the pencil with its second plane read off
     // the carriers, a carrier arm, under separator 1's own guard.
