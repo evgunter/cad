@@ -7,6 +7,7 @@ opened: 2026-11-21
 priority: P2
 cost: M
 closed: 2026-12-24
+branch: oneround/nappe-beside-its-apex
 ---
 
 
@@ -16,8 +17,16 @@ Found by SECTCONE's `the-search-certificate-reads-limb-two-through-the-edge-read
 
 **What would close it:** a Face reading's apex part bounds the distance to its own nappe, or refuses. Pin a carrier on the opposite nappe that the Face reading must refuse.
 
+**How far it reached.** On main the edge's own door certified a ruling run
+`1.1` ε, `35` ε and 1 mm past the apex, as the section of the cone and a
+plane through its axis. In a body, a cone notched along a ruling with the
+notch's tip past the apex, the edge certified alike, and tier 3 then refused
+the body by the apex lying inside an edge. So on that body the false
+certificate did not reach a finished one.
+
 **Closed.** A nappe's part is read by `Meters::nappe_reading`, which adds
 to `√|f|` twice the part's depth behind the apex's plane, so a carrier on
 the other nappe reads its distance from the face's own
 (`limb_bound_rows::a_ruling_run_past_its_apex_is_read_from_its_own_nappe`,
-`limb_bound_rows::a_nappes_reading_is_over_its_parts_distance`).
+`limb_bound_rows::a_nappes_reading_is_over_its_parts_distance`,
+`a_slit_tip_past_the_apex_is_on_the_wall_only_within_eps` in `topo`).

@@ -69,5 +69,5 @@ three bounds, each true of the part (`Meters::nappe_reading`):
 The two rulings above are told as `3.2e-6` m and `7.7e-7` m, and the ruling
 into the apex certifies at either last bit. `√|f|` alone, the reading where
 no lever was positive, was the double cone's distance
-(`work/pcert/a-face-limb-two-reading-clears-a-carrier-on-the-other-nappe.md`).
+(`work/oneround/a-face-limb-two-reading-clears-a-carrier-on-the-other-nappe.md`).
 Rows: `pcurve_cache/limb_bound_rows.rs`.
