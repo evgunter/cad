@@ -282,3 +282,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10725 merged** (644bbd8364): a Boolean glues two faces only where they meet. All 6,632 of its hosted kernel rows passed at three ε. `attempts/pair-walk` (PR 10503) is unblocked, and re-pins the tilted-cut rows that are red on main; PR 10859's lane found a fifth, `review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided`.
 - PR 10859's cure at an extreme, measured over 1.7 million poses: no pose that builds is refused, and only the wording of a refusal changes, within 1e-14 of the extreme. Its lane is on `attempts/spans-apart` (`SpanClear`), stacked on it. The end's run is priced M and waits, since four open PRs are in `carrier_distance.rs`.
+
+2026-12-24, 22:45Z
+
+- **PR 10503's fix pass is in** (d31a1668f0 pushed): all eleven items answered, 1,600 draws with none parted, and 45 leaves of the pocket cut certify with every member checked on its witness's record. The pass is large and brings a mechanism of its own (`k_stats::leave_once`: a frame holds a shared reading once), so it gets one more review, of the pass alone, on the head with PR 10725 merged.
