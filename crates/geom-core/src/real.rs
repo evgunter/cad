@@ -2178,6 +2178,18 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// wrappers. At a dual it says its value was defined; it does not
     /// make a dual certify ([`CertifiedEnclosure`]).
     fn ends(self) -> Option<crate::Ends>;
+
+    /// **Runs a reading on the value channel**, whose bracket is this
+    /// scalar's own: the same numbers, so whoever may read `Self`'s may
+    /// read [`Real::Value`]'s, and nobody else reaches it by this door.
+    /// It is a method and not a bound on `Value` because `Bounds` cannot
+    /// name its own `Value`'s `Bounds` as a supertrait (a cycle).
+    ///
+    /// The clause a half is run under, `where T::Value: Bounds`, is no
+    /// seam of its own and carries no marker: whoever calls this holds
+    /// `T: Bounds`, whose site is marked. `scripts/gates/bounds-allowlist.sh`
+    /// does not read a clause of that shape.
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out;
 }
 
 /// `f64` brackets itself exactly: both ends are the value, and NaN has
@@ -2185,6 +2197,10 @@ pub trait Bounds: crate::spline::SpanLocate {
 impl Bounds for f64 {
     fn ends(self) -> Option<crate::Ends> {
         crate::Ends::of(self, self)
+    }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
     }
 }
 

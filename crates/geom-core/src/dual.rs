@@ -1598,6 +1598,10 @@ where
     fn ends(self) -> Option<crate::Ends> {
         self.value.ends()
     }
+
+    fn on_value<H: crate::BracketHalf<T>>(half: H) -> H::Out {
+        half.run()
+    }
 }
 
 /// Forward-mode dual over the default scalar: fast, uncertified

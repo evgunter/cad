@@ -409,6 +409,12 @@
 # `crates/*/src`:
 #     grep -rnE "(\bdyn\b|->[[:space:]]*impl\b|\btype\b[^;=]*=|\btrait\b[^;{]*=)[^;{}]*\+[^;{}]*[A-Za-z0-9_]*(Bounds|Enclosure)([^A-Za-z0-9_]|$)|'[A-Za-z0-9_]+[[:space:]]*\+[^;{}]*[A-Za-z0-9_]*(Bounds|Enclosure)([^A-Za-z0-9_]|$)|[A-Za-z0-9_]*(Bounds|Enclosure)[[:space:]]*\+[[:space:]]*'|[<[][^]<>]*[;{][^]<>]*[]>][^;{]*[A-Za-z0-9_]*(Bounds|Enclosure)" --include=*.rs crates/*/src
 #
+# A TARGET THAT IS A PROJECTION is unread too, and its population is not
+# zero: `where T::Value: Bounds` beside `T: Decide`. The value channel of
+# a scalar that brackets has its door (`Bounds::on_value`), whose half
+# writes that clause, so ask of any other `Bounds` one why it does not go
+# through it.
+#
 # WIDENING THE READER TO CATCH THEM IS A NEW UNIT, not a fix withheld:
 # a door inside a type expression asks what a VALUE is, which is a
 # different question from what a parameter was handed, and the cutter's

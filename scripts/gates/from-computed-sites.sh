@@ -277,6 +277,7 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/pair_section/ruling.rs:half_width
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/sweep/src/blend/reach.rs:box_corner
   crates/topo/src/cover.rs:whole
   crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split
