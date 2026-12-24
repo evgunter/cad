@@ -848,6 +848,7 @@ which is what actually moves the number.
 | curve_pair/span.rs (`Span::read`, `Span::place`) | curve_pair_span_on / curve_pair_span_within / curve_pair_span_at / curve_pair_span_restarted / curve_pair_span_unwalked | the reader door's questions: whether a point is on a span (`curve_pair_span_on`) and whether it is past the span (`curve_pair_span_within`), Zero no, Positive yes; `curve_pair_span_at` which end it is at (Negative the start, Positive the stop, Zero neither), and `curve_pair_span_restarted` where the parameter is a restart's; `curve_pair_span_unwalked` Zero where the question is refused on a walk that cannot run; no margin, the chords', the sides' and the carrier's rows are the attempt's | — | OK |
 | curve_pair/span.rs (`Span::place`) | curve_pair_span_near / curve_pair_span_clear | a point's distance from a span: the band's escalation less it, a proof (`k_stats::proved`) that the span is not past the band, on a line and a circle the distance in closed form and on the other kinds the gap at a foot over the span; and on a line and a circle the distance itself, past the band | m | OK |
 | curve_pair/span.rs (`place_nearest`) | curve_pair_arc_nearest / curve_pair_arc_no_angle | the reader door's question: where a circle's point nearest a given one lies against an arc's ends, the verdicts `Span::place`'s; and about the axis, where there is no angle to read, the point's distance from the circle, which the refusal states | m | OK |
+| curve_pair/pose.rs (`screened`, `route`) | EdgePairPose::StandsApart / EdgePairPose::EndToEnd / EdgePairPose::RunsLevel / EdgePairPose::StandsOff | the reader door's questions (`geom_core::k_stats::ask`), each Positive yes and Zero no, set out in the pose's module docs ("What the router records"); no margin, the readings' own rows (`EdgePairPose::Parallel`, `Gap`, `Tilt`, `Offset`) are the attempts' | — | OK |
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the two outlines, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | chart_region.rs | chart_region_arm_inf | a chart lever arm — metres per chart unit, gated as a length (the collapsed-arm idiom, `pcurve_interval_meter`'s shape) | m | OK. The arm is a certified LOWER stretch bound (`certified_arms`), which is the side a positive-extent claim needs: an over-stated arm would inflate the metred region and certify a sliver, so the sup bounds (`geom_brep::chart_stretch_sup`) are deliberately not reachable from this lane. Definite-positive walks on; a collapsed arm is `ArmUnbounded`; an in-band arm escalates |
 | chart_region.rs (M9-2, `seam_span_over`) | chart_region_seam_span | the pair's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Over` refuses (the margin is the headroom, the negation of the excess it was) | m | OK (new in M9-2) |
@@ -2724,8 +2725,9 @@ Flagged, NOT fixed here (dispositions):
     the model drives toward zero. The doubling sets how near the band its
     last points fall and, by the model's size over the band, how many it
     asks.
-  - The length still reaches the log. `curve_pair_pose_parallel`'s margin
-    holds half the overlap of the part with a trim edge, and a longer part
+  - The length still reaches the log. The margin that answers
+    `EdgePairPose::StandsApart` holds half the overlap of the part with a
+    trim edge, so the answer or its escalation can turn on it, and a longer part
     asks `bool_touch_edge_clear` of a member that a shorter one prunes. So
     a leaf may escalate or part by where an end lands, and no side moves
     (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
