@@ -2582,13 +2582,19 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
 /// - the crossing reading `answer` ([`geom_brep::curve_face::cross()`])
 ///   holds, in its touches and windows, every stretch of the edge that
 ///   comes within the band of the carrier, and cannot place a touch;
-/// - the curve the two carriers are tangent along ([`touch_locus`]) is
-///   every point where they meet, so the edge's meetings with it are the
-///   touches, placed ([`geom_brep::curve_pair::meet`]).
+/// - the curve the two carriers are tangent along
+///   ([`super::GluedPairs::tangent_locus`]) is every point where they
+///   meet, so the edge's meetings with it are the touches, placed
+///   ([`geom_brep::curve_pair::meet`]).
 ///
 /// So a stretch is an end's, or holds a meeting, or is off the face. One
 /// that is none of these comes within the band of the face where the
 /// carriers do not meet, and nothing places it: it refuses.
+///
+/// The glue keeps no such curve of a junction, nor of two faces glued
+/// tangent along a rim they both end on. An edge of one then meets the
+/// other's face at that rim alone, so its every stretch has to be off the
+/// face, its own ends apart ([`super::face_reading::window_off_face`]).
 ///
 /// A stretch that is the whole edge tells no part of it from another, and
 /// a conic's refuses too. A line's does not: this is how a line touching
@@ -2596,7 +2602,9 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
 /// in a plane tangent to the torus along a circle, and its distance from
 /// the circle's centre is convex. So where it meets the circle twice each
 /// stretch by the circle holds a meeting, and otherwise there is one
-/// stretch, which holds the end on the carrier.
+/// stretch, which holds the end on the carrier. In a plane tangent to a
+/// cone, or on a cylinder or a cone about the target's axis, a line has
+/// one stretch by the curve.
 ///
 /// **Which meetings are an end's.** One at the end is. An end on the
 /// carrier may stand off the locus, within the strip about it where the
@@ -2633,7 +2641,9 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // Whether the locus is met at each end.
     let mut met = [false; 2];
     let mut read = false;
-    if let Some(locus) = touch_locus((x, x_is), view.record(), (y, face), declared, band)?
+    let locus = covering_parents(x, x_is, view.record(), face, declared)
+        .find_map(|(f, _)| declared.tangent_locus(x_is, f, x_is.other(), face));
+    if let Some(locus) = locus
         && let Some(window) = locus_window(&locus, x, view)
         && let Ok(meetings) = meet(&span, &Span::new(&locus, window), band)
     {
@@ -2718,55 +2728,6 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Some(event) => Ok(Some(event)),
         None => Err(frontier()),
     }
-}
-
-/// **The curve an edge's covering parent and `face` are tangent along**,
-/// as a carrier: the locus the glue keeps
-/// ([`super::GluedPairs::tangent_locus`]), the rim of a junction
-/// ([`super::GluedPairs::junction_rim`]), or the rim two faces glued
-/// tangent both end on ([`crate::rim_wedge::shared_rim`]), of which the
-/// glue keeps no locus. A cover along any of them is a global side
-/// ([`super::tangency_certifies_side`]), and the two carriers then meet on
-/// that curve alone.
-///
-/// # Errors
-///
-/// The [`Coincide::Rim`] coincidence where whether the two faces end on
-/// one circle is in band.
-fn touch_locus<T: Decide + crate::props::AtRestPolicy>(
-    (x, x_is): (&Body<T>, Operand),
-    edge: &crate::entity::Edge,
-    (y, face): (&Body<T>, FaceKey),
-    declared: &super::GluedPairs<T>,
-    band: Band,
-) -> Result<Option<geom::Curve3<T>>, BooleanError> {
-    use geom_core::ladder::{Answering, Rung, climb};
-    let y_is = x_is.other();
-    let parents: Vec<FaceKey> = covering_parents(x, x_is, edge, face, declared)
-        .map(|(f, _)| f)
-        .collect();
-    let kept = parents.iter().find_map(|&f| {
-        declared
-            .tangent_locus(x_is, f, y_is, face)
-            .or_else(|| Some(declared.junction_rim(x_is, f, y_is, face)?.0.circle()))
-    });
-    if kept.is_some() {
-        return Ok(kept);
-    }
-    // One parent's rim is enough, so a rim in band is kept while the
-    // other parent may still have one.
-    let glued = parents
-        .into_iter()
-        .filter(|&f| declared.class_of(x_is, f, y_is, face) == Some(super::GlueClass::Tangent));
-    climb(Answering::First, glued, |f| {
-        let rim = crate::rim_wedge::shared_rim(x, f, y, face, band);
-        Rung::of_reading(rim.map(|rim| rim.map(|(rim, _)| rim.circle())))
-    })
-    .into_reading()
-    .map_err(|diag| {
-        let read = edge_face_read(x, x_is, edge, face, declared, Coincide::Rim);
-        BooleanError::coincidence(Coincide::Rim, read, diag)
-    })
 }
 
 /// **The event of an edge's touches on the glued locus**, each at its
