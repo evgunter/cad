@@ -19,7 +19,9 @@
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
 //! escalation is pushed typed on both edges. Tier 3′'s pass 5′ sweeps
-//! with the same reading ([`interiors_meeting`]). A meeting at an end
+//! with the same reading ([`interiors_meeting`]), and pass 5 reads by it
+//! the line pairs that [`super::lines_meeting`] gives it, each edge as the
+//! segment between its vertices ([`segments_meeting`]). A meeting at an end
 //! takes its whole stretch, so the in-band points about a vertex event
 //! are no meeting of their own.
 
@@ -51,7 +53,7 @@ struct Read<T: Real> {
     curve: Curve3<T>,
     span: (T, T),
     /// Its two ends as the body stores them ([`stored_ends`]); `None`
-    /// only for a fixture's span no body holds (`Read::unheld`, a test fixture).
+    /// only for a span no body holds (`Read::unheld`, a test fixture).
     ends: Option<[StoredEnd<T>; 2]>,
 }
 
@@ -82,7 +84,7 @@ fn refuse(
     });
 }
 
-/// Pushes the meeting of two curved edges refused for `why`, its
+/// Pushes the meeting of two edges refused for `why`, its
 /// reading's typed reason, carried whole.
 fn refuse_meeting(edge: EdgeKey, why: MeetUnread, errors: &mut Vec<ValidationError>) {
     errors.push(ValidationError::CensusUnsupported {
@@ -376,7 +378,7 @@ fn on_interior_at<T: geom::StoresFoot>(
     }
 }
 
-/// **What a refused meeting of two curved edges says**: the reason of a
+/// **What a refused meeting of two edges says**: the reason of a
 /// reading that did not run to an answer, or `Err` with the cause of one
 /// in band. A kernel fault is the census's ([`super::meet_fault`],
 /// reported `on` the pair).
@@ -737,6 +739,25 @@ pub(super) fn interiors_meeting<T: geom::StoresFoot>(
     interior_meeting(body, &ra, &rb, band, errors)
 }
 
+/// **[`interiors_meeting`] of two line edges**, each read as the segment
+/// between its vertices ([`super::EdgeGeo`]), as pass 5 reads a line edge
+/// wherever it reads one, and never over its carrier's own parameters.
+pub(super) fn segments_meeting<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ea: &super::EdgeGeo<T>,
+    eb: &super::EdgeGeo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<Interior<T>>> {
+    let [ra, rb] = [ea, eb].map(|e| Read {
+        edge: e.key,
+        curve: e.carrier(),
+        span: (T::zero(), e.len),
+        ends: e.stored_ends(),
+    });
+    interior_meeting(body, &ra, &rb, band, errors)
+}
+
 /// The first meeting [`meet_unlogged`] places on both
 /// interiors, a decided one standing whatever refusal followed it; a
 /// refusal with none such pushed typed on both edges.
@@ -771,7 +792,8 @@ pub(super) fn interior_meetings<T: geom::StoresFoot>(
 /// lists them, and whether it settled: `false` where it refused after
 /// placing some, or left an end undecided beside a run, so the list need
 /// not be all of them. A refusal that placed none is pushed, and reads
-/// `None`.
+/// `None`, though it may know that the two meet ([`MeetRefusal::unplaced`]):
+/// what reads a meeting here reads where it is.
 fn meetings_of<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
@@ -813,7 +835,7 @@ fn meetings_of<T: geom::StoresFoot>(
     };
     let why = match meeting_unread(
         refusal.fault,
-        format_args!("curved edges {:?} and {:?}", ra.edge, rb.edge),
+        format_args!("edges {:?} and {:?}", ra.edge, rb.edge),
     ) {
         Ok(why) => why,
         Err(cause) => {
@@ -1336,6 +1358,54 @@ mod tests {
         let mut errors = Vec::new();
         let met = interior_meeting(&Body::new(), a, b, band(), &mut errors).map(|m| m.is_some());
         (met, errors)
+    }
+
+    /// **A touch of two splines across planes is undecided, and no point of
+    /// it is read as where they meet.** `y = x²/2r` and `z = x²/2r` touch at
+    /// the origin and lie within the band's zero of each other for some way
+    /// either side, so the two orders read it at points up to `11ε` apart
+    /// (`geom_brep::curve_pair::MeetRefusal::unplaced`). At `r = 320ε` the
+    /// walk's budget refuses, and at the others the spread. Each is pushed
+    /// on both edges.
+    ///
+    /// Red where the refusal lists the meeting among those found: each order
+    /// reads its own point, with nothing pushed.
+    #[test]
+    fn a_spline_touch_across_planes_is_undecided_in_both_orders() {
+        let bezier = |points: [Point3<f64>; 4]| {
+            let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+            let net = geom::NurbsCurve3::new(knots, points.to_vec(), vec![1.0; 4]).unwrap();
+            read(Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+        };
+        // The parabola `x²/2r` over `[from, to]`, by blossoming: its height
+        // at each control point, set across `x` by `up`.
+        let parabola = |r: f64, from: f64, to: f64, up: Vec3<f64>| {
+            bezier(
+                [
+                    (from, from, from),
+                    (from, from, to),
+                    (from, to, to),
+                    (to, to, to),
+                ]
+                .map(|(a, b, d)| {
+                    let height = (a * b + b * d + a * d) / (6.0 * r);
+                    Point3::new((a + b + d) / 3.0, 0.0, 0.0) + up * height
+                }),
+            )
+        };
+        for radii in [32.0, 100.0, 320.0] {
+            let r = radii * Tol::witness().eps();
+            let x = parabola(r, -r, r, Vec3::unit_y());
+            let y = parabola(r, -0.83 * r, 0.9 * r, Vec3::unit_z());
+            for (a, b) in [(&x, &y), (&y, &x)] {
+                let (met, errors) = meet(a, b);
+                assert!(
+                    met.is_none() && errors.len() == 2,
+                    "radius {radii}ε: {met:?}, {errors:?}"
+                );
+            }
+        }
     }
 
     /// **The reading answers a meeting on every kind**, and clears
