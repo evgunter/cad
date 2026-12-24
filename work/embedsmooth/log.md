@@ -695,3 +695,19 @@ merge of 9707. What it leaves is
 `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
 Next: the donut and general-pose rows are timed on main, to close or keep
 `the-whole-edge-contact-readers-turn-bound-…`.
+
+## 2026-12-24 — the one-row lane stopped; two PRs that change our ground
+
+- **`embedsmooth/one-row-two-walls` built nothing**, rightly: Ev's answer
+  on PR 10036 retires the comparison that it would have repaired, and
+  BOXFINISH had said so on this log on 2026-12-23. I read that note for PR
+  9707 and did not carry it to the row when I dispatched. The row is
+  parked on PR 10036 with the lane's measurements, and is off the
+  refusal's blockers.
+- **PR 10099** (RESTFRONT's `check4-meter`, open draft) moves check 4,
+  must-carry, `edge_wedge` and the contact reader's touch to the parting
+  meter. The length row is parked on it and on the crease rule. The
+  crease lane is told of it.
+- **Dispatched**: `a-touch-over-a-box-wider-than-its-first-order-read-…`
+  on `embedsmooth/wide-touch`. **Tier: single, full**, on Opus: it chooses
+  when a piece stops being asked, where a wrong choice moves a verdict.

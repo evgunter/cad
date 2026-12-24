@@ -2,11 +2,11 @@
 id: two-walls-rows-held-in-enclosures-read-no-one-net
 kind: issue
 title: Two walls' shared strut held in enclosures wider than points reads no one net, so an Interval loft's struts are unread
-status: dispatched
+status: parked
 opened: 2026-12-23
 priority: P1
 cost: M
-branch: embedsmooth/one-row-two-walls
+blocked_on: [10036]
 ---
 
 
@@ -50,3 +50,22 @@ turned; `crates/sweep/tests/`):
 **Done when** two walls stated on one row are read as one net at an
 enclosure scalar from what states them, not from their boxes, and the
 rows above read.
+
+## Update (2026-12-24): PR 10036 replaces the question
+
+Ev decided on PR 10036 that each wall is compared with the edge and never
+with the other wall's copy of the row, so no identity is to be carried and
+`same_row` goes. A lane sent to build one stopped before any code. What it
+measured, with the refusal patch, default ε, on main `14ab0bb8604` and on
+PR 10036's head `cb69f0cc21` alike:
+
+- Of the rows listed above, those with no collapsed side now pass, but
+  one. The point-interval loft's struts are carried by the turn bound.
+- The one still red, `a_twisted_loft_holds_along_its_seams_at_both_scalars`,
+  reads no crossing arm on its struts, which is
+  `the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread`.
+- The pinned square's reds are the collapsed corner's.
+
+So this row no longer holds up the refusal at rest. What is left of it: two
+walls that meet *smoothly* along a row held in wide boxes have no reading
+on main. Close it on such a body once PR 10036 has landed.

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-20
 priority: P1
 cost: H
-blocked_on: [a-ruled-walls-collapsed-corner-reads-no-crossing-arm, two-walls-rows-held-in-enclosures-read-no-one-net, the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, rational-lens-walls-crossings-are-unread-at-interval, a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread]
+blocked_on: [a-ruled-walls-collapsed-corner-reads-no-crossing-arm, the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, rational-lens-walls-crossings-are-unread-at-interval, a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread]
 ---
 
 Ev's answer to PR 9374's question 2: an edge the whole-edge contact
@@ -45,8 +45,6 @@ The refusal itself is kept as a patch,
 **Blocked on** these rows, each red under the refusal:
 - `a-ruled-walls-collapsed-corner-reads-no-crossing-arm` (the ruled
   collapsed corner, and the same corner at `Interval`)
-- `two-walls-rows-held-in-enclosures-read-no-one-net` (an `Interval`
-  loft's struts)
 - `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
 - `rational-lens-walls-crossings-are-unread-at-interval`
 - `a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`
