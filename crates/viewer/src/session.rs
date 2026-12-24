@@ -10573,6 +10573,222 @@ mod tests {
         }
     }
 
+    /// **What a draft proposes over the nodes it names is what it proposes
+    /// over the whole run**, its refusals too: rows struck, unfinished, with
+    /// two picks or an offset, its target changed, a value typed on no
+    /// mate. Red if `PlacementEditor::staged_reads` leaves out a row that
+    /// the proposal reads.
+    #[test]
+    fn review_10755_delta_drafts_propose_the_same_over_the_nodes_they_name() {
+        use crate::placement::PlacementEditor;
+        use crate::test_support::len;
+        use pncad::document::{Coord, VarKind};
+        let tol = Tol::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("review-10755-delta", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let world = pncad::document::VarId::WORLD;
+        let copy_of = |session: &DocSession, body| {
+            let doc = session.committed_doc();
+            (doc.ids().into_iter())
+                .find(|&id| {
+                    crate::world::copy_source(doc, id, 0).is_some_and(|s| s.operation == body)
+                })
+                .expect("a copy in the world")
+        };
+        let (on_block, on_boss) = (copy_of(&session, block), copy_of(&session, boss));
+        let inner = session.committed_doc().node_space(block).expect("a space");
+        let [seated, beside] = [(); 2].map(|()| {
+            let made = session.perform(super::SessionOp::AddDatum {
+                space: world,
+                seat: None,
+            });
+            made.made.expect("a datum")
+        });
+        session.pump();
+        let face = |body, copy, end| super::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: body,
+                path: vec![pncad::prelude::RoleSeg::Cap(end)],
+            },
+            node: copy,
+            body: 0,
+        };
+        use pncad::prelude::CapEnd;
+        let (top, bottom) = (
+            face(block, on_block, CapEnd::End),
+            face(boss, on_boss, CapEnd::Start),
+        );
+        let doc = session.committed_doc().clone();
+        let base = PlacementEditor::edit(&doc, seated).expect("opens");
+        let with = |change: &dyn Fn(&mut PlacementEditor)| {
+            let mut tool = base.clone();
+            change(&mut tool);
+            tool
+        };
+        let mated = |tool: &mut PlacementEditor, kind, face: &super::FaceSelection| {
+            tool.add_mate(kind);
+            let _ = tool.pick(&doc, face.clone());
+        };
+        let spin = Coord::Spin(None);
+        let centimetre = len(0.01);
+        let drafts: Vec<(&str, PlacementEditor)> = vec![
+            ("bare", base.clone()),
+            ("plane", with(&|t| mated(t, VarKind::Plane, &top))),
+            (
+                "offset",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.set_offset(0, Some(len(0.01)));
+                }),
+            ),
+            (
+                "struck",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.strike(0, true);
+                }),
+            ),
+            (
+                "struck beside one",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    mated(t, VarKind::Plane, &bottom);
+                    t.strike(0, true);
+                }),
+            ),
+            ("unfinished", with(&|t| t.add_mate(VarKind::Plane))),
+            (
+                "unfinished beside one",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.add_mate(VarKind::Frame);
+                }),
+            ),
+            (
+                "a kind that does not read it",
+                with(&|t| mated(t, VarKind::Axis, &top)),
+            ),
+            (
+                "two bodies",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    mated(t, VarKind::Plane, &bottom);
+                }),
+            ),
+            (
+                "a datum",
+                with(&|t| {
+                    t.add_mate(VarKind::Frame);
+                    t.pick_datum(&doc, beside);
+                }),
+            ),
+            (
+                "a value on no mate",
+                with(&|t| {
+                    t.type_value(Coord::Slide(None), centimetre.clone());
+                }),
+            ),
+            (
+                "a value of the wrong unit",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.type_value(spin.clone(), centimetre.clone());
+                }),
+            ),
+            (
+                "a slide",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.type_value(
+                        Coord::Slide(Some(pncad::document::TargetAxis::X)),
+                        centimetre.clone(),
+                    );
+                }),
+            ),
+            (
+                "into a body's space",
+                with(&|t| {
+                    t.set_target(crate::session::PlaceTarget::space(inner));
+                }),
+            ),
+            (
+                "into a body's space, mated outside it",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.set_target(crate::session::PlaceTarget::space(inner));
+                }),
+            ),
+            (
+                "into a new space",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.set_target(crate::session::PlaceTarget::NewSpace);
+                }),
+            ),
+        ];
+        let whole = session.evaluation().expect("landed");
+        let mut unlike = Vec::new();
+        for (what, tool) in &drafts {
+            let reads = tool.reads(&doc, tol);
+            let named = session.read_run(&doc, None, &reads).expect("runs");
+            let of = |ev| format!("{:?}", tool.proposal(&doc, ev, tol));
+            let (a, b) = (of(&named), of(whole));
+            if a != b {
+                unlike.push(format!("{what}: {a}\n  against {b}"));
+            }
+        }
+        assert!(unlike.is_empty(), "{}", unlike.join("\n"));
+    }
+
+    /// **A datum seated where it is made builds what the seat reads**, and
+    /// no other body that waits to be built, where the document refuses the
+    /// seat too: one in another space. Red if a refusal has the whole
+    /// document built inside the act.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn review_10755_delta_a_refused_seat_builds_no_other_body() {
+        let tol = Tol::witness();
+        let (doc, [left, right], _) = crate::test_support::two_blocks_apart(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let edit = session.perform(super::SessionOp::SetSlot {
+            node: right,
+            slot: pncad::document::SlotId::Distance,
+            value: super::SlotValue::Continuous(0.5),
+        });
+        assert!(edit.refusal.is_none(), "{:?}", edit.refusal);
+        assert!(session.busy(), "the premise: its run is awaited");
+        let spaces = [left, right].map(|body| {
+            let doc = session.committed_doc();
+            doc.node_space(body).expect("a space")
+        });
+        let face = super::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: left,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: left,
+            body: 0,
+        };
+        let built = spaces.map(|space| {
+            let seat = super::DatumSeat {
+                kind: pncad::document::VarKind::Plane,
+                face: face.clone(),
+            };
+            let before = editor_core::EvalCounters::on_this_thread();
+            let seated = session.datum_seated(space, &seat);
+            let built = editor_core::EvalCounters::on_this_thread().since(before);
+            (seated.expect("runs").is_some(), built.nodes_run)
+        });
+        assert!(built[0].0 && !built[1].0, "the premise: {built:?}");
+        assert!(
+            built[1].1 <= built[0].1,
+            "own space, other space: {built:?}"
+        );
+    }
+
     /// **No witness is named in a run its pair was not certified for**:
     /// while a takeover's door run judges the shown document's names
     /// (`Names::Seeded`), the picture and the certified pair are still
