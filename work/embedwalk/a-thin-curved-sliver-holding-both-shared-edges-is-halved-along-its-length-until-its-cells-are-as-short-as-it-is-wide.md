@@ -142,7 +142,7 @@ this row guessed. A pair near two of the edges its faces share halves a
 cell across first, where the cell is more than eight times as long as it
 is wide, down to a quarter of its face (`topo::clearance`'s
 `strip_axis`). A slice `100 ε` thick and a metre long, cut off a rod, is
-then embedded in about 20 splits where it spent the budget
+then embedded in 7 splits where it spent the budget
 (`sweep`'s `a_sliver_is_halved_across_before_its_length`).
 
 What the pair shares is the condition because no width will do. Two forms
@@ -155,6 +155,14 @@ or are a face against itself.
 middle beside one edge, and with it the torus cap above. A pair near one
 edge is halved by metres as before. The witnesses of this row have not
 been run again.
+
+One more body is stuck there, on either split rule: a sliver ten times as
+wide at one end, cut off a rod of radius 0.5 and length `3,000 √ε`, `100 ε`
+deep at one end and `10,000 ε` at the other. At ε `1e-9` its flat against
+its wall spends 6,000 pairs in 70 s, its cells cut to a few hundredths of
+the sliver's width near its narrow end and still not read; at `1e-6` it is
+embedded in 280 splits. At the gate's budget of 65,536 pairs the
+test's memory grew past 15 GB in 12 minutes, before the budget was spent.
 
 ## What would decide it
 
