@@ -205,3 +205,147 @@ Nothing dispatched.
   needs a spline segment and its extruded wall. I split those two out of
   SPLINEWALL's rows at P0, without the drawing verbs and the ellipse, so
   that they wait on PLANAR's pair reader alone.
+- 2026-12-24 — **The font reader's two checks pass**, by its lane's
+  report. x86-64 and ARM gave the same answer on 341 fonts, and so did
+  `wasmi` in a Chromium page on 159, for both reader versions. A rebuild
+  gave the same hash under another directory and home, once the build
+  script maps the machine's paths out. **The build's host is part of the
+  pin**: the same toolchain on ARM Linux makes another file, so a reader
+  is rebuilt on x86-64 Linux, as CI is. I accept that. Not tried: Firefox,
+  Safari, a phone.
+- 2026-12-24 — **The call to a font reader is defined**
+  (`font-readers/CALL.md` on `newverbs/font-reader`). I read it and agree:
+  a field that the receiver does not know refuses, numbers are counts of a
+  power of two of a font unit, and a letter that would vanish refuses. I
+  asked for one rule more: a later reader may answer what an earlier one
+  refused. Text that runs both ways refuses, digits inside Hebrew or
+  Arabic included; several scripts that run one way are served.
+- 2026-12-24 — **The draft kernel goes back for fixes** (PR 10205). Its
+  reviewer's random drafts, checked by a winding number, found wrong
+  bodies returned as good: a wall that passes a post's corner makes a face
+  whose own loop crosses itself, and a solid may move whole into another.
+  Both show that a finished body is not checked for crossing itself, so
+  the verb's own reading has to be complete. The fuzz joins the suite.
+  `shell` uses the same reading of plane pairs, and the lane tries it for
+  the same blind spot. The angle's meaning goes on the design page as what
+  the verb does.
+- 2026-12-24 — **The screw prototype, first timings** (its lane's interim
+  report; one start angle, `f64`, M6 × 1). Twenty turns tapped through a
+  plate: the cut 1.19 s, and one turn 0.20 s, where today's kernel took
+  50 s for one turn and over an hour for ten. A rod open at both ends
+  builds in 0.68 s; plain bars joined on its two ends take 2.5 s and
+  1.9 s. Volumes are within 1e-5 mm³. **What a real build has to have:**
+  the split wall keeps its screw only because each place that re-derives
+  one was told of it, and a missed place is slow and still right, so
+  something has to notice a fall back to searching. Still to come: start
+  angles, 40 turns, many holes, a die. PR 10203's question waits for them.
+- 2026-12-24 — **The scale measurement, part 1** (its lane's interim
+  report; to 300 copies, release build, a lofted spring standing in for a
+  bolt, and so with today's spline walls). Each stage that dominates grows
+  in step with the number of copies, and what costs is work repeated for
+  identical copies of one part:
+
+  | stage | for each copy |
+  |---|---|
+  | whether each part is one piece (`editor-core`'s `checks/pieces.rs`), which the viewer asks after each evaluation | 8.0 s |
+  | the assemble node, nearly all of it the census; repeated whole when one copy moves | 0.24 s |
+  | the picture at 300: tolerance fit, mesh and index | about 0.09 s |
+
+  A plain bolt at 300 takes 0.1 s to evaluate and 7 ms for the first
+  check. To hold a million triangles the viewer coarsens its tolerance to
+  10.4 mm at 300 springs, more than the wire. The lane infers that the 8 s
+  is the volume integral over spline walls, which a screw has in closed
+  form. **What this says:** besides knowing a screw, the checks want to be
+  asked once for each part and carried to its copies. Rows are filed from
+  the final report.
+- 2026-12-24 — **The lean selector goes back for fixes** (PR 10206). Its
+  review found no wrong answer over 36 everyday bodies, and two faults: the
+  "bound from below" can exceed what it bounds, enough to be wrong on a
+  face a few µm tall, and a cone that holds its apex answers or refuses by
+  the scalar. **Taken by me:** the selector takes a *set* of leans, so
+  that "any undercut" (`Against` or `Both`) is one question and does not
+  refuse over what cannot change it; `Both` stays an answer of its own; a
+  pull for a body with no flat face, and a selection by draft angle, are
+  filed and not built.
+- 2026-12-24 — **The font reader is built and in review** (PR 10295, two
+  reviewers at once). By its lane's measurements it differs from the font
+  library nowhere in 417 fonts by 32 texts, and on ARM and in Chromium
+  nowhere either; 120,000 damaged fonts gave no panic. **Owed by the fix
+  pass**, from my reading of `CALL.md`: the page has to say that a later
+  reader may answer what an earlier one refused, and that the ranges' order
+  holds for text that runs one way.
+- 2026-12-24 — **The font reader goes back for fixes** (PR 10295; both
+  reviews and my decisions are on `newverbs/font-reader-fix-brief`). The
+  shaping agreed with HarfBuzz for both reviewers, and a host written from
+  the page alone agreed with ours. **Taken by me:** what a font's own rules
+  leave blank is served, since a string means what its font says; a letter
+  whose own glyph encloses nothing is refused; the guess about a quarter
+  of a width goes. The host checks what the page promises. A reader's
+  coordinates are rounded by the library today, up to half a unit, and
+  the lane looks for a way to be exact.
+- 2026-12-24 — **A draft in a document and in Python is built and in
+  review** (PR 10322, stacked on 10205, one full review). It merges after
+  the kernel's fix pass, which it follows. V1 of the verbs README gains one
+  sentence that decides nothing: a draft's birth record is the lineage,
+  since it makes nothing.
+- 2026-12-24 — **Correction to the scale measurement, part 1**, from its
+  lane: counting bytes slowed the spline stages. The part's evaluation and
+  the volume integral, which is the kind of work that the one-piece check
+  does, read 1.45 times too high, so about 5.5 s a copy and not 8.0 s. The
+  first evaluation of the assemble node read 1.15 times too high, about
+  0.21 s a copy, and evaluating again after one copy moved 1.63 times. The
+  viewer's stages and STEP moved by a tenth at most. The final report has
+  the times taken again. **New:** peak memory while an assembly is
+  evaluated and gathered grows as about n^1.9, for a plain bolt too:
+  0.7 GB at 1,000 and 5.9 GB at 3,000.
+- 2026-12-24 — **The screw prototype has reported** (`newverbs/screw-prototype`
+  at 56d907ee9, `prototypes/screw/results/`; it never merges). **One
+  thread is fast enough**: at 20 turns a tapped hole takes 0.89 s to cut
+  and 0.36 s to finish, a die 1.18 s and 0.74 s, a rod built whole 0.45 s,
+  and from 1 to 40 turns the tap's cut goes from 0.23 to 1.21 s. It built
+  at 24 of 24 start angles for each case. **Many holes in one part are
+  not**: 50 tapped holes take 250 s one at a time and 95 s as one gathered
+  tool, where 50 plain ones take 8.0 s and 4.2 s. The time is the finish
+  and the gate reading the whole plate again.
+  **What I checked in the tracker:** a fitted wall in a boolean needs no
+  ruling, since `crates/geom-brep/README.md` C5 already has an operand read
+  as its fit (`boolean-arm-exists-cites-a-retired-approx-composition-rule`).
+  Reading untouched faces again is
+  `a-unions-fold-gates-the-whole-accumulation-at-every-step` (P2) and
+  EMBEDGATE's carry. That program's gate will ask every finished body
+  whether it crosses itself, so a screw needs its answer to that (its flat
+  section's) before threads ship, or the gate undoes the gain. The cone
+  fuzz red that the lane met is already filed on GREEN.
+  **For the build:** a guard that fails when a screw takes the general
+  route comes first, since a missed place is slow and right. Not shown:
+  the certificate, other scalars, a chamfered or countersunk thread.
+- 2026-12-24 — **From OVOID:** `ovoid/ellipse-segment` adds an ellipse arm to the profile's `Segment` and `SegmentKind`, so it touches the files of PR 10225 (`validate.rs`, the sweeps, `emit_sweep.rs`). It leaves the nesting rule alone and merges 10225 in when that lands. If ours lands first, a loop that holds an ellipse refuses typed where containment is read. (OVOID orchestrator)
+- 2026-12-24 — **The scale measurement has reported**, and its numbers
+  replace both of its earlier entries here (`probes/thread-scale` on
+  `newverbs/thread-scale-probe`). With today's spline walls a copy costs 8
+  to 9 s in the connectedness check, so the correction above was wrong on
+  that one, and 0.25 s in the census; both follow the number of copies. A
+  part's own verdicts are never carried to its copies. Filed: that row and
+  the memory's square growth on PERF at P1, the drawing of copies on UX at
+  P2, and COINCIDE's connectedness row raised to P1. Many holes in one
+  plate is `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`, P0
+  already. **For the threads' own units:** two coaxial springs give 25
+  findings that the kernel cannot decide, at 0.5 mm and at 0.05 mm, so a
+  bolt in its nut needs an answer of its own; the self-crossing question
+  takes 39 to 46 s on six turns today; and the mesh of a helix is 25,000
+  triangles a turn, because no direction of its lattice runs along the
+  flank. PR 10203 asks question 2 now, and I recommend yes.
+- 2026-12-24 — **Question 2 is with Ev** on PR 10203, with the timings.
+- 2026-12-24 — **The review rules changed on main** (Ev, `1a8bbd36424`).
+  Units whose reviews are out (10205, 10206, 10295, 10322) finish them as
+  drawn and record no row, so 10295's pair needs no blind coding. From now
+  a single review runs on Opus with no draw, and a dual unit draws its
+  second reviewer by `docs/OPUS-FIRST-PROTOCOL.md`: regions (10225, H) is
+  the first.
+- 2026-12-24 — **Ev answered question 2** (PR 10203): go ahead, without
+  committing to always modelling threads, since the numbers for many are
+  bad. The page now says that a thread is built as geometry and that a form
+  without it is open, with its own row and the comparison with plain
+  cylinders that Ev asked about. Nine units are cut;
+  `a-section-sweeps-along-a-screw` goes first, dual, letter H, because all
+  the others stand on what its wall stores.

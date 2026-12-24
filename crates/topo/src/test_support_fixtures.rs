@@ -2993,7 +2993,7 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
                     surface: plane,
-                    image: Some(bezier_arc_image(mx, h)),
+                    image: Some(Box::new(bezier_arc_image(mx, h))),
                     wrap: false,
                     declared: None,
                 },
