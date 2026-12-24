@@ -538,7 +538,7 @@ fn approx_slot(net: &NurbsSurface<f64>) -> Result<topo::SurfaceSlot<f64>, String
         env("VSPANS", 6),
     ));
     let t = Instant::now();
-    let fit = geom_brep::approx_offset_surface_at(base, D, 0.25 * eps, band);
+    let fit = geom_brep::approx_offset_surface_at(base, D, eps / env("FITDIV", 4) as f64, band);
     println!(
         "  the offset fit: {} in {:?}",
         fit.as_ref().map_or_else(short, |f| format!(
