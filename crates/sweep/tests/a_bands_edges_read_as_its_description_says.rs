@@ -6,11 +6,10 @@
 //! The body is a block with one upright edge rounded by a ball of radius 1,
 //! or cut by a chamfer of setback 1, whose face there is a blend's band,
 //! certified by the kernel's certifier. Its fit is the kernel's own, or one
-//! stated by hand: a quarter round's net moved beside each foot, halfway
-//! up, by a fraction of ε, as a fit's may be. It stays within ε of the
-//! round, and its normals turn by hundreds of times what the wedge
-//! resolves, so a reader that measures refuses or finds a crease where the
-//! ball touches.
+//! stated by hand, whose feet cross their supports halfway up within a
+//! fraction of ε, as a fit's may. It stays within ε of the band, and its
+//! normals there turn by hundreds of times what the wedge resolves, so a
+//! reader that measures refuses or finds a crease where the ball touches.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -32,8 +31,9 @@ use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::construction::{Construct as _, FaceSurface};
 use topo::{Body, ContactMark, EdgeKey, FaceKey, SurfaceSlot};
 
-/// Where the round's first knot across the band stands.
-const KNOT: f64 = 1.0e-3;
+/// The spans about the middle of [`net`], over which its feet cross their
+/// supports.
+const TURN: f64 = 1.0 / 1024.0;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -44,56 +44,55 @@ fn band() -> Band {
 }
 
 /// The band's net from `(1, 0)` to `(0, 1)`, `u` the height on `[0, 1]`:
-/// the quarter round about `(1, 1)`, no point of it farther from the round
-/// than a control was moved, or the flat between.
+/// the quarter round about `(1, 1)`, or the flat between, in the shape the
+/// kernel fits a band in, a cubic along it and one conic across. The rows
+/// of the feet stand off the supports by three tenths of ε, on one side
+/// below the middle and on the other above it.
 fn net(form: BlendForm) -> NurbsSurface<f64> {
-    let (rows, kv) = match form {
-        BlendForm::Ball => {
-            let w = std::f64::consts::FRAC_1_SQRT_2;
-            // One knot put in at each end of the arc's one Bézier span, in
-            // homogeneous form, which moves nothing.
-            let [p0, p1, p2] = [[1.0, 0.0, 1.0], [0.0, 0.0, w], [0.0, 1.0, 1.0]];
-            let mix =
-                |a: [f64; 3], b: [f64; 3], s: f64| [0, 1, 2].map(|i| (1.0 - s) * a[i] + s * b[i]);
-            let left = [p0, mix(p0, p1, KNOT), mix(p1, p2, KNOT), p2];
-            let s = (1.0 - KNOT - KNOT) / (1.0 - KNOT);
-            let rows = vec![
-                left[0],
-                left[1],
-                mix(left[1], left[2], 1.0 - KNOT),
-                mix(left[2], left[3], s),
-                left[3],
-            ];
-            let knots = vec![0.0, 0.0, 0.0, KNOT, 1.0 - KNOT, 1.0, 1.0, 1.0];
-            (rows, KnotVector::clamped(knots, 2).unwrap())
-        }
-        BlendForm::Chamfer => (
-            vec![[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]],
-            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        ),
+    let across: &[[f64; 3]] = match form {
+        BlendForm::Ball => &[
+            [1.0, 0.0, 1.0],
+            [0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2],
+            [0.0, 1.0, 1.0],
+        ],
+        BlendForm::Chamfer => &[[1.0, 0.0, 1.0], [0.0, 1.0, 1.0]],
     };
+    let mut knots = vec![0.0; 4];
+    knots.extend((-3..=3).map(|k| 0.5 + f64::from(k) * TURN));
+    knots.extend([1.0; 4]);
     let off = 0.3 * tol().eps();
+    let rows = [0.0, -off, -off, -off, -off, 0.0, off, off, off, off, 0.0];
     let (mut control, mut weights) = (Vec::new(), Vec::new());
-    for (k, z) in [0.0, 0.5, 1.0].into_iter().enumerate() {
-        for (i, [x, y, w]) in rows.iter().copied().enumerate() {
-            let (dx, dy) = match (k, i, rows.len()) {
-                (1, 1, 5) => (0.0, off),
-                (1, 3, 5) => (off, 0.0),
-                _ => (0.0, 0.0),
-            };
-            control.push(Point3::new(x / w + dx, y / w + dy, z));
+    for (i, by) in rows.into_iter().enumerate() {
+        // Heights that make `u` the height.
+        let z = (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3.0;
+        for &[x, y, w] in across {
+            let (dx, dy) = (
+                if y > 0.5 { by } else { 0.0 },
+                if x > 0.5 { by } else { 0.0 },
+            );
+            control.push(Point3::new(x + dx, y + dy, z));
             weights.push(w);
         }
     }
-    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    let net = NurbsSurface::new(ku, kv, control, weights).unwrap();
-    if form == BlendForm::Ball {
-        for i in 0..=1000 {
-            let t = f64::from(i) / 1000.0;
-            for v in [t, 4.0 * KNOT * t, 1.0 - 4.0 * KNOT * t] {
-                let p = net.eval(0.5, v);
-                let from = (p.x - 1.0).hypot(p.y - 1.0) - 1.0;
-                assert!(from.abs() <= off + 1e-14, "{from:e} off the round at {v}");
+    let degree = across.len() - 1;
+    let kv = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+    let net = NurbsSurface::new(
+        KnotVector::clamped(knots, 3).unwrap(),
+        KnotVector::clamped(kv, degree).unwrap(),
+        control,
+        weights,
+    )
+    .unwrap();
+    for i in 0..=200 {
+        for u in [f64::from(i) / 200.0, 0.5 + f64::from(i - 100) * 0.05 * TURN] {
+            for k in 0..=20 {
+                let p = net.eval(u, f64::from(k) / 20.0);
+                let from = match form {
+                    BlendForm::Ball => (p.x - 1.0).hypot(p.y - 1.0) - 1.0,
+                    BlendForm::Chamfer => (p.x + p.y - 1.0) * std::f64::consts::FRAC_1_SQRT_2,
+                };
+                assert!(from.abs() <= off + 1e-14, "{from:e} off the band at {u}");
             }
         }
     }

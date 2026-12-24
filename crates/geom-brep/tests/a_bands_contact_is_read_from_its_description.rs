@@ -8,7 +8,9 @@
 //! the net stays within ε of the round, and its normals along the feet
 //! turn by hundreds of times what the wedge resolves. So a reader that
 //! measures finds a crease where the ball touches, and each row here tells
-//! a class that was read from one that was measured.
+//! a class that was read from one that was measured. The kernel's own fits
+//! have one segment across and no such control; no row here certifies the
+//! net as a band.
 //!
 //! The last rows ask the same of the bands that the kernel fits between
 //! two cylinders.

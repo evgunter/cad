@@ -72,10 +72,8 @@ impl<T: Real> DescribedContact<T> {
     /// cylinder or a sphere, each bending the same at every point.
     #[must_use]
     pub fn serves(support: &Surface<T>) -> bool {
-        matches!(
-            support,
-            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Sphere { .. }
-        )
+        use geom::SurfaceKind::{Cylinder, Plane, Sphere};
+        matches!(support.kind(), Plane | Cylinder | Sphere)
     }
 
     /// The row the edge is, which outlives any one reading of its class.

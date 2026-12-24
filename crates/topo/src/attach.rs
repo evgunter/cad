@@ -5438,8 +5438,10 @@ mod tests {
                 panic!("a shared row stays one")
             };
             assert_eq!(pair, SurfacePair::new(wall, kept));
-            assert_eq!(moved.image_on(pair, wall), Some(&row(0.25)));
-            assert_eq!(moved.image_on(pair, kept), Some(&row(0.75)));
+            for (on, v) in [(wall, 0.25), (kept, 0.75)] {
+                let image = moved.image_on(pair, on).expect("an image on its wall");
+                assert_eq!(format!("{image:?}"), format!("{:?}", row(v)));
+            }
         }
     }
 }
