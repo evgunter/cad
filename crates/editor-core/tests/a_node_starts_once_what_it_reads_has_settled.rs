@@ -34,6 +34,44 @@ use test_utils::fuzz::{self, Rng};
 
 type Ran = Result<Evaluation<f64>, Underway<f64>>;
 
+/// What serial walks met.
+#[derive(Debug, Default)]
+struct Met {
+    failed: usize,
+    poisoned: usize,
+    reused: usize,
+    out: usize,
+}
+
+impl Met {
+    fn of(ran: &Ran) -> Self {
+        let (standings, reused): (Vec<_>, _) = match ran {
+            Ok(ev) => (
+                ev.stands().filter_map(|(_, s)| s.err()).collect(),
+                ev.reused,
+            ),
+            Err(run) => (
+                run.stands().filter_map(|(_, s)| s.err()).collect(),
+                run.reused(),
+            ),
+        };
+        let poisoned = standings.iter().filter(|s| s.through().is_some()).count();
+        Self {
+            failed: standings.len() - poisoned,
+            poisoned,
+            reused,
+            out: usize::from(ran.is_err()),
+        }
+    }
+
+    fn add(&mut self, other: &Self) {
+        self.failed += other.failed;
+        self.poisoned += other.poisoned;
+        self.reused += other.reused;
+        self.out += other.out;
+    }
+}
+
 /// A part of two blocks, one on the other, and another of a row of two.
 fn parts(tol: Tol) -> (fixture::resolver::PartStore, Vec<DocRef>) {
     let mut store = fixture::resolver::PartStore::default();
@@ -64,9 +102,11 @@ fn parts(tol: Tol) -> (fixture::resolver::PartStore, Vec<DocRef>) {
 /// **A document drawn by `rng`**: blocks, copies of them on one another,
 /// cuts and unions of what stands, rows of copies and instances of parts,
 /// some of the blocks with no height, so that they fail and what reads
-/// them is poisoned.
-fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> ProfileDoc {
+/// them is poisoned. And the steps that its families list, which is what a
+/// run is charged against its member budget.
+fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> (ProfileDoc, u64) {
     let tol = Tol::witness();
+    let mut steps = 0;
     let mut doc = ProfileDoc::empty_derived("schedule-drawn", tol);
     let (next, stock) = block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
     let (next, stock) = fixture::insert(next, fixture::stood(stock));
@@ -118,8 +158,9 @@ fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> ProfileDoc {
                 }
             }
             5 if !blocks.is_empty() => {
-                let count = i64::try_from(1 + rng.below(3)).unwrap();
-                let (next, i) = fixture::index(doc, &format!("i{k}"), count);
+                let count = u32::try_from(1 + rng.below(3)).unwrap();
+                steps += u64::from(count);
+                let (next, i) = fixture::index(doc, &format!("i{k}"), i64::from(count));
                 let along = Formula::mul(fixture::scalar_of(i), fixture::len(1.0)).unwrap();
                 let body = blocks[rng.below(blocks.len())];
                 fixture::family_of(next, body, vec![(Coord::slide(TargetAxis::X), along)])
@@ -132,7 +173,7 @@ fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> ProfileDoc {
             doc = flattened(&doc, body);
         }
     }
-    doc
+    (doc, steps)
 }
 
 /// `doc` with the block `body` given no height: its extrude fails.
@@ -201,12 +242,12 @@ fn drawn_schedule(opts: &EvalOptions, seed: u64) -> EvalOptions {
 
 /// One document drawn by `rng`, its next one, and their runs under
 /// schedules that `rng` draws, each against the serial walk's.
-fn compared(rng: &mut Rng, size: usize) {
+fn compared(rng: &mut Rng, size: usize) -> Met {
     let (store, parts) = parts(Tol::witness());
-    let doc = drawn(rng, &parts, size);
+    let (doc, steps) = drawn(rng, &parts, size);
     let mut opts = fixture::resolver::with_resolver(store);
-    if rng.below(3) == 0 {
-        opts.member_budget = u64::try_from(rng.below(12)).unwrap();
+    if steps > 0 && rng.below(3) > 0 {
+        opts.member_budget = rng.next_u64() % steps;
     }
     let extrudes: Vec<RecipeNodeId> = (doc.ids().into_iter())
         .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
@@ -234,6 +275,9 @@ fn compared(rng: &mut Rng, size: usize) {
             "{threads} threads, over it"
         );
     }
+    let mut met = Met::of(&serial);
+    met.add(&Met::of(&serial_next));
+    met
 }
 
 /// **Whatever finishes first, a run says what the serial walk says.** Red
@@ -243,9 +287,23 @@ fn compared(rng: &mut Rng, size: usize) {
 #[test]
 fn a_drawn_schedule_says_what_the_serial_walk_says() {
     let mut rng = fuzz::start("a_drawn_schedule_says_what_the_serial_walk_says");
-    for _ in 0..fuzz::scaled(2) {
-        compared(&mut rng, 9);
+    compared(&mut rng, 3);
+}
+
+/// The same over more and larger documents, among which some nodes fail,
+/// some are reused, and some runs go out of their budget: the sweep
+/// counts each, and is red if it met none. Slow set, for its length.
+#[test]
+fn drawn_schedules_say_what_the_serial_walk_says_over_many_documents() {
+    let mut rng = fuzz::start("drawn_schedules_say_what_the_serial_walk_says_over_many_documents");
+    let mut met = Met::default();
+    for _ in 0..fuzz::scaled(24) {
+        met.add(&compared(&mut rng, 10));
     }
+    assert!(
+        met.failed > 0 && met.poisoned > 0 && met.reused > 0 && met.out > 0,
+        "the documents drawn are too plain: {met:?}"
+    );
 }
 
 /// Holds one node's operation until it is let go, or fails the run after
