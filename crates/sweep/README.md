@@ -26,6 +26,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
 | Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| An edge that no arm covers, judged by the blend it grows into (`Ungrown`): the run of requested edges it is grown with, and what refuses first | `crates/sweep/src/blend/grown.rs` |
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
 | The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
 | The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
@@ -280,11 +281,43 @@ definition.
 - **The band is the one that the edge grows into.** As the length grows
   from nothing to the one asked for, the edge is carried to the ball's
   path, or to the pair of feet. Where that stops short of the length, as
-  where the supports' offsets become tangent, there is no blend of this
-  edge, even if a ball of that size rests on both supports somewhere else.
+  where the supports' offsets become tangent or the two feet meet, there is
+  no blend of this edge, even if a ball of that size rests on both supports
+  somewhere else, or a flat of that setback can be drawn between feet that
+  have passed each other.
 
 *Not yet*: a band with no closed form
 (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+
+**An edge that no arm covers is judged before it refuses as not built**
+(`blend/grown.rs`, on `geom_brep::growth`). Where no blend of the size
+exists, it refuses `Ungrown`, which says what fails: the ball is caught
+between the faces or fills a face's bend, a face reaches no farther than
+the setback, the two contacts meet, or the band folds. Where one does
+exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`.
+
+- **Those two say something of the kernel and nothing of the part.** They
+  are given, too, for an edge that is not judged: one with a support whose
+  distance has no closed form, or whose two supports are not shown to cross
+  along it.
+- **A size is told as the one where the growth stops only where it is**
+  (`UngrownWhy::Stops`, `first`). Otherwise the refusal says that no blend
+  grows past it and that the growth may stop sooner, and names no place.
+- **The supports are read whole, and not as far as the faces reach.** A
+  blend that grows on them may still run off a face's edge, which the
+  battery's own predicates read.
+
+- **It is judged with the requested edges that it runs on into**, since the
+  ball rolls on through their vertices. Two edges are one run where they
+  lie on the same two stored surfaces, with the material on the same side
+  of each and the same convexity, and no other edge of the pair meets them
+  there. A rim that its walls' seams cut in three is judged as one closed
+  path.
+- **A request that stops short is told that first**: at a vertex where the
+  edge runs on smoothly, the end rules are the ones that a chain with an
+  arm has (`Seam`, `RunOut`), whatever the edge would grow into.
+- **A limit of the reading is told as one** (`UngrownWhy::Undecided`), and
+  never as a fact about the edge.
 
 A **link** is one requested edge with its two supports, a **chain** is
 links joined end to end, and a **foot** is where the edge of a band

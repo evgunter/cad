@@ -33,7 +33,7 @@ the header of the module that meets it.
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`, `section_circle.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
@@ -742,6 +742,41 @@ parameters. One part of clearance needs the plan's feet, so it runs
 after the sixth, and still before the body is changed. The code is
 `crates/sweep/src/blend/`, and `crates/sweep/README.md` has the arms,
 the ends and the corners.
+
+**Whether an edge grows into a blend is read over the growth, by
+enclosures and never by samples** (`src/growth.rs`). It is asked of any two
+supports whose distance has a closed form.
+
+- **The growth is a surface over (station, size), covered by cells.** Each
+  cell is a box of stations and sizes over which one Krawczyk step proves
+  exactly one centre at the size's distance from both supports. Each
+  cell's path runs into the part of the next where that centre is the only
+  one, a layer of sizes shares a size with the next, and a closed edge's
+  last cell runs into its first. So the edge is carried to one path, once
+  round. The smallest sizes start at the edge itself, where the centre is
+  the edge's own point.
+- **A stop is proved, too**, by a singular point of the surface of centres
+  equally far from both supports, joined to one that the growth reached.
+  The argument is on the module's page. A ball of the size asked for may
+  still rest on both supports elsewhere, and that says nothing of this
+  edge.
+- **An open edge is read between its two ends**, each carried along the
+  growth. What lies past them decides nothing.
+- **A stop says what is proved** (`Stop`): a size that the edge grows to,
+  and one that it does not grow past. It is where the growth stops only
+  where the two agree (`Stop::is_first`).
+- **A flat's feet have no such branch to follow.** Square to the edge each
+  support shows a curve, and the foot is where that curve leaves the circle
+  of the setback about the edge. The growth stops where the curve reaches
+  no farther, and where the two feet meet.
+- **What is neither proved nor refuted says so**, with the size it is
+  proved to. *Not yet*: a stop along a whole circle at once
+  (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`), and
+  two walls far from square to each other
+  (`work/canal/a-slanted-holes-growth-is-mostly-undecided.md`).
+
+The answer, `Growth`, can only be made by that proof. It carries the
+branch (`sections`) for whoever builds the band.
 
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The
