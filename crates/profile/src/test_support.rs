@@ -480,6 +480,8 @@ pub struct PairAsRead<T: Real> {
 }
 
 impl<T: geom_core::Decide> SegmentAsRead<T> {
+    /// `None` where a line's direction has no sign, so there is no line to
+    /// give, and for an ellipse arc, of which `seg` reads no pair and no ray.
     fn of(s: &seg::Seg<T>) -> Option<Self> {
         let carrier = match &s.kind {
             seg::SegKind::Line => {
@@ -490,6 +492,7 @@ impl<T: geom_core::Decide> SegmentAsRead<T> {
                 seg::ArcSpan::FullTurn => CarrierAsRead::FullTurn(g.arc),
                 seg::ArcSpan::Chord { .. } => CarrierAsRead::Arc(g.arc),
             },
+            seg::SegKind::Ellipse(_) => return None,
         };
         Some(Self {
             ends: [s.a, s.b],
@@ -499,8 +502,8 @@ impl<T: geom_core::Decide> SegmentAsRead<T> {
 }
 
 impl<T: geom_core::Decide> PairAsRead<T> {
-    /// What `seg::pair_contacts` reads of `s1` and `s2`. `None` where a
-    /// line's direction has no sign, so there is no line to give.
+    /// What `seg::pair_contacts` reads of `s1` and `s2`. `None` where
+    /// either is not to be given ([`SegmentAsRead::of`]).
     pub(crate) fn of(
         s1: &seg::Seg<T>,
         s2: &seg::Seg<T>,
@@ -519,7 +522,7 @@ impl<T: geom_core::Decide> PairAsRead<T> {
             Ok(seg::PairOutcome::Contacts(c)) => {
                 Ok(Some(c.iter().map(|c| (c.point, kind(c.kind))).collect()))
             }
-            Err(e) => Err(e.source().predicate),
+            Err(e) => Err(e.predicate()),
         };
         Some(Self {
             pair: [SegmentAsRead::of(s1)?, SegmentAsRead::of(s2)?],
