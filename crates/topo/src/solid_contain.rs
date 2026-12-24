@@ -6891,7 +6891,8 @@ mod spline_crossing_rows {
             );
             let wall = flat().fixture_at(geom_core::lift::Embed);
             let (got, left) = geom_core::k_stats::detached(|| {
-                spline_crossings(&ray, &wall, at(4.0), band, FaceKey::default()).map(|c| c.len())
+                spline_crossings(&ray, &wall, at(4.0), band, FaceKey::default(), |_| false)
+                    .map(|c| c.len())
             });
             assert!(matches!(got, Err(RayFault::Graze)), "{got:?}");
             assert!(left.recorded().escalations.is_empty(), "{left:?}");
