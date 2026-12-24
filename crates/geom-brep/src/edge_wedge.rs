@@ -614,8 +614,7 @@ impl<T: Decide> SideImage<T> {
 
     /// The face's image of the walk's own edge as [`Self::of_edge`], where
     /// no certificate holds it: a station's jet and the turn bound are read
-    /// on it, and the contact reader reads along it an arc rim alone, which
-    /// it reads off the walls' own rows ([`crate::contact`]).
+    /// on it, and the contact reader does not read the face's row along it.
     #[must_use]
     pub const fn derived(pcurve: crate::Pcurve<T>) -> Self {
         Self(Image::Derived(pcurve))
@@ -635,14 +634,12 @@ impl<T: Decide> SideImage<T> {
         ))
     }
 
-    /// The image on the walk's own carrier's parameter, where it is one,
-    /// with its certificate where it has one: what the contact reader reads
-    /// the face's chart along.
-    fn on_edge(&self) -> Option<crate::contact::EdgeImage<'_, T>> {
+    /// The certified image on the walk's own carrier's parameter, where it
+    /// is one: what the contact reader reads the face's chart along.
+    fn held(&self) -> Option<&crate::PcurveCache<T>> {
         match &self.0 {
-            Image::Held(held) => Some(crate::contact::EdgeImage::Held(held)),
-            Image::Derived(pcurve) => Some(crate::contact::EdgeImage::Derived(pcurve)),
-            Image::Along(..) => None,
+            Image::Held(held) => Some(held),
+            Image::Derived(_) | Image::Along(..) => None,
         }
     }
 
@@ -932,7 +929,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// **The one reading of the walk's contact class over its whole
     /// span** (C7, [`crate::contact`]), for the class its stations agree
     /// on (`tangency`, else a crease): the identity means the faces and
-    /// the carrier admit ([`crate::contact::contact_along`]), chosen by the
+    /// the carrier admit ([`crate::contact::contact_over`]), chosen by the
     /// geometry and never by that class, and where neither reaches, a
     /// crease's turn bound ([`Self::covers`]). `Ok(Some(crossed))`
     /// is a crossing the identity proved: its sign in the faces' chart
@@ -971,8 +968,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
             crossing: crate::contact::LazyArm::new(&cell, &read_arm),
             touching: reach,
         };
-        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_edge);
-        let read = crate::contact::contact_along(
+        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::held);
+        let read = crate::contact::contact_over(
             [
                 (self.plus.surface, image(0)),
                 (self.minus.surface, image(1)),
