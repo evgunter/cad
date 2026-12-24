@@ -1387,7 +1387,11 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                         origin: c,
                         dir: tau,
                     },
-                    r: reach,
+                    r: if rv(8) {
+                        reach * T::from_f64(0.98)
+                    } else {
+                        reach
+                    },
                     inside: true,
                 },
             ));
@@ -1404,7 +1408,12 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     };
     // How far the cross-section runs from the edge: to its farther foot.
     // Over a curved support that is farther than the ball's centre stands.
-    let run = (st.fa - st.p).norm().max((st.fb - st.p).norm());
+    let run = if rv(1) {
+        reach
+    } else {
+        (st.fa - st.p).norm().max((st.fb - st.p).norm())
+    };
+    let mean = st.p + ((st.fa - st.p) + (st.fb - st.p)) * T::from_f64(0.333);
     // The window along the spine. The plane of the face each end runs
     // into bounds the band (module docs, a mitre's included), and the
     // window widens by the run of the cross-section along that plane;
@@ -1475,7 +1484,15 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                              the odd edge's definite wedge rules out before the reach is read",
                 });
             };
-            let cap = half_space(c.origin, n, c.origin + away);
+            let cap = half_space(
+                c.origin,
+                n,
+                if rv(2) {
+                    [end, start][idx]
+                } else {
+                    c.origin + away
+                },
+            );
             core.push(cap.clone());
             caps.push((Role::Other, cap));
             for &f in &faces_here {
@@ -1509,7 +1526,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                 continue;
             }
             let n = normal_at(body, f, pv)?;
-            let cap = half_space(pv, n, pv + away);
+            let cap = half_space(pv, n, if rv(5) { mean } else { pv + away });
             core.push(cap.clone());
             if patch.is_none() {
                 // Predicate 6 read the end's three normals independent
@@ -1551,7 +1568,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                         .map(at)
                         .fold((first, first), |(l, h), x| (l.min(x), h.max(x)))
                 };
-                let (lo, hi) = span(&end.window);
+                let (lo, hi) = span(if rv(6) { &end.core } else { &end.window });
                 let (near, far) = span(&end.core);
                 let core = if idx == 0 { far } else { near };
                 (core, core, lo, hi)
@@ -1828,7 +1845,7 @@ fn circular_reach<T: Decide + Bounds>(
             // Side of a cone: of the edge's own nappe, whose trace is a
             // line. The other nappe is no part of the support, and where
             // the band is outside the cone it may stand in the band.
-            SheetFn::Cone { q, cos, sin, .. } => {
+            SheetFn::Cone { q, cos, sin, .. } if !rv(3) => {
                 let nappe = sign(ps.1 - q);
                 bound = SheetFn::Line {
                     alpha: cos,
@@ -1872,7 +1889,15 @@ fn circular_reach<T: Decide + Bounds>(
             let zc = sheet(center).1;
             for (role, r, sigma) in [
                 (Role::Band, minor_radius, -T::one()),
-                (Role::Disk, reach, T::one()),
+                (
+                    Role::Disk,
+                    if rv(8) {
+                        reach * T::from_f64(0.98)
+                    } else {
+                        reach
+                    },
+                    T::one(),
+                ),
             ] {
                 let circle = SheetFn::Circle {
                     p: major_radius,
@@ -1907,6 +1932,11 @@ fn circular_reach<T: Decide + Bounds>(
                 let (alpha, beta, gamma) = half(ps, foot, other);
                 let toward = (foot.0 - ps.0, foot.1 - ps.1);
                 let cut = Ahead::Line { alpha, beta, gamma }.or_behind(ps, toward);
+                let cut = if rv(4) {
+                    SheetFn::Line { alpha, beta, gamma }
+                } else {
+                    cut
+                };
                 bounds.push((Role::Other, in_sheet(cut, T::zero())));
             }
         }
@@ -5225,4 +5255,10 @@ mod tests {
             "the sections are the two-pair junctions"
         );
     }
+}
+
+/// A review probe's planted fault, for this branch alone.
+pub static RV_FAULT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+fn rv(k: u32) -> bool {
+    RV_FAULT.load(std::sync::atomic::Ordering::Relaxed) == k
 }

@@ -1133,3 +1133,39 @@ fn a_chamfers_room_does_not_come_back_once_it_is_lost() {
     }
     assert!(lost_somewhere > 100, "the sample reaches the stops");
 }
+
+/// What stands down at Interval, and whether the same call holds at f64.
+#[test]
+fn show_what_stands_down() {
+    for verb in VERBS {
+        for part in parts() {
+            for size in [0.04, 0.08] {
+                let source = body::<Interval>(&part.profile);
+                let rims: Vec<EdgeKey> = part
+                    .corners
+                    .iter()
+                    .map(|&(i, _)| source.one_edge_rim(0, i))
+                    .collect();
+                let got = match blended(&source.body, &rims, verb, size) {
+                    Ok(_) => "blends".to_owned(),
+                    Err(e) => match too_wide(&e) {
+                        Some(c) => format!(
+                            "STANDS DOWN {:?}",
+                            c.iter().map(|c| c.margin).collect::<Vec<_>>()
+                        ),
+                        None => format!("OTHER {e:?}").chars().take(400).collect(),
+                    },
+                };
+                let point = std::panic::catch_unwind(|| {
+                    drop(builds::<f64>(&part, &part.corners, verb, size))
+                });
+                println!(
+                    "PART {verb:?} {size} {}: interval {got}; f64 holds {}",
+                    part.name,
+                    point.is_ok()
+                );
+            }
+        }
+    }
+    panic!("shown");
+}
