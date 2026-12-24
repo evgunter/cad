@@ -2,9 +2,10 @@
 id: tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face
 kind: issue
 title: Tier 3′'s link at a line and an arc meeting inside one planar face refuses Curved(Unreadable)
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -43,3 +44,10 @@ arc that meet there: the face's sector between the two edges'
 tangents, with the arc's curvature on the side it bends. The tangent
 cone reading (`FaceSector::tangent`) may carry it. Pin it with a line
 crossing an arc inside one planar face of a solid, tied.
+
+## Closed
+
+A planar face held inside two edges is the sectors, or the horns, between
+them (`census::tangent_sectors`, `link::ends_at_other`). What still refuses
+the 15 tests is behind it, at the ends of the touch line the rod and the
+plate share.
