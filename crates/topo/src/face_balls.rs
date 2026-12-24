@@ -47,7 +47,10 @@ pub struct FaceBalls<'b, T: ScalarLanes> {
 }
 
 impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
-    /// The balls of `body`'s faces at `band`, none read yet.
+    /// The balls of `body`'s faces at `band`, none read yet, each logged at
+    /// its first asker alone. That is whole for a sweep over the body's own
+    /// structure, as check 12's and the merge scan's over its edges: they
+    /// ask in one order in every run, and no pair's record is dropped.
     #[must_use]
     pub(crate) fn of(body: &'b Body<T>, band: Band) -> Self {
         Self {
