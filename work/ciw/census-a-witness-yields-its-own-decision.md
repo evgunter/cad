@@ -91,8 +91,8 @@ converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
 `slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs`, `fan.rs` and
 `reduce.rs`, which is all of the group below. `ConeNappeRead` is asked
-by `Asked::of_wall_nappe`, whose site says whether the edge is a line, and
-by `Asked::of_spline_nappe`.
+by `AskedReading::of_wall_nappe`, whose site says whether the edge is a line, and
+by `AskedReading::of_spline_nappe`.
 
 **1. The site decides under a Boolean enum itself** and erases the
 escalation to raise it. These become `?` through a total map from the
@@ -185,7 +185,7 @@ with no section is read by the side reading charged for the face's bend.
 
 **3. The reading is a lower home's.** No site of `boolean/` writes a
 question beside such a reading any more. Each takes the lower refusal to
-one of the maps of `refusal_routes::Asked`, which pairs the two (3b). The
+one of the maps of `refusal_routes::AskedReading`, which pairs the two (3b). The
 readings those refusals hold are erased, so what they rest on is listed
 there too.
 
@@ -289,11 +289,11 @@ rests on the code that fills the variant:
   readings are erased.
 
 Nor does it claim that a site calls the right map. The Boolean asks all of
-its questions in `refusal_routes::Asked`: a question paired with its
+its questions in `refusal_routes::AskedReading`: a question paired with its
 reading, built only by the maps beside it, one per consumer and each a
 function of what was refused. Most list every variant; `of_apex_section`,
 `of_section_end` and `of_cut_in_piece` answer `None` to the variants they do
-not name, so a new one that holds a reading would be refused without it. A site holds an `Asked` and says where the refusal
+not name, so a new one that holds a reading would be refused without it. A site holds an `AskedReading` and says where the refusal
 stands. Where two consumers ask different questions of one type (a
 `SiteMargin` is where the surfaces meet, how sections' ends pair, or which
 way a germ leaves a node), a site names its consumer's map.
@@ -328,7 +328,7 @@ Done: steps 1 to 4, and 6. Left: step 5.
 4. *Group 3, the lower errors*: `TangentLocusError`, `SectionError`,
    `PoseRefusal`, `WedgeRefusal`, `BoundSideFault` and `ReadFault` hold
    their door's own margin or escalation; the rest keep it erased (3b).
-   `Asked` asks all of them.
+   `AskedReading` asks all of them.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which
@@ -340,7 +340,7 @@ Done: steps 1 to 4, and 6. Left: step 5.
    while those doors admit no class. This step has the reading name it for
    the lookup too.
 6. *The close* (done): `BooleanError::Escalated` and
-   `CurvedPierceEscalated` hold an `Asked`, whose fields are private to
+   `CurvedPierceEscalated` hold an `AskedReading`, whose fields are private to
    `refusal_routes.rs`, and `BooleanError::coincidence` and the key-taking
    helpers are gone. A row that renders a refusal without running the
    operation builds one by `BooleanError::escalated_on`, which only test

@@ -121,7 +121,7 @@ use super::finish::setopfinish;
 use super::holdings::Holdings;
 use super::join::bool_connect;
 use super::reduce::PendingRow;
-use super::refusal_routes::Asked;
+use super::refusal_routes::AskedReading;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
@@ -1152,7 +1152,7 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
 pub(super) fn collinear_escalated(
     (_, margin): ([EdgeKey; 2], crate::census::CollinearMargin),
 ) -> BooleanError {
-    Asked::of_collinear(&margin).raise()
+    AskedReading::of_collinear(&margin).raise()
 }
 
 /// **The result's coincident edges bound disjoint material**: on each
@@ -1199,7 +1199,7 @@ fn coincident_wedges_disjoint<T: Decide + Bounds>(
         ),
         Err((_, crate::census::WedgeRefusal::Inside(why))) => return Err(why.into()),
         Err((_, crate::census::WedgeRefusal::Undecided(margin))) => {
-            return Err(Asked::of_line_wedges(margin).raise());
+            return Err(AskedReading::of_line_wedges(margin).raise());
         }
         Err((i, crate::census::WedgeRefusal::Unread(edge, why))) => {
             (i, LineWedgeFault::Unread { edge, why })
@@ -2181,7 +2181,7 @@ pub(crate) struct ChartCache(BTreeMap<(bool, FaceKey), Sheet>);
 impl ChartCache {
     /// Does `operand`'s `face` of `body` lift to one sheet — does every
     /// closed curve in its interior lift to a closed curve with zero
-    /// winding (W2's premise)? Asked only of a cylinder, cone or torus
+    /// winding (W2's premise)? AskedReading only of a cylinder, cone or torus
     /// face: no section arm marks a component essential on a plane, a
     /// sphere or a spline, and a plane and a sphere carry no essential
     /// curve at all. Read off the loop walk
@@ -3969,7 +3969,7 @@ pub(super) fn of_describe(refusal: DescribeRefusal) -> BooleanError {
             fitted,
         },
         DescribeRefusal::Undecided { escalation, .. } => seam_refusal(escalation),
-        DescribeRefusal::OffFace { .. } => Asked::held(Asked::of_off_face(&refusal)),
+        DescribeRefusal::OffFace { .. } => AskedReading::held(AskedReading::of_off_face(&refusal)),
         DescribeRefusal::Mixed { edge, stations } => BooleanError::MixedSeam { edge, stations },
     }
 }
@@ -4221,8 +4221,10 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
 pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> BooleanError {
-    Asked::of_seam(&escalation)
-        .map_or_else(|diag| BooleanError::SeamUnspanned { diag }, Asked::raise)
+    AskedReading::of_seam(&escalation).map_or_else(
+        |diag| BooleanError::SeamUnspanned { diag },
+        AskedReading::raise,
+    )
 }
 
 /// **A smooth seam edge of the result, one order down**: whether its
@@ -4750,7 +4752,7 @@ fn piece_reads(
         }),
         Ok(CurvedPlacement::Trim(None)) => Ok(PieceRead::Unread(None)),
         Err(why @ ContainError::Escalated { .. }) => Err(match door {
-            DoorInBand::Containment => Asked::held(Asked::of_contain(&why)),
+            DoorInBand::Containment => AskedReading::held(AskedReading::of_contain(&why)),
         }),
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
         // Listed rather than wildcarded: a new door refusal is routed
@@ -8245,7 +8247,7 @@ fn sphere_pair_cut<T: Decide>(
             })
         }
         Err(geom_brep::SectionError::Escalated(margin)) => {
-            Err(Asked::of_cut_in_section(&margin).raise())
+            Err(AskedReading::of_cut_in_section(&margin).raise())
         }
         Ok(_) | Err(_) => Err(corrupt(
             "extent scan: spheres the scan decided cross have no section circle",
@@ -8508,7 +8510,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             // (a radius in band of zero, at the interval scalar) escalates,
             // and one decided a point refuses, typed.
             Err(why @ geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { .. }) => {
-                return Err(Asked::held(Asked::of_cut_in_seam(&why)));
+                return Err(AskedReading::held(AskedReading::of_cut_in_seam(&why)));
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
                 return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
@@ -8625,7 +8627,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         )
                     };
                     let read = |e: crate::solid_contain::PointInSolidError| {
-                        Asked::of_cut_in_piece(&e).map_or_else(unread, Asked::raise)
+                        AskedReading::of_cut_in_piece(&e).map_or_else(unread, AskedReading::raise)
                     };
                     let region = crate::sphere_region::sphere_face_region(body, piece)
                         .map_err(read)?
@@ -8634,7 +8636,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     // ray of its walk settled, or an arc that bounds
                     // nothing — each a piece not read against the circle.
                     let read_region = |e: crate::region::RegionRefusal| {
-                        Asked::of_cut_in_region(&e).map_or_else(unread, Asked::raise)
+                        AskedReading::of_cut_in_region(&e).map_or_else(unread, AskedReading::raise)
                     };
                     match (
                         region.contains(lo, band).map_err(read_region)?,
@@ -8794,7 +8796,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 poles.push((v, q));
                             } else if meridian
                                 .section_of(q, None, InteriorCutRead::Half, band)
-                                .map_err(|why| Asked::of_cut_in_half(&why).raise())?
+                                .map_err(|why| AskedReading::of_cut_in_half(&why).raise())?
                                 != Sign::Negative
                             {
                                 return Err(uncertified());
@@ -8807,7 +8809,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 InteriorCutRead::Half,
                                 band,
                             )
-                            .map_err(|why| Asked::of_cut_in_half(&why).raise())?
+                            .map_err(|why| AskedReading::of_cut_in_half(&why).raise())?
                             != Sign::Negative
                         {
                             return Err(uncertified());
@@ -8835,8 +8837,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         return Err(refusal
                             .windows
                             .iter()
-                            .find_map(|w| Asked::of_cut_in_crossing(&w.why))
-                            .map_or_else(uncertified, Asked::raise));
+                            .find_map(|w| AskedReading::of_cut_in_crossing(&w.why))
+                            .map_or_else(uncertified, AskedReading::raise));
                     }
                     Err(
                         geom_brep::curve_pair::on_surface::AcrossRefusal::NoPlane
@@ -8891,7 +8893,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     if !at_pole
                         && meridian
                             .section_of(p, None, InteriorCutRead::Half, band)
-                            .map_err(|why| Asked::of_cut_in_half(&why).raise())?
+                            .map_err(|why| AskedReading::of_cut_in_half(&why).raise())?
                             != Sign::Positive
                     {
                         continue;
@@ -9069,14 +9071,14 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
                 |refusal| {
-                    Asked::of_cut_in_arc(&refusal).map_or_else(
+                    AskedReading::of_cut_in_arc(&refusal).map_or_else(
                         || {
                             refuse(
                                 "the cut's low end stands on its meridian's axis: its arc has \
                                  no seam",
                             )
                         },
-                        Asked::raise,
+                        AskedReading::raise,
                     )
                 },
             )?,

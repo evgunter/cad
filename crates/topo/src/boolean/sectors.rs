@@ -88,7 +88,7 @@ use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
-use super::refusal_routes::{Asked, BOUNDS_PARALLEL, Parallelism};
+use super::refusal_routes::{AskedReading, BOUNDS_PARALLEL, Parallelism};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead, Operand, SideCode};
 use crate::body::Body;
 use crate::chord_join::StaleSite;
@@ -661,7 +661,7 @@ fn sector_fault(fault: SectorFault, vertex: VertexKey, face: FaceKey) -> Boolean
     match fault {
         SectorFault::NonFiniteChord => BooleanError::NonFiniteSectorChord { vertex, face },
         SectorFault::UnderflowedChord => BooleanError::UnderflowedSectorChord { vertex, face },
-        why @ SectorFault::Rung { .. } => Asked::held(Asked::of_sector_rung(&why)),
+        why @ SectorFault::Rung { .. } => AskedReading::held(AskedReading::of_sector_rung(&why)),
     }
 }
 
@@ -715,7 +715,7 @@ impl SectorFaceError {
 /// only a zero refuses it, offering no tolerance, since the `On` is the
 /// slack's and not the band's.
 pub(super) fn bisector_zero_refusal(on: OnReading, band: Band) -> BooleanError {
-    Asked::of_bisector(on, band).raise()
+    AskedReading::of_bisector(on, band).raise()
 }
 
 /// **The charge lever of a reading that takes no curvature charge**: an
@@ -1050,10 +1050,10 @@ fn read_refusal<T: Decide>(fault: ReadFault<T>, band: Band) -> BooleanError {
             escalation,
             arm,
             departure,
-        } => Asked::of_departure(at_departure(escalation, arm, departure, band)).raise(),
+        } => AskedReading::of_departure(at_departure(escalation, arm, departure, band)).raise(),
         ReadFault::Bend(why) => why.into(),
         ReadFault::Parting(escalation) => {
-            Asked::of_curving(escalation, DeclarationRead::Moot).raise()
+            AskedReading::of_curving(escalation, DeclarationRead::Moot).raise()
         }
         ReadFault::Charge(classified) => BooleanError::CurvedSectorSideUnsupported {
             verdict: geom_brep::recourse::Refused::Zero(classified),
@@ -1516,7 +1516,7 @@ pub(super) fn tangent_relative_side<T: Decide>(
             EntersMaterial::Exits => SideCode::Out,
             EntersMaterial::Tangent => SideCode::On,
         })
-        .map_err(|escalation| Asked::of_curving(escalation, read).raise())
+        .map_err(|escalation| AskedReading::of_curving(escalation, read).raise())
     };
     let (across, runs) = match second {
         SecondArm::Sides { across, runs } => (across, runs),
@@ -1537,7 +1537,9 @@ pub(super) fn tangent_relative_side<T: Decide>(
     let (near, far) = match run {
         SideArm::Beside { near, far } => (near, far),
         SideArm::Zero => return Ok(SideRead::Abstains),
-        SideArm::InBand(_) => return Err(Asked::held(Asked::of_side_arm(&run, read))),
+        SideArm::InBand(_) => {
+            return Err(AskedReading::held(AskedReading::of_side_arm(&run, read)));
+        }
         SideArm::Unread => return Err(BooleanError::TangencyUnsupported),
     };
     let at_near = side(near)?;
@@ -1652,7 +1654,9 @@ impl<T: geom_core::Real> SecondArm<T> {
                 runs: sides.runs.map(SideArm::of),
             }),
             None | Some(GluedRun::NoLength) => Ok(Self::OwnReach),
-            Some(run @ GluedRun::InBand(_)) => Err(Asked::held(Asked::of_glued_run(&run, read))),
+            Some(run @ GluedRun::InBand(_)) => {
+                Err(AskedReading::held(AskedReading::of_glued_run(&run, read)))
+            }
             Some(GluedRun::Unread) => Err(BooleanError::TangencyUnsupported),
         }
     }
@@ -2519,7 +2523,7 @@ fn one_run<T: geom::StoresFoot>(
         Err(refusal) => {
             return match refusal.fault.kind() {
                 kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => {
-                    Err(Asked::held(Asked::of_one_cut(kind)))
+                    Err(AskedReading::held(AskedReading::of_one_cut(kind)))
                 }
                 MeetKind::Unread(_) => Ok(false),
                 MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
@@ -2548,7 +2552,7 @@ fn one_run<T: geom::StoresFoot>(
     });
     match apart.into_reading() {
         Ok(apart) => Ok(apart.is_none()),
-        Err(undecided) => Err(Asked::of_one_cuts_end(undecided).raise()),
+        Err(undecided) => Err(AskedReading::of_one_cuts_end(undecided).raise()),
     }
 }
 

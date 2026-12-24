@@ -59,7 +59,7 @@ use geom_brep::curve_face::{
 use geom_brep::curve_pair::{Hit, MeetKind, Span, SpanEnd};
 use geom_core::{Band, Decide, Point3};
 
-use super::refusal_routes::Asked;
+use super::refusal_routes::AskedReading;
 use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::contain::FaceContainment;
@@ -94,7 +94,7 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
     /// The edge and a boundary curve read in the band's gap where they
     /// can meet ([`MeetKind::Touch`]): the caller places the
     /// escalation where its frontier door stands.
-    Touch(Asked),
+    Touch(AskedReading),
 }
 
 /// A point strictly inside `carrier`'s span `(t0, t1)` where it meets
@@ -110,7 +110,7 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
 /// boundary vertex sits against the span, or the boundary pre-pass's
 /// own rows. [`BooleanError::CurvedPierceEscalated`] at `edge` (an edge
 /// of `y_is`'s other operand) where a decision of the meeting reading
-/// does, its story [`Asked::of_boundary_meeting`]'s for an edge
+/// does, its story [`AskedReading::of_boundary_meeting`]'s for an edge
 /// `on_carrier` or not.
 /// [`BooleanError::ClassificationInvariant`] where `face`, a key the
 /// caller passed, does not resolve.
@@ -136,7 +136,7 @@ pub(super) fn boundary_crossing<T: geom::StoresFoot>(
             return Ok(BoundaryCrossing::Clear);
         }
         Some(Err(BoundaryRefusal::Met(kind @ MeetKind::Touch(_))))
-            if let Some(asked) = Asked::of_boundary_touch(kind) =>
+            if let Some(asked) = AskedReading::of_boundary_touch(kind) =>
         {
             return Ok(BoundaryCrossing::Touch(asked));
         }
@@ -326,7 +326,7 @@ fn edge_span<T: Decide>(y: &Body<T>, edge: EdgeKey) -> Result<Span<'_, T>, Boole
 }
 
 /// A boundary pass's refusal: an escalation is this module's, a meeting
-/// in band the meeting's ([`Asked::of_boundary_meeting`], as the edge is `on_carrier` or
+/// in band the meeting's ([`AskedReading::of_boundary_meeting`], as the edge is `on_carrier` or
 /// not), located at the edge the triple names (its operand, the curved
 /// face, the edge), a reading that could not run is `Ok` (nothing is
 /// known), and a misread is a kernel fault, the readings that contradict
@@ -337,11 +337,13 @@ pub(super) fn boundary_refusal(
     on_carrier: bool,
 ) -> Result<(), BooleanError> {
     match refusal {
-        BoundaryRefusal::Escalated(_) => Err(Asked::held(Asked::of_boundary_vertex(&refusal))),
+        BoundaryRefusal::Escalated(_) => Err(AskedReading::held(AskedReading::of_boundary_vertex(
+            &refusal,
+        ))),
         BoundaryRefusal::Met(MeetKind::Fault { what }) => {
             Err(BooleanError::ClassificationInvariant { what })
         }
-        BoundaryRefusal::Met(kind) => Asked::of_boundary_meeting(kind, on_carrier)
+        BoundaryRefusal::Met(kind) => AskedReading::of_boundary_meeting(kind, on_carrier)
             .map_or(Ok(()), |asked| Err(asked.at(operand, face, edge))),
     }
 }

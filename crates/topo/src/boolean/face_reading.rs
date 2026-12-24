@@ -228,8 +228,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 }));
             }
             Err(why @ RootUnplaced::Band(_)) => {
-                return Err(super::refusal_routes::Asked::held(
-                    super::refusal_routes::Asked::of_unplaced_root(&why),
+                return Err(super::refusal_routes::AskedReading::held(
+                    super::refusal_routes::AskedReading::of_unplaced_root(&why),
                 ));
             }
         };
@@ -874,9 +874,11 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
             "face {face:?} placed a foot at an arc's end ({gaps:?}), though every boundary \
              carrier stands clear of the ball of radius {radius:?} about it"
         ),
-        Err(why @ ContainError::Escalated { .. }) => Err(super::refusal_routes::Asked::held(
-            super::refusal_routes::Asked::of_contain(&why),
-        )),
+        Err(why @ ContainError::Escalated { .. }) => {
+            Err(super::refusal_routes::AskedReading::held(
+                super::refusal_routes::AskedReading::of_contain(&why),
+            ))
+        }
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
     }
 }

@@ -44,7 +44,7 @@
 
 use geom_core::{Band, Decide, Sign, Vec3};
 
-use super::refusal_routes::{Asked, Flanks, RAY_COLLINEAR};
+use super::refusal_routes::{AskedReading, Flanks, RAY_COLLINEAR};
 use super::sectors::{
     BoolSector, BoundSupport, FaceShape, Flank, PairRecord, crossing_flank, pair_codes,
     parallel_same_as,
@@ -1968,7 +1968,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Coincide::TangentSide,
                 &[],
             );
-            match cause.and_then(|cause| Asked::of_abstained(cause, band, read)) {
+            match cause.and_then(|cause| AskedReading::of_abstained(cause, band, read)) {
                 Some(asked) => asked.raise(),
                 None => BooleanError::ClassificationInvariant {
                     what: "a line cone read a representative on a sheet whose glued touch does \
@@ -1993,8 +1993,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             };
             // A zero the gate lets pass on a second reading names no margin:
             // the crossing is unplaced, as `line_unread_of` has it.
-            Asked::of_line_cone(&cause, band, flanks)
-                .map_or_else(|| unread(super::LineUnread::Unplaced), Asked::raise)
+            AskedReading::of_line_cone(&cause, band, flanks)
+                .map_or_else(|| unread(super::LineUnread::Unplaced), AskedReading::raise)
         };
         let at = crate::link::Dir::of_bound(
             dir.map(geom_core::Real::without_tangent),
