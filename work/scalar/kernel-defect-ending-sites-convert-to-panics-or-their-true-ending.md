@@ -66,3 +66,5 @@ in PR 5411's history): most `topo` / `geom-brep` sites are result checks.
 Under the rule these are bugs, so they panic unless a correct kernel can
 reach them, in which case they take the limit ending. The audit should
 say which, site by site, with the why-message's citation for each panic.
+
+**2026-12-24 (tracker clean-up):** the site list above is from the filing, and several of the programs it names have closed. Work from the census on `work/encl/a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids.md`, which classes each site, and from its child rows, which split it by owner.

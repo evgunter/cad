@@ -2,8 +2,9 @@
 id: the-near-tangent-pose-is-spelled-four-times
 kind: issue
 title: The near-tangent prism-corner pose is built four times in tests and the probe, and the copies drift
-status: open
+status: closed
 opened: 2026-10-09
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -32,3 +33,7 @@ holds the copies to each other.
 Put one pose builder (the frame, the cube, the notch profiles) in a
 test-support module both crates reach, and route the four sites
 through it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The pose has a home, `nt_cube`, `nt_cube_poly`, `nt_clip` and `nt_prisms` in `crates/sweep/tests/common/differential.rs`, which the probe and the sweep suites use, and the copy in `offer_rows` is gone. `crates/topo/tests/sliver_shell_role.rs` keeps its own `basis`; it is in `topo` and cannot reach the home in `sweep`.

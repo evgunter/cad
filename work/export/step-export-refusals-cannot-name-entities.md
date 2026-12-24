@@ -6,7 +6,7 @@ status: open
 opened: 2026-09-04
 refs: [D343, 1854]
 priority: P3
-cost: D
+cost: M
 ---
 
 
