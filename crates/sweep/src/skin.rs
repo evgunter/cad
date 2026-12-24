@@ -3616,6 +3616,48 @@ mod one_weight_tests {
         }
     }
 
+    /// **One wall over arcs of three sub-arcs and two is a function of the
+    /// angle, in the sections' scalar**: at `Sym`, with the first arc's
+    /// angle a parameter, the common weight and every pole re-value to the
+    /// `f64` wall's at another angle. Its joints stand at `1/3`, `1/2` and
+    /// `2/3`, so the weight, the factor that smooths it there and both arcs'
+    /// cuts inside their sub-arcs are all in the net.
+    #[test]
+    fn a_wall_over_unlike_arcs_is_a_function_of_the_angle() {
+        use geom_core::sym::revalue::revalue;
+        use geom_core::sym::with_session;
+        use geom_core::{ParamSymbol, Sym, SymBudget};
+        type S = Sym<f64>;
+        let (t0, t1) = (4.4, 4.5);
+        let symbol = ParamSymbol::new(0x3a1);
+        let want = wall(&[arc(1.0, t1, 0.0), arc(1.3, 3.0, 1.0)]);
+        assert_eq!(want.knot_values_u().degree(), 5);
+        let at_t1 = |s: ParamSymbol| (s == symbol).then_some(t1);
+        let near = |got: S, want: f64| {
+            revalue(got.node(), &at_t1).is_some_and(|g| (g - want).abs() <= 1e-12)
+        };
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let ((), _) = with_session(budget, || {
+            let sym = wall(&[
+                arc(1.0, S::param(symbol, t0), 0.0),
+                arc(1.3, S::from_f64(3.0), 1.0),
+            ]);
+            assert_eq!(sym.weights().len(), want.weights().len());
+            for (i, (&got, &w)) in sym.weights().iter().zip(want.weights()).enumerate() {
+                assert!(near(got, w), "weight {i} is not {w} at the other angle");
+            }
+            for (i, (got, p)) in sym.control().iter().zip(want.control()).enumerate() {
+                assert!(
+                    near(got.x, p.x) && near(got.y, p.y) && near(got.z, p.z),
+                    "pole {i} is not {p:?} at the other angle"
+                );
+            }
+        });
+    }
+
     /// **The limit is one number, read off the sections**: three angles, one
     /// of them in two pieces, are at it, and a line beside them is past it.
     #[test]

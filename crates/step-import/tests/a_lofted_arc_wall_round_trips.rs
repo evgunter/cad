@@ -21,11 +21,14 @@ fn volume(body: &AtRestBody<f64>) -> (f64, f64) {
     (m.volume, m.volume_pad)
 }
 
-/// `(faces, IsoArc rows)`.
+/// `(faces, edges carried on a circle)`.
 fn census(body: &AtRestBody<f64>) -> (usize, usize) {
     let arcs = body
-        .pcurves()
-        .filter(|(_, row)| matches!(row.pcurve(), topo::Pcurve::IsoArc { .. }))
+        .edges()
+        .filter(|(_, e)| {
+            let curve = body.get_curve_geom(e.curve).and_then(|g| g.certified());
+            matches!(curve.map(|c| c.carrier()), Some(geom::Curve3::Circle(_)))
+        })
         .count();
     (body.faces().count(), arcs)
 }

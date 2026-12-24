@@ -77,7 +77,10 @@
 //!   box of the state lies within the band of the end, at a tangent touch
 //!   as at a transverse one and on a crease as off one; the box is the
 //!   end's, and the walk does not read past that end. A departure to the
-//!   face's side of the rim, or along it, certifies nothing.
+//!   face's side of the rim, or along it, certifies nothing. Where the
+//!   edge of the domain is one point (a loft's wall at a pinned corner),
+//!   the rim has no direction and the departure is read against the
+//!   whole row of it ([`Pair::sector_on_a_point`]).
 //! - A meeting must read ON the chart, the carrier's point within the
 //!   band of the chart's at the meeting's chart point; two within the
 //!   band of each other refuse.
@@ -884,6 +887,104 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         None
     }
 
+    /// **The sector at an end on a row that is one point** (module docs):
+    /// the box `[t, t + τ]` by a window inside a domain edge, over the
+    /// *whole* of the row along that edge, where the whole row stands within
+    /// the band of the end at `t0` (a loft's wall at a pinned corner). `None`
+    /// where no edge is such a row or none certifies.
+    ///
+    /// The rim has no direction there, so [`Self::sector_at`]'s `μ` is zero,
+    /// and it needs none: every point of the row is one place, so the base
+    /// of the mean value theorem is taken at the solution's own parameter
+    /// along the row, and `F − g = c·Δt − q·Δq`, `g` the enclosure of `F`
+    /// over the row. Where the span leaves against a direction `w`
+    /// (`w·c ≤ −α`) along which the face enters over the whole row
+    /// (`w·q ≥ β`), `g` alone bounds `Δt` and `Δq`. It asks for no foot,
+    /// which the chart does not single out on such a row.
+    // `!(a <= b)` is deliberate: a NaN bound certifies nothing.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    fn sector_on_a_point(
+        &self,
+        t0: f64,
+        into: f64,
+        domain: Cell,
+        rho: f64,
+        band: Band,
+        lacked: &mut Vec<(Cell, Wanting)>,
+    ) -> Option<Cell> {
+        let c0 = self.path.at(exact(t0));
+        for (k, low) in [(1, true), (1, false), (2, true), (2, false)] {
+            let j = 3 - k;
+            let edge = if low { domain.0[k].0 } else { domain.0[k].1 };
+            let mut x = Cell([(t0, t0), (0.0, 0.0), (0.0, 0.0)]);
+            x.0[j] = domain.0[j];
+            x.0[k] = (edge, edge);
+            let Some(row) = window(x.0[1], x.0[2]) else {
+                continue;
+            };
+            let row = self.boxes.rect_box(row);
+            let g = [c0[0] - row.x, c0[1] - row.y, c0[2] - row.z];
+            // A row that is not one point of the end's reads no sector here.
+            if !(certified_hi(norm(g)) <= band.escalate()) {
+                continue;
+            }
+            for reach in SECTOR_REACHES {
+                let r = rho * reach;
+                let dt = (r / self.speeds[0]).min(domain.0[0].1 - domain.0[0].0);
+                x.0[0] = if into > 0.0 {
+                    (t0, t0 + dt)
+                } else {
+                    (t0 - dt, t0)
+                };
+                let across = r / self.speeds[k];
+                x.0[k] = if low {
+                    (edge, (edge + across).min(domain.0[k].1))
+                } else {
+                    ((edge - across).max(domain.0[k].0), edge)
+                };
+                let Some(w) = window(x.0[1], x.0[2]) else {
+                    continue;
+                };
+                let c = self.path.tangent(x.interval(0)).map(|v| exact(into) * v);
+                let q = self.boxes.deriv_box(w, k == 1);
+                let inward = exact(if low { 1.0 } else { -1.0 });
+                let q = [q.x, q.y, q.z].map(|v| inward * v);
+                let [mx, my, mz] = midpoint(&q);
+                let Ok((wd, _)) = Vec3::new(mx, my, mz).checked_direction() else {
+                    continue;
+                };
+                let wd = [exact(wd.x), exact(wd.y), exact(wd.z)];
+                let (wc, wq, wg) = (dot(&wd, &c), dot(&wd, &q), dot(&wd, &g));
+                if ![wc, wq, wg].iter().all(|v| v.is_certified()) {
+                    continue;
+                }
+                let (alpha, beta) = (-certified_hi(wc), certified_lo(wq));
+                if !(alpha > 0.0 && beta > 0.0) {
+                    continue;
+                }
+                let g_reach = exact(mag(wg));
+                let far = max_bound(
+                    certified_hi(exact(certified_hi(norm(c))) * (g_reach / exact(alpha))),
+                    certified_hi(exact(certified_hi(norm(q))) * (g_reach / exact(beta))),
+                );
+                if far.is_nan() {
+                    continue;
+                }
+                let at = one_sided(
+                    SplineFaceRead::AtTheEnd,
+                    Margin::of(Interval::from_bounds(0.0, far)),
+                    band,
+                    "with no sector shown, the walk reads past the end instead",
+                );
+                if at.shows() == Some(Sign::Zero) {
+                    return Some(x);
+                }
+                lack(lacked, x, |wanting| wanting.note(&at));
+            }
+        }
+        None
+    }
+
     /// The coordinate whose side of `x` is the longest in metres, and
     /// that length.
     fn widest(&self, x: Cell) -> (usize, f64) {
@@ -1029,6 +1130,7 @@ pub fn isolate<T: CertifiedBounds>(
         feet[i]
             .as_ref()
             .and_then(|end| pair.sector(end, into, whole, rho, band, &mut lacked))
+            .or_else(|| pair.sector_on_a_point([a, b][i], into, whole, rho, band, &mut lacked))
     });
     // Past each other end of the span, as far as the carrier runs
     // smoothly: to its domain's end or its nearest crease beyond the end,

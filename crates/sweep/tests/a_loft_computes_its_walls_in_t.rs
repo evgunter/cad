@@ -179,42 +179,33 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
     );
 }
 
-/// Two sections at `z = 0` and `z = 1` whose arcs bulge `below` and
-/// `above`.
-fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -> Lofted<T> {
-    let places = [
-        SketchPlane::xy(),
-        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
-    ];
-    loft_body::<T>(
-        &[section(below), section(above)],
-        &places,
-        1,
-        Tol::witness(),
-    )
-    .expect("the two arc-sided prisms loft")
+/// Sections at `z = 0, 1, …` whose arcs bulge as `bulges` says.
+fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usize) -> Lofted<T> {
+    let sections: Vec<_> = bulges.iter().map(|&b| section(b)).collect();
+    let places: Vec<_> = (0u32..)
+        .zip(bulges)
+        .map(|(k, _)| {
+            SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(f64::from(k))))
+        })
+        .collect();
+    loft_body::<T>(&sections, &places, degree, Tol::witness()).expect("the arc-sided prisms loft")
 }
 
-/// **A loft cuts an arc of three sub-arcs at its joints and inside its
-/// sub-arcs, in the sections' scalar.** The lower section's arc sweeps
-/// `4·atan 2`, a convex bulge of three sub-arcs, and the upper's a half turn,
-/// two, so the wall's creases are `1/3`, `1/2` and `2/3`: the lower arc
-/// is cut at its own two joints (the part `k/m` of its sweep, the
-/// skin's) and once inside its middle sub-arc (`k + ½` and the angle
-/// from the middle), the upper at its joint and inside both sub-arcs.
-/// At `Sym`, with the lower bulge a parameter, the build cuts the same
-/// four walls and each wall's weights and poles re-value with the bulge
-/// to the `f64` build's at the other bulge. Red if either cut is not a
-/// function of the bulge, or the build refuses a section of three
-/// sub-arcs.
-#[test]
-fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
-    let (b0, b1, above) = (2.0, 2.1, 1.0);
+/// At `Sym`, with the first section's bulge a parameter, the build lays the
+/// arc on `pieces` walls, as at `f64`, and each wall's weights and poles
+/// re-value with the bulge to the `f64` build's at the other bulge. (One
+/// wall over unlike arcs is held at the skin,
+/// `skin::one_weight_tests::a_wall_over_unlike_arcs_is_a_function_of_the_angle`:
+/// the build's certificates over it are minutes at `Sym`.)
+fn re_values_with_the_first_bulge(rest: &[f64], degree: usize, pieces: usize) {
+    let (b0, b1) = (2.0, 2.1);
     let symbol = ParamSymbol::new(0xb21);
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
     };
+    let bulges =
+        |first: f64| -> Vec<f64> { core::iter::once(first).chain(rest.to_vec()).collect() };
     let wall = |lofted: &Lofted<f64>, q: usize| match lofted
         .body
         .face_surface(lofted.side_faces[0][1][q][0].expect("a wall"))
@@ -223,12 +214,13 @@ fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
         Surface::Nurbs(n) => n.as_ref().clone(),
         other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
     };
-    let built = loft_between::<f64>(b1, above);
-    let pieces = built.side_faces[0][1].len();
-    assert_eq!(pieces, 4, "creases at 1/3, 1/2 and 2/3 cut four walls");
+    let built = loft_of::<f64>(&bulges(b1), degree);
+    assert_eq!(built.side_faces[0][1].len(), pieces, "walls over the arc");
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
     let (revalued, _) = with_session(budget, || {
-        let lofted = loft_between::<S>(S::param(symbol, b0), S::from_f64(above));
+        let mut at_s: Vec<S> = bulges(b0).into_iter().map(S::from_f64).collect();
+        at_s[0] = S::param(symbol, b0);
+        let lofted = loft_of::<S>(&at_s, degree);
         assert_eq!(lofted.side_faces[0][1].len(), pieces);
         (0..pieces)
             .map(|q| {
@@ -265,6 +257,18 @@ fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
             );
         }
     }
+}
+
+/// **A loft past the limit of degree cuts an arc at its joints and inside
+/// its sub-arcs, in the sections' scalar.** Four arcs of four angles, three
+/// of three sub-arcs and one of two, are more than one wall takes, so the
+/// arc is cut at the joints `1/3`, `1/2` and `2/3`: the first arc at its
+/// own two joints (the part `k/m` of its sweep, the skin's) and once
+/// inside its middle sub-arc (`k + ½` and the angle from the middle).
+/// Red if either cut is not a function of the bulge.
+#[test]
+fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
+    re_values_with_the_first_bulge(&[1.7, 1.4, 1.08], 2, 4);
 }
 
 /// How many times each theorem was read, by its node.
