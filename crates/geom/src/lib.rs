@@ -20,8 +20,9 @@
 //! `nurbs_iso` module docs.
 //!
 //! **The decisions several crates read or mint under** live in the
-//! module [`rows`]: every reader of the spiric regime ([`SpiricReader`],
-//! the only minter of [`SpiricRegimeSites`]), every producer of a radius
+//! module [`rows`]: the readers of the spiric regime up to `geom_brep`
+//! ([`SpiricReader`]) and what any reader states ([`SpiricRegimeSites`]),
+//! every producer of a radius
 //! ([`RadiusMint`]), and the ring's own ([`RingConvention`]).
 //!
 //! # Conventions (normative, stated once)
@@ -94,8 +95,7 @@
 //!   ellipse or spiric is a [`Frame`], a `RigidMotion`, unit and square
 //!   by its type (fork 274 decision 1), so no gate reads it back from
 //!   its entries. At an enclosure scalar those entries enclose a
-//!   rotation; at `f64` they hold one to their rounding, which the
-//!   readers that lever it charge ([`Frame::rounding`]). Nor does it
+//!   rotation; at `f64` they are read as the rotation they hold. Nor does it
 //!   certify a line's `dir`, unit by its type, or a plane's unit
 //!   `normal` — each spans the same locus at any length. A spline's stored datum is its
 //!   control net, and the same check refuses a net — a face's or an
@@ -143,7 +143,6 @@
 mod azimuth;
 pub mod carrier_speed;
 mod chart_point;
-mod convention;
 pub mod cover;
 pub mod curves;
 mod datum;
@@ -175,7 +174,6 @@ pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, ChartPointRead,
     NoClosedInverse,
 };
-pub use convention::SquareFrame;
 pub use cover::stored::{Stored, StoredExtent, StoredPoint};
 pub use curves::one_foot::{self, FootRead, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
@@ -189,10 +187,10 @@ pub use curves::{
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
-    SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period,
-    crest_roots, ellipse_level_clearance, jet_product, level_clearance, spiric_curvature_sup,
-    spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds,
-    spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
+    Sought, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain,
+    conic_period, crest_roots, ellipse_level_clearance, jet_product, level_clearance,
+    spiric_curvature_sup, spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial,
+    spiric_rate_bounds, spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset};

@@ -108,3 +108,13 @@ free the solid's ray.
 - Moved to HONEPOSE (`work/honepose/`) by `git mv`, id and body unchanged: the P2 track opened for in-band refusals at measured poses: a reading that lands in band where the pose is not near a decision. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged into HONE: HONEPOSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Spline faces (2026-12-24, SECTARMS, PR 10392)
+
+The spline arm had both halves of this, and is answered on both by one
+rule (`spline_region::none_within`): a face with no point in the ball
+about a point, or about a stretch of a ray, says nothing about it. The
+pre-pass drops a point in band of the carrier so, and `spline_crossings`
+a stretch its door could not read, most often the ray's own start on the
+carrier. Part 1 stands for the cylinder, cone, sphere-patch and torus
+arms, which would be asked the same question of their regions.
