@@ -14,7 +14,8 @@ The document's sweep gains the screw as a form of its motion
 (`docs/DESIGN.md` `[variables.kinds]`, `Profile`): an axis, a climb whose
 sign is the hand, turns, and the stance. The form is kept as written, edits
 replay, and the refusals are typed. It writes a thread by hand, and a
-square-wire spring whose wire keeps a face to the axis, which closes
-LOFTMATCH's `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`.
+square-wire spring whose wire keeps a face to the axis, which
+LOFTMATCH's `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`
+waits for.
 
 **Review: single, full; letter M.**
