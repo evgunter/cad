@@ -3608,18 +3608,20 @@ pub struct MarginSample {
 
 #[cfg(feature = "probe")]
 impl MarginSample {
-    /// **Decided on its sign alone**: classified against
-    /// [`Band::least`], whose thresholds are the two least positive
-    /// `f64`s and carry no unit. Such a decision is an exact order or a
-    /// heuristic's choice, not a coincidence question against ε, so the
-    /// margin has no scale a model's size could set. `[tolerance.margins]`
-    /// makes a margin a length where it is classified against ε. A
-    /// reader that asks how margins scale with the model reads this
-    /// sample's outcome and not its magnitude.
+    /// **Decided on its sign alone**: classified against one of the two
+    /// bands that hold a margin against no tolerance, [`Band::least`]
+    /// (an exact order, a heuristic's choice) and
+    /// [`Band::enclosure_sign`] (a sign that its enclosure certifies),
+    /// whose thresholds carry no unit. Such a decision is no coincidence
+    /// question against ε, so the margin has no scale a model's size
+    /// could set. `[tolerance.margins]` makes a margin a length where it
+    /// is classified against ε. A reader that asks how margins scale
+    /// with the model reads this sample's outcome and not its magnitude.
     #[must_use]
     pub fn reads_sign_only(&self) -> bool {
-        let least = Band::least();
-        self.band_zero == least.zero() && self.band_escalate == least.escalate()
+        [Band::least(), Band::enclosure_sign()]
+            .iter()
+            .any(|b| self.band_zero == b.zero() && self.band_escalate == b.escalate())
     }
 }
 
@@ -5172,12 +5174,14 @@ mod tests {
     }
 
     /// A sample reads its sign alone exactly where it was decided at
-    /// `Band::least()`; at the run's linear band its margin has a scale.
+    /// `Band::least()` or `Band::enclosure_sign()`; at the run's linear
+    /// band its margin has a scale.
     #[cfg(feature = "probe")]
     #[test]
-    fn a_sample_decided_at_the_least_band_reads_sign_only() {
+    fn a_sample_decided_at_a_band_of_no_tolerance_reads_sign_only() {
         start_recording();
         let _ = Probe(0.5).sign_within(Band::least());
+        let _ = Probe(0.5).sign_within(Band::enclosure_sign());
         let _ = Probe(0.5).sign_within(band());
         let got: Vec<bool> = take_samples()
             .iter()
@@ -5185,8 +5189,8 @@ mod tests {
             .collect();
         assert_eq!(
             got,
-            [true, false],
-            "the least band and the linear band, in order"
+            [true, true, false],
+            "the least band, the enclosure's and the linear one, in order"
         );
     }
 

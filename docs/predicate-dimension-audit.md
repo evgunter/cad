@@ -646,7 +646,7 @@ which is what actually moves the number.
 | boolean/fan.rs (`plane_fan`) | bool_fan_plane_normal | the partner plane's normal, normalised levered by the fan's arm (`UnitVec3::levered`) | m | OK |
 | boolean/fan.rs (`fans_overlap`) | bool_fan_bounds_along | the fan's turn `u × v · â` between two bound directions (dimensionless), levered by the bound's reach | m | OK |
 | boolean/sectors.rs (`extreme_directions`) | bool_sector_partner_tilt | `‖v‖`, the part of the partner face's normal or axis square to the fan's axis or in the sector's plane (dimensionless), levered by the sector's arm | m | OK |
-| boolean/fan.rs (`cones_share_apex`: the section certificate's cone pair, the join's `pair_section_straight_at` and `segment_arm`, and its `two_rulings` as `topo::GermJoinRead::ShareApex`) | bool_cones_share_apex | `‖p₁ − p₂‖`, the two cones' apexes' gap (m, `Margin::of`) | m | OK |
+| boolean/fan.rs (`cones_share_apex`: the section certificate's cone pair, the join's `segment_arm`, its `pair_section_straight_at` as `topo::GermJoinRead::ConesShareApex`, and its `two_rulings` as `topo::GermJoinRead::ShareApex`) | bool_cones_share_apex | `‖p₁ − p₂‖`, the two cones' apexes' gap (m, `Margin::of`) | m | OK |
 | boolean/join.rs (`partners`, two cones through one apex) | bool_join_on_ruling | `‖d̂ × (p₂ − p₁)‖`: the partner site's distance from the germ's own ruling (unit direction × metres, `Margin::of`) | m | OK |
 | boolean/join.rs (`on_one_line`, a held-off plane × cone pair's straight partners) | bool_join_on_ruling | `‖l̂ × (p − o)‖`: a site's distance from a line of the line pair the cone face's reach read (unit direction × metres, `Margin::of`) | m | OK |
 | boolean/join.rs (`cone_apex_plane`) | bool_join_cone_apex_plane | `base × across` of `geom_brep::cone_cone_apex_meeting`, normalised levered by the germ's reach from the apex (`UnitVec3::levered`) | m | OK |
@@ -3182,10 +3182,13 @@ Notes (verified honest, kept for the design conversation):
   body's largest `|coordinate|` (the box bounds each coordinate,
   `[tolerance.units]`): two lengths in metres, so the margin is a length
   and the band is the linear one, as D4 asks. It
-  is the one decision measured against a FIXED extent, the session box
+  is a decision measured against a FIXED extent, the session box
   (DESIGN `[tolerance.epsilon]`), not against the model's own geometry.
   So it does not scale with the model: at a millimetre and at a metre
   it reads about `SESSION_BOX_EXTENT` both times, a twin ratio near 1.
-  That is its dimension, not a defect. The model-scale twin suites
-  (`topo`'s `rim_dim_boolean_twins`) list it in `KNOWN_NONLINEAR`,
+  That is its dimension, not a defect. `SessionBoxRead::StoredReach`
+  (`geom-brep/src/session_box.rs`, `stored_past_reach`) is the same of
+  what a carrier stores: the scaled box's half-extent less how far a
+  stored point reaches. The model-scale twin suites
+  (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
   citing this note.
