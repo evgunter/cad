@@ -52,6 +52,7 @@
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
+use geom_core::lift::HoldsBrackets as _;
 use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
 use geom_core::{Vec2, Vec3};
 
@@ -458,7 +459,7 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 ///
 /// The net in certification arithmetic, and each of its spans' speeds once
 /// it is read, are held with the net
-/// ([`geom::NurbsCurve3::held_brackets`]), so an ask costs the spans it
+/// ([`geom_core::lift::HoldsBrackets::held_brackets`]), so an ask costs the spans it
 /// meets.
 fn net_stretches(
     image: &ProjectedImage<f64>,
@@ -470,7 +471,8 @@ fn net_stretches(
     if !(t0 >= d0 && t1 <= d1) {
         return Err(NoSpeedBound::OutsideDomain);
     }
-    let inet = net.held_brackets();
+    let held = net.held_brackets();
+    let inet = held.read();
     let meet = |a: Interval, b: Interval| {
         (
             max_bound(certified_lo(a), t0),

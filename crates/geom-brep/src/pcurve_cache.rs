@@ -8054,14 +8054,14 @@ fn param_rate<T: SpanLocate>(carrier: &Curve3<T>) -> InfSpeed<T> {
 
 /// The rate check 2 meters the span `t0..t1` at: a circle's or an
 /// ellipse's speed floor over the span itself
-/// ([`geom::carrier_speed::speed_between`], never below the carrier's
+/// ([`geom::carrier_speed::speed_inf_between`], never below the carrier's
 /// global floor), so a short arc on a steep ellipse's flank is metered
 /// at its own speed, not the minor semi-axis; every other carrier's
 /// [`param_rate`].
 fn span_rate<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> InfSpeed<T> {
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            geom::carrier_speed::speed_between(carrier, t0, t1).0
+            geom::carrier_speed::speed_inf_between(carrier, t0, t1)
         }
         _ => param_rate(carrier),
     }
