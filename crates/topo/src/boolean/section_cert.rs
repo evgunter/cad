@@ -764,7 +764,7 @@ impl<T: Real> Section<T> {
     /// common apex ([`Touch`]).
     fn touch<N: geom_core::decision::Names>(name: N, at: Point3<T>, apex: bool) -> Self {
         Section::Touch(Touch {
-            name: name.predicate().name(),
+            name: name.predicate(),
             at,
             apex,
         })

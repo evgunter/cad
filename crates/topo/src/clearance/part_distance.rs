@@ -2641,9 +2641,7 @@ fn on_the_sheet(surface: &geom::Surface<Interval>, v: f64) -> f64 {
         return v;
     };
     let (major, minor) = sheet.radii();
-    let apex = (-place_mid(major) / place_mid(minor))
-        .clamp(-1.0, 1.0)
-        .acos();
+    let apex = geom_core::Real::acos((-place_mid(major) / place_mid(minor)).clamp(-1.0, 1.0));
     v.clamp(-apex, apex)
 }
 

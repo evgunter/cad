@@ -23,6 +23,8 @@ So the check leaves sets undecided that are in one piece: `Near` at a thin ring'
 
 **What is still needed.** A spindle sheet, a spline and a fitted surface must stay unread, which today is `one_disc_radius` answering `None`. `one_disc_radius` has a second reader, in `crates/topo/src/clearance/part_distance.rs`, which is not covered by this argument.
 
+**Where a spline face comes to be read**, its station is placed by its chart point (`chart_clearance`, `crates/topo/src/cell_region.rs`), so it speaks for its own sheet of the chart alone. Whatever gives such a carrier a reach has then to show the set connected in the chart, and not only in space: two sheets that pass within the reach are one set in space and two in the chart.
+
 **What would mend it.** Answer by the carrier's kind: true on the four, the apex plane on a cone, false elsewhere.
 
 **Mended** (`embed/rest-ask-wired`, 2026-12-23): answered by the carrier's
