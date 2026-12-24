@@ -4913,7 +4913,7 @@ mod same_frame_rows {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn two_axes_moving_apart_over_one_bracket_are_two_frames() {
-        fn outside<T: geom_core::Bounds>(axis: T) -> Bound<T> {
+        fn outside<T: geom_core::Real>(axis: T) -> Bound<T> {
             // Off the cylinder of radius 1 about the axis.
             Bound::Sheet {
                 axis: frame(axis),

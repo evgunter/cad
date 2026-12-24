@@ -13,6 +13,9 @@ test_utils::gated_to![
     "crates/geom-core/src/sym/read.rs",
     "crates/geom-core/src/sym.rs",
     "crates/topo/src/boolean/",
+    "crates/editor-core/tests/fixture/",
+    "crates/editor-core/tests/blocks/",
+    "crates/editor-core/tests/m10_3_driver_interval.rs",
 ];
 
 use crate::fixture::{desc, insert, len, slid, step};

@@ -1650,7 +1650,7 @@ failure-output = "immediate-final"
 #  137 s    editor-core::all a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip
 # Random planar cuts, each a drive of at most 16 leaves and five members a
 # certified leaf (local, opt 1; the seed varies):
-#   TIME     editor-core::all a_random_cuts_certified_leaves_hold_no_change::a_certified_leaf_of_a_random_cut_spans_no_change
+# 33 to 39 s editor-core::all a_random_cuts_certified_leaves_hold_no_change::a_certified_leaf_of_a_random_cut_spans_no_change
 # The lane-parity rows, one per corpus document, each its witness and
 # its replay on the zero-width box at the drive's symbolic lane (local,
 # opt 1, two threads: 0.2 s to 53 s each, the tour's die the 53 s; 80 s
