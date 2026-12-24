@@ -13722,7 +13722,7 @@ mod span_ending_rows {
                 }
                 .render(Reading::Build),
                 seam.render(Reading::Build),
-                join.to_string(),
+                join.render(Reading::Build),
             ] {
                 assert!(text.ends_with(ending), "{spent:?}: {text}");
             }
