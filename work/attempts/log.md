@@ -77,3 +77,9 @@ PR 10501, both reviews on 01346653df: APPROVE-WITH-FIXES, no MAJOR, no wrong cer
 ## 2026-12-24 13:21 UTC — one-sided's fix pass is accepted
 
 PR 10499 at 20dcafcbeb. I read the fix pass whole. Both MAJORs are closed at the cause: `geom_core::bisect` records what a walk halved for want of as the walk runs out, so no caller can drop it, and a set-aside ray rests on the orders lacked in every cluster summed. `k_stats::Wanting` is the one way for a refusal to rest on several undecided tests: one escalation, final only where all are. It merges main and runs the slow rows that it could move; the rest of the slow set does not hold it up.
+
+## 2026-12-24 13:24 UTC — the pose router's fix pass is accepted
+
+PR 10567 at 20286ee83c, marked ready. Main had rewritten the router meanwhile (PR 10360), so the questions sit on a shape the reviewer did not see. I read that diff whole in place of a second review: each question cuts the pairs at one edge of the band (`curve_pair::BandEdge`), an open one keeps its escalation, and what a caller goes on from (`EndToEnd`) is recorded. The lane compared 24,000 random readings with main's and found no change but `Parallel` read as `Apart`.
+
+For the ladders lane: `pose.rs`' `beside` can cross by the tilt over a box where a member crosses by its offsets, so the leaf would part with nothing undecided. By reading, not measured. It carries that row's marker.
