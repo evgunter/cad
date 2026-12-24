@@ -2037,13 +2037,14 @@ fn trim_lifts<T: Decide + Bounds + CertifiedEnclosure>(
         .and_then(|&key| body.get_loop(key))
         .map(|l| l.face)
         .ok_or(refuse("a spline face with no loop bounds no region"))?;
-    let lift = crate::spline_trim::loops::one_region(body, face, band).map_err(unread_loops)?;
+    let placed = crate::spline_trim::loops::one_region(body, face, band).map_err(unread_loops)?;
     keys.iter()
         .map(|&key| {
-            lift.rings()
+            placed
+                .rings()
                 .iter()
                 .find(|ring| ring.ring() == key)
-                .map_or(lift.outer(), crate::pcurves::PlacedRing::lift)
+                .map_or(placed.outer(), crate::pcurves::PlacedRing::lift)
         })
         .cloned()
         .map(Ok)

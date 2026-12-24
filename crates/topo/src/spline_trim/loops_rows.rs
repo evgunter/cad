@@ -200,11 +200,11 @@ fn a_side_by_side_gap_is_read_in_metres() {
     assert_eq!(slant(0.5, 0.01), near, "narrow, half an ε");
 }
 
-/// Two arcs a hundred-thousandth apart over their whole length: bowed the
+/// Two arcs a hundred-thousandth apart, or 30 ε, over their whole length: bowed the
 /// same way, so no straight strip holds them apart until they are cut.
 #[test]
 fn arcs_that_run_side_by_side_clear() {
-    let gap = 1e-5;
+    let gap = 1e-5_f64.max(30.0 * eps());
     let arc = |d: f64| curve(&[[0.2, 0.3 + d], [0.5, 0.7 + d], [0.8, 0.3 + d]]);
     let outer = vec![
         arc(0.0),
@@ -345,18 +345,19 @@ fn a_windows_meter_stops_at_its_edge() {
         v: (0.0, 0.0),
     };
     assert!(meter.between(at, far) <= meter.exit);
-    let (at, far) = (segment([0.5, 0.5]), segment([0.0, 0.0]));
+    let (at, far) = (segment([0.5, 0.5], 1e-3), segment([0.0, 0.0], 1e-3));
     assert!(meter.strip(&at, &far) <= meter.exit);
 }
 
-/// A segment a thousandth long from `[u, v]`, as a tree holds it.
-fn segment([u, v]: P) -> Piece<geom_core::interval::Interval> {
-    super::lifted(&[curve(&[[u, v], [u + 1e-3, v]])])
+/// A segment `len` long from `[u, v]`, as a tree holds it.
+fn segment([u, v]: P, len: f64) -> Piece<geom_core::interval::Interval> {
+    super::lifted(&[curve(&[[u, v], [u + len, v]])])
         .unwrap()
         .remove(0)
 }
 
-/// **Loops not read to the end are not clear.**
+/// **Loops not read to the end are not clear**: the visits run out, or a
+/// pair is at its coordinates' resolution.
 #[test]
 fn a_walk_that_runs_out_answers_nothing() {
     let loops = [outline(), hole(square([0.5, 0.5], 0.39))];
@@ -372,4 +373,11 @@ fn a_walk_that_runs_out_answers_nothing() {
     for visits in [0, 1, 2, 5] {
         assert_eq!(clear(visits), None, "{visits}");
     }
+    // Two pieces at one place, at the resolution of their coordinates.
+    let least = Tree::leaf(segment([0.5, 0.5], 0.0)).unwrap();
+    assert!(least.halves().is_none());
+    assert_eq!(
+        apart.clear(band().escalate(), &least, &least, 1 << 12),
+        None
+    );
 }
