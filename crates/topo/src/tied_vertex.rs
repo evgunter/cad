@@ -57,12 +57,36 @@
 //! read over the sector they share ([`crate::tied_faces`]); where they are
 //! not, no row reaches it.
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::rest_facts::{TiedVertex, Tier3Facts};
+
+geom_core::decisions! {
+    /// Whether two edges leave a vertex along one direction, and part one
+    /// order down.
+    pub enum TiedVertexRead {
+        /// The two leave along one line.
+        Ray,
+        /// Two along one line leave the same way.
+        Sense,
+        /// Two curves bend by different amounts.
+        Curved,
+        /// Two curves are alike.
+        Alike,
+        /// The lune between two edges has a width.
+        LuneWidth,
+        /// That width's two readings disagree.
+        LuneWidthStraddle,
+        /// The two part at second order.
+        Parting,
+        /// That parting's two readings disagree.
+        PartingStraddle,
+    }
+}
 
 /// **One side leaving a vertex, to second order**: its half-edge and
 /// edge, its unit tangent out of the vertex, its curvature vector there
@@ -134,7 +158,7 @@ pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leav
 pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
     let arm = x.extent.min(y.extent).length();
     let apart = crate::validate::decide(
-        "tied_vertex_ray",
+        TiedVertexRead::Ray,
         Margin::of(x.dir.cross(y.dir).norm() * arm),
         band,
     );
@@ -148,10 +172,11 @@ pub(crate) fn tied<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> boo
 fn sense<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> Result<Sign, Indeterminate> {
     let arm = x.extent.min(y.extent).length();
     crate::validate::decide(
-        "tied_vertex_sense",
+        TiedVertexRead::Sense,
         Margin::of(x.dir.dot(y.dir) * arm),
         band,
     )
+    .map_err(Escalation::erased)
 }
 
 /// Why a tie was not decided apart one order down, and why tier 3
@@ -254,7 +279,7 @@ fn curve_alike<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -
     }
     if !matches!(
         crate::validate::decide(
-            "tied_vertex_curved",
+            TiedVertexRead::Curved,
             Margin::sign_of(most),
             Band::enclosure_sign()
         ),
@@ -264,7 +289,7 @@ fn curve_alike<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -
     }
     Some(matches!(
         crate::validate::decide(
-            "tied_vertex_alike",
+            TiedVertexRead::Alike,
             Margin::levered_inv(size * T::from_f64(0.5) / most, most),
             band,
         ),
@@ -333,7 +358,7 @@ fn lune<T: Decide>(
     })?;
     Some(
         match geom_brep::extent::decide_between(
-            ("tied_vertex_lune_width", "tied_vertex_lune_width_straddle"),
+            (TiedVertexRead::LuneWidth, TiedVertexRead::LuneWidthStraddle),
             height.lower,
             height.upper,
             band,
@@ -376,7 +401,7 @@ pub(crate) fn read_tie<T: Decide>(
     let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
     match geom_brep::decide_at_lever(
-        ("tied_vertex_parting", "tied_vertex_parting_straddle"),
+        (TiedVertexRead::Parting, TiedVertexRead::PartingStraddle),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,
@@ -1240,10 +1265,14 @@ mod rows {
     fn an_escalated_corner_normal_refuses_the_tie() {
         let line = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
         let arc = side::<f64>(2, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0);
-        let diag = crate::validate::decide("tied_vertex_ray", Margin::of(in_band()), band())
-            .expect_err("in band");
+        let diag = crate::validate::decide(
+            crate::tied_vertex::TiedVertexRead::Ray,
+            Margin::of(in_band()),
+            band(),
+        )
+        .expect_err("in band");
         assert!(matches!(
-            read_at_corner(Err(diag), face(), &line, &arc, band()),
+            read_at_corner(Err(diag.erased()), face(), &line, &arc, band()),
             Err(TieRefused::InBand(_))
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();

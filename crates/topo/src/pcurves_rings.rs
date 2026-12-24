@@ -61,18 +61,26 @@ use crate::entity::{FaceKey, LoopKey};
 use crate::joint::{Deck, Winding};
 use crate::validate::decide;
 
-/// A point's clearance from an analytic face's outer loop, along the
-/// chart.
-pub(crate) const RING_PLACE_CLEAR: &str = "ring_place_clear";
-/// The question a ring's point is asked of an analytic outer loop, one
-/// per shift ([`read_side`]): inside `Negative`, outside `Positive`.
-pub(crate) const RING_PLACE_SIDE: &str = "ring_place_side";
-/// A ring's clearance from its outer loop where the reading stopped
-/// before it showed one ([`ChainSideStop`]): its escalation holds no margin.
-pub(crate) const RING_PLACE_UNREAD: &str = "ring_place_unread";
-/// An analytic chart's inf-side lever arm over a window, gated as a
-/// length.
-pub(crate) const RING_PLACE_ARM: &str = "ring_place_arm";
+geom_core::decisions! {
+    /// Where a ring lies against the outline of its face.
+    pub enum RingPlaceRead {
+        /// The point is clear of an analytic face's outer loop, along the
+        /// chart.
+        Clear,
+        /// Which side of an analytic outer loop a ring's point is on,
+        /// asked once per shift: inside `Negative`, outside `Positive`.
+        Side,
+        /// The ring is clear of its outer loop, asked where the reading
+        /// stopped before it showed a clearance ([`ChainSideStop`]): its
+        /// escalation holds no margin.
+        Unread,
+        /// An analytic chart has a lever over a window.
+        Arm,
+        /// The loop in a slot of a merged sphere or spindle face is the
+        /// face's outline ([`Body::curved_outline_ring`]).
+        Outline,
+    }
+}
 
 /// A work bound, not a fact about the face, on two different counts:
 /// the shifts one closed channel may try in [`place_ring`], where a
@@ -208,7 +216,7 @@ pub enum RingPlacementError {
         /// Why. The open frame's log holds one escalation for it at every
         /// scalar: the side's own question, on the margin of the decision
         /// in band that stopped it ([`ChainSideUnread::InBand`] carries
-        /// it), or `ring_place_unread`, with no margin, where the reading
+        /// it), or [`RingPlaceRead::Unread`], with no margin, where the reading
         /// stopped on none.
         cause: ChainSideUnread,
     },
@@ -285,14 +293,14 @@ pub(crate) enum RingMiss {
 }
 
 /// **A place nothing read, on the record**: no reading showed a
-/// clearance, and that unread clearance is refused ([`RING_PLACE_UNREAD`]),
+/// clearance, and that unread clearance is refused ([`RingPlaceRead::Unread`]),
 /// an escalation with no margin.
 ///
 /// # Errors
 ///
 /// That escalation, always: a clearance nothing read is poison.
 pub(crate) fn unread<T: Decide>(band: Band) -> Result<T, Indeterminate> {
-    gate_measured(RING_PLACE_UNREAD, T::from_f64(f64::NAN), band)
+    gate_measured(RingPlaceRead::Unread, T::from_f64(f64::NAN), band)
 }
 
 /// **The rule's answer, one it did not reach on the record** ([`unread`]):
@@ -784,7 +792,7 @@ impl<'a, T: Decide> Outer<'a, T> {
                     at.x + moved(shift.deck.u, periods[0]),
                     at.y + moved(shift.deck.v, periods[1]),
                 );
-                read_side(RING_PLACE_SIDE, || self.side(q, band))
+                read_side(RingPlaceRead::Side, || self.side(q, band))
             },
         )
     }
@@ -817,19 +825,26 @@ impl<'a, T: Decide> Outer<'a, T> {
             );
             let Ok(arms) = arms else { continue };
             for (room, arm) in [(room[0], arms.0), (room[1], arms.1)] {
-                match decide(RING_PLACE_CLEAR, Margin::metered_bound(room, arm), band) {
+                match decide(RingPlaceRead::Clear, Margin::metered_bound(room, arm), band) {
                     Ok(Sign::Positive) => {}
                     // A wider window's arm in band may have left the room.
                     Ok(_) => return pending.stops(ChainSideStop::NoWindow),
                     Err(diag) => {
                         pending.past();
-                        return Side::Near(ChainSideUnread::InBand(diag));
+                        return Side::Near(ChainSideUnread::InBand(diag.erased()));
                     }
                 }
             }
             // This window's arms are decided, so no wider one's is asked.
             pending.past();
-            return ray_parity_as(RING_PLACE_CLEAR, &self.pieces, q, arms, PIECE_VISITS, band);
+            return ray_parity_as(
+                RingPlaceRead::Clear,
+                &self.pieces,
+                q,
+                arms,
+                PIECE_VISITS,
+                band,
+            );
         }
         pending.stops(ChainSideStop::NoWindow)
     }
@@ -890,7 +905,7 @@ impl<'a, T: Decide> Outer<'a, T> {
                 .map_or(f64::NAN, |(lo, _)| lo)
         };
         let gate = |arm: T| {
-            crate::chart_region::gate_arm_as(RING_PLACE_ARM, arm, floor(arm), band).map_err(
+            crate::chart_region::gate_arm_as(RingPlaceRead::Arm, arm, floor(arm), band).map_err(
                 |gate| match gate {
                     crate::chart_region::ArmGate::Unbounded => None,
                     crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
@@ -1836,7 +1851,11 @@ mod tests {
                 geom_core::Sign::Positive
             };
             let held: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
-            assert_eq!(held, [(super::RING_PLACE_SIDE, sign)], "{what} at {q:?}");
+            assert_eq!(
+                held,
+                [(super::RingPlaceRead::Side.erased(), sign)],
+                "{what} at {q:?}"
+            );
             assert!(log.escalations.is_empty(), "{what} at {q:?}");
         }
         let stays = Ok([0, 0]);
@@ -1874,7 +1893,7 @@ mod tests {
             "the first window's arm is in band"
         );
         let bracket = geom_core::k_stats::Bracket::open();
-        let side = super::read_side(super::RING_PLACE_SIDE, || {
+        let side = super::read_side(super::RingPlaceRead::Side, || {
             outer.side(Point2::new(1.5, v), band)
         });
         let log = bracket.finish();

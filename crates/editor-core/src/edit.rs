@@ -6,6 +6,8 @@
 //! is the edits alone ([`apply_replayed`]): pure over the log (spec
 //! D7), and never a solve.
 
+use std::collections::BTreeSet;
+
 use crate::appearance::{Attr, AttrKind};
 use crate::distribution::{Distribution, DistributionFault};
 use crate::doc::Reader;
@@ -1020,6 +1022,8 @@ struct Lowering {
     /// Whether the edit minted a defined variable, whose expansion the
     /// bound is asked of when the lowering closes.
     defined: core::cell::Cell<bool>,
+    /// The deleted variables that a formula may read ([`deleted_reads`]).
+    kept: BTreeSet<VarId>,
 }
 
 impl Lowering {
@@ -1028,6 +1032,15 @@ impl Lowering {
         Self {
             fresh: Vec::new(),
             defined: core::cell::Cell::new(false),
+            kept: BTreeSet::new(),
+        }
+    }
+
+    /// This lowering, of an edit that writes `node` whole.
+    fn rewriting<P: crate::program::ProfilePayload>(self, doc: &Doc<P>, node: &Node<P>) -> Self {
+        Self {
+            kept: deleted_reads(doc, node),
+            ..self
         }
     }
 
@@ -1112,7 +1125,7 @@ impl Lowering {
         }
         doc.var_read_faults_of(formula.lowered_reads(&|name| doc.lowering_scope(name), &self.fresh))
             .into_iter()
-            .next()
+            .find(|fault| !matches!(fault, VarReadFault::Dead { var } if self.kept.contains(var)))
             .map(SlotFault::Read)
     }
 
@@ -2837,13 +2850,15 @@ pub enum EditError {
         /// The missing id.
         id: SpokenNode,
     },
-    /// An edit that CREATES or MODIFIES a profile program wrote a step
-    /// order its lattice of verbs refuses
-    /// ([`crate::program::ProfilePayload::lattice`]), or, for a `SetProgram`
+    /// An edit that CREATES or MODIFIES a profile or path program wrote
+    /// one no edit can be on the way to
+    /// ([`crate::program::ProfilePayload::door_fault`],
+    /// [`crate::program::ProfilePayload::path_fault`]), or, for a `SetProgram`
     /// whose names spell a kept step's piece, a program whose pieces
-    /// cannot be named ([`crate::program::ProfilePayload::partition`]). No
-    /// value is read (`[recipe.doors]`): a program whose values refuse
-    /// is admitted and refused typed at evaluation.
+    /// cannot be named ([`crate::program::ProfilePayload::partition`]).
+    /// Neither its values nor the order of its steps is judged
+    /// (`[recipe.doors]`): a program either refuses is admitted, and
+    /// refused typed at evaluation.
     ProfileProgramRefused {
         /// The profile node (for `InsertNode`, the id being minted).
         node: SpokenNode,
@@ -4774,7 +4789,7 @@ impl EditError {
             Self::StructuralSlotNeedsStructuralEdit { slot } => {
                 write!(
                     f,
-                    "slot {} is structural, so a continuous edit cannot set it",
+                    "slot {} holds a whole number, so a continuous edit cannot set it",
                     slot.label()
                 )?;
                 tail.recourse(f, format_args!("set it with a structural edit"))
@@ -4782,8 +4797,10 @@ impl EditError {
             Self::NotStructuralSlot { slot } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
-                    SlotId::Bound => write!(f, "slot {} is not a structural count", slot.label()),
-                    _ => write!(f, "slot {} is continuous, not structural", slot.label()),
+                    SlotId::Bound => {
+                        f.write_str("a bound shapes nothing, so a structural edit cannot set it")
+                    }
+                    _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
@@ -4848,7 +4865,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s slot {} reads ", slot.label()),
+                    format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     ", a measured value — only an assertion reads a \
                      measured value; a construction reads what was written"
@@ -4866,7 +4883,7 @@ impl EditError {
                     f,
                     format_args!("no variable is named {name} (read by "),
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{DECLARE_THE_NAME}{OR_A_DECLARED_PARAM}"))
             }
@@ -4883,7 +4900,10 @@ impl EditError {
                         by.var(var),
                         format_args!(" is declared {found} but "),
                         by.mention(node),
-                        format_args!(" (slot {}) reads it as {referenced}", slot.label())
+                        format_args!(
+                            " (slot {}) reads it as {referenced}",
+                            by.slot(node.id(), *slot)
+                        )
                     )?;
                     tail.recourse(f, format_args!("{}", ParamDimensionRecourse(referenced)))
                 }
@@ -4891,7 +4911,7 @@ impl EditError {
                     say!(
                         f,
                         by.mention(node),
-                        format_args!("'s {} reads ", slot.label()),
+                        format_args!("'s {} reads ", by.slot(node.id(), *slot)),
                         by.var(var),
                         format_args!(
                             ", which is {} {found}, where it takes {expected}",
@@ -4951,7 +4971,7 @@ impl EditError {
                     by.var(var),
                     " is not a variable of this document (read by ",
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{READ_A_HELD_VAR}"))
             }
@@ -5455,7 +5475,7 @@ impl EditError {
                     f,
                     format_args!("the expression path [{}] in ", steps.join(", ")),
                     by.mention(node),
-                    format_args!("'s {} slot runs off the tree", slot.label())
+                    format_args!("'s {} slot runs off the tree", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(
                     f,
@@ -7818,19 +7838,45 @@ fn expansion_refusal<P>(new: &Doc<P>) -> Result<(), EditError> {
     }
 }
 
+/// **The deleted variables that `node` reads as it is written**, by
+/// itself or in a formula. An edit that writes the node whole may read
+/// them, wherever in it: what it is refused for is a deleted variable
+/// that the node did not read already. Evaluation says which argument
+/// each of these leaves without a value.
+fn deleted_reads<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: &Node<P>,
+) -> BTreeSet<VarId> {
+    let written = node.written(doc);
+    let reads = written.exprs().into_iter().flat_map(|formula| {
+        doc.var_read_faults_of(formula.lowered_reads(&|name| doc.lowering_scope(name), &[]))
+    });
+    reads
+        .filter_map(|fault| match fault {
+            VarReadFault::Dead { var } => Some(var),
+            VarReadFault::Unminted { .. } | VarReadFault::Kind { .. } => None,
+        })
+        .collect()
+}
+
 /// Validate every slot of a node payload against slot dimensions and
 /// the variable table, keyed as `id` for error reporting.
+/// A read of one of `kept` is not refused ([`deleted_reads`]).
 fn check_node_slots<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     before: &Doc<P>,
     id: RecipeNodeId,
     node: &Node<P>,
+    kept: &BTreeSet<VarId>,
 ) -> Result<(), EditError> {
     // The variable each slot reads, against the table, at the
     // dimension its address fixes (VR4): a variable of another kind is
     // the read's kind fault. The formulas' own dimensions are the
     // lowering's question, asked before it.
     for (slot, var, dim) in node.slot_reads(doc) {
+        if kept.contains(&var) {
+            continue;
+        }
         let reader = Expr::var(var, dim);
         check_reads(
             doc,
@@ -8005,8 +8051,10 @@ enum Writes {
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
 ///   of the measure it reads ([`check_node_slots`]);
-/// - a profile program's lattice of verbs (its blocks in the document
-///   are asked once the edit is written, on every arm,
+/// - what no edit can be on the way to in a profile's or a path's
+///   program ([`crate::program::ProfilePayload::door_fault`],
+///   [`crate::program::ProfilePayload::path_fault`]; a profile's blocks
+///   in the document are asked once the edit is written, on every arm,
 ///   `Doc::block_fault`).
 ///
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
@@ -8037,7 +8085,12 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     if matches!(node, Node::World) {
         return Err(EditError::WorldIsUndeletable { node: spoken() });
     }
-    check_node_slots(new, doc, id, node)?;
+    // A re-point writes the node's slots again as they stood.
+    let kept = match (writes, doc.nodes.get(&id)) {
+        (Writes::Reads, Some(held)) => deleted_reads(doc, held),
+        _ => BTreeSet::new(),
+    };
+    check_node_slots(new, doc, id, node, &kept)?;
     if let Node::Place { source, .. } = node
         && new.source(source.read).is_none()
     {
@@ -8059,7 +8112,7 @@ fn check_written_node<P: crate::program::ProfilePayload>(
         });
     }
     let program = match node {
-        Node::Profile(p) => Some(p.lattice()),
+        Node::Profile(p) => Some(p.door_fault()),
         Node::Path(p) => Some(p.path_fault()),
         _ => None,
     };
@@ -10214,13 +10267,16 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     })
                 })
                 .collect();
-            let lowering = Lowering::start(new, fresh)?;
+            let lowering = match doc.nodes.get(node) {
+                Some(held) => Lowering::start(new, fresh)?.rewriting(doc, held),
+                None => Lowering::start(new, fresh)?,
+            };
             let loops = lower_loops(new, &lowering, doc.spoken(*node), loops)?;
             for &(slot, formula) in &rows {
                 slot_admits(slot, formula)?;
             }
             // The ids FIRST: ids the door could not honour make the
-            // lattice below moot, and the caller mends the field named
+            // program's own fault below moot, and the caller mends the field named
             // rather than the program. Minting extends a mint held
             // aside, so a refusal further down leaves the document's
             // untouched.
@@ -10240,7 +10296,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             } else {
                 Node::Profile(rewritten)
             };
-            check_node_slots(new, doc, *node, &probe)?;
+            check_node_slots(new, doc, *node, &probe, &lowering.kept)?;
             let (Node::Profile(rewritten) | Node::Path(rewritten)) = &probe else {
                 unreachable!("the probe was built as a profile or path node above")
             };
@@ -10248,7 +10304,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let shaped = if path {
                 rewritten.path_fault()
             } else {
-                rewritten.lattice()
+                rewritten.door_fault()
             };
             shaped.map_err(|refusal| EditError::ProfileProgramRefused {
                 node: doc.spoken(*node),
@@ -11697,6 +11753,11 @@ impl<S: crate::Put> crate::Put for PicksNoPiece<S> {
 pub enum ProductReadFault {
     /// The read names no live variable.
     Unresolved,
+    /// The read is a live source, and the body it reads is gone.
+    SourceBodyGone {
+        /// The source.
+        source: Box<SpokenVar>,
+    },
     /// The variable read is of another kind than `Body`.
     Kind {
         /// Its kind.
@@ -11729,6 +11790,12 @@ impl crate::Say for ProductReadFault {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Unresolved => f.write_str("it names no live variable"),
+            Self::SourceBodyGone { source } => say!(
+                f,
+                "it reads ",
+                by.var(source),
+                ", a source whose body is no longer in this document"
+            ),
             Self::Kind { found } => write!(
                 f,
                 "it reads {} {found}, not a body",
@@ -11857,7 +11924,16 @@ fn product_read<P: Clone + crate::program::ProfilePayload>(
         other => other,
     })?;
     if doc.unresolved_read(var).is_some() {
-        return Err(refused(ProductReadFault::Unresolved));
+        let live_source = doc
+            .var(var)
+            .is_some_and(|held| matches!(held.def(), VarDef::Source(_)));
+        return Err(refused(if live_source {
+            ProductReadFault::SourceBodyGone {
+                source: Box::new(doc.spoken_var(var)),
+            }
+        } else {
+            ProductReadFault::Unresolved
+        }));
     }
     match product_fault(doc, var) {
         None => Ok(var),

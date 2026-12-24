@@ -394,6 +394,7 @@ impl RecipeGraph {
         }
         Around {
             anchored: true,
+            selected: Some(id),
             centre: Some(id),
             upstream: self.upstream_cone(id),
             downstream: self.downstream_cone(id),
@@ -423,6 +424,7 @@ impl RecipeGraph {
             .collect();
         Around {
             anchored: true,
+            selected: None,
             centre: None,
             upstream: BTreeSet::new(),
             downstream,
@@ -456,6 +458,9 @@ pub struct Around {
     /// Whether a selection anchors it: a box or a variable. A
     /// variable nothing reads anchors an empty neighbourhood.
     pub anchored: bool,
+    /// The selected node, whether or not the graph holds its box: one
+    /// just made has none until it lands.
+    pub selected: Option<RecipeNodeId>,
     /// The selected box.
     pub centre: Option<RecipeNodeId>,
     /// What the centre reads, transitively.
@@ -516,15 +521,6 @@ impl Around {
             _ => None,
         }
     }
-}
-
-/// **Whether `node` is a `new_space()`**: the one space a person
-/// authors, and the one that is a box with no result. Not
-/// [`Node::is_space`], which holds of the world too; a construction's
-/// own space is no node of its own.
-#[must_use]
-pub fn is_new_space(node: &Node<ProfileProgram>) -> bool {
-    matches!(node, Node::Space)
 }
 
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
@@ -659,6 +655,7 @@ mod tests {
         let [profile, extrude, placed, tip] = [1, 2, 3, 4].map(|n| RecipeNodeId::new(0, n));
         let node = Around {
             anchored: true,
+            selected: Some(extrude),
             centre: Some(extrude),
             upstream: BTreeSet::from([profile]),
             downstream: BTreeSet::from([placed]),
@@ -680,6 +677,7 @@ mod tests {
         );
         let var = Around {
             anchored: true,
+            selected: None,
             centre: None,
             upstream: BTreeSet::new(),
             downstream: BTreeSet::from([placed]),

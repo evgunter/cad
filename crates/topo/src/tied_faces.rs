@@ -69,6 +69,35 @@ use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
 use crate::rest_facts::{CornersWithNoSide, NoSide, SectorRim, TiedFaces, Tier3Facts};
 use crate::tied_vertex::{Leaving, leaving, tied};
 
+geom_core::decisions! {
+    /// Whether two faces are tangent at a vertex, and which side of the first
+    /// the second stands on there.
+    pub enum TiedFacesRead {
+        /// One edge at the corner turns from another.
+        ///
+        /// Which way round two edges leave the vertex about the face's
+        /// normal: the sine between them, at the shorter one's extent,
+        /// metres. `Zero` is half a turn, the two being no one ray.
+        Turn,
+        /// The two faces share a tangent plane.
+        ///
+        /// The sine between their normals at the least of their corners'
+        /// edges, metres ([`tangent`]). Only `Zero` is tangent.
+        Plane,
+        /// That tangency's two readings disagree.
+        PlaneStraddle,
+        /// The two faces' normals point one way.
+        Sense,
+        /// One face bends off the other along a direction they share.
+        ///
+        /// Their relative curvature along it as a sagitta, metres
+        /// ([`Sector::sagitta`]): its sign is the side.
+        Side,
+        /// That bend's two readings disagree.
+        SideStraddle,
+    }
+}
+
 /// Why tier 3 refused two faces tangent at a vertex
 /// ([`crate::ValidationError::TiedFacesUnparted`]).
 ///
@@ -139,7 +168,7 @@ fn turn<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, m: Vec3<T>, band: Band) -> An
     }
     let arm = x.extent.min(y.extent);
     let across = Margin::levered(m.dot(x.dir.cross(y.dir)), arm);
-    Ok(match sign("tied_faces_turn", across, band)? {
+    Ok(match sign(TiedFacesRead::Turn, across, band)? {
         Sign::Positive => Turn::Less,
         Sign::Negative => Turn::More,
         // Not one ray, so opposed.
@@ -148,8 +177,9 @@ fn turn<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, m: Vec3<T>, band: Band) -> An
 }
 
 /// `margin`'s sign.
-fn sign<T: Decide>(name: &'static str, margin: Margin<T>, band: Band) -> Answer<Sign> {
-    Ok(crate::validate::decide(name, margin, band)?)
+fn sign<T: Decide>(name: TiedFacesRead, margin: Margin<T>, band: Band) -> Answer<Sign> {
+    let read = crate::validate::decide(name, margin, band);
+    Ok(read.map_err(geom_core::decision::Escalation::erased)?)
 }
 
 /// Where a ray lies against a corner.
@@ -316,7 +346,7 @@ fn tangent<T: Decide>(
     band: Band,
 ) -> Answer<Normals> {
     let sine = geom_brep::decide_at_lever(
-        ("tied_faces_plane", "tied_faces_plane_straddle"),
+        (TiedFacesRead::Plane, TiedFacesRead::PlaneStraddle),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,
@@ -327,7 +357,7 @@ fn tangent<T: Decide>(
     if sine.sign != Sign::Zero {
         return Err(Blank);
     }
-    match sign("tied_faces_sense", Margin::levered(ma.dot(mb), arm), band)? {
+    match sign(TiedFacesRead::Sense, Margin::levered(ma.dot(mb), arm), band)? {
         Sign::Positive => Ok(Normals::Alike),
         Sign::Negative => Ok(Normals::Opposed),
         Sign::Zero => Err(Blank),
@@ -688,7 +718,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
     /// whole of it. [`Blank`] where the two differ.
     fn sagitta(&self, kappa: T, reach: geom_core::Lever<T>) -> Answer<Sign> {
         geom_brep::decide_at_lever(
-            ("tied_faces_side", "tied_faces_side_straddle"),
+            (TiedFacesRead::Side, TiedFacesRead::SideStraddle),
             geom_brep::LeverBounds::Between {
                 below: self.arm,
                 above: reach.max(self.arm),

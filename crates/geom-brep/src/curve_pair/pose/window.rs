@@ -8,13 +8,13 @@
 //! when each arc of it past the rings, read outward from them, is cut into
 //! pieces that each read:
 //!
-//! - **(i) off** (`curve_pair_window_off`): a lower bound on the distance
+//! - **(i) off** (`PairWindowRead::Off`): a lower bound on the distance
 //!   `d` to `b`'s carrier past the zero band — the greater of the middle's
 //!   [`geom::Curve3::clearance`] less the piece's reach, and the least `|H|`;
-//! - **on** (`curve_pair_window_on`): an upper bound inside the zero band —
+//! - **on** (`PairWindowRead::On`): an upper bound inside the zero band —
 //!   the middle's foot gap plus the reach, `√(|H|² + (L·|F|)²)` at most,
 //!   or the foot gap carried along `b` (below);
-//! - **(ii) receding** (`curve_pair_window_recedes`): `d` strictly growing
+//! - **(ii) receding** (`PairWindowRead::Recedes`): `d` strictly growing
 //!   away from the ring, or, on an arc no ring bounds, up `θ` or down it.
 //!
 //! An arc bounded by no ring must read off throughout, past the band's
@@ -27,7 +27,7 @@
 //! **Off there is off `b`'s span**, not only its carrier:
 //! where `b`'s carrier runs on past its span beside `a`, a piece whose
 //! carrier readings fail is read against the span by its carrier's point
-//! walk (`curve_pair_window_off_span`), which is first order and clears
+//! walk (`PairWindowRead::OffSpan`), which is first order and clears
 //! only pieces shorter than the gap. A piece that neither clears is not
 //! off where its middle is near the span, and is halved otherwise. No
 //! other reading of the carrier is taken there: it could only say that the
@@ -106,6 +106,7 @@
 #[cfg(test)]
 mod oracle;
 
+use crate::curve_pair::pose::EdgePairPose;
 use geom::PieceStep;
 use geom_core::bisect::Step;
 use geom_core::k_stats::decide;
@@ -114,6 +115,24 @@ use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign};
 use super::super::span::Span;
 use super::{Conic, Level, level_on};
 use crate::piece::Taylor;
+
+geom_core::decisions! {
+    /// How a window about a meeting reads one edge against the other.
+    pub enum PairWindowRead {
+        /// The two part past the window's end.
+        Recedes,
+        /// The window holds a meeting.
+        On,
+        /// The window holds none.
+        Off,
+        /// A piece of the span stands off the point.
+        OffSpan,
+        /// A piece is wider than the band.
+        Width,
+        /// A window's gap leaves it an arc.
+        Ring,
+    }
+}
 
 /// The most turns of a window or a ring a span is read over.
 const MAX_TURNS: usize = 64;
@@ -182,14 +201,14 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
 
 /// Whether `x` is definitely positive, read exactly
 /// ([`super::super::compare`]).
-fn positive<T: Decide>(row: &'static str, x: T) -> bool {
+fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
     super::super::compare(row, x, T::zero()) == Some(Sign::Positive)
 }
 
 /// Whether the width `x` is not decided empty: positive, or an
 /// enclosure that may be, which holds points to read. Only a width
 /// decided at most zero passes an arc over.
-fn reaches<T: Decide>(row: &'static str, x: T) -> bool {
+fn reaches<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
     !matches!(
         super::super::compare(row, x, T::zero()),
         Some(Sign::Negative | Sign::Zero)
@@ -198,7 +217,7 @@ fn reaches<T: Decide>(row: &'static str, x: T) -> bool {
 
 /// Whether `x` and `y` are definitely of the sign `away` names
 /// (`true` for positive) when multiplied.
-fn same_way<T: Decide>(row: &'static str, x: T, y: T, away: bool) -> bool {
+fn same_way<N: geom_core::decision::Names, T: Decide>(row: N, x: T, y: T, away: bool) -> bool {
     let product = x * y;
     let product = if away { product } else { T::zero() - product };
     positive(row, product)
@@ -243,7 +262,7 @@ impl<T: Decide> Window<'_, T> {
         let speed = self.a.speed_hi();
         let reach = speed * w;
         let q = self.a.point_at(m);
-        let row = "curve_pair_window_recedes";
+        let row = PairWindowRead::Recedes;
         // The height and the level, read locally at the middle.
         let (h_jet, f_jet) = (self.height_jet(m), level.jet_at(m));
         let h = local_taylor(h_jet, self.height_fourth(), w);
@@ -332,7 +351,7 @@ impl<T: Decide> Window<'_, T> {
         let foot = self.span_b.carrier().foot(q, self.foot_seed(q), band);
         let gap = foot.gap() + reach;
         let close = (h.most.powi(2) + d_hi.powi(2)).sqrt();
-        let on = |x: T| decide("curve_pair_window_on", Margin::of(x), band) == Ok(Sign::Zero);
+        let on = |x: T| decide(PairWindowRead::On, Margin::of(x), band) == Ok(Sign::Zero);
         if on(close) || on(gap) || on(self.along_b(m, w, &foot)) {
             return Some(Read::On);
         }
@@ -361,7 +380,7 @@ impl<T: Decide> Window<'_, T> {
             .clearance(self.a.point_at(m))
             .unwrap_or_else(T::zero);
         positive(
-            "curve_pair_window_off",
+            PairWindowRead::Off,
             h_lo.max(clear - self.a.speed_hi() * w) - z,
         )
     }
@@ -375,7 +394,7 @@ impl<T: Decide> Window<'_, T> {
     /// not read past `z` from that piece, so that no narrower reach about
     /// `q` reads it off; unread otherwise, and past the walk's budget.
     fn off_span(&self, q: Point3<T>, reach: T, z: T, band: Band) -> SpanRead {
-        let row = "curve_pair_window_off_span";
+        let row = PairWindowRead::OffSpan;
         let span = self.span_b;
         let walked = span
             .carrier()
@@ -428,7 +447,7 @@ impl<T: Decide> Window<'_, T> {
     fn foot_seed(&self, q: Point3<T>) -> T {
         self.b
             .azimuth(q)
-            .principal_as(super::row::BRANCH, Band::least())
+            .principal_as(EdgePairPose::Branch, Band::least())
     }
 
     /// **Whether a ringed arc's pieces, in order up `θ`, hold no meeting
@@ -479,7 +498,7 @@ impl<T: Decide> Window<'_, T> {
                 SpanRead::Near => return Step::Stop(()),
                 SpanRead::Unread => {}
             }
-            if !positive("curve_pair_window_width", speed * (pr - pl) - z) {
+            if !positive(PairWindowRead::Width, speed * (pr - pl) - z) {
                 return Step::Stop(());
             }
             Step::Halve([(pl, mid), (mid, pr)])
@@ -508,7 +527,7 @@ impl<T: Decide> Window<'_, T> {
                 return Step::Settled;
             }
             if !positive(
-                "curve_pair_window_width",
+                PairWindowRead::Width,
                 speed * (pr - pl) - band.zero_width().at::<T>(),
             ) {
                 return Step::Stop(());
@@ -528,7 +547,7 @@ impl<T: Decide> Window<'_, T> {
         let gap = (self.a.point_at(ta) - j.point).norm();
         let e = band.escalate_width().at::<T>();
         let radius = (e - gap) / (T::from_f64(2.0) * self.a.speed_hi());
-        positive("curve_pair_window_ring", radius).then_some(radius)
+        positive(PairWindowRead::Ring, radius).then_some(radius)
     }
 
     /// **Whether the window `(lo, hi)` holds no meeting but the found
@@ -549,7 +568,7 @@ impl<T: Decide> Window<'_, T> {
         T: geom::StoresFoot,
     {
         let two = T::from_f64(2.0);
-        if !positive("curve_pair_window_width", T::pi() / two - (hi - lo) / two) {
+        if !positive(PairWindowRead::Width, T::pi() / two - (hi - lo) / two) {
             return false;
         }
         let (t0, t1) = self.span_a;
@@ -564,7 +583,7 @@ impl<T: Decide> Window<'_, T> {
         let copies = |t: T, reach: T| -> Option<Vec<T>> {
             let mut at = turn.near(t, t0);
             let mut out = Vec::new();
-            while positive("curve_pair_window_width", t1 - (at - reach)) {
+            while positive(PairWindowRead::Width, t1 - (at - reach)) {
                 if out.len() == MAX_TURNS {
                     return None;
                 }
@@ -579,7 +598,7 @@ impl<T: Decide> Window<'_, T> {
         };
         for centre in centres {
             let (l, h) = ((centre - half).max(t0), (centre + half).min(t1));
-            if !reaches("curve_pair_window_width", h - l) {
+            if !reaches(PairWindowRead::Width, h - l) {
                 continue;
             }
             // The found meetings on this part, each with its ring, in order.
@@ -592,8 +611,8 @@ impl<T: Decide> Window<'_, T> {
                     return false;
                 };
                 for ta in tas {
-                    if positive("curve_pair_window_ring", ta + radius - l)
-                        && positive("curve_pair_window_ring", h - (ta - radius))
+                    if positive(PairWindowRead::Ring, ta + radius - l)
+                        && positive(PairWindowRead::Ring, h - (ta - radius))
                     {
                         let at = rings
                             .iter()
@@ -609,12 +628,12 @@ impl<T: Decide> Window<'_, T> {
             let mut sides: Vec<((T, T), Option<bool>)> = Vec::new();
             let mut from = (l, false);
             for &(rl, rr) in &rings {
-                if reaches("curve_pair_window_ring", rl - from.0) {
+                if reaches(PairWindowRead::Ring, rl - from.0) {
                     sides.extend(outward((from.0, rl), from.1, true));
                 }
                 from = (from.0.max(rr), true);
             }
-            if reaches("curve_pair_window_ring", h - from.0) {
+            if reaches(PairWindowRead::Ring, h - from.0) {
                 sides.extend(outward((from.0, h), from.1, false));
             }
             for (arc, away) in sides {
@@ -656,7 +675,7 @@ fn outward<T: Decide>(
 
 /// Whether `s` definitely precedes `t` ([`super::super::compare`]).
 fn before<T: Decide>(s: T, t: T) -> bool {
-    super::super::compare("curve_pair_window_ring", s, t) == Some(Sign::Negative)
+    super::super::compare(PairWindowRead::Ring, s, t) == Some(Sign::Negative)
 }
 
 #[cfg(test)]

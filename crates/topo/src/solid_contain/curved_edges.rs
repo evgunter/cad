@@ -101,11 +101,11 @@ enum Folded<T> {
 /// it is a graze ([`super::edge_gap::start`]); else an unplaced gap sets
 /// the ray aside, and the edge is met by a gap decided Zero where one
 /// is, or the first.
-fn fold<T: Decide>(
+fn fold<N: geom_core::decision::Names, T: Decide>(
     found: &[(T, Result<Gap, Indeterminate>)],
     ray: &geom::Ray<T>,
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Folded<T> {
     let Some(&(first, _)) = found.first() else {
         return Folded::Nothing;
@@ -115,7 +115,7 @@ fn fold<T: Decide>(
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
     // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
     if geom_core::k_stats::decide_magnitude(rows.order(), Margin::of(hi - lo), band)
-        == Ok(geom_core::k_stats::Magnitude::Positive)
+        .is_ok_and(|m| m == geom_core::k_stats::Magnitude::Positive)
     {
         return Folded::Grazes(vec![lo, hi]);
     }
@@ -153,7 +153,7 @@ fn fold<T: Decide>(
 ///
 /// A broken face, or a vertex that does not resolve.
 #[allow(clippy::too_many_arguments)] // the selection, its crossings, the ray and the rows
-pub(super) fn read<T: geom::StoresFoot>(
+pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     planes: &[PlaneCross<T>],
@@ -161,7 +161,7 @@ pub(super) fn read<T: geom::StoresFoot>(
     missed: &[FaceKey],
     (ray, reach): (&geom::Ray<T>, T),
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
     meets: &mut EdgeMeets<T>,
 ) -> Result<(), RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
@@ -427,7 +427,12 @@ enum Nearest {
 /// decided nearer than every other (`order`, a magnitude) from both ends
 /// of the span. Two crossings the two ends order apart are no nearer
 /// either way, a tie.
-fn nearest<T: Decide>(cs: &[(Cross, T)], (lo, hi): (T, T), band: Band, rows: RayRows) -> Nearest {
+fn nearest<N: geom_core::decision::Names, T: Decide>(
+    cs: &[(Cross, T)],
+    (lo, hi): (T, T),
+    band: Band,
+    rows: RayRows<N>,
+) -> Nearest {
     use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
     let cmp = |&(_, t): &(Cross, T), &(_, u): &(Cross, T)| {
         let mut signs = [Sign::Zero; 2];
@@ -437,7 +442,7 @@ fn nearest<T: Decide>(cs: &[(Cross, T)], (lo, hi): (T, T), band: Band, rows: Ray
                 Margin::of((t - at).abs() - (u - at).abs()),
                 band,
             )
-            .map_err(Undecided::of)?;
+            .map_err(|e| Undecided::of(N::erase(e)))?;
         }
         Ok(if signs[0] == signs[1] {
             signs[0]
@@ -497,7 +502,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q, geom::stated_direction(d)), at, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.key())
+                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.erased())
             ),
             "an arc through the vertex"
         );
@@ -682,8 +687,7 @@ mod nearest_rows {
         let gap = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5.0 * ZERO),
             band,
-            // UNDECIDED-NAME: a fixture's label; the row reads the mark's kind and margin, not the name
-            predicate: Some("ray_order"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let faces = [FaceKey::default(); 2];
