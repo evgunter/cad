@@ -7580,7 +7580,7 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
         return Ok(ShellRole::Outer);
     }
     let volume = || volume().map(Strict::from);
-    match side_at_infinity(body, &SolidFaces::of_shell(body, shell), band, volume) {
+    match side_at_infinity(&SolidFaces::of_shell(body, shell), band, volume) {
         Ok(Ok(Strict::In)) => Ok(ShellRole::Void),
         Ok(Ok(Strict::Out)) => Ok(ShellRole::Outer),
         Ok(Err(SideUnread::InBand(pair))) => Err(ShellClassifyError::RayInBand {

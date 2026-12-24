@@ -8200,7 +8200,7 @@ fn shell_winding_errors<T: Decide + crate::props::AtRestPolicy>(
             // another, and stands at a wrong winding at one of them: one
             // `Outer` at most, so only one set of insides winds what the
             // role requires.
-            let read_at = match witness_insides_everywhere(body, i, &reads, band, tol) {
+            let read_at = match witness_insides_everywhere(i, &reads, band, tol) {
                 EveryInside::Read(inside) => winding(&inside),
                 EveryInside::Crosses(first, other) => {
                     let first = winding(&first);
@@ -8416,8 +8416,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
         Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
         Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
     };
-    let read =
-        SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
+    let read = SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(&sel, band, volume));
     match read {
         Ok(Ok(Strict::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.

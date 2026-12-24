@@ -31,12 +31,10 @@
 //!
 //! **The agreement pin.** In every test build — this crate's, and every
 //! dependent's, whose dev-dependencies turn on this crate's
-//! `read-pins-testing` feature — [`read_or_derive`] derives a certificate
-//! it reads again and asserts the two agree. A release build (the
-//! viewer's, debug assertions and all) carries no pin, so a read costs
-//! the comparison and the replay of its record there. The pin's derivation runs detached from
-//! the decision record (`k_stats::detached`, `sym::aside`), so a run
-//! with it and one without record the same decisions.
+//! `read-pins-testing` feature — a certificate read is derived again and
+//! the two must agree ([`k_stats::replay_or_derive`]). A release build
+//! (the viewer's, debug assertions and all) carries no pin, so a read
+//! costs the comparison and the replay of its record there.
 //!
 //! **A read records what deriving would.** A certificate keeps the
 //! decisions its derivation recorded, and a read replays them
@@ -108,22 +106,6 @@ impl<T: Real> LocusCertificate<T> {
             band,
             recorded,
         }))
-    }
-
-    /// **The zero limb 2 decided the carrier within, against each surface
-    /// of the support**: limb 2 passed each operand only where its reading
-    /// over the whole interval was decided coincident with zero at the
-    /// band it was derived at, so it is that band's zero. On a sphere, a
-    /// cylinder or a torus that reading can be of the surface's residual,
-    /// which understates the distance on the inner side: a reader that
-    /// needs metres takes [`crate::distance_within`] of it. A fact about
-    /// this support: the carrier over these parameters, and these two
-    /// surfaces, by their values; a reader applies it only where they are
-    /// the support's ([`Self::reads`]). At `f64` the reading it was decided
-    /// on is the computation's rounded value, as every `f64` decision is.
-    #[must_use]
-    pub fn decided_miss(&self) -> f64 {
-        self.0.band.zero()
     }
 
     /// The two surfaces of its support, in its order.
@@ -228,21 +210,12 @@ impl<R> Got<R> {
     }
 }
 
-/// **A certificate read by its support, or derived** (module docs).
-///
-/// Where nothing is `held`, `derive` runs under its own decision frame
-/// ([`k_stats::run_replayable`]), whose record is spliced where the caller's
-/// decisions go and handed back with the certificate. Where a reader's
-/// comparison found one, the held certificate is returned and its
-/// derivation's record replayed in the derivation's place
-/// ([`k_stats::relog`]) as this scope would record it
-/// ([`Replayable::here`]), so the frame holds exactly what deriving it
-/// would have left (Ev's ruling on PR 7182: a read returns what deriving
-/// would, and the decisions a derivation records are part of that).
-///
-/// In a test build a held certificate is derived again, detached from
-/// the decision record, and must `agree` with it and record the same
-/// decisions.
+/// **A certificate read by its support, or derived** (module docs):
+/// [`k_stats::replay_or_derive`] of a derivation that can refuse, `held`
+/// where a reader's comparison found one. A refusal is kept by nobody, so
+/// only a certificate is ever held (Ev's ruling on PR 7182: a read returns
+/// what deriving would, and the decisions a derivation records are part of
+/// that).
 ///
 /// # Errors
 ///
@@ -253,58 +226,24 @@ impl<R> Got<R> {
 /// In a test build, where the certificate derived again refuses, does
 /// not agree with the held one, or records other decisions: a door read
 /// a certificate its support does not give.
-#[cfg_attr(
-    not(any(test, feature = "read-pins-testing")),
-    allow(unused_variables, clippy::needless_pass_by_value)
-)]
-#[cfg_attr(
-    any(test, feature = "read-pins-testing"),
-    expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: a re-derivation checked against the stored certificate; its decisions are discarded with its Sym logs"
-    )
-)]
+#[cfg_attr(not(any(test, feature = "read-pins-testing")), allow(unused_variables))]
 pub(crate) fn read_or_derive<R, E>(
     kind: Certified,
     held: Option<(R, &Replayable)>,
     derive: impl FnOnce() -> Result<R, E>,
     agree: impl FnOnce(&R, &R) -> bool,
 ) -> Result<Got<R>, E> {
-    // A record that does not state here what its derivation would (one
-    // taken in a check scope, read in a choice scope) is no read.
-    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
+    let got = k_stats::replay_or_derive(
+        held.map(|(held, record)| (Ok(held), record)),
+        derive,
+        |held, again| matches!((held, again), (Ok(held), Ok(again)) if agree(held, again)),
+    );
     #[cfg(any(test, feature = "read-pins-testing"))]
-    counts::tally(kind, held.is_some());
-    let Some((held, recorded)) = held else {
-        let (out, record) = k_stats::run_replayable(derive);
-        return out.map(|derived| Got::Derived(derived, record));
-    };
-    #[cfg(any(test, feature = "read-pins-testing"))]
-    {
-        let ((again, recording), decisions) = geom_core::sym::aside(|| k_stats::detached(derive));
-        decisions.discard();
-        let again_record = recording.recorded();
-        assert!(
-            *again_record == recorded,
-            "a certificate read by its support records other decisions than one derived again: \
-             {} verdicts and {} escalations held, {} and {} derived; first verdicts apart: {:?}",
-            recorded.verdicts.len(),
-            recorded.escalations.len(),
-            again_record.verdicts.len(),
-            again_record.escalations.len(),
-            recorded
-                .verdicts
-                .iter()
-                .zip(&again_record.verdicts)
-                .find(|(a, b)| a != b)
-        );
-        assert!(
-            again.is_ok_and(|again| agree(&held, &again)),
-            "a certificate read by its support differs from the one derived again"
-        );
+    counts::tally(kind, matches!(got, k_stats::Got::Held(_)));
+    match got {
+        k_stats::Got::Held(held) => held.map(Got::Read),
+        k_stats::Got::Derived(out, record) => out.map(|derived| Got::Derived(derived, record)),
     }
-    k_stats::relog(&recorded);
-    Ok(Got::Read(held))
 }
 
 #[cfg(test)]

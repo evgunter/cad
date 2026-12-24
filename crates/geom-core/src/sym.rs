@@ -1488,6 +1488,12 @@ impl SymBudget {
 
 /// What one session's decisions came to — the E12 receipt (`symbolic`
 /// against `numeric`) and the honesty column beside it (`frozen`).
+///
+/// **It counts the decisions the session took, not the ones its results
+/// stand on**: a value kept from its derivation and replayed
+/// (`k_stats::replay_or_derive`) puts its decisions on the frame again
+/// and in no count, since none was taken again. So two runs of one record
+/// may count differently.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SymCounts {
     /// **Decisions the symbolic tier answered `Zero`**: the margin's
@@ -3722,6 +3728,20 @@ pub fn session_installed() -> bool {
     SESSION.with(|s| s.borrow().is_some())
 }
 
+/// **Whether this thread keeps every decision its `Sym` lanes take**: the
+/// shape report ([`reports_decisions`]), or under `sym-revalue-testing`
+/// the re-valuation recorder. A decision that a held value stands for is
+/// on neither list, so nothing held is replayed while one is kept
+/// (`k_stats::Replayable::here`).
+#[must_use]
+pub fn decisions_listed() -> bool {
+    #[cfg(feature = "sym-revalue-testing")]
+    if revalue::mark().is_some() {
+        return true;
+    }
+    reports_decisions()
+}
+
 /// **A run whose decision logs can be set aside**: `work`'s value, and
 /// a mark of this thread's per-decision `Sym` logs as they stood before
 /// it (the shape report's decisions, and under `sym-revalue-testing`
@@ -5772,6 +5792,16 @@ impl<T: Real> Real for Sym<T> {
 
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
+    }
+
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        Self::posed_axis_foot(at, by, o, k, r)
     }
 
     fn abs(self) -> Self {

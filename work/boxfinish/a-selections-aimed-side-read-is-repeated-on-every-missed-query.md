@@ -18,9 +18,10 @@ Two comments say a selection's side at infinity is read once: `crates/topo/src/c
 **Done when:** a query count over a selection shows one aimed read however many queries miss, and the two comments are true as written.
 
 2026-12-23: closed by the selection-level cache, since part 2 has not
-landed. A selection holds the whole reading once (`SolidFaces`'
-`SideRead`), the aimed rays and the volume together, and each query that
-takes it replays its record, so no decision log moves. The row
-`solid_contain::side_read_rows::every_missed_query_takes_the_selections_reading`
+landed. A selection holds the whole reading (`SolidFaces`'
+`SelectionInfinity`), the aimed rays and the volume together, and each
+query that takes it replays its record, so its frame holds what reading
+afresh would leave. The row
+`solid_contain::infinity_rows::every_missed_query_takes_the_selections_reading`
 holds that no missed query casts the aimed rays again, which also makes
 the two comments true as written.

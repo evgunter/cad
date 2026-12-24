@@ -1630,7 +1630,7 @@ pub(crate) fn no_outline(no: crate::NoOutline) -> PointInSolidError {
 /// complements answer correctly by the signed count).
 ///
 /// One of the door's two entries over the one counting core
-/// ([`point_in_faces`]): this one hands the core every face of the
+/// ([`point_in_solid_faces`]): this one hands the core every face of the
 /// body in arena order; [`point_in_solid_of`] hands it one solid's. A
 /// caller probing one body at many points holds
 /// [`SolidFaces::of_body`] and asks [`point_in_solid_faces`], so the
@@ -1646,7 +1646,7 @@ pub fn point_in_solid<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
-    point_in_faces(body, &SolidFaces::of_body(body)?, q, band, tol)
+    point_in_solid_faces(&SolidFaces::of_body(body)?, q, band, tol)
 }
 
 /// [`point_in_solid`]'s selection read as given ([`SolidFaces::read_as_given`]):
@@ -1658,7 +1658,9 @@ pub fn point_in_solid<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`PointInSolidError::CorruptFace`] for a face whose chart does not
 /// group.
-pub(crate) fn operand_faces<T: Decide>(body: &Body<T>) -> Result<SolidFaces, PointInSolidError> {
+pub(crate) fn operand_faces<T: Decide>(
+    body: &Body<T>,
+) -> Result<SolidFaces<'_, T>, PointInSolidError> {
     Ok(SolidFaces::of_body(body)?.read_as_given())
 }
 
@@ -1683,7 +1685,7 @@ pub fn point_in_solid_of<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
     let sel = SolidFaces::of(body, solid)?;
-    point_in_solid_faces(body, &sel, q, band, tol)
+    point_in_solid_faces(&sel, q, band, tol)
 }
 
 /// One solid's faces, selected once and probed many times — what the
@@ -1698,29 +1700,27 @@ pub fn point_in_solid_of<T: Decide + crate::props::AtRestPolicy>(
 /// chart is body-wide, and a wearer outside the selection bounds
 /// material the query is not about.
 ///
-/// # Panics
-///
-/// A selection is of the body it was made from: [`point_in_solid_faces`]
-/// reads its faces as keys that body enumerated, so a selection made from
-/// another body panics there at a face key that does not resolve in the
-/// body probed — a misuse of the API's keys, not a refusal of either
-/// body.
+/// **The selection holds the body it was made from**, so a query of it
+/// is a query of that body, and no edit of the body happens while it
+/// stands: what it reads of its faces once is a fact of them for as long
+/// as it lives.
 #[derive(Clone, Debug)]
-pub struct SolidFaces {
+pub struct SolidFaces<'b, T: geom_core::Real> {
+    body: &'b Body<T>,
     faces: Vec<FaceKey>,
     pub(crate) charts: ChartGroups,
     /// The side a ray that crosses nothing reads, when the selection's
     /// role is already decided ([`SolidFaces::with_role`]); `None`
-    /// reads it ([`crate::side_reader::side_at_infinity`]).
-    at_infinity: Option<Strict>,
+    /// reads it ([`SolidFaces::infinity`]).
+    decided: Option<Strict>,
     /// Whether the selection is read as given ([`SolidFaces::read_as_given`]):
     /// its side at infinity reading `In` refuses.
     as_given: bool,
-    /// The selection's side at infinity, read once.
-    side: SideRead,
+    /// The selection's reading of its side at infinity.
+    infinity: SelectionInfinity,
 }
 
-impl SolidFaces {
+impl<'b, T: Decide> SolidFaces<'b, T> {
     /// One solid's faces in face-arena order — selected by the faces'
     /// own back-pointers through [`Body::faces_of_solid`], not by a walk
     /// of [`crate::Solid::shells`] (that door's doc carries why the two
@@ -1731,7 +1731,7 @@ impl SolidFaces {
     /// [`PointInSolidError::NoSuchSolid`] for a key the body does not
     /// hold. An empty selection is not refused here: the probe answers
     /// [`PointInSolidError::ZeroVolumeBody`] for it.
-    pub fn of<T: Decide>(body: &Body<T>, solid: SolidKey) -> Result<Self, PointInSolidError> {
+    pub fn of(body: &'b Body<T>, solid: SolidKey) -> Result<Self, PointInSolidError> {
         let faces = body
             .faces_of_solid(solid)
             .ok_or(PointInSolidError::NoSuchSolid { solid })?;
@@ -1747,7 +1747,7 @@ impl SolidFaces {
     ///
     /// [`PointInSolidError::CorruptFace`] for a face whose chart does not
     /// group.
-    pub fn of_body<T: Decide>(body: &Body<T>) -> Result<Self, PointInSolidError> {
+    pub fn of_body(body: &'b Body<T>) -> Result<Self, PointInSolidError> {
         Self::select(body, body.faces().map(|(k, _)| k).collect())
     }
 
@@ -1760,30 +1760,32 @@ impl SolidFaces {
     ///
     /// A key the body does not hold selects no face, which the probe
     /// answers [`PointInSolidError::ZeroVolumeBody`].
-    pub(crate) fn of_shell<T: Decide>(body: &Body<T>, shell: crate::entity::ShellKey) -> Self {
+    pub(crate) fn of_shell(body: &'b Body<T>, shell: crate::entity::ShellKey) -> Self {
         let live: Vec<_> = body.faces().filter(|(_, d)| d.shell == shell).collect();
         Self {
+            body,
             faces: live.iter().map(|&(k, _)| k).collect(),
             charts: ChartGroups::of_live(live),
-            at_infinity: None,
+            decided: None,
             as_given: false,
-            side: SideRead::default(),
+            infinity: SelectionInfinity::default(),
         }
     }
 
     /// `faces` as a selection, grouped by chart within itself.
-    pub(crate) fn select<T: Decide>(
-        body: &Body<T>,
+    pub(crate) fn select(
+        body: &'b Body<T>,
         faces: Vec<FaceKey>,
     ) -> Result<Self, PointInSolidError> {
         let charts = ChartGroups::within(body, faces.iter().copied())
             .map_err(|face| PointInSolidError::CorruptFace { face })?;
         Ok(Self {
+            body,
             faces,
             charts,
-            at_infinity: None,
+            decided: None,
             as_given: false,
-            side: SideRead::default(),
+            infinity: SelectionInfinity::default(),
         })
     }
 
@@ -1795,7 +1797,7 @@ impl SolidFaces {
     /// hands it over.
     pub(crate) fn with_role(self, role: crate::props::ShellRole) -> Self {
         Self {
-            at_infinity: Some(role.into()),
+            decided: Some(role.into()),
             ..self
         }
     }
@@ -1813,32 +1815,15 @@ impl SolidFaces {
         }
     }
 
+    /// The body the selection is of.
+    pub(crate) fn body(&self) -> &'b Body<T> {
+        self.body
+    }
+
     /// The selected faces, in face-arena order.
     pub fn faces(&self) -> &[FaceKey] {
         &self.faces
     }
-}
-
-/// Trilean containment of `q` in the material the selection's faces
-/// bound — [`point_in_solid_of`] with the selection made once.
-///
-/// # Errors
-///
-/// The core's ([`point_in_solid`]'s), plus
-/// [`PointInSolidError::ZeroVolumeBody`] for an empty selection.
-///
-/// # Panics
-///
-/// Where `sel` was made from another body and one of its faces does not
-/// resolve in `body` ([`SolidFaces`]).
-pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    sel: &SolidFaces,
-    q: Point3<T>,
-    band: Band,
-    tol: Tol,
-) -> Result<SolidContainment, PointInSolidError> {
-    point_in_faces(body, sel, q, band, tol)
 }
 
 /// Each face of a selection with its resolved query geometry, built once
@@ -1847,21 +1832,27 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
 /// face's region is read off its boundary once rather than at every ray.
 pub(crate) type FaceGeos<T> = Vec<(FaceKey, FaceGeo<T>)>;
 
-/// The one counting core behind both entries: the boundary
-/// pre-pass and the schedule sweep over exactly `faces` (module docs).
+/// Trilean containment of `q` in the material the selection's faces
+/// bound — [`point_in_solid_of`] with the selection made once, and the
+/// one counting core behind both entries: the boundary pre-pass and the
+/// schedule sweep over exactly those faces (module docs).
 /// An empty selection answers [`PointInSolidError::ZeroVolumeBody`]
 /// before any predicate runs, and it is the same state that variant
 /// names: no face means no enclosure, and the at-infinity fold would
 /// read the volume of nothing as exactly zero — there is no material
 /// side to classify against.
-fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+///
+/// # Errors
+///
+/// [`point_in_solid`]'s, plus [`PointInSolidError::ZeroVolumeBody`] for
+/// an empty selection.
+pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
+    sel: &SolidFaces<'_, T>,
     q: Point3<T>,
     band: Band,
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
-    let faces = sel.faces();
+    let (body, faces) = (sel.body, sel.faces());
     if faces.is_empty() {
         return Err(PointInSolidError::ZeroVolumeBody);
     }
@@ -1893,17 +1884,11 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
                 if !past_every_reach(body, faces, q, band) {
                     return Rung::Aborts(Err(refusal));
                 }
-                return Rung::Aborts(
-                    match missed_side(body, sel, band, tol, &MissedRead::new()) {
-                        Ok(side) => Ok(side.into()),
-                        Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => {
-                            Err(e)
-                        }
-                        Err(RayFault::Graze | RayFault::Unread | RayFault::Unsettled) => {
-                            Err(refusal)
-                        }
-                    },
-                );
+                return Rung::Aborts(match missed_side(sel, band, tol, &QueryInfinity::new()) {
+                    Ok(side) => Ok(side.into()),
+                    Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => Err(e),
+                    Err(RayFault::Graze | RayFault::Unread | RayFault::Unsettled) => Err(refusal),
+                });
             }
             Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
         };
@@ -1924,7 +1909,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     let ball = selection_ball(body, faces, q, band)?;
     // A ray that crosses nothing reads the at-infinity side
     // (`missed_side`), which says how the ray's reading ranks.
-    let read = MissedRead::new();
+    let read = QueryInfinity::new();
     ray_walk::walk(
         SolidPointRead::Read,
         &SCHEDULE,
@@ -1934,7 +1919,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
             let d = UnitVec3::squared(r.map(T::from_f64));
             match cast_ray(body, &geos, ball, d, band)? {
                 Some(side) => Ok(side),
-                None => missed_side(body, sel, band, tol, &read),
+                None => missed_side(sel, band, tol, &read),
             }
         },
         || PointInSolidError::RayExhausted,
@@ -1943,7 +1928,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **Whether `face` holds `q` on the boundary**, read off its query
-/// geometry `geo`: one rung of [`point_in_faces`]'s pre-pass. `true`
+/// geometry `geo`: one rung of [`point_in_solid_faces`]'s pre-pass. `true`
 /// where `q` is on the face's carrier and in its region (or on its
 /// region's boundary), `false` where it is off.
 ///
@@ -4603,18 +4588,19 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
 
 /// What the one reader of a selection's side at infinity said
 /// ([`crate::side_reader::side_at_infinity`]).
-type SideReading = Result<Result<Strict, SideUnread<PointInSolidError>>, PointInSolidError>;
+type InfinityReading = Result<Result<Strict, SideUnread<PointInSolidError>>, PointInSolidError>;
 
-/// A query's hold on its selection's side at infinity ([`SideRead`]),
-/// taken once whichever of its rays first crosses nothing
-/// ([`missed_side`]), so the query records it once.
+/// **A query's own hold on its selection's side at infinity**, taken from
+/// the selection ([`SelectionInfinity`]) once, whichever of the query's
+/// rays first crosses nothing ([`missed_side`]), so the query records it
+/// once.
 ///
 /// **Why the walk may keep it between its rays** ([`ray_walk::walk`]
 /// asks that a ray hand out nothing but its reading): only the walk's own
 /// rays read it. A side it holds is the answer of the ray that read it,
 /// which ended the walk or refused the query on it; a refusal it holds
 /// only ends a later ray as it ended the first.
-type MissedRead = core::cell::OnceCell<SideReading>;
+type QueryInfinity = core::cell::OnceCell<InfinityReading>;
 
 /// How the selection's signed volume is measured for its side at
 /// infinity ([`at_infinity_side`]).
@@ -4627,45 +4613,45 @@ enum Measure {
     Quadrature,
 }
 
-/// **The selection's side at infinity, read once**: a fact of the
-/// selection's faces that names no query point, so one reading serves
-/// every query of the selection at its band and tolerance
-/// ([`point_in_solid_faces`] over one [`SolidFaces`], probed against the
-/// body it was selected from, as its face keys already are). On an invalid
-/// selection whose aimed rays disagree it is the first ray's side, as a
-/// query reading it afresh would take.
+/// **The selection's own hold on its side at infinity**: a fact of the
+/// selection's faces that names no query point, so one reading of it
+/// serves its queries. On an invalid selection whose aimed rays disagree
+/// it is the first ray's side, as a query reading it afresh would take.
 ///
-/// Each query that takes the reading records what reading it afresh would
-/// ([`geom_core::k_stats::Replayable`]), so how many queries a selection
-/// serves, and in what order, shows in no record. A query at another band
-/// or tolerance, or in a scope that would record otherwise, reads afresh
-/// and keeps nothing.
+/// A query that is handed the reading leaves in its decision frame what
+/// reading it afresh would, and one that a replay cannot stand for reads
+/// it afresh ([`geom_core::k_stats::replay_or_derive`]): how many queries
+/// a selection serves, and in what order, shows in no frame.
+///
+/// It holds the first reading taken, at that one's band. A query at
+/// another band reads afresh each time and keeps nothing. (The run has one
+/// tolerance, [`Tol`].)
 #[derive(Clone, Debug, Default)]
-struct SideRead(std::sync::OnceLock<((Band, Tol), SideReading, geom_core::k_stats::Replayable)>);
+struct SelectionInfinity(
+    std::sync::OnceLock<(Band, InfinityReading, geom_core::k_stats::Replayable)>,
+);
 
-impl SideRead {
-    /// The reading at `band` and `tol`, read through `read` where this
+impl SelectionInfinity {
+    /// The reading at `band`, taken through `read` where the
     /// selection holds none that serves here.
-    fn get(&self, (band, tol): (Band, Tol), read: impl FnOnce() -> SideReading) -> SideReading {
-        let key = (band, tol);
-        let mut read = Some(read);
-        let (at, held, record) = self.0.get_or_init(|| {
-            let fresh = read
-                .take()
-                .unwrap_or_else(|| unreachable!("the cell runs one init"));
-            let (held, record) = geom_core::k_stats::run_replayable(fresh);
-            (key, held, record)
-        });
-        // This call's own reading, which it has recorded.
-        let Some(read) = read else {
-            return held.clone();
-        };
-        match record.here() {
-            Some(here) if *at == key => {
-                geom_core::k_stats::relog(&here);
-                held.clone()
+    fn get(&self, band: Band, read: impl FnOnce() -> InfinityReading) -> InfinityReading {
+        let held = self
+            .0
+            .get()
+            .filter(|(at, ..)| *at == band)
+            .map(|(_, reading, record)| (reading.clone(), record));
+        // A reading is compared by its text, which is its every value: a
+        // margin that is no number is not equal to itself.
+        let same = |a: &InfinityReading, b: &InfinityReading| format!("{a:?}") == format!("{b:?}");
+        match geom_core::k_stats::replay_or_derive(held, read, same) {
+            geom_core::k_stats::Got::Held(reading) => reading,
+            geom_core::k_stats::Got::Derived(reading, record) => {
+                // The reading runs outside the cell, since it can hand work
+                // to a pool whose worker asks this selection. Whichever
+                // reading is set first stays: each is the same.
+                let _ = self.0.set((band, reading.clone(), record));
+                reading
             }
-            _ => read(),
         }
     }
 }
@@ -4694,8 +4680,8 @@ fn as_ray_fault(e: PointInSolidError) -> RayFault<PointInSolidError> {
 /// its fallback: in closed form, and, where the closed form had no value
 /// for a face, measured through the scalar's quadrature lane, refined
 /// only until it decides; the quadrature's refusal supersedes the closed
-/// form's. The reading is the selection's, taken once for every query of
-/// it ([`SideRead`]). An aimed reading in band refuses as the far face's
+/// form's. The reading is the selection's, held for its queries
+/// ([`SelectionInfinity`]). An aimed reading in band refuses as the far face's
 /// escalation. Where neither the rays nor the volume read, the refusal
 /// is ranked as a walk ranks ([`geom_core::ladder::Evidence`]): the first limit
 /// an aimed ray met, or the volume's own refusal.
@@ -4704,19 +4690,18 @@ fn as_ray_fault(e: PointInSolidError) -> RayFault<PointInSolidError> {
 /// infinity reads `In` refuses the query as
 /// [`PointInSolidError::InsideOut`].
 fn missed_side<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     band: Band,
     tol: Tol,
-    read: &MissedRead,
+    read: &QueryInfinity,
 ) -> Result<Strict, RayFault<PointInSolidError>> {
-    if let Some(side) = sel.at_infinity {
+    if let Some(side) = sel.decided {
         return Ok(side);
     }
     let read = read.get_or_init(|| {
-        sel.side.get((band, tol), || {
-            side_at_infinity(body, sel, band, || {
-                let volume = |measure| at_infinity_side(body, sel.faces(), band, tol, measure);
+        sel.infinity.get(band, || {
+            side_at_infinity(sel, band, || {
+                let volume = |measure| at_infinity_side(sel.body, sel.faces(), band, tol, measure);
                 match volume(Measure::ClosedForm) {
                     Err(PointInSolidError::VolumeUncertified) if T::quad_lane().is_some() => {
                         volume(Measure::Quadrature)
@@ -4782,13 +4767,13 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
             });
         }
     };
-    sided(sel, side)
+    refuse_inside_out(sel.as_given, side)
 }
 
-/// `side` as the side at infinity of `sel`: a selection read as given
-/// whose material holds infinity is inside-out.
-fn sided(sel: &SolidFaces, side: Strict) -> Result<Strict, RayFault<PointInSolidError>> {
-    if sel.as_given && side == Strict::In {
+/// `side` as a selection's side at infinity: one read as given whose
+/// material holds infinity is inside-out.
+fn refuse_inside_out(as_given: bool, side: Strict) -> Result<Strict, RayFault<PointInSolidError>> {
+    if as_given && side == Strict::In {
         return Err(RayFault::Fatal(PointInSolidError::InsideOut));
     }
     Ok(side)
@@ -4960,7 +4945,7 @@ fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInS
 const AT_INFINITY: &str = SolidPointRead::AtInfinityEnclosure.key();
 
 /// **A face holding the point answers past a face read in band**
-/// ([`point_in_faces`]'s pre-pass climbs its faces): `OnBoundary` is the
+/// ([`point_in_solid_faces`]'s pre-pass climbs its faces): `OnBoundary` is the
 /// one answer of every face holding the point, so an earlier face's
 /// escalation does not refuse it. The fixture is a unit brick whose
 /// bottom sits a mid-band width below `z = 1`, read at points of the
@@ -5231,19 +5216,24 @@ mod volume_refusal_rows {
 }
 
 #[cfg(test)]
-mod side_read_rows {
-    //! A selection's side at infinity is read once, serves only the band
-    //! and tolerance it was read at, and is recorded by every query.
+mod infinity_rows {
+    //! What a selection's hold on its side at infinity
+    //! ([`SelectionInfinity`]) serves, and what each query it serves leaves
+    //! in its decision frame.
+    //!
+    //! In a test build the door derives a held reading again and panics
+    //! where the two differ, so a row shows that a reading was served by
+    //! holding one that no derivation gives ([`refused_by_the_check`]).
 
     #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
-    use geom_core::k_stats::{Bracket, Recorded, checking};
+    use geom_core::k_stats::{Bracket, Ended, Recorded, checking, read_in_turn};
 
-    fn bands() -> (Band, Band) {
-        (
-            Band::new(1e-9, 1e-6).unwrap(),
-            Band::new(1e-8, 1e-5).unwrap(),
-        )
+    type Sel<'b, T> = SolidFaces<'b, T>;
+
+    fn keys() -> (Band, Tol) {
+        let tol = Tol::witness();
+        (Band::linear(tol).unwrap(), tol)
     }
 
     fn recorded<R>(work: impl FnOnce() -> R) -> (R, Recorded) {
@@ -5257,13 +5247,26 @@ mod side_read_rows {
         enum RowRead {
             /// A margin the row names.
             Side,
+            /// The question an attempt answers.
+            Asked,
         }
     }
 
     /// A reading that decides `margin` and answers `side`.
-    fn deciding<T: Decide>(margin: T, band: Band, side: Strict) -> SideReading {
+    fn deciding<T: Decide>(margin: T, band: Band, side: Strict) -> InfinityReading {
         let _ = decide(RowRead::Side, Margin::of(margin), band);
         Ok(Ok(side))
+    }
+
+    /// `work` inside an attempt of the reader door, as a ray of a query's
+    /// walk runs.
+    fn in_attempt<R>(work: impl FnOnce() -> R) -> R {
+        let (mut work, mut out) = (Some(work), None);
+        let _ = read_in_turn(RowRead::Asked, [()], |()| {
+            out = work.take().map(|work| work());
+            Ok::<_, ()>(Ok::<_, Ended<()>>(Sign::Positive))
+        });
+        out.unwrap()
     }
 
     /// `work` under a symbolic session, as a box leaf runs.
@@ -5275,60 +5278,85 @@ mod side_read_rows {
         geom_core::sym::with_session(budget, work).0
     }
 
-    #[test]
-    fn a_second_band_is_read_afresh() {
-        let (b1, b2) = bands();
-        let tol = Tol::witness();
-        let r = SideRead::default();
-        assert!(matches!(
-            r.get((b1, tol), || Ok(Ok(Strict::Out))),
-            Ok(Ok(Strict::Out))
-        ));
-        assert!(
-            matches!(r.get((b2, tol), || Ok(Ok(Strict::In))), Ok(Ok(Strict::In))),
-            "band 2 served band 1's reading"
-        );
+    /// Whether `ask` was served a held reading that deriving again does
+    /// not give: the door's check panics on it.
+    fn refused_by_the_check<R>(ask: impl FnOnce() -> R) -> bool {
+        std::panic::catch_unwind(core::panic::AssertUnwindSafe(ask)).is_err()
     }
 
+    fn brick<T: Decide + crate::props::AtRestPolicy>() -> Body<T> {
+        crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), keys().1)
+    }
+
+    /// Points outside the brick whose schedule rays miss it.
+    const OUTSIDE: [(f64, f64, f64); 3] = [(2.0, 0.5, 0.5), (0.5, 0.5, 9.0), (-3.0, 2.0, 5.0)];
+
+    fn ask<T: Decide + crate::props::AtRestPolicy>(
+        sel: &Sel<'_, T>,
+        q: (f64, f64, f64),
+    ) -> Result<SolidContainment, PointInSolidError> {
+        let (band, tol) = keys();
+        let f = T::from_f64;
+        point_in_solid_faces(sel, Point3::new(f(q.0), f(q.1), f(q.2)), band, tol)
+    }
+
+    /// **A second band is read afresh**, and the first's reading stays.
     #[test]
-    fn a_second_band_racing_the_first_is_read_afresh() {
-        let (b1, b2) = bands();
-        let tol = Tol::witness();
-        let r = SideRead::default();
-        std::thread::scope(|s| {
-            s.spawn(|| {
-                r.get((b1, tol), || {
-                    std::thread::sleep(std::time::Duration::from_millis(300));
-                    Ok(Ok(Strict::Out))
-                })
-            });
-            std::thread::sleep(std::time::Duration::from_millis(50));
+    fn a_second_band_is_read_afresh() {
+        let band = keys().0;
+        let r = SelectionInfinity::default();
+        let _ = r.get(band, || Ok(Ok(Strict::Out)));
+        let wide = Band::new(1e-8, 1e-5).unwrap();
+        for _ in 0..2 {
             assert!(
-                matches!(r.get((b2, tol), || Ok(Ok(Strict::In))), Ok(Ok(Strict::In))),
-                "band 2 served band 1's reading under a race"
+                matches!(r.get(wide, || Ok(Ok(Strict::In))), Ok(Ok(Strict::In))),
+                "another band was served the first one's reading"
             );
+        }
+        assert!(refused_by_the_check(|| r.get(band, || Ok(Ok(Strict::In)))));
+    }
+
+    /// **A refusal is held as a side is.** Red where one is read again.
+    #[test]
+    fn a_refusal_is_held() {
+        let r = SelectionInfinity::default();
+        let _ = r.get(keys().0, || Err(PointInSolidError::ZeroVolumeBody));
+        assert!(refused_by_the_check(
+            || r.get(keys().0, || Ok(Ok(Strict::Out)))
+        ));
+    }
+
+    /// **A reading may ask its own selection**, as a worker that steals a
+    /// query of it from inside the reading would. Red, by a hang or a
+    /// panic, where the reading runs inside the cell.
+    #[test]
+    fn a_reading_that_asks_its_own_selection_answers() {
+        let r = SelectionInfinity::default();
+        let out = || Ok(Ok(Strict::Out));
+        let read = r.get(keys().0, || {
+            let _ = r.get(keys().0, out);
+            out()
         });
+        assert!(matches!(read, Ok(Ok(Strict::Out))));
     }
 
     /// **The second reader records what the first did**, a verdict and an
-    /// undecided entry alike, in each lane, and does not read. Red where
-    /// the kept reading is handed out without its record, which would leave
-    /// a later query's refusal with no escalation to say so.
+    /// undecided entry alike, in each lane. Red where the held reading is
+    /// handed out without its record, which would leave a later query's
+    /// refusal with no escalation to say so.
     #[test]
-    fn a_kept_reading_is_recorded_by_every_reader() {
+    fn a_held_reading_is_recorded_by_every_reader() {
         fn row<T: Decide>() {
-            let (band, _) = bands();
-            let tol = Tol::witness();
+            let band = Band::new(1e-9, 1e-6).unwrap();
             for (margin, undecided) in [(1.0, 0), (1e-7, 1)] {
-                let r = SideRead::default();
-                let read = || deciding(T::from_f64(margin), band, Strict::Out);
-                let (_, first) = recorded(|| r.get((band, tol), read));
-                let (side, second) =
-                    recorded(|| r.get((band, tol), || unreachable!("the reading is kept")));
-                assert!(matches!(side, Ok(Ok(Strict::Out))));
+                let r = SelectionInfinity::default();
+                let get =
+                    |side| recorded(|| r.get(band, || deciding(T::from_f64(margin), band, side))).1;
+                let (first, second) = (get(Strict::Out), get(Strict::Out));
                 assert_eq!(first.verdicts.len(), 1 - undecided, "margin {margin}");
                 assert_eq!(first.escalations.len(), undecided, "margin {margin}");
                 assert_eq!(first, second, "margin {margin}");
+                assert!(refused_by_the_check(|| get(Strict::In)), "the premise");
             }
         }
         row::<f64>();
@@ -5336,101 +5364,176 @@ mod side_read_rows {
         in_session(row::<geom_core::Sym<geom_core::Interval>>);
     }
 
-    /// **A reading taken as a check is not handed to a choice**: its record
-    /// there would be another. Red where the role is not asked.
+    /// **A reading taken as a check is read again for a choice**, and
+    /// recorded as one. Red where the role is not asked.
     #[test]
     fn a_reading_taken_in_a_check_scope_is_read_again_for_a_choice() {
-        let (band, _) = bands();
-        let tol = Tol::witness();
-        let r = SideRead::default();
-        checking(|| r.get((band, tol), || deciding(1.0, band, Strict::Out)))
-            .unwrap()
-            .unwrap();
-        let (side, _) = recorded(|| r.get((band, tol), || deciding(1.0, band, Strict::In)));
+        let band = keys().0;
+        let r = SelectionInfinity::default();
+        let get = |side| r.get(band, || deciding(1.0, band, side));
+        let _ = checking(|| get(Strict::Out));
+        let (side, record) = recorded(|| get(Strict::In));
         assert!(matches!(side, Ok(Ok(Strict::In))));
+        let roles: Vec<_> = record.verdicts.iter().map(|v| v.role).collect();
+        assert_eq!(roles, [geom_core::k_stats::Role::Choice]);
     }
 
-    /// **Every query whose rays miss takes its side from the selection's one
-    /// reading**: a brick's selection handed the wrong side answers it at
-    /// each point outside, whichever way the query comes to it. Red where a
-    /// query casts the aimed rays again.
+    /// **A reading taken outside an attempt is read again inside one**:
+    /// an unlogged check's escalation reaches the frame only inside one.
+    #[test]
+    fn a_reading_taken_outside_an_attempt_is_read_again_inside_one() {
+        let band = Band::new(1e-9, 1e-6).unwrap();
+        let read = || {
+            let _ = geom_core::k_stats::check_unlogged(RowRead::Side, 1e-7, band, "a row's own");
+            Ok(Ok(Strict::Out))
+        };
+        let inside = |r: &SelectionInfinity| recorded(|| in_attempt(|| r.get(band, read))).1;
+        let kept = SelectionInfinity::default();
+        let (_, outside) = recorded(|| kept.get(band, read));
+        assert!(outside.escalations.is_empty(), "the premise");
+        let afresh = inside(&SelectionInfinity::default());
+        assert_eq!(afresh.escalations.len(), 1, "the premise");
+        assert_eq!(inside(&kept), afresh);
+    }
+
+    /// **Every query whose rays miss takes its side from the selection's
+    /// reading**: a brick's selection holding the wrong side is asked at
+    /// each point outside it. Red where a query casts the aimed rays again.
     #[test]
     fn every_missed_query_takes_the_selections_reading() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let body =
-            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let sel = SolidFaces::of_body(&body).unwrap();
-        let _ = sel.side.get((band, tol), || Ok(Ok(Strict::In)));
-        for q in [(2.0, 0.5, 0.5), (-3.0, 2.0, 5.0), (0.5, 0.5, 9.0)] {
-            let q = Point3::new(q.0, q.1, q.2);
-            assert_eq!(
-                point_in_solid_faces(&body, &sel, q, band, tol),
-                Ok(SolidContainment::In)
-            );
+        let body = brick::<f64>();
+        for q in OUTSIDE {
+            let sel = Sel::of_body(&body).unwrap();
+            let _ = in_attempt(|| sel.infinity.get(keys().0, || Ok(Ok(Strict::In))));
+            assert!(refused_by_the_check(|| ask(&sel, q)), "{q:?}");
         }
     }
 
-    /// Two points outside a brick, asked of one selection and each of one
-    /// of its own, answer and record alike.
-    fn shared_records_as_fresh<T: Decide + crate::props::AtRestPolicy>() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let f = T::from_f64;
-        let body =
-            crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let shared = SolidFaces::of_body(&body).unwrap();
-        for q in [(2.0, 0.5, 0.5), (0.5, 0.5, 9.0)] {
-            let q = Point3::new(f(q.0), f(q.1), f(q.2));
-            let ask = |sel: &SolidFaces| {
-                recorded(|| format!("{:?}", point_in_solid_faces(&body, sel, q, band, tol)))
-            };
-            let fresh = SolidFaces::of_body(&body).unwrap();
-            assert_eq!(ask(&shared), ask(&fresh));
-            assert!(fresh.side.0.get().is_some(), "the premise: {q:?} reads it");
-        }
+    /// The same of a point the boundary pre-pass answers, past every reach
+    /// of a selection holding a face the ray test has no trim for.
+    #[test]
+    fn a_query_past_every_reach_takes_the_selections_reading() {
+        let mut body = brick::<f64>();
+        let (_, face) = body.faces().last().unwrap();
+        let key = face.surface;
+        *body.surfaces.get_mut(key).unwrap() =
+            crate::SurfaceSlot::plain(geom::test_support::unit_patch()).unwrap();
+        let sel = Sel::of_body(&body).unwrap();
+        let _ = sel.infinity.get(keys().0, || Ok(Ok(Strict::In)));
+        assert!(refused_by_the_check(|| ask(&sel, (9.0, 9.0, 9.0))));
+    }
+
+    /// Every point of [`OUTSIDE`] asked of one selection, or each of one of
+    /// its own; both are made either way, so the two runs differ in the
+    /// selection asked alone.
+    fn each_outside<T: Decide + crate::props::AtRestPolicy>(share: bool) -> Vec<String> {
+        let body = brick::<T>();
+        let shared = Sel::of_body(&body).unwrap();
+        OUTSIDE
+            .iter()
+            .map(|&q| {
+                let fresh = Sel::of_body(&body).unwrap();
+                let answer = ask(if share { &shared } else { &fresh }, q);
+                let asked = if share { &shared } else { &fresh };
+                assert!(asked.infinity.0.get().is_some(), "the premise: {q:?}");
+                format!("{answer:?}")
+            })
+            .collect()
     }
 
     /// **Many queries of one selection answer and record as each would of
-    /// a selection of its own** ([`shared_records_as_fresh`]).
+    /// a selection of its own** ([`each_outside`]).
     #[test]
     fn a_shared_selection_records_as_a_fresh_one() {
-        shared_records_as_fresh::<f64>();
-        shared_records_as_fresh::<geom_core::Interval>();
+        fn row<T: Decide + crate::props::AtRestPolicy>() {
+            assert_eq!(
+                recorded(|| each_outside::<T>(true)),
+                recorded(|| each_outside::<T>(false))
+            );
+        }
+        row::<f64>();
+        row::<geom_core::Interval>();
     }
 
-    /// The same in a box leaf's lane.
+    /// The same in a box leaf's lane, and in the list of every decision
+    /// the lane takes (`sym::revalue::record`).
     #[test]
     fn a_shared_selection_records_as_a_fresh_one_over_a_box() {
-        in_session(shared_records_as_fresh::<geom_core::Sym<geom_core::Interval>>);
+        type Box3 = geom_core::Sym<geom_core::Interval>;
+        let run = |share| in_session(|| recorded(|| each_outside::<Box3>(share)));
+        assert_eq!(run(true), run(false));
+        let listed = |share| {
+            in_session(|| {
+                geom_core::sym::revalue::record(|| each_outside::<Box3>(share))
+                    .1
+                    .len()
+            })
+        };
+        assert_eq!(listed(true), listed(false));
     }
 
-    /// **A selection's reading is its own**: handed the wrong side, it
-    /// tells no other selection of the body, and one read as given still
-    /// refuses the side that is inside-out.
+    /// The same of the K samples: a reading that sampled is read again.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_shared_selection_samples_as_a_fresh_one() {
+        let run = |share| {
+            geom_core::k_stats::start_recording();
+            let _ = each_outside::<geom_core::Probe>(share);
+            geom_core::k_stats::take_samples()
+        };
+        assert_eq!(run(true), run(false));
+    }
+
+    /// **A selection's reading is its own**: one holding the wrong side
+    /// tells no other selection of the body.
     #[test]
     fn a_reading_serves_the_selection_that_holds_it_alone() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let brick = crate::test_support_fixtures::brick::<f64>;
-        let mut body = brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let far = brick((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut body = brick::<f64>();
+        let far = crate::test_support_fixtures::brick::<f64>(
+            (3.0, 4.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            keys().1,
+        );
         crate::graft_disjoint_all_keyed(&mut body, &far).unwrap();
-        let of = || -> Vec<SolidFaces> {
+        let of = || -> Vec<Sel<'_, f64>> {
             body.solids()
-                .map(|(s, _)| SolidFaces::of(&body, s).unwrap())
+                .map(|(s, _)| Sel::of(&body, s).unwrap())
                 .collect()
         };
-        let q = Point3::new(2.0, 0.5, 5.0);
-        let ask = |sel: &SolidFaces| point_in_solid_faces(&body, sel, q, band, tol);
+        let q = (2.0, 0.5, 5.0);
         let wrong = of().remove(0);
-        let _ = wrong.side.get((band, tol), || Ok(Ok(Strict::In)));
-        assert_eq!(ask(&wrong), Ok(SolidContainment::In));
+        let _ = in_attempt(|| wrong.infinity.get(keys().0, || Ok(Ok(Strict::In))));
+        assert!(refused_by_the_check(|| ask(&wrong, q)));
         for other in of() {
-            assert_eq!(ask(&other), Ok(SolidContainment::Out));
+            assert_eq!(ask(&other, q), Ok(SolidContainment::Out));
+        }
+    }
+
+    /// **A clone, a role and a reading as given, taken after the reading,
+    /// answer and record as ones taken before it**: the brick reverted
+    /// holds infinity in its material, so read as given it refuses.
+    #[test]
+    fn a_selection_changed_after_its_reading_answers_as_one_changed_before() {
+        use crate::props::ShellRole;
+        let body = brick::<f64>().reverted();
+        let q = OUTSIDE[0];
+        let of = || Sel::of_body(&body).unwrap();
+        let read = of();
+        assert_eq!(ask(&read, q), Ok(SolidContainment::In));
+        assert!(read.infinity.0.get().is_some(), "the premise");
+        let changes: [fn(Sel<'_, f64>) -> Sel<'_, f64>; 4] = [
+            |s| s,
+            |s| s.read_as_given(),
+            |s| s.with_role(ShellRole::Outer),
+            |s| s.with_role(ShellRole::Void),
+        ];
+        for change in changes {
+            let after = recorded(|| ask(&change(read.clone()), q));
+            assert_eq!(after, recorded(|| ask(&change(of()), q)));
         }
         assert_eq!(
-            ask(&wrong.read_as_given()),
+            ask(&read.read_as_given(), q),
             Err(PointInSolidError::InsideOut)
         );
     }
@@ -6608,14 +6711,14 @@ mod spline_crossing_rows {
                 aim: None,
                 why,
             });
-            let read = MissedRead::new();
+            let read = QueryInfinity::new();
             let filled = read.set(Ok(Err(SideUnread::Fallback {
                 volume: PointInSolidError::Escalated { face, diag },
                 aimed: 2,
                 set_aside: set_aside.to_vec(),
             })));
             assert!(filled.is_ok());
-            missed_side(&body, &sel, band, tol, &read).unwrap_err()
+            missed_side(&sel, band, tol, &read).unwrap_err()
         };
         assert!(terminal(aimed(SetAsideWhy::Graze)));
         assert!(!terminal(aimed(SetAsideWhy::Unplaced)));

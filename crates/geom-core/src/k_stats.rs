@@ -346,6 +346,11 @@ fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
     work()
 }
 
+/// Whether an attempt of [`read_in_turn`] is open on this thread.
+fn in_attempt() -> bool {
+    ATTEMPTS.with(Cell::get) > 0
+}
+
 /// `work` with `depth` attempts of [`read_in_turn`] open on this thread,
 /// the outer count restored on exit and on unwind: [`par_map`] hands a
 /// job its spawner's count, and the door raises it by one per attempt.
@@ -1134,7 +1139,7 @@ pub fn check_unlogged<T: Decide, N: Names>(
     let key = name.predicate();
     let (read, recorded) =
         unlogged_recording(ledger_row, || classify(key, Margin::of(margin), band));
-    if ATTEMPTS.with(Cell::get) > 0 {
+    if in_attempt() {
         FRAMES.with(|f| {
             if let Some(top) = f.borrow_mut().last_mut() {
                 top.recorded.escalations.extend(recorded.escalations);
@@ -2731,14 +2736,14 @@ pub fn proved<T: Decide, A: MarginTerms, N: Names>(
 /// runs the pass and compares the two logs. No margin is measured, so
 /// no sample reaches the sink.
 ///
-/// **A certificate read by its support** is one such caller: it relogs,
-/// in place of the one derivation it stands for, that derivation's
-/// record as [`Replayable::here`] states it in this scope. That is not
-/// the double splice [`Detached`] guards against, which would move one
-/// recording onto a frame twice; a read relogs once, exactly where
-/// deriving would have recorded. The recording scalar (`Probe`) reads no
-/// certificate, so a read never stands for a derivation that would have
-/// sampled. Its row is geom-brep's `a_read_records_what_a_derivation_records`.
+/// **A value held with its derivation's record** ([`replay_or_derive`])
+/// is one such caller: it relogs, in place of the one derivation it
+/// stands for, that derivation's record as [`Replayable::here`] states it
+/// in this scope. That is not the double splice [`Detached`] guards
+/// against, which would move one recording onto a frame twice; a read
+/// relogs once, exactly where deriving would have recorded. A derivation
+/// that sampled is never replayed, so none stands for samples it leaves
+/// out. Its row is geom-brep's `a_read_records_what_a_derivation_records`.
 pub fn relog(recorded: &Recorded) {
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
@@ -2747,20 +2752,29 @@ pub fn relog(recorded: &Recorded) {
     });
 }
 
-/// **A derivation's record, held with the role it was taken in**, for a
-/// certificate that stands for that derivation and replays it in its
-/// place ([`relog`]). A verdict's and a mark's role is the scope's it
-/// was taken in ([`checking`]), not the derivation's own, so a record is
-/// a derivation's in another scope only where the roles agree.
+/// **A derivation's record, held with the scope it was taken in**, for a
+/// value that stands for that derivation and replays it in its place
+/// ([`replay_or_derive`]). What a derivation records is a function of the
+/// derivation and of the scope around it, so a record is a derivation's in
+/// another scope only where the two scopes record alike
+/// ([`Replayable::here`]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Replayable {
     recorded: Recorded,
+    /// The role its verdicts and marks were stamped in ([`checking`]).
     taken_as: Role,
+    /// Whether it was taken inside an attempt of [`read_in_turn`], where
+    /// [`check_unlogged`] hands its escalation to the frame.
+    in_attempt: bool,
+    /// Whether the derivation left a sample.
+    #[cfg(feature = "probe")]
+    sampled: bool,
 }
 
 /// `work`, run under its own frame, its record spliced where this
-/// thread's decisions go, and handed back with the role it was taken in
-/// for a certificate to keep and [`relog`] in place of deriving again.
+/// thread's decisions go, and handed back with the scope it was taken in
+/// for a holder to keep and replay in place of deriving again
+/// ([`replay_or_derive`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a derivation's record, spliced and kept for a certificate to replay"
@@ -2771,6 +2785,9 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     let record = Replayable {
         recorded: recording.recorded().clone(),
         taken_as,
+        in_attempt: in_attempt(),
+        #[cfg(feature = "probe")]
+        sampled: !recording.samples().is_empty(),
     };
     splice(recording);
     (out, record)
@@ -2778,14 +2795,34 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
 
 impl Replayable {
     /// **This record as the derivation it stands for would record it
-    /// here, where that is exact**: verbatim in the role it was taken
-    /// in, and every verdict and mark a [`Role::Check`] inside a check
-    /// scope, which records every decision taken in it as a check.
-    /// `None` in a choice scope for a record taken in a check scope,
-    /// whose own checks a choice scope would not record as checks: a
-    /// reader there derives again.
+    /// here, where that is exact**, and `None` where it is not, so that a
+    /// reader derives again. The one place that says where a replay is a
+    /// derivation:
+    ///
+    /// - **The role.** Verbatim in the role it was taken in, and every
+    ///   verdict and mark a [`Role::Check`] inside a check scope, which
+    ///   records every decision taken in it as a check. `None` in a
+    ///   choice scope for a record taken in a check scope, whose own
+    ///   checks a choice scope would not record as checks.
+    /// - **An attempt.** `None` inside an attempt of [`read_in_turn`] for
+    ///   a record taken outside one, and the reverse: an unlogged check
+    ///   hands its escalation to the frame only inside one.
+    /// - **What a replay cannot leave.** `None` for a derivation that
+    ///   left a K sample, and while this thread keeps every decision of
+    ///   the symbolic lane ([`crate::sym::decisions_listed`]): neither is
+    ///   in the record.
+    ///
+    /// The symbolic session's counts are neither: they count work done
+    /// ([`crate::sym::SymCounts`]), and a replay is work not done.
     #[must_use]
     pub fn here(&self) -> Option<Recorded> {
+        #[cfg(feature = "probe")]
+        if self.sampled {
+            return None;
+        }
+        if self.in_attempt != in_attempt() || crate::sym::decisions_listed() {
+            return None;
+        }
         match (current_role(), self.taken_as) {
             (now, then) if now == then => Some(self.recorded.clone()),
             (Role::Check, Role::Choice) => {
@@ -2802,6 +2839,94 @@ impl Replayable {
         }
     }
 }
+
+/// What [`replay_or_derive`] gave.
+#[derive(Debug)]
+pub enum Got<R> {
+    /// The held value, its derivation's record replayed.
+    Held(R),
+    /// A value derived here, and its record for the caller to keep beside
+    /// it.
+    Derived(R, Replayable),
+}
+
+/// **A value held from its derivation, or derived: the one door for a
+/// value kept in place of deriving it again.**
+///
+/// Where nothing is `held`, or its record is not what deriving would
+/// record in this scope ([`Replayable::here`]), `derive` runs under its
+/// own decision frame ([`run_replayable`]), whose record is spliced where
+/// the caller's decisions go and handed back with the value. Otherwise
+/// the held value is returned and its derivation's record replayed in the
+/// derivation's place ([`relog`]), so the frame holds exactly what
+/// deriving it would have left.
+///
+/// The caller owes that the held value is one `derive` would return: it
+/// compares what the derivation reads, or holds the inputs fixed. In every
+/// test build (`cfg(test)` here, and `read-pins-testing` for the crates
+/// that depend on this one) the door checks it: a held value is derived
+/// again in a [`trial`]'s frame, so that a build with the check and one
+/// without leave the same records, and the two must `agree` and record the
+/// same decisions. A release build carries no such check.
+///
+/// # Panics
+///
+/// In a test build, where the value derived again does not agree with the
+/// held one, or records other decisions.
+#[cfg_attr(
+    not(any(test, feature = "read-pins-testing")),
+    allow(unused_variables, clippy::needless_pass_by_value)
+)]
+#[cfg_attr(
+    any(test, feature = "read-pins-testing"),
+    expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a re-derivation checked against the held value; its decisions are discarded with its Sym logs"
+    )
+)]
+pub fn replay_or_derive<R>(
+    held: Option<(R, &Replayable)>,
+    derive: impl FnOnce() -> R,
+    agree: impl FnOnce(&R, &R) -> bool,
+) -> Got<R> {
+    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
+    let Some((held, here)) = held else {
+        let (derived, record) = run_replayable(derive);
+        return Got::Derived(derived, record);
+    };
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    {
+        let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
+        let recorded = recording.recorded();
+        // By text where not by value: a margin that is no number is not
+        // equal to itself.
+        assert!(
+            *recorded == here || format!("{recorded:?}") == format!("{here:?}"),
+            "a held value's record is not what deriving it again records: {} verdicts, {} \
+             escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
+            here.verdicts.len(),
+            here.escalations.len(),
+            here.marks.len(),
+            recorded.verdicts.len(),
+            recorded.escalations.len(),
+            recorded.marks.len(),
+            here.verdicts
+                .iter()
+                .zip(&recorded.verdicts)
+                .find(|(a, b)| a != b)
+        );
+        assert!(
+            agree(&held, &again),
+            "a held value differs from the one derived again"
+        );
+    }
+    relog(&here);
+    Got::Held(held)
+}
+
+/// The mint scope of [`replay_or_derive`]'s check.
+#[cfg(any(test, feature = "read-pins-testing"))]
+const PIN: u64 = u64::from_be_bytes(*b"read pin");
 
 /// The one body behind [`splice`] and [`splice_superseded`]: they differ
 /// only in whether the escalation channel travels.
@@ -3234,6 +3359,21 @@ impl Real for Probe {
         ))
     }
 
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        let foot = f64::axis_foot(f(at), f(by), f(o), f(k), r.0);
+        crate::AxisFoot {
+            radial: foot.radial.map(Self),
+            offset: Self(foot.offset),
+        }
+    }
+
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
         Self(f64::harmonic_belly(
             curve.map(|x| x.0),
@@ -3615,6 +3755,119 @@ mod tests {
             assert_eq!(escalated, want, "refused {refused}");
             assert_eq!(open_frames(), 0);
         }
+    }
+
+    crate::decisions! {
+        /// What the replay rows' derivations read.
+        enum ReplayRow {
+            /// A margin.
+            Read,
+            /// The question an attempt answers.
+            Asked,
+        }
+    }
+
+    /// A derivation that decides, escalates and marks.
+    fn derivation() -> u32 {
+        let _ = decide(ReplayRow::Read, Margin::of(1.0), band());
+        mark_candidates(QuerySite::new("replay_row", "a row's own query"), [3, 5]);
+        let _ = decide(ReplayRow::Read, Margin::of(-1.0), band());
+        let _ = decide(ReplayRow::Read, Margin::of(f64::NAN), band());
+        7
+    }
+
+    fn replayed(held: &Replayable, derive: impl FnOnce() -> u32) -> (Got<u32>, Recorded) {
+        let bracket = Bracket::open();
+        let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+        (got, bracket.finish())
+    }
+
+    /// **A replay leaves what deriving would**: every verdict, escalation
+    /// and mark in its place, stamped as this scope would stamp it. Red
+    /// where a channel is not replayed.
+    #[test]
+    fn a_held_value_replays_every_channel() {
+        let bracket = Bracket::open();
+        let (_, record) = run_replayable(derivation);
+        let first = bracket.finish();
+        assert_eq!(first.verdicts.len(), 2, "the premise");
+        assert_eq!(first.escalations.len(), 1, "the premise");
+        assert_eq!(first.marks.len(), 3, "the premise");
+        let text = |r: &Recorded| format!("{r:?}");
+        let (got, again) = replayed(&record, derivation);
+        assert!(matches!(got, Got::Held(7)));
+        assert_eq!(text(&again), text(&first));
+
+        let (got, checked) = checking(|| replayed(&record, derivation));
+        assert!(matches!(got, Got::Held(7)));
+        let bracket = Bracket::open();
+        checking(derivation);
+        assert_eq!(text(&checked), text(&bracket.finish()));
+    }
+
+    /// **A held value is derived again where a replay is not what deriving
+    /// would leave here**: in a choice scope for a record taken in a check
+    /// scope, on either side of an attempt, and while the thread keeps
+    /// every decision of the symbolic lane.
+    #[test]
+    fn a_held_value_is_derived_again_where_its_record_is_not_exact() {
+        let in_an_attempt = |work: &mut dyn FnMut()| {
+            let _ = read_in_turn(ReplayRow::Asked, [()], |()| {
+                work();
+                Ok::<_, ()>(Ok::<_, Ended<()>>(Sign::Positive))
+            });
+        };
+        let derived = |held: &Replayable| matches!(replayed(held, derivation).0, Got::Derived(..));
+
+        let (_, outside) = run_replayable(derivation);
+        assert!(!derived(&outside), "the premise");
+        let (_, checked) = checking(|| run_replayable(derivation));
+        assert!(derived(&checked));
+        assert!(!checking(|| derived(&checked)));
+
+        let mut inside = Replayable::default();
+        in_an_attempt(&mut || {
+            inside = run_replayable(derivation).1;
+            assert!(derived(&outside));
+            assert!(!derived(&inside));
+        });
+        assert!(derived(&inside));
+
+        #[cfg(feature = "sym-revalue-testing")]
+        crate::sym::revalue::record(|| assert!(derived(&outside)));
+    }
+
+    /// **A derivation that sampled is never replayed**, and one that did
+    /// not is, whatever sink is open.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_derivation_that_sampled_is_derived_again() {
+        start_recording();
+        let sampling = || {
+            let _ = decide(ReplayRow::Read, Margin::of(Probe(1.0)), band());
+            7
+        };
+        let (_, sampled) = run_replayable(sampling);
+        assert!(matches!(replayed(&sampled, sampling).0, Got::Derived(..)));
+        assert_eq!(take_samples().len(), 2);
+        let (_, silent) = run_replayable(derivation);
+        assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
+    }
+
+    /// **The door's check refuses a held value deriving does not give.**
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_value_that_differs_is_refused() {
+        let (_, record) = run_replayable(derivation);
+        let _ = replayed(&record, || derivation() + 1);
+    }
+
+    /// **And one whose record deriving does not leave.**
+    #[test]
+    #[should_panic(expected = "a held value's record is not what deriving it again records")]
+    fn a_held_record_that_differs_is_refused() {
+        let (_, record) = run_replayable(derivation);
+        let _ = replayed(&record, || 7);
     }
 
     /// The K stream does not move across the scope: its samples reach
