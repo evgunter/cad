@@ -2457,3 +2457,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:37Z **PR 10727 merged into main** (the nearest-point search drops only the points that stop its step).
 
 2026-12-24 17:38Z **The tangent pencil parts an oblique rod's walls** (0.5 to 0.8 s, budget before), on PR 10175's reader, except where a rod's seam ends at the node: `one_arc_node` wants exactly two edges a face there. That is a second PR stacked on the call, picking the corner by the loops' visits (`visits_of`).
+
+2026-12-24 17:42Z **PR 10683 reviewed: approve with fixes, no false rest.** The wrong `Crossing` it files has a body, built by hand (a thorn in the gap between two posts): the row becomes P1 and the thorn PR, stacked, closes it.
