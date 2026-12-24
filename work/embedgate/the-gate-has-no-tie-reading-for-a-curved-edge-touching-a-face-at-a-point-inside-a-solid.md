@@ -1,7 +1,7 @@
 ---
 id: the-gate-has-no-tie-reading-for-a-curved-edge-touching-a-face-at-a-point-inside-a-solid
 kind: issue
-title: The at-rest gate has no tie reading for a curved edge of one solid touching one of its faces at a point, and refuses SelfContactUnread (EdgeFaceOffPlanes)
+title: The at-rest gate ties an edge touching a face of its own solid at a point only for a circle's edge and a flat or cylindrical face, and refuses the rest (EdgeFaceOffPlanes)
 status: open
 opened: 2026-12-15
 priority: P2
@@ -11,16 +11,32 @@ refs: [the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid, the-ga
 
 ## Finding
 
-An edge–face record of a curved edge that touches a face of its own solid at one point refuses at the gate as `SelfContactUnread { kind: EdgeFaceOffPlanes }`. `census::ties::slit_ends` reads only a line edge between planar faces (PR 8781's slit), and nothing reads a point touch of a curve on a face.
+An edge–face record of a circle's edge that touches a plane's or a
+cylinder's face of its own solid at one point inside both is a tie
+(`crates/topo/README.md`, the embedding question's ties;
+`census::ties::edge_touch_of`). What still refuses as
+`SelfContactUnread { kind: EdgeFaceOffPlanes }`:
 
-**Measured** (dumped on `embedgate/edge-point-ties`, from `cc4e2bca86` plus PR 9394). The rod on the plate is bridged holding every record of the first union. In `face_face_touch.rs` (`:157`), that union holds:
-- `Edge(19v1)–Face(5v1)` and `Edge(20v1)–Face(5v1)`: the rod's two cap circles, each touching the plate's face `y = 2` at one point;
-- `Face(5v1)–Face(10v1)`: the touch line.
+- **an edge on an ellipse, a conic or a spline**. The question cuts a rim at
+  a tied point only on a line or a circle (`census::ties::cut_carrier`), and
+  a wider set needs more than a parameter: two such edges can meet again at
+  their far ends;
+- **a face on a sphere, a cone or a torus**, which the question does not read
+  punctured (`census::ties::puncturable`). Those carriers part a face from
+  the punctured one as a plane does, but can hold a pole or an apex inside
+  the face;
+- **a circle's edge on a face where its rim is not read in pieces**: an
+  oblique circle on a cylinder's face (`census::ties::cut_on_its_face`).
 
-The bridge swallows the top cap's point. The bottom cap's point, (0, 2, 0.25), is the touch line's other end. When this was dumped (before the crossing unit), the gate's unread kinds there were `[EdgeCrossing, EdgeFaceOffPlanes, FaceFace]`. With the crossing unit and HELDRECORDS' carry, the point meeting's kind is `EdgePointOffPlanes`. The gate reports one finding per solid (`validate::tie_refusals`), the point meeting's, so the other two are hidden.
+A line edge tangent to a cylinder's face at one point is none of these. Its
+record is read as a slit's, and refuses in the same words.
 
-The shape is a circle on a cylinder, touching a plane at a point inside the circle, with no vertex there. It is the edge–face analogue of the crossing row's point meeting: named, if at all, by the record and a door's decision.
+No test of the workspace refuses for any of the four today: the one body
+that refused here was the rod on the plate, a circle and a plane, which is
+now built (`crates/sweep/tests/a_rim_touches_a_face.rs`).
 
 ## Next
 
-Spec it after the crossing unit, whose point-meeting reading it would share, on a curved edge touching a face rather than another edge. With the cylinder widening (`the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point`), the circle's pieces lift on the cylinder face. Until then it refuses typed.
+Each of the four waits for a body that asks for it. The line edge on a
+cylinder is the nearest: the confirm reads its point already, and the edge
+and the face are both ones the question can cut and puncture.

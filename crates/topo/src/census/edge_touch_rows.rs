@@ -107,6 +107,14 @@ fn read(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> SelfTies<f64>
     self_ties(body, &records, false, band())
 }
 
+/// `body` turned 1.1 rad about an axis off every other, and how.
+fn turned(body: &Body<f64>) -> (Body<f64>, geom_core::Affine3<f64>) {
+    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+    let turn = geom_core::Affine3::rotation_about_axis(Point3::new(0.4, -0.7, 0.2), axis, 1.1);
+    let map = geom_core::test_support::rigid(&turn, Tol::witness());
+    (crate::transform_rigid(body, &map).unwrap(), turn)
+}
+
 fn on(e: EdgeKey, f: FaceKey) -> (crate::Cell, crate::Cell) {
     (crate::Cell::Edge(e), crate::Cell::Face(f))
 }
@@ -120,38 +128,34 @@ fn on(e: EdgeKey, f: FaceKey) -> (crate::Cell, crate::Cell) {
 fn a_rims_touch_is_tied_where_its_record_is_confirmed() {
     let s = stand(R, THETA, 0.0, 0.5, 1.0);
     let line = (crate::Cell::Face(s.wall), crate::Cell::Face(s.near));
-    let got = read(
-        &s.body,
-        &[line, on(s.arcs[0], s.near), on(s.arcs[1], s.near)],
-    );
-    assert!(got.unread.is_empty() && got.sides.is_empty(), "{got:?}");
-    let n = Vec3::new(THETA.cos(), THETA.sin(), 0.0);
-    assert_eq!(got.ties.edge_touches.len(), 2, "{got:?}");
-    for (touch, h) in got.ties.edge_touches.iter().zip([0.0, 1.0]) {
-        let want = Point3::origin() + n * R + Vec3::unit_z() * h;
-        assert!((touch.at - want).norm() < 1e-9, "{touch:?}");
-        let at = s
-            .body
-            .stored_curve(touch.edge)
-            .unwrap()
-            .carrier()
-            .eval(touch.t);
-        assert!((at - want).norm() < 1e-9, "at its parameter: {touch:?}");
-        assert!(touch.sides.iter().all(|k| k.outward()), "{touch:?}");
-        let ways = touch.sides.map(|k| k.from_start());
-        assert_ne!(ways[0], ways[1], "one each way: {touch:?}");
+    let still = geom_core::Affine3::translation(Vec3::zero());
+    for (body, place) in [(s.body.clone(), still), turned(&s.body)] {
+        let got = read(&body, &[line, on(s.arcs[0], s.near), on(s.arcs[1], s.near)]);
+        assert!(got.unread.is_empty() && got.sides.is_empty(), "{got:?}");
+        let n = Vec3::new(THETA.cos(), THETA.sin(), 0.0);
+        assert_eq!(got.ties.edge_touches.len(), 2, "{got:?}");
+        for (touch, h) in got.ties.edge_touches.iter().zip([0.0, 1.0]) {
+            let want = place.transform_point(Point3::origin() + n * R + Vec3::unit_z() * h);
+            assert!((touch.at - want).norm() < 1e-9, "{touch:?}");
+            let curve = body.stored_curve(touch.edge).unwrap();
+            let at = curve.carrier().eval(touch.t);
+            assert!((at - want).norm() < 1e-9, "at its parameter: {touch:?}");
+            assert!(touch.sides.iter().all(|k| k.outward()), "{touch:?}");
+            let ways = touch.sides.map(|k| k.from_start());
+            assert_ne!(ways[0], ways[1], "one each way: {touch:?}");
+        }
+        let [line_tie] = &got.ties.touches[..] else {
+            panic!("one touch line: {got:?}");
+        };
+        let mut ends = line_tie.ends;
+        ends.sort();
+        assert_eq!(ends, [TiePoint::Touch(0), TiePoint::Touch(1)]);
+        let got = read(&body, &[line, on(s.arcs[0], s.near)]);
+        assert!(
+            matches!(got.unread[..], [(_, _, UnreadTie::FaceFaceEndUnrecorded)]),
+            "{got:?}"
+        );
     }
-    let [line_tie] = &got.ties.touches[..] else {
-        panic!("one touch line: {got:?}");
-    };
-    let mut ends = line_tie.ends;
-    ends.sort();
-    assert_eq!(ends, [TiePoint::Touch(0), TiePoint::Touch(1)]);
-    let got = read(&s.body, &[line, on(s.arcs[0], s.near)]);
-    assert!(
-        matches!(got.unread[..], [(_, _, UnreadTie::FaceFaceEndUnrecorded)]),
-        "{got:?}"
-    );
 }
 
 /// **A record that is not of a touch makes no tie**: the block sunk into the
@@ -165,9 +169,11 @@ fn a_record_of_no_touch_makes_no_tie() {
     let off = deep.iter().flat_map(|&d| [-d, d]);
     for gap in off {
         let s = stand(R, THETA, gap, 0.5, 1.0);
-        let got = read(&s.body, &[on(s.arcs[0], s.near)]);
-        assert!(got.ties.edge_touches.is_empty(), "{gap:e} off: {got:?}");
-        assert!(!got.unread.is_empty(), "{gap:e} off: {got:?}");
+        for body in [&s.body, &turned(&s.body).0] {
+            let got = read(body, &[on(s.arcs[0], s.near)]);
+            assert!(got.ties.edge_touches.is_empty(), "{gap:e} off: {got:?}");
+            assert!(!got.unread.is_empty(), "{gap:e} off: {got:?}");
+        }
     }
     let end = stand(R, 0.0, 0.0, 0.5, 1.0);
     let got = read(&end.body, &[on(end.arcs[0], end.near)]);
@@ -221,5 +227,60 @@ fn an_arc_that_hugs_the_face_as_far_as_it_runs_is_no_tie() {
             matches!(got.unread[..], [(_, _, UnreadTie::EdgeFaceFlat)]),
             "{parting:e}: {got:?}"
         );
+    }
+}
+
+/// **An arc tangent to a wall that goes through it further round is no
+/// touch**: a disc tilted 0.8 rad in a round post, its rim tangent to the
+/// post's wall at one point from inside, and at each end of the arc, a quarter
+/// turn on, past the wall by 3 ε, 30 ε or 1e-2. Between the point and there it
+/// is clear inside. Red where a tie is made of the point with the rest of the
+/// arc unread.
+#[test]
+fn an_arc_through_the_wall_further_round_is_no_tie() {
+    const TILT: f64 = 0.8;
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    for past in [3.0 * eps, 30.0 * eps, 1e-2] {
+        let mut body = crate::tier3_tests::half_disc(R, 1.0, (0.0, 0.0, 0.0), false, tol);
+        let post: BTreeSet<EdgeKey> = body.edges.keys().collect();
+        // In the disc's plane the wall is an ellipse of half axes `R` and
+        // `R / cos TILT`. An arc of radius `r` about `(0, R − r)`, tangent to
+        // it at `(0, R)`, is on the wall a
+        // quarter turn on at `r = 2R / (1 + cos² TILT)`, and as much past it
+        // as `r` is past that, to first order.
+        let r = 2.0 * R / (1.0 + TILT.cos().powi(2)) + past;
+        let disc = crate::tier3_tests::half_disc(r, 0.01, (0.0, 0.0, 0.0), false, tol);
+        let tilt = geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), TILT);
+        let off = geom_core::Affine3::translation(Vec3::new(0.0, R - r, 0.5));
+        let rigid = |m| geom_core::test_support::rigid(&m, tol);
+        let disc = crate::transform_rigid(&disc, &rigid(tilt)).unwrap();
+        let disc = crate::transform_rigid(&disc, &rigid(off)).unwrap();
+        let keep = body.solids.keys().next().unwrap();
+        let gone = crate::instance::graft_disjoint(&mut body, &disc).unwrap();
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let touch = Point3::new(0.0, R, 0.5);
+        let arc = (body.edges.keys())
+            .filter(|e| !post.contains(e) && on_circle(&body, *e))
+            .find(|&e| {
+                let circle = body.stored_curve(e).unwrap().carrier().as_circle();
+                let frame = circle.unwrap().frame();
+                ((touch - frame.origin()).norm() - r).abs() < 1e-9
+                    && (touch - frame.origin()).dot(frame.axis()).abs() < 1e-9
+            })
+            .expect("the disc's arc through the point");
+        let wall = (body.faces.keys())
+            .find(|&f| {
+                matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. })
+                    if (radius.get() - R).abs() < 1e-12)
+            })
+            .unwrap();
+        let got = read(&body, &[on(arc, wall)]);
+        assert!(got.ties.edge_touches.is_empty(), "{past:e} past: {got:?}");
+        assert!(!got.unread.is_empty(), "{past:e} past: {got:?}");
     }
 }
