@@ -186,6 +186,10 @@ pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
     ladder::climb(Answering::Any, vertices, read)
 }
 
+/// What a climb whose answers have to agree ends as: its outcome, or two
+/// answers that differ.
+pub(crate) type Agreed<A, E> = Result<Climb<A, E>, Disagree<A>>;
+
 /// **The side every vertex of a loop that places agrees on**:
 /// [`side_of_a_loop_the_division_does_not_cross`] with its premise read.
 /// Every vertex is read, `read` giving its rung as there, and two decided
@@ -199,7 +203,7 @@ pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
 pub(crate) fn side_every_vertex_agrees_on<X, E>(
     vertices: impl IntoIterator<Item = VertexKey>,
     read: impl FnMut(VertexKey) -> Rung<Result<bool, X>, E>,
-) -> Result<Climb<Result<bool, X>, E>, Disagree<Result<bool, X>>> {
+) -> Agreed<Result<bool, X>, E> {
     // any-climb: pin — a_ring_on_both_sides_of_the_run_is_refused_and_one_in_band_is_read_past
     ladder::climb_agreeing(
         vertices,
