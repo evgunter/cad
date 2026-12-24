@@ -154,7 +154,11 @@ fn a_separation_past_eps_between_samples_escalates_at_the_touch() {
     );
     match got {
         TangentVerdict::InBand(diag) => {
-            assert_eq!(diag.predicate, Some("contact_tangent_touch"), "{diag:?}");
+            assert_eq!(
+                diag.predicate,
+                Some(topo::ContactVerifyRead::Touch.key()),
+                "{diag:?}"
+            );
         }
         other => panic!("the touch between samples escalates: {other:?}"),
     }

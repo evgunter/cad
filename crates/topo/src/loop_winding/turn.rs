@@ -7,7 +7,7 @@
 //! The turn is read wherever no movement of the loop's points by less
 //! than ε could reverse it. Two readings prove that, tried in turn
 //! ([`geom_core::k_stats::read_in_turn`]), and the node's record holds
-//! the turn once, under [`LOOP_TURN`].
+//! the turn once, under [`LoopTurnRead::Turn`].
 //!
 //! **A point the loop winds round** ([`Region::turn_beside`]). Let every
 //! edge lie ε or farther from `q`. A movement by less than ε never
@@ -49,6 +49,7 @@
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
 use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
 use geom_core::{
     Band, Certifies, Decide, Indeterminate, Interval, Lit, Margin, NonzeroSign, Point3, Real, Sign,
@@ -60,13 +61,33 @@ use crate::entity::EdgeKey;
 use crate::props::{AtRestPolicy, QuadLaneOf};
 use crate::validate::decide;
 
-/// **The name a loop's turn is recorded under**, once for each reading,
-/// and that of its escalation where nothing read it.
-pub const LOOP_TURN: &str = "loop_turn";
+geom_core::decisions! {
+    /// What the reader of a planar loop's turn decides.
+    pub enum LoopTurnRead {
+        /// Which way the loop turns: recorded once for each reading, and
+        /// the name of its escalation where nothing read it.
+        Turn,
+        /// Whether a point stands ε off every edge.
+        Clearance,
+        /// Which way the loop winds round that point.
+        Winding,
+        /// Whether the area is past what a movement can change, or past a
+        /// clear point's own.
+        Area,
+        /// How far apart the two edges that a refusal names are.
+        Gap,
+        /// Whether a piece of a curved edge is cut again.
+        Piece,
+        /// Which pair of edges a refusal names.
+        Nearer,
+        /// Whether a coarser enclosure of the area settles it.
+        EnclosureRefine,
+    }
+}
 
 /// The ledger row of the reader's choices, on which no answer rests
 /// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F62";
+const CHOICES: &str = "F63";
 
 /// How far, in shares of ε, the pieces of a curved edge are cut before
 /// a point beside it is given up: a piece this short that does not stand
@@ -287,7 +308,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         // Each attempt is a check: every point the loop winds round reads
         // the one turn, so another sign in an attempt can only make it
         // refuse (`crate::side_reader::SIDE` has the argument).
-        let read = read_in_turn(LOOP_TURN, attempts, |attempt| {
+        let read = read_in_turn(LoopTurnRead::Turn, attempts, |attempt| {
             checking(|| {
                 let read = match attempt {
                     Attempt::Beside(side, step) => self.turn_beside((side, step), band),
@@ -335,7 +356,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 edges,
                 // As the record names the escalation.
                 gap: Indeterminate {
-                    predicate: Some(LOOP_TURN),
+                    predicate: Some(LoopTurnRead::Turn.key()),
                     ..gap
                 },
                 crosses,
@@ -459,8 +480,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 let off = (ends - length) * T::lit(lit!(0.5));
                 // How finely an edge is cut is a choice: every piece kept
                 // is held to ε below, one kept short of it among them.
-                let positive =
-                    |x: T| choose("loop_turn_piece", Margin::sign_of(x), CHOICES) == Pick::Positive;
+                let positive = |x: T| {
+                    choose(LoopTurnRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive
+                };
                 if positive(off - eps) {
                     nearer(&mut clear, off);
                     swept = swept + seen(a, b);
@@ -486,10 +508,11 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         }
         let clear = clear.unwrap_or_else(|| unreachable!("a region has a side"));
         let stands_off = decide(
-            "loop_turn_clearance",
+            LoopTurnRead::Clearance,
             Margin::sign_of(clear - eps),
             Band::enclosure_sign(),
-        )?;
+        )
+        .map_err(Escalation::erased)?;
         if stands_off != Sign::Positive {
             return Ok(None);
         }
@@ -497,11 +520,12 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         // at least one.
         let winds = |angle: T| {
             decide(
-                "loop_turn_winding",
+                LoopTurnRead::Winding,
                 Margin::sign_of(angle - T::pi()),
                 Band::enclosure_sign(),
             )
             .map(|sign| sign == Sign::Positive)
+            .map_err(Escalation::erased)
         };
         let wound = if winds(angle)? {
             Some(NonzeroSign::Positive)
@@ -564,7 +588,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// together.
     fn nearest(&self, band: Band) -> ([LoopTurnEdge; 2], Indeterminate) {
         let before = |a: T, b: T| {
-            choose("loop_turn_nearer", Margin::sign_of(b - a), CHOICES) == Pick::Positive
+            choose(LoopTurnRead::Nearer, Margin::sign_of(b - a), CHOICES) == Pick::Positive
         };
         let n = self.sides.len();
         let mut apart: Option<(usize, usize, T)> = None;
@@ -610,17 +634,13 @@ fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
 /// The distance `gap` between a refusal's two edges, as the reading that
 /// refuses: in band, or decided and rejected.
 fn gap_reading<T: Decide>(gap: T, band: Band) -> Result<core::convert::Infallible, Indeterminate> {
-    let decided = geom_core::k_stats::decide_reported("loop_turn_gap", Margin::of(gap), band)?;
+    let decided = geom_core::k_stats::decide_reported(LoopTurnRead::Gap, Margin::of(gap), band)
+        .map_err(Escalation::erased)?;
     let passes = match decided.sign {
         Sign::Positive => geom_core::SizedPass::Zero,
         Sign::Zero | Sign::Negative => geom_core::SizedPass::Positive,
     };
-    Err(geom_core::k_stats::gate_rejection(
-        "loop_turn_gap",
-        decided,
-        band,
-        passes,
-    ))
+    Err(geom_core::k_stats::gate_rejection(LoopTurnRead::Gap, decided, band, passes).erased())
 }
 
 impl<T: Real> Side<'_, T> {
@@ -648,10 +668,11 @@ fn turn_past<S: Decide>(
 ) -> Result<Option<NonzeroSign>, Indeterminate> {
     for &turn in turns {
         let read = decide(
-            "loop_turn_area",
+            LoopTurnRead::Area,
             excess(area, turn, past),
             Band::enclosure_sign(),
-        )?;
+        )
+        .map_err(Escalation::erased)?;
         if read == Sign::Positive {
             return Ok(Some(turn));
         }
@@ -739,7 +760,7 @@ impl EnclosedSum {
             let past = past(length);
             for &turn in turns {
                 let margin = excess(area, turn, past);
-                if choose("loop_turn_enclosure_refine", margin, CHOICES) == Pick::Positive {
+                if choose(LoopTurnRead::EnclosureRefine, margin, CHOICES) == Pick::Positive {
                     return turn_past(area, past, &[turn]);
                 }
             }

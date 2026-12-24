@@ -578,11 +578,11 @@ fn holds_until_parting(
 }
 
 /// `plate_param` under the apart move, to the zero it parts at. The last
-/// decision in step is an `enters_material` that reads exactly 0 at the
+/// decision in step is an `EntersRead::Enters` that reads exactly 0 at the
 /// nominal and a side at `p1`, after which `p0` reads its tie by the
 /// second order and `p1` does not. Until a point's rays left the record
 /// (PR 9850) it parted earlier, at the ray-schedule gate's exact zero
-/// (`point_in_loop_arm`), which is now no choice of the build. Before
+/// (`topo::LoopRead::PolygonArm`), which is now no choice of the build. Before
 /// that, its parting came later when the least turn lost its
 /// identity shortcut: an identity chart decides its pole verdict and
 /// conditioning, in step at both builds. It came 3 sooner when a chart's
@@ -597,10 +597,10 @@ fn holds_until_parting(
 /// -> 1951). The 1e-12 row still clears its floor. Then the cylinder's
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 16 more
-/// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
+/// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
 /// check, at every ε row.
 /// Each edge's certification then asks the session box of the edge
-/// first, one `session_box_reach` per certified edge, each read in the
+/// first, one `geom_brep::SessionBoxRead::Reach` per certified edge, each read in the
 /// stream (choice or check) of the step that certifies it: 78 more
 /// decisions and as many checks come before the parting: measured with
 /// the ask off and on in one binary, `3267 → 3345` compared and
@@ -621,7 +621,10 @@ fn revalue_plate_param_apart_to_its_parting() {
             at_1e12: 2901,
         },
         &[],
-        (Some("enters_material"), "tangent_sector_order2_arm"),
+        (
+            Some(geom_brep::EntersRead::Enters.key()),
+            geom_brep::EntersRead::SectorOrder2Arm.key(),
+        ),
         "work/inlane/under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal.md",
     );
 }
@@ -631,7 +634,7 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// mate, not the identity bundle, so it runs its map at `p0` as at `p1`
 /// (FORK-REST), and the two builds visit the separating axes in one
 /// order where `p0`'s exactly axis-aligned faces used to merge them
-/// (the owed item's `bool_pair_gap` swap). Its parting came later, as
+/// (the owed item's `topo::SeparatingRead::Gap` swap). Its parting came later, as
 /// `plate_param`'s did, when the least turn lost its identity shortcut.
 /// Then validation stopped reading an adjacent line pair's shared vertex
 /// (`profile::seg`'s `line_line`): its four corners, on both
@@ -639,17 +642,17 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// every ε row; the checks paired do not move. Then the cylinder's
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 12 more
-/// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
+/// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
 /// check, at every ε row. Then the within-band reader read a span
 /// against its surface's stored frame only within the frame's reach
-/// (PR 9167): 6 more `curve_face_stored_frame_reach` decisions in step,
+/// (PR 9167): 6 more `geom_brep::EdgeFacePose::StoredFrameReach` decisions in step,
 /// pairing no check, at every ε row.
 /// Each edge's certification then asks the session box of the edge
 /// first: 51 more decisions in step and 42 more checks before the
 /// parting, measured as `plate_param`'s is above (`2575 → 2626`
 /// compared, `4042 → 4084` checks, the ask off and on in one binary; the
 /// ask off reads main's pin). The two counters move apart because each
-/// edge's ask is one `session_box_reach` decision, read in the stream
+/// edge's ask is one `geom_brep::SessionBoxRead::Reach` decision, read in the stream
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
 /// the plate's split 78 and 78.
@@ -686,7 +689,10 @@ fn revalue_boss_union_apart_to_its_parting() {
             at_1e12: 1883,
         },
         &[],
-        (Some("bool_pair_same_axis"), "bool_pair_same_axis"),
+        (
+            Some(topo::SeparatingRead::SameAxis.key()),
+            topo::SeparatingRead::SameAxis.key(),
+        ),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
     );
 }
@@ -717,7 +723,7 @@ macro_rules! rows {
 }
 
 rows! {
-    // In step: moved apart, an `enters_material` is exactly 0 at the
+    // In step: moved apart, an `EntersRead::Enters` is exactly 0 at the
     // nominal and the builds part after it
     // (`revalue_plate_param_apart_to_its_parting`).
     revalue_plate_param: "plate_param", InStep, 3938, [];
@@ -728,7 +734,7 @@ rows! {
 
 /// Apart: the cutter's placement reads a variable, so both builds run
 /// its map and decide its transform and unit norms alike (were `p0` to
-/// snap it at rest, the builds would part at `pose_unit_norm`).
+/// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
 ///
 /// Pinned red at the default ε. Since the arc-held ellipse's parameter
 /// was anchored at zero (PR 9159), decision 971, a `period_near_mark`,
@@ -757,7 +763,7 @@ fn revalue_cut_cylinder() {
     );
 }
 
-/// In step: moved apart, its `bool_pair_gap` margins are decided in
+/// In step: moved apart, its `topo::SeparatingRead::Gap` margins are decided in
 /// another order and the builds part after decision 3996, the first
 /// difference at #3997 (then `pcurve_chart_azimuth_frame`)
 /// (`work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md`,

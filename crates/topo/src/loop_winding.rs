@@ -93,6 +93,7 @@
 //! reversed face.
 
 use geom::Curve3;
+use geom_core::decision::Escalation;
 use geom_core::{Decided, Indeterminate, Margin, NonzeroSign, Real, Vec3};
 
 use crate::body::Body;
@@ -103,11 +104,21 @@ pub(crate) mod turn;
 
 use turn::{LoopTurnEdge, LoopTurnUnread, Region, Side};
 
-/// A chart's winding decision's predicate name, whose margin is a mean
-/// width: a wall chart's `2·R·A/P` (`chord_join::chart_island_winding`)
-/// and a spline chart's `2A·lever/P`, taken to metres by the least
-/// stretch over the region (`crate::spline_trim::chart_side`).
-pub(crate) const WINDING_PREDICATE: &str = "bool_ring_run_winding";
+geom_core::decisions! {
+    /// Which way a loop winds in a curved face's chart.
+    pub enum LoopWindingRead {
+        /// Which way a ring's run winds about its face.
+        ///
+        /// Every margin under it is a mean width in metres: a wall
+        /// chart's `2·R·A/P` (`chord_join::chart_island_winding`) and a
+        /// spline chart's `2A·lever/P`, its chart mean width taken to
+        /// metres by the least stretch over the region
+        /// (`crate::spline_trim::chart_side`).
+        RingRun,
+        /// A coarser enclosure of the winding settles it.
+        EnclosureRefine,
+    }
+}
 
 /// [`Body::planar_run_winding`]'s refusal: the run's walk from
 /// its first half came back round to it without reaching its last, so
@@ -425,8 +436,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
 /// **A chart's winding read off enclosures refined to a decision**: the
 /// margin `margin` reads at each of the caller's `rungs` in turn, coarse
-/// to fine, decided as [`WINDING_PREDICATE`] at the first that decides a
-/// side (**`planar_winding_enclosure_refine`**: the same margin, read
+/// to fine, decided as `LoopWindingRead::RingRun` at the first that decides a
+/// side (**`LoopWindingRead::EnclosureRefine`**: the same margin, read
 /// where a finer enclosure may yet decide it), else at the finest, where
 /// a margin in band is `Zero` and an undecided one escalates. A rung at
 /// which `margin` reads nothing is passed over; at the finest its error
@@ -446,21 +457,19 @@ pub(crate) fn winding_refined<R: Copy, E>(
         let Ok(read) = margin(rung) else {
             continue;
         };
-        if crate::validate::decide("planar_winding_enclosure_refine", read, band)
+        if crate::validate::decide(LoopWindingRead::EnclosureRefine, read, band)
             .is_ok_and(|sign| sign != geom_core::Sign::Zero)
         {
-            return Ok(crate::validate::decide_reported(
-                WINDING_PREDICATE,
-                read,
-                band,
-            ));
+            return Ok(
+                crate::validate::decide_reported(LoopWindingRead::RingRun, read, band)
+                    .map_err(Escalation::erased),
+            );
         }
     }
-    Ok(crate::validate::decide_reported(
-        WINDING_PREDICATE,
-        margin(finest)?,
-        band,
-    ))
+    Ok(
+        crate::validate::decide_reported(LoopWindingRead::RingRun, margin(finest)?, band)
+            .map_err(Escalation::erased),
+    )
 }
 
 /// The winding of the steps' chain, each a start and the curve that

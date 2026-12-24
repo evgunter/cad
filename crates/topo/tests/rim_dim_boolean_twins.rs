@@ -10,9 +10,9 @@
 //! (`MarginSample::reads_sign_only`) has no scale, so only its verdicts
 //! are compared (`geom_core::test_support::twins` reads both). A bare
 //! cosine/sine (the audited class
-//! (c) defects fixed in this unit: `bool_join_facing`,
-//! `germ_order`, `plane_eq_orient`, `pm_census_ee_parallel`,
-//! `point_in_loop_arm`, `split_join_frame_arm`) is scale-INVARIANT
+//! (c) defects fixed in this unit: `topo::GermJoinRead::Facing`,
+//! `germ_order`, `geom_brep::PlaneEqRead::Orient`, `topo::CensusRead::EdgesParallel`,
+//! `topo::LoopRead::PolygonArm`, `topo::SplitOrderRead::FrameArm`) is scale-INVARIANT
 //! and an area/volume is scale-QUADRATIC/CUBIC — both break the
 //! elementwise ratio this suite asserts.
 //!
@@ -26,7 +26,7 @@
 //!
 //! # F4, which way a loop turns
 //!
-//! - **F4** (`loop_turn`): a loop's turn is a sign, read off a point the
+//! - **F4** (`topo::LoopTurnRead`): a loop's turn is a sign, read off a point the
 //!   loop winds round or off its area for the sign alone
 //!   (`topo`'s `loop_winding::turn`), so no margin of it is held to a
 //!   band and none scales. The mm pocket subtract computes on every ε
@@ -63,18 +63,18 @@ use topo::{BooleanResult, subtract};
 const KNOWN_NONLINEAR: &[&str] = &[
     // A length against the fixed session-box extent, not the model's
     // geometry (`docs/predicate-dimension-audit.md` note N10).
-    "session_box_reach",
+    geom_brep::SessionBoxRead::Reach.key(),
     // A known defect, listed until its fix: the cosine of two unit
     // directions (a carrier's normal at a vertex and the face's outward
     // normal), read against the length band unlevered, 1 at both scales
     // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
     // Its fix takes it off this list.
-    "bool_departure_sense",
+    topo::SectorPairRead::DepartureSense.key(),
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
 /// EMPTY since the F3 fix: the only entry was
-/// `witness_at_mid_parameter`, whose 102-vs-103 mismatch was not its
+/// `geom_brep::CertifyRead::WitnessAtMid`, whose 102-vs-103 mismatch was not its
 /// own — it was the volume backstop's bypassed decisions riding under
 /// its name (module docs). With the bypass routed through the funnel,
 /// every predicate's twin counts must match, and a mismatch is a
@@ -117,7 +117,7 @@ fn margins_at(scale: f64) -> Streams {
     };
     // The pseudomanifold census over the result (empty declarations):
     // the pm_census_* sweeps — including the fixed
-    // `pm_census_ee_parallel` — decide every entity pair.
+    // `topo::CensusRead::EdgesParallel` — decide every entity pair.
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("corner census");
     // The pocket is the configuration whose mm twin refused in-band on
@@ -204,8 +204,8 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     assert!(
         nonconforming
             .iter()
-            .any(|n| n.starts_with("bool_departure_sense")),
-        "bool_departure_sense scales with the model now: take it off \
+            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.key())),
+        "topo::SectorPairRead::DepartureSense scales with the model now: take it off \
          KNOWN_NONLINEAR and close its row"
     );
     // The fixed class-(c) sites this suite exists to pin: they must
@@ -213,20 +213,20 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     // refactor stops one from firing, the pin goes vacuous — fail
     // loudly instead so the pin moves with the code.
     //
-    // `bool_point_in_solid_denom` (F2) is the plane arm's cosine,
+    // `topo::SolidPointRead::Denom` (F2) is the plane arm's cosine,
     // levered by the selection's reach.
     //
-    // `bool_join_chord` is here for the ASSIGNMENT, not the metering:
+    // `topo::GermJoinRead::Chord` is here for the ASSIGNMENT, not the metering:
     // it decides the germ-chord LENGTH, so its samples are the join
-    // family's model-scale distances, while `bool_join_nearest`
+    // family's model-scale distances, while `topo::GermJoinRead::Nearest`
     // decides a DIFFERENCE of two such lengths and on these fixtures
     // every incumbent comparison ties at exactly 0. Swap the two names
     // and the nonzero-margin assertion below goes red.
     for fixed in [
-        "bool_join_chord",
-        "bool_join_facing",
-        "pm_census_ee_parallel",
-        "bool_point_in_solid_denom",
+        topo::GermJoinRead::Chord.key(),
+        topo::GermJoinRead::Facing.key(),
+        topo::CensusRead::EdgesParallel.key(),
+        topo::SolidPointRead::Denom.key(),
     ] {
         assert!(
             mm.contains_key(fixed),

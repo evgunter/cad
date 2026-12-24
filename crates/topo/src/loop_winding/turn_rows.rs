@@ -2,7 +2,7 @@
 //! reads and refuses at each scale of ε, and its promise, that no movement
 //! by less than ε turns over a loop it reads.
 
-use super::turn::{LOOP_TURN, LoopTurnEdge};
+use super::turn::{LoopTurnEdge, LoopTurnRead};
 use super::*;
 use geom_core::k_stats::Bracket;
 use geom_core::lift::Stated;
@@ -405,7 +405,7 @@ fn the_record_holds_the_turn_once() {
             "{name}"
         );
         let named: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
-        assert_eq!(named, [LOOP_TURN], "{name}");
+        assert_eq!(named, [LoopTurnRead::Turn.key()], "{name}");
         assert!(log.escalations.is_empty(), "{name}: {:?}", log.escalations);
     }
 }

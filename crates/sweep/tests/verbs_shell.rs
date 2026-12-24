@@ -125,8 +125,8 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// against the other shells through
 /// `topo::solid_contain::point_in_solid_faces`, the boolean's containment
 /// fallback. On these planar fixtures it logs two names:
-/// `bool_point_in_solid_plane`, whether the point lies on a face's plane,
-/// and `bool_point_in_solid_read`, which side of the shell a point off
+/// `topo::SolidPointRead::OnPlane`, whether the point lies on a face's plane,
+/// and `topo::SolidPointRead::Read`, which side of the shell a point off
 /// every face lies on, the one answer its rays leave
 /// (`topo::ray_walk::walk` records nothing of a ray). It is a containment
 /// read, never a crossing.
@@ -142,7 +142,10 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// boolean's machinery did not run", and the marching stack is reached
 /// only through that machinery, so the coverage of SSI is by
 /// composition rather than by the filter — stated rather than implied.
-const VALIDATOR_SHARED: &[&str] = &["bool_point_in_solid_plane", "bool_point_in_solid_read"];
+const VALIDATOR_SHARED: &[&str] = &[
+    topo::SolidPointRead::OnPlane.key(),
+    topo::SolidPointRead::Read.key(),
+];
 
 #[test]
 fn shell_runs_no_intersection_machinery() {
@@ -1345,7 +1348,7 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
 /// kind; a size the band cannot tell from zero refuses at the band.** A
 /// zero or negative wall is not a thin solid, and NaN is no wall: each
 /// is the mint's refusal, told as given. A positive wall under the band's
-/// zero passes the mint and refuses at `shell_thickness`, with no
+/// zero passes the mint and refuses at `topo::ShellRead::Thickness`, with no
 /// refusal of the mint's.
 ///
 /// Mutant: the gate reading `is_finite_length` in place of the mint

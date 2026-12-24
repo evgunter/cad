@@ -122,6 +122,14 @@ use crate::unresolved::Unresolved;
 use geom::Surface;
 use geom_core::Tol;
 
+geom_core::decisions! {
+    /// Which side of the split plane a curved edge is on.
+    pub enum SplitFinishRead {
+        /// Which side the edge's middle is on.
+        EdgeSide,
+    }
+}
+
 /// One side of a split result: a real body, or the typed empty side
 /// (the plane missed the material on that side entirely — never an
 /// empty `Body` value).
@@ -1358,7 +1366,7 @@ pub enum SplitFinishError {
     /// ([`super::section_cones`]), escalated. No input is known to reach
     /// it: two sides of different cones within the band of one line at
     /// the pinch refuse earlier, in the boolean that made the pinch
-    /// (`bool_vertex_face_side`, `enters_material`) or in the reduction
+    /// (`ReduceRead::VertexFaceSide`, `geom_brep::EntersRead::Enters`) or in the reduction
     /// ([`super::SplitReduceError::SectionGermsEscalated`]), or read
     /// decided. Guarded by
     /// `split_through_a_union_pinch::no_tilt_in_the_band_reaches_the_cone_corner_escalation`,
@@ -1383,7 +1391,7 @@ pub enum SplitFinishError {
     WholeBodySideEscalated {
         /// The curved edge whose reading the refusal rests on.
         edge: EdgeKey,
-        /// Its diagnostic (`"split_edge_side"`).
+        /// Its diagnostic (`SplitFinishRead::EdgeSide`).
         diag: geom_core::Indeterminate,
     },
     /// A section-boundary edge's line chord, between vertices the split
@@ -2907,7 +2915,7 @@ impl ShellSides {
 /// it reads the same side, so the ladder ([`geom_core::ladder::climb`],
 /// [`Answering::Any`]) reads its cached vertex verdicts (face and cycle
 /// order), then, for a shell whose every vertex is ON, the first curved
-/// edge whose mid-parameter point is off the plane (`split_edge_side`):
+/// edge whose mid-parameter point is off the plane (`SplitFinishRead::EdgeSide`):
 /// a one-segment cylinder touching the plane along its seam strut has
 /// its two vertices there. A curved edge read in band refuses only
 /// where no later reading decides a side. `None` where every reading
@@ -2967,7 +2975,7 @@ fn shell_side<T: Decide>(
                 Some(PlaneSide::On) | None => Rung::Passes,
             },
             Reading::Edge(edge, carrier, span) => Rung::decide(
-                SPLIT_EDGE_SIDE,
+                SplitFinishRead::EdgeSide,
                 geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
                 band,
                 |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
@@ -3024,10 +3032,6 @@ fn section_sense<T: crate::props::AtRestPolicy>(
         }
     })
 }
-
-/// K name: a curved edge's mid-parameter point, its signed distance
-/// from the split plane (metres) ([`edge_mid_offset`]).
-const SPLIT_EDGE_SIDE: &str = "split_edge_side";
 
 /// The signed offset from `plane` of `carrier`'s point at the middle of
 /// `span`: the one reading of a curved edge's side, by [`shell_side`]
@@ -3178,7 +3182,7 @@ fn edge_held<T: Decide>(
     // A point read in band is no evidence of material across: only a
     // decided sign refuses.
     match crate::validate::decide_reported(
-        SPLIT_EDGE_SIDE,
+        SplitFinishRead::EdgeSide,
         geom_core::Margin::of(edge_mid_offset(carrier, span, plane)),
         band,
     ) {
@@ -3507,7 +3511,10 @@ mod smooth_arm_rows {
                 assert_eq!(refused, edge, "the refusal names the edge");
                 assert_eq!(
                     (escalation.rung(), escalation.diag().predicate),
-                    (geom_brep::WedgeRung::Sign, Some("dihedral_sign")),
+                    (
+                        geom_brep::WedgeRung::Sign,
+                        Some(geom_brep::WedgeRead::Sign.key())
+                    ),
                     "the corner's sign, read along an edge square to its crease"
                 );
             }
@@ -3785,9 +3792,12 @@ mod edge_on_faces_rows {
         for (check, predicate) in [
             (
                 CertCheck::SurfaceResidual { surface },
-                "carrier_on_surface_1",
+                geom_brep::CertifyRead::OnSurface1.key(),
             ),
-            (CertCheck::ChartResidual, "pcurve_map_residual"),
+            (
+                CertCheck::ChartResidual,
+                geom_brep::EnvelopeRead::MapResidual.key(),
+            ),
         ] {
             for refusal in keyed_or_minted(escalated(check, predicate)) {
                 let got = of_attachment(edge, CurveKind::Line, refusal.clone());
@@ -3832,10 +3842,13 @@ mod edge_on_faces_rows {
             },
             escalated(
                 CertCheck::WitnessSurfaceResidual { surface },
-                "witness_on_surface_1",
+                geom_brep::CertifyRead::WitnessOnSurface1.key(),
             ),
-            escalated(CertCheck::EndpointEnd, "carrier_endpoint_end"),
-            escalated(CertCheck::Transversality, "dihedral_wedge"),
+            escalated(
+                CertCheck::EndpointEnd,
+                geom_brep::CertifyRead::EndpointEnd.key(),
+            ),
+            escalated(CertCheck::Transversality, geom_brep::WedgeRead::Wedge.key()),
         ];
         for error in kernels {
             for refusal in keyed_or_minted(error) {
@@ -3946,7 +3959,11 @@ mod whole_body_side_rows {
         let Err(SplitFinishError::WholeBodySideEscalated { diag, .. }) = got else {
             panic!("every arc in band escalates the side: {got:?}")
         };
-        assert_eq!(diag.predicate, Some("split_edge_side"), "{diag:?}");
+        assert_eq!(
+            diag.predicate,
+            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.key()),
+            "{diag:?}"
+        );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);
         match whole_body_side(wall(tol), &on, &tilted, tol) {
             Ok((above, below)) => assert!(
