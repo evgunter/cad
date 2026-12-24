@@ -3,6 +3,8 @@
 //! `Sym<Interval>`; the bud's and the lantern's meridians; and what a
 //! reading in the band refuses as.
 
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::StoresFoot;
