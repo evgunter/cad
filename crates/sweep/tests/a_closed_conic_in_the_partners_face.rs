@@ -811,6 +811,9 @@ fn a_boss_over_a_hole_by_pose() {
         // ∩ is the crescent prism, pinched along the ruling through the
         // touch: each wall's own seam lies on it (TANG's nested internal
         // kiss row; pinned as it stands), and the mesh keeps them apart.
+        // Its crescents are material, so the pin turns to a refusal in the
+        // change that refuses such a body
+        // (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
         let pinched = if form {
             [1, 4, 0, 6, 2]
         } else {

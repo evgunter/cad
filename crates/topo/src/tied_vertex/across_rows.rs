@@ -880,6 +880,70 @@ fn a_way_along_a_cut_edge_ends_at_the_next_cut() {
     }
 }
 
+/// **A recorded meeting on the edge ends a way as a second foot does**: the unit
+/// rim met by another edge a fifth of a radian past the foot, one way or the
+/// other. The way to it is tied over the chord to the meeting, and the way from
+/// it as if there were none. A meeting within the band of the foot leaves
+/// neither first, and no way is read. Where the other edge is the vertex's own
+/// rim, the way to the meeting closes a lune with it and keeps no tie, and the
+/// other way is tied still. Red if a meeting on the edge is passed over, if a
+/// lune is tied, or if one takes the edge's other way with it.
+#[test]
+fn a_way_along_a_cut_edge_ends_at_a_meeting() {
+    let (body, v, rim) = resting::<f64>(0.5, false, HERE, 3.0);
+    let own = side(&body, v).edge;
+    let mut rest = body.edges.keys();
+    let other = rest.find(|e| ![rim, own].contains(e)).unwrap();
+    let curve = body.edge(rim).unwrap().certified().unwrap();
+    let (t0, t1) = curve.params();
+    let at = body.points[body.vertices[v].point];
+    let foot = curve
+        .carrier()
+        .param_near(at, geom_core::mid_param(t0, t1))
+        .unwrap();
+    let kept = |other: EdgeKey, past: f64| {
+        let t = foot + past;
+        let ties = crate::rest_facts::RecordTies {
+            on_edges: vec![(v, rim)],
+            meetings: vec![crate::rest_facts::MeetingTie {
+                edges: [rim, other],
+                at: curve.carrier().eval(t),
+                params: [t, 1.0],
+                part: crate::rest_facts::MeetingPart::Crossing,
+            }],
+            ..Default::default()
+        };
+        // Each tie's arm, by whether the rim's side runs up its parameter.
+        let mut arms: Vec<(bool, f64)> = ties_at_feet(&body, &ties, band())
+            .iter()
+            .map(|f| (f.tie.from_start()[1], f.tie.arm().length()))
+            .collect();
+        arms.sort_by_key(|a| a.0);
+        arms
+    };
+    let chord = 2.0 * 0.1_f64.sin();
+    for (past, toward) in [(0.2, true), (-0.2, false)] {
+        let arms = kept(other, past);
+        assert_eq!(arms.len(), 2, "each way tied: {arms:?}");
+        for (up, arm) in arms {
+            if up == toward {
+                assert!((arm - chord).abs() < 1e-9, "to the meeting: {arm}");
+            } else {
+                assert!(arm > 1.2 * chord, "away from it: {arm}");
+            }
+        }
+    }
+    assert!(
+        kept(other, 0.5 * band().zero()).is_empty(),
+        "within the band of it"
+    );
+    // The vertex's own rim met there: a lune, on that way alone.
+    for (past, toward) in [(0.2, true), (-0.2, false)] {
+        let ways: Vec<bool> = kept(own, past).iter().map(|a| a.0).collect();
+        assert_eq!(ways, [!toward], "the way to it closes a lune");
+    }
+}
+
 /// **Two edges one vertex rests inside are read foot to foot**: a rim resting
 /// on the unit rim and on a third of radius `2`, the three tangent. The two it
 /// rests on are tied too, both sides pieces. Off the vertex by six tenths of
