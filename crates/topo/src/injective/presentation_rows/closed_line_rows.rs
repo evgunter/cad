@@ -423,7 +423,7 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
     let arms = halves(0.75, 0.0);
     let s = cylinder();
     let at = |b: &Boundary, near: &[usize]| {
-        closed_line_at(&s, b, &(0..b.edges.len()).collect::<Vec<_>>(), near)
+        closed_line_at(&s, b, &(0..b.edges.len()).collect::<Vec<_>>(), near, band())
     };
     assert_eq!(
         at(&wall(&arms, 1, Stored::Angle), &[0]),
@@ -440,11 +440,30 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
         None,
         "not all the way round"
     );
-    // An open rim whose two ends a record ties, one class by name: they lie
-    // apart by the tie's distance, so its line is not all the way round.
-    let mut named_one = wall(&arms, 1, Stored::Angle);
-    named_one.edges[0].tied_ends = true;
-    assert_eq!(at(&named_one, &[0]), None, "closed by a tie's name alone");
+    // An open rim whose two ends a record ties, one class by name, is read
+    // where they are decided within ε of one place, and not past it.
+    let (eps, wide) = (band().zero(), band().escalate());
+    for (short_by, read) in [
+        (0.0, true),
+        (0.9 * eps, true),
+        (2.0 * eps, false),
+        (2.0 * wide, false),
+    ] {
+        let mut named_one = wall(&arms, 1, Stored::Angle);
+        named_one.edges[0].tied_ends = true;
+        let image = named_one.edges[0].uses[0].image.as_mut().unwrap();
+        image[1].x = iv0(TURN - short_by);
+        assert_eq!(
+            at(&named_one, &[0]).is_some(),
+            read,
+            "tied ends {short_by} short of a turn"
+        );
+        assert_eq!(
+            refused(&named_one, about(0.01)).is_none(),
+            read,
+            "{short_by}"
+        );
+    }
     let open = wall(&arms, 1, Stored::Open);
     assert_eq!(at(&open, &[0]), None, "an open edge, however long");
     assert!(
@@ -454,7 +473,7 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
     assert_eq!(at(&wall(&arms, 1, Stored::Angle), &[1]), None, "not shared");
     let b = wall(&arms, 1, Stored::Angle);
     assert_eq!(
-        closed_line_at(&unit_sphere(), &b, &[0, 1, 2], &[0]),
+        closed_line_at(&unit_sphere(), &b, &[0, 1, 2], &[0], band()),
         None,
         "on a sphere"
     );

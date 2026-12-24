@@ -11007,9 +11007,16 @@ fn chart_without<'a>(
 /// made anew may store its longitude as a plain linear channel, its far end a
 /// rounding short of the turn. What that rounding leaves out lies at the
 /// vertex, which each wall's start is held to within ε ([`on_vertex`]).
-/// That needs one vertex of the body: a rim open in it, whose two ends a
-/// record ties, is closed by a class's name alone ([`Rim::tied_ends`]), its
-/// ends the tie's distance apart, and is not taken.
+///
+/// **A rim whose two ends a record ties** is closed by a class's name alone
+/// ([`Rim::tied_ends`]): it is open in the body, its ends the tie's distance
+/// apart, and the turn it runs may be short by that. So the distance is asked:
+/// the two ends are decided within ε of one place, whole turns aside
+/// ([`on_vertex`]). The stretch of the line left out then lies within ε of the
+/// vertex, as the start of each wall that leaves there does, and concedes no
+/// more than that start. A cut that pinches a bore's rim leaves such a rim, its
+/// two ends the pinch's two vertices
+/// (`a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed`).
 ///
 /// Scope, not premise: a cone's or a sphere's parallel is as closed, but no
 /// body is known to need one, and none is argued.
@@ -11018,16 +11025,23 @@ fn closed_line_at(
     b: &Boundary,
     walls: &[usize],
     shared: &[usize],
+    band: Band,
 ) -> Option<(usize, VertexKey)> {
     let Surface::Cylinder { .. } = s else {
         return None;
+    };
+    let joins = |[p, q]: [Point2<Interval>; 2]| {
+        let (p, q) = ([p.x, p.y], [q.x, q.y]);
+        let around = |c: Interval| (certified_lo(c), certified_hi(c));
+        let back = shifted(p, turns_to(periodic_axes(s), p, q));
+        on_vertex(back, q, rect_jet(s, around(q[0]), around(q[1])), band)
     };
     let round = |r: &Rim| {
         let [u] = r.uses.as_slice() else {
             return false;
         };
         closed(r)
-            && !r.tied_ends
+            && (!r.tied_ends || u.image.is_some_and(joins))
             && u.iso.zip(u.image).is_some_and(|(iso, [p, q])| {
                 let run = (iso.moving(q) - iso.moving(p)).abs();
                 certified_lo(run) > 0.5 * TURN
@@ -13535,7 +13549,7 @@ fn curved_walls<'a>(
             ),
         },
         _ => {
-            if let Some((e, v)) = closed_line_at(piece.surface, b, walls, near_edges)
+            if let Some((e, v)) = closed_line_at(piece.surface, b, walls, near_edges, band)
                 && piece.local.vertices.contains(&v)
             {
                 return Some(present_closed_line(
@@ -14014,7 +14028,7 @@ fn unread_corners(
                     || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
                     || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
                     || far_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
-                    || closed_line_at(s, cb, &at_v, near_edges).is_some_and(|rim| {
+                    || closed_line_at(s, cb, &at_v, near_edges, band).is_some_and(|rim| {
                         at_v.iter()
                             .all(|&w| w == rim.0 || leaves_rim(s, cb, rim, w, band).is_some())
                     })
