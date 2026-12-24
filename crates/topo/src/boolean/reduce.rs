@@ -6679,7 +6679,6 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     // other window, and which keeps the door where the face may hold it.
     use super::face_reading::{FaceCrossings, FaceMeeting, face_crossings, place_meeting};
     let planar = matches!(surface, geom::Surface::Plane { .. });
-    let carrier = span.carrier();
     let meetings = match face_crossings((y, operand), face, surface, span, answer, &store, band)? {
         FaceCrossings::Lies => return Ok(SpanVerdict::LiesOn),
         FaceCrossings::Apart => return Ok(SpanVerdict::Miss),
