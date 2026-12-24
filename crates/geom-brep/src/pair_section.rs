@@ -105,6 +105,7 @@
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -147,7 +148,7 @@ pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
 pub use ruling::RulingRead;
-pub use spline_implicit::SplineImplicitPose;
+pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, RingAngles, SplineImplicitPose};
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
@@ -2262,6 +2263,123 @@ impl From<geom::CarrierRefusal> for SiteRefusal {
     }
 }
 
+impl PairSection<f64> {
+    /// **A section read about `grid`, written back to `world`**
+    /// (`ssi::pose`, the write-back rule), the pose it was asked of: every
+    /// point it holds (each component's witness, cut ends, carrier, cell
+    /// and run boxes, each node's point) put on the world's grid about the
+    /// anchor before it was certified, and moved back here exactly, and
+    /// the carried witnesses read on the world carriers. Its directions,
+    /// distances, chart data, verdicts and counts a translation leaves
+    /// alone; its lever is the world pose's. A spline × implicit pose's
+    /// pass is carried on `world`, its key the re-posed reading's, which
+    /// the whole reading runs on again. A carried component's proof moves
+    /// with its carrier ([`LocusCertificate::chart_proof_moved`]), between
+    /// `pair`, the pair that was proved as it stands in the world, in the
+    /// search's order.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of a carried component whose proof does not move exactly
+    /// ([`crate::ssi::pose::PROOF_NOT_MOVED`]), mapped as the whole
+    /// reading's ([`whole_reading_refused`]).
+    pub(super) fn written_back(
+        self,
+        world: PairPose<f64>,
+        pair: &[Surface<f64>; 2],
+        grid: crate::ssi::pose::Anchor,
+    ) -> Result<Self, SectionError> {
+        let world = match (world, &self.pose) {
+            (PairPose::SplineImplicit(mut w), PairPose::SplineImplicit(posed)) => {
+                w.pass = posed.pass.clone();
+                PairPose::SplineImplicit(w)
+            }
+            (w @ PairPose::SplinePair(_), PairPose::SplinePair(_)) => w,
+            _ => unreachable!("a spline pose is written back to its own kind"),
+        };
+        let point = |p: Point3<f64>| grid.written_back(p);
+        let corner = |c: [f64; 3]| point(Point3::from_array(c)).to_array();
+        let carried = |c: CarriedComponent<f64>| -> Result<_, SectionError> {
+            let locus = c
+                .certificate
+                .as_ref()
+                .and_then(|held| held.chart_proof_moved(grid, pair.clone()))
+                .ok_or(SsiError::UnsupportedCertificate {
+                    what: crate::ssi::pose::PROOF_NOT_MOVED,
+                })
+                .map_err(whole_reading_refused)?;
+            let carrier = locus.carrier().clone();
+            let witness = carrier.mid_point(c.span.0, c.span.1);
+            Ok(CarriedComponent {
+                carrier,
+                witness,
+                certificate: Some(locus),
+                boxes: c
+                    .boxes
+                    .into_iter()
+                    .map(|b| PadBox {
+                        lo: corner(b.lo),
+                        hi: corner(b.hi),
+                        ..b
+                    })
+                    .collect(),
+                runs: c
+                    .runs
+                    .into_iter()
+                    .map(|r| TubeRun {
+                        lo: corner(r.lo),
+                        hi: corner(r.hi),
+                        ..r
+                    })
+                    .collect(),
+                ..c
+            })
+        };
+        let component = |c: SectionComponent<f64>| -> Result<_, SectionError> {
+            Ok(SectionComponent {
+                witness: c.witness.map(point),
+                cut_ends: c.cut_ends.map(|e| e.map(point)),
+                carrier: match c.carrier {
+                    ClassCarrier::Fitted(f) => ClassCarrier::Fitted(Box::new(match *f {
+                        Ok(c) => Ok(carried(c)?),
+                        Err(unminted) => Err(unminted),
+                    })),
+                    c @ (ClassCarrier::General | ClassCarrier::Unminted(_)) => c,
+                    ClassCarrier::Closed(_)
+                    | ClassCarrier::Span { .. }
+                    | ClassCarrier::Tangent(_) => {
+                        unreachable!("a spline × implicit section lists no closed form")
+                    }
+                },
+                ..c
+            })
+        };
+        let components = match self.components {
+            Components::Counted(listed) => Components::Counted(
+                listed
+                    .into_iter()
+                    .map(component)
+                    .collect::<Result<_, _>>()?,
+            ),
+            c @ (Components::Marched | Components::Reaching(_)) => c,
+        };
+        Ok(Self {
+            lever: world.ball().lever(),
+            pose: world,
+            components,
+            nodes: self
+                .nodes
+                .into_iter()
+                .map(|n| SectionNode {
+                    point: point(n.point),
+                    ..n
+                })
+                .collect(),
+            ..self
+        })
+    }
+}
+
 impl<T: Decide> PairSection<T> {
     /// The pose the arm decided.
     pub fn pose(&self) -> &PairPose<T> {
@@ -2950,6 +3068,9 @@ pub struct SsiLane<T: geom_core::Certifies> {
     whole: fn(&SplineImplicitPose<T>, Band) -> Result<PairSection<T>, SectionError>,
     /// Two spline walls' section, read whole ([`spline_pair`]).
     spline_pair: fn(SplinePairPose<T>, Band) -> Result<PairSection<T>, SectionError>,
+    /// Whether a closed loop of a spline wall and an implicit surface's
+    /// section can lie inside both faces ([`FacesRead`]).
+    faces: fn(&SplineImplicitPose<T>, &FaceEnds<T>, Band) -> FacesRead,
     /// How far a tube's boxes reach along a direction.
     extents_along: ExtentsAlong<T>,
 }
@@ -2973,6 +3094,7 @@ impl SsiLane<f64> {
             spline: spline_implicit::section,
             whole: spline_implicit::whole,
             spline_pair: spline_pair::section,
+            faces: spline_implicit::faces_read,
             extents_along,
         }
     }
@@ -3011,7 +3133,8 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///
 /// ```compile_fail,E0277
 /// use geom_brep::{
-///     CarryError, FittedCarrier, PairSection, SectionError, SplineImplicitPose, SplinePairPose,
+///     CarryError, FaceEnds, FacesRead, FittedCarrier, PairSection, SectionError,
+///     SplineImplicitPose, SplinePairPose,
 /// };
 /// use geom_core::Band;
 /// #[derive(Clone, Copy, Debug)]
@@ -3027,6 +3150,9 @@ fn extents_along((from, along): (Point3<f64>, Vec3<f64>), boxes: &[TubeBox]) -> 
 ///         unimplemented!()
 ///     }
 ///     fn spline_pair(self, _p: SplinePairPose<f64>, _b: Band) -> Result<PairSection<f64>, SectionError> {
+///         unimplemented!()
+///     }
+///     fn faces(self, _p: &SplineImplicitPose<f64>, _f: &FaceEnds<f64>, _b: Band) -> FacesRead {
 ///         unimplemented!()
 ///     }
 ///     fn extents_along(
@@ -3081,6 +3207,10 @@ pub trait SsiLaneOf<T: Real>:
         band: Band,
     ) -> Result<PairSection<T>, SectionError>;
 
+    /// Whether a closed loop of a spline × implicit pose's section can lie
+    /// inside both faces, `face` the implicit one's ends.
+    fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead;
+
     /// **How far each box of a tube the march found reaches** along the
     /// direction `along.1` from the point `along.0`: certified bounds on
     /// `along.1·(q − along.0)` over the box's points `q`, to decide
@@ -3122,6 +3252,10 @@ impl<T: geom_core::Certifies> SsiLaneOf<T> for SsiLane<T> {
         (self.spline_pair)(pose, band)
     }
 
+    fn faces(self, pose: &SplineImplicitPose<T>, face: &FaceEnds<T>, band: Band) -> FacesRead {
+        (self.faces)(pose, face, band)
+    }
+
     fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)> {
         (self.extents_along)(along, boxes)
     }
@@ -3157,6 +3291,10 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
         _pose: SplinePairPose<T>,
         _band: Band,
     ) -> Result<PairSection<T>, SectionError> {
+        match self {}
+    }
+
+    fn faces(self, _pose: &SplineImplicitPose<T>, _face: &FaceEnds<T>, _band: Band) -> FacesRead {
         match self {}
     }
 
@@ -3940,6 +4078,9 @@ pub enum LoopTubeRefusal {
     /// A box or carrier point is not certified (its decoration below
     /// `Def`).
     Uncertified,
+    /// A box lies outside the reach of the anchor its door read the pair
+    /// about (`ssi::pose`), so it cannot be put on the world's grid.
+    OffAnchor,
 }
 
 impl LoopTubeRefusal {
@@ -3950,6 +4091,9 @@ impl LoopTubeRefusal {
             Self::Empty => "its box chain is empty",
             Self::NotFinite => "a box or carrier point of it is not finite",
             Self::Uncertified => "a box or carrier point of it is not certified",
+            Self::OffAnchor => {
+                "a box of it lies outside the reach of the point its door read the pair about"
+            }
         }
     }
 
@@ -3966,6 +4110,11 @@ impl LoopTubeRefusal {
             // positive weights; no path to an uncertified one is known, and
             // no row reaches it.
             Self::Uncertified => geom_core::KERNEL_DEFECT_ENDING,
+            // The wall lies in its net's hull, which the anchor holds
+            // with half its distance to spare (`ssi::pose`); a cell's
+            // enclosure past that is no reading of the wall, and no row
+            // reaches it.
+            Self::OffAnchor => geom_core::KERNEL_DEFECT_ENDING,
         }
     }
 
@@ -4456,10 +4605,6 @@ impl<T: Decide> CarriedComponent<T> {
     /// [`SiteRefusal::Escalated`] where neither holds: a site past the
     /// carrier's curvature radius (the bend's refusal), or the residual
     /// in the band or past it, a witness standing off its foot.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the foot's decided step, then the carrier's end read where the step runs past it: one is spliced and the other superseded as the end decides"
-    )]
     fn foot_along(
         &self,
         p: Point3<T>,
@@ -4469,8 +4614,26 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
+        self.polished(p, witness, band)?
+            .read_by(|t, reach| self.foot_read_at(p, (t, reach), band))
+    }
+
+    /// [`Self::foot_along`]'s reading at the place `t`, for every candidate
+    /// within `reach` of it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the foot's decided step, then the carrier's end read where the step runs past it: one is spliced and the other superseded as the end decides"
+    )]
+    fn foot_read_at(
+        &self,
+        p: Point3<T>,
+        (t, reach): (T, Option<f64>),
+        band: Band,
+    ) -> Result<T, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         use geom::carrier_speed::{curvature_hi, curvature_hi_over, param_reach};
-        let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
             decide_reported, detached, gate_rejection, splice, splice_superseded,
@@ -4555,8 +4718,10 @@ impl<T: Decide> CarriedComponent<T> {
     /// pad and the band's escalation of each other, the farthest a
     /// witness stands from its foot (`SectionSiteRead::SiteFootWindow`). With
     /// how far along another candidate could lie: the admission's reach
-    /// where it is kept, the witness's own otherwise. A seed and no
-    /// verdict: [`Self::foot_along`] decides what it returns. It frees a
+    /// where it is kept, the witness's own otherwise. A place and no
+    /// verdict, so neither the search nor the choice is on the record
+    /// ([`Curve3::seek_foot`]; ledger row F66): [`Self::foot_along`] decides
+    /// what it returns, for every candidate within its reach. It frees a
     /// foot the tube piece's run clamped, and one the carrier's own foot
     /// left short. A closed form (no pad) keeps its witness: its foot is
     /// found on the exact carrier, in closed form or by that carrier's
@@ -4572,14 +4737,16 @@ impl<T: Decide> CarriedComponent<T> {
         p: Point3<T>,
         (t, reach): (T, Option<f64>),
         band: Band,
-    ) -> Result<(T, Option<f64>), SiteRefusal>
+    ) -> Result<geom::Sought<T>, SiteRefusal>
     where
         T: geom::StoresFoot,
     {
-        use geom::one_foot::{FootRefusal, FootUnsettled, HeldEnd, Settled};
+        use geom::one_foot::{FootRefusal, FootUnsettled};
         use geom_core::SpanLocate as _;
+        use geom_core::k_stats::Pick;
+        let witness = geom::Sought::at(t, reach);
         if self.pad <= 0.0 {
-            return Ok((t, reach));
+            return Ok(witness);
         }
         let place = |x: T| x.without_tangent().middle().unwrap_or(f64::NAN);
         let ascending = place(self.span.0) <= place(self.span.1);
@@ -4591,49 +4758,40 @@ impl<T: Decide> CarriedComponent<T> {
         // A section site holds only a band: the session box stands for the
         // run's `R` until a `Tol` reaches it.
         let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
-        let (at, along) = match self.carrier.settle_foot(p, t, hold, band, box_reach) {
-            Settled::Admitted { t, along } => (t, Some(along)),
-            // The span's own end, held at `T`: one stated number, with no
-            // other candidate.
-            Settled::End(end) => {
-                let Some((lo, hi)) = hold else {
-                    unreachable!("an end is found only where the span is held")
-                };
-                (
-                    match end {
-                        HeldEnd::Lo => lo,
-                        HeldEnd::Hi => hi,
-                    },
-                    None,
-                )
-            }
+        let foot = match self.carrier.seek_foot(p, t, hold, band, box_reach) {
+            Ok(foot) => foot,
             // A foot admitted at the base whose tangent has no bound: the
             // slope's enclosure straddles zero, and the site's place has
             // no derivative to carry. The slope decided zero is a site at
             // the carrier's centre of curvature, which the bend refuses
             // (`SectionSiteRead::SiteFootBend`): the witness stands for it.
-            Settled::Unsettled(FootUnsettled::Refused(FootRefusal::FlatSlope(Some(why)))) => {
+            Err(FootUnsettled::Refused(FootRefusal::FlatSlope(Some(why)))) => {
                 return Err(SiteRefusal::Escalated(why));
             }
             // No foot: the witness stands, its own reach with it, and
             // `foot_along` decides what it reads there.
-            Settled::Unsettled(_) => return Ok((t, reach)),
+            Err(_) => return Ok(witness),
         };
-        let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
         let window = self.pad + band.escalate();
-        match geom_core::k_stats::prove(
-            SectionSiteRead::SiteFootWindow,
-            Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
-                -window
-            } else {
-                // Lengths a point may have moved, summed: a foot with no
-                // other candidate adds none.
-                along.unwrap_or(0.0) + reach.unwrap_or(0.0) - window
-            }),
-        ) {
-            Ok(Sign::Positive) => Ok((at, along)),
-            _ => Ok((t, reach)),
-        }
+        // Either place is read by `foot_along`, so which one is no reading.
+        let pick = foot.read_by(|at, along| {
+            let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
+            geom_core::k_stats::choose(
+                SectionSiteRead::SiteFootWindow,
+                Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
+                    -window
+                } else {
+                    // Lengths a point may have moved, summed: a foot with no
+                    // other candidate adds none.
+                    along.unwrap_or(0.0) + reach.unwrap_or(0.0) - window
+                }),
+                "F66",
+            )
+        });
+        Ok(match pick {
+            Pick::Positive => foot,
+            Pick::Negative | Pick::Tie => witness,
+        })
     }
 
     /// **The end of this open component that the site stands past**,
@@ -5259,6 +5417,27 @@ impl<T: Decide> CarriedSection<T> {
         }))
     }
 
+    /// **Which way `dir`, a direction the section leaves the site of
+    /// `foot` in, runs along its component**: the sign of its cosine
+    /// against the carrier's tangent there, levered at the section's own
+    /// scale ([`Self::lever`]), as the caller's decision `read`. `Zero`
+    /// is a direction across the component, not along it.
+    ///
+    /// # Errors
+    ///
+    /// The decision's escalation.
+    pub fn heading<N: geom_core::decision::Names>(
+        &self,
+        read: N,
+        foot: &SiteFoot<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<Sign, N::Escalation> {
+        let tangent = foot.tangent.map(Real::without_tangent);
+        let cos = dir.dot(tangent) / tangent.norm();
+        geom_core::k_stats::decide(read, Margin::levered(cos, self.lever.projected()), band)
+    }
+
     /// **Component `k`'s end at the node `n`** ([`ArcPlace::AtEnd`]),
     /// the one leaving along `ray` where the germ names it
     /// ([`CarriedComponent::end_at`]).
@@ -5367,6 +5546,12 @@ mod wiring {
             super::spline_pair::section as fn(_, _) -> _,
         ) {
             return Err("spline_pair is not `spline_pair::section`");
+        }
+        if !std::ptr::fn_addr_eq(
+            SsiLane::marched().faces,
+            super::spline_implicit::faces_read as fn(_, _, _) -> _,
+        ) {
+            return Err("faces is not `spline_implicit::faces_read`");
         }
         Ok(())
     }
@@ -5731,7 +5916,7 @@ mod wiring {
             reach: 0.0,
         };
         let q = Point3::new(1e-3 * theta.cos(), 1e-3 * theta.sin(), 0.0);
-        let geom::one_foot::Settled::Admitted { t, along } = component.carrier.settle_foot(
+        let Ok(geom::one_foot::Settled::Admitted { t, along }) = component.carrier.settle_foot(
             q,
             theta,
             Some((0.0, 1.0)),
@@ -5763,7 +5948,11 @@ mod wiring {
         component.pad = 2.0 * along - band().escalate();
         let seed = t + 1.5 * along;
         let got = component.polished(q, (seed, None), band());
-        assert_eq!(got, Ok((seed, None)), "the foot at {t} (reach {along:e})");
+        assert_eq!(
+            got,
+            Ok(geom::Sought::at(seed, None)),
+            "the foot at {t} (reach {along:e})"
+        );
     }
 
     /// **The window counts the seed's own reach too**: the same foot and
@@ -5779,9 +5968,16 @@ mod wiring {
         component.pad = 2.0 * along - band().escalate();
         let seed = t + 0.2 * along;
         let far = component.polished(q, (seed, Some(along)), band());
-        assert_eq!(far, Ok((seed, Some(along))), "the foot at {t}");
+        assert_eq!(
+            far,
+            Ok(geom::Sought::at(seed, Some(along))),
+            "the foot at {t}"
+        );
         let taken = component.polished(q, (seed, None), band()).unwrap();
-        assert!(taken.1.is_some() && taken.0 != seed, "{taken:?}");
+        assert!(
+            taken.read_by(|at, along| along.is_some() && at != seed),
+            "{taken:?}"
+        );
     }
 
     /// **A foot whose admission reaches past the band's zero is no place
