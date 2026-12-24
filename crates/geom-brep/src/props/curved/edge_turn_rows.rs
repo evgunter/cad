@@ -65,13 +65,15 @@ fn cylinder_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 1]>, Props
         (T::zero(), T::tau() + T::from_f64(off)),
         (T::one(), -T::tau()),
     ];
+    let record = CylinderRecord::stored(
+        p(0.0, 0.0, 0.0),
+        geom_core::UnitVec3::checked(v(0.0, 0.0, 1.0)),
+        T::one(),
+    );
     cylinder_windings(
-        CylinderRecord::stored(
-            p(0.0, 0.0, 0.0),
-            geom_core::UnitVec3::checked(v(0.0, 0.0, 1.0)),
-            T::one(),
-        ),
+        record,
         &[&lower, &upper],
+        &[record.ends(&lower), record.ends(&upper)],
         &rims,
         &[(0, T::zero()), (1, T::zero())],
         band,
@@ -221,7 +223,15 @@ fn far_patch<T: Decide>(
         )
     };
     let record = CylinderRecord::stored(o, geom_core::UnitVec3::checked(n), r);
-    cylinder_windings(record, &[&edges], &rims, &[(0, T::from_f64(2.0))], band)
+    let ends = [record.ends(&edges)];
+    cylinder_windings(
+        record,
+        &[&edges],
+        &ends,
+        &rims,
+        &[(0, T::from_f64(2.0))],
+        band,
+    )
 }
 
 /// **A far partial rim's carried turn off its ends refuses**, walked
