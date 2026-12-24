@@ -30,19 +30,19 @@
 //! refusal there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::{arc_section, quad_rounds, stacked, strip_section};
+use crate::common::{PATH, arc_section, quad_rounds, stacked, strip_section};
 use geom_core::Tol;
 use sweep::loft_body;
 use topo::Body;
 
-/// A three-station arc loft at scale `s` — rational walls, so every
-/// wall face is a certified quadrature and none of them is a closed
-/// form.
+/// An arc loft at scale `s`, of degree 5 over [`PATH`] — rational walls
+/// read on the grid, so every wall face is a certified quadrature with
+/// rounds to run and none of them is a closed form.
 fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
-        &[arc_section(s), arc_section(s), arc_section(s)],
-        &stacked(&[0.0, 1.0, 2.0], s),
-        2,
+        &PATH.map(|_| arc_section(s)),
+        &stacked(&PATH, s),
+        5,
         Tol::witness(),
     )
     .expect("the arc loft lofts")
@@ -63,7 +63,7 @@ fn arc_loft(s: f64) -> Body<f64> {
 /// same `validate_geometric` this suite drives; what this roster
 /// cannot claim is that it exercised that lane itself.
 fn roster() -> (Vec<(String, Body<f64>)>, topo::Question<f64>) {
-    // The coarse loft reaches `2·1e11` units (its top station).
+    // The coarse loft reaches `√2·1e11` units (its bulge's crest).
     let unit = unit(2.0e11);
     assert!(
         crate::common::in_the_box(2.0e11, unit),
@@ -492,12 +492,6 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
          reporting target — otherwise the sign level is a name and not a level"
     );
 }
-
-/// **Six stations over a unit height, for a loft of degree 5** along its
-/// path. A rational wall of lower degree is read by the high-order rule,
-/// whose round 0 already settles the rows below. One of degree 5 is read on
-/// the grid, whose rounds are what those rows are about.
-const PATH: [f64; 6] = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
 
 /// **THE NARROWER BRACKET HOLDS THE CLOSED FORM** — where the sign walk
 /// refined a face PAST the resolution, [`topo::SignCertificate::measure`]

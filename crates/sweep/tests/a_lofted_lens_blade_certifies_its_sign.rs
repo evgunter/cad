@@ -81,8 +81,9 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 /// `1024` units, so the tube stands `4e9` resolutions across. A wall's
 /// round 0 reads its flux to about a millionth, and round 1 to a few
 /// hundred times less, so both leave the number open, while its sign
-/// settles at round 0. The question's budget, four times the reading,
-/// holds round 1 and no round after it.
+/// settles at round 0. The question's budget is 2.5 readings, and round 1
+/// costs a little over two: so the door stops at its reading, and the
+/// continuation runs round 1 and stops there.
 ///
 /// The unit is ε where the tube, `125·s` high, fits the far end of the
 /// session box (ε = 1e-12: 64 m), and less where it does not (1e-9: 900
@@ -118,7 +119,7 @@ fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
     let body = tube.expect("the tube lofts").body.into_body();
     let asked = crate::common::unit_resolution(unit)
         .settle
-        .within(topo::Budget::readings(4.0));
+        .within(topo::Budget::readings(2.5));
     Some((body, asked))
 }
 
@@ -128,16 +129,12 @@ const TUBE: f64 = 4.096e12;
 /// The blade certifies: tier 3 admits it on a positive enclosure, the
 /// reporting door measures it at the default ε and looser, and the
 /// number sits in the gate's bracket. At ε = 1e-9:
-/// `0.03460595556862922 ± 9.93e-7` m³, which holds the body's volume
+/// `0.0346059453664348 ± 5.70e-8` m³, which holds the body's volume
 /// as an independent quadrature of its two walls measures it (its own
 /// rational de Boor and Gauss–Legendre per knot span, about a point on
 /// both caps' planes), `0.0346059453481`.
 ///
-/// The bits at the default ε are pinned. Since PR 9719 (BOXFINISH, its
-/// item 1: `quad_lane::mid_pad` rounds the quadrature pad outward, and
-/// `carried` adds a face's carry pad with `add_up`) the pad reads
-/// `9.929642551531614e-7`, `1.85e-17` above (about 2.7 of the volume's ulps) the
-/// `9.92964255134658e-7` it read before; the volume did not move.
+/// The bits at the default ε are pinned.
 #[test]
 fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
     let tol = Tol::witness();
@@ -172,8 +169,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
                         measured.enclosure.volume_pad.to_bits()
                     ),
                     (
-                        0.034_605_955_568_629_22_f64.to_bits(),
-                        9.929_642_551_531_614e-7_f64.to_bits()
+                        0.034_605_945_366_434_8_f64.to_bits(),
+                        5.702_475_554_721_550_5e-8_f64.to_bits()
                     ),
                     "the blade's bits at the default ε: {measured:?}"
                 );

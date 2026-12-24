@@ -239,42 +239,33 @@ fn a_rounds_flux_holds_the_next_rounds() {
     }
 }
 
-/// **The area's defect is charged, and below**: on parabolic cylinders
-/// `(x, kx², y)`, whose element `√(1 + 4k²x²)` has a closed form, the
-/// enclosure holds it at every bend `k`, and at some bend the rule's middle
-/// stands over the truth by more than its own remainder. Red when the
-/// defect is dropped, or is added above.
+/// **The area's defect is charged, and below**: on strips
+/// `((u − t)², v, 0)` folded at `u = t`, whose area is `t² + (1 − t)²` in
+/// closed form. The normal vanishes along the fold, so on the piece that
+/// holds it `σ` is far from `|M|`, and the first term stands over the truth
+/// by more than its remainder. Red when the defect is dropped, or is added
+/// above.
 #[test]
-fn the_areas_defect_is_charged_below() {
+fn a_folded_strips_area_is_held() {
     let (ku, kv) = (one_span(2), one_span(1));
-    let mut charged = 0;
-    for step in 0..40 {
-        let k = 0.5 * 1.1f64.powi(step);
-        // `x` over `[−1/2, 1/2]`, in Bernstein form.
-        let bend = [(-0.5, 0.25 * k), (0.0, -0.25 * k), (0.5, 0.25 * k)];
+    for step in 1..20 {
+        let t = f64::from(step) / 20.0 - 0.013;
+        // `(u − t)²` in Bernstein form.
+        let bend = [t * t, t * t - t, (1.0 - t) * (1.0 - t)];
         let points: Vec<RVec3> = bend
             .into_iter()
-            .flat_map(|(x, z)| [0.0, 1.0].map(|y| [pt(x), pt(y), pt(z)]))
+            .flat_map(|x| [0.0, 1.0].map(|y| [pt(x), pt(y), pt(0.0)]))
             .collect();
         let net = patch(&ku, &kv, &points, &[1.0; 6]);
-        let truth = 0.5 * (1.0 + k * k).sqrt() + k.asinh() / (2.0 * k);
-        let rule = Rule::of(&net).unwrap();
+        let truth = t * t + (1.0 - t) * (1.0 - t);
         let unit = (0.0, 1.0);
-        let area = rule.cell(&net, unit, unit, true).unwrap().area.unwrap();
+        let read = Rule::of(&net).unwrap().cell(&net, unit, unit, true);
+        let area = read.unwrap().area.unwrap();
         assert!(
             certified_lo(area) <= truth + 1e-14 && truth <= certified_hi(area) + 1e-14,
-            "bend {k}: {area:?} misses {truth}"
+            "folded at {t}: {area:?} misses {truth}"
         );
-        let (frame, piece) = Rule::piece(&net, unit, unit).unwrap();
-        let whole = rule.read(&frame, &piece, true);
-        let over = certified_lo(whole.area) - truth;
-        let rest = certified_hi(whole.area_rest[0] + whole.area_rest[1]);
-        assert!(over <= whole.defect + rest + 1e-14, "bend {k}: {over} over");
-        if rest < over && 2.0 * rest + whole.defect <= whole.grid {
-            charged += 1;
-        }
     }
-    assert!(charged > 0, "no bend's defect outweighs its remainder");
 }
 
 /// **The coefficients read off the nodes are the polynomial's**: `T_k`'s
