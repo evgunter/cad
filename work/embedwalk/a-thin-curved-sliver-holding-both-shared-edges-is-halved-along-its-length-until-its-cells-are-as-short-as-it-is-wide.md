@@ -137,26 +137,33 @@ pairs to
 
 ## Phase 1 is gone; phase 2 stays
 
-Candidate 3's first half is built, by EMBEDGATE, and it does more than
-this row guessed. A pair near two of the edges its faces share halves a
-cell across first, where the cell is more than eight times as long as it
-is wide, down to a quarter of its face (`topo::clearance`'s
-`strip_axis`). A slice `100 ε` thick and a metre long, cut off a rod, is
-then embedded in 7 splits where it spent the budget
-(`sweep`'s `a_sliver_is_halved_across_before_its_length`).
+Candidate 3's first rule is built, by EMBEDGATE (PR 10333): where a smaller
+cell would help both faces, the walk halves one whose reading names an axis,
+on that axis (`Refine::of`). A slice `100 ε` thick and a metre long, cut off
+a rod, is then embedded in 5 splits, where it spent the budget (`sweep`'s
+`a_sliver_is_halved_across_before_its_length`).
 
-What the pair shares is the condition because no width will do. Two forms
-that asked it of every pair, by the cell's own width and by its face's
-widest, refused four valid circle elbows. The elbow's wall is a strip as
-much as this one, 27 times as long as wide, but its pairs share one edge
-or are a face against itself.
+It does more than this row guessed. One cut across the wall leaves each half
+with one zero side, which is presented; the plane's cell, which names
+nothing, is then the only one that fails, and is halved on its own. That
+both edges stay near by the ball does not matter: the zeros are read off the
+sides of the cell's rectangle.
+
+Neither a width nor a count of shared edges stands in for the named axis.
+Asked by the cell's width or its face's, a cut across refuses
+four valid circle elbows, whose wall is a strip as much as this one but has
+its shared edges on one side. Asked by a count of the shared edges near, it
+refuses the tilted elbow once a rim is cut in two.
 
 **Still open**: phase 2, the departure that vanishes at the lens's
-middle beside one edge, and with it the torus cap above. A pair near one
-edge is halved by metres as before. The witnesses of this row have not
-been run again.
+middle beside one edge, and with it the torus cap above. The witnesses of
+this row have not been run again.
 
-One more body is stuck there, on either split rule: a sliver ten times as
+**A strip whose sides are no chart lines names no axis**, and is halved by
+metres as before: a sliver ten times as wide at one end takes about 730
+splits, where a cut across first took 279.
+
+One more body is stuck in phase 2, with a cut across first or without: a sliver ten times as
 wide at one end, cut off a rod of radius 0.5 and length `3,000 √ε`, `100 ε`
 deep at one end and `10,000 ε` at the other. At ε `1e-9` its flat against
 its wall spends 6,000 pairs in 70 s, its cells cut to a few hundredths of
@@ -197,7 +204,7 @@ Each candidate is a reading or a split rule, so the row carries
    changes the protocol's input everywhere.
 3. **Axes only: cost, no new reading.** Three rules together:
    - carry the named axis where both sides fail (`Refine::of`'s
-     `(Some, Some)` case);
+     `(Some, Some)` case): **built**, above;
    - have the plane's both-shared return name the axis between its
      lines;
    - name the axis across a zero side whose sine straddles zero. That
@@ -205,9 +212,7 @@ Each candidate is a reading or a split rule, so the row carries
      `a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps`,
      whose unbounded form starved other rows (its table).
 
-   Under the ball-based `Local` these rules save phase 2's straddle
-   only. Phase 1 still needs about 4,096 cells along the length, so
-   alone they likely do not fit the budget. This is not measured.
+   The first ends phase 1. The other two are not measured.
 
 ## Not traced
 
@@ -215,4 +220,4 @@ Each candidate is a reading or a split rule, so the row carries
 - `review_curved` at `1e-6`, pose `r=0.5 c=0.5 θ=-1e-4` (and `-1e-3`).
   Its cells reach `3e-6`, three bands, so that pose is the band's
   question (PR 9474's section).
-- Whether a probe of candidate 3 alone moves any verdict.
+- Whether candidate 3's other two rules move any verdict.
