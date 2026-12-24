@@ -1,4 +1,4 @@
-//! **What a split's vertex is recorded by** ([`super::Stands`]): a vertex
+//! **What a split's vertex is recorded by** ([`super::StandsOn`]): a vertex
 //! minted where an edge passes through a face takes no margin there, and
 //! one minted where the edge touches the face, or lands on its boundary,
 //! takes one.
@@ -301,15 +301,15 @@ fn a_later_reading_decides_a_touch_and_never_a_crossing() {
         Ok::<_, BooleanError>(rows.iter().map(|row| row.margin).collect::<Vec<_>>())
     };
     for reads in 0..3 {
-        assert_eq!(margins(super::Inside::Crosses, reads).unwrap(), [None]);
+        assert_eq!(margins(super::MintedBy::Crossing, reads).unwrap(), [None]);
     }
     for reads in 1..3 {
         assert_eq!(
-            margins(super::Inside::Touches, reads).unwrap(),
+            margins(super::MintedBy::Touch, reads).unwrap(),
             [Some(zero)]
         );
     }
-    let unread = margins(super::Inside::Touches, 0);
+    let unread = margins(super::MintedBy::Touch, 0);
     assert!(
         matches!(unread, Err(BooleanError::ClassificationInvariant { .. })),
         "a touch nothing read: {unread:?}"

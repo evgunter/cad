@@ -1025,7 +1025,7 @@ fn split_with_the_boundary<T: geom_core::Bounds + crate::props::AtRestPolicy>(
     let Ok(super::CurvedEvent::Pierce {
         t,
         p,
-        at: super::Stands::OnEdge(on, _),
+        at: super::StandsOn::OnEdge(on, _),
         on_edge,
         ..
     }) = event

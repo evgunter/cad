@@ -101,7 +101,7 @@ fn stored<T: Decide + AtRestPolicy>(
     let by = crate::boolean::Cell::Edge(edge);
     super::split_logged(a, Operand::A, edge, t, Some(p), by, tol, acc).unwrap();
     let mut out = vec![cut(a, edge)];
-    if let super::Stands::OnEdge(on, _) = at {
+    if let super::StandsOn::OnEdge(on, _) = at {
         assert!(on_edge.is_some(), "the boundary edge's own parameter");
         let held = (p, on_edge);
         super::split_other_at_point(b, Operand::B, on, held, by, band(), tol, acc).unwrap();
