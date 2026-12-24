@@ -2,10 +2,12 @@
 id: main-red-topos-and-editor-cores-recourse-rosters-miss-five-sites-at-748ca6ae39
 kind: issue
 title: Main red: editor-core's recourse roster misses the const MATE_POINT_HELD (slow set)
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+closed: 2026-12-24
+pr: 10483
 ---
 
 
@@ -38,3 +40,5 @@ main alone.
 `curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`
 is red because main's `READERS` lists `topo/src/clearance/part_distance.rs`
 twice. Every other count agrees, so taking one of the two out is the cure.
+
+**2026-12-24:** both rosters are deleted, `crates/editor-core/tests/recourse_roster.rs` and topo's: the names they read are variants of closed enums (`geom_core::decisions!`, PR 9460), so a site cannot name one that is not declared, and none of the roster reds above has a test left to report it. `geom`'s `READERS` lists `topo/src/clearance/part_distance.rs` once now.
