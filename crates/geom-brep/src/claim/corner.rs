@@ -73,8 +73,8 @@ enum Turn {
 
 /// **Whether `edge` leaves the corner's point inside the corner** swept
 /// counterclockwise about the normal of the `face` it lies in, from the
-/// first of `bounds` to the second (module docs). The pair of bounds is read last, and not where the two
-/// pairs before it order all three.
+/// first of `bounds` to the second (module docs). The pair of bounds is
+/// read last, and not where the two pairs before it order all three.
 ///
 /// # Errors
 ///

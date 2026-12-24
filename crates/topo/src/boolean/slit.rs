@@ -4226,7 +4226,8 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 /// `refused` of [`EdgeInFaceGap::Shared`] where the edge's aim is not in
 /// hand, a corner's bound is null scaffolding, the edge runs together
 /// with a bound or a corner's two bounds do with each other, a corner is
-/// not read, or no corner or more than one holds it; of [`EdgeInFaceGap::NoNormal`] where the face has no
+/// not read, or no corner or more than one holds it; of
+/// [`EdgeInFaceGap::NoNormal`] where the face has no
 /// normal at `x` to read by; [`BooleanError::Escalated`]
 /// ([`BooleanDecision::RiderPass`]) where a sign is in band;
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the

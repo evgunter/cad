@@ -110,9 +110,9 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
     /// **Whether two corners at one point share an open part**, in one
     /// `face`: a bound of one is inside the other, or the two share a
     /// first bound or a second, seen along the face's normal, so a bound
-    /// that stands over the other's counts. The ends of a shared part are bounds of
-    /// one inside or on the other, so two corners that share one do one
-    /// of these.
+    /// that stands over the other's counts. The ends of a shared part are
+    /// bounds of one inside or on the other, so two corners that share one
+    /// do one of these.
     ///
     /// # Errors
     ///
