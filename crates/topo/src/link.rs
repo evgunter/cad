@@ -5947,7 +5947,8 @@ pub(crate) mod rest {
     /// remainder's material (a void) or added to it (a sliver). The link
     /// rests where no other sector crosses a pair's wedge (a crossing,
     /// confirmed in the ball), no other horn's ray lies on its closed
-    /// wedge, no other sector reaches a cap's ray, the remainder rests
+    /// wedge (one that does is left out of the remainder and refused in
+    /// band), no other sector reaches a cap's ray, the remainder rests
     /// ([`one_material`]), and each pair's middle reads decidedly inside
     /// the remainder's material for a void and outside it for a sliver; a
     /// remainder of no sector and no horn has no material, and its pairs
@@ -5966,6 +5967,30 @@ pub(crate) mod rest {
         let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
         let paired = |k: usize| lenses.iter().any(|w| w.pair.contains(&k));
         let capped = |h: usize| lenses.iter().any(|w| w.caps.iter().any(|&(c, _)| c == h));
+        // A horn whose ray reaches a pair's closed wedge, or is read in band
+        // of it, may enter the lens one order down, which nothing here
+        // reads: refused in band. The remainder is read without it, since
+        // there the lens's region still counts as the material round it, and
+        // a thorn that fits a void would be a crossing. Another sector's ray
+        // needs no such read. Strictly inside the wedge, some sector bounded
+        // along it leaves the lens plane (the link closes there), and
+        // `crosses` notes in band where the wedge meets it on that bound;
+        // sectors bounded along it in the plane close into a sheet holding
+        // the middle, which the remainder reads on, or a pair on each other,
+        // refused as a slit, as coincident, or, a lens, where first order
+        // reads its bound inside this one and its sheets fold. On the
+        // wedge's bound it is a tie first order reads one order down,
+        // where this lens's two sheets fold along their shared edge
+        // (`parts`); so is a sheet in the lens plane holding the whole
+        // wedge, the wedge's bounds lying inside it. A lune's own caps
+        // close it.
+        let reaching = |h: usize| {
+            let ray = link.horns[h].ends[0].0;
+            lenses.iter().any(|w| {
+                !w.caps.iter().any(|&(c, _)| c == h)
+                    && on_sector(&link.cone, &sectors[w.own], ray, rd) != Some(false)
+            })
+        };
         let pieces: Vec<_> = (0..sectors.len())
             .filter(|&k| !paired(k))
             .map(|k| super::FaceSector {
@@ -5981,7 +6006,7 @@ pub(crate) mod rest {
             .map(super::TangentPiece::Sector)
             .chain(
                 (0..link.horns.len())
-                    .filter(|&h| !capped(h))
+                    .filter(|&h| !capped(h) && !reaching(h))
                     .map(|h| super::TangentPiece::Horn(link.horns[h])),
             )
             .collect();
@@ -6001,35 +6026,15 @@ pub(crate) mod rest {
         }
         let rays = link.cone.rays();
         let mut notes = Notes::default();
+        notes.in_band = (0..link.horns.len()).any(reaching);
         for w in lenses {
             let ([i, j], (a, b)) = (w.pair, w.wedge);
-            let s = &sectors[w.own];
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
             if crosses_in_ball(link, &others, &rays, (a, b), rd, &mut notes) {
                 return TouchVerdict::Crossing;
             }
-            // A horn whose ray reaches the closed wedge, or is read in band
-            // of it, may enter the lens one order down, which nothing here
-            // reads: refused in band. Another sector's ray needs no such
-            // read. Strictly inside the wedge, some sector bounded along it
-            // leaves the lens plane (the link closes there), and `crosses`
-            // notes in band where the wedge meets it on that bound; sectors
-            // bounded along it in the plane close into a sheet holding the
-            // middle, which the remainder reads on, or a pair on each other,
-            // refused as a slit, as coincident, or, a lens, where first order
-            // reads its bound inside this one and its sheets fold. On the
-            // wedge's bound it is a tie first order reads one order down,
-            // where this lens's two sheets fold along their shared edge
-            // (`parts`); so is a sheet in the lens plane holding the whole
-            // wedge, the wedge's bounds lying inside it. A lune's own caps
-            // close it; at a cap's ray `parts` reads the sheets but not the
-            // cap between them, so no other sheet may reach that ray.
-            let reaches = (0..link.horns.len())
-                .filter(|&h| !w.caps.iter().any(|&(c, _)| c == h))
-                .any(|h| {
-                    let h = &link.horns[h];
-                    on_sector(&link.cone, s, h.ends[0].0, rd) != Some(false)
-                });
+            // At a cap's ray `parts` reads the sheets but not the cap between
+            // them, so no other sheet may reach that ray.
             // The sector that runs on past a mouth is no other sector, but
             // its fan past the wedge may come round to the cap's ray.
             let crowded = w.caps.iter().any(|&(_, r)| {
@@ -6039,7 +6044,7 @@ pub(crate) mod rest {
                     .chain(w.rest.as_ref().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
-            if reaches || crowded {
+            if crowded {
                 notes.in_band = true;
             }
             let probe = Picture::mid(a, b);

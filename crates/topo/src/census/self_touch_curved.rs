@@ -1603,6 +1603,143 @@ fn a_thorn_of_its_own_reads_its_horns_one_order_down() {
     }
 }
 
+/// The radius of [`cusp_cavity`]'s two walls.
+const WALL: f64 = 0.87;
+
+/// **A cavity whose two walls kiss along a line that ends at `c`**, a void
+/// shell: between two cylinders of radius [`WALL`] tangent along the line,
+/// their centres to either side of it along `y`, its floor square to the
+/// line at `c`. The gap opens from `c` over the quarter of the plane `y = 0`
+/// about `+x`, which the line and the floor bound.
+fn cusp_cavity(c: Point3<f64>) -> Body<f64> {
+    use crate::euler::FaceSurface;
+    use crate::test_support_fixtures::{FaceGeometry, prism_ops};
+    let tol = Tol::witness();
+    let s = core::f64::consts::FRAC_1_SQRT_2;
+    // Across the gap, out from the line, and along the line.
+    let (x, y, z) = (Vec3::unit_y(), Vec3::new(s, 0.0, s), Vec3::new(s, 0.0, -s));
+    let at = |a: f64, b: f64, h: f64| c + x * a + y * b + z * h;
+    let far = 0.85f64;
+    let wide = WALL - (WALL * WALL - far * far).sqrt();
+    let mut body = Body::<f64>::new();
+    // Clockwise from above: the shell inside out.
+    prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (-wide, far), (wide, far)],
+        (0.0, 1.2),
+        at,
+        FaceGeometry::Certified,
+        tol,
+    );
+    let near = |p: Point3<f64>, q: Point3<f64>| (p - q).norm() < 1e-9;
+    for side in [-1.0, 1.0] {
+        let axis = |h: f64| at(side * WALL, 0.0, h);
+        for h in [0.0, 1.2] {
+            let ends = [at(0.0, 0.0, h), at(side * wide, far, h)];
+            let e = body
+                .edges
+                .iter()
+                .find(|(_, e)| {
+                    let he = e.he_plus;
+                    let q = [body.half_edges[he].start, body.half_edge_end(he).unwrap()]
+                        .map(|v| body.points[body.vertices[v].point]);
+                    ends.iter().all(|&p| q.iter().any(|&q| near(p, q)))
+                })
+                .map(|(e, _)| e)
+                .unwrap();
+            let spec = arc_on(&body, e, axis(h), z, WALL);
+            body.set_edge_curve(e, spec, tol).unwrap();
+        }
+        let corners = [at(0.0, 0.0, 0.0), at(side * wide, far, 1.2)];
+        let wall = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                let held: Vec<Point3<f64>> = body
+                    .proven_face(f)
+                    .cycles()
+                    .flat_map(|(_, cycle)| cycle)
+                    .map(|he| body.points[body.vertices[body.half_edges[he].start].point])
+                    .collect();
+                held.len() == 4 && corners.iter().all(|&p| held.iter().any(|&q| near(p, q)))
+            })
+            .unwrap();
+        body.set_face_surface(
+            wall,
+            FaceSurface::New {
+                surface: geom::Surface::Cylinder {
+                    frame: geom::Frame::new(axis(0.0), z, y),
+                    radius: geom::Radius::fixture(WALL, tol),
+                },
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    }
+    body
+}
+
+/// **A thorn standing in a cavity's gap is no crossing**: a block cornered
+/// at `c` round a cavity ([`cusp_cavity`]) rests, and round a thorn
+/// ([`thorn_and_corner`]) crosses it. With both, the thorn stands in the
+/// gap, between walls that bend from it faster than its faces do, and the
+/// solid meets itself at `c` alone. Whether a thorn fits is not read, so
+/// that refuses, through the whole census too, which finds nothing else.
+/// Red where the thorn is read against the block without the cavity.
+#[test]
+fn a_thorn_standing_in_a_cavitys_gap_is_no_crossing() {
+    // The block's edges, 75° off the thorn's ray `+x`, round the cavity.
+    let round: [Vec3<f64>; 3] = core::array::from_fn(|k| {
+        let (s, co) = (0.4 + k as f64 * core::f64::consts::TAU / 3.0).sin_cos();
+        let (l, r) = 75f64.to_radians().sin_cos();
+        Vec3::new(r, l * co, l * s) * 7.0
+    });
+    let c = Point3::new(0.3, 0.2, 0.0);
+    let of = |thorn: bool, cavity: bool| {
+        let mut body = if thorn {
+            thorn_and_corner(c, round).0
+        } else {
+            let [a, b, e] = round;
+            mapped_cube::<f64>(move |u, v, w| c + a * u + b * v + e * w, Tol::witness())
+        };
+        if cavity {
+            graft_in(&mut body, &cusp_cavity(c));
+        }
+        let near = |v: &VertexKey| (body.points[body.vertices[*v].point] - c).norm() < 1e-9;
+        let at: Vec<VertexKey> = body.vertices.keys().filter(near).collect();
+        let vv = at
+            .iter()
+            .flat_map(|&a| at.iter().map(move |&b| (a, b)))
+            .filter(|(a, b)| a != b)
+            .collect();
+        let ties = Ties {
+            vv,
+            ..Ties::default()
+        };
+        let verdict = read(&body, at[0], &ties).1;
+        for &v in &at[2..] {
+            let old = body.vertices[v].point;
+            body.vertices[v].point = body.vertices[at[0]].point;
+            body.points.remove(old);
+        }
+        (at.len(), verdict, swept(body, at[1], at[0]))
+    };
+    let (n, verdict, found) = of(false, true);
+    assert!(matches!(verdict, TouchVerdict::Rest(_)), "{verdict:?}");
+    assert!(n == 2 && found.is_empty(), "{n}: {found:?}");
+    let (n, verdict, found) = of(true, false);
+    assert_eq!((n, verdict, found.len()), (2, TouchVerdict::Crossing, 1));
+    let (n, verdict, found) = of(true, true);
+    assert_eq!((n, verdict), (3, TouchVerdict::Unread(TouchUnread::InBand)));
+    assert!(
+        matches!(
+            found.as_slice(),
+            [ValidationError::BoundaryCrossesItselfUndecided { .. }]
+        ),
+        "{found:?}"
+    );
+}
+
 /// **A solid touching itself at a lone vertex of its curved wall
 /// refuses as a lone loop**: the post's wall holds a one-vertex ring at
 /// the wall seat, and the parallelepiped's corner rests on it, tied
