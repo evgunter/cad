@@ -60,13 +60,21 @@ pub struct Decision {
     /// scope ([`crate::k_stats::unlogged`] and its kin), or as a step of a
     /// question's attempt ([`crate::k_stats::read_in_turn_with`]), whose
     /// answer alone is recorded. Two builds of one document may take
-    /// different ones. The number is the outermost such scope's or attempt's,
-    /// one more for each this thread has opened: one question's steps share
-    /// it.
-    pub off_record: Option<u64>,
+    /// different ones. It says which question's step it is.
+    pub off_record: Option<Question>,
     /// What the margin is: the contradiction instrument counts a definite
     /// sign of a [`Asks::HullBound`] and does not walk it.
     pub asks: Asks,
+}
+
+/// A question whose steps no node's record holds: the outermost unlogged
+/// scope or attempt they were taken in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Question {
+    /// One more for each that this thread has opened.
+    pub number: u64,
+    /// The scope's ledger row, or the key of what the attempt answers.
+    pub name: &'static str,
 }
 
 thread_local! {

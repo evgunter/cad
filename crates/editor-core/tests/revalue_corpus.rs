@@ -47,7 +47,7 @@ use std::sync::Arc;
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::test_support::evaluate;
 use editor_core::{CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, VarId};
-use geom_core::sym::revalue::{Decision, record, revalue};
+use geom_core::sym::revalue::{Decision, Question, record, revalue};
 use geom_core::{ParamSymbol, Predicate, Sym, Tol};
 
 use crate::corpus;
@@ -158,7 +158,9 @@ struct Found {
     /// paired and re-valued question by question ([`steps`]).
     off_record: usize,
     /// The `p0` build's decisions off the record that nothing read: past
-    /// the first of a stretch that differs, or past the builds' parting.
+    /// the first of a question's that differs in name, past the builds'
+    /// parting, or past a step of the question that turned and not `p1`'s
+    /// bits.
     unread: usize,
     /// The escalations the `p0` build's nodes hold on their records: a
     /// scope whose verdicts are unlogged hands its escalations to the
@@ -284,9 +286,9 @@ fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
 }
 
 /// The questions whose steps were taken after one check and before the
-/// next, each with its number ([`Decision::off_record`]), and that check's
+/// next ([`Decision::off_record`]), and that check's
 /// predicate, `None` before the first.
-type Steps = (Option<Predicate>, Vec<(u64, Vec<Decision>)>);
+type Steps = (Option<Predicate>, Vec<(Question, Vec<Decision>)>);
 
 /// **The decisions on no node's record** ([`Decision::off_record`]), by
 /// question, and by where on the record it was asked: one list for each
@@ -294,9 +296,8 @@ type Steps = (Option<Predicate>, Vec<(u64, Vec<Decision>)>);
 /// check to the next. The route a question walks differs from build to
 /// build, and what it steers that matters shows in a decision that is on the
 /// record. So two builds' steps pair within one question, up to the first
-/// there that differs in name or in sign (past a step that turned, one name
-/// can be two margins), and a route that parted in one hides nothing of the
-/// next.
+/// there that differs in name, and a route that parted in one hides nothing
+/// of the next.
 fn steps(decisions: &[Decision]) -> Vec<Vec<Steps>> {
     let mut choices: Vec<Vec<Steps>> = vec![vec![(None, Vec::new())]];
     for d in decisions {
@@ -381,19 +382,24 @@ fn compare_decisions(
     let shared = common + usize::from(!parts);
     for (q0, q1) in s0.iter().zip(&s1).take(shared) {
         let checked = q0.iter().zip(q1).take_while(|((a, _), (b, _))| a == b);
-        // Two questions of one stretch are one question where they open on
-        // one predicate, and past two that do not, no later pair is known
-        // to be one.
-        let asked = checked.flat_map(|((_, a), (_, b))| {
-            (a.iter().zip(b)).map_while(|((_, a), (_, b))| {
-                let paired = in_step(a, b);
-                (paired > 0).then_some((a, b, paired))
-            })
-        });
-        for (a, b, paired) in asked {
+        // Past two questions of other names no later pair is known to be
+        // one question.
+        let asked = checked
+            .flat_map(|((_, a), (_, b))| a.iter().zip(b).take_while(|(a, b)| a.0.name == b.0.name));
+        for ((_, a), (_, b)) in asked {
+            let paired = in_step(a, b);
             let turned = (a.iter().zip(b).take(paired)).position(|(a, b)| a.sign != b.sign);
             let read = turned.map_or(paired, |k| k + 1);
             tally(&mut off, a, b, read, env0, env);
+            // Past a step that turned, one name can be two margins, so one
+            // that re-values to the other build's bits is read, and one
+            // that does not is no laundering but left unread.
+            let past = a.iter().zip(b).take(paired).skip(read);
+            off.compared += past
+                .filter(|(a, b)| {
+                    revalue(a.node, env).is_none_or(|r| same(r, b.value.expect("Sym<f64>")))
+                })
+                .count();
         }
     }
     found.off_record = off.compared;
@@ -410,6 +416,11 @@ fn in_step(p0: &[Decision], p1: &[Decision]) -> usize {
         .zip(p1)
         .take_while(|(a, b)| a.predicate == b.predicate)
         .count()
+}
+
+/// Whether two margins are one, bit for bit.
+fn same(x: f64, y: f64) -> bool {
+    x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan())
 }
 
 /// Reads the first `common` decisions of the two builds into `found`:
@@ -439,7 +450,6 @@ fn tally(
         if v0 == 0.0 {
             found.zeros.insert(a.predicate);
         }
-        let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
         if revalue(a.node, env0).is_some_and(|r| !same(r, v0)) {
             found.drifted += 1;
         }
@@ -653,8 +663,10 @@ impl PerRow {
 /// the document's in-step row covers.
 ///
 /// The builds take the same decisions at every ε row, so `in_step` (the
-/// decisions compared before the parting) and `checks` (the checks
-/// paired) are one pin for every row. How many margins move is not: a
+/// decisions compared before the parting), `checks` (the checks paired) and
+/// `steps` (all the `p0` build takes off the record) are one pin for every
+/// row. How many steps nothing read is not ([`Found::unread`]), since which
+/// of them turn on a rounding is a matter of the step's own bits. How many margins move is not: a
 /// margin keeps its bits under the `100·ε` step at one ε and changes
 /// them at another, both residuals at rounding level (a carrier on its
 /// surface, a map's residual, an incidence read) and others (a chord's
@@ -662,8 +674,8 @@ impl PerRow {
 /// floored per row.
 fn holds_until_parting(
     name: &str,
-    [in_step, checks, off_record, unread]: [usize; 4],
-    moved: PerRow,
+    [in_step, checks, steps]: [usize; 3],
+    (moved, unread): (PerRow, PerRow),
     owed: &[(Predicate, &str)],
     (turned, parting): (Option<Predicate>, Predicate),
     item: &str,
@@ -690,10 +702,19 @@ fn holds_until_parting(
         "{name}: a decision the f64 channel escalated ({found:?})"
     );
     assert_eq!(
-        [found.compared, found.checks, found.off_record, found.unread],
-        [in_step, checks, off_record, unread],
-        "{name}: [decisions in step before the parting, checks paired, steps off the record \
-         paired, steps left unread] are not the pinned ones, which hold at every ε row ({found:?})"
+        [
+            found.compared,
+            found.checks,
+            found.off_record + found.unread
+        ],
+        [in_step, checks, steps],
+        "{name}: [decisions in step before the parting, checks paired, steps off the record] are \
+         not the pinned ones, which hold at every ε row ({found:?})"
+    );
+    assert_eq!(
+        found.unread,
+        unread.here(name),
+        "{name}: the steps off the record left unread are not the pinned count ({found:?})"
     );
     assert!(
         found.moved >= floor,
@@ -768,12 +789,19 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3910, 3455, 1040, 1370],
-        PerRow {
-            at_1e6: 2722,
-            at_1e9: 2740,
-            at_least: 2609,
-        },
+        [4016, 3543, 5074],
+        (
+            PerRow {
+                at_1e6: 2828,
+                at_1e9: 2846,
+                at_least: 2835,
+            },
+            PerRow {
+                at_1e6: 2653,
+                at_1e9: 2653,
+                at_least: 2653,
+            },
+        ),
         &[],
         (
             Some(geom_brep::EntersRead::Enters.erased()),
@@ -834,12 +862,19 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        [2469, 3804, 925, 2586],
-        PerRow {
-            at_1e6: 1657,
-            at_1e9: 1646,
-            at_least: 1658,
-        },
+        [2534, 3955, 7522],
+        (
+            PerRow {
+                at_1e6: 1722,
+                at_1e9: 1711,
+                at_least: 1750,
+            },
+            PerRow {
+                at_1e6: 6210,
+                at_1e9: 5965,
+                at_least: 6059,
+            },
+        ),
         &[],
         (None, geom_brep::ChartIncidence::Cylinder.erased()),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",

@@ -1083,7 +1083,7 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> (R, Recorded) {
     let _ = ledger_row;
     #[cfg(feature = "sym-revalue-testing")]
-    let _off = off_the_record::Scope::enter();
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     (out, scope.finish())
@@ -1102,16 +1102,22 @@ fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> 
 pub(crate) mod off_the_record {
     use std::cell::Cell;
 
+    use crate::sym::revalue::Question;
+
     thread_local! {
         static DEPTH: Cell<usize> = const { Cell::new(0) };
-        /// How many questions this thread has opened.
-        static ASKED: Cell<u64> = const { Cell::new(0) };
+        /// The question this thread opened last.
+        static ASKED: Cell<Question> = const { Cell::new(Question { number: 0, name: "" }) };
     }
 
-    /// Counts a question, where none is open.
-    pub(super) fn opens() {
-        if DEPTH.with(Cell::get) == 0 && super::ATTEMPTS.with(Cell::get) == 0 {
-            ASKED.with(|a| a.set(a.get() + 1));
+    /// Opens the question `name`, where none is open: an unlogged scope's
+    /// ledger row, or what an attempt answers.
+    pub(super) fn opens(name: &'static str) {
+        if here().is_none() {
+            ASKED.with(|a| {
+                let number = a.get().number + 1;
+                a.set(Question { number, name });
+            });
         }
     }
 
@@ -1119,8 +1125,8 @@ pub(crate) mod off_the_record {
     pub(super) struct Scope(());
 
     impl Scope {
-        pub(super) fn enter() -> Self {
-            opens();
+        pub(super) fn enter(name: &'static str) -> Self {
+            opens(name);
             DEPTH.with(|d| d.set(d.get() + 1));
             Self(())
         }
@@ -1132,7 +1138,7 @@ pub(crate) mod off_the_record {
         }
     }
 
-    pub(crate) fn here() -> Option<u64> {
+    pub(crate) fn here() -> Option<Question> {
         let open = DEPTH.with(Cell::get) > 0 || super::ATTEMPTS.with(Cell::get) > 0;
         open.then(|| ASKED.with(Cell::get))
     }
@@ -1166,7 +1172,7 @@ pub fn unlogged_but_escalations<R>(
 ) -> R {
     let _ = ledger_row;
     #[cfg(feature = "sym-revalue-testing")]
-    let _off = off_the_record::Scope::enter();
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     let recorded = scope.finish();
@@ -1573,7 +1579,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     let mut in_band = true;
     for item in attempts {
         #[cfg(feature = "sym-revalue-testing")]
-        off_the_record::opens();
+        off_the_record::opens(name.name());
         let depth = ATTEMPTS.with(Cell::get) + 1;
         let (read, run) = detached(|| with_attempts(depth, || attempt(item, Earlier(&ended))));
         let Detached {
