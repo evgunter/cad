@@ -2400,6 +2400,7 @@ mod tests {
     /// of both poles is handed to the assembly, which refuses for that. A
     /// pole in band of the loop reads no side either.
     #[test]
+    #[allow(clippy::unwrap_used)]
     fn a_sphere_face_with_a_pole_on_a_loop_is_not_assembled() {
         use geom_brep::props::{LoopEdge, MaterialSign, PropsError};
         use geom_core::{Point3, Tol, Vec3};
