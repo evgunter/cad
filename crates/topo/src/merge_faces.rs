@@ -3998,6 +3998,19 @@ mod tests {
             crate::SurfaceSlot::plain(unit_cylinder()).unwrap();
     }
 
+    /// Puts two faces across one edge on the unit cylinder, the rest
+    /// left pending: a curved run that merges.
+    fn curve_an_adjacent_pair(body: &mut Body<f64>) {
+        let (first, second) = adjacent_pair(body);
+        let sense = geom_brep::FaceSense::ALONG;
+        let surface = unit_cylinder();
+        body.set_face_surface(first, crate::euler::FaceSurface::New { surface, sense })
+            .expect("a live face takes a surface");
+        let key = surface_of(body, first);
+        body.set_face_surface(second, crate::euler::FaceSurface::Shared { key, sense })
+            .expect("a live face takes a shared key");
+    }
+
     /// Re-describes the fixture's shared key as the unit sphere, in
     /// place, as [`describe_shared_key_curved`] does.
     /// The record is the one two faces wear.
@@ -4531,25 +4544,28 @@ mod tests {
         let tol = Tol::witness();
         for (point, want) in RECORDING_FACTS {
             let mut body = fixture_for(point, tol);
-            // `kemr` is reached on a curved run only by a sphere's,
-            // whose group is the two faces on the sphere.
-            let contract = if point == TearPoint::DuplicateHalvesPartCompany {
-                describe_shared_key_sphere(&mut body);
-                let kinds = body
-                    .kind_census()
-                    .expect("the fixture's faces resolve")
-                    .kinds;
-                let curved: Vec<FaceKey> = body
-                    .faces()
-                    .map(|(k, _)| k)
-                    .filter(|&k| kinds.get(k) == Some(&MergeKind::Curved))
-                    .collect();
-                contract_over(&body, &curved)
-            } else {
-                describe_shared_key_curved(&mut body);
-                contract_of(&body)
-            };
-            assert_eq!(contract, CURVED, "{point:?}");
+            match point {
+                // `kemr` is reached on a curved run only by a sphere's,
+                // whose group is the two faces on the sphere.
+                TearPoint::DuplicateHalvesPartCompany => describe_shared_key_sphere(&mut body),
+                // A ring to re-home is read by the surgery alone.
+                TearPoint::RingBecomesItsFacesOuter | TearPoint::RingsFaceLeavesTheShell => {
+                    describe_shared_key_curved(&mut body);
+                }
+                // The whole cube closes its period, which is read before
+                // any surgery; two faces across one edge merge.
+                _ => curve_an_adjacent_pair(&mut body),
+            }
+            let kinds = body
+                .kind_census()
+                .expect("the fixture's faces resolve")
+                .kinds;
+            let curved: Vec<FaceKey> = body
+                .faces()
+                .map(|(k, _)| k)
+                .filter(|&k| kinds.get(k) == Some(&MergeKind::Curved))
+                .collect();
+            assert_eq!(contract_over(&body, &curved), CURVED, "{point:?}");
             let error = escaped_refusal(point, &mut body, &[], tol);
             assert_eq!(
                 OpPlacement::of(&error),
