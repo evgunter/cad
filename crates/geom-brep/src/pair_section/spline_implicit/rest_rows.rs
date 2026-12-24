@@ -643,7 +643,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
     let read = dipping(3.0 * eps);
     match &read {
         Err(CertifyError::Escalated { cause, .. })
-            if cause.predicate == Some(SectionLimbRead::HullValueChart.key()) =>
+            if cause.predicate == Some(SectionLimbRead::HullValueChart.erased()) =>
         {
             let margin = cause
                 .margin

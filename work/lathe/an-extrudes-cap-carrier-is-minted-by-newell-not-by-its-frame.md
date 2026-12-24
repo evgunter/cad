@@ -32,3 +32,40 @@ holds it at `Sym<Interval>`. The cost quoted above was measured on
 `topo`'s `prism_ops` test bodies, which still take their planes from
 Newell's method, and on no extrude. What it says of a Newell normal
 stays with `work/sym/a-plane-poses-normal-read-off-a-face-is-opaque-to-the-unit-relation-at-sym.md`.
+
+### Re-measured on an extrude (PR 10334, `lathe/extrude-cap-is-the-frames-plane`)
+
+The far cap is `cap_plane(ctx.top_place, …)`, `top_place` the frame
+with its origin moved by the extrusion vector `w`: `plane(frame,
+direction, depth)`, the frame's normal kept for a vector extrusion too.
+A line wall is the frame turned onto its segment
+(`extrude::side_surface`), not a Newell fit.
+
+A scratch probe at the default ε (the kept row below holds at the
+default ε, 1e-6 and 1e-12): a slab on a sketch plane turned about `x`
+or `z` by 0.7 rad or by atan2(0.6, 0.8) (sine and cosine full-precision
+`f64`), corner boxed ±1e-4.
+
+- `Sym<Interval>`, eager: every cap's normal and `u_ref` reads
+  `n·n − 1` within ±2e-15, `n·u` exactly 0. A Newell plane fitted to the
+  same cap rim reads `n·n − 1` at ±8e-4: it stores the box.
+- `Sym<f64>`, deferring session at 256 terms (the replay's setting): on
+  every cap and wall, `n·n − 1`, `u·u − 1` and `n·u` decide Zero and
+  `discharge_or_why` answers `Ok`.
+
+Pinned by `a_sweep_keeps_the_frame_it_is_handed::a_turned_slabs_planes_keep_their_unit_relations_as_identities`
+(new: the turned slab's caps exact over the ±1e-4 corner box, and the
+unit relations discharging on every plane at the door's budget), beside
+`a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_walls`
+and `a_slab_over_a_depth_box_stores_exact_caps_and_walls`.
+
+Sweep (the shape: a sweep door's plane fitted to vertices it placed):
+`grep newell crates/sweep/src` has no hit. Every `Surface::Plane` minted
+in `crates/sweep/src` outside `blend/` is a frame: `swept::cap_plane`,
+`extrude::side_surface`'s line wall, `revolve/surfaces.rs` `wall_surface`.
+`blend/` (BAND's) was not read. `newell_plane`'s other non-test callers
+(`topo` `held.rs`, `near_run_bodies/rows.rs`, `test_support_fixtures.rs`;
+`mesh` `planar.rs`; `step-import` `recognize.rs`) fit points that no
+sweep placed, and are out of this row. One stale doc sentence found,
+filed on EMBEDWALK:
+`work/embedwalk/clearance-window-doc-says-a-plane-u-ref-is-handed-to-newell.md`.

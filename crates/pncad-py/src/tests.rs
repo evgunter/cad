@@ -2144,12 +2144,11 @@ fn every_persist_arm_projects_the_payload_it_carries() {
 }
 
 /// The frame door's `band` arm, by construction: it is the one arm no
-/// Python door can reach.
+/// argument of a Python door reaches.
 ///
 /// Every `Frame` constructor derives its band from the process
-/// tolerance witness, whose invariant is ε finite and strictly
-/// positive with K > 1, so `Band::linear` cannot fail there and no
-/// argument a Python caller can pass changes that. The three
+/// tolerance witness, so `Band::linear` fails there only where the run's
+/// K·ε overflows, and no argument of the constructor changes that. The three
 /// `BandError` arms are therefore pinned here, with the payload each
 /// carries: which threshold (`field`), the rejected number (`value`),
 /// and the attempted pair a band could not be formed from.
@@ -3101,11 +3100,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     let not_a_path = E::ProfileProgramRefused {
         node: sp(1),
         refusal: Box::new(pncad::document::ProgramRefusal::NotAPath(
-            pncad::document::PathFault::Closes,
+            pncad::document::PathFault::CompleteLoop,
         )),
     };
     carries(&not_a_path, &["node", "path_fault"]);
-    assert_eq!(edit_payload(&not_a_path).path_fault, Some("closes"));
+    assert_eq!(edit_payload(&not_a_path).path_fault, Some("complete_loop"));
     carries(
         &E::Dimension(DimensionError::Mismatch {
             op: "+",

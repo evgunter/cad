@@ -480,7 +480,7 @@ fn cube_with_a_spline_seam_on_the_top(bow: f64) -> (Body<f64>, EdgeKey, SurfaceK
         description: EdgeDescriptionSpec::Chart {
             surface: top,
             // A stated net: a fit is made only by the fitted lane's door.
-            image: Some(Pcurve::General(Arc::new(image))),
+            image: Some(Box::new(Pcurve::General(Arc::new(image)))),
             wrap: false,
             declared: None,
         },
@@ -554,7 +554,7 @@ fn the_planar_door_keeps_a_seams_image_at_rest_and_with_its_plane_moving() {
                 "{label}: the image is in the minted top's chart: {now:?}"
             );
             assert!(
-                matches!((&was.pcurve, &now.pcurve), (Pcurve::General(a), Pcurve::General(b)) if format!("{a:?}") == format!("{b:?}")),
+                matches!((&*was.pcurve, &*now.pcurve), (Pcurve::General(a), Pcurve::General(b)) if format!("{a:?}") == format!("{b:?}")),
                 "{label}: the seam keeps its stored image: {:?}",
                 now.pcurve
             );
@@ -587,14 +587,14 @@ fn the_planar_door_asks_the_rule_of_an_image_whose_planes_both_hold() {
     };
     let (t0, t1) = (spec.param_start, spec.param_end);
     // A stated net: a fit is made only by the fitted lane's door.
-    *image = Some(Pcurve::General(Arc::new(
+    *image = Some(Box::new(Pcurve::General(Arc::new(
         NurbsCurve2::new(
             KnotVector::clamped(vec![t0, t0, t1, t1], 1).unwrap(),
             vec![uv(t0), uv(t1)],
             vec![1.0, 1.0],
         )
         .unwrap(),
-    )));
+    ))));
     body.set_edge_curve(edge, spec, Tol::witness())
         .expect("the stated net lies in the side's chart");
     let before = description_of(&body, edge).clone();
@@ -606,7 +606,7 @@ fn the_planar_door_asks_the_rule_of_an_image_whose_planes_both_hold() {
     let got = offset_planes_by(&mut body, |k| if k == bottom { 1.0 / 64.0 } else { 0.0 });
     assert!(got.is_ok(), "the bottom's offset: {got:?}");
     assert!(
-        matches!(before.description(), EdgeDescription::Chart(c) if matches!(c.pcurve, Pcurve::General(_))),
+        matches!(before.description(), EdgeDescription::Chart(c) if matches!(*c.pcurve, Pcurve::General(_))),
         "the edge was the stated net: {before:?}"
     );
     let after = description_of(&body, edge);
