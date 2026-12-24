@@ -108,3 +108,5 @@ PR 10328: narrow read of the fixes dispatched 15:32Z to a fresh Opus (u3), at 5e
 PR 10462: MERGED 15:52Z, d6fd7d16a1.
 
 PR 10614: n6 (R2) reported 15:58Z, a3ff3151d6, NOT-MERGEABLE-AS-IS 2/6/7 (dispatched 15:07Z). Both served by Opus 5.6. Coding byte 74: A = R1 (e2), B = R2 (n6).
+
+PR 10614: blind coding done. Tally 1, from B: the loop with no width (B-M2), kept apart from M1 by the coder and by the orchestrator (another line, an overlap, and the repair of M1 would not catch it by itself). Fair: both briefs were one file, which allowed both to read PR 10651's branch. Fix pass sent 16:03Z.
