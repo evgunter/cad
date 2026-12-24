@@ -165,6 +165,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Point,
             VarKind::Direction,
             VarKind::Axis,
+            VarKind::Axis2,
             VarKind::Plane,
             VarKind::Frame,
             VarKind::Body,
@@ -183,6 +184,7 @@ fn var_kind_tags_are_stable() {
             "point",
             "direction",
             "axis",
+            "axis_line",
             "plane",
             "frame",
             "body",
@@ -2144,12 +2146,11 @@ fn every_persist_arm_projects_the_payload_it_carries() {
 }
 
 /// The frame door's `band` arm, by construction: it is the one arm no
-/// Python door can reach.
+/// argument of a Python door reaches.
 ///
 /// Every `Frame` constructor derives its band from the process
-/// tolerance witness, whose invariant is ε finite and strictly
-/// positive with K > 1, so `Band::linear` cannot fail there and no
-/// argument a Python caller can pass changes that. The three
+/// tolerance witness, so `Band::linear` fails there only where the run's
+/// K·ε overflows, and no argument of the constructor changes that. The three
 /// `BandError` arms are therefore pinned here, with the payload each
 /// carries: which threshold (`field`), the rejected number (`value`),
 /// and the attempted pair a band could not be formed from.
@@ -2301,6 +2302,7 @@ fn node_error_tags_are_the_published_words() {
         NoSuchPiece => "no_such_piece",
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
+        AxisPiece => "axis_piece",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2564,9 +2566,8 @@ fn edit_inner_variant_tags_are_stable() {
 fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
-        AttrKind, Axis3, ContentPin, Dimension, DimensionError, Distribution, DocumentId,
-        EditError as E, Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId,
-        StepIdFault, VarName,
+        AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
+        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -2797,12 +2798,12 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
     // and they are tag words rather than prose.
     let mismatch = E::SlotDimensionMismatch {
-        slot: SlotId::Origin(Axis3::Y),
+        slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
     };
     let payload = edit_payload(&mismatch);
-    assert_eq!(payload.slot, Some("origin_y"));
+    assert_eq!(payload.slot, Some("axis_slide_y"));
     assert_eq!(payload.expected, Some("length"));
     assert_eq!(payload.found, Some("count"));
 
@@ -5796,7 +5797,7 @@ enum Holder {
 /// 2026-09-15 over every literal passed to the two `&'static str` door
 /// parameters under `src/py/`), every one minted at a call site and
 /// read by no instrument —
-/// `work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`
+/// `work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`
 /// is that row, and it is not this one. A SECOND such field arrives
 /// with this census silent, which
 /// `the_errors_mint_census_cannot_see_a_word_channel_that_is_not_a_declaration`
@@ -5840,7 +5841,7 @@ enum Holder {
 /// answers less well. They stay because `crates/test-utils/*` is
 /// another program's territory and widening its grammar is a filed row
 /// rather than one taken here —
-/// `work/bind/the-mint-reader-hosts-three-lexer-operations-of-its-own.md`.
+/// `work/bind/pncad-py-tests-rs-is-six-thousand-lines-and-carries-two-unremeasured-floors.md`.
 ///
 /// What is about THIS census and nothing else is the
 /// `(self type, trait, item name)` key, the attribution of a literal
@@ -5863,8 +5864,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         held_by: &[Holder::Outside(
             "nothing: it is a `#[doc(hidden)]` anchor whose whole content is a \
              six-row prose table, and the count that table fixes was written \
-             three ways with two different numbers before it existed, which is \
-             `work/bind/the-dimension-door-table-is-prose-nothing-re-derives.md`",
+             three ways with two different numbers before it existed",
         )],
     },
     MintingItem {
@@ -5902,7 +5902,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         held_by: &[Holder::Outside(
             "nothing: its `op` parameter's twelve words are minted at call sites \
              under `src/py/` and no instrument reads them, which is \
-             `work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`",
+             `work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`",
         )],
     },
     MintingItem {
@@ -6010,10 +6010,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 15,
+        literals: 16,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the fifteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
@@ -7354,7 +7354,7 @@ const DISCRIMINANT_ATTRIBUTE_STUBS: &[DiscriminantStub] = &[
         minted: crate::errors::ValidationRefusal::ATTRIBUTES,
         undeclared: &[(
             "reason",
-            "validation-error-reason-is-raised-and-the-stub-declares-only-door",
+            "evaluationerror-stub-lists-five-reasons-and-the-door-raises-six",
         )],
     },
 ];
@@ -7403,9 +7403,8 @@ fn tracker_row_exists(id: &str) -> bool {
 /// attribute here. No line in `pncad.pyi` spells it today
 /// (`rg ': Final$' crates/pncad-py/pncad.pyi` is empty, 2026-09-15),
 /// so the divergence was latent and the fixture below now holds one.
-/// That is the instance closed and not the class:
-/// `work/bind/one-stub-convention-has-two-readers-in-two-languages.md`
-/// carries the pair. This check stays in Rust because its other half
+/// That is the instance closed and not the class.
+/// This check stays in Rust because its other half
 /// is `crate::errors::EvalReason::ATTRIBUTES` — a Rust const read as a
 /// const, which a Python copy would have to re-spell, and re-spelling
 /// a word is the defect this census exists to find.
@@ -7863,7 +7862,7 @@ fn the_errors_mint_census_reds_by_name_on_a_map_that_spells_no_literal() {
 /// and interpolated into the class's message. Twelve words arrive that
 /// way today, every one of them minted at a call site under `src/py/`
 /// and read by no instrument
-/// (`work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`,
+/// (`work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`,
 /// measured 2026-09-15). A SECOND such field would arrive with this
 /// census silent, and that is what this executes.
 ///

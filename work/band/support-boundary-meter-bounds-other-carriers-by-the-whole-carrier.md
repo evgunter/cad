@@ -2,8 +2,9 @@
 id: support-boundary-meter-bounds-other-carriers-by-the-whole-carrier
 kind: issue
 title: blend: the rim support-boundary meter bounds an ellipse, spiric or NURBS edge by an axis-aligned certified box, which can over-refuse
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -57,3 +58,7 @@ any window-membership read routed through the home
 `arc-window-membership-has-three-spellings` asks for.
 
 Moved from BANDMETER to BAND on 2026-11-20, by `git mv`, when BANDMETER merged into BAND: BANDMETER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BAND carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-support-meter-reads-an-ellipse-spiric-or-spline-piece-across-and-along-a-window-separately`
+
+The same meters and the same carriers: one change gives an ellipse, spiric or spline piece a windowed reading for the outer boundary and the rings alike.

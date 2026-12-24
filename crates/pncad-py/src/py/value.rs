@@ -2046,9 +2046,7 @@ impl Evaluation {
     /// dropping a candidate. The band this query classifies against is
     /// built before any candidate is read, so an ambient tolerance that
     /// admits none refuses too, under the band constructor's OWN word —
-    /// `reason="empty"` or `"invalid_value"`, never a flat `"band"`,
-    /// because a collapsed band and an overflowed one want opposite
-    /// repairs.
+    /// `reason="invalid_value"`, never a flat `"band"`.
     fn select_where(
         &self,
         py: Python<'_>,
@@ -3249,6 +3247,7 @@ pub(crate) fn evaluate(
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
+        remedies: defaults.remedies,
     };
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;

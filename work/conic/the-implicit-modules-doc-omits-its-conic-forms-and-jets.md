@@ -5,6 +5,7 @@ title: geom-brep's implicit.rs module doc describes residuals and lever arms, an
 status: open
 opened: 2026-12-13
 priority: P3
+cost: C
 ---
 
 
