@@ -7,6 +7,7 @@ opened: 2026-12-13
 priority: P0
 cost: H
 refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point, the-loft-tool-has-no-row-for-the-match]
+pr: 10667
 branch: loftmatch/match
 ---
 
