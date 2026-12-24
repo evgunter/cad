@@ -705,8 +705,9 @@ does not carry its facts over
 Nor is a solid placed outside another (C2).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
-is decided again.** An edge's class, a tied vertex, a pole: the question
-reads them from the verdict.
+is decided again.** An edge's class, a tied vertex, a pole, an edge that
+lies on both its faces' surfaces: the question reads them from the
+verdict.
 
 **Faces that share nothing** are more than K·ε apart.
 

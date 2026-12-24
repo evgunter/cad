@@ -2,9 +2,12 @@
 id: a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart
 kind: issue
 title: A periodic chart's corner of two section splines at a decided angle is read by no run: a spline's row has no form past the vertex, so it is not read alone either
-status: open
+status: closed
 opened: 2026-12-23
 refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading]
+closed: 2026-12-24
+pr: 10438
+branch: embedgate/edge-on-its-surfaces
 ---
 
 ## Finding
@@ -50,3 +53,18 @@ A second reading of this corner, or a separator, first. Then the lean gate can g
 run's zero turns there and the face is over a straight angle) and measure
 the cost of a corner that is `Local` at every depth where it is `Structural`
 today.
+
+## Closed
+
+The corner is still read by no run, and needs none. Where it is under a straight
+angle it is read in columns along its next edge, no curve read past its end
+(`along_the_next_edge`). Where it is reflex it stays unread, and the pair is
+parted by the unread face's surface: the other face's side is a shared row, zero
+there by tier 3's fact that the edge lies on both its faces' surfaces
+(`Tier3Facts::on_surface`, `edges_on_its_surface`).
+
+Both bodies are embedded, in every op
+(`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each).
+Without either reading every op of both refuses, `Departure`. The tilted rod
+needs the second, but for its intersection, which either frees; the balls across
+the rim need the first, and half their ops both.

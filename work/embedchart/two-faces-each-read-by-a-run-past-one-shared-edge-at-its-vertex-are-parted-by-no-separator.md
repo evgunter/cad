@@ -62,7 +62,9 @@ longer stretch of the same piece too (`Pieces::rate_near`).
 
 **What stays.** A corner whose other edge is held on neither axis has no
 such second reading; it has a row of its own,
-`a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`.
+`a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`,
+which closed by reading every such corner in columns along its next edge, the
+coordinate line's too (`along_the_next_edge`, in `across_the_line`'s place).
 
 ## Bodies that reach it (2026-12-23)
 

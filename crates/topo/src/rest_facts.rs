@@ -201,6 +201,21 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// its span, at every member at the body's scalar, with the residual
     /// the check decided where the scalar certifies ([`HeldResidual`]).
     on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
+    /// **Each face's edges check 2 decided on its surface**: the edge's
+    /// carrier within ε of it over its whole span, by limb 2 of the edge's
+    /// certificate (`geom_brep`'s README, C2). Held where the scalar
+    /// certifies, and only of an edge described as its two surfaces'
+    /// [`geom_brep::EdgeDescription::Intersection`], whose limbs bound both
+    /// surfaces between the samples whatever their kinds. Any other
+    /// description gives none: a chart's image is read against its own
+    /// surface alone, and an [`geom_brep::EdgeDescription::OnPair`] of two
+    /// analytic surfaces at its samples alone.
+    /// A spline face keeps none either, as nothing reads its carrier as a
+    /// separator.
+    ///
+    /// Carried as every fact of a key is ([`Self::moved`],
+    /// [`Self::grafted_into`]): never decided again on the image.
+    on_surface: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<()>>>,
     /// **Each plane face's vertices check 3 read on its plane**
     /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
     /// every member at the body's scalar, with the residual the check
@@ -272,6 +287,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
+            on_surface: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
             closes: SecondaryMap::new(),
@@ -353,6 +369,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_first(&mut self.on_plane, face, edge, held);
     }
 
+    pub(crate) fn keep_on_surface(&mut self, face: FaceKey, edge: EdgeKey, held: T::Carries<()>) {
+        keep_first(&mut self.on_surface, face, edge, held);
+    }
+
     pub(crate) fn keep_vertex_on_plane(
         &mut self,
         face: FaceKey,
@@ -430,6 +450,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             singular,
             ties,
             on_plane,
+            on_surface,
             vertices_on_plane,
             end_pins,
             closes,
@@ -457,6 +478,15 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
         for (f, edges) in on_plane {
             grafted.on_plane.insert(
+                face(f),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
+            );
+        }
+        for (f, edges) in on_surface {
+            grafted.on_surface.insert(
                 face(f),
                 edges
                     .iter()
@@ -521,6 +551,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             singular,
             ties,
             on_plane,
+            on_surface,
             vertices_on_plane,
             end_pins,
             closes,
@@ -531,6 +562,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         into(&mut self.singular, singular);
         into(&mut self.ties, ties);
         into(&mut self.on_plane, on_plane);
+        into(&mut self.on_surface, on_surface);
         into(&mut self.vertices_on_plane, vertices_on_plane);
         into(&mut self.end_pins, end_pins);
         into(&mut self.closes, closes);
@@ -629,6 +661,15 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .get(face)
             .into_iter()
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
+    }
+
+    /// The edges check 2 decided within ε of `face`'s surface over their
+    /// whole spans.
+    pub fn on_surface(&self, face: FaceKey) -> impl Iterator<Item = EdgeKey> + '_ {
+        self.on_surface
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.keys().copied())
     }
 
     /// The vertices check 3 read within ε of `face`'s plane, each with its
