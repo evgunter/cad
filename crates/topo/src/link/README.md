@@ -22,14 +22,20 @@ survives a small change of the planes and rays.
   face's plane.
 - A ray on another sector's plane, but outside that sector, is safe,
   since that sheet does not reach it.
-- A ray on another sector's plane, but outside that sector, is safe,
-  since that sheet does not reach it.
 - Every other zero is a *tie*, and goes to the second order. Two whole
   tangent planes on one plane refuse.
 
 What is left is a cone whose sectors meet pairwise in a shared ray,
 cross along a line inside one or both, lie side by side on one plane, or
 meet only at `p`. All of these survive the change.
+
+**A line on a ruling** is read three ways (`rest::on_carrier`), all in the
+band: the ray on the wall's tangent plane, the ray against the axis in that
+plane, and the edge's vertex along the ray on the wall. The first two hold
+the ray, over the face's reach. The vertex holds the edge itself, over its
+own length: a vertex near `p` says almost nothing, and one off the wall says
+that the line is no ruling. An edge that holds `p` inside it runs both ways,
+each ray to its own vertex.
 
 **One material.** Each region between the sheets has a winding number.
 The link bounds one material exactly where the numbers take two values,
@@ -115,8 +121,12 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
   The two ends of `W` may be mouths of one sector each.
 
 **A seam cuts no sheet** (`second_order::joined`). Where an edge splits
-one sheet of a pair and the other runs over it whole, its two sides are
-read as one sector. This infers nothing: the two faces name one surface
+one sheet of a pair and the other reaches it, running over it or ending
+there by an edge of its own (an arc that only leaves along it), its two
+sides are read as one sector, its fan cut afresh from its two ends. The two
+sides have to be decided at most a whole turn together. Two that wind
+further lie on each other, and stay two. This infers nothing: the two faces
+name one surface
 by its key, with one sense, so near the edge they are one sheet that a
 chart or an author cut there, with one tangent plane and one bend. A
 spline is left cut, since one is cut where it creases. So is a seam that

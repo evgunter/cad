@@ -21,8 +21,8 @@ A clearance's deciding pair has three spellings:
 
 Each projection picks its own fields and its own names for the two
 points, the distance and the parameter point. A field added to the
-witness (a seat, say: CLEARTAIL
-`clearance-violated-verdict-names-its-pair-by-bare-keys`) reaches
+witness (a seat, say:
+`engine-refusals-give-no-recourse-and-name-raw-node-ids`) reaches
 none of them until each is edited by hand.
 
 ## Repair shape

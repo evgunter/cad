@@ -38,11 +38,9 @@
 //! verdict is reachable on those edges exactly while the margin lies
 //! in `(K·ε/2, K·ε)` — a blend a few `K·ε` in radius — and the
 //! under-determined verdict (margin under ε) needs a headroom under
-//! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses first WHEN `K ≥ 2`:
-//! the octave is one because the band's own width is; at any run with
-//! `K < 2` the same rod reaches the under-determined verdict through
-//! the door (`CAD_AMBIGUITY_K`, any finite `K > 1` is legal). And the
-//! corner ball's arcs take the same path with a DIFFERENT arm: on a
+//! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses
+//! first at every admitted `K` ([`geom_core::tolerance::K_FLOOR`]). And
+//! the corner ball's arcs take the same path with a DIFFERENT arm: on a
 //! slim wedge the arc's extent `r·θ` is shorter than `r_band`, the
 //! margin is `≈ θ²·r/2`, and both non-determinate verdicts are reached
 //! at an ordinary radius with no scaling — measured in
@@ -426,7 +424,7 @@ fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> B
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "{what}: the escalation names the metered predicate"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
@@ -627,6 +625,37 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
     }
 }
 
+/// **A flat a metre across is told apart from a ball `3·Kε` in radius at
+/// the vertex they share alone**: every face of the die with each edge
+/// rounded at that radius, asked whether it is `Embedded`. A cell that
+/// parts a flat from its corner's octant is a few radii wide, far under the
+/// share of the flat the walk's depth floor stops at. The pair needs about
+/// 240 splits past the floor at an ε of 1e-9 and 720 at 1e-12, the most any
+/// body measured has. Red where the question may take fewer
+/// (`topo::clearance`'s `FINE_SPLITS`).
+#[test]
+fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
+    let die = sweep::test_support::finished("die", cube::<f64>(1.0, tol()), tol());
+    let out = fillet_edges(
+        &die,
+        &query::all_edges(&die),
+        3.0 * band().escalate(),
+        tol(),
+    )
+    .expect("the die at r = 3·Kε builds");
+    let of = out.body.geometric();
+    let faces = of.body().faces().map(|(k, _)| k).collect();
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let verdict = topo::clearance::embedded(&of, faces, band(), budgets).verdict;
+    assert!(
+        matches!(verdict, topo::clearance::Embedding::Embedded),
+        "{verdict:?}"
+    );
+}
+
 /// **The contact recourse is followable at each site kind it names.**
 /// Plane support: the die refused at `r = 1.5·Kε` builds at `3·Kε`
 /// (the margin grows with the radius), every contact edge intrinsic.
@@ -769,7 +798,7 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
     });
     let spent = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     let contact = intrinsic_edges(&out.body);
     assert_eq!(
@@ -778,7 +807,7 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
     );
     let finish = crate::contact_edge_must_carry::finish_spend(
         &out.body,
-        geom_brep::WedgeRead::SecondOrder.key(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         tol(),
     );
     assert_eq!(
@@ -867,7 +896,7 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
 #[cfg(feature = "probe")]
 pub(crate) fn finish_spend(
     body: &Body<geom_core::Probe>,
-    predicate: &str,
+    predicate: geom_core::Predicate,
     tol: geom_core::Tol,
 ) -> usize {
     geom_core::k_stats::start_recording();

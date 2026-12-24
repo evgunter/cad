@@ -291,8 +291,8 @@ fn labelled_as_one_undo(session: &mut DocSession, op: SessionOp, text: &str) -> 
 
 /// **A refused creation applies no label**, whether the door refuses
 /// before its run (an extrude of a node that is no profile) or the run
-/// refuses inside it (a profile of a zero-radius circle, which the edit
-/// door refuses): nothing is committed, the label included, no history state
+/// refuses inside it (a profile of a circle split into one arc, which the
+/// edit door refuses): nothing is committed, the label included, no history state
 /// is recorded and no evaluation is requested.
 #[test]
 fn a_refused_creation_applies_no_label() {
@@ -307,7 +307,7 @@ fn a_refused_creation_applies_no_label() {
             distance: common::len(0.01),
         },
         SessionOp::AddProfile {
-            loops: vec![common::unclosed_loop()],
+            loops: vec![common::one_arc_circle()],
         },
     ];
     for op in refused {
@@ -549,8 +549,11 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         SessionOp::AddRevolve {
             profile,
             // An axis written in the profile's own frame.
-            axis_through: common::len2([0.03, 0.0]),
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                common::len2([0.03, 0.0]),
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(core::f64::consts::PI),
         },
         "turned",

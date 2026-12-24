@@ -2,8 +2,9 @@
 id: the-spline-chart-arms-read-an-uncharged-f64-cut
 kind: issue
 title: A spline chart's arms are read off an f64 cut with no rounding charge
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -50,3 +51,11 @@ points, held about the control box's middle, and computed at `f64` as
 if exact. `Patch::net` now carries no bound at all (`Tracked` is gone),
 so the door this row found missing has nothing to carry. Closing the row
 is its owner's call.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`[simple.conditioned]` in `docs/DESIGN.md` (ratified after this row was
+filed) rules that at `f64` nothing charges, pads or estimates float
+rounding. The charge that this row asks for is one of those, and the
+cut is a convex blend of control data, so it needs no re-posing either
+(the section above).
