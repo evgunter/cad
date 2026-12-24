@@ -55,3 +55,6 @@ Pre-note (orchestrator, unblinded). Bilateral: the feet on the log (MINOR both);
 PR 10340: k7 served claude-opus-5-6; output 57,908 tokens, cache read 10,997,152, cache write 454,924, cost $7.00. Blind coding done (`pr-10340/coding.md`): tally 0; six defects bilateral; unilateral A (R1) 1 MINOR and 4 NOTE, unilateral B (R2) 2 MINOR and 2 NOTE.
 **EXCLUDED from the tally by rule 6(e)**: n6 was cut short. The machine's build slot held it up, and the orchestrator asked it to finish before its 20 mutants had run. Recorded all the same. Cause: three local reviewers on one 4-core machine with one build slot, because cloud machines were refused.
 PR 10328: both reviewers (p5, v1) got the same "bring it to an end" message at 10:20Z. Whether that truncated either is read from their reports.
+
+PR 10462: fix pass 08:23Z (read by the lane ~08:46Z) to 10:51Z, new head b1af4e3b87. t8 re-reads points 1 to 3 from 10:52Z.
+PR 10553 (`ellipse(c, along, a, b)`): single, reviewer d5 again, from 10:35Z at db4468a79f. PR 10480's fix pass sent 09:04Z.
