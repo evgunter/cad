@@ -2097,15 +2097,20 @@ impl<S: Decide<Value = S>> Trim<S> {
         }
         let mut chains = chains.into_iter();
         let mut outer = sheet.trim(chains.next()?, piece_visits)?;
-        outer.arms = chart.value_view().screw_span().and_then(|one| {
-            let floor = |x: S| {
-                x.structure_ends()
-                    .map(geom_core::Ends::pair)
-                    .map_or(f64::NAN, |(lo, _)| lo)
-            };
-            let one = Surface::Nurbs(std::sync::Arc::new(one));
-            crate::chart_region::spline_chart_arms(&one, SPLINE_TRIM_ARM, floor, band).ok()
-        });
+        outer.arms = chart
+            .screw_arms(|| {
+                let one = Surface::Nurbs(std::sync::Arc::new(chart.value_view().screw_span()?));
+                let floor = |x: S| {
+                    x.structure_ends()
+                        .map(geom_core::Ends::pair)
+                        .map_or(f64::NAN, |(lo, _)| lo)
+                };
+                let (u, v) =
+                    crate::chart_region::spline_chart_arms(&one, SPLINE_TRIM_ARM, floor, band)
+                        .ok()?;
+                Some((floor(u.get()), floor(v.get())))
+            })
+            .map(|(u, v)| (InfSpeed::new(S::from_f64(u)), InfSpeed::new(S::from_f64(v))));
         outer.with_rings(cells, chains.collect(), band)
     }
 

@@ -539,6 +539,8 @@ pub struct NurbsSurface<T: Real> {
     rects: Option<Arc<RectMemo>>,
     /// PROTOTYPE: the exact screw this net stands for.
     screw: Option<Screw>,
+    /// PROTOTYPE: a screw's two inf-side arms, read once for every copy.
+    screw_arms: Arc<OnceLock<Option<(f64, f64)>>>,
 }
 
 /// PROTOTYPE. **The exact screw a net stands for**: its `v = v0` row
@@ -603,6 +605,7 @@ impl<T: Real> core::fmt::Debug for NurbsSurface<T> {
             area_floor: _,
             rects: _,
             screw: _,
+            screw_arms: _,
         } = self;
         f.debug_struct("NurbsSurface")
             .field("knots_u", knots_u)
@@ -648,6 +651,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
             area_floor: OnceLock::new(),
             rects: None,
             screw: None,
+            screw_arms: Arc::default(),
         })
     }
 
@@ -864,6 +868,7 @@ impl<T: Real> NurbsSurface<T> {
             area_floor: OnceLock::new(),
             rects: None,
             screw: None,
+            screw_arms: Arc::default(),
         }
     }
 
@@ -896,6 +901,7 @@ impl<T: Real> NurbsSurface<T> {
             self.weights.walked(walk),
         );
         out.screw = self.screw;
+        out.screw_arms = Arc::clone(&self.screw_arms);
         out
     }
 
@@ -916,10 +922,37 @@ impl<T: Real> NurbsSurface<T> {
     /// net is no screw's.
     #[must_use]
     pub fn screw_span(&self) -> Option<Self> {
+        let (d0, d1) = self.knots_v.structure_f64_interim().domain();
+        self.screw_span_at(0.5 * (d0 + d1))
+    }
+
+    /// PROTOTYPE. A screw's two inf-side arms: `read` once, and served to
+    /// every copy of the net after.
+    pub fn screw_arms(&self, read: impl FnOnce() -> Option<(f64, f64)>) -> Option<(f64, f64)> {
+        *self.screw_arms.get_or_init(read)
+    }
+
+    /// PROTOTYPE. How far from the axis a screw's flat section may reach:
+    /// the farthest of its poles, whose hull holds it.
+    pub fn screw_reach(&self) -> Option<f64>
+    where
+        T: SpanLocate,
+    {
+        let k = self.screw?;
+        let (nu, nv) = self.control_counts();
+        let mut far = 0.0_f64;
+        for i in 0..nu {
+            let p = &self.control[i * nv];
+            far = far.max((p.x.point_value()? - k.axis.0).hypot(p.y.point_value()? - k.axis.1));
+        }
+        Some(far + k.err)
+    }
+
+    /// PROTOTYPE. A screw's net over the one `v` span holding `v`.
+    pub fn screw_span_at(&self, v: f64) -> Option<Self> {
         self.screw?;
         let kv = self.knots_v.structure_f64_interim();
-        let (d0, d1) = kv.domain();
-        let span = kv.span_at(0.5 * (d0 + d1))?;
+        let span = kv.span_at(v)?;
         let (a, b) = (kv.knots()[span.index()], kv.knots()[span.index() + 1]);
         let (nu, nv) = self.control_counts();
         let p = kv.degree();
@@ -1683,7 +1716,6 @@ impl NurbsSurface<Interval> {
     pub fn without_rect_memo(&self) -> Self {
         Self {
             rects: None,
-            screw: None,
             ..self.clone()
         }
     }

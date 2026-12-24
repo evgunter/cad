@@ -231,23 +231,31 @@ fn read_capped<T: Decide>(
     if screw_floor(&on_chart, q.map(Real::without_tangent)).is_some_and(|d| d > band.escalate()) {
         return Reading::OffCarrier;
     }
-    let Some(cells) = bezier_cells(&on_chart) else {
+    // A screw's point stands beside the rows at its own height alone, so
+    // only the spans about it are cut, and a trim's ring, which would ask
+    // for the rest, is none of a screw wall's here.
+    let one_loop = body.proven_face(face).loops().count() == 1;
+    let near = on_chart
+        .screw()
+        .filter(|_| one_loop)
+        .zip(q.z.point_value())
+        .and_then(|(k, z)| {
+            let (d0, d1) = on_chart.knots_v_f64_interim().domain();
+            let v = k.param((d0, d1), z);
+            let pad = 1e-6 * (d1 - d0);
+            let (a, b) = ((v - pad).clamp(d0, d1), (v + pad).clamp(d0, d1));
+            let first = on_chart.screw_span_at(a)?;
+            let mut cells = bezier_cells(&first)?;
+            if b > first.knots_v_f64_interim().domain().1 {
+                cells.extend(bezier_cells(&on_chart.screw_span_at(b)?)?);
+            }
+            Some(cells)
+        });
+    let Some(near) = near.or_else(|| bezier_cells(&on_chart)) else {
         return Reading::Unsettled(None);
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
+    let Some(trim) = Trim::of(body, face, chart, &near, caps.pieces, band) else {
         return Reading::Unsettled(None);
-    };
-    // A screw's point stands beside the rows at its own height alone.
-    let near: Vec<Patch<T::Value>> = match (on_chart.screw(), q.z.point_value()) {
-        (Some(k), Some(z)) => {
-            let v = k.param(on_chart.knots_v_f64_interim().domain(), z);
-            cells
-                .iter()
-                .filter(|c| c.rect.v.0 - 1e-6 <= v && v <= c.rect.v.1 + 1e-6)
-                .cloned()
-                .collect()
-        }
-        _ => cells.clone(),
     };
     carrier_walk(
         &on_chart,
@@ -255,7 +263,7 @@ fn read_capped<T: Decide>(
         q.map(Real::without_tangent),
         band,
         caps,
-        |rect| trim.place(&cells, rect, band),
+        |rect| trim.place(&near, rect, band),
     )
 }
 

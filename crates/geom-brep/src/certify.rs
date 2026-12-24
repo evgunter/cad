@@ -3611,9 +3611,53 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::curve_face::spline_face::SplineFaceRefusal,
     > {
         use crate::curve_face::spline_face::{SpanCarrier, isolate, settle};
+        if screw_misses(carrier, params, chart, band) {
+            return Ok(Vec::new());
+        }
         let isolated = isolate(&SpanCarrier::of(carrier), params, chart, band)?;
         settle(carrier, chart, &isolated, band)
     }
+}
+
+/// PROTOTYPE. **Whether a circle or a line stays outside every distance
+/// from the axis a screw's flat section reaches**, or a level circle
+/// stands past the wall's ends: no meeting, with nothing searched.
+fn screw_misses<T: Decide>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    chart: &geom::NurbsSurface<T>,
+    band: Band,
+) -> bool {
+    let read = || -> Option<bool> {
+        let k = chart.screw()?;
+        let far = chart.screw_reach()? + 1e3 * band.zero();
+        match carrier {
+            Curve3::Circle(c) => {
+                let (o, a, r): (geom_core::Point3<T>, _, f64) =
+                    (c.frame().origin(), c.frame().axis(), c.radius().point_value()?);
+                if a.x.point_value()? != 0.0 || a.y.point_value()? != 0.0 {
+                    return None;
+                }
+                let off = (o.x.point_value()? - k.axis.0).hypot(o.y.point_value()? - k.axis.1);
+                let z = o.z.point_value()?;
+                let pad = 1e3 * band.zero();
+                Some((r - off).max(off - r) > far || z < k.z.0 - pad || z > k.z.1 + pad)
+            }
+            Curve3::Line { .. } => {
+                let at = |t: T| {
+                    let p = carrier.eval(t);
+                    Some((p.x.point_value()? - k.axis.0, p.y.point_value()? - k.axis.1))
+                };
+                let (a, b) = (at(params.0)?, at(params.1)?);
+                let e = (b.0 - a.0, b.1 - a.1);
+                let l2 = e.0 * e.0 + e.1 * e.1;
+                let t = if l2 > 0.0 { (-(a.0 * e.0 + a.1 * e.1) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                Some((a.0 + t * e.0).hypot(a.1 + t * e.1) > far)
+            }
+            _ => None,
+        }
+    };
+    read().unwrap_or(false)
 }
 
 /// **The spline foot** — the parameter of a point moved along a NURBS
