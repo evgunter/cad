@@ -428,10 +428,12 @@ mod tests {
     /// `v` partials reverse across the wall and nearly lie in its rim, so
     /// it bends to a radius near a millimetre there, its normal nowhere
     /// zero. At `m = 0.7` it bends so at its other rim, and the top's arm
-    /// is not that rim's. Held in boxes of rounding's width, as an `Interval`
-    /// loft holds it, it reads the same arm. Red where a normal's floor is read along its mean
-    /// direction alone, which reads none over a piece it turns across, and
-    /// where a cell whose own bound says it turns past a radian is not cut.
+    /// is not that rim's. Held in boxes of rounding's width, as an
+    /// `Interval` loft holds it, it reads the same arm. Red where a normal's
+    /// floor is read along its mean direction alone, which reads none over
+    /// a piece it turns across; where a second form's entry is not held to
+    /// its own vector's length; and where a span cell whose own bound lets
+    /// the normal turn a whole turn is not cut.
     #[test]
     fn a_wall_that_bends_hard_at_its_rim_reads_an_arm_there() {
         for m in [0.3078, 0.7] {

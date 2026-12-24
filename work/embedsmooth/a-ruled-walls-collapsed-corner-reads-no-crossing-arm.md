@@ -83,7 +83,7 @@ and not by its coefficients' exactness, and the rows above build.
 
 A wall ruled along a side that is one point is read with the vanishing
 factor divided out of the ruling, to whatever order it vanishes
-(`geom_core::spline::vanishing_ruling_pieces`, `PatchCell::divided`), so
+(`geom_core::spline::cell_second_quotients_and_ruled`, `PatchCell::divided`), so
 the cells at the corner bound their curvature. The lune rows and the
 loft past a full turn build with an unread edge refused at rest, and the
 first corner of the full turn's pinned vertex reads its arm.

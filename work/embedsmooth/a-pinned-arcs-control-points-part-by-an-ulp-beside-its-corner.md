@@ -34,7 +34,7 @@ about an ulp of the corner: over that stretch the ruling's direction is
 the rounding's. So the crossing arm reads nothing, or `2e-32` m, and that
 is the truth about the stored chart. No tighter bound helps: the
 quotient with the vanishing factor divided out
-(`geom_core::spline::vanishing_ruling_pieces`) reads these corners where
+(`geom_core::spline::cell_second_quotients_and_ruled`) reads these corners where
 the control points are equal, as the first corner of the full turn is and
 reads. With an unread edge refused at rest these rims refuse.
 

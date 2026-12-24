@@ -78,10 +78,10 @@ the same bound read loose on a flat chart.
 **The first cure is built**, and part of the second:
 
 - A span cell at the points read is cut into quarters where it bounds no
-  curvature, and where its own bound lets the normal turn past a radian
-  (`ChartArmCells::arm_within`). A normal's floor is read along its hull's
-  point nearest zero as well as its mean direction, so far fewer cuts are
-  needed.
+  curvature, and where its own bound lets the normal turn a whole turn
+  across it (`ChartArmCells::arm_within`). A normal's floor is read along
+  its hull's point nearest zero as well as its mean direction, so far fewer
+  cuts are needed.
 - **Is the twisted loft's bend that sharp, or the bound loose?** Both, for
   the skinned scene's walls. Its least radius of curvature on the top rim,
   sampled, is 1.2 to 1.6 mm. The arm there now reads 0.4 to 0.8 mm at four
