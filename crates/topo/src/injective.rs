@@ -23812,6 +23812,7 @@ fn departure_of(
     kept: Option<[&kept::KeptCells; 2]>,
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces, kept);
+    if two { tlr_trace(x, y, near, band, faces, &got); }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -82473,3 +82474,44 @@ mod carrier_lap_rows {
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
     }
 }
+
+#[allow(clippy::all, clippy::pedantic, missing_docs)]
+fn tlr_trace(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band, faces: (&FacePoses, &FacePoses), got: &Outcome) {
+    use std::collections::BTreeSet;
+    static SEEN: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
+    let Ok(want) = std::env::var("TRACE") else { return };
+    let (fx, fy) = (format!("{:?}", x.face), format!("{:?}", y.face));
+    if !want.split(' ').any(|w| { let mut i = w.split(','); let (a, b) = (i.next().unwrap_or(""), i.next().unwrap_or("")); let m = |f: &str, k: &str| f == format!("FaceKey({k})"); (m(&fx, a) && m(&fy, b)) || (m(&fx, b) && m(&fy, a)) }) { return }
+    for p in [x, y] {
+        if let Ok(mut s) = SEEN.lock() { if s.insert(format!("{:?}", p.face)) {
+            println!("FACE {:?} {:?} extent {:?} loops {:?}", p.face, p.surface, p.boundary.extent, p.boundary.loops);
+            for (i, e) in p.boundary.edges.iter().enumerate() {
+                let c = e.over().map(|(c, t)| (match c { Curve3::Nurbs(n) => format!("domain {:?} closed", n.domain()), _ => String::new() }, format!("{:?}", c).split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_owned(), mid(t.0), mid(t.1)));
+                let us: Vec<_> = e.uses.iter().map(|u| (u.plus, u.image.as_ref().map(|im| im.map(|q| (mid(q.x), mid(q.y)))), u.iso.as_ref().map(|i| (i.held, mid(i.at))), u.curve.is_some())).collect();
+                println!("  e{i} {:?} {c:?} ends {:?} uses {us:?}", e.key, e.ends);
+            }
+        } }
+    }
+    let show = |p: &Piece<'_>, second: bool, f: &FacePoses| {
+        let zero = |z: &Presented<'_>| {
+            let n = match &z.zero { Zero::None => "None".to_owned(), Zero::Side(s, a) => format!("Side({s:?},{:?} v{:?} on{} par{})", a.edges, a.vertex, a.on_edges, a.params.is_some()), Zero::Past(s, a) => format!("Past({s:?},{:?})", a.edges),
+                Zero::Corner((s, a), (t, b)) => format!("Corner({s:?}{:?},{t:?}{:?})", a.edges, b.edges), Zero::Point(a, b, v) => format!("Point({a:?},{b:?},{v:?})"), Zero::Through(s, a, v) => format!("Through({s:?},{:?},{v:?})", a.edges),
+                Zero::Curve(s, c) => format!("Curve({s:?},{:?} past{:?} run{})", c.along.edges, c.past, c.run.is_some()) };
+            format!("{n}{}", if z.corner { " corner" } else { "" })
+        };
+        TL.with(|t| t.borrow_mut().clear());
+        let at = match present(p, &near.side(second), &near.vertices, band, &Poses::of(f)) {
+            Ok(q) => format!("[{}]", q.pieces().iter().map(|z| zero(z)).collect::<Vec<_>>().join(" + ")),
+            Err(e) => format!("ERR {e:?} at{:?}", TL.with(|t| t.borrow().clone())) };
+        let ed: Vec<_> = p.local.edges.iter().map(|&i| p.boundary.edges[i].key).collect();
+        format!("{:?} {at} local {ed:?} {:?} toward{:?}", p.face, p.local.vertices, p.toward)
+    };
+    let d = |a: (f64, f64)| (a.1 - a.0).log2().round();
+    if matches!(got, Outcome::Certified { .. }) { return }
+    let (arm, shared) = match got { Outcome::Split { arm, shared, .. } => (format!("{arm:?}"), *shared), o => (format!("END {o:?}"), SharedCell::Face(x.face)) };
+    println!("CELL w({},{})({},{}) near {:?}/{:?} {arm} {shared:?} || {} || {} @@ {:?} {:?} {:?} {:?}", d(x.u), d(x.v), d(y.u), d(y.v), near.edges.iter().map(|&(i, _)| x.boundary.edges[i].key).collect::<Vec<_>>(), near.vertices, show(x, false, faces.0), show(y, true, faces.1), x.u, x.v, y.u, y.v);
+}
+
+thread_local! { static TL: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) }; }
+#[inline(never)]
+fn tl(n: u32, u: Unpresented) -> Unpresented { TL.with(|t| t.borrow_mut().push(n)); u }
