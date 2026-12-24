@@ -93,10 +93,10 @@ fn span_in_box(c: &Curve3<f64>, (lo, hi): (f64, f64)) -> bool {
     })
 }
 
-/// A refusal's key: the band's zero, the door, `a`'s target, fat, the
+/// A refusal's key: the run's ε row ([`test_utils::eps_row`]), the door, `a`'s target, fat, the
 /// metres of arc, γ in degrees, the shift in ε, the lane and the row.
 type Listed = (
-    f64,
+    &'static str,
     &'static str,
     f64,
     bool,
@@ -126,49 +126,7 @@ fn named(fault: &MeetFault) -> Option<&'static str> {
 const REFUSING: &[(Listed, &str)] = &[
     (
         (
-            1e-12,
-            "circle",
-            1e4,
-            false,
-            -3.0,
-            5.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-12,
-            "circle",
-            1e4,
-            false,
-            -3.0,
-            30.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-12,
-            "circle",
-            1e4,
-            false,
-            0.3,
-            90.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -182,7 +140,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -196,7 +154,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -210,7 +168,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -224,7 +182,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -238,7 +196,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -252,7 +210,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -266,7 +224,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -280,7 +238,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -294,7 +252,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -308,7 +266,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -322,7 +280,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e6,
             false,
@@ -336,7 +294,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -350,7 +308,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -364,7 +322,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -378,7 +336,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -392,7 +350,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -406,7 +364,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -420,7 +378,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -434,7 +392,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -448,7 +406,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -462,7 +420,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -476,7 +434,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -490,7 +448,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "circle",
             1e9,
             false,
@@ -504,7 +462,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "line",
             1e4,
             false,
@@ -518,7 +476,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "line",
             1e4,
             true,
@@ -532,7 +490,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "line",
             1e6,
             true,
@@ -546,7 +504,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "line",
             1e9,
             true,
@@ -560,7 +518,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "line",
             1e6,
             false,
@@ -574,7 +532,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "line",
             1e9,
             false,
@@ -588,7 +546,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -602,7 +560,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -616,7 +574,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -630,7 +588,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -644,7 +602,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -658,7 +616,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -672,7 +630,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -686,7 +644,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -700,7 +658,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -714,7 +672,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -728,7 +686,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -742,7 +700,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e6,
             false,
@@ -756,7 +714,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -770,7 +728,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -784,7 +742,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -798,7 +756,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -812,7 +770,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -826,7 +784,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -840,7 +798,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -854,7 +812,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -868,7 +826,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -882,7 +840,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -896,7 +854,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -910,7 +868,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "circle",
             1e9,
             false,
@@ -924,7 +882,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -938,7 +896,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -952,7 +910,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -966,7 +924,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -980,7 +938,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -994,7 +952,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -1008,7 +966,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -1022,7 +980,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -1036,7 +994,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -1050,7 +1008,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
             false,
@@ -1064,9 +1022,177 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "circle",
             1e6,
+            false,
+            0.3,
+            90.0,
+            0.0,
+            "Interval",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e6,
+            false,
+            0.3,
+            90.0,
+            0.0,
+            "f64",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            -3.0,
+            5.0,
+            0.0,
+            "Interval",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            -3.0,
+            5.0,
+            0.0,
+            "f64",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            -3.0,
+            30.0,
+            0.0,
+            "Interval",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            -3.0,
+            30.0,
+            0.0,
+            "f64",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            -3.0,
+            90.0,
+            0.0,
+            "Interval",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            -3.0,
+            90.0,
+            0.0,
+            "f64",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            0.3,
+            5.0,
+            0.0,
+            "Interval",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            0.3,
+            5.0,
+            0.0,
+            "f64",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            0.3,
+            30.0,
+            0.0,
+            "Interval",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
+            false,
+            0.3,
+            30.0,
+            0.0,
+            "f64",
+            EdgePairPose::Basin.key(),
+        ),
+        super::arc_held_rows::TIP,
+    ),
+    (
+        (
+            "1e-6",
+            "circle",
+            1e9,
             false,
             0.3,
             90.0,
@@ -1078,175 +1204,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
-            "circle",
-            1e6,
-            false,
-            0.3,
-            90.0,
-            0.0,
-            "f64",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            -3.0,
-            5.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            -3.0,
-            5.0,
-            0.0,
-            "f64",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            -3.0,
-            30.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            -3.0,
-            30.0,
-            0.0,
-            "f64",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            -3.0,
-            90.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            -3.0,
-            90.0,
-            0.0,
-            "f64",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            0.3,
-            5.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            0.3,
-            5.0,
-            0.0,
-            "f64",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            0.3,
-            30.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            0.3,
-            30.0,
-            0.0,
-            "f64",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
-            "circle",
-            1e9,
-            false,
-            0.3,
-            90.0,
-            0.0,
-            "Interval",
-            EdgePairPose::Basin.key(),
-        ),
-        super::arc_held_rows::TIP,
-    ),
-    (
-        (
-            1e-6,
+            "1e-6",
             "circle",
             1e9,
             false,
@@ -1265,6 +1223,7 @@ const REFUSING: &[(Listed, &str)] = &[
 fn the_ladders_in_box_slice_reads_every_pose_rightly() {
     let band = band();
     let (eps, esc) = (band.zero(), band.escalate());
+    let row = test_utils::eps_row(eps);
     let iv = <Interval as Real>::from_f64;
     let imid = |x: Interval| {
         0.5 * (geom_core::test_support::RawEnds::lo(x) + geom_core::test_support::RawEnds::hi(x))
@@ -1360,8 +1319,18 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                                         "{what}: WRONG, met at {pts:?} (built through {t:?})"
                                     )),
                                     Err(fault) => {
-                                        let key = named(&fault).map(|row| {
-                                            (eps, door, target, fat, s, gamma, shift, lane, row)
+                                        let key = named(&fault).map(|row_of| {
+                                            (
+                                                row.as_str(),
+                                                door,
+                                                target,
+                                                fat,
+                                                s,
+                                                gamma,
+                                                shift,
+                                                lane,
+                                                row_of,
+                                            )
                                         });
                                         match key.and_then(|k| REFUSING.iter().find(|l| l.0 == k)) {
                                             Some(l) => met.push(l.0),
@@ -1380,7 +1349,7 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
     }
     let stale: Vec<_> = REFUSING
         .iter()
-        .filter(|l| l.0.0 == eps && !met.contains(&l.0))
+        .filter(|l| l.0.0 == row && !met.contains(&l.0))
         .collect();
     assert!(read > 0, "no pose read");
     assert!(

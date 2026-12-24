@@ -112,9 +112,9 @@ pub struct Parting<T: Real> {
     /// Each is a place where that curve stands twice the band's escalation
     /// or more off the other, or, where it never parts that far, as far as it
     /// does. A line and a conic have each their own places. Of two conics the
-    /// second's are the feet of the first's, which on a second conic beside a
-    /// first of a radius near the escalation can fall short of that
-    /// (`work/ovoid/a-tiny-circles-far-side-gives-its-neighbour-a-short-arc.md`).
+    /// second's are the feet of the first's. Beside a small circle or a
+    /// slanted ellipse those can fall short of that, or both on one side of
+    /// the touch (`work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md`).
     /// A place may lie past an end of its span, on the carrier.
     pub ends: [(T, T); 2],
 }
