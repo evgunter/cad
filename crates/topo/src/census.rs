@@ -15665,8 +15665,8 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            // The run is listed first, by each point read inside both, and
-            // what lies beside it after.
+            // The run is listed first, by its witness, and what lies
+            // beside it after.
             Some(m) if m.overlap => {
                 let alone = settled && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {

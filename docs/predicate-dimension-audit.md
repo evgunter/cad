@@ -2919,6 +2919,10 @@ Flagged, NOT fixed here (dispositions):
   - Undecided, it adds none, and **its escalation is handed on**: another
     member may add two, so the record rests on it. The answer does not,
     since an overlap no point is found in refuses by its ends.
+  - Every foot is placed before a point is read, though the points are read
+    only up to the first inside both spans. So a foot whose points come after
+    that one leaves its escalation where the record no longer rests on it: a
+    leaf refused that need not be, never one taken.
   - Logged, a chord that is an identity at the pair's own reading of an end
     and none at the foot would be a verdict at `f64` and nothing over a box.
 
