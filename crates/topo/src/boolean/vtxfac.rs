@@ -1023,23 +1023,34 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         }
         // An edge, or a divider's section of its face, leaving the vertex
         // reads its side by where it goes past it
-        // ([`super::sectors::departure_code`]); a bound with no departure
+        // ([`super::sectors::departure_code`]), off the pierced face or the
+        // bisector plane that stands in for it; a bound with no departure
         // by its direction, charged, refusing where the charge ties it.
-        let departs = match (
-            on_wall[k].or(on_wall[(k + n - 1) % n]),
-            s.carried.as_deref(),
-        ) {
-            (None, Some(carried)) => match &carried.end {
-                Some(span) => super::sectors::departure_code(
-                    span,
-                    pierced_surface,
-                    n_pierced,
-                    super::sectors::InBandDeparture::Refuses,
-                    band,
-                )?,
-                None => None,
-            },
-            _ => None,
+        let bisector = on_wall[k].or(on_wall[(k + n - 1) % n]);
+        let through = bisector.and_then(|plane| {
+            let along = plane.vec();
+            // A bound square to the plane names no seam in it, and needs none:
+            // its direction is clear of it.
+            geom_brep::curve_face::carrier_distance::plane_through(
+                p,
+                along,
+                along.cross(s.end),
+                band,
+            )
+        });
+        let against = match bisector {
+            Some(plane) => through.as_ref().map(|on| (on, plane.projected())),
+            None => Some((pierced_surface, n_pierced)),
+        };
+        let departs = match s.curve(super::sectors::Which::End).zip(against) {
+            Some((span, (against, outward))) => super::sectors::departure_code(
+                span,
+                against,
+                outward,
+                super::sectors::InBandDeparture::Refuses,
+                band,
+            )?,
+            None => None,
         };
         let unread = match departs {
             Some(_) => None,

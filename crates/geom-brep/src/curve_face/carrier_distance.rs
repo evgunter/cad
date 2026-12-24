@@ -332,7 +332,7 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
 
 /// The plane through `origin` with normal along `normal`, `reference` its
 /// seam. `None` where the frame is not decided.
-fn plane_through<T: Decide>(
+pub fn plane_through<T: Decide>(
     origin: Point3<T>,
     normal: Vec3<T>,
     reference: Vec3<T>,

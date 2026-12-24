@@ -6629,6 +6629,8 @@ mod cut_ray_rows {
 mod spline_charge_rows {
     #![allow(clippy::unwrap_used)]
 
+    use super::{OnReading, unproved_bend};
+    use geom_brep::claim::edge::EdgeRun;
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -6739,6 +6741,82 @@ mod spline_charge_rows {
             matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
             "{got:?}"
         );
+    }
+
+    /// **A bound whose curve no departure reads is charged for its own bend**:
+    /// a circle of radius 2 mm leaves the bump `1e-3` rad out of it and bends
+    /// back through it, out by at most 1 nm, inside the zero band. Its
+    /// tangent's rise over the face's lever alone clears the band, and reads
+    /// out where the same bound is straight.
+    #[test]
+    fn a_curve_bending_back_through_a_spline_face_is_not_read_by_its_tangent() {
+        let (b, face) = (band(), on_the_bump(lever()));
+        let straight = rising_at(1e-3);
+        let got = bound_code(&straight, Which::Start, &face, None, b);
+        assert_eq!(got.unwrap(), SideCode::Out);
+        let (at, along) = (Point3::new(0.5, 0.5, 1.1), straight.start);
+        let out = Vec3::new(-along.z, 0.0, along.x);
+        let radius = 2e-3;
+        let bent = |curve| {
+            let carried = BoundCarriers {
+                start: Some(curve),
+                end: None,
+                face: None,
+                at,
+                arm: None,
+            };
+            BoolSector {
+                carried: Some(std::sync::Arc::new(carried)),
+                ..straight.clone()
+            }
+        };
+        let arc = EdgeRun {
+            carrier: geom::Curve3::circle(
+                at - out * radius,
+                out.cross(along),
+                geom_core::Size::fixture(radius),
+                out,
+            ),
+            params: (0.0, 1.0),
+            from: geom_brep::curve_pair::SpanEnd::Start,
+        };
+        assert!((arc.carrier.deriv(0.0).normalize() - along).norm() < 1e-12);
+        let got = bound_code(&bent(arc), Which::Start, &face, None, b);
+        assert!(
+            matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+            "{got:?}"
+        );
+        let line = EdgeRun::along(at, geom_core::UnitVec3::squared(along), 0.1);
+        let got = bound_code(&bent(line), Which::Start, &face, None, b);
+        assert_eq!(got.unwrap(), SideCode::Out);
+    }
+
+    /// A tie's second order is no side of a curve whose departure was not
+    /// read ([`unproved_bend`]), and is one of a line, or where it says the
+    /// bound is on the face.
+    #[test]
+    fn a_second_order_side_stands_for_a_line_and_not_for_a_curve() {
+        let o = Point3::origin();
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let line = EdgeRun::along(o, geom_core::UnitVec3::squared(x), 1.0);
+        let arc = EdgeRun {
+            carrier: geom::Curve3::circle(o + y, x.cross(y), geom_core::Size::fixture(1.0), -y),
+            ..line.clone()
+        };
+        let tie = OnReading {
+            predicate: "row",
+            decided: geom_core::k_stats::decide_reported("row", geom_core::Margin::of(0.0), band())
+                .unwrap(),
+            by: crate::bound_side::TiedBy::Band,
+        };
+        let read = |code, tie, curve| unproved_bend(code, tie, curve, band()).is_ok();
+        for code in [SideCode::In, SideCode::Out] {
+            assert!(!read(code, Some(&tie), Some(&arc)), "{code:?}");
+            assert!(read(code, Some(&tie), Some(&line)), "{code:?}");
+            assert!(read(code, None, Some(&arc)), "{code:?}: no tie");
+            assert!(read(code, Some(&tie), None), "{code:?}: its curve read");
+        }
+        assert!(read(SideCode::On, Some(&tie), Some(&arc)));
     }
 }
 
