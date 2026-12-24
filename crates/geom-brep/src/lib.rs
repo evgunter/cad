@@ -54,6 +54,8 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
@@ -71,7 +73,6 @@ pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -293,7 +294,9 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
+pub use mapped::{
+    ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange, placed_ellipse,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, NewellRead, newell_plane};
 pub use nurbs_iso::IsoRow;
@@ -304,8 +307,8 @@ pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };
 pub use offset_fit::{
-    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb,
-    certify_minted, certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
+    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetLimb, certify_minted,
+    certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
     classified_at_run, fit_offset, fit_offset_at, fit_offset_spec, recertify_approx,
     recertify_approx_at, run_classification,
 };
@@ -321,17 +324,18 @@ pub use pair_section::{
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
     CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components, ConeTorusPose,
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
-    CylinderTorusPose, DoorForm, DoorPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow,
-    KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox,
-    PadsStop, PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian,
-    PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement,
-    Ring, SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
-    SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose,
-    SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence, TorusCoincidenceRead, TorusData,
-    TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose,
-    TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose,
-    coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds, line_tilt, pair_section,
-    plane_torus_closed_form, spline_pair_section, square_part, tori_coincide,
+    CylinderTorusPose, DoorForm, DoorPose, DoorReach, FaceEnds, FacesDeclined, FacesRead,
+    FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier,
+    NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide,
+    PieceUncovered, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch,
+    PtStance, RaySense, Reached, RegionPlacement, Ring, RingAngles, SectionComponent,
+    SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal,
+    SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf,
+    StStance, TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement,
+    TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding,
+    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
+    coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
+    square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -384,7 +388,9 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
-pub use section_circle::{SectionCircleRead, shared_section_circle};
+pub use section_circle::{
+    CrossingCircle, SectionCircleRead, crossing_section_circles, shared_section_circle,
+};
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_run::SharedRunRead;

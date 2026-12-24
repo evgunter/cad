@@ -56,7 +56,7 @@ pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
-pub(crate) use framed::{Frame, GraftIn, Uncountable};
+pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
@@ -126,6 +126,8 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// ([`EvalOptions::boolean_sweep`]), which no key hashes: what a run
     /// holds its prior to ([`PriorRefusal::Options`]).
     pub(crate) boolean_sweep: topo::SweepStrategy,
+    /// The allowance its refusals were made at ([`refusals_hold_at`]).
+    pub(crate) allowance: geom_core::WorkAllowance,
     /// **The run refused before building anything** ([`Self::refused_whole`]):
     /// every node carries one refusal the run raised up front — a
     /// tolerance conflict, a parameter box or a seed its scalar cannot
@@ -1826,6 +1828,7 @@ impl Evaluation<f64> {
             tolerance: tolerance_of(tol),
             lane: RunLane::default(),
             boolean_sweep: topo::SweepStrategy::Realized,
+            allowance: geom_core::WorkAllowance::ONE,
             whole_refusal: false,
             prior_refused: None,
             recomputed: order.len(),
@@ -3259,24 +3262,20 @@ impl NodeErrorKind {
     /// a failure is [`Evaluation::unfinished`]'s.
     #[must_use]
     pub fn is_unfinished(&self) -> bool {
-        match self {
+        match self.raised() {
             Self::ProfileReplay { error, .. } => error.is_unfinished(),
-            Self::MemberRefused { source, .. } => source.is_unfinished(),
             _ => false,
         }
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's and a blend's own site, a fold
-    /// step's refusal's. Empty for every other arm, and for a refusal
-    /// that cites no entity.
+    /// ([`SiteEntry`]): a boolean's and a blend's own site, read through
+    /// a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
-        match self {
+        match self.raised() {
             Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
-            Self::FoldStep { refusal, .. } => refusal.site(),
-            // A family refuses where its member did.
-            Self::MemberRefused { source, .. } => source.site(),
             _ => &[],
         }
     }
@@ -3974,6 +3973,138 @@ impl core::fmt::Display for NodeErrorKind {
 }
 
 impl NodeErrorKind {
+    /// **What this refusal holds of another**: the one list of the arms
+    /// that wrap a refusal. [`Self::raised`], [`Self::capped`] and
+    /// [`Self::carried`] read it, and what looks past a member or a step
+    /// reads [`Self::raised`], so nothing lists the arms again.
+    ///
+    /// Exhaustive, and a row reads each arm that is declared with a
+    /// refusal in it against what is answered here
+    /// (`wrapped_rows::every_arm_that_wraps_a_refusal_says_so`).
+    fn holds(&self) -> Holds<'_> {
+        match self {
+            Self::MemberRefused { source, .. } => Holds::Quoted(source),
+            Self::FoldStep { refusal, .. } => Holds::Quoted(refusal),
+            Self::Part { doc_ref, fault } => {
+                fault
+                    .carried_held()
+                    .map_or(Holds::Own(None), |(node, refusal, held)| {
+                        Holds::Carried(CarriedLevel {
+                            document: CarriedIn::Part { doc_ref, held },
+                            node,
+                            refusal,
+                        })
+                    })
+            }
+            Self::Mate(fault) => fault.carried().map_or(Holds::Own(None), |(node, refusal)| {
+                Holds::Carried(CarriedLevel {
+                    document: CarriedIn::ThisDocument,
+                    node,
+                    refusal,
+                })
+            }),
+            // The one operation whose questions read an allowance.
+            Self::Shell(refusal) => Holds::Own(refusal.capped()),
+            Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
+                Holds::Own(findings.capped())
+            }
+            Self::Expr { .. }
+            | Self::Profile(_)
+            | Self::RepeatedProfile { .. }
+            | Self::ProfileReplay { .. }
+            | Self::ProfileLaneReplay { .. }
+            | Self::Trace(_)
+            | Self::Extrude(_)
+            | Self::Revolve(_)
+            | Self::Tube(_)
+            | Self::Split(_)
+            | Self::ContactCarry { .. }
+            | Self::Blend { .. }
+            | Self::Boolean { .. }
+            | Self::Transform(_)
+            | Self::Mirror(_)
+            | Self::Motion(_)
+            | Self::Skin { .. }
+            | Self::Loft(_)
+            | Self::PathSweep(_)
+            | Self::MissingInput { .. }
+            | Self::UnresolvedRead { .. }
+            | Self::SelectResolve { .. }
+            | Self::ToleranceConflict { .. }
+            | Self::ParamBox { .. }
+            | Self::Seed { .. }
+            | Self::RecordRefused
+            | Self::RecordMispaired(_)
+            | Self::WrongOperand { .. }
+            | Self::EmptyOperand { .. }
+            | Self::PastSessionBox { .. }
+            | Self::MemberOutOfRange { .. }
+            | Self::TwoBinders { .. }
+            | Self::YieldsNothing { .. }
+            | Self::IndexCount { .. }
+            | Self::IndexCountOutOfRange { .. }
+            | Self::NoSuchPiece { .. }
+            | Self::PieceShape { .. }
+            | Self::DegenerateDirection { .. }
+            | Self::NonFiniteDirection { .. }
+            | Self::UnderflowedDirection { .. }
+            | Self::Band(_)
+            | Self::MissingSlot { .. }
+            | Self::Escalated { .. }
+            | Self::MeasureEscalated { .. }
+            | Self::PlacementAxisEscalated { .. }
+            | Self::PoseDirectionEscalated { .. }
+            | Self::PoseRead { .. }
+            | Self::PoseDegenerate { .. }
+            | Self::PoseScalar { .. }
+            | Self::CountOutOfRange { .. }
+            | Self::UnschedulableCycle
+            | Self::Naming(_)
+            | Self::ShellLaneUnsupported { .. }
+            | Self::WitnessBifurcation(_)
+            | Self::SpaceMismatch { .. }
+            | Self::CrossingUnverified { .. }
+            | Self::MeasureRefUnreadable { .. }
+            | Self::MeasureNonFinite { .. }
+            | Self::MeasureNotParallel { .. }
+            | Self::MeasureUnsupported(_)
+            | Self::PayloadExpr { .. }
+            | Self::AssertionDimension { .. }
+            | Self::AxisPiece { .. } => Holds::Own(None),
+        }
+    }
+
+    /// **The refusal itself, where this one quotes it**: a family's at
+    /// one member and a fold's at one step are the same node's refusal
+    /// with the place added, so what repairs them, or answers them, is
+    /// read off the refusal inside. Any other kind is its own.
+    #[must_use]
+    pub fn raised(&self) -> &Self {
+        let mut kind = self;
+        while let Holds::Quoted(inner) = kind.holds() {
+            kind = inner;
+        }
+        kind
+    }
+
+    /// **The cap this refusal reached** (DESIGN `[failure]`), or `None`
+    /// where more work is not what it lacks: what a caller reads to run
+    /// again at a larger [`EvalOptions::allowance`]. A refusal that holds
+    /// another answers for it, whether it quotes it ([`Self::raised`]) or
+    /// carries another node's ([`Self::carried_chain`]), since a part is
+    /// evaluated under its instancing run's allowance.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        let mut kind = self;
+        loop {
+            kind = match kind.holds() {
+                Holds::Own(capped) => return capped,
+                Holds::Quoted(inner) => inner,
+                Holds::Carried(level) => level.refusal.kind(),
+            };
+        }
+    }
+
     /// **The refusal this one carries, when it carries one**: the node
     /// that raised it and the refusal itself — the exception written
     /// over this type's `Display`, as a value.
@@ -3982,17 +4113,21 @@ impl NodeErrorKind {
     /// node's refusal, and one whose product was poisoned carries the refusal of
     /// the node that poisoned it, in the REFERENCED document's id space; a mate whose
     /// placer's own row cannot state its refusal carries the placer's,
-    /// in the mate's document. One step only: a surface reads the whole
+    /// in the mate's document. A refusal that quotes one of the two
+    /// ([`Self::raised`], a family of instances at one member) carries
+    /// what it carries. One step only: a surface reads the whole
     /// chain through [`NodeErrorKind::carried_chain`].
-    ///
-    /// Every other arm holds no [`NodeRefusal`]; the two that forward a
-    /// fault enum ask that enum, whose own reading is exhaustive.
     #[must_use]
     pub fn carried(&self) -> Option<(RecipeNodeId, &NodeRefusal)> {
-        match self {
-            Self::Part { fault, .. } => fault.carried(),
-            Self::Mate(fault) => fault.carried(),
-            _ => None,
+        self.carries().map(|level| (level.node, level.refusal))
+    }
+
+    /// The level this refusal carries. A mate's is in the document this
+    /// refusal was raised in, said as [`CarriedIn::ThisDocument`].
+    fn carries(&self) -> Option<CarriedLevel<'_>> {
+        match self.raised().holds() {
+            Holds::Carried(level) => Some(level),
+            Holds::Own(_) | Holds::Quoted(_) => None,
         }
     }
 
@@ -4033,6 +4168,18 @@ impl NodeErrorKind {
             next: CarriedChain::step(self, CarriedIn::ThisDocument),
         }
     }
+}
+
+/// **What a refusal holds of another** ([`NodeErrorKind::holds`]).
+enum Holds<'a> {
+    /// None: the refusal is its own, with the cap it reached, if it
+    /// reached one.
+    Own(Option<geom_core::descent::Capped>),
+    /// The same node's, at one part of its work, which its sentence
+    /// quotes.
+    Quoted(&'a NodeErrorKind),
+    /// Another node's, which its sentence points at.
+    Carried(CarriedLevel<'a>),
 }
 
 /// **Which document a carried refusal's node is in.** A node number
@@ -4125,20 +4272,13 @@ impl<'a> CarriedChain<'a> {
     /// in the part; a mate's is in `outer`, the document `kind` itself
     /// was raised in.
     fn step(kind: &'a NodeErrorKind, outer: CarriedIn<'a>) -> Option<CarriedLevel<'a>> {
-        let (node, refusal, document) = match kind {
-            NodeErrorKind::Part { doc_ref, fault } => {
-                let (node, refusal, held) = fault.carried_held()?;
-                (node, refusal, CarriedIn::Part { doc_ref, held })
-            }
-            _ => {
-                let (node, refusal) = kind.carried()?;
-                (node, refusal, outer)
-            }
-        };
-        Some(CarriedLevel {
-            document,
-            node,
-            refusal,
+        let level = kind.carries()?;
+        Some(match level.document {
+            CarriedIn::ThisDocument => CarriedLevel {
+                document: outer,
+                ..level
+            },
+            CarriedIn::Part { .. } => level,
         })
     }
 }
@@ -4592,6 +4732,27 @@ pub struct EvalOptions {
     /// enters no key: a run under it is the same run at any budget.
     /// [`DEFAULT_MEMBER_BUDGET`] by default.
     pub member_budget: u64,
+    /// **What the run lets each of the kernel's questions spend**
+    /// (DESIGN `[failure]`): a work factor, at least 1, times every cap
+    /// it reaches, which today are the offset fit's two
+    /// (`geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP` and
+    /// `OFFSET_FIT_WORK`). A node that reached a cap says so
+    /// ([`NodeErrorKind::capped`]), and a run at a larger factor may
+    /// answer it.
+    ///
+    /// It decides whether a node has a value, never which, so it enters
+    /// no key and the document records none: a run at one factor reads a
+    /// prior made at another. A prior serves values alone, so a node it
+    /// refused is asked again under this run's allowance, whatever that
+    /// is, and a node it answered keeps its answer at a smaller one. A
+    /// build of record ([`evaluate_recorded`]) is no prior: what it
+    /// refused stays refused in the run bound to it, so one that refused
+    /// anything is the record of runs at its own allowance alone
+    /// ([`RecordMispairing::Options`]), and one that answered everything
+    /// is the record of a run at any.
+    ///
+    /// [`geom_core::WorkAllowance::ONE`] by default.
+    pub allowance: geom_core::WorkAllowance,
     /// **Whether a refused operation is asked what builds in its place**:
     /// a blend too big for its face then says the size that fits
     /// ([`crate::FailureLever::Slot`]), found by building blends, up to
@@ -4612,13 +4773,13 @@ pub struct EvalOptions {
 pub const DEFAULT_MEMBER_BUDGET: u64 = 65_536;
 
 /// **What stops a run the kernel starts on its caller's behalf**: the
-/// caller's cancel token and member budget together
-/// ([`EvalOptions::member_budget`]). A door that builds the options of
+/// caller's cancel token, member budget and work allowance together
+/// ([`EvalOptions::member_budget`], [`EvalOptions::allowance`]). A door that builds the options of
 /// the evaluations it runs (a drive's leaves, a stackup's passes, a
-/// clearance replay) takes one from its caller, so a cancel or a budget
+/// clearance replay) takes one from its caller, so what
 /// the caller set reaches every evaluation inside it. A door handed
 /// whole [`EvalOptions`] takes the token alone: its options carry the
-/// budget.
+/// rest.
 #[derive(Debug, Clone)]
 pub struct Stop {
     /// The caller's token: canceling it cancels every evaluation the
@@ -4626,26 +4787,32 @@ pub struct Stop {
     pub cancel: CancelToken,
     /// The member budget each evaluation the door runs is held to.
     pub member_budget: u64,
+    /// What each evaluation the door runs lets a question spend.
+    pub allowance: geom_core::WorkAllowance,
 }
 
 impl Default for Stop {
-    /// A token nobody else holds, and [`DEFAULT_MEMBER_BUDGET`]: a run
-    /// whose caller states neither.
+    /// A token nobody else holds, [`DEFAULT_MEMBER_BUDGET`], and every
+    /// cap as its question states it: a run whose caller states none of
+    /// them.
     fn default() -> Self {
         Self {
             cancel: CancelToken::new(),
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
         }
     }
 }
 
 impl Stop {
-    /// `cancel`, at the one default budget ([`DEFAULT_MEMBER_BUDGET`]).
+    /// `cancel`, at the one default budget ([`DEFAULT_MEMBER_BUDGET`])
+    /// and allowance.
     #[must_use]
     pub fn canceled_by(cancel: &CancelToken) -> Self {
         Self {
             cancel: cancel.clone(),
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
         }
     }
 
@@ -4655,16 +4822,18 @@ impl Stop {
         Self {
             cancel: cancel.clone(),
             member_budget: opts.member_budget,
+            allowance: opts.allowance,
         }
     }
 
-    /// `opts`, held to this stop's budget, and searching for no remedy
-    /// ([`EvalOptions::remedies`]): the door reads its runs for its own
+    /// `opts`, held to this stop's budget and allowance, and searching for no
+    /// remedy ([`EvalOptions::remedies`]): the door reads its runs for its own
     /// answer, and nobody is shown their refusals' levers.
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
             member_budget: self.member_budget,
+            allowance: self.allowance,
             remedies: false,
             ..opts
         }
@@ -5174,6 +5343,7 @@ impl Default for EvalOptions {
             #[cfg(any(test, feature = "test-support"))]
             computing_twist: None,
             member_budget: DEFAULT_MEMBER_BUDGET,
+            allowance: geom_core::WorkAllowance::ONE,
             remedies: true,
         }
     }
@@ -5418,12 +5588,20 @@ pub enum RecordMispairing {
     /// The record decided at another tolerance.
     Tolerance,
     /// The record was built over other options: another parameter box,
-    /// symbols, a seed, or another computing frame.
+    /// symbols, a seed, another computing frame, or, where it refused
+    /// anything, another [`EvalOptions::allowance`].
     Options,
     /// The document instantiates a part, and the record crossed the
     /// document seam over no resolver where the run has one, or over one
     /// where the run has none: the parts it built are not the run's.
     Resolver,
+}
+
+impl RecordMispairing {
+    /// Which options [`Self::Options`] is about, as every sentence that
+    /// says it does.
+    pub(crate) const WHICH_OPTIONS: &str = "(a parameter box, symbols, a seed, a computing \
+        frame, or another work factor, larger or smaller, where the record refused anything)";
 }
 
 impl core::fmt::Display for RecordMispairing {
@@ -5443,9 +5621,10 @@ impl core::fmt::Display for RecordMispairing {
                  another document under the part's pin",
             ),
             Self::Tolerance => f.write_str("the build of record decided at another tolerance"),
-            Self::Options => f.write_str(
-                "the build of record was built over other options (a parameter box, symbols, \
-                 a seed or a computing frame)",
+            Self::Options => write!(
+                f,
+                "the build of record was built over other options {}",
+                Self::WHICH_OPTIONS
             ),
             Self::Resolver => f.write_str(
                 "the build of record crossed the document seam over no resolver where this \
@@ -5490,6 +5669,20 @@ pub enum PriorRefusal {
     Table,
 }
 
+/// **Whether refusals made at `made_at` are a run's at `run`**: at the
+/// same allowance alone. The allowance decides whether a node has a
+/// value and never which, so an answer serves a run at any, and a
+/// refusal, of whatever kind, serves none at another: which refusal a
+/// node ends in can move with the work it was allowed, and a refusal's
+/// reader is told the factor it was made at. The one spelling for a store that
+/// serves refusals ([`PriorRefusal::of`]), for a build of record, whose
+/// refused nodes its runs refuse unasked ([`RecordBinding::of`]), and for
+/// a prior's part, whose row holds what the part refused
+/// ([`parts::PartStore::enter`]).
+fn refusals_hold_at(made_at: geom_core::WorkAllowance, run: geom_core::WorkAllowance) -> bool {
+    made_at == run
+}
+
 /// **What a run holds its prior to** ([`PriorRefusal::of`]): the
 /// document it is of, the options an op reads and no key hashes, and the
 /// expression table its values were built under. An evaluation's own
@@ -5502,11 +5695,16 @@ pub(crate) struct PriorSeat {
     twist: Option<[u64; 7]>,
     symbols: bool,
     boolean_sweep: topo::SweepStrategy,
+    /// The allowance its refusals were made at, where it serves any: a
+    /// drive's store does, and a refusal holds only for the allowance
+    /// that made it. `None` for an evaluation, which serves values alone.
+    refused_at: Option<geom_core::WorkAllowance>,
     table: Option<u64>,
 }
 
 impl PriorSeat {
-    /// The seat of runs of `doc` at `opts` under the table `table`.
+    /// The seat of a store that serves runs of `doc` at `opts` under the
+    /// table `table`, their refusals among what it serves.
     pub(crate) fn of(doc: &Doc<ProfileProgram>, opts: &EvalOptions, table: Option<u64>) -> Self {
         Self {
             document: doc.id(),
@@ -5514,6 +5712,7 @@ impl PriorSeat {
             twist: RunLane::of(opts).twist,
             symbols: opts.symbols,
             boolean_sweep: opts.boolean_sweep,
+            refused_at: Some(opts.allowance),
             table,
         }
     }
@@ -5525,6 +5724,7 @@ impl PriorSeat {
             twist: prior.lane.twist,
             symbols: prior.lane.symbols,
             boolean_sweep: prior.boolean_sweep,
+            refused_at: None,
             table: prior.sym_table,
         }
     }
@@ -5573,6 +5773,9 @@ impl PriorRefusal {
                 computing_twist: _,
             // Decides how far the run gets, never a value.
             member_budget: _,
+            // Compared where the prior serves refusals: it decides
+            // whether there is a value, never which.
+            allowance,
             // Read by a refusal alone, and no value is one.
             remedies: _,
         } = opts;
@@ -5581,6 +5784,12 @@ impl PriorRefusal {
             return Some(Self::Options);
         }
         if (prior.symbols, prior.boolean_sweep) != (*symbols, *boolean_sweep) {
+            return Some(Self::Options);
+        }
+        if prior
+            .refused_at
+            .is_some_and(|made_at| !refusals_hold_at(made_at, *allowance))
+        {
             return Some(Self::Options);
         }
         (!prior_under_this_table(prior.table)).then_some(Self::Table)
@@ -5679,7 +5888,8 @@ where
 /// `record` is a build of this run's input: the base-scalar evaluation
 /// of the same document, at the same version (its content pin, so it
 /// was run with [`EvalOptions::pin`]), at the same tolerance, over the
-/// same options with no seed ([`EvalOptions::of_record`]), that built
+/// same options with no seed ([`EvalOptions::of_record`]), the
+/// allowance aside where the record refused nothing, that built
 /// something. A record that is not refuses every node
 /// ([`NodeErrorKind::RecordMispaired`], naming the first input it read
 /// otherwise). A record that did not complete built nothing at the
@@ -5832,6 +6042,16 @@ impl RecordBinding {
             return Err(RecordMispairing::Resolver);
         }
         let parts = Arc::new(record.parts.records());
+        // What the record refused, here or in a part, this run refuses
+        // before asking.
+        let refused_any = record
+            .nodes
+            .values()
+            .any(|r| matches!(r, NodeResult::Failed(_)))
+            || parts::refused_any(&parts);
+        if refused_any && !refusals_hold_at(record.allowance, opts.allowance) {
+            return Err(RecordMispairing::Options);
+        }
         let failed = record
             .nodes
             .iter()
@@ -6499,7 +6719,8 @@ where
     let mut admission = Admission::new(&sched.order, opts.member_budget);
     let mut store = reached.is_none().then(|| {
         let store = parts::PartStore::<T>::new(opts.resolver.as_ref(), opts.boolean_sweep, tol)
-            .with_symbols(opts.symbols);
+            .with_symbols(opts.symbols)
+            .with_allowance(opts.allowance);
         #[cfg(any(test, feature = "test-support"))]
         let store = store.with_twist(opts.computing_twist);
         store
@@ -6559,6 +6780,7 @@ where
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         remedies: opts.remedies.then_some(cancel),
         parts: &entry.reached,
         lane: wire::LaneEnv {
@@ -6732,6 +6954,7 @@ where
         tolerance: tolerance_of(tol),
         lane: RunLane::of(opts),
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         whole_refusal: false,
         prior_refused,
         order,
@@ -7029,6 +7252,7 @@ where
         tolerance: tolerance_of(tol),
         lane: RunLane::of(opts),
         boolean_sweep: opts.boolean_sweep,
+        allowance: opts.allowance,
         whole_refusal: true,
         prior_refused,
         order,
@@ -10475,6 +10699,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
     }
 }
+
+#[cfg(test)]
+mod wrapped_rows;
 
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]

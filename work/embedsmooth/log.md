@@ -766,3 +766,4 @@ the door (`Decide::free_identity`): only a zero that the identity test
 proves may settle such a margin. The class: a margin whose number and
 expression are two different reals must never reach the read door.
 Expected order: wide-touch lands before crease-ends.
+- 2026-12-24 (from BOXFINISH, PR 10533): `CreaseCloses` says whether a crease's faces close at each end, and no longer at which order; `CloseOrder`, added on 2026-12-23 (`3c4a092471`), is gone. The order is how the reader proved its sign and no fact of the edge: a box may halve an end piece that its member reads whole, and the slope halves with it, so the two answered at two orders. Only tests read it. A reader that needs the order at the vertex has to decide it there.

@@ -190,3 +190,56 @@ Shape 2 above, in its simplest pose. `one_arc_pair` asks each box for two bounda
 - **A corner of both.** The sheet `z = 0.2xy` against `z = x − y/2`, `y ∈ [0, 1.5]`, sharing the corner `(0, 0)`: `section_cert_spline_pair_rows::a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses`. The corner reading (`ssi/pair.rs` `PairCorner`) already holds that cell's section to one monotone arc, which may serve as the end's box.
 
 On the shared edge two coordinates are held, which leaves three equations in two unknowns, so a root there wants a test of its own.
+
+## 2026-12-24: two straight lofts stacked on each other stop here
+
+An ordinary union reaches shape 1. Two lofts of square sections, one
+standing on the other with the same square at the rim, refuse at the first
+of the rim's straight edges, at ε 1e-6, 1e-9 and 1e-12, in either order.
+That makes this row P0:
+
+- below, squares of half-width 1, 1.3, 1 at `z = 0, 0.5, 1`; above, 1, 1.2,
+  1 at `z = 1, 1.5, 2` (a crease at the rim);
+- below, 0.7, 0.9, 1; above, 1, 1, 0.9, at the same heights.
+
+`EdgeUndescribed { failure: Intersection, cause: DescriptionUncertified {
+error: PlaneNurbs(TubeNotOneArc { rungs: 20, cause: AlongSide { chart: 0 }
+}) }, fitted: false }`
+
+(`rungs` is 15 at 1e-6.) The rule that a wall's row within ε of its partner
+is the edge (`one_arc.rs`, `side_piece`) reads the one-chart tube, and does
+not reach this one: measured on main at `b3444ddeb2`, which has it.
+
+**Why the tube is asked at all.** The rim is a row on a domain side of both
+walls, and such a rim is certified as a shared row with no tube
+(`crates/topo/src/pcurves/mint.rs`, `seam_intersection`). Both images here
+are read as those rows (`Pcurve::IsoLine`, `v = 1` and `v = 0`). But
+`IntersectionDraft::of` (`crates/geom-brep/src/certify.rs`) keeps an edge's
+own carrier only where it is curved, and draws a straight edge again as a
+chord over `[0, length]`; `IntersectionDraft::shared_row` states no row over
+a chord. So a straight rim goes to the tube and a round one does not. A fix
+has to state the row over the interval that its two images were read on: the
+low-first edge's own is `[−2, 0]`, against the chord's `[0, 2]`.
+
+A boss whose rim lies on part of a side of the wall below, or on the end
+of one, refuses the same way at 1e-9 (`rungs` 18 and 17). The same lofts with rounded
+corners have no straight edge at the rim, and unite
+(`crates/sweep/tests/walls_that_share_a_side.rs`,
+`a_round_loft_stacked_on_another_unites`).
+
+**They no longer stop here (2026-12-24).** The describer asks for the
+shared row over the edge's own carrier and interval, whatever the
+carrier's shape (`IntersectionDraft::shared_row`), so the straight rim is
+certified as a row of both walls and the tube is not asked. The first pose
+unites at ε 1e-6, 1e-9 and 1e-12 in both orders, and so does the second
+(`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`). The
+second is a shallow crease and not smooth: the walls' slopes at the rim are
+0.118 and 0.093. This row is P3 again: what is left of it is the rim that is
+a row of one wall only, and the end on two charts' sides, and neither has a
+consumer.
+
+A boss on part of a side is certified the same way
+(`a_shared_row_is_certified_per_wall.rs`,
+`a_straight_rim_on_both_walls_rows_is_a_certified_shared_row`), but its
+union, past the describer now, stops at the interior-loop guard
+(`CurvedPairUnsupported { site: InteriorLoopGuard }`).
