@@ -461,7 +461,7 @@ fn run_status_round_trips_its_json_and_keeps_its_key_bytes() {
             node: RecipeNodeId::new(0, id),
             outcome,
             verdicts: Vec::new(),
-            standing: Vec::new(),
+            named: Vec::new(),
         })
         .collect(),
     }

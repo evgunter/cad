@@ -21,3 +21,8 @@ exact ruled spline. Its sibling is
 The file is committed as
 `crates/step-import/tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp`,
 pinned to this refusal.
+
+**A second file** (PR 10508, 2026-12-24): `FreeCAD/FreeCAD` @
+`984d1a33846a`, `data/examples/Schenkel.stp` (CATIA V5; CC-BY-SA-4.0; sha256
+`69df4cb83831`) refuses at `#3438`. It holds four `SURFACE_OF_REVOLUTION`s
+too, so it needs `a-surface-of-revolution-is-refused-at-import` as well.

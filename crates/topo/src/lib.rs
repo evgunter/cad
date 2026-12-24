@@ -159,6 +159,8 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+#[cfg(test)]
+mod admission_family_rows;
 pub mod attach;
 pub mod body;
 pub mod boolean;
@@ -197,6 +199,7 @@ pub mod euler_kill;
 pub mod euler_ring;
 #[cfg(test)]
 pub(crate) mod euler_theorem;
+pub(crate) mod face_balls;
 pub(crate) mod face_boundary;
 pub mod face_boxes;
 pub mod face_normal;
@@ -798,8 +801,8 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
-        straight_barrel,
+        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
+        barrel_solid_windowed, barrel_volume, straight_barrel,
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
@@ -1899,10 +1902,11 @@ pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
 pub use boolean::{
-    ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, EdgeJoinRead,
-    FaceReadingRead, FactoredCrossingRead, FanRead, GermJoinRead, InsertRead, InteriorCutRead,
-    NodeRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead,
-    SectorPairRead, SplineKnownRead, StretchReadingRead, TraceRead, VertexGlueRead, ZipRead,
+    ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, CrossingsApartRead,
+    EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanRead, GermJoinRead, InsertRead,
+    InteriorCutRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead,
+    ReduceRead, SectionCertRead, SectorPairRead, SplineKnownRead, StretchReadingRead, TraceRead,
+    VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
 pub use carve::{CarveError, NotOneSolid};

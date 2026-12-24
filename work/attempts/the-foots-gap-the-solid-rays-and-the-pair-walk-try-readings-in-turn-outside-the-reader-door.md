@@ -433,7 +433,6 @@ them were not bisected. (BOXFINISH read-door lane)
   and `point_touch`'s `PAIRS`, with `separation`'s two and the blend's
   `STRIP_FACES` (by reading). What a caller of that door owes is that no
   reading taken for one pair is kept for a later one to use.
-
 - 2026-12-24 — **Cut in two (ATTEMPTS).** The pair walk is
   `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`.
   This row keeps the readers that catch an undecided reading outside the

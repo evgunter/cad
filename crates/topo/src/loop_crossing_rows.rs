@@ -10,6 +10,7 @@
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom::Curve3;
+use geom_core::k_stats::{Bracket, CandidateRead};
 use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
 
 use crate::cell::Cell;
@@ -90,9 +91,19 @@ fn sheet_at<T: AtRestPolicy>(
     outline: &[(f64, f64)],
     arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let f = T::from_f64;
+    let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
+    sheet_through(&corners, arcs)
+}
+
+/// [`sheet`] through corners of a scalar.
+fn sheet_through<T: AtRestPolicy>(
+    outline: &[(T, T)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
     let tol = tol();
     let f = T::from_f64;
-    let p = |k: usize| Point3::new(f(outline[k].0), f(outline[k].1), f(0.0));
+    let p = |k: usize| Point3::new(outline[k].0, outline[k].1, f(0.0));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
@@ -268,6 +279,54 @@ fn a_vertex_on_an_edge() {
     crosses("the notch run through", &body, &among);
 }
 
+/// The candidates of the arm's search named on `body`'s record, each with
+/// what its reading came to, and whether an escalation is on it.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn named<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> (Vec<CandidateRead>, bool) {
+    let bracket = Bracket::open();
+    let _ = arm(body);
+    let log = bracket.finish();
+    let site = crate::loop_crossing::LOOP_EDGE_PAIRS.site();
+    let reads = log
+        .marks
+        .iter()
+        .filter(|m| m.site == site)
+        .filter_map(|m| m.candidate().map(|(read, _)| read));
+    (reads.collect(), !log.escalations.is_empty())
+}
+
+/// **What the search of a loop's edges leaves of a pair.** A tip on a slab
+/// stands, on the two faces, for each of its two edges. One past the band's
+/// edge leaves nothing, though the boxes hand it on. Over a box that
+/// straddles that edge each leaves its escalation, which is the cue to split
+/// the leaf, and a name that says it was not decided.
+///
+/// Red with the undecided pair read clear and dropped with its escalation, or
+/// named as one that stands.
+#[test]
+fn a_loops_pair_is_clear_or_named_for_what_was_read() {
+    use CandidateRead::{Stands, Undecided};
+    let edge = Band::linear(tol()).unwrap().escalate();
+    let (apart, ..) = sheet(&tip_on_a_slab(1.1 * edge), &[]);
+    assert_eq!(named(&apart), (vec![], false), "apart");
+    let (touching, ..) = sheet(&tip_on_a_slab(0.0), &[]);
+    assert_eq!(named(&touching), (vec![Stands; 4], false), "touching");
+    let mut straddling: Vec<_> = tip_on_a_slab(0.0)
+        .into_iter()
+        .map(|(x, y)| (Interval::from_bounds(x, x), Interval::from_bounds(y, y)))
+        .collect();
+    straddling[4].1 = Interval::from_bounds(2.0 + 0.995 * edge, 2.0 + 1.005 * edge);
+    let (straddling, _, edges) = sheet_through(&straddling, &[]);
+    assert_eq!(named(&straddling), (vec![Undecided; 4], true), "straddling");
+    undecided(
+        "straddling",
+        &straddling,
+        &edges.iter().copied().map(Cell::Edge).collect::<Vec<_>>(),
+        |why| matches!(why, SelfMeetingUnread::Escalated(_)),
+    );
+}
+
 /// **Two vertices at one place on two point keys**: as
 /// [`a_vertex_on_an_edge`], the edge split there.
 #[test]
@@ -420,6 +479,88 @@ fn a_shared_run() {
         &body,
         &[over(e[0], e[4]), on(v[4], e[0]), on(v[5], e[0])],
     );
+}
+
+/// **A run along which the two edges tilt** within the band's zero: an
+/// arm's foot, `0.4` zeros over the slab's top at one end and as far under it
+/// at the other, a millimetre long and a metre. The slab's top runs on past
+/// both ends, off the foot's line by zeros. A touch along the run and at
+/// both ends, whichever edge the loop reads first. Red where a run is one
+/// only of two edges that are one line over their whole lengths: the metre's
+/// foot reads undecided, and the millimetre's loses its run.
+#[test]
+fn a_run_that_tilts() {
+    // The run and the foot's two corners on the slab's top, where the loop
+    // of ten corners starts at corner `from`.
+    let expected = |v: &[VertexKey], e: &[EdgeKey], from: usize| {
+        let to = |k: usize| (k + 10 - from) % 10;
+        let (foot, top) = (e[to(4)], e[to(8)]);
+        let [a, b] = crate::census::ordered(foot, top);
+        let on = |vertex| CensusContact::VertexOnEdge { vertex, edge: top };
+        [
+            CensusContact::EdgeEdgeOverlap { a, b },
+            on(v[to(4)]),
+            on(v[to(5)]),
+        ]
+    };
+    let off = 0.4 * Band::linear(tol()).unwrap().zero();
+    for width in [1e-3, 1.0] {
+        let mut foot = tip_on_a_slab(off);
+        foot.insert(5, (3.0 + width, 2.0 - off));
+        foot[6] = (5.0, 5.0);
+        for from in [0, 6] {
+            let turned: Vec<_> = (0..10).map(|k| foot[(k + from) % 10]).collect();
+            let label = format!("the foot, {width} wide, from corner {from}");
+            let (body, v, e) = sheet_at::<f64>(&turned, &[]);
+            touches(&label, &body, &expected(&v, &e, from));
+            let (body, v, e) = sheet_at::<Interval>(&turned, &[]);
+            touches(&label, &body, &expected(&v, &e, from));
+        }
+    }
+}
+
+/// **A run of two edges that each go on past the other's end, definitely
+/// tilted over their lengths, refuses by its corners.** Two jaws: the lower
+/// one's top ends a thousand zeros inside the upper one's foot, half a zero
+/// under it, and the foot rises away at `1e-4`. The meeting reader answers the
+/// run by its middle, the census's overlap does not
+/// ([`crate::census::line_overlap`]), so the middle is read as a meeting of
+/// two half-discs. That adds no crossing: at either end of the run one edge
+/// goes on along the other with the same tilt, read over that edge's whole
+/// length, so the corner there reads what the half-discs read, asserted by
+/// a face that names a corner. The loop itself stands apart, and the refusal
+/// is not owed (`work/restfront/a-loop-whose-edges-run-past-each-others-ends-in-band-refuses-as-crossing.md`).
+#[test]
+fn a_run_past_both_edges_ends_refuses_by_its_corners() {
+    let zero = Band::linear(tol()).unwrap().zero();
+    let (inner, slope) = (3.0 + 1e3 * zero, 1e-4);
+    let jaws = [
+        (3.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 6.0),
+        (0.0, 6.0),
+        (0.0, 2.0 + 0.5 * zero + slope * inner),
+        (inner, 2.0 + 0.5 * zero),
+        (4.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 2.0),
+        (3.0, 2.0),
+    ];
+    for from in [0, 4] {
+        let turned: Vec<_> = (0..10).map(|k| jaws[(k + from) % 10]).collect();
+        let (body, v, e) = sheet(&turned, &[]);
+        let to = |k: usize| (k + 10 - from) % 10;
+        let (foot, top) = (Cell::Edge(e[to(4)]), Cell::Edge(e[to(8)]));
+        let corners = [Cell::Vertex(v[to(5)]), Cell::Vertex(v[to(9)])];
+        crosses("the jaws", &body, &[foot, top, corners[0], corners[1]]);
+        let (words, _) = arm(&body);
+        assert!(
+            words.iter().any(|word| matches!(word,
+                ValidationError::LoopCrossesItself { parts, .. }
+                    if parts.iter().any(|part| corners.contains(part)))),
+            "a corner refuses, from corner {from}: {words:?}"
+        );
+    }
 }
 
 /// **The cone section's shape** refuses: a loop whose corner stands on
@@ -659,7 +800,7 @@ fn only_undecided<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> bool {
 // at f64 and Interval, calling the arm at its own bound
 fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
     let eps = tol().eps();
-    let fine = scalar == "Interval" && eps <= 1e-12;
+    let fine = scalar == "Interval" && eps <= test_utils::least_eps();
     // A circle, and an ellipse no circle: the two arms that read a pair of
     // coplanar conics.
     for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {
@@ -965,11 +1106,16 @@ fn the_census_finds_each_touch() {
     let mut foot = tip_on_a_slab(0.0);
     foot.insert(5, (5.0, 2.0));
     foot[6] = (5.0, 5.0);
+    let off = 0.4 * Band::linear(tol()).unwrap().zero();
+    let mut tilted = tip_on_a_slab(off);
+    tilted.insert(5, (5.0, 2.0 - off));
+    tilted[6] = (5.0, 5.0);
     for (label, profile) in [
         ("the tip", tip_on_a_slab(0.0)),
         ("the notch", NOTCH.to_vec()),
         ("two vertices", split),
         ("the foot", foot),
+        ("the tilted foot", tilted),
     ] {
         let body = prism::<f64>(&profile, 1.0, tol()).body;
         let (words, touches) = arm(&body);

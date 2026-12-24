@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::k_stats::{Bracket, MarkItem};
+use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
 use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::{
     ball_poled_z, brick, corners, extruded, finished, prism_on, sketch_from_axes,
@@ -67,7 +67,7 @@ fn standing(run: impl FnOnce()) -> BTreeMap<&'static str, Vec<[u32; 2]>> {
     run();
     let mut out: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for mark in bracket.finish().marks {
-        if let MarkItem::Stands(pair) = mark.item {
+        if let MarkItem::Named(CandidateRead::Stands, pair) = mark.item {
             out.entry(mark.site.name).or_default().push(pair);
         }
     }

@@ -292,8 +292,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                 crate::cover::edge_cover(body, e).ok().is_none_or(|cover| {
                     !cover
-                        .range_about(&circle)
-                        .0
+                        .nearest_about(&circle)
                         .ends()
                         .is_some_and(|x| x.lo() > reach)
                 }) && !own(body, e, glued, rim)
@@ -315,14 +314,13 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     });
                     match torus.as_ref().zip(core) {
                         Some((torus, core)) => {
-                            let reach = certified_hi(torus.range_about(&core).1) + pad;
+                            let reach = certified_hi(torus.farthest_about(&core)) + pad;
                             other.edges().any(|(e, _)| {
                                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                                 !crate::census::edge_is_circle(other, e)
                                     && crate::cover::edge_cover(other, e).ok().is_none_or(|edge| {
                                         !edge
-                                            .range_about(&core)
-                                            .0
+                                            .nearest_about(&core)
                                             .ends()
                                             .is_some_and(|x| x.lo() > reach)
                                     })
@@ -371,6 +369,17 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         // Clear where no reading glues the pair: it adds nothing to
         // `found` or `ones`, as a pair the boxes pass by adds nothing.
         read_candidate(GLUE_PAIRS, place, || {
+            // `none` where the pair holds no tangency either.
+            let mut tangent = |none| -> Result<CandidateRead, BooleanError> {
+                let (read, glue) = distinct(a, fa, b, fb, band)?;
+                let glue = glue.filter(|glue| !unglued(fa, fb, glue));
+                found.extend(glue.map(|glue| Some(GluedPair::distinct(fa, fb, glue))));
+                Ok(if read == CandidateRead::Clear {
+                    none
+                } else {
+                    read
+                })
+            };
             let read = match carrier_pair_decided(a, fa, b, fb, band) {
                 Ok(Ok(PairVerdict::One(verdict))) => {
                     ones.push((found.len(), fa, fb, verdict));
@@ -378,12 +387,12 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     Ok(CandidateRead::Stands)
                 }
                 Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
-                | Err(PairUnread::OutsideInventory) => {
-                    distinct(a, fa, b, fb, band).map(|(read, glue)| {
-                        let glue = glue.filter(|glue| !unglued(fa, fb, glue));
-                        found.extend(glue.map(|glue| Some(GluedPair::distinct(fa, fb, glue))));
-                        read
-                    })
+                | Err(PairUnread::OutsideInventory) => tangent(CandidateRead::Clear),
+                // Two spline faces not decided one are met like a kind the
+                // ladder does not describe. Neither reading says they part, so
+                // the pair is clear of nothing.
+                Ok(Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_))) => {
+                    tangent(CandidateRead::Unread)
                 }
                 // In band, or unread: left to the stage that meets the pair
                 // (module doc).
@@ -767,7 +776,8 @@ fn face_read(kind: geom::SurfaceKind, partner: &[geom::SurfaceKind]) -> bool {
 
 /// **The record a coincidence the section value decided is kept as**:
 /// the relation it decides and its own site. A cone's apex on its
-/// partner keeps none: it is a point of the section, a node or a touch,
+/// partner keeps none, nor does a coaxial sphere or torus through it
+/// (the coaxial door's root station at the apex): it is a point of the section, a node or a touch,
 /// not a relation of the two carriers. A touch carries no component
 /// there (`NoCarrier::ApexTouch`); a node's arcs are carried to it, and
 /// the apex, a vertex of the cone's face, is the vertex pierce's to mint
@@ -785,7 +795,7 @@ fn coincidence_site(
         C::TorusTorus => (Relation::Coaxial, Site::CoaxialTori),
         C::CylinderRadii => (Relation::SameRadius, Site::CrossingCylinders),
         C::CylinderAxesMeet => (Relation::AxesMeet, Site::CrossingCylinders),
-        C::ConeApex => return None,
+        C::ConeApex | C::SphereThroughApex | C::TorusThroughApex => return None,
     })
 }
 

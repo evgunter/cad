@@ -23,10 +23,15 @@
 //!   along; keyed by the germ's operand, its half-edge and the pair it
 //!   was read on, and held with the lane that read it ([`FootLane`]).
 //!
-//! A pair the value reads elsewhere in its pose (a closed form, or
-//! none) is handed to no reader as a section or a refusal, and the table
-//! says that it is one ([`SectionTable::read_elsewhere`]), so a reader can
-//! tell it from a pair no door read.
+//! A pair the value reads elsewhere in its pose is held as the value's
+//! own where its door lists the components on the value
+//! ([`geom_brep::ClosedDoor::on_the_value`]: a cone with a sphere or a
+//! torus on its axis, two cones of one aperture on parallel axes), its
+//! section or its refusal. Any other (two planes, two cones through one
+//! apex, a pair no reading classifies) is handed to no reader as a
+//! section or a refusal, and the table says that it is one
+//! ([`SectionTable::read_elsewhere`]), so a reader can tell it from a
+//! pair no door read.
 //!
 //! **Every ask leaves the decisions its answer stands on** ([`Kept`]),
 //! whichever ask took the reading: the door reads a pair and asks only for
@@ -79,7 +84,8 @@ struct Held<T: Real> {
     /// The pair's classification, on the first ask: the door's own, or
     /// the first reader's for a pair held unread ([`SectionReader::hold`]).
     /// Its section or its refusal, and `None` for a pair whose section the
-    /// value reads elsewhere ([`geom_brep::SectionRead::Elsewhere`]).
+    /// value reads elsewhere ([`geom_brep::SectionRead::Elsewhere`]) and
+    /// whose door lists no components on the value.
     read: Kept<Option<Result<PairSection<T>, SectionError>>>,
     /// The section read whole where its classification reaches
     /// ([`PairSection::read_whole`]), on the first read that needs its
@@ -115,12 +121,17 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
         self.read.get(
             || match geom_brep::pair_section(sa, sb, self.region, lane, self.band) {
                 Ok(geom_brep::SectionRead::Built(section)) => Some(Ok(section)),
-                Ok(geom_brep::SectionRead::Elsewhere(_)) => {
+                // A door that lists the pair's components on the value (a
+                // cone with a coaxial sphere or torus, two cones of one
+                // aperture on parallel axes) is held as the value's own:
+                // its pose read once, where the value decided it.
+                Ok(geom_brep::SectionRead::Elsewhere(door)) => {
+                    let read = door.on_the_value(sa, sb, self.region, self.band);
                     assert!(
-                        geom_brep::SplineImplicitPose::of(sa, sb).is_none(),
+                        read.is_some() || geom_brep::SplineImplicitPose::of(sa, sb).is_none(),
                         "the value builds every spline × implicit pair it holds"
                     );
-                    None
+                    read
                 }
                 Err(e) => Some(Err(e)),
             },
