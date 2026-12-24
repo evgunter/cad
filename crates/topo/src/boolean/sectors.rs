@@ -3777,7 +3777,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 /// at its pole, where the carrier has one tangent plane: a spindle's face,
 /// and a spline's where it has no normal, are refused before they have a
 /// sector ([`crate::sector_face::resolve`]).
-fn recorded_on<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> bool {
+pub(super) fn recorded_on<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> bool {
     let edge = s.carried.as_deref().and_then(|c| match which {
         Which::Start => c.start.as_ref(),
         Which::End => c.end.as_ref(),

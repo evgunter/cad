@@ -1890,15 +1890,32 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let mut given = Vec::with_capacity(from.len());
         let mut departed = Vec::new();
         let mut on = vec![None; from.len()];
+        let at = crate::link::Dir::of_bound(
+            dir.map(geom_core::Real::without_tangent),
+            reach.projected(),
+        )
+        .map_err(unreached)?;
+        // A bound the record puts on a sheet is on it, so what its
+        // direction stands off that sheet is the direction's error, and
+        // every reading of it below is charged that.
+        let own_sec = &secs_of(own)[own_idx];
+        let recorded: Vec<usize> = (0..from.len())
+            .filter(|&k| match from[k] {
+                Sheet::Sector(oi) => {
+                    super::sectors::recorded_on(own_sec, which, &secs_of(other)[oi])
+                }
+                Sheet::Held(_) => false,
+            })
+            .collect();
+        let off = cone.recorded_off(at, &recorded);
         // The sheets whose glued touch does not decide the bound: crossed
         // by the cone's parity as every sheet is, never its reference.
         let mut abstained = Vec::new();
         for (k, sheet) in from.iter().enumerate() {
-            let rd = cone.given_reading(k, band);
+            let rd = cone.given_reading(k, band).charged(off);
             let side = match sheet {
                 Sheet::Sector(oi) => {
                     let sheet = &secs_of(other)[*oi];
-                    let own_sec = &secs_of(own)[own_idx];
                     // The one rule past first order, across a glued
                     // touch where there is one
                     // ([`super::sectors::touch_or_departure`]).
@@ -2002,12 +2019,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
-        let at = crate::link::Dir::of_bound(
-            dir.map(geom_core::Real::without_tangent),
-            reach.projected(),
-        )
-        .map_err(unreached)?;
-        match cone.reads_tied_departed(at, &given, (&departed, &abstained), band) {
+        match cone.reads_tied_departed(at, &given, (&departed, &abstained), off, band) {
             Ok(Material::On(k)) if abstained.contains(&k) => Err(abstained_on(k, None)),
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),

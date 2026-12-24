@@ -146,6 +146,16 @@ pub(crate) mod metric {
             Self((p - q).norm())
         }
 
+        /// No distance.
+        pub(crate) fn none() -> Self {
+            Self(T::zero())
+        }
+
+        /// The greater of two distances, their signs dropped.
+        pub(crate) fn farther(self, other: Self) -> Self {
+            Self(self.0.abs().max(other.0.abs()))
+        }
+
         /// The distance itself, for rows that pin a constructor's value.
         #[cfg(test)]
         pub(crate) fn metres(self) -> T {
@@ -422,6 +432,11 @@ pub(crate) mod metric {
         /// where they leave one point known exactly, and up to the point's
         /// own width where it is known to a box, which over-charges.
         ByApexes(Band),
+        /// [`ConeReading::ByApexes`], the probe's direction known only to a
+        /// distance off, at its reach ([`super::Cone::recorded_off`]):
+        /// every decision's slack with that distance added, the ones that
+        /// do not read the probe included, which over-charges.
+        ByApexesOff(Band, T),
     }
 
     impl<T: Real> ConeReading<T> {
@@ -430,6 +445,7 @@ pub(crate) mod metric {
             match self {
                 Self::Every(rd) => rd,
                 Self::ByApexes(band) => Reading::apart(band, gap),
+                Self::ByApexesOff(band, off) => Reading::apart(band, gap + off),
             }
         }
     }
@@ -2441,6 +2457,28 @@ impl<T: Decide> Cone<T, Dir<T>> {
         Reading::apart(band, (self.sectors[k].apex - self.p).norm())
     }
 
+    /// **How far the direction `q` stands off the sheets its bound is
+    /// recorded on**: the farthest, at its reach, from the planes of the
+    /// sectors `recorded`; nothing where there are none.
+    ///
+    /// The glue's record puts the bound's edge on those sheets, so this
+    /// distance is an error of the direction, and not a side: a curve
+    /// fitted within ε of a sheet may leave it at a slope of ε over one
+    /// span of the fit, and the reach is many spans long. Every reading of
+    /// `q` is charged it ([`Cone::given_reading`]'s reading by its caller,
+    /// the cone's in [`Cone::reads_tied_departed`]). So the cone cannot
+    /// decide `q` off a sheet the record puts it on, and decides where `q`
+    /// lies in that sheet, or on which side of a sheet beside it, only
+    /// where the answer holds for a direction on the recorded sheets.
+    pub(crate) fn recorded_off(&self, q: Dir<T>, recorded: &[usize]) -> Distance<T> {
+        recorded
+            .iter()
+            .map(|&k| {
+                Distance::of_dir(q, self.sectors[k].outward, geom_brep::LeverSide::Above)
+            })
+            .fold(Distance::none(), Distance::farther)
+    }
+
     /// **Where the direction to `q` lies against a gathered cone's
     /// material** ([`Cone::gathered`]): [`Cone::reads_given`], every
     /// reading taken over the distance between the points it compares
@@ -2461,22 +2499,25 @@ impl<T: Decide> Cone<T, Dir<T>> {
         given: &[(usize, Sign)],
         band: Band,
     ) -> Result<Material, Unread<T>> {
-        self.reads_tied_departed(q, given, (&[], &[]), band)
+        self.reads_tied_departed(q, given, (&[], &[]), Distance::none(), band)
     }
 
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
-    /// by their bounds' departures ([`Cone::reads_given`]), and the
-    /// sectors `unreferenced` no parity arc's reference sector.
+    /// by their bounds' departures ([`Cone::reads_given`]), the
+    /// sectors `unreferenced` no parity arc's reference sector, and every
+    /// reading charged `off`, how far `q` stands off the sheets its bound
+    /// is recorded on ([`Cone::recorded_off`]).
     pub(crate) fn reads_tied_departed(
         &self,
         q: Dir<T>,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
+        off: Distance<T>,
         band: Band,
     ) -> Result<Material, Unread<T>> {
-        let rd = ConeReading::ByApexes(band);
+        let rd = ConeReading::ByApexesOff(band, off.metres_of());
         debug_assert_ne!(
-            self.closes(rd),
+            self.closes(ConeReading::ByApexes(band)),
             Some(false),
             "a gathered cone closes by construction"
         );
