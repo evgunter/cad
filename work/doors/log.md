@@ -303,3 +303,7 @@ AUTHOR's narrative is recoverable from
 - 2026-12-20 — (cross-program sitting) Worked `a-takeover-leaves-a-feature-on-a-mirror-of-the-copy-stale` (P1) while DOORS is `ready`, on branch `doors/mirror-of-copy-repoint`. The takeover's rounds ended one round early: a name read downstream of a chain body that did not evaluate in that round read as unmoved. Fixed in `take_over::rebinds_of`; the viewer row is un-ignored and an editor-core row pins it.
 
 - 2026-12-23 — (survey session, on request in chat) `the-viewer-cannot-author-a-sweep` went P0.
+
+- 2026-12-24 — **Picked up**, with BORDERS, EXCH, BAND and CPAIR, by one orchestrator session: each of the five is too small for one of its own (asked in chat). Dispatched `the-viewer-cannot-author-a-sweep` (P0; tier: single FULL, per this plan's posture). What the gesture looks like is the lane's to pick (plan, *User-visible choices are picked, not asked*). `a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it` (P1) goes to designers. (DOORS orchestrator)
+
+- 2026-12-24 — **Two P0s found by the designers on the combine-a-member fork, filed and dispatched as one unit** (`doors/lists-keep-their-entries`): `a-takeover-passes-over-a-family-a-list-shows-whole` and `adding-a-body-to-the-product-widens-a-member-read-to-its-family`. Both are wrong today through ordinary gestures, and both are owed whatever Ev answers on the fork. Tier: single FULL (a confident wrong picture and product). The unit does not build a list entry for "a family less one member", which is the question. (DOORS orchestrator)

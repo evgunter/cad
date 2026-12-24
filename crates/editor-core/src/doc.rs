@@ -873,7 +873,7 @@ pub struct Doc<P> {
         skip_serializing_if = "BTreeMap::is_empty",
         with = "crate::persist::strict::labels"
     )]
-    pub(crate) labels: BTreeMap<RecipeNodeId, crate::Label>,
+    pub(crate) labels: crate::kept::Table<RecipeNodeId, crate::Label>,
     /// **The product** (D10 `[operations]`): the one body the document
     /// delivers, read in the world, or none. Written only by
     /// [`crate::DocEdit::SetProduct`]; what reads the document from
@@ -881,11 +881,11 @@ pub struct Doc<P> {
     /// else. Absent from the wire while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<VarId>,
-    /// The tables derived from the nodes and the variables, once asked
-    /// for ([`crate::kept`]): never written, equal in every document and
+    /// The tables derived from the nodes, the variables and the names of
+    /// both, once asked for ([`crate::kept`]): never written, equal in every document and
     /// empty in a clone.
     #[serde(skip)]
-    pub(crate) kept: crate::kept::Kept,
+    pub(crate) kept: crate::kept::Kept<P>,
 }
 
 /// **Which of the document's own fields hold a [`StableName`]** — one
@@ -1300,7 +1300,7 @@ impl<P> Doc<P> {
             witnesses: BTreeMap::new(),
             metadata: BTreeMap::new(),
             appearance: AppearanceMap::new(),
-            labels: BTreeMap::new(),
+            labels: BTreeMap::new().into(),
             product: None,
             kept: crate::kept::Kept::default(),
         }
@@ -1788,6 +1788,26 @@ impl<P> Doc<P> {
             })
             .map(|(&id, _)| id)
             .collect()
+    }
+
+    /// **The first slot that reads `var`**, in document order, and its
+    /// node: what an unnamed variable is said by. It looks where
+    /// [`Self::slots`] does, so at no operand's slot.
+    pub fn first_reader(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let readers = self.kept.first_readers.get_or_init(|| {
+            crate::kept::derived();
+            let mut first = BTreeMap::new();
+            for (&id, node) in self.nodes.iter() {
+                for (slot, &read) in self.slot_rows(node) {
+                    first.entry(read).or_insert((id, slot));
+                }
+            }
+            first
+        });
+        readers.get(&var).copied()
     }
 
     /// **The variables whose definition reads `var`**, directly, in

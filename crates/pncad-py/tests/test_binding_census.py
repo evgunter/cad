@@ -965,8 +965,7 @@ BOUND_AS = {
     # rule at ONE spelling: the slot value is the `unnamed` arm of
     # `HitTestError`, built through the kernel's own `From`, so a
     # caller reads the same class, tag, `node`, `kind` and `body` in a
-    # slot as at a raise. Whether the slot deserves a class of its own
-    # is `work/bind/the-unnamed-slot-crosses-as-a-hit-test-error.md`.
+    # slot as at a raise.
     "UnnamedEntity": "HitTestError",
     # `NameLookupError` is those two doors' refusal of the WHOLE call —
     # the pairing, or the node's standing — and it crosses as the same
@@ -1829,7 +1828,8 @@ FAMILIES: dict[str, str] = {
     ),
     # The door came for the viewer, which draws what a hovered entity
     # gives a mate; a script asks the same of an entity it holds. The
-    # finding is `work/pydoor/python-evaluation-has-no-entity-pose-twin`.
+    # finding is in
+    # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
     "B-ENTITY-POSE": (
         "the plane, axis, point or direction a pose reads off a named "
         "entity — `select::entity_pose`, `None` where it gives none. "
@@ -1838,8 +1838,8 @@ FAMILIES: dict[str, str] = {
         "refusals, a `pncad.pyi` entry and one Python row asking a "
         "ring's face for its axis and a box's for none."
     ),
-    # The finding is
-    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
+    # The finding is in
+    # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
     "B-BOUNDARY-CORNERS": (
         "the ends of the edges round a named face, or of a named edge — "
         "`select::boundary_corners` and the `BoundaryEdge` it answers "
@@ -2809,6 +2809,8 @@ NOT_BOUND = {
     "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
     "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
     "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
+    "SpaceOf": f"{GAP}: B-READS what stands in a space, and which of those that read alike it is",
+    "SpaceIndex": f"{GAP}: B-READS every space by what stands in it",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -3176,8 +3178,8 @@ NOT_BOUND = {
     #
     # Not a `gap:`, for the reason the blend four are not: the debt is
     # a door projecting its arms' FIELDS, which is
-    # `work/bind/pncad-py-seven-doors-lack-field-projection.md`'s
-    # (the `path` door is one of the six it names), and not a missing
+    # `work/bind/a-python-path-error-carries-no-step-for-a-deferred-refusal.md`'s
+    # (it names the `path` door), and not a missing
     # binding for these five types. `ArcCheck` is the sixth, on the
     # same footing: `InconsistentArc`'s payload, crossing as the word
     # `inconsistent_arc` with its check left behind. `Gate`,
@@ -4202,6 +4204,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
+    "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
+    "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
@@ -4451,11 +4455,9 @@ MEMBERS_NOT_BOUND = {
     #
     # The EXPRESSION-PATH edit is neither: its payload is curated
     # (`ExprPath` is `EditError.path`) and the constructor is
-    # mechanical. What blocks it is its own refusal — `path_off_tree`
-    # renders the address through `Debug`, and the binding's prose
-    # gate panics on that, so the door would panic exactly where it is
-    # supposed to refuse. Filed as
-    # `work/pydoor/the-expression-path-edit-cannot-refuse-as-prose.md`.
+    # mechanical. It waits on the shape of its address, which is still
+    # a slot and is to change:
+    # `work/refs/set-expression-is-still-slot-addressed.md`.
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitness": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitnessBulk": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",

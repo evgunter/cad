@@ -209,9 +209,7 @@ impl From<StableName> for NameRef {
 // reports these impls as reading no field at all, and its own
 // blind-spot list says so
 // (`crates/test-utils/tests/hand_written_impl_census.rs`, which names
-// this file as the standing example; whether that verdict should
-// change is
-// `work/fixture/census-answers-no-field-read-for-a-walk-that-reads-a-field.md`).
+// this file as the standing example).
 // `Deref`, `AsRef` and `Borrow` are not in the group: each hands back
 // `&StableName`, so its return TYPE names the one field it projects
 // and there is no list that could be short.
@@ -228,9 +226,7 @@ impl From<StableName> for NameRef {
 // and are covered by nothing here. The group's scope is the impls
 // BELOW it, which is itself a hand-written list of impls no
 // declaration holds — a sixth walk added under `Ord` would inherit
-// this claim without being in it. Recorded rather than closed; the
-// closing instrument would be a per-impl population, which is
-// `work/fixture/the-per-impl-sight-anchor-is-a-suppression-list-that-shrinks.md`.
+// this claim without being in it. Recorded rather than closed.
 
 // The rendering a `NameRef` gave: the name, with no wrapper of
 // its own. Name digests are taken over this text.
