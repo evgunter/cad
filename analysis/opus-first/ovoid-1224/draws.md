@@ -60,3 +60,5 @@ PR 10462: fix pass 08:23Z (read by the lane ~08:46Z) to 10:51Z, new head b1af4e3
 PR 10553 (`ellipse(c, along, a, b)`): single, reviewer d5 again, from 10:35Z at db4468a79f. PR 10480's fix pass sent 09:04Z.
 
 PR 10328: v1 (R2) reported 2026-12-24 ~10:56Z, started ~07:57Z (178.4 min, 148,883 tokens in its last context, 128 tool uses), report bb0031463d on `ovoid/review-spheroid-v1`: NOT-MERGEABLE-AS-IS, 2/8/5, rubric 4/3/4. It says that it was brought to an end early (probes at the other two bands and whole suites per mutant not run), so by rule 6(e) this pair is excluded from the tally as well. Findings held until p5 (R1) reports.
+
+PR 10332: w9's second read at 11:01Z, APPROVE-WITH-FIXES (ee4eaec92): MAJOR settled; 1 MINOR (on main too) and 4 NOTE new. Last pass sent 11:05Z.
