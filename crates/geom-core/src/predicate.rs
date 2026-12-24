@@ -4065,7 +4065,7 @@ mod tests {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum Asked {
+        enum PredicateAsked {
             SideOfPlane,
             Transversality,
         }
@@ -5705,16 +5705,18 @@ mod tests {
             .expect_err("mid-band margin must be indeterminate");
         assert_eq!(err.predicate, None);
 
-        let named = err.with_predicate(Asked::SideOfPlane);
-        assert_eq!(named.predicate, Some(Asked::SideOfPlane.erased()));
+        let named = err.with_predicate(PredicateAsked::SideOfPlane);
+        assert_eq!(named.predicate, Some(PredicateAsked::SideOfPlane.erased()));
         // Margin and band pass through untouched.
         assert_eq!(named.margin, err.margin);
         assert_eq!(named.band, err.band);
 
         // Re-attaching replaces: the outermost predicate wins.
         assert_eq!(
-            named.with_predicate(Asked::Transversality).predicate,
-            Some(Asked::Transversality.erased())
+            named
+                .with_predicate(PredicateAsked::Transversality)
+                .predicate,
+            Some(PredicateAsked::Transversality.erased())
         );
     }
 
@@ -5744,7 +5746,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate(Asked::SideOfPlane);
+            .with_predicate(PredicateAsked::SideOfPlane);
         assert_eq!(
             named.to_string(),
             format!(
@@ -5763,7 +5765,7 @@ mod tests {
         let invalid = f64::NAN
             .sign_within(band)
             .expect_err("NaN margin must be indeterminate")
-            .with_predicate(Asked::Transversality);
+            .with_predicate(PredicateAsked::Transversality);
         // An unreadable margin names no tolerance — no smaller one
         // reads it — and the input check it wants first joins the levers
         // under the one label.
@@ -5782,7 +5784,7 @@ mod tests {
         let enclosure = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band,
-            predicate: Some(Asked::SideOfPlane.erased()),
+            predicate: Some(PredicateAsked::SideOfPlane.erased()),
             terminal_sliver: false,
         };
         // An enclosure straddling zero names no tolerance either (no
@@ -5971,7 +5973,7 @@ mod tests {
         let named = (-5e-9f64)
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
-            .with_predicate(Asked::SideOfPlane);
+            .with_predicate(PredicateAsked::SideOfPlane);
         let text = named
             .undecided("whether S", format_args!("Recourse: {}", "R"))
             .to_string();

@@ -352,7 +352,7 @@ mod tests {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum Asked {
+        enum ConstantAsked {
             AStationsShareAtSym,
         }
     }
@@ -526,7 +526,7 @@ mod tests {
             let literal = t0 + (t1 - t0) * Sym::lit(lit!(0.375));
             assert!(at.node() != literal.node(), "two DAG nodes");
             crate::k_stats::decide(
-                Asked::AStationsShareAtSym,
+                ConstantAsked::AStationsShareAtSym,
                 crate::predicate::Margin::of(at.sqrt() - literal.sqrt()),
                 band,
             )

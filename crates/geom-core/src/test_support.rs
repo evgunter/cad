@@ -416,14 +416,14 @@ pub mod twins {
 
         crate::decisions! {
             /// What these samples were taken under.
-            enum Asked {
+            enum SupportAsked {
                 P,
             }
         }
 
         fn sample(margin: f64, band: (f64, f64), outcome: SampleOutcome) -> MarginSample {
             MarginSample {
-                predicate: Asked::P.erased(),
+                predicate: SupportAsked::P.erased(),
                 margin,
                 band_zero: band.0,
                 band_escalate: band.1,
@@ -453,7 +453,7 @@ pub mod twins {
                 sample(0.0, linear, SampleOutcome::Definite(Sign::Zero)),
             ];
             let twins = Twins {
-                predicate: Asked::P.erased(),
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -472,7 +472,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(2.0, linear, POS), sample(1.0, linear, POS)];
             let twins = Twins {
-                predicate: Asked::P.erased(),
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -495,7 +495,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(5e-7, least(), POS)];
             let large = [sample(1.0, linear, POS), sample(9.0, linear, POS)];
             let _ = Twins {
-                predicate: Asked::P.erased(),
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }
@@ -509,7 +509,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(1.0, linear, POS), sample(2.0, linear, POS)];
             let _ = Twins {
-                predicate: Asked::P.erased(),
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }

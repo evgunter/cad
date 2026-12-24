@@ -279,7 +279,7 @@ impl std::error::Error for LeveredUnitError {}
 ///
 /// Three questions in this order, and the order is the point.
 ///
-/// 1. **Is the length a finite number?** Asked through the value
+/// 1. **Is the length a finite number?** UnitVecAsked through the value
 ///    channel every scalar has ([`is_finite_length`]): a finite value
 ///    less itself is exactly zero, while `∞ − ∞` and `NaN − NaN` are
 ///    the scalar's poison. No bracket is read and no threshold is
@@ -288,7 +288,7 @@ impl std::error::Error for LeveredUnitError {}
 ///    whose norm overflowed still ENCLOSES the truth, so it stays
 ///    sound and simply refuses later, where a `f64` would answer a
 ///    definite wrong sign).
-/// 2. **Did that length UNDERFLOW to zero?** Asked through the same
+/// 2. **Did that length UNDERFLOW to zero?** UnitVecAsked through the same
 ///    value channel ([`is_underflowed_length`](crate::is_underflowed_length)), against the largest
 ///    absolute component as the nonzero witness. Components below
 ///    ~1e-162 square to zero, so the norm is exactly zero for a
@@ -297,7 +297,7 @@ impl std::error::Error for LeveredUnitError {}
 ///    refusal that names the one thing about the input that is
 ///    false. The fact is the overflow arm's twin, not the zero arm's:
 ///    the model is outside the range its own arithmetic can measure,
-///    and the recourse is scale, not a different direction. Asked
+///    and the recourse is scale, not a different direction. UnitVecAsked
 ///    second because a poisoned or overflowed length makes its two
 ///    ratios non-finite for a different reason.
 /// 3. **Which side of zero is it on?** Through the scalar's own
@@ -964,7 +964,7 @@ mod tests {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum Asked {
+        enum UnitVecAsked {
             UnitVecTestLength,
         }
     }
@@ -1324,7 +1324,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let render = |margin: f64| {
             let i = crate::k_stats::decide(
-                Asked::UnitVecTestLength,
+                UnitVecAsked::UnitVecTestLength,
                 crate::predicate::Margin::of(margin),
                 band,
             )

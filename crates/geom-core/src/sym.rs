@@ -6068,7 +6068,7 @@ mod tests {
 
     crate::decisions! {
         /// What this module's rows decide.
-        enum Asked {
+        enum SymAsked {
             SymTest,
         }
     }
@@ -6094,7 +6094,7 @@ mod tests {
     }
 
     fn decides_zero(m: Sym<f64>) -> bool {
-        crate::k_stats::decide(Asked::SymTest, Margin::of(m), band()) == Ok(Sign::Zero)
+        crate::k_stats::decide(SymAsked::SymTest, Margin::of(m), band()) == Ok(Sign::Zero)
     }
 
     /// **Sine, cosine and tangent of a rational multiple of π fold where
@@ -8557,7 +8557,7 @@ mod reading_rows {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum Asked {
+        enum SymReadAsked {
             SymTest,
         }
     }
@@ -8570,7 +8570,7 @@ mod reading_rows {
     /// moves.
     fn proven_zero(m: Sym<f64>) -> bool {
         let before = session_counts().expect("a session").symbolic;
-        let _ = crate::k_stats::decide(Asked::SymTest, Margin::of(m), band());
+        let _ = crate::k_stats::decide(SymReadAsked::SymTest, Margin::of(m), band());
         session_counts().expect("a session").symbolic > before
     }
 

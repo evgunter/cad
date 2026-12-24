@@ -1724,7 +1724,7 @@ mod tests {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum Asked {
+        enum ProfileAsked {
             SymProfileTest,
         }
     }
@@ -1735,7 +1735,7 @@ mod tests {
 
     fn ask(m: Sym<f64>) {
         let band = crate::predicate::Band::linear(Tol::witness()).unwrap();
-        let _ = decide(Asked::SymProfileTest, Margin::of(m), band);
+        let _ = decide(ProfileAsked::SymProfileTest, Margin::of(m), band);
     }
 
     fn budget(max_terms: usize, max_degree: u32) -> SymBudget {
@@ -1930,7 +1930,11 @@ mod tests {
             };
             let (x, y) = (at("x", 1.0), at("y", 2.0));
             let band = crate::predicate::Band::linear(Tol::witness()).unwrap();
-            let _ = decide(Asked::SymProfileTest, Margin::of(x * y + y * x), band);
+            let _ = decide(
+                ProfileAsked::SymProfileTest,
+                Margin::of(x * y + y * x),
+                band,
+            );
         });
         assert!(out.walks.is_empty(), "{}", out.render());
     }

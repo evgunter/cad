@@ -1250,7 +1250,7 @@ mod period_rows {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum Asked {
+        enum PeriodAsked {
             T,
             TForward,
             TFwd,
@@ -1274,16 +1274,16 @@ mod period_rows {
         let tau = f64::tau();
         let period = Period::new(tau);
         assert!(matches!(
-            period.decide(Asked::T, 25.3 * tau, Margin::of, band()),
+            period.decide(PeriodAsked::T, 25.3 * tau, Margin::of, band()),
             Ok(25)
         ));
         assert!(matches!(
-            period.decide(Asked::T, -25.3 * tau, Margin::of, band()),
+            period.decide(PeriodAsked::T, -25.3 * tau, Margin::of, band()),
             Ok(-25)
         ));
         let half = Period::new(tau / 2.0);
         assert!(matches!(
-            half.decide(Asked::T, 3.5 * tau, Margin::of, band()),
+            half.decide(PeriodAsked::T, 3.5 * tau, Margin::of, band()),
             Ok(7)
         ));
     }
@@ -1490,11 +1490,15 @@ mod period_rows {
         use crate::{InfSpeed, SupSpeed};
         let band = band();
         let rates = (InfSpeed::new(1.0_f64), SupSpeed::new(1000.0));
-        const ARC_ROWS: (Asked, Asked, Asked) = (Asked::TForward, Asked::TChord, Asked::TSense);
+        const ARC_ROWS: (PeriodAsked, PeriodAsked, PeriodAsked) = (
+            PeriodAsked::TForward,
+            PeriodAsked::TChord,
+            PeriodAsked::TSense,
+        );
         let chord = |x: f64| crate::Vec3::new(x, 0.0, 0.0);
         let dt = 5e-11;
         assert!(matches!(
-            Extent::forward(Asked::TForward, 0.0, dt, rates.0, band),
+            Extent::forward(PeriodAsked::TForward, 0.0, dt, rates.0, band),
             Err(NotForward::Zero(_))
         ));
         let extent = Extent::forward_by_arc(ARC_ROWS, 0.0, dt, rates, chord(5e-8), band)
@@ -1594,7 +1598,7 @@ mod period_rows {
         let mark = Interval::from_f64(40.5 * f64::tau());
         let gap =
             (mark - Interval::from_f64(1e-10)).enclosure_hull(mark + Interval::from_f64(1e-10));
-        match Period::new(Interval::tau()).decide(Asked::T, gap, Margin::of, band()) {
+        match Period::new(Interval::tau()).decide(PeriodAsked::T, gap, Margin::of, band()) {
             Err(WalkStop {
                 miss: BranchMiss::OnMark(_) | BranchMiss::Undecided(_),
                 astride: Some([40, 41]),
@@ -1610,7 +1614,7 @@ mod period_rows {
         let mark = |at: f64| {
             let m = gap - at * tau;
             asked.borrow_mut().push(m);
-            crate::k_stats::decide(Asked::T, Margin::of(m), band())
+            crate::k_stats::decide(PeriodAsked::T, Margin::of(m), band())
         };
         let on = |k: i32, side: f64| f64::from(k) + side;
         let mut k = 0;
@@ -1667,7 +1671,7 @@ mod period_rows {
             let want = step_walk(gap, &walked);
             let got = Period::new(tau)
                 .decide(
-                    Asked::T,
+                    PeriodAsked::T,
                     gap,
                     |m| {
                         galloped.borrow_mut().push(m);
@@ -1708,12 +1712,12 @@ mod period_rows {
         };
         let period = Period::new(tau);
         assert!(matches!(
-            period.decide(Asked::T, (1e9 + 0.25) * tau, meter, band()),
+            period.decide(PeriodAsked::T, (1e9 + 0.25) * tau, meter, band()),
             Ok(1_000_000_000)
         ));
         assert!(asked.get() < 100, "{} marks", asked.get());
         assert!(matches!(
-            period.decide(Asked::T, -3e9 * tau, Margin::of, band()),
+            period.decide(PeriodAsked::T, -3e9 * tau, Margin::of, band()),
             Err(WalkStop {
                 miss: BranchMiss::Undecided(_),
                 astride: None
@@ -1730,8 +1734,8 @@ mod period_rows {
         let tau = f64::tau();
         let k = f64::from(i32::MAX);
         let period = Period::new(tau);
-        let up = period.decide(Asked::T, (k + 0.1) * tau, Margin::of, band());
-        let down = period.decide(Asked::T, -(k + 0.1) * tau, Margin::of, band());
+        let up = period.decide(PeriodAsked::T, (k + 0.1) * tau, Margin::of, band());
+        let down = period.decide(PeriodAsked::T, -(k + 0.1) * tau, Margin::of, band());
         assert!(matches!(up, Ok(i32::MAX)), "up: {up:?}");
         assert!(matches!(down, Ok(-2_147_483_647)), "down: {down:?}");
     }
@@ -1758,7 +1762,7 @@ mod period_rows {
             let half = Interval::from_f64(0.5);
             let mark = |k: i32, side: Interval| {
                 decide(
-                    Asked::T,
+                    PeriodAsked::T,
                     meter(gap - (Interval::from_f64(f64::from(k)) + side) * tau),
                     band,
                 )
@@ -1798,7 +1802,7 @@ mod period_rows {
             }
             let w = widths[rng.below(widths.len())];
             let gap = (tau * Interval::from_f64(c)).enclosure_hull(tau * Interval::from_f64(c + w));
-            let got = match Period::new(tau).decide(Asked::T, gap, meter, band) {
+            let got = match Period::new(tau).decide(PeriodAsked::T, gap, meter, band) {
                 Ok(k) => format!("Ok({k})"),
                 Err(WalkStop {
                     miss: BranchMiss::OnMark(_),
@@ -1829,7 +1833,7 @@ mod period_rows {
         for gap in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             assert!(
                 matches!(
-                    period.decide(Asked::T, gap, Margin::of, band()),
+                    period.decide(PeriodAsked::T, gap, Margin::of, band()),
                     Err(WalkStop {
                         miss: BranchMiss::Undecided(_),
                         astride: None
@@ -1854,7 +1858,7 @@ mod turn_rows {
 
     crate::decisions! {
         /// What this module's rows decide.
-        enum Asked {
+        enum TurnAsked {
             TTurn,
             TStraddle,
             TFwd,
@@ -1863,7 +1867,8 @@ mod turn_rows {
     }
 
     const EPS: f64 = 1e-9;
-    const ROWS: TurnRows<Asked, Asked> = TurnRows::straddling(Asked::TTurn, Asked::TStraddle);
+    const ROWS: TurnRows<TurnAsked, TurnAsked> =
+        TurnRows::straddling(TurnAsked::TTurn, TurnAsked::TStraddle);
 
     fn band() -> Band {
         Band::new(EPS, 10.0 * EPS).expect("a band")
@@ -1879,9 +1884,9 @@ mod turn_rows {
         Extent::fixture(f64::tau() - h)
     }
 
-    fn exact(h: f64) -> Result<Turn, TurnUndecided<Escalation<Asked>>> {
+    fn exact(h: f64) -> Result<Turn, TurnUndecided<Escalation<TurnAsked>>> {
         one_turn().turn(
-            TurnRows::exact(Asked::TTurn),
+            TurnRows::exact(TurnAsked::TTurn),
             past(h),
             Exact::new(1.0),
             band(),
@@ -1892,7 +1897,7 @@ mod turn_rows {
     fn turn_of(
         h: f64,
     ) -> (
-        Result<Turn, TurnUndecided<Escalation<Asked>>>,
+        Result<Turn, TurnUndecided<Escalation<TurnAsked>>>,
         crate::k_stats::Recorded,
     ) {
         let bracket = Bracket::open();
@@ -1970,7 +1975,7 @@ mod turn_rows {
             };
             assert_eq!(undecided.over_at_sup(), over, "{h:e}");
             assert_eq!(undecided.not_over_at_sup(), !over, "{h:e}");
-            assert_eq!(diag.predicate, Some(Asked::TStraddle.erased()), "{h:e}");
+            assert_eq!(diag.predicate, Some(TurnAsked::TStraddle.erased()), "{h:e}");
             // The headroom the rule read: `τ − (τ − h)`, rounded.
             let read = f64::tau() - (f64::tau() - h);
             let (lo, hi) = if over {
@@ -1986,7 +1991,7 @@ mod turn_rows {
             let escalations: Vec<_> = recorded.escalations.iter().map(|e| e.predicate()).collect();
             assert_eq!(
                 escalations,
-                [Asked::TStraddle.erased()],
+                [TurnAsked::TStraddle.erased()],
                 "{h:e}: one escalation, the straddle"
             );
         }
@@ -2026,24 +2031,24 @@ mod turn_rows {
     fn the_extent_doors_decide_what_they_claim() {
         let rate = InfSpeed::new(1.0);
         assert_eq!(
-            Extent::forward(Asked::TFwd, 1.0, 3.0, rate, band()).map(Extent::get),
+            Extent::forward(TurnAsked::TFwd, 1.0, 3.0, rate, band()).map(Extent::get),
             Ok(2.0)
         );
         assert!(matches!(
-            Extent::forward(Asked::TFwd, 1.0, 1.0, rate, band()),
+            Extent::forward(TurnAsked::TFwd, 1.0, 1.0, rate, band()),
             Err(NotForward::Zero(_))
         ));
         assert!(matches!(
-            Extent::forward(Asked::TFwd, 3.0, 1.0, rate, band()),
+            Extent::forward(TurnAsked::TFwd, 3.0, 1.0, rate, band()),
             Err(NotForward::Reversed(_))
         ));
         assert!(matches!(
-            Extent::forward(Asked::TFwd, 1.0, 1.0 + 3.0 * EPS, rate, band()),
+            Extent::forward(TurnAsked::TFwd, 1.0, 1.0 + 3.0 * EPS, rate, band()),
             Err(NotForward::Undecided(_))
         ));
-        let (sign, extent) = Extent::decide_signed(Asked::TNet, -2.0, rate, band()).unwrap();
+        let (sign, extent) = Extent::decide_signed(TurnAsked::TNet, -2.0, rate, band()).unwrap();
         assert_eq!((sign, extent.get()), (NonzeroSign::Negative, 2.0));
-        assert!(Extent::decide_signed(Asked::TNet, 0.0, rate, band()).is_err());
+        assert!(Extent::decide_signed(TurnAsked::TNet, 0.0, rate, band()).is_err());
         assert_eq!(Extent::hull([2.0, -1.0, 0.5]).map(Extent::get), Some(3.0));
         assert_eq!(
             Extent::hull([1.0, 0.0]).map(Extent::get),
@@ -2053,7 +2058,7 @@ mod turn_rows {
         assert!(Extent::hull(core::iter::empty::<f64>()).is_none());
         assert_eq!((Extent::fixture(1.0) + Extent::fixture(2.0)).get(), 3.0);
         let hull = one_turn().turn(
-            TurnRows::exact(Asked::TTurn),
+            TurnRows::exact(TurnAsked::TTurn),
             Extent::hull([1.0]).unwrap(),
             Exact::new(1.0),
             band(),
@@ -2076,14 +2081,14 @@ mod turn_rows {
         for (t0, t1) in [(3.0, 1.0), (1.0, 3.0)] {
             assert!(
                 matches!(
-                    Extent::forward(Asked::TFwd, t0, t1, negative, band()),
+                    Extent::forward(TurnAsked::TFwd, t0, t1, negative, band()),
                     Err(NotForward::Reversed(_))
                 ),
                 "({t0}, {t1}) at a negative rate"
             );
         }
         let over = one_turn().turn(
-            TurnRows::exact(Asked::TTurn),
+            TurnRows::exact(TurnAsked::TTurn),
             past(-20.0 * EPS),
             Exact::new(-1.0),
             band(),

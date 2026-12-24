@@ -376,7 +376,7 @@ mod tests {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum Asked {
+        enum RunningAsked {
             RunningTestDivisor,
         }
     }
@@ -451,18 +451,24 @@ mod tests {
             (at(-0.25, 0.25), "exactly at its bound"),
         ] {
             assert!(
-                d.divisor(Asked::RunningTestDivisor).is_none(),
+                d.divisor(RunningAsked::RunningTestDivisor).is_none(),
                 "{label}: {d:?} is no divisor"
             );
         }
-        let q = at(1.0, 0.0).quotient(at(2.0, 1.0).divisor(Asked::RunningTestDivisor).unwrap());
+        let q = at(1.0, 0.0).quotient(
+            at(2.0, 1.0)
+                .divisor(RunningAsked::RunningTestDivisor)
+                .unwrap(),
+        );
         assert_eq!(q.value, 0.5, "the value is the plain quotient's");
         assert!(
             (q.error - (0.5 + 0.5 * UNIT_ROUNDOFF)).abs() <= f64::EPSILON,
             "the bound is the operands' share over the room: {q:?}"
         );
         assert!(
-            at(-3.0, 1.0).divisor(Asked::RunningTestDivisor).is_some(),
+            at(-3.0, 1.0)
+                .divisor(RunningAsked::RunningTestDivisor)
+                .is_some(),
             "a negative divisor clear of its bound"
         );
     }

@@ -29,7 +29,7 @@ use crate::spline::compose::exact_q::Q;
 
 crate::decisions! {
     /// What this file's rows decide.
-    enum Asked {
+    enum AllowanceAsked {
         AllowanceRows,
     }
 }
@@ -78,7 +78,7 @@ fn word(r: Result<Decided, Indeterminate>) -> String {
 }
 
 fn verdict_of<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> String {
-    word(k_stats::decide_reported(Asked::AllowanceRows, m, band()).map_err(|e| e.erased()))
+    word(k_stats::decide_reported(AllowanceAsked::AllowanceRows, m, band()).map_err(|e| e.erased()))
 }
 
 /// One scalar's rows: for each margin, allowance and door, the new
@@ -235,19 +235,23 @@ fn an_exact_zero_bound_proves_nothing_at_sym() {
         (
             proven(
                 k_stats::decide_reported(
-                    Asked::AllowanceRows,
+                    AllowanceAsked::AllowanceRows,
                     Margin::<Sym<f64>>::bound(0.0),
                     band(),
                 )
                 .map_err(|e| e.erased()),
             ),
             proven(
-                k_stats::decide_reported(Asked::AllowanceRows, Margin::of(zero).less(0.0), band())
-                    .map_err(|e| e.erased()),
+                k_stats::decide_reported(
+                    AllowanceAsked::AllowanceRows,
+                    Margin::of(zero).less(0.0),
+                    band(),
+                )
+                .map_err(|e| e.erased()),
             ),
             proven(
                 k_stats::decide_reported(
-                    Asked::AllowanceRows,
+                    AllowanceAsked::AllowanceRows,
                     Margin::<Sym<f64>>::bound_of(Margin::of(0.0)),
                     band(),
                 )
@@ -271,7 +275,7 @@ fn a_levered_form_zero_at_sym_is_proved_as_the_lifted_arm_was() {
         (
             proven(
                 k_stats::decide_reported(
-                    Asked::AllowanceRows,
+                    AllowanceAsked::AllowanceRows,
                     Margin::levered(zero, fixture_lever(Sym::from_computed(2.5))),
                     band(),
                 )
@@ -279,7 +283,7 @@ fn a_levered_form_zero_at_sym_is_proved_as_the_lifted_arm_was() {
             ),
             proven(
                 k_stats::decide_reported(
-                    Asked::AllowanceRows,
+                    AllowanceAsked::AllowanceRows,
                     Margin::levered_at(zero, fixture_lever(2.5)),
                     band(),
                 )
