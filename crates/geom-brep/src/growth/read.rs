@@ -5,7 +5,7 @@
 use std::collections::BinaryHeap;
 
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, Interval};
+use geom_core::{Bounds, Interval, bracket_mid};
 
 use super::support::{Jet, length, square};
 use super::tube::{Layer, jets};
@@ -58,7 +58,7 @@ pub(super) fn least_over(
     let (mut most, mut place) = (f64::INFINITY, chain.top.start.place());
     let mut push = |heap: &mut BinaryHeap<Part>, i: usize, s: (f64, f64), work: &mut Work| {
         let cell = &chain.cells[i];
-        let mid = s.0 + 0.5 * (s.1 - s.0);
+        let mid = bracket_mid(s);
         let thin = cell.over(&run.pair, Interval::point(mid), q);
         let all = cell.over(&run.pair, Interval::from_bounds(s.0, s.1), q);
         let high = greatest(read(thin, work));
@@ -82,7 +82,7 @@ pub(super) fn least_over(
         low = low.max(part.low);
         let decided = low > clear || most < -clear || (low > -zero && most < zero);
         let (a, b) = part.s;
-        let mid = a + 0.5 * (b - a);
+        let mid = bracket_mid((a, b));
         // One side of the band is enough to decide on; the width past it
         // is for the reader of the margin.
         if (decided && most - low <= near) || !(a < mid && mid < b) || !work.spend() {

@@ -4,7 +4,7 @@
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
-use geom_core::{Interval, Vec3};
+use geom_core::{Interval, Vec3, bracket_mid};
 
 use super::support::Support;
 use super::tube::{Layer, Spot, carry, jets};
@@ -13,6 +13,9 @@ use super::{Run, Stop, StopKind, V3, Work, greatest, least, lift, middle, point_
 /// How many pieces a path is first cut in, and how often one is halved.
 const PIECES: usize = 8;
 const HALVINGS: u32 = 10;
+/// The first cube about a proposed critical point tried for an enclosure of
+/// it, as a share of the size.
+const FIRST_CUBE: f64 = 1.0 / (1u64 << 46) as f64;
 
 /// An enclosed critical point.
 struct Critical {
@@ -130,7 +133,7 @@ fn pinch(run: &Run, x: Vec3<f64>) -> Option<Critical> {
     }
     // Enclose: a cube about the proposal that its own image lies inside.
     let scale = z.iter().fold(greatest(run.size), |m, c| m.max(c.abs()));
-    let mut r = 64.0 * f64::EPSILON * scale;
+    let mut r = FIRST_CUBE * scale;
     for _ in 0..24 {
         let (p, rho) = at(&z);
         let (value, slope) = system(p, rho);
@@ -189,7 +192,7 @@ fn on_the_axis(run: &Run, i: usize, near: Vec3<f64>) -> Option<Critical> {
             break;
         }
     }
-    let mut r = 64.0 * f64::EPSILON * greatest(run.size).max(a.abs());
+    let mut r = FIRST_CUBE * greatest(run.size).max(a.abs());
     for _ in 0..24 {
         let whole = Interval::point(a) + Interval::from_bounds(-r, r);
         let step = miss(Interval::point(a)) / slope(whole);
@@ -237,10 +240,9 @@ fn joined(run: &Run, under: &Layer, critical: &Critical, work: &mut Work) -> Opt
         return None;
     };
     let along = cell.c - from;
-    let length = along.norm();
+    let (t, length) = along.direction_and_length();
     let seed = from + along * 0.5;
     let up = middle(pair[0].slopes(lift(seed)) - pair[1].slopes(lift(seed)));
-    let t = along / length;
     let up = (up - t * up.dot(t)).normalize();
     if !up.x.is_finite() {
         return None;
@@ -263,7 +265,7 @@ fn joined(run: &Run, under: &Layer, critical: &Critical, work: &mut Work) -> Opt
             // The difference over the piece from its middle by its slope,
             // which holds across a support's axis as elsewhere.
             let middle_on =
-                critical.x + (lift(cell.c) - critical.x) * Interval::point(a + 0.5 * (b - a));
+                critical.x + (lift(cell.c) - critical.x) * Interval::point(bracket_mid((a, b)));
             let slope = (pair[0].slopes(x) - pair[1].slopes(x)).dot(on - middle_on);
             let base = pair[0].value(middle_on) - pair[1].value(middle_on) + slope;
             let (below, above) = (

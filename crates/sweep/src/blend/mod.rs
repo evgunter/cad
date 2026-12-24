@@ -2301,14 +2301,14 @@ pub struct Ungrown {
 }
 
 /// What fails of a blend grown from its edge ([`Ungrown`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum UngrownWhy {
     /// The growth stops short of the size asked for.
     Stops {
         /// Why it does.
         stop: GrowthEnd,
-        /// The size it stops at, meters.
-        by: f64,
+        /// The size it stops at.
+        by: Told,
         /// That size less the one asked for, as the stop's own decision
         /// ([`GrowthEnd::decision`]) classified it.
         margin: ClassifiedMargin,
@@ -2332,8 +2332,8 @@ pub enum UngrownWhy {
     /// is proved up to a size short of the one asked for, and neither
     /// proved nor refuted past it.
     Undecided {
-        /// The size it is proved to, meters.
-        proved: f64,
+        /// The size it is proved to.
+        proved: Told,
     },
 }
 
@@ -2373,60 +2373,70 @@ impl Ungrown {
     /// The decision that refused, `None` where none was reached.
     #[must_use]
     pub const fn decision(&self) -> Option<(BlendDecision, ClassifiedMargin)> {
-        match self.why {
-            UngrownWhy::Stops { stop, margin, .. } => Some((stop.decision(), margin)),
-            UngrownWhy::ContactsMeet { margin } => Some((BlendDecision::ContactsApart, margin)),
+        match &self.why {
+            UngrownWhy::Stops { stop, margin, .. } => Some((stop.decision(), *margin)),
+            UngrownWhy::ContactsMeet { margin } => Some((BlendDecision::ContactsApart, *margin)),
             UngrownWhy::Folds { margin } => Some((
                 match self.kind {
                     BlendKind::Fillet => BlendDecision::SpineRegularity,
                     BlendKind::Chamfer => BlendDecision::SetbackFold,
                 },
-                margin,
+                *margin,
             )),
             UngrownWhy::Undecided { .. } => None,
         }
     }
 }
 
-impl fmt::Display for Ungrown {
+impl Tell for Ungrown {
     /// The fact alone: the refusal that carries it adds the ending.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let geom_core::Point3 { x, y, z } = self.at;
-        let size = self.size;
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let given = Told::given(&self.size, geom_core::Dimension::Length);
+        let size = given.told_in(notation);
+        let [x, y, z] = [self.at.x, self.at.y, self.at.z]
+            .map(|c| Told::computed(&c, geom_core::Dimension::Length));
+        let (x, y, z) = (
+            x.told_in(notation),
+            y.told_in(notation),
+            z.told_in(notation),
+        );
         let (what, size_of) = match self.kind {
             BlendKind::Fillet => ("ball", "radius"),
             BlendKind::Chamfer => ("chamfer", "setback"),
         };
-        match self.why {
+        match &self.why {
             UngrownWhy::Stops { stop, by, margin } => {
+                let by = by.told_in(notation);
+                let why = match stop {
+                    GrowthEnd::BallDoesNotFit => "it is caught between the two faces",
+                    GrowthEnd::ContactsMeet => "its two contacts meet",
+                    GrowthEnd::Headroom { .. } => "it fills a face's bend",
+                    GrowthEnd::FootRunsOut { .. } => "a face reaches no farther from the edge",
+                };
                 write!(
                     f,
-                    "no {what} of {size_of} {size} m grows from the edge: at {size_of} {by} m, "
-                )?;
-                f.write_str(match stop {
-                    GrowthEnd::BallDoesNotFit => "the ball is caught between the two faces",
-                    GrowthEnd::ContactsMeet => "the ball's two contacts meet",
-                    GrowthEnd::Headroom { .. } => "the ball fills a face's bend",
-                    GrowthEnd::FootRunsOut { .. } => "a face reaches no farther from the edge",
-                })?;
-                write!(f, " near ({x}, {y}, {z}) ({margin})")
+                    "no {what} of {size_of} {size} grows from the edge: at {by} {why}, near \
+                     ({x}, {y}, {z}) ({margin})"
+                )
             }
             UngrownWhy::ContactsMeet { margin } => write!(
                 f,
-                "the two contact lines of the {what} of {size_of} {size} m meet near \
+                "the two contact lines of the {what} of {size_of} {size} meet near \
                  ({x}, {y}, {z}) ({margin})"
             ),
             UngrownWhy::Folds { margin } => write!(
                 f,
-                "the band of the {what} of {size_of} {size} m folds over itself near \
+                "the band of the {what} of {size_of} {size} folds over itself near \
                  ({x}, {y}, {z}) ({margin})"
             ),
-            UngrownWhy::Undecided { proved } => write!(
-                f,
-                "whether a {what} of {size_of} {size} m grows from the edge was not settled: it \
-                 is proved to {size_of} {proved} m, and the kernel's reading stops there, near \
-                 ({x}, {y}, {z})"
-            ),
+            UngrownWhy::Undecided { proved } => {
+                let proved = proved.told_in(notation);
+                write!(
+                    f,
+                    "whether a {what} of {size_of} {size} grows from the edge was not settled: \
+                     the kernel's reading proves it to {proved} and stops near ({x}, {y}, {z})"
+                )
+            }
         }
     }
 }
@@ -2878,6 +2888,15 @@ impl BlendError {
                     None => Ok(()),
                 }
             }
+            Self::Ungrown(ungrown) => {
+                ungrown.tell(notation, f)?;
+                match ungrown.decision() {
+                    Some((decision, margin)) => door.map_or(Ok(()), |door| {
+                        write!(f, ". {}", decision.recourse(margin.arm(), door))
+                    }),
+                    None => write!(f, ". {}", geom_core::NOT_YET_ENDING),
+                }
+            }
             _ => self.write(f, door),
         }
     }
@@ -2992,14 +3011,7 @@ impl BlendError {
                  their offsets, where its centre would run, do not cross ({margin}){}",
                 ended(door.map(|door| BlendDecision::BallRoom.recourse(margin.arm(), door)))
             ),
-            Self::Ungrown(ungrown) => match ungrown.decision() {
-                Some((decision, margin)) => write!(
-                    f,
-                    "{ungrown}{}",
-                    ended(door.map(|door| decision.recourse(margin.arm(), door)))
-                ),
-                None => write!(f, "{ungrown}. {}", geom_core::NOT_YET_ENDING),
-            },
+            Self::Ungrown(_) => self.write_in(f, door, Notation::CANONICAL),
             Self::SpineIrregular { margin, radius } => write!(
                 f,
                 "the rolling-ball spine folds at radius {radius} m ({margin} at lever \
@@ -3405,6 +3417,11 @@ mod recourse_tests {
             } => Recourse::Exactly(FILLET3_KNIFE_RECOURSE),
             BlendError::BallDoesNotFit { .. } => Recourse::Exactly(FILLET3_BALL_ROOM_RECOURSE),
             BlendError::SpineIrregular { .. } => Recourse::Exactly(FILLET3_SPINE_RECOURSE),
+            BlendError::Ungrown(ungrown) => {
+                ungrown.decision().map_or(Recourse::None, |(decision, _)| {
+                    Recourse::Exactly(decision.lever())
+                })
+            }
             BlendError::ChainNotG1 { .. } => Recourse::Exactly(FILLET3_CHAIN_RECOURSE),
             BlendError::ConvexitySignFlip { .. } => Recourse::Exactly(FILLET3_CONVEXITY_RECOURSE),
             BlendError::UnbuiltEnd(end) => Recourse::Exactly(end.recourse()),
@@ -3590,6 +3607,28 @@ mod recourse_tests {
                 margin: decided(crate::blend::BlendDecision::BallRoom, -0.2, Sign::Negative),
                 radius: 0.6,
             },
+            BlendError::Ungrown(Box::new(crate::blend::Ungrown {
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
+                kind: crate::blend::BlendKind::Fillet,
+                size: 0.4,
+                at: geom_core::Point3::new(0.0, 0.6, 0.0),
+                why: crate::blend::UngrownWhy::Folds {
+                    margin: decided(
+                        crate::blend::BlendDecision::SpineRegularity,
+                        -1e-3,
+                        Sign::Negative,
+                    ),
+                },
+            })),
+            BlendError::Ungrown(Box::new(crate::blend::Ungrown {
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
+                kind: crate::blend::BlendKind::Chamfer,
+                size: 0.4,
+                at: geom_core::Point3::new(0.0, 0.6, 0.0),
+                why: crate::blend::UngrownWhy::Undecided {
+                    proved: Told::computed(&0.3, Dimension::Length),
+                },
+            })),
             BlendError::SpineIrregular {
                 margin: decided(
                     crate::blend::BlendDecision::SpineRegularity,
