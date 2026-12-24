@@ -559,15 +559,8 @@ mod standing {
         for text in ["w", "2 * w", "w / 2"] {
             let mut driver = rectangle(&format!("offer-angle-{}", text.len()));
             common::revolve_about_a_side(&mut driver);
-            let Some(shown) = driver
-                .screen()
-                .iter()
-                .map(|run| run.text.clone())
-                .find(|run| run.ends_with(" pi rad"))
-            else {
-                panic!("an angle: {}", driver.dump())
-            };
-            click(&mut driver, &shown);
+            // The new revolve's angle has the keyboard.
+            assert_eq!(driver.focused().as_deref(), Some("2 pi rad"));
             enter(&mut driver, text);
             click(&mut driver, CREATE);
             assert!(slots(&driver).iter().any(|row| row.contains('w')), "{text}");
