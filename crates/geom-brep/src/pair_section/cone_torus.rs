@@ -43,6 +43,7 @@
 
 use geom::Surface;
 use geom_core::k_stats::{decide, decide_across_reported};
+use geom_core::work::RanOut;
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3,
     rounding_charge,
@@ -78,9 +79,6 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the cone and the tube's
         /// gap disagree.
         GapStraddle,
-        /// The sweep's cells are spent before any cell of the cone and the
-        /// tube's gap is at the narrowest.
-        GapBudget,
         /// The cone's aperture has a sine.
         ApertureSin,
         /// The cone's aperture has a cosine.
@@ -146,6 +144,9 @@ pub enum ConeTorusRefusal {
         /// Its diagnostics.
         diag: Indeterminate,
     },
+    /// The critical gap's sweep spent the cells it may read
+    /// ([`TorusPoseRefusal::Spent`]).
+    Spent(RanOut),
 }
 
 impl From<ApertureRefusal<ConeTorusRead>> for ConeTorusRefusal {
@@ -166,6 +167,7 @@ impl From<ConeTorusRefusal> for SectionError {
                 why: APEX_RULING,
             },
             ConeTorusRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
+            ConeTorusRefusal::Spent(cap) => Self::Spent(cap),
         }
     }
 }
@@ -291,8 +293,11 @@ impl<T: Decide> ConeTorusPose<T> {
                                     };
                                     undecided(question, diag)
                                 }
-                                other => {
-                                    unreachable!("the gap's sweep refuses undecided, not {other:?}")
+                                TorusPoseRefusal::Spent(cap) => ConeTorusRefusal::Spent(cap),
+                                other @ TorusPoseRefusal::Coincident => {
+                                    unreachable!(
+                                        "the gap's sweep decides no coincidence: {other:?}"
+                                    )
                                 }
                             })?,
                         ),
