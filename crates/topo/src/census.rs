@@ -30171,7 +30171,7 @@ mod shallow_runs {
             let errors = crate::validate_pseudomanifold(body, records, tol)
                 .expect_err("an end in the gap leaves the body undecided");
             let cause = |e: &ValidationError| match e {
-                ValidationError::CensusEscalated { cause } => Some(cause.clone()),
+                ValidationError::CensusEscalated { cause } => Some(*cause),
                 _ => None,
             };
             owed.iter()
