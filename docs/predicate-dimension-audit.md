@@ -699,8 +699,9 @@ which is what actually moves the number.
 | census.rs:812/831 | pm_census_confirm_* | distances / residuals | m | OK |
 | census.rs (`edge_vertex_at`, from the edge-on-face and collinear-overlap bound backings) | pm_census_bound_end | `s` and `len − s`: a bound's position along the edge's unit direction from `v0`, and its distance from `v1` (`len` the chord length the direction was normalised by) | m | OK |
 | census.rs (`any_boundary_vertex_at`) | pm_census_bound_vertex | `‖p_w − q‖`, a boundary vertex's distance from the bound's point (`Margin::norm3`) | m | OK |
-| census.rs (`touch_shares`) | CensusRead::TouchNormal | `n̂ₓ·n̂ − ½` and `−n̂ₓ·n̂ − ½`, a face's outward normal against the normal of the plane a touch on it is read about, each proved on its sign (`k_stats::prove`): a cosine that is `±1` on a flat carrier, so no length and no lever; neither proved, the touch is not in the face's own plane and is not read | – | OK |
-| census.rs (`touch_answers`) | CensusRead::InTouchArc | how far inside a touch's arc a parameter of the edge is (`Parting::inside_first_by`), proved on its sign (`k_stats::prove`): the arc's ends stand past the band's escalation, so a point read on both edges is well to one side of either | the edge's parameter | OK: a proof, against no band, so its unit is the carrier's own |
+| census.rs (`faces_as`, asked by `touch_shares` and `ray_pair`) | CensusRead::TouchNormal | `n̂ₓ·n̂ − ½` and `−n̂ₓ·n̂ − ½`, a face's outward normal against the normal of the plane a touch on it is read about, each proved on its sign (`k_stats::prove`): a cosine that is `±1` on a flat carrier, so no length and no lever; neither proved, the touch is not in the face's own plane and is not read | – | OK |
+| census/curved.rs (`touch_holding`) | CensusRead::InTouchArc | how far inside a touch's arc the point's parameter on either edge is (`Parting::inside_first_by`), each proved on its sign (`k_stats::prove`): the arc's ends stand past the band's escalation, so a point read on both edges is well to one side of either | the edge's parameter | OK: a proof, against no band, so its unit is the carrier's own |
+| census.rs (`ray_pair`) | CensusRead::RaysAlike | `−d̂ₓ·d̂_y`, the unit directions in which two edges leave a point, proved on its sign (`k_stats::proved`): a pair that leaves opposite ways is read by its tangents, and only one that leaves the same way asks for a touch | – | OK: near `±1` wherever the answer matters, since a pair at an angle is read by its tangents either way |
 | merge_faces.rs (`merged_outline_ring`, through `Body::planar_loop_winding`) | LoopTurnRead, as above | the same reading of each loop of the merged face | as above | OK (F4) |
 | splitting/section_loops.rs (`loop_sense`) and chord_join.rs (`loop_holds_outer`), through `Body::planar_loop_winding` | LoopTurnRead, as above | the same reading, of a section loop and of a one-site loop's two sides | as above | OK (F4) |
 | pcurves/decision.rs (`spline_gap_closes`: `chart_u_arm`, `v_meter`) | pcurve_loop_continuity | a SPLINE chart's (`Nurbs`/`Approx`) joint gap, on the sheet lifted by the joint's `u` and `v` periods where the net closes in each: Δu × `chart_u_arm` and Δv × `v_meter`, `geom_brep::chart_stretch_sup`'s `(sup \|S_u\|, sup \|S_v\|)`, the chart's own metre stretch | m | OK (`metered_sup` door: an escape metred through a certified upper bound can only refuse) |
@@ -2501,13 +2502,18 @@ Flagged, NOT fixed here (dispositions):
   (`MeetingAsked`). The boolean's placement asks for the whole
   (`RecordConfirm::edges_meet`) and refuses without it, and so does tier
   3's arm on two edges of one loop, for which that end may be a second
-  place the loop meets itself, and the census's reading of a touch's arc
-  (`touch_answers`), which a list cut short may lack. For those three the
+  place the loop meets itself. For those two the
   escalations are forwarded. For every other caller a run, or a meeting, is the answer,
   and they go. Rows: `topo`
   `a_run_beside_an_undecided_end_is_not_alone`,
   `a_box_over_a_run_beside_an_open_end_cues_the_reader_of_the_whole` and
   `loop_crossing_rows::a_run_beside_an_end_in_band`.
+
+  **A corner's touch is asked of the two carriers whole**
+  (`census/curved.rs` `about`, through `curve_pair::at_an_angle` and
+  `curve_pair::carriers_meet`), in a scope of its own on the same terms. The
+  route is `meet`'s, and the escalations are forwarded only where neither
+  reading decided the point, so that the corner is left unread.
 
   **What the verdicts steered still reaches the node**:
   1. *A meeting placed on both interiors is a finding* (or confirms a

@@ -451,9 +451,11 @@ it, and answers where they meet.
   runs, is decided once, with the meeting. A question that the arc could
   straddle is answered by that, and never by the directions at the point.
   The curves stand clear at the arc's ends, so those say whether a point
-  is within it. Where no reading decides whether they cross, the meeting
-  says so. *Not yet*: of two conics the second's ends are the feet of the
-  first's, and can fall short of clear
+  is within it. An edge can stop anywhere in the arc, and the touch is
+  then the two curves' and no meeting of the edges. So a reader at an
+  edge's end asks the two carriers whole. Where no reading decides
+  whether they cross, the meeting says so. *Not yet*: of two conics the
+  second's ends are the feet of the first's, and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a

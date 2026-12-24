@@ -2,10 +2,12 @@
 id: an-edge-that-stops-inside-a-kisss-arc-reads-shared-material
 kind: issue
 title: An edge that stops inside a kiss's arc reads as shared material, and the contact is dropped
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: H
+branch: atrest/corner-in-a-touchs-arc
 ---
 
 Asked by OVOID's orchestrator on `ovoid/meeting-kind`, and shown there by a
@@ -57,3 +59,22 @@ the same arc is not known; OVOID's
 **Done when** the table's six rows read `Ok(false)` and `Some(false)`, the
 same six for one circle inside the other read shared, and neither moves with
 `δ`.
+
+## Closed
+
+Every corner that the census reads of two faces on one carrier asks each pair
+of its edges for the touch whose arc holds the point (`census::ray_pair`,
+`census::curved::about`), and takes the side that the touch says. `AtEnd` does
+not carry the arc: a touch past an edge's end is no meeting of the spans at
+all, so the two carriers are met whole (`curve_pair::carriers_meet`).
+
+The six poses, the same six for one circle inside the other, and both with
+each edge cut there, are
+`an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch`. Lines and ellipses
+are `an_end_in_an_arc_answers_as_the_touch_on_every_closed_kind`. The same
+defect was in the reading of a line contact, and is mended with it.
+
+Left:
+
+- `work/cpair/an-ellipse-that-stops-in-a-kisss-arc-refuses-on-its-stretch.md`
+- `work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md`
