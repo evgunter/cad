@@ -102,3 +102,9 @@ so the fit and the growth run on the orchestrator's machine, sharing its
 build slot with the coaxial arms. The volume's lane is a created session
 that waits for a start (branch `canal/fitted-volume`), and one message to
 it asks again.
+
+The band's type is on `canal/band-fit`, so the contact unit is dispatched
+on top of it (`canal/band-contact`). Difficulty H on a second look, since
+every reader of the contact class goes through it. Review tier **dual**,
+for its broad effect. The fit serves planes, cylinders and spheres first;
+cones and tori are to be a row.
