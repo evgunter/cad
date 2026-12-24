@@ -408,7 +408,8 @@ macro_rules! inventory_named {
 /// ([`CarrierDesc`]): the `Rest` table's inventory. A face on any other
 /// kind (a spline, a fitted surface) has no description to compare
 /// (`carrier_pair::PairUnread::OutsideInventory`), and is not
-/// declarable.
+/// declarable, save beside a spline face where it is one: two of them are
+/// read on their nets ([`crate::one_net`]).
 pub const INVENTORY: [geom::SurfaceKind; 5] = [
     geom::SurfaceKind::Plane,
     geom::SurfaceKind::Sphere,
