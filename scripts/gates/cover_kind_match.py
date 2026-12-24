@@ -144,11 +144,18 @@ REGION_WORDS = {'aabb', 'bbox', 'box', 'ball', 'reach', 'extent', 'support', 'hu
 REGION_IDENTS = {'speed_lo', 'speed_hi', 'speed_range', 'speed_floor', 'speed_upper_bound',
                  'semi_axes', 'distance_range', 'range_along', 'range_about', 'control'}
 FN_WORDS = REGION_WORDS | {'foot', 'floor', 'pivot', 'lever'}
-# The word is found first and its start tested after (`fn(?<!\wfn)` is
-# `\bfn`), so the search jumps from one to the next.
-FN = re.compile(r'fn(?<!\wfn)\s+([A-Za-z_]\w*)')
-IMPL = re.compile(r'impl(?<!\wimpl)\b')
-USE = re.compile(r'use(?<!\wuse)\b[^;]*;')
+
+
+def whole_word(name):
+    """A regex for `name` that starts a word. The name is found first and
+    its start tested after (`fn(?<!\\wfn)` is `\\bfn`), so a search jumps
+    from one to the next where a leading `\\b` stops at every character."""
+    return name + r'(?<!\w' + name + ')'
+
+
+FN = re.compile(whole_word('fn') + r'\s+([A-Za-z_]\w*)')
+IMPL = re.compile(whole_word('impl') + r'\b')
+USE = re.compile(whole_word('use') + r'\b[^;]*;')
 WHOLE = re.compile(r'\.cover\(\s*\)')
 PUB_FN = re.compile(r'\bpub(?:\s*\([^)]*\))?\s+(?:(?:const|async|unsafe)\s+)*fn\s+([A-Za-z_]\w*)')
 # A struct pattern's or literal's `{` follows its type's path, whose last
@@ -338,7 +345,7 @@ def kind_pattern(text, variants):
     `Self::` regex."""
     heads = {enum: {enum} for enum in variants}
     for enum in variants:
-        for m in re.finditer(r'\b' + enum + r'\s+as\s+([A-Za-z_]\w*)', text):
+        for m in re.finditer(whole_word(enum) + r'\s+as\s+([A-Za-z_]\w*)', text):
             heads[enum].add(m.group(1))
     bare = set()
     for m in USE.finditer(text):
@@ -356,12 +363,12 @@ def kind_pattern(text, variants):
     for enum, names in heads.items():
         if not variants[enum]:
             continue
-        alts.append(r'\b(?:geom::)?(?:' + '|'.join(sorted(names)) + r')::(?:'
+        alts.append('(?:' + '|'.join(map(whole_word, sorted(names))) + ')::(?:'
                     + '|'.join(variants[enum]) + r')\b')
     if bare:
         alts.append(r'(?<![:\w])(?:' + '|'.join(sorted(bare)) + r')\b(?!\s*::)')
     every = sorted({v for vs in variants.values() for v in vs})
-    selfs = re.compile(r'\bSelf::(?:' + '|'.join(every) + r')\b') if every else None
+    selfs = re.compile(whole_word('Self') + '::(?:' + '|'.join(every) + r')\b') if every else None
     impls = []
     for m in IMPL.finditer(text) if selfs and selfs.search(text) else ():
         k, tok = scan_to(text, m.end(), ['{', ';'])
@@ -457,39 +464,41 @@ PREFIX = {'-', '!', '*', '&'}
 WRAPPERS = {'abs', 'clone', 'to_owned', 'into'}
 
 
-def tokens(text, start=0, end=None):
+def tokens(text, start, end):
     """The tokens of `text[start:end]`, each with its place in `text`."""
-    return [(m.group(m.lastindex), m.start(m.lastindex))
-            for m in TOKEN.finditer(text, start, len(text) if end is None else end)]
+    return [(m.group(m.lastindex), m.start(m.lastindex)) for m in TOKEN.finditer(text, start, end)]
 
 
-BRACKET = re.compile(r'[()\[\]{}]')
+DELIMITER = re.compile(r'[()\[\]{};]')
 
 
-def ball_tokens(text, anchors):
-    """The file's tokens less the inside of every block that holds none
-    of `anchors` (places in `text`) and stands in no `(` or `[`: a sum is
-    read within one bracket and the `(` and `[` groups under it, so none
-    crosses such a block, and none in it holds an anchor."""
-    skipped, stack, grouped = [], [], 0
-    for m in BRACKET.finditer(text):
+def ball_regions(text, anchors):
+    """The stretches of `text` between the `;`, `{` and `}` that stand in
+    no group, less those with none of `anchors` (places in `text`). A
+    group is a `(…)`, a `[…]` or a macro's `!{…}`, whatever is in it: what
+    an operand can hold, so no sum crosses one of those delimiters, and a
+    stretch without an anchor holds no ball."""
+    out, groups, last = [], [], 0
+    grouped = 0
+    for m in DELIMITER.finditer(text):
         c, at = m.group(), m.start()
         if c in OPEN:
-            stack.append((c, at))
-            grouped += c != '{'
-        elif stack:
-            c, start = stack.pop()
-            if c != '{':
+            group = c != '{' or grouped > 0 or text[last:at].rstrip().endswith('!')
+            groups.append(group)
+            grouped += group
+            if group:
+                continue
+        elif c in CLOSE:
+            if groups and groups.pop():
                 grouped -= 1
-            elif not grouped and bisect.bisect(anchors, start) == bisect.bisect(anchors, at):
-                while skipped and skipped[-1][0] > start:
-                    skipped.pop()
-                skipped.append((start, at))
-    out, i = [], 0
-    for start, end in skipped:
-        out += tokens(text, i, start + 1)
-        i = end
-    return out + tokens(text, i)
+                continue
+        if not grouped:
+            if bisect.bisect(anchors, last - 1) != bisect.bisect(anchors, at):
+                out.append((last, at))
+            last = at + 1
+    if bisect.bisect(anchors, last - 1) != len(anchors):
+        out.append((last, len(text)))
+    return out
 
 
 def nest(toks):
@@ -698,7 +707,7 @@ def balls(text):
     """Each ball's position: the start of the sum it is read in."""
     # A ball pairs a `major` leaf with a `minor` one, or a `distance` leaf
     # (a called `norm` or `distance`) with a radius: each holds an anchor,
-    # and the walk below, the gate's cost, reads only the blocks with one.
+    # and the walk below, the gate's cost, reads only the stretches with one.
     anchors = [m.start() for m in DISTANCE.finditer(text)]
     if 'major' in text.lower():
         anchors += [m.start() for m in MINOR.finditer(text)]
@@ -706,7 +715,8 @@ def balls(text):
         return []
     bound = set(re.findall(r'\blet\s+(?:mut\s+)?([a-z_]\w*)\s*=[^;=]*?(?:radius|speed_hi)\b[^;]*;', text))
     out = []
-    walk(nest(ball_tokens(text, sorted(anchors))), bound, out, set(), set())
+    for start, end in ball_regions(text, sorted(anchors)):
+        walk(nest(tokens(text, start, end)), bound, out, set(), set())
     return sorted(set(out))
 
 
@@ -751,11 +761,11 @@ def sites(path, lines, variants, doors):
         out += [('whole', line(m.start()), fn_at(fns(), m.start())) for m in WHOLE.finditer(text)]
     if path not in READER_HOMES and doors:
         labels = functools.cache(lambda: fn_labels(text))
-        ref = re.compile(r'(?<![\w])(' + '|'.join(doors) + r')\b')
+        ref = re.compile('(' + '|'.join(doors) + r')\b')
         uses = functools.cache(lambda: [(u.start(), u.end()) for u in USE.finditer(text)])
         decls = {d.start(1) for d in FN.finditer(text)}
         for m in ref.finditer(text):
-            if m.start() in decls:
+            if m.start() in decls or re.match(r'\w', text[m.start() - 1:m.start()]):
                 continue
             if any(a <= m.start() < b for a, b in uses()):
                 continue
