@@ -812,11 +812,25 @@ pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     if !pose::PoseAdmits::Sensed.kinds().contains(&kind) {
         return None;
     }
+    let (same, opposed) = (MateSense::Same, MateSense::Opposed);
     Some(match kind {
-        VarKind::Plane => [("opposed", true), ("flush", false)],
+        VarKind::Plane => [(opposed.said_of(kind), true), (same.said_of(kind), false)],
         VarKind::Frame => [("same", false), ("turned over", true)],
-        _ => [("same", false), ("opposed", true)],
+        _ => [(same.said_of(kind), false), (opposed.said_of(kind), true)],
     })
+}
+
+/// **What a sense of [`senses`] does to the copy**, `turned` or not, for
+/// its radio's hover.
+pub(crate) fn sense_does(kind: VarKind, turned: bool) -> &'static str {
+    match (kind, turned) {
+        (VarKind::Plane, true) => "Rests one face against the other: for parts that touch.",
+        (VarKind::Plane, false) => "Lays the two faces level, facing the same way.",
+        (VarKind::Frame, false) => "Stands the copy the same way up as what it is mated to.",
+        (VarKind::Frame, true) => "Turns the copy upside down against what it is mated to.",
+        (_, false) => "Points the two the same way.",
+        (_, true) => "Points the two opposite ways, which turns the copy end for end.",
+    }
 }
 
 /// Whether a mate of `kind` opens turned round: its default sense.
@@ -1186,7 +1200,7 @@ fn carrier_of(
             .iter()
             .map(|index| {
                 let index = doc.resolve(index).ok()?;
-                let at = pncad::document::eval_count(&index, &doc.var_env::<f64>()).ok()?;
+                let at = pncad::document::eval_count(&index, doc.nominal_env()).ok()?;
                 u32::try_from(at).ok()
             })
             .collect::<Option<Vec<u32>>>()?
@@ -2654,6 +2668,8 @@ pub enum PlaceAsk {
     /// Several sources read the body: each is offered as the body to
     /// place.
     Source {
+        /// The body to place.
+        body: Operand,
         /// The space the body stands in.
         space: VarId,
         /// The sources, in id order.
@@ -3611,7 +3627,7 @@ fn carried_turn(
                     .find(|(_, w)| w.coord == Coord::Spin(Some(axis)))
                     .and_then(|(_, w)| {
                         let held = doc.resolve(&w.by).ok()?;
-                        pncad::document::eval::<f64>(&held, &doc.var_env()).ok()
+                        pncad::document::eval::<f64>(&held, doc.nominal_env()).ok()
                     })
                     .is_some_and(|at| at == quarter_angle(q))
             });
@@ -4090,7 +4106,11 @@ impl PlacementEditor {
         let (body, space) = self.placing.take()?;
         match crate::world::place_asks(doc, &body) {
             crate::world::PlaceAsks::Source(sources) => {
-                self.asking = Some(PlaceAsk::Source { space, sources });
+                self.asking = Some(PlaceAsk::Source {
+                    body,
+                    space,
+                    sources,
+                });
                 None
             }
             crate::world::PlaceAsks::Name(source) => {
@@ -4256,6 +4276,14 @@ impl PlacementEditor {
     #[must_use]
     pub fn rows(&self) -> &[MateRow] {
         self.draft.as_ref().map_or(&[], |draft| &draft.rows)
+    }
+
+    /// Where the row `key` stands among [`Self::rows`], while it is there
+    /// and not struck out.
+    pub(crate) fn live_row(&self, key: RowKey) -> Option<usize> {
+        self.rows()
+            .iter()
+            .position(|row| row.key() == key && !row.struck())
     }
 
     /// The row picks go to, `None` while none is focused: the next pick
@@ -5230,6 +5258,17 @@ impl PlacementEditor {
             .map(|held| &*held.0)
     }
 
+    /// Whether the draft holds a change the document does not, one still
+    /// landing among them.
+    #[must_use]
+    pub fn holds_changes(&self) -> bool {
+        self.closing_loses().is_some()
+            || self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.offer.landing().is_some())
+    }
+
     /// **Where the draft stands with the document** — the one value the
     /// panel's line and the picture's drawing of the draft both read,
     /// asked with the session's busy state, so they cannot disagree.
@@ -5698,11 +5737,36 @@ impl PlacementEditor {
         {
             self.awaiting_half = None;
         }
-        // A placement gone is no longer one to choose; with one left there
-        // is nothing to ask.
-        if let Some(PlaceAsk::Placement(placements)) = &self.asking
-            && placements.iter().any(|&at| committed.node(at).is_none())
-        {
+        // A question goes with what it is about: the body to place, or a
+        // placement to choose, gone. A Place that waits on a source is
+        // asked again: the sources offered are those that read the body
+        // now, one left is nothing to choose, and an anonymous source no
+        // placement reads any more needs no name.
+        let moot = match &mut self.asking {
+            None => false,
+            Some(PlaceAsk::Name { body, source, .. }) => {
+                committed.unresolved_read(*source).is_some()
+                    || crate::world::place_asks(committed, body)
+                        != crate::world::PlaceAsks::Name(*source)
+            }
+            Some(PlaceAsk::Source { body, sources, .. }) => {
+                match crate::world::place_asks(committed, body) {
+                    crate::world::PlaceAsks::Source(now)
+                        if now
+                            .iter()
+                            .all(|&source| committed.unresolved_read(source).is_none()) =>
+                    {
+                        *sources = now;
+                        false
+                    }
+                    _ => true,
+                }
+            }
+            Some(PlaceAsk::Placement(placements)) => {
+                placements.iter().any(|&at| committed.node(at).is_none())
+            }
+        };
+        if moot {
             self.asking = None;
         }
         let mut events = Vec::new();

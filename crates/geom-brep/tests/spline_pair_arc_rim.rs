@@ -384,7 +384,7 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row<T: Decide + Bounds>() {
     let span = TURN - in_band();
     let chart = cylinder(1, TURN);
     let closed = geom_brep::probe_pick(
-        "pcurve_iso_arc_row_direction",
+        geom_brep::IsoImageRead::ArcRowDirection.key(),
         &carrier.fixture_at(geom_core::lift::Stated(T::from_f64)),
         (T::zero(), T::from_f64(span)),
         &geom::Surface::Nurbs(chart.fixture_at(T::from_f64).into()),
@@ -401,7 +401,7 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row<T: Decide + Bounds>() {
         panic!("the measured row is picked, at {}: {got:?}", T::NAME)
     };
     assert!(
-        (Bounds::lo(*angle) - TURN).abs() < 1e-12,
+        (geom_core::test_support::RawEnds::lo(*angle) - TURN).abs() < 1e-12,
         "the row's own turn, at {}: {angle:?}",
         T::NAME
     );
@@ -528,7 +528,7 @@ fn plane_lane_at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     h: f64,
-) -> Result<geom_brep::PlaneNurbsIncidence<T>, PlaneNurbsRefusal> {
+) -> Result<geom_brep::PlaneNurbsIncidence, PlaneNurbsRefusal> {
     let plane = geom::Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, h),
@@ -570,7 +570,10 @@ fn a_fitted_answer_after_an_in_band_exact_image_stands_as_itself<
     // The certificate is the derived image's own: its bound is the
     // image's miss of the arc, above the exact row image's rounding and
     // within the band.
-    let (sampled, bound) = (Bounds::hi(got.on_locus_max), Bounds::hi(got.hull_sup));
+    let (sampled, bound) = (
+        geom_core::test_support::RawEnds::hi(got.on_locus_max),
+        geom_core::test_support::RawEnds::hi(got.hull_sup),
+    );
     assert!(
         sampled <= bound && bound > 0.0 && bound <= band().zero(),
         "limb 2 bounds the derived image's miss within the band, at {}: sampled {sampled:e}, \

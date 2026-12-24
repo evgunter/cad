@@ -122,6 +122,15 @@ arms 2, 3 and 5 skip, without a new closed form here.
 SECTARMS found a solid that finishes with a ring crossing its outer loop
 on an ellipse side of a planar face, so that half is a P0 and is theirs:
 `a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3`.
-It is to be built as a PR of its own on the loop-crossing arm (PR 9830).
+It is PR 10215, on main by itself.
 This row keeps the faces off a plane, and is re-banded when that PR says
 which carriers it reads. (RESTFRONT orchestrator)
+
+## Note from BOXFINISH (2026-12-23)
+
+The merge's role pass on a sphere or a spindle sheet reads on the same
+premise (`topo::merge_faces`, `curved_outline_ring`, PR 10041): where one
+loop's lift places every other, a loop whose own reading does not settle
+is recorded as not the outline, since two loops that do not cross cannot
+hold each other. The outline chosen does not rest on the premise; only
+that recorded no does.
