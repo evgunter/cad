@@ -338,6 +338,11 @@ fn pose(n: usize) -> Option<RigidMotion<f64>> {
             };
             Some(m.translated(Vec3::new(0.6 * d, -0.7 * d, 0.4 * d)).unwrap())
         }
+        // Ten metres off, shifted and then turned as well.
+        26 | 27 => {
+            let m = if n == 26 { m(Vec3::unit_z(), 0.0) } else { m(Vec3::new(1., 2., 3.), 0.7) };
+            Some(m.translated(Vec3::new(6., -7., 4.)).unwrap())
+        }
         // Poses about a point off the body: 10 is `rest_ask_review_probe`'s
         // "turned", and those after it turn about other axes.
         n if n >= 10 => {
