@@ -1547,7 +1547,6 @@ impl From<SpanRefusal> for MeetFault {
 }
 
 #[cfg(test)]
-#[cfg(test)]
 mod arc_held_rows;
 #[cfg(test)]
 mod end_rule_rows;

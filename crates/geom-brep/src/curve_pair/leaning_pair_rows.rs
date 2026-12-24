@@ -12,10 +12,13 @@ test_utils::gated_to!["crates/geom-brep/src/curve_pair/pose.rs"];
 use core::f64::consts::TAU;
 
 use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
-use geom_core::{Band, Interval, Point3, Real, Size, Vec3};
+use geom_core::sym::with_session_rules;
+use geom_core::{
+    Band, Dual, Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, SymRules, Vec3,
+};
 use test_utils::fuzz;
 
-use super::{Span, meet};
+use super::{Hit, Span, meet};
 
 const Z: f64 = 1e-9;
 const E: f64 = 1e-8;
@@ -91,6 +94,91 @@ fn a_small_leaning_circles_two_crossings_are_said_in_either_order() {
         };
         assert_eq!(counts::<f64>(&UNIT, &small), [Some(2); 2], "{lean}");
         assert_eq!(counts::<Interval>(&UNIT, &small), [Some(2); 2], "{lean}");
+    }
+}
+
+/// Two circles in the plane, each through the other's centre: of radius
+/// `0.5 + p[0]` about the origin, its axis leaning by `lean` toward `+x`, and of
+/// `0.5 + p[1]` about `(0.5 + p[2], p[3])`. In both orders, each meeting's place
+/// and its angle on the first.
+fn through_centres<T: StoresFoot>(p: [T; 4], lean: f64) -> [Vec<[T; 3]>; 2] {
+    let k = T::from_f64;
+    let circle = |x: T, y: T, r: T, lean: f64| {
+        let (s, c) = (k(lean.sin()), k(lean.cos()));
+        let axis = Vec3::new(s, k(0.0), c);
+        let frame = Frame::new(
+            Point3::new(x, y, k(0.0)),
+            axis,
+            Vec3::new(c, k(0.0), k(0.0) - s),
+        );
+        Curve3::Circle(Circle::new(frame, Size::fixture(r)))
+    };
+    let half = k(0.5);
+    let a = circle(k(0.0), k(0.0), half + p[0], lean);
+    let b = circle(half + p[2], p[3], half + p[1], 0.0);
+    let whole = (T::zero(), k(TAU));
+    let (a, b) = (Span::new(&a, whole), Span::new(&b, whole));
+    [(&a, &b), (&b, &a)].map(|(a, b)| {
+        let met = meet(a, b, Band::new(Z, E).unwrap()).unwrap();
+        let read = met.points.iter().map(|m| {
+            let Hit::On { t, .. } = m.on_a else {
+                panic!("a closed circle has no end: {m:?}")
+            };
+            [m.point.x, m.point.y, t]
+        });
+        read.collect()
+    })
+}
+
+/// **Two circles through each other's centres move as they do at `f64`**: the
+/// first's least distance from the second's centre is zero there, where a root
+/// has no derivative. Each meeting's tangent against a difference quotient, by
+/// each radius and either way of the centre, in one plane and leaning. Red where
+/// a meeting's tangent is taken through that root.
+#[test]
+fn circles_through_each_others_centres_carry_their_tangents() {
+    let h = 1e-6;
+    for lean in [0.0, 1.5e-9] {
+        for by in 0..4 {
+            let at = |x: f64| {
+                let mut p = [0.0; 4];
+                p[by] = x;
+                through_centres(p, lean)
+            };
+            let mut p = [0.0; 4].map(Dual::<f64>::from_f64);
+            p[by] = Dual::variable(0.0);
+            let (read, less, more) = (through_centres(p, lean), at(-h), at(h));
+            for ((read, less), more) in read.iter().zip(&less).zip(&more) {
+                assert_eq!((read.len(), less.len(), more.len()), (2, 2, 2));
+                for ((read, less), more) in read.iter().zip(less).zip(more) {
+                    for i in 0..3 {
+                        let quotient = (more[i] - less[i]) / (2.0 * h);
+                        let off = (read[i].deriv - quotient).abs();
+                        assert!(off < 1e-4, "by {by}, {i}: {read:?} against {quotient}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **And over a narrow box** of the first's radius they meet twice, in both
+/// orders.
+#[test]
+fn circles_through_each_others_centres_meet_twice_over_a_box() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for h in [1e-13, 1e-11, 3e-10] {
+        let ((), _) = with_session_rules(budget, SymRules::shipped(), || {
+            let r = Interval::from_bounds(-h, h);
+            let r = Sym::param_over(ParamSymbol::new(1), r, -h, h);
+            let o = Sym::<Interval>::zero();
+            for met in through_centres([r, o, o, o], 0.0) {
+                assert_eq!(met.len(), 2, "± {h:e}");
+            }
+        });
     }
 }
 

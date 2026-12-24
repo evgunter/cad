@@ -2624,12 +2624,14 @@ fn coplanar_circles<T: Decide>(
         };
     }
     // `|C₁(θ) − c₂|²` is `r₁² + d² + along² + 2r₁d·cos(θ − θ_hi)`, a first
-    // harmonic whose swing is `4r₁d`, so `|C₁(θ) − c₂|` runs between
-    // `√((r₁ − d)² + along²)` and `√((r₁ + d)² + along²)`. `θ_hi` is the
-    // angle of `w`.
-    let off = |x: T| (x.powi(2) + along.powi(2)).sqrt();
-    let (near, far) = (off(ra - d), off(ra + d));
-    let (lo, hi) = (near - rb, far - rb);
+    // harmonic whose swing is `4r₁d`. At its extremes `|C₁(θ) − c₂|` is `|r₁ − d|`
+    // and `r₁ + d` in the first's plane, `along` to one side. How far its square
+    // stands past `r₂²` there needs no root, and over that root and `r₂` is how
+    // far it stands past `r₂`. `θ_hi` is the angle of `w`.
+    let past = |x: T| (x - rb) * (x + rb) + along.powi(2);
+    let off = |x: T| past(x) / ((x.powi(2) + along.powi(2)).sqrt() + rb);
+    let (near, far) = ((ra - d).abs(), ra + d);
+    let (lo, hi) = (off(near), off(far));
     let swing = T::from_f64(4.0) * ra * d;
     let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
         .principal_as(EdgePairPose::Branch, Band::least());
@@ -2638,8 +2640,8 @@ fn coplanar_circles<T: Decide>(
         hi,
         at_hi: toward,
         roots: RootsFrom::Crossings {
-            cross_lo: (T::zero() - lo) * (near + rb) / swing,
-            cross_hi: hi * (far + rb) / swing,
+            cross_lo: (T::zero() - past(near)) / swing,
+            cross_hi: past(far) / swing,
         },
     };
     let height = |theta: T| kb.height_of(ka.point_at(theta));
