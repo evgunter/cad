@@ -2356,7 +2356,15 @@ pub(crate) fn body_walls<T: SpanLocate>(
     columns: &[Vec<Vec<usize>>],
 ) -> Result<(WallGrid<T>, Vec<T>), SkinError> {
     pin_strips(&mut strips, pinned, joint, columns)?;
-    let params = section_parameters(&strips, shares)?;
+    let mut params = section_parameters(&strips, shares)?;
+    if std::env::var_os("LOFT_PROBE_EVEN").is_some() {
+        let last = params.len() - 1;
+        for (i, v) in params.iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let at = i as f64 / last as f64;
+            *v = T::from_f64(at);
+        }
+    }
     // PROBE: the strips re-written in the form asked, after the
     // v-parameters are read off the sections' own nets.
     for lp in &mut strips {

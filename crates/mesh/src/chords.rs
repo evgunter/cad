@@ -880,7 +880,15 @@ impl FaceLattice {
                          schedule has no certified UV step bound",
                     )
                 })?;
-                let joints = spline_image(cache.pcurve(), (t0, t1), ek)?;
+                // PROBE: a chart over u-degree 2 has no C0 joint to land on.
+                let wide = match body.face_surface(fk) {
+                    Ok(geom::Surface::Nurbs(n)) => n.knot_values_u().degree() > 2,
+                    _ => false,
+                };
+                let joints = match (wide, cache.pcurve()) {
+                    (true, Pcurve::IsoArc { .. }) => 1,
+                    _ => spline_image(cache.pcurve(), (t0, t1), ek)?,
+                };
                 (cache, joints)
             }
         };

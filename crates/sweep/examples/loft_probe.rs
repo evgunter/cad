@@ -153,6 +153,31 @@ fn case(name: &str, tol: Tol) -> Case {
             )
         }
         "row" => square([60.0, 170.0, 110.0]),
+        // as many distinct angles as the name says, one section each
+        "rows4" | "rows5" | "rows6" => {
+            let n = name[4..].parse::<usize>().unwrap();
+            let all = [60.0f64, 170.0, 110.0, 80.0, 140.0, 125.0];
+            let q = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+            let sections = all[..n]
+                .iter()
+                .map(|d| {
+                    vec![bulge_loop(
+                        (0..4)
+                            .map(|i| (p(q[i].0, q[i].1), if i == 1 { (d.to_radians() / 4.0).tan() } else { 0.0 }))
+                            .collect(),
+                    )]
+                })
+                .collect();
+            Case {
+                sections,
+                places: stacked_at(&(0..n).map(|i| i as f64).collect::<Vec<_>>()),
+                degree: 2,
+                oracle: None,
+                arc: 1,
+                pocket: boxes.0,
+                notch: boxes.1,
+            }
+        }
         "row90" => square([90.0, 200.0, 120.0]),
         "row100" => square([100.0, 160.0, 130.0]),
         "row300" => square([300.0, 200.0, 340.0]),
