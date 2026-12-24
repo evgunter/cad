@@ -2851,3 +2851,7 @@ step, that the dual has no such door at all.
 ## 2026-12-24 23:40Z: PR 10875's three slow reds are main's
 
 The lane ran the 54 slow `editor-core` rows on its merge base's own tree: the same three `revalue` rows fail there with the same records. I had compared two of its counts with an older row and called them its own. The row carries the new counts now.
+
+## 2026-12-24 23:52Z: PR 10892 in review
+
+The unit on the last numbers with no tangent opened as **PR 10892**, frozen at `6ac750375f1`; single full review, brief `briefs/review-the-last-numbers-with-no-tangent.md`. Two of its three marks go; the third is INLANE's, whose row says why it cannot be taken alone. Its scratch draft closed `from_computed` to the dual by type: 38 lines fail and every one is marked, so the marks hide nothing. Three marks of `places-held-at-t-re-enter-through-from-computed` have nobody yet (`pair_held`, `pair_section`'s `witness`, one of `Link::lowest_on`): a unit after PR 10875.
