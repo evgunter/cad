@@ -495,6 +495,60 @@ fn the_lens_read_grows_with_the_holes_not_their_square() {
     assert_eq!(many, 16 * one, "the pairs read on 16 holes against 1");
 }
 
+/// **A region is answered with the boundary points it holds, each by its
+/// place among the face's.** On every face of a perforated plate and of a
+/// frustum, at a δ whose rims' chains are longer than a run: the points
+/// are the walk's, each identity once at its first place, and every
+/// chord's region hands on exactly the ones a read of each point's own box
+/// finds, in that order, as does the region a chord with no box reads.
+#[test]
+fn a_region_is_answered_with_the_points_it_holds() {
+    for (what, body) in [("plate", perforated(2)), ("frustum", frustum(0.1))] {
+        let (made, chains) = cut_at(&body, 1e-3, MAX_LENS_ROUNDS);
+        made.expect("the lens passes");
+        let routes = crate::tessellate::Routes::witness(&body);
+        let mut culled = 0;
+        for face in super::faces_read(&body, &routes).expect("the faces") {
+            let mut once = Vec::new();
+            for &(ek, _) in &face.walk {
+                let chain = &chains[&ek];
+                for (i, &p) in chain.points().iter().enumerate() {
+                    if once.iter().all(|&(id, _)| id != chain.id(ek, i)) {
+                        once.push((chain.id(ek, i), p));
+                    }
+                }
+            }
+            let boundary = super::Boundary::of(&face.walk, &chains);
+            let bits = |of: &[(super::Id, Point3<f64>)]| -> Vec<_> {
+                of.iter()
+                    .map(|&(id, p)| (id, [p.x, p.y, p.z].map(f64::to_bits)))
+                    .collect()
+            };
+            assert!(
+                bits(&boundary.points) == bits(&once),
+                "{what}: the points, each once"
+            );
+            assert_eq!(
+                boundary.meeting(&bvh::Aabb::poison()),
+                (0..once.len()).collect::<Vec<_>>(),
+                "{what}: a poison region holds every point"
+            );
+            for &(ek, _) in &face.walk {
+                let chain = &chains[&ek];
+                for j in 0..chain.ts().len() - 1 {
+                    let region = super::lens_region(chain, j, super::sagitta(chain, j));
+                    let held: Vec<usize> = (0..once.len())
+                        .filter(|&k| holds(&region, once[k].1))
+                        .collect();
+                    assert_eq!(boundary.meeting(&region), held, "{what}: chord {j}");
+                    culled += once.len() - held.len();
+                }
+            }
+        }
+        assert!(culled > 0, "{what}: the regions leave points out");
+    }
+}
+
 /// **The budget refuses typed when it is spent.** The frustum's cut takes
 /// one round, so a budget of none refuses `ChordLensUncut` on its cone face
 /// and its large rim, and a budget of one passes; the forty holes' four
