@@ -1,6 +1,6 @@
 import csv,collections
 P='/home/user/cad/probes/landing-census/'
-rd=lambda f:list(csv.DictReader(open(P+f),delimiter='\t',quoting=csv.QUOTE_NONE))
+rd=lambda f:list(csv.DictReader((l for l in open(P+f) if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE))
 R=rd('reds.tsv'); H='at b000da9d4a, default eps'; best={}
 for r in R:
     if r['class'] in 'bt' : best[r['test']]=r

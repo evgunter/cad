@@ -1,5 +1,5 @@
 cause	still refused at b000da9d4a	pass there at default	in flight
-JUNCTION-A	27	0	PR 9967
+JUNCTION-A	27	0	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)
 V-THROUGH	23	0	PR 10025, in the gate since; the rest waits for the ties unit
 TIE-tangent	15	0	line-and-arc lane
 JUNCTION-B	11	0	embedgate/torus-line-beside-a-row
@@ -9,64 +9,64 @@ ARC-RETURN	8	0	embedgate/arc-return lane (files the row)
 TORUS-FITTED	8	0	runaway lane is filing the row
 CONE-APEX	7	0	cone lane, diagnosis first
 LUNE-ELLIPSE	7	0	merge lane
-NODE	7	0	PR 9903, on main
-V-NEAR	6	1	none
+NODE	7	0	lens-node lane (second order, 4: PR 10175 reads the two crosses embedded on its branch, not confirmed on the gate; an_edge_near_a_node then stops at a cap 0.3 eps off the node); cost lane (decision budget, 3)
+UNTRACED	7	1	none
+V-NEAR	6	1	plane-vertex lane (PR 10100, depth floor)
 TORUS-MERIDIAN	6	0	torus-meridian lane, diagnosis first
-UNTRACED	6	1	none
-BALL-WALL	5	1	waits for PR 9880
+BALL-WALL	5	1	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)
 HOLLOW-CONE	5	0	cone lane, diagnosis first
 RUNCUTS	5	0	embedgate/arc-return lane, after ARC-RETURN
 SPINDLE-RIM	5	0	gate lane
-TIE-unread-sides	5	0	none
+TIE-unread-sides	5	0	pinch-sides lane
 FLUSH	4	0	embedgate/plane-vertex-many-edges, diagnosis first
 JUNCTION-C	4	0	carry lane, to compare
-REFLEX-CURVES	4	0	none
+REFLEX-CURVES	4	0	reflex-corner lane, started 2026-12-23
 CAP-CORNER	4	0	arc-return lane, after RUNCUTS
 SLIT-CONE	4	0	cone lane, diagnosis first
 SLIT-END	4	0	embedgate/plane-vertex-many-edges, diagnosis first
-SPLINE-CUSP	4	0	none
-STRIP2	4	0	none
-UNRECORDED	4	0	none
+SPLINE-CUSP	4	0	diagnosis lane, started 2026-12-23
+STRIP2	4	0	plane-vertex lane
+UNRECORDED	4	0	meetings-no-record-states lane
 FILLET-TURN	3	1	none
-KISS-VOID	3	0	none
+KISS-VOID	3	0	rightly refused: the op builds two seams where one edge is owed (TANG)
 LUNES	3	2	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started
 STALL	3	0	accepted into the merge as red; the RUNCUTS prototype may fix it
-TIE-edgeface-tied	3	0	none
+TIE-edgeface-tied	3	0	ties lane, being built
 TORUS-CUT-SMALL	3	0	torus-meridian lane, diagnosis first
-UNREAD-REFUSAL	3	0	none
-V-ARC-CORNER	3	0	none
+UNREAD-REFUSAL	3	0	meetings-no-record-states lane
+V-ARC-CORNER	3	0	plane-vertex lane (PR 10100, depth floor)
 COLLAPSED	2	0	none
 GRAZE-CYL	2	1	none
-PIERCE-WIDE	2	0	none
+PIERCE-WIDE	2	0	none: a tie, EdgeFaceAcrossRim
 REFLEX-THREE	2	0	embedgate/plane-vertex-many-edges, diagnosis first
 SMALL-FACE	2	0	none
-TIE-in-band	2	1	none
-TIE-offplanes	2	0	none
-TIE-vertex-face	2	0	none
+TIE-in-band	2	1	pinch-sides lane
+TIE-offplanes	2	0	line-and-arc lane
+TIE-vertex-face	2	0	ties lane, being built
 TIPS	2	0	none
 V-CORNER3	2	0	embedgate/plane-vertex-many-edges, diagnosis first
 V-CORNER4	2	0	embedgate/plane-vertex-many-edges, diagnosis first
 VT 7+8+9+10	2	0	8: PR 9885, then embedgate/pinned-two-face-pair; rest none
 VT 5+6	2	0	none
 SECTION-END	2	0	none; the JUNCTION A lane is asked whether its decided-angle corner covers it
-JUNCTION	1	2	none
+JUNCTION	1	2	diagnosis lane with SPLINE-CUSP
 IN-BAND-OFF-EDGE	1	0	none
 NARROW	1	0	none
 NOTCH-END	1	0	none
-PINCHED-WALL	1	1	none
+PINCHED-WALL	1	1	corner-ball and pinched-wall lane
 PINNED	1	0	embedgate/pinned-two-face-pair
 SEAM-ON-WALL	1	0	none
 THIN-BORE	1	0	none
-TIE-edgeface-end	1	0	none
-TIE-facepoint	1	0	none
+TIE-edgeface-end	1	0	ties lane, being built
+TIE-facepoint	1	0	line-and-arc lane
 SPHERE-REFLEX	1	0	none
 LOFT-WALL	1	0	none
 VT 8	1	0	embedgate/edge-in-a-corner (PR 9885), then embedgate/pinned-two-face-pair
-VT 12	1	0	none
+VT 12	1	0	two-walls-at-a-vertex lane
 VT 1+2+3	1	0	1: embedgate/pinned-two-face-pair; 2, 3: none
 VT 1	1	0	embedgate/pinned-two-face-pair
 VT 1+14	1	0	1: embedgate/pinned-two-face-pair; 14: none
-VT 4+7	1	0	none
-VT 13	1	0	none
-VT 11	1	0	none
+VT 4+7	1	0	two-walls-at-a-vertex lane
+VT 13	1	0	corner-ball and pinched-wall lane
+VT 11	1	0	two-walls-at-a-vertex lane
 VT 7+8	1	0	8: PR 9885, then embedgate/pinned-two-face-pair; 7: none

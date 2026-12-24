@@ -3,7 +3,7 @@ import json,csv,re,collections,sys,os,io,contextlib
 S='/tmp/claude-0/s/804891962778/scratchpad/'; sys.path.insert(0,S)
 from cls import why
 P='/home/user/cad/probes/landing-census/'
-rd=lambda f:list(csv.DictReader(open(P+f),delimiter='\t',quoting=csv.QUOTE_NONE))
+rd=lambda f:list(csv.DictReader((l for l in open(P+f) if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE))
 with contextlib.redirect_stdout(io.StringIO()): import causes_tab as c
 cz={r[3]:k for k,v in c.C.items() for r,_ in v}; lane={x['cause']:x['in flight'] for x in rd('causes.tsv')}
 N={json.loads(l)[0]:json.loads(l) for l in open(S+'rrt.jsonl')}; O={json.loads(l)[0]:json.loads(l) for l in open(S+'rr.jsonl')}
