@@ -2,10 +2,11 @@
 id: no-gate-reads-a-rings-nesting-or-winding-on-a-spline-face
 kind: issue
 title: No gate reads a ring's nesting or winding on a spline face, where the analytic arms refuse RingWoundWithFace
-status: open
+status: closed
 opened: 2026-12-20
-priority: P3
+priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -38,13 +39,20 @@ against the outer loop's (the sign `chart_side` already computes per
 chain), and its place through the spline trim's ring rule
 (`spline_trim::Trim::ring_shift`).
 
-## The volume lane reads it (SECTARMS, PR 10291, 2026-12-24)
+## Closed: tier 3 asks the volume's proof
 
-A ringed spline face has a volume now, and the lane asks
-`loops_bound_a_region` (`crates/topo/src/spline_trim/loops.rs`) first: each
-ring in its place, wound against the outer loop, clear of every other loop
-past the band and inside no other ring. So such a body no longer passes
-tier 3: it refuses `VolumeUncomputable`, `RingWoundWithFace` for a ring
-wound with its face. What is left of this row is the reading by the region
-arm itself, which names the loops as a fault of the body and not as a
-volume that could not be had.
+`one_region::region_errors` asks a spline face with a ring for
+`spline_trim::loops::loops_bound_a_region`, the proof that the face's volume rests
+on: a ring wound as its outer loop is refused `RingWoundWithFace`, one
+outside it `RingOutsideOuter`, one inside another `RingInsideRing`, and two
+loops not shown apart `LoopsNotShownApart`. Built bodies hold each
+(`crates/sweep/tests/one_region_on_a_spline_sheet.rs`). A face one of whose
+loops winds the chart is still not read:
+`the-region-arm-is-silent-on-spline-faces-and-off-admits-edges`.
+
+**No public verb was found to make such a body**, so it was no P0. Cuts of
+a lofted wall by bricks, at 1e-9 and 1e-6, placed each ring rightly or
+refused: a brick 0.1 m down to -1e-6 m from the wall's rim, a second one as
+near an earlier window, one round it and one inside it. `shell` refuses two
+windows whose walls would meet (`WallClearance`), and STEP import refuses a
+ring on a curved patch. The construction tier makes them.
