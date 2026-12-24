@@ -68,5 +68,6 @@ These are cited by letter. The letters that are missing are done.
   yet refuses `NoGeneralLane`, naming why.
 - **(f) The canal surface**: an approximating band for a rolling ball
   whose centre runs along neither a line nor a circle
-  (`BlendError::SpineUnsupported`). It waits until something needs it,
-  since code with no caller is dead. A variable-radius fillet would.
+  (`BlendError::SpineUnsupported`). What it is, is decided
+  (`crates/sweep/README.md`, "What a blend means"), and it is being built
+  (`work/canal/`).

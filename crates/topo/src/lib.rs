@@ -807,10 +807,12 @@ pub mod test_support {
         match e {
             V::RingMeetsOuter { face, .. }
             | V::RingContactEscalated { face, .. }
+            | V::RingContactUnread { face, .. }
             | V::RingOutsideOuter { face, .. }
             | V::RingNestingUndecided { face, .. }
             | V::RingMeetsRing { face, .. }
             | V::RingPairContactEscalated { face, .. }
+            | V::RingPairContactUnread { face, .. }
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
@@ -1989,3 +1991,5 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+#[cfg(test)]
+mod stand_rows;
