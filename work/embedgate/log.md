@@ -2419,3 +2419,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:05Z **V-TANGENT: the tilted round certifies on the gate with PR 10518 in**, with no new code (PR 10284 brought the reading at the zero-angle corner). One body is left, tilt 0.4 A∪B, two faces in one plane: to be asked on PR 10468's code. PR 10713 pins ARC-RETURN's refusal; it goes in after PR 10524.
 
 2026-12-24 17:09Z **PR 10402 (a rim read on past a corner) frozen** at 617155aebe on the gate's tip; one review, queued on the host after 10612.
+
+2026-12-24 17:14Z **PR 10687 (bores 1.01 to 1.08 bands wide) read whole and accepted, no separate review:** two parts of one ring torus stand apart by at least the chord of the tube's circle between their angles, exactly. Merges on a green hosted run. **Thin rings:** splits grow as one over the tube's radius (14,377 at 0.001 on the test's ring; the budget runs out near 0.00022): being traced, P2.
