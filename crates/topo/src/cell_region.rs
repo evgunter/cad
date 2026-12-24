@@ -14,8 +14,8 @@
 //!    circle by its cover's nearest distance, any other carrier by that
 //!    and then piece by piece), past the trim's certified error there
 //!    ([`StopError`]): how far the trim, as the point door reads it, may
-//!    lie from the face's carrier, or the band where no reading certifies
-//!    it. An edge's 3-D box is never read: a
+//!    lie from the face's carrier, on a spline face from the stop itself,
+//!    or the band where no reading certifies it. An edge's 3-D box is never read: a
 //!    long diagonal edge's box covers every cell beside it. So is every
 //!    singular point of the carrier, at the band, which a patch can be
 //!    connected through without being connected in the face: a cone's
@@ -32,7 +32,8 @@
 //!    which, at the band its trim's certified error sets
 //!    ([`placement_band`]); a
 //!    station the curved door reads off its own carrier is the kernel's
-//!    defect, and panics.
+//!    defect, and panics. A spline face's station is placed by its chart
+//!    point where its stops' errors are certified ([`chart_clearance`]).
 //!
 //! Anything else is [`CellRegion::Undecided`]: an edge not decided
 //! clear (in the band, poisoned, or genuinely crossing), a station the
@@ -230,6 +231,10 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// those errors, so where they differ it may still place the station on
 /// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
 /// is undecided; so it is where the door does not read the station.
+///
+/// A spline face's is placed in its chart where every stop's error is
+/// certified ([`chart_clearance`]), and at `band` by its point door where
+/// one is not.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
@@ -240,19 +245,77 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
-    match place(
-        body,
-        face,
-        stored,
-        stored.eval_at(u, v),
-        (band, placement_band(stored, boundary, band)),
-    ) {
+    if chart_clearance(body, face, (stored, boundary), band).is_some() {
+        return side_of_station(body, face, (stored, boundary), (u, v), band);
+    }
+    let at = placement_band(stored, boundary, band);
+    match place(body, face, stored, stored.eval_at(u, v), (band, at)) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
             CellRegion::Undecided
         }
     }
+}
+
+/// **How far off its trim a spline face's station must lie to be placed by
+/// its chart point** ([`crate::spline_region::spline_chart_placement`]),
+/// where that door may place it. The station is a point of a known sheet of
+/// the chart, so no foot is looked for, and a sheet that passes near it has
+/// no say.
+///
+/// It is the reading's rounding alone. Step 1 has cleared the set past every
+/// stop's certified error ([`StopError`]), and each point of the trim as
+/// read lies within some stop's error of it, so the set meets none of them.
+/// What is left is what the trim's cuts are off by, which
+/// [`geom_core::tolerance::ADMISSION_FLOOR`] is over
+/// (`spline_stops::rows::the_trims_cuts_round_under_the_least_band`).
+///
+/// `None`, and the station is placed at the band by the point door:
+/// - on any other carrier;
+/// - where a stop was cleared at the band, which says nothing of where its
+///   image lies;
+/// - on a chart with a collapsed side: no case is known where the argument
+///   fails there, and no row has tried it;
+/// - on a face that uses an edge twice, a seam or a strut, which is no stop.
+///   The trim holds such an edge's two rows, each certified for itself, and
+///   where they part the parity between them reads as if the face were not
+///   there.
+fn chart_clearance<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (surface, boundary): (&Surface<T>, &[BoundaryStop]),
+    band: Band,
+) -> Option<Band> {
+    let twice = |member| {
+        matches!(member, BoundaryMember::Edge { edge: e, .. }
+            if e.certified().is_some() && used_twice(body, face, e.record()))
+    };
+    let floor = geom_core::tolerance::ADMISSION_FLOOR;
+    (surface.spline_chart().is_some()
+        && certified_worst(boundary).is_some()
+        && geom_brep::chart_singularity::singular_points(surface).is_empty()
+        && !body.face(face)?.boundary().any(twice)
+        && floor < band.escalate())
+    .then(|| Band::new(0.5 * floor, floor).ok())
+    .flatten()
+}
+
+/// Whether both of an edge's uses are `face`'s: a seam or a strut.
+fn used_twice<T: geom_core::Real>(body: &Body<T>, face: FaceKey, e: &crate::entity::Edge) -> bool {
+    [e.he_plus, e.he_minus]
+        .into_iter()
+        .all(|he| body.face_of_linked(he) == face)
+}
+
+/// The greatest error of a boundary's stops, where every one carries one
+/// ([`StopError::Certified`]).
+fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
+    boundary.iter().try_fold(0.0_f64, |worst, stop| match stop {
+        BoundaryStop::Vertex(_, StopError::Certified(m))
+        | BoundaryStop::Arc(_, StopError::Certified(m)) => Some(worst.max(*m)),
+        _ => None,
+    })
 }
 
 /// **Where the face's point door places the point `(u, v)` of `face`'s
@@ -361,46 +424,22 @@ fn place<T: geom_brep::ScalarLanes>(
 /// leg rest on it
 /// ([`geom_brep::curve_pair::on_surface::Square::reach`]).
 ///
-/// The other carriers are [`placed_at_the_band`].
+/// A spindle sheet's is `band` whatever its trim certifies, and so is a
+/// spline face's, whose errors are spent another way ([`chart_clearance`]).
 pub(crate) fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
     band: Band,
 ) -> Band {
-    if placed_at_the_band(surface) {
-        return band;
-    }
-    let mut worst = 0.0_f64;
-    for stop in boundary {
-        match stop {
-            BoundaryStop::Vertex(_, StopError::Certified(m))
-            | BoundaryStop::Arc(_, StopError::Certified(m)) => {
-                worst = worst.max(*m);
-            }
-            _ => return band,
+    let at_the_band = matches!(
+        surface,
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_)
+    );
+    match certified_worst(boundary) {
+        Some(worst) if worst > 0.0 && worst < band.escalate() && !at_the_band => {
+            Band::new(worst / 2.0, worst).unwrap_or(band)
         }
-    }
-    if worst > 0.0 && worst < band.escalate() {
-        Band::new(worst / 2.0, worst).unwrap_or(band)
-    } else {
-        band
-    }
-}
-
-/// **Whether a face on this carrier is placed at the band whatever its
-/// trim certifies** ([`placement_band`]): a spindle sheet, and a spline
-/// with a collapsed side.
-fn placed_at_the_band<T: geom_core::Real>(surface: &Surface<T>) -> bool {
-    match surface {
-        Surface::Plane { .. }
-        | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
-        | Surface::Sphere { .. }
-        | Surface::Torus { .. } => false,
-        Surface::Spindle { .. } => true,
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            !geom_brep::chart_singularity::singular_points(surface).is_empty()
-        }
+        _ => band,
     }
 }
 
@@ -555,37 +594,50 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         return stops;
     };
     let surface = f.surface().ok();
-    let on_face = |he| body.face_of_linked(he) == face;
+    let twice = |e: &crate::entity::Edge| used_twice(body, face, e);
     // The error of each edge of the face, and of each vertex the
     // greatest of its edges' there with their pinned ends (both edges at
-    // a corner, not only the one that starts at it).
-    let mut at_vertex: std::collections::BTreeMap<crate::VertexKey, StopError> =
-        std::collections::BTreeMap::new();
+    // a corner, not only the one that starts at it). A spline face's trim
+    // is read in its chart, and so are both its errors.
+    let charted = surface.filter(|s| s.spline_chart().is_some());
+    let mut at_vertex: std::collections::BTreeMap<crate::VertexKey, StopError> = charted
+        .map(|s| crate::spline_stops::vertex_errors(body, face, s, band))
+        .unwrap_or_default();
     let mut edges: Vec<Option<(Option<RunEdge<Interval>>, StopError)>> = Vec::new();
     for member in f.boundary() {
-        let BoundaryMember::Edge { edge: e, .. } = member else {
+        let BoundaryMember::Edge { edge: e, he, .. } = member else {
             edges.push(None);
             continue;
         };
-        let (start, end) = crate::query::edge_ends(body, e.key());
         // Null scaffolding has no carrier: its locus is its vertex.
         let arc = e.certified().map(lift_arc);
-        let errors = match (e.certified(), &arc, surface) {
-            (Some(curve), Some(arc), Some(surface)) => {
-                let ends = [start, end].map(|v| {
-                    crate::readback::vertex_point(body, v)
-                        .ok()
-                        .map(|p| p.map(Interval::from_certified))
-                });
-                EdgeErrors::of(curve, arc, surface, ends, band)
+        let along = if let Some(surface) = charted {
+            match e.certified() {
+                Some(curve) if !twice(e.record()) => {
+                    crate::spline_stops::edge_error(body, he, curve, surface, band)
+                }
+                _ => StopError::Band,
             }
-            _ => EdgeErrors::BAND,
+        } else {
+            let (start, end) = crate::query::edge_ends(body, e.key());
+            let errors = match (e.certified(), &arc, surface) {
+                (Some(curve), Some(arc), Some(surface)) => {
+                    let ends = [start, end].map(|v| {
+                        crate::readback::vertex_point(body, v)
+                            .ok()
+                            .map(|p| p.map(Interval::from_certified))
+                    });
+                    EdgeErrors::of(curve, arc, surface, ends, band)
+                }
+                _ => EdgeErrors::BAND,
+            };
+            for v in [start, end] {
+                let held = at_vertex.entry(v).or_insert(errors.at_ends);
+                *held = held.worst(errors.at_ends);
+            }
+            errors.along
         };
-        for v in [start, end] {
-            let held = at_vertex.entry(v).or_insert(errors.at_ends);
-            *held = held.worst(errors.at_ends);
-        }
-        edges.push(Some((arc, errors.along)));
+        edges.push(Some((arc, along)));
     }
     for (member, lifted) in f.boundary().zip(edges) {
         let point = body.member_point(&member).map(Interval::from_certified);
@@ -604,10 +656,9 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         let Some(arc) = arc else {
             continue;
         };
-        if on_face(e.record().he_plus) && on_face(e.record().he_minus) {
-            continue;
+        if !twice(e.record()) {
+            stops.push(BoundaryStop::Arc(arc, error));
         }
-        stops.push(BoundaryStop::Arc(arc, error));
     }
     stops
 }
@@ -615,6 +666,10 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 /// **How far a stop of a face's trim, as the face's point door reads it,
 /// may lie from the face's carrier**, where a reading certifies it
 /// ([`EdgeErrors::of`]): the margin placement decides that stop at.
+///
+/// On a **spline face** the door reads the trim in the chart, so it lies on
+/// the carrier already, and the error is how far it lies from the stop
+/// ([`crate::spline_stops`]). What follows is of the other faces.
 ///
 /// A cell's ball clear of every stop by more than its error meets no
 /// point of the face's trim on the carrier, so the cell lies wholly in
@@ -636,13 +691,14 @@ pub(crate) enum StopError {
     /// No certified bound is carried: the stop is decided at the band,
     /// as every reading that carries no error is.
     Band,
-    /// The stop lies within this many metres of the face's carrier.
+    /// The stop lies within this many metres of the face's carrier; on a
+    /// spline face, the trim read for it within this many of the stop.
     Certified(f64),
 }
 
 impl StopError {
     /// The worse of two errors: the band if either is.
-    fn worst(self, other: Self) -> Self {
+    pub(crate) fn worst(self, other: Self) -> Self {
         match (self, other) {
             (Self::Certified(a), Self::Certified(b)) => Self::Certified(a.max(b)),
             _ => Self::Band,
@@ -699,7 +755,8 @@ impl EdgeErrors {
     /// carrier read within the band's zero of the face's may lie from it
     /// ([`geom_brep::distance_within`]), and at the ends the vertices'
     /// distances from the carrier's beside it. The band where the two are
-    /// not read within (a carrier off the face's, a spline face).
+    /// not read within (a carrier off the face's). A spline face's are
+    /// [`crate::spline_stops`]'s.
     ///
     /// The ends' are the certificate's own ([`certified_error`]) where it
     /// took this reading, and measured where it did not. `arc` is `curve`
@@ -1216,8 +1273,9 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// eight reach some hundred bands: the point door's margin is short of the
 /// trim's true distance by how unevenly the chart runs there, and a
 /// station that many times farther off is past it on any chart but one
-/// that all but collapses beside the trim. A chart slanted by a thirtieth
-/// takes four (`path_rows`); no row takes the last four.
+/// that all but collapses beside the trim. A station placed off the trim by
+/// its rounding alone ([`chart_clearance`]) needs none on any row; one at the
+/// band, beside a chart slanted by a thirtieth, takes four.
 const LEADS: i32 = 8;
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
@@ -1299,14 +1357,15 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
 }
 
 /// **Which side of the face's trim a path's station `uv` lies on**
-/// ([`path_on_face`]), at the trim's error ([`placement_band`]).
+/// ([`path_on_face`]).
 ///
 /// The station is a chart point and is placed as one. An analytic chart is
 /// one-to-one off its singular points, up to its turns, so the point in
 /// space says it ([`witness`]). A spline's carrier may meet itself, and a
 /// point in space is in the face where any sheet within the band of it is,
 /// so there the trim is read in the chart
-/// ([`crate::spline_region::spline_chart_placement`]).
+/// ([`crate::spline_region::spline_chart_placement`]), whatever its stops
+/// are cleared at: at the band where [`chart_clearance`] gives no less.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -1319,8 +1378,11 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if stored.spline_chart().is_none() {
         return witness(body, face, (stored, boundary), uv, band);
     }
-    let at = placement_band(stored, boundary, band);
-    match crate::spline_region::spline_chart_placement(body, face, uv, at) {
+    let bands = crate::spline_trim::ChartBands {
+        chart: band,
+        clear: chart_clearance(body, face, (stored, boundary), band),
+    };
+    match crate::spline_region::spline_chart_placement(body, face, uv, bands) {
         Ok(Some(FaceContainment::In)) => CellRegion::Inside,
         Ok(Some(FaceContainment::Out)) => CellRegion::Outside,
         Ok(_) | Err(_) => CellRegion::Undecided,
@@ -2164,7 +2226,8 @@ pub(crate) mod margin_rows {
     /// moved face, and at most `ε` to rounding, at `h` up to `0.9ε`; its
     /// ends', with each vertex up to `0.3ε` off, hold that beside it; and at
     /// `1.5ε` and `30ε`, past the reading's zero and past the band, both are
-    /// the band. An edge on a spline face reads the band.
+    /// the band. The edges of a dome that
+    /// holds them read rounding, by its rows ([`crate::spline_stops`]).
     ///
     /// Red where an edge with no locus certificate reads the band, where
     /// an edge read off the face is given an error, where the error is under
@@ -2342,8 +2405,10 @@ pub(crate) mod margin_rows {
         let (domed, top) = crate::test_support_fixtures::domed_cube();
         let (arcs, vertices) = errors(&domed, top);
         assert!(
-            arcs.iter().chain(&vertices).all(|e| *e == StopError::Band),
-            "a spline face's stops read the band: {arcs:?} {vertices:?}"
+            arcs.iter()
+                .chain(&vertices)
+                .all(|e| certified_in(*e, (0.0, 1e-13))),
+            "a dome's stops: {arcs:?} {vertices:?}"
         );
     }
 
