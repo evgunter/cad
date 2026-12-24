@@ -2477,7 +2477,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
 }
 
 /// **A chart box is off a face only where every point of it is** past the
-/// band ([`super::OffTheTrim`]), its holes read. On the twisted patch, the
+/// band ([`super::OffTheTrim`]), its holes read. On the flat unit patch, the
 /// face `[0.1, 0.9]²` with the hole `[0.4, 0.6]²`: a box inside the hole or
 /// beyond the outer loop is off; one of the face is not, nor one that holds
 /// the whole hole, though its corners lie on the face, nor one outside that
@@ -2485,7 +2485,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
 /// the hole and not at 0, 0.5 or 3.
 #[test]
 fn a_box_is_off_the_face_only_wholly_and_past_the_band() {
-    let chart = twisted(0.3);
+    let chart = twisted(0.0);
     let hole = rect((0.4, 0.6), (0.4, 0.6));
     let (body, face) = holed_sheet(&chart, &rect((0.1, 0.9), (0.1, 0.9)), &[&hole]);
     let off = super::OffTheTrim::of(&body, face, &chart, band());
@@ -2516,10 +2516,13 @@ fn a_box_is_off_the_face_only_wholly_and_past_the_band() {
 /// on**: the square tube's face `u ∈ [0.9, 1.1]`, whose part past the seam
 /// the chart holds at `u ∈ [0, 0.1]`. A box of either part is not off, and
 /// one across the tube is; in the hole at `u ∈ [1.02, 1.06]` one is off
-/// where the chart holds it.
+/// where the chart holds it. The tube runs at eight metres a unit of `u`,
+/// and the band is counted in metres: five zeros of `u` inside the hole's
+/// side is off, which five zeros of metres would not be.
 #[test]
 fn a_box_over_a_closed_charts_seam_is_read_on_the_faces_sheet() {
     let chart = square_tube();
+    let eps = band().zero();
     let outer = [
         (0.9, 0.2),
         (1.0, 0.2),
@@ -2540,6 +2543,16 @@ fn a_box_over_a_closed_charts_seam_is_read_on_the_faces_sheet() {
             false,
         ),
         ("in the hole", [(0.03, 0.05), (0.45, 0.55)], true),
+        (
+            "40 zeros of metres in",
+            [(0.02 + 5.0 * eps, 0.03), (0.45, 0.55)],
+            true,
+        ),
+        (
+            "2.4 zeros of metres in",
+            [(0.02 + 0.3 * eps, 0.03), (0.45, 0.55)],
+            false,
+        ),
         ("across the tube", [(0.4, 0.6), (0.45, 0.55)], true),
         (
             "beside the face, past the seam",
