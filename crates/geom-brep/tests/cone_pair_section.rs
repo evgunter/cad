@@ -612,7 +612,7 @@ fn a_rod_grazing_the_cone_is_decided_tangent() {
     let tangency = section.tangency().expect("the graze is decided a tangency");
     assert_eq!(
         tangency.decision,
-        SectionDecision::Tangency("ruling_tangency")
+        SectionDecision::Tangency(geom_brep::RulingRead::Tangency.erased())
     );
     assert_eq!(section.nodes().len(), 2, "a node at each crossing");
     for node in section.nodes() {
@@ -1044,12 +1044,12 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 Vec3::new(theta.sin(), 0.0, theta.cos()),
                 1.0,
             ),
-            "coc_axes_parallel",
+            geom_brep::SectionPoseRead::ConeCylinderParallel.erased(),
         ),
         (
             "offset",
             cylinder(p(3.0 * zero, 0.0, 0.0), Vec3::unit_z(), 1.0),
-            "coc_coaxial",
+            geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased(),
         ),
     ];
     for (what, wall, predicate) in &rows {
@@ -1492,9 +1492,8 @@ fn the_degenerate_poses_refuse_typed() {
     assert!(matches!(
         read(&unit_cone(), &along, region()),
         Err(SectionError::Pinched {
-            predicate: "kc_generator_along_axis"
-        })
-    ));
+            predicate
+        }) if predicate == geom_brep::ConeDecision::GeneratorAlongAxis.erased()));
 }
 
 /// The certificate's widest node cube at `extent`,
@@ -1704,13 +1703,13 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
         let section = match read(&unit_cone(), &partner, region()) {
             Ok(SectionRead::Built(section)) => section,
             // At ε 1e-12 the wall's sweep reads a meeting's side of the
-            // region's ball undecided (`ruling_cut_straddle`) before any
+            // region's ball undecided (`geom_brep::RulingRead::CutStraddle`) before any
             // march: the pose's limit, filed at
             // `work/sectcone/a-wall-near-the-critical-tilt-escalates-its-ruling-cut-at-the-finest-band.md`.
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some("ruling_cut_straddle") =>
+                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.erased()) =>
             {
                 continue;
             }
@@ -2156,7 +2155,7 @@ fn a_crossing_near_the_generator_is_carried_to_it() {
 /// inward normal by its own half-angle `0.2`, tangent to the unit cone
 /// at `(0, ½, ½)` from inside along `x`, in both orders
 /// ([`carried_either_way`]). At ε `1e-6` the sweep reads the crossing's
-/// ceiling in the escalation band (`ruling_tangency`, `1.3e-6` with the
+/// ceiling in the escalation band (`RulingRead::Tangency`, `1.3e-6` with the
 /// unit cone first) and the section escalates before any march, typed;
 /// the row
 /// pins that refusal there
@@ -2177,7 +2176,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2193,7 +2192,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// by `1.3` about `(1, 1, 1)` and moved by `(0.2, 0.1, −0.3)`, in both
 /// orders ([`carried_either_way`]). At ε `1e-6` the sweep reads the
 /// crossing's ceiling in the escalation band, as unmoved, and escalates
-/// `ruling_tangency` before any march, typed
+/// `RulingRead::Tangency` before any march, typed
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`);
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
@@ -2217,7 +2216,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );
@@ -2513,9 +2512,8 @@ fn a_ball_tangent_beside_a_crossing_refuses_by_its_tangency() {
                 matches!(
                     read(a, b, region()),
                     Err(SectionError::Pinched {
-                        predicate: "kc_sphere_tangency"
-                    })
-                ),
+                        predicate
+                    }) if predicate == geom_brep::ConeDecision::SphereTangency.erased()),
                 "{what}: refused by its tangency, got {:?}",
                 read(a, b, region()).map(|_| ())
             );
@@ -2619,9 +2617,8 @@ fn both_lines_zero_inside_a_nappe_refuses() {
             matches!(
                 read(a, b, region()),
                 Err(SectionError::Pinched {
-                    predicate: "kc_sphere_tangency"
-                })
-            ),
+                    predicate
+                }) if predicate == geom_brep::ConeDecision::SphereTangency.erased()),
             "refused by its tangency: {:?}",
             read(a, b, region()).map(|_| ())
         );
@@ -2632,7 +2629,7 @@ fn both_lines_zero_inside_a_nappe_refuses() {
 /// from outside and from inside the cone: its centre `0.4` along the
 /// cone's normal from a generator point either way, the oracle's own
 /// construction. Each is one point with no carrier, at that generator
-/// point, decided on `kc_sphere_tangency`, and the door refuses it
+/// point, decided on `geom_brep::ConeDecision::SphereTangency`, and the door refuses it
 /// before any rung; the same ball moved `0.02` farther out reads clear
 /// and inward crosses. A pose that misses the closed form, or places
 /// the touch off the generator: red.
@@ -2646,7 +2643,7 @@ fn a_ball_touching_a_generator_is_decided_tangent() {
             let tangency = section.tangency().expect("decided a tangency");
             assert_eq!(
                 tangency.decision,
-                SectionDecision::Tangency("kc_sphere_tangency")
+                SectionDecision::Tangency(geom_brep::ConeDecision::SphereTangency.erased())
             );
             let [point] = section.counted().unwrap() else {
                 panic!("one point: {:?}", section.counted())

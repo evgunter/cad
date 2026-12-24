@@ -202,17 +202,17 @@ fn plane_on_cylinder_tangency_mints_the_ruling_and_refuses_apart_or_crossing() {
     match tangent_locus(&plane_at(-0.5), &cyl, metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: true,
-            predicate: "pc_parallel_gap",
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.erased() => {}
         other => panic!("clearance must refuse apart: {other:?}"),
     }
     match tangent_locus(&plane_at(0.5), &cyl, metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: false,
-            predicate: "pc_parallel_gap",
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.erased() => {}
         other => panic!("a crossing must refuse crossing: {other:?}"),
     }
     // An oblique axis is outside the closed-form lane, typed.
@@ -258,17 +258,17 @@ fn parallel_cylinders_mint_the_external_and_internal_generators() {
     match tangent_locus(&cyl_r(0.0, 1.0), &cyl_r(5.0, 1.0), metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: true,
-            predicate: "cc_parallel_gap",
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::CcDecision::ParallelGap.erased() => {}
         other => panic!("{other:?}"),
     }
     match tangent_locus(&cyl_r(0.0, 1.0), &cyl_r(1.0, 1.0), metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: false,
-            predicate: "tangent_locus_internal_gap",
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::LocusRead::InternalGap.erased() => {}
         other => panic!("{other:?}"),
     }
     // Skew/crossing axes and unsupported kinds are typed.
@@ -384,7 +384,8 @@ fn r1_probe_nested_clear_cylinders_are_definitely_apart() {
         }) => {
             assert!(apart, "nested surfaces are definitely APART");
             assert_eq!(
-                predicate, "tangent_locus_internal_gap",
+                predicate,
+                geom_brep::LocusRead::InternalGap.erased(),
                 "the internal row refuses"
             );
         }
@@ -411,7 +412,7 @@ fn r1_probe_plane_cylinder_gap_row_is_scale_covariant() {
         Err(TangentLocusError::Escalated(d)) => {
             assert_eq!(
                 d.predicate,
-                Some("pc_parallel_gap"),
+                Some(geom_brep::SectionPoseRead::PlaneCylinderGap.erased()),
                 "the gap row escalates"
             );
         }

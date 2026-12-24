@@ -29,10 +29,13 @@ shared spline edge are read by these separators:
   no plane the side reads past the band and the plane certifies
   nothing there.
 - No carrier arm. A spline face has no `implicit_of`.
-- No second-order arm. Tier 3 classes no edge beside a spline face
-  (`EdgeClass`: check 4 keeps no class from agreeing stations beside a
-  spline face, `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`), so `seam_parted` and the
-  `End` arm never see such an edge.
+- No second-order reading of a smooth edge. Tier 3 classes no smooth edge
+  beside a spline face (`EdgeClass`: check 4 keeps no class from agreeing
+  stations there, `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`),
+  so `seam_parted` never sees such an edge. An edge it classes an `End` is
+  read by the quadric between the two walls
+  (`crates/topo/src/injective/quadric.rs`), which parts two walls that bend
+  to opposite sides of it. The quadric is not asked of a smooth edge.
 
 **Where the dome stopped.** Measured on the dome before the plane
 landed: every edge-sharing pair spent its splits beside the pole. There,

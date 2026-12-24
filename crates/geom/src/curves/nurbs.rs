@@ -1321,7 +1321,7 @@ macro_rules! nurbs_curve {
             /// It certifies **speed**, and through speed, **arc
             /// length**: over any parameter interval `[a, b]` inside
             /// the domain, `(b − a)·bound ≤ ∫ₐᵇ ‖C′‖`. That is exactly
-            /// what every consumer asks of it — `interval_span_forward`
+            /// what every consumer asks of it — `geom_brep::IntervalSpan::Forward`
             /// converts a parameter span to metres of arc,
             /// and a span's interior reads it as its inf speed.
             ///
