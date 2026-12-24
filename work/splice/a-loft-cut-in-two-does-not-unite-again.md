@@ -38,8 +38,8 @@ walls as one carrier and steps past each stop, some of them unsoundly.
 With every one of them stepped past, all ten poses (three lofts cut in z,
 in y and by a notch, and one order swapped) unite to the loft's volume,
 area, faces, edges and vertices, so these are all the stops of those
-poses at that tolerance. At 1e-9 all ten unite too, and at 1e-12 seven:
-the other three meet 14. Halves that don't match were not run:
+poses at that tolerance. At 1e-9 nine unite and at 1e-12 seven: the others
+meet 14. Halves that don't match were not run:
 
 1. **An edge against the partner's untrimmed wall.** An edge of one half
    that bounds the wall, a cap rim or a corner seam, lies along the other
@@ -100,11 +100,13 @@ the other three meet 14. Halves that don't match were not run:
     charts, and the pair's boundary pass resolves no section that runs
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
-14. **At 1e-12 alone, a face about a shared line**
-    (`LineMaterialUnread`, `LineUnread::Contradicted`): the round barrel
-    cut in y and by the notch, and the twist by the notch. An edge reads
-    on one side of the partner's face along its extent and on the other
-    at its point. Not looked into; the prototype's own steps may cause it.
+14. **At tighter tolerances, a face about a shared line**, in
+    `recl::resolve_edge_edge` (`LineMaterialUnread`,
+    `LineUnread::Contradicted`): the twist cut by the notch at 1e-9 and
+    1e-12, and the round barrel cut in y and by the notch at 1e-12. An edge
+    reads on one side of the partner's face along its extent and on the
+    other at its point. Not looked into. The prototype steps past this
+    reading in part, so its own step may be what refuses.
 
 2 and 3 are answered, 4 and 5 from the glue's record, and 6, 7 and 9:
 `sectors::one_run`, `join::ends_facing`, and `spline_region::none_within`,
