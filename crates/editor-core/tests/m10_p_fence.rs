@@ -352,7 +352,7 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// to one unit in the last place.
 ///
 /// `path_sweeps`'s nodes 72, 97 and 105 are compared on their own, and
-/// that comparison is pinned red at 1e-12: node 72 (leg 2's turn) fails
+/// that comparison is pinned red at the least ε: node 72 (leg 2's turn) fails
 /// at Interval there and the two after it are poisoned through it
 /// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
 /// Every other node, and every point's enclosure, is read as written at
@@ -406,7 +406,7 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
     );
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "path_sweeps's nodes 72, 97 and 105 at Interval",
         &[
             "path_sweeps's held nodes come out differently at Interval than at f64",

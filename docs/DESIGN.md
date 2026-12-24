@@ -779,8 +779,12 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-and a pipe whose two bends have nearly equal rings
+a pipe whose two bends have nearly equal rings
 (`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
+a bend that opens on a flare
+(`work/importgate/a-flare-that-runs-into-a-bend-refuses-to-import.md`),
+and a ball a fraction of ε off the circle it shares with a bend
+(`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
 refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
@@ -2543,7 +2547,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 | `docs/LIBRARY-DESIGN.md` | L1–L7, usable as a library | #229 |
 | `docs/RECIPE-DOORS-DESIGN.md` | D2–D5, recipe doors for the surgery verbs | yes |
 | `docs/MIRROR-DESIGN.md` | P1–P6, patterns and mirror | #909 |
-| `docs/DRAFT-DESIGN.md` | DR1–DR6, draft; unbuilt | #908 |
+| `docs/DRAFT-DESIGN.md` | DR1–DR6, draft; its table says what is not built yet | #908 |
 | `docs/SELECT-DESIGN.md` | Selection | yes |
 | `scripts/gates/README.md` | The CI gate directory | 2026-09-06 |
 | `tools/README.md` | CC1–CC5, the instrument crates' shared rule | 2026-09-08 |
