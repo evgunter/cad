@@ -52,7 +52,9 @@ fn bodies<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
     out
 }
 
-/// A plate of `nx × ny` holes of radius 0.2 on a unit grid, 0.3 thick.
+/// A plate of `ny` rows of `nx` holes of radius 0.2, a unit apart, 0.3
+/// thick. Every row past the first stands half a unit along, so that a ray
+/// across the rows from a hole of the first meets none of theirs.
 fn plate<T: Decide + topo::AtRestPolicy>(nx: u32, ny: u32) -> Body<T> {
     plate_less(nx, ny, None)
 }
@@ -73,7 +75,8 @@ fn plate_less<T: Decide + topo::AtRestPolicy>(
     ])];
     for (i, j) in (0..nx).flat_map(|i| (0..ny).map(move |j| (i, j))) {
         if skip != Some((i, j)) {
-            loops.push(disc(f64::from(i), f64::from(j)));
+            let along = if j == 0 { 0.0 } else { 0.5 };
+            loops.push(disc(f64::from(i) + along, f64::from(j)));
         }
     }
     extruded(sketch_at(T::zero()), loops, T::from_f64(0.3), tol())
@@ -227,19 +230,25 @@ fn each_kind_of_answer_at_a_known_point() {
     };
     let zero = Vec3::new(0.0, 0.0, 0.0);
     let ball = ball_poled_z_at(1.0, zero, tol());
-    for turn in 0..8 {
+    let mut halves = sweep::test_support::ball_poled_y(1.0, zero, tol());
+    sweep::test_support::two_lunes(&mut halves, tol());
+    assert_eq!(halves.faces().count(), 2, "a closed group of two");
+    for (ball, turn) in [&ball, &halves]
+        .into_iter()
+        .flat_map(|b| (0..8).map(move |t| (b, t)))
+    {
         let (s, c) = (f64::from(turn) + 0.3).sin_cos();
         for z in [-0.6, 0.6] {
             let at = |r: f64| [0.8 * r * c, 0.8 * r * s, z * r];
-            assert_eq!(ask(&ball, at(0.9)), Ok(C::In));
-            assert_eq!(ask(&ball, at(1.0)), Ok(C::OnBoundary));
-            assert_eq!(ask(&ball, at(1.1)), Ok(C::Out));
+            assert_eq!(ask(ball, at(0.9)), Ok(C::In));
+            assert_eq!(ask(ball, at(1.0)), Ok(C::OnBoundary));
+            assert_eq!(ask(ball, at(1.1)), Ok(C::Out));
         }
     }
     let plate = plate::<f64>(3, 3);
     let in_band = band().zero() * 3.0;
     assert_eq!(ask(&plate, [0.5, 0.5, 0.15]), Ok(C::In));
-    assert_eq!(ask(&plate, [1.0, 1.0, 0.15]), Ok(C::Out), "in a hole");
+    assert_eq!(ask(&plate, [1.5, 1.0, 0.15]), Ok(C::Out), "in a hole");
     assert_eq!(ask(&plate, [0.5, 0.5, 0.3]), Ok(C::OnBoundary));
     assert!(matches!(
         ask(&plate, [0.5, 0.5, 0.3 + in_band]),
