@@ -386,3 +386,10 @@ Nothing dispatched.
   refuses if the font's character map gives it to a character that should
   show. Of 434 fonts one answers differently for it, EBGaramond08-Italic,
   which now refuses 14 characters that it drew wrongly.
+- 2026-12-24 — **The draft's document node is reviewed** (PR 10322):
+  NOT-MERGEABLE-AS-IS, one MAJOR, four MINOR; its fix pass is dispatched.
+  A drafted wall of a family's member was proved to be the source's own,
+  because the coincidence walk took a name that it did not find for a proof.
+  **The class:** a failed comparison of names is no evidence that a face was
+  left alone. The fix gives the carrying edge the body that it reads, so
+  that no caller has to unwrap a selection.
