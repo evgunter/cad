@@ -1916,10 +1916,14 @@ mod curved_section_rows {
     use super::*;
     use geom_core::Vec3;
 
-    /// A certified straight NURBS from `p0` to `p1`, both at one height:
-    /// the bottom rim edge between them of a prism standing on them,
-    /// re-carried by a degree-one spline through its two ends.
-    fn straight_spline(p0: Point3<f64>, p1: Point3<f64>, tol: Tol) -> geom_brep::EdgeCurve<f64> {
+    /// A certified quadratic spline from `p0` to `p1` at their height, its
+    /// middle control point off their midpoint by `bend`: stated on the
+    /// bottom plane of a prism standing on them.
+    fn bent_spline(
+        (p0, p1): (Point3<f64>, Point3<f64>),
+        bend: Vec3<f64>,
+        tol: Tol,
+    ) -> geom_brep::EdgeCurve<f64> {
         let d = p1 - p0;
         let apex = p0 + d * 0.5 + Vec3::new(-d.y, d.x, 0.0);
         let mut prism = crate::test_support_fixtures::prism_z::<f64>(
@@ -1928,43 +1932,69 @@ mod curved_section_rows {
             p0.z + 1.0,
             tol,
         );
-        let rim = prism
+        let ends = |e| crate::query::edge_ends(&prism.body, e);
+        let (rim, from) = prism
             .body
             .edges()
-            .find(|&(e, _)| {
-                let (a, b) = crate::query::edge_ends(&prism.body, e);
-                [a, b] == [prism.bottom[0], prism.bottom[1]]
-                    || [a, b] == [prism.bottom[1], prism.bottom[0]]
+            .find_map(|(e, _)| match ends(e) {
+                (a, b) if (a, b) == (prism.bottom[0], prism.bottom[1]) => Some((e, true)),
+                (a, b) if (b, a) == (prism.bottom[0], prism.bottom[1]) => Some((e, false)),
+                _ => None,
             })
-            .map(|(e, _)| e)
             .unwrap();
-        let read = |body: &Body<f64>| {
-            body.get_curve_geom(body.get_edge(rim).unwrap().curve)
-                .and_then(CurveGeom::certified)
-                .unwrap()
-                .clone()
+        let (start, end) = if from { (p0, p1) } else { (p1, p0) };
+        let floor = prism
+            .body
+            .face_views()
+            .find(|f| {
+                matches!(f.surface(), Ok(geom::Surface::Plane { frame })
+                    if frame.axis().z.abs() > 0.5 && (frame.origin().z - p0.z).abs() < 0.5)
+            })
+            .unwrap()
+            .key();
+        let floor = prism.body.get_face(floor).unwrap().surface;
+        let geom::Surface::Plane { frame } = *prism.body.get_surface(floor).unwrap() else {
+            unreachable!("found as a plane")
         };
-        let line = read(&prism.body);
-        let (t0, t1) = line.params();
-        let mut spec = line.restated_spec();
-        spec.carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(
-                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-                vec![line.carrier().eval(t0), line.carrier().eval(t1)],
-                vec![1.0; 2],
-            )
-            .unwrap(),
-        ));
-        (spec.param_start, spec.param_end) = (0.0, 1.0);
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let control = [start, p0 + d * 0.5 + bend, end];
+        let image = control.map(|p| {
+            let off = p - frame.origin();
+            geom_core::Point2::new(off.dot(frame.u_ref()), off.dot(frame.v_ref()))
+        });
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Chart {
+                surface: floor,
+                image: Some(geom_brep::Pcurve::General(std::sync::Arc::new(
+                    geom::NurbsCurve2::new(knots.clone(), image.to_vec(), vec![1.0; 3]).unwrap(),
+                ))),
+                wrap: false,
+                declared: None,
+            },
+            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(knots, control.to_vec(), vec![1.0; 3]).unwrap(),
+            )),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
         prism
             .body
             .set_edge_curve(rim, spec, tol)
-            .expect("the straight NURBS certifies on the rim's two planes");
-        read(&prism.body)
+            .expect("the spline certifies on the prism's floor");
+        prism
+            .body
+            .get_curve_geom(prism.body.get_edge(rim).unwrap().curve)
+            .and_then(CurveGeom::certified)
+            .unwrap()
+            .clone()
     }
 
+    /// **A section polygon with a spline edge is read by the area it
+    /// encloses, not its chord's.** Red where the spline is read as its
+    /// chord, which leaves the square whole at any bend.
     #[test]
-    fn a_spline_section_edge_refuses_rather_than_read_as_its_chord() {
+    fn a_spline_section_edge_is_read_by_the_area_it_encloses() {
         let tol = Tol::witness();
         let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
         let mut red = reduced(&cube, Point3::new(0.0, 0.0, 0.5), Vec3::unit_z());
@@ -2002,16 +2032,25 @@ mod curved_section_rows {
             .clone();
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
-        red.body
-            .replace_edge_curve(edge, straight_spline(p0, p1, tol));
-        let got = certify(&red.body);
+        // The unit square's side bent into it by a control point `k` deep
+        // takes `k/3` off its area, and its chord takes nothing.
+        let d = p1 - p0;
+        let across = red.plane.normal.get().cross(d);
+        let into = if (Point3::new(0.5, 0.5, 0.5) - p0).dot(across) > 0.0 {
+            across
+        } else {
+            across * -1.0
+        };
+        let mut at = |k: f64| {
+            red.body
+                .replace_edge_curve(edge, bent_spline((p0, p1), into * k, tol));
+            certify(&red.body)
+        };
+        assert!(at(1.0).is_ok(), "two thirds of the square are left");
+        let got = at(3.0);
         assert!(
-            matches!(
-                got,
-                Err(JoinError::RunEdgeCarrierUnsupported { face, edge: e })
-                    if face == section.face && e == edge
-            ),
-            "a spline section edge refuses, naming the section and the edge: {got:?}"
+            matches!(got, Err(JoinError::DegenerateSection { face }) if face == section.face),
+            "nothing of the square is left: {got:?}"
         );
     }
 

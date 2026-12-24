@@ -1588,8 +1588,9 @@ pub enum HalfSpaceReading {
     /// A curved edge's mid-parameter point, its offset decided across
     /// the plane.
     Point(geom_core::MarginDiag),
-    /// A curved edge with both ends ON whose carrier is not a conic, so
-    /// no reading at its midpoint decides its span.
+    /// A curved edge with both ends ON whose carrier is not a conic, so no
+    /// reading at its midpoint decides its span, and whose control points,
+    /// where it has them, do not hold it either.
     NotConic,
     /// An edge with no certified carrier to read.
     Uncertified,
@@ -3061,10 +3062,13 @@ fn edge_mid_offset<T: Decide>(
 ///   symmetric about the span's middle, so the middle is its extreme
 ///   (a closed conic's one vertex is a tangency, since the reduce cut it
 ///   at any other meeting). A point read in band then holds the span
-///   within the band, which is not across. A curved edge of any other
-///   carrier with both ends ON refuses (`NotConic`): the carrier gate
-///   keeps a spline clear of the plane, and admits a spiric whole, so
-///   no reading here vouches for one's midpoint. An edge with no
+///   within the band, which is not across. A NURBS edge with both ends
+///   ON (an open conic's arc on the section, or one the plane's own) is
+///   held by its control points, none of them decided across: its weights
+///   are positive, so it stays in their hull. One with a control point
+///   across refuses (`NotConic`), its curve perhaps not across; so does a
+///   curved edge of any other carrier: the carrier gate admits a spiric
+///   whole, so no reading here vouches for its midpoint. An edge with no
 ///   certified carrier refuses (`Uncertified`).
 /// - **A face**: a face of a kind the split cuts
 ///   ([`super::classify::armed`]) is ruled: its offset is affine along
@@ -3165,13 +3169,23 @@ fn edge_held<T: Decide>(
     if !carrier.is_curved() {
         return Ok(());
     }
-    if ends_on
-        && !matches!(
-            carrier,
-            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
-        )
-    {
-        return Err(HalfSpaceReading::NotConic);
+    if ends_on {
+        match carrier {
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {}
+            geom::Curve3::Nurbs(curve) => {
+                let across = curve.control().iter().any(|&p| {
+                    let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
+                    crate::validate::decide(SPLIT_EDGE_SIDE, geom_core::Margin::of(offset), band)
+                        .is_ok_and(|sign| PlaneSide::of_sign(sign) == side.opposite())
+                });
+                return if across {
+                    Err(HalfSpaceReading::NotConic)
+                } else {
+                    Ok(())
+                };
+            }
+            _ => return Err(HalfSpaceReading::NotConic),
+        }
     }
     // A point read in band is no evidence of material across: only a
     // decided sign refuses.
@@ -4464,30 +4478,40 @@ mod half_space_rows {
         assert!(matches!(reading, HalfSpaceReading::Point(_)), "{reading:?}");
     }
 
-    /// **A spline between two ON ends refuses rather than read at a
-    /// point**: a cubic arch whose ends lie on the plane `y = 0` and which
-    /// bulges above it is not placed by its midpoint, on either side;
-    /// a circle arc in the same place is. Red where any curved carrier is
-    /// read at its midpoint.
+    /// **A spline between two ON ends is held by its control points**: a
+    /// cubic arch whose ends lie on the plane `y = 0` and which bulges
+    /// above it holds above and refuses below, and one whose middle is
+    /// above and whose hull reaches below refuses on both sides, where its
+    /// midpoint would hold it above. A circle arc is read at its midpoint.
+    /// Red where a spline is read there too.
     #[test]
-    fn a_spline_with_both_ends_on_refuses_not_conic() {
+    fn a_spline_with_both_ends_on_is_held_by_its_control_points() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let p = |x, y| Point3::new(x, y, 0.0);
         let knots =
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
                 .unwrap();
-        let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(
-                knots,
-                vec![p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)],
-                vec![1.0; 4],
-            )
-            .unwrap(),
-        ));
+        let spline = |tops: [f64; 2]| {
+            geom::Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    knots.clone(),
+                    vec![p(0.0, 0.0), p(1.0, tops[0]), p(3.0, tops[1]), p(4.0, 0.0)],
+                    vec![1.0; 4],
+                )
+                .unwrap(),
+            ))
+        };
         let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), tol);
-        for side in [PlaneSide::Above, PlaneSide::Below] {
-            let got = edge_held(&spline, (0.0, 1.0), true, side, &plane, band);
+        let held = |curve, side| edge_held(curve, (0.0, 1.0), true, side, &plane, band);
+        let (arch, wave) = (spline([3.0, 3.0]), spline([3.0, -1.0]));
+        assert!(held(&arch, PlaneSide::Above).is_ok(), "the arch is above");
+        for (curve, side) in [
+            (&arch, PlaneSide::Below),
+            (&wave, PlaneSide::Above),
+            (&wave, PlaneSide::Below),
+        ] {
+            let got = held(curve, side);
             assert!(
                 matches!(got, Err(HalfSpaceReading::NotConic)),
                 "{side:?}: {got:?}"

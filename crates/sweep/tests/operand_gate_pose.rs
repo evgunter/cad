@@ -275,6 +275,8 @@ fn an_approx_cap_clear_of_a_bar_reads_alike_at_every_pose() {
 /// `2·(√(R² − z²) − √(0.2² − z²))` at `R = 0.6 − y/3`. The first bite's
 /// run borders the piece it leaves on every side, so the second bite's
 /// ring is homed by the point-in-face door (`chord_join::ring_in_run`).
+/// At 1e-6 every path the parity reads passes a run edge in band, and
+/// the same door decides.
 ///
 /// The thirteen poses take the three scales and the four ops in turn,
 /// which meets every scale with every op.
