@@ -27,3 +27,13 @@ The sphere's pole end has its own azimuth speed in closed form (`speed::pole_azi
 ## Done when
 
 The pinned bodies mesh, or stop past the chord schedule with a different named refusal, at ε 1e-6, 1e-9 and 1e-12.
+
+## Since `sectarms/a-loop-on-a-spline-chart`
+
+The speed bound reads the reduced radial's turning speed on an end span
+(`pcurve_cache/speed.rs`, `end_azimuth`), and the bodies that the ball
+through the apex builds mesh: ∪, ∩ and ∖, in each order that builds, in
+place and moved (`through_the_apex_builds`, which now asks each for a
+checked mesh). `rate_box` still refuses for an image with a pole or an apex
+end; its readers are `topo`'s injectivity rules, and nothing measured here
+reached one.
