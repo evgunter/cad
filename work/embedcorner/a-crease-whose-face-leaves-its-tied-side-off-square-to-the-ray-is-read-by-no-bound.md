@@ -53,6 +53,21 @@ took 9,769 splits and 158 s to refuse. So the fix changes that guard with
 `opening`'s: both read the lean through `opening`, and the guard goes with the
 narrowing.
 
+**Measured (PR 10274): at a very small lean the guard alone refuses.** The same
+two bosses and two holes, leaning by `ly` along the tangent, asked on main with
+the guard and with every tied pair admitted, at an ε of 1e-9:
+
+| `ly` | with the guard | with every tied pair admitted |
+|---|---|---|
+| 0 | `Embedded` | not asked |
+| 1e-6 | refused | `Embedded`, in 257 and 337 splits |
+| 1e-4 | refused | refused, in 1,391 and 1,849 splits |
+| 0.002 to 0.05 | refused | refused, in 7,300 to 12,400 splits and 25 to 47 s |
+
+No split past the walk's depth floor is needed for the 1e-6 rows, and allowing
+them changes no verdict in the others. So a guard that read a lean this small
+as the cells do would free those bodies before the narrowing goes.
+
 ## What a fix needs
 
 Drop the narrowing once the bridge has witnesses past it: cone

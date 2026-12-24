@@ -469,7 +469,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverOrder.key()),
+                        Some(topo::RimWedgeRead::CoverOrder.erased()),
                         "{label}: the seam cover's order: {r:?}"
                     );
                 }
@@ -484,7 +484,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                                     _
                                 ),
                                 diag,
-                            }) if diag.predicate == Some(geom_brep::WallRead::Departure.key())
+                            }) if diag.predicate == Some(geom_brep::WallRead::Departure.erased())
                                 && matches!(
                                     diag.margin.diagnostic_f64_for_error_text(),
                                     geom_core::ErrorTextReading::Value(m)
@@ -512,7 +512,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverOrder.key()),
+                        Some(topo::RimWedgeRead::CoverOrder.erased()),
                         "{label}, {op}: the seam cover's order: {r:?}"
                     );
                 }
@@ -699,7 +699,7 @@ fn lens_turned(turn: LensTurn) -> LensArm {
                         decision: Some(topo::ContainDecision::Loop(topo::LoopDecision::Boundary)),
                         escalation: topo::Escalation::Margin,
                     },
-                    Some(topo::ContainRead::Vertex.key())
+                    Some(topo::ContainRead::Vertex.erased())
                 ),
                 "{label}: the vertex reading on the loop's boundary"
             );

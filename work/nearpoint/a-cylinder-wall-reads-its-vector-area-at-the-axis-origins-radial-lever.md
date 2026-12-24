@@ -2,11 +2,12 @@
 id: a-cylinder-wall-reads-its-vector-area-at-the-axis-origins-radial-lever
 kind: issue
 title: A cylinder wall's closed form sums its vector area about the axis origin, a radius from the wall, so a turned wall of a large bulge misses with pad 0
-status: dispatched
+status: closed
 opened: 2026-10-19
 priority: P1
 cost: M
 branch: nearpoint/cylinder-shape
+closed: 2026-12-24
 ---
 
 
@@ -46,3 +47,7 @@ A wrong `Ok` with pad 0 on a body inside the box is P1 by the bands
 the final call. The cure has to respect what a loop's in-band gaps mean
 (the cone row's keel constraint applies: summing about a point of the
 loop moved `a_curved_keel_in_the_plane` at 1e-6 for the cone).
+
+## Closed (NEARPOINT, 2026-12-24)
+
+PR 9570 merged (`d9347ca7ce`). Re-measured on main `42074334802`: the bulged prism, turned and moved three ways, returns `Ok` with pad 0. Its miss is 6.7e-16 to 8.7e-15 at bulge 1e-3 (was 1.4e-11), 2.1e-14 to 2.7e-13 at 1e-4 (was 3.5e-8), and 5.7e-13 to 2.0e-12 at 2e-5 (was 4.3e-6). These are the same at ε 1e-12, 1e-9 and 1e-6. Pinned by `sweep` `a_turned_prism_with_a_flat_bulge_keeps_its_volume`. That test skips every bulge below ε 1e-9, although the 1e-3 prism builds at 1e-12, so it never runs the headline case. The probe did: 8.7e-15 against ε·A = 6e-12.

@@ -363,6 +363,11 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     let overlay = Overlay::new(results);
     let mut members = Vec::new();
     let mut reused = true;
+    // Once a member refuses: the refusal said, and the family's record,
+    // which is its members' in member order, a refused one's up to where
+    // it refused. A member only unfinished is said where none is wrong,
+    // so the members after it are asked too.
+    let mut refused: Option<(NodeErrorKind, _, geom_core::k_stats::Recorded)> = None;
     for member in listed {
         if cancel.is_canceled() {
             return Err(super::Canceled);
@@ -405,42 +410,52 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
         reused &= step.reused;
         match step.result {
-            NodeResult::Ok(value) => members.push((narrow, value)),
+            NodeResult::Ok(value) => {
+                if let Some((.., log)) = &mut refused {
+                    log.extend(&recorded(&value.verdicts, &value.marks));
+                }
+                members.push((narrow, value));
+            }
             // A family of families is one member per value of all its
             // indices (`chain` is every index the node reaches), so a
             // member is one value.
             NodeResult::Members(_) => {
                 unreachable!("a member binds every index its node reaches, so it is one value")
             }
-            // The family's record is its members' in member order
-            // (`family_value`), so a refusal carries the members' before
-            // it and the refusing member's, up to where it refused. The
-            // escalations stay the family's own, as before.
+            // The escalations stay the family's own.
             NodeResult::Failed(e) => {
-                let mut log = geom_core::k_stats::Recorded::default();
-                for (verdicts, marks) in members
-                    .iter()
-                    .map(|(_, v)| (&v.verdicts, &v.marks))
-                    .chain(std::iter::once((&e.verdicts, &e.marks)))
-                {
-                    log.extend(&geom_core::k_stats::Recorded {
-                        verdicts: verdicts.to_vec(),
-                        escalations: Vec::new(),
-                        marks: marks.to_vec(),
-                    });
-                }
+                let wrong = !e.kind.is_unfinished();
+                let own = recorded(&e.verdicts, &e.marks);
                 // The loops the refusing member wrote are the family's
                 // to draw in its place (`Evaluation::written`).
-                return Ok(NodeStep {
-                    written: step.written,
-                    ..refuse(
-                        NodeErrorKind::MemberRefused {
-                            at,
-                            source: Box::new(e.kind),
-                        },
-                        log,
-                    )
+                let said = (
+                    NodeErrorKind::MemberRefused {
+                        at,
+                        source: Box::new(e.kind),
+                    },
+                    step.written,
+                );
+                refused = Some(match refused.take() {
+                    None => {
+                        let mut log = geom_core::k_stats::Recorded::default();
+                        for (_, v) in &members {
+                            log.extend(&recorded(&v.verdicts, &v.marks));
+                        }
+                        log.extend(&own);
+                        (said.0, said.1, log)
+                    }
+                    Some((kind, written, mut log)) => {
+                        log.extend(&own);
+                        if wrong {
+                            (said.0, said.1, log)
+                        } else {
+                            (kind, written, log)
+                        }
+                    }
                 });
+                if wrong {
+                    break;
+                }
             }
             poisoned @ NodeResult::Poisoned { .. } => {
                 return Ok(NodeStep {
@@ -450,6 +465,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
                 });
             }
         }
+    }
+    if let Some((kind, written, log)) = refused {
+        return Ok(NodeStep {
+            written,
+            ..refuse(kind, log)
+        });
     }
     let members = Members {
         over: chain.into(),
@@ -465,6 +486,18 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         reused,
         written: None,
     })
+}
+
+/// A member's verdicts and marks, as the family's record takes them.
+fn recorded(
+    verdicts: &[geom_core::k_stats::Verdict],
+    marks: &[geom_core::k_stats::Mark],
+) -> geom_core::k_stats::Recorded {
+    geom_core::k_stats::Recorded {
+        verdicts: verdicts.to_vec(),
+        escalations: Vec::new(),
+        marks: marks.to_vec(),
+    }
 }
 
 /// **A member's content key**: its operation's at the member's values,
