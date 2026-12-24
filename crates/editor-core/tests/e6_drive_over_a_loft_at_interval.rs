@@ -231,18 +231,18 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
     );
 }
 
-/// The unit-height loft of the rectangle `[0, 2] × [0, 1]` whose far
-/// section has its corner `(2, 1)` lifted by the variable `t`, nominally
-/// zero, in `±half`: the wall over the side `y = 1` is a plane at zero and
-/// twists as `t` leaves it.
-fn drive_a_lifted_corner(half: f64) -> (Receipt, Vec<RefusalReason>) {
+/// The v-degree 2 loft through three rectangles `[0, 2] × [0, h]` a unit
+/// apart, of heights 1, the variable `t` within `half` of 1.25, and 1.5:
+/// the wall over the moving side is a plane at the nominal and bends as
+/// `t` leaves it, while the sections' sides stay parallel and in order.
+fn drive_a_middle_section(half: f64) -> (Receipt, Vec<RefusalReason>) {
     let mut r = Recorder::new();
     let t = VarName::from_static("t");
     r.push(DocEdit::DeclareVar {
         name: t.clone(),
         def: editor_core::VarDecl::Free(FreeVar::Continuous {
             dim: Dimension::Length,
-            value: 1.0,
+            value: 1.25,
             display_unit: UnitSym::canonical_for(Dimension::Length),
             distribution: Some(Distribution::Uniform {
                 lo: -half,
@@ -250,37 +250,38 @@ fn drive_a_lifted_corner(half: f64) -> (Receipt, Vec<RefusalReason>) {
             }),
         }),
     });
-    let section = |corner: Formula| {
+    let section = |height: Formula| {
         let to = |x: f64, y: Formula| {
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), y]))
         };
         LoopProgram::Chain(vec![
             editor_core::ProgramStep::At([len(0.0), len(0.0)]),
             to(2.0, len(0.0)),
-            to(2.0, corner),
-            to(0.0, len(1.0)),
+            to(2.0, height.clone()),
+            to(0.0, height),
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
         ])
     };
-    let corners = [len(1.0), Formula::named(t, Dimension::Length)];
-    let [near, far] = corners.map(|corner| {
+    let heights = [len(1.0), Formula::named(t, Dimension::Length), len(1.5)];
+    let [first, middle, last] = heights.map(|height| {
         r.insert(Node::Profile(ProfileProgram {
-            loops: vec![section(corner)],
+            loops: vec![section(height)],
             ids: Vec::new(),
             on: None,
         }))
     });
-    r.insert(Node::Loft {
-        first: near.into(),
-        then: vec![editor_core::LoftSection {
-            id: None,
-            profile: far.into(),
-            station: vec![editor_core::StationMove::Slide {
-                along: editor_core::Axis3::Z,
-                by: len(1.0),
-            }],
+    let up = |profile: editor_core::RecipeNodeId, by: f64| editor_core::LoftSection {
+        id: None,
+        profile: profile.into(),
+        station: vec![editor_core::StationMove::Slide {
+            along: editor_core::Axis3::Z,
+            by: len(by),
         }],
-        v_degree: Formula::count(1),
+    };
+    r.insert(Node::Loft {
+        first: first.into(),
+        then: vec![up(middle, 1.0), up(last, 2.0)],
+        v_degree: Formula::count(2),
         first_id: None,
     });
     let doc = r.doc;
@@ -289,7 +290,7 @@ fn drive_a_lifted_corner(half: f64) -> (Receipt, Vec<RefusalReason>) {
         &doc,
         &analyzed,
         &DriveConfig {
-            max_leaves: 16,
+            max_leaves: 4,
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -300,16 +301,40 @@ fn drive_a_lifted_corner(half: f64) -> (Receipt, Vec<RefusalReason>) {
     (verdict.receipt(), reasons)
 }
 
-/// **The form a wall takes is on the record.** Over a box that keeps the
-/// wall flat the loft certifies in one leaf. Over one that twists it, a
-/// leaf that is past the band builds the net where the nominal built the
-/// plane: that is a turned decision, named
-/// ([`sweep::LoftRead::WallKind`]), and never a leaf that certifies.
+/// **A loft with a wall that is no plane, under a box it does not read**:
+/// its far section's corner stands aside, so two walls are nets.
 #[test]
-fn a_variable_that_twists_a_flat_wall_turns_its_kind() {
+fn a_twisted_polygon_loft_certifies_under_a_box_elsewhere() {
+    let section = std::cell::Cell::new(0);
+    let twisted = || {
+        section.set(section.get() + 1);
+        if section.get() == 1 {
+            return rect(len(1.0));
+        }
+        let to = |x: f64, y: f64| {
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), len(y)]))
+        };
+        LoopProgram::Chain(vec![
+            editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+            to(1.0, 0.0),
+            to(1.25, 1.125),
+            to(0.0, 1.0),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+        ])
+    };
+    assert_certified_in_one_leaf("twisted", drive_loft(twisted, [1.0, 0.0, 0.0]));
+}
+
+/// **The form a wall takes is on the record.** Over a box that keeps the
+/// wall flat the loft certifies in one leaf. Over one that bends it, a
+/// leaf past the band builds the net where the nominal built the plane:
+/// that is a turned decision, named ([`sweep::LoftRead::WallKind`]), and
+/// never a leaf that certifies.
+#[test]
+fn a_variable_that_bends_a_flat_wall_turns_its_kind() {
     let eps = Tol::witness().eps();
-    assert_certified_in_one_leaf("flat", drive_a_lifted_corner(eps / 16.0));
-    let (receipt, reasons) = drive_a_lifted_corner(0.1);
+    assert_certified_in_one_leaf("flat", drive_a_middle_section(eps / 16.0));
+    let (receipt, reasons) = drive_a_middle_section(0.1);
     assert_eq!(receipt.certified, 0, "{receipt:?}");
     assert!(
         reasons.iter().any(|reason| matches!(

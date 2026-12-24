@@ -2337,7 +2337,8 @@ fn lofted_component(
 ) {
     let mut doc = part(label, 0.0, 1.0);
     let halves: &[f64] = if drop_last {
-        &[0.5, 0.45, 0.4]
+        // An uneven taper: the two slabs' walls lie in no one plane.
+        &[0.5, 0.45, 0.42]
     } else {
         &[0.5, 0.45]
     };

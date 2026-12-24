@@ -24,6 +24,8 @@ fn about_corner(angle: f64, off: f64) -> Affine3<f64> {
         * turn_about([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], angle)
 }
 
+/// The loft with every wall held as its net: a flat wall is otherwise
+/// stored as a plane, whose chart collapses nowhere.
 fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let section = if sections == 4 {
@@ -39,7 +41,7 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
             (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
         ])]
     };
-    sweep::loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &vec![section; ms.len()],
         &rigid_places(ms, tol),
         v_degree,

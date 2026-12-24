@@ -939,7 +939,8 @@ impl LoftError {
                     },
                 };
                 let seam = format!(
-                    "the seam of the loft's walls at {at} of loop {loop_index}, slab {}",
+                    "the seam between the loft's wall that starts at {at} of loop {loop_index} \
+                     and the wall that ends there, slab {}",
                     geom_core::ordinal(*slab)
                 );
                 sliver_text(f, &seam, *escalation)

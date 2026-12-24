@@ -893,7 +893,8 @@ fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     }
 }
 
-/// **A dual over an enclosure gets the loft's tangent.** A two-section
+/// **A dual over an enclosure gets the loft's tangent.** Read on the
+/// walls' nets, whose poles are the sections' corners. A two-section
 /// loft whose top [`quad`] has its moving corner at the variable
 /// `h = 1.2`, at `Dual<Interval>`: every wall value's derivative holds
 /// what the `f64` lofts a unit apart differ by (the poles are the
@@ -905,7 +906,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Dual, DualInterval, Interval};
     let at = |h: f64| {
-        loft_body::<f64>(
+        sweep::test_support::loft_body_on_nets::<f64>(
             &[quad(1.2), quad(h)],
             &[0.0, 1.0].map(at_height),
             1,
@@ -914,7 +915,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
         .expect("the f64 loft builds")
     };
     let lit = |x: f64| DualInterval::from_f64(x);
-    let lofted = sweep::test_support::loft_body_construction::<DualInterval>(
+    let lofted = sweep::test_support::loft_body_on_nets_construction::<DualInterval>(
         &[
             quad(lit(1.2)),
             quad(Dual::variable(Interval::from_f64(1.2))),

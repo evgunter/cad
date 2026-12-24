@@ -24,9 +24,9 @@
 //!   corner's height over the plane of the other three, taken from the
 //!   sections' directions and not from their corners: two parallel sides
 //!   read zero at every scalar, however wide the box their sizes are held
-//!   in. Through more sections it is each control point's height, since a
-//!   skin is the same linear combination of its sections in every
-//!   direction.
+//!   in. Through more sections it is each control point's height: the skin
+//!   takes the sections' offsets from the plane to the net's by the one
+//!   linear map that takes their points to its points.
 //! - **It does not fold** ([`LoftRead::WallUnfolded`]): the skin runs
 //!   forward over the plane everywhere, so the wall is the region its four
 //!   sides bound. A flat skin that folds back over itself (a dart, a bow

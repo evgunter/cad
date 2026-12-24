@@ -2,8 +2,9 @@
 id: a-loft-drive-at-interval-refuses-every-leaf-since-the-one-polynomial-weight-test
 kind: issue
 title: e6: a point-polygon loft and a rotated-frame loft no longer certify under the interval drive; they refuse all 256 leaves on budget and take 960 s instead of 8, since PR 5635
-status: open
+status: closed
 opened: 2026-10-24
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [5635]
@@ -65,3 +66,14 @@ would spend 16 minutes per row per ε to re-read a budget refusal. So
 nothing goes red when the fix lands, and closing this row owes removing
 the two `ignore`s. Run them with the reproduce
 command above plus `--run-ignored all`.
+
+## 2026-12-24 — closed (SECTARMS)
+
+Both rows certify in one leaf again, in about a second each, and their
+`ignore`s are gone. A polygon loft's flat walls are planes now
+(`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`), so these
+rows' lofts hold no net. A loft that does hold two twisted nets certifies
+as well
+(`a_twisted_polygon_loft_certifies_under_a_box_elsewhere`), so
+nets under a drive no longer refuse by themselves. Whether these two rows
+passed on main before the planes was not run.

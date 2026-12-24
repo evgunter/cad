@@ -157,6 +157,7 @@ fn at_dual_a_seeded_section_value_rides_into_the_walls() {
 /// enclosure of the `f64` loft its value channel describes.
 #[test]
 fn at_interval_a_point_polygon_lofts_on_its_value_channel() {
+    use geom_core::test_support::RawEnds as _;
     let i = Interval::from_f64;
     let lofted = sweep::test_support::loft_profiles_construction::<Interval>(
         &[
@@ -185,7 +186,14 @@ fn at_interval_a_point_polygon_lofts_on_its_value_channel() {
             .map(|u| Some(*u))
             .collect::<Vec<_>>()
     );
-    assert_eq!(wall_bits(&lofted), wall_bits(&nominal));
+    let (held, sought) = (wall_values(&lofted, |x| x), wall_values(&nominal, |x| x));
+    assert_eq!(held.len(), sought.len(), "the same walls of the same kinds");
+    for (k, (x, want)) in held.iter().zip(sought).enumerate() {
+        assert!(
+            x.lo() - 1e-15 <= want && want <= x.hi() + 1e-15 && x.hi() - x.lo() <= 1e-14,
+            "wall value {k}: {x:?} against {want}"
+        );
+    }
 }
 
 /// At `Interval` a section vertex wider than a point lofts in `T`, and

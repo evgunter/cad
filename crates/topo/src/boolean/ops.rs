@@ -3933,6 +3933,21 @@ fn of_attachment(
     }
 }
 
+/// Whether the attachment gate refused a plane-spline intersection because
+/// it holds no certificate for the pair at this scalar, which says nothing
+/// of the edge.
+const fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
+    matches!(
+        cause,
+        crate::euler::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::PlaneNurbs(
+                geom_brep::PlaneNurbsRefusal::Unsupported { .. }
+            ),
+            ..
+        }
+    )
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
 /// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
@@ -3940,8 +3955,12 @@ fn of_attachment(
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
 /// or a seam a corner at one station and smooth at another, refuses
-/// typed. `skipped` is the merge stage's record of the groups
-/// it left unglued. The boolean's minted edges and the merge door's
+/// typed. A transverse edge that rests on a chart of one of its two
+/// faces keeps that description where the gate holds no certificate for
+/// the pair's intersection at this scalar ([`no_certificate_here`]): it
+/// is certified as it stands, and an enclosure has no other. `skipped` is
+/// the merge stage's record of the groups it left unglued. The boolean's
+/// minted edges and the merge door's
 /// kept boundaries are both described here, and each door words the
 /// refusal as its own.
 ///
@@ -4021,13 +4040,31 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     ],
                     band,
                 );
-                body.describe_intersection(
+                let described = body.describe_intersection(
                     crate::policy_lane::KernelSite::SeamIntersection,
                     edge,
                     drafted,
                     tol,
-                )
-                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier, e))?;
+                );
+                let rests_on_a_side = existing.as_ref().is_some_and(|c| {
+                    matches!(
+                        c.description(),
+                        geom_brep::EdgeDescription::Chart(c)
+                            if !c.wrap && (c.surface == s1 || c.surface == s2)
+                    )
+                });
+                match described {
+                    Err(e) if rests_on_a_side && no_certificate_here(&e) => {}
+                    Err(e) => {
+                        return Err(of_attachment(
+                            edge,
+                            EdgeDescribeFailure::Intersection,
+                            carrier,
+                            e,
+                        ));
+                    }
+                    Ok(_) => {}
+                }
             }
             geom_brep::DihedralClass::Smooth => {
                 // F1 (the declared-merge SKIP lane): a SURVIVING

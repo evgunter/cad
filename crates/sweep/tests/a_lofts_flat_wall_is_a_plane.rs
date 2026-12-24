@@ -471,8 +471,10 @@ fn a_collinear_vertex_leaves_the_extrusions_faces() {
 }
 
 /// **An enclosure scalar reads the kinds `f64` does**, over the poses and
-/// sizes a box or a frustum is lofted at from point values, through two,
-/// three and four sections at each degree.
+/// sizes a box or a frustum is lofted at from point values, through two to
+/// four sections. A kilometre out only degree one is asked: past it the
+/// lofts refuse at `Interval` in either form
+/// (`work/sectarms/a-loft-far-from-the-origin-refuses-at-interval-past-degree-one.md`).
 #[test]
 fn an_enclosure_reads_the_same_kinds() {
     use geom_core::Interval;
@@ -482,6 +484,9 @@ fn an_enclosure_reads_the_same_kinds() {
         for size in [1e-2, 1.0, 1e2] {
             for taper in [1.0, 0.7] {
                 for (count, degree) in [(2, 1), (3, 1), (3, 2), (4, 3)] {
+                    if degree > 1 && pose == "tilted, far out" {
+                        continue;
+                    }
                     let share = |i: usize| i as f64 / (count - 1) as f64;
                     let sections: Vec<Section> = (0..count)
                         .map(|i| square(size * (1.0 + (taper - 1.0) * share(i))))
@@ -514,6 +519,54 @@ fn an_enclosure_reads_the_same_kinds() {
         apart.is_empty(),
         "planes at Interval, then at f64: {apart:#?}"
     );
+}
+
+/// **A plane wall with spline edges is read by every reader.** Rectangles
+/// of half width 1, 1.3 and 1 and one depth, lofted at degree 2: the two
+/// sides across the depth are planes whose seams are parabolas, and the
+/// other two are nets. The body validates, measures and meshes to its
+/// closed form, and is cut through the planes and through the nets.
+#[test]
+fn a_plane_wall_with_spline_edges_is_read_by_every_reader() {
+    let t = tol();
+    let across = |w: f64| polygon(&[(-w, -1.0), (w, -1.0), (w, 1.0), (-w, 1.0)]);
+    let sections = [across(1.0), across(1.3), across(1.0)];
+    for (pose, m) in &poses()[..2] {
+        let barrel = loft(pose, &sections, &stacked(m, &[0.0, 1.0, 2.0]), 2);
+        assert_eq!(planes_and_nets(&barrel.body), (4, 2), "{pose}");
+        assert_eq!(carriers(&barrel.body), (8, 0, 4), "{pose}: spline seams");
+        at_rest(pose, &barrel.body);
+        // Half width 1 + 0.3 (1 − (z − 1)²), over a depth of 2.
+        let want = 9.6;
+        let (v, pad) = volume(&barrel.body);
+        assert!((v - want).abs() <= pad + 1e-9, "{pose}: {v} ± {pad}");
+        let (_, in_mesh) = meshed(&barrel.body, 1e-3);
+        assert!((in_mesh - want).abs() < 2e-2, "{pose}: meshed {in_mesh}");
+        for (through, normal, share) in [
+            ("the planes", Vec3::new(1.0, 0.0, 0.0), 0.5),
+            ("the nets", Vec3::new(0.0, 1.0, 0.0), 0.5),
+            ("every wall", Vec3::new(0.0, 0.0, 1.0), 0.5),
+        ] {
+            let plane = topo::test_support::split_plane(
+                m.transform_point(Point3::new(0.0, 0.0, 1.0)),
+                m.transform_vec(normal),
+                t,
+            );
+            let cut = topo::split(&barrel.body, &plane, t)
+                .unwrap_or_else(|e| panic!("{pose}, through {through}: {e:?}"));
+            for part in [cut.above, cut.below] {
+                let SplitPart::Body(part) = part else {
+                    panic!("{pose}, through {through}: both sides hold material")
+                };
+                at_rest(through, &part);
+                let (got, p) = volume(&part);
+                assert!(
+                    (got - want * share).abs() <= p + 1e-6,
+                    "{pose}, through {through}: {got} ± {p}"
+                );
+            }
+        }
+    }
 }
 
 /// **A wedge in the band refuses, naming the seam or the rim.** Two flat

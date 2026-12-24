@@ -64,6 +64,11 @@ fn loft_at(halves: &[f64], degree: i64) -> (ProfileDoc, Vec<RecipeNodeId>, Recip
     (doc, profiles, loft)
 }
 
+/// Half sides of squares a unit apart whose taper changes at every
+/// section, so no two slabs' walls lie in one plane and each is a face of
+/// its own.
+const UNEVEN: [f64; 4] = [0.5, 0.45, 0.42, 0.35];
+
 /// [`loft_at`] at degree 1.
 fn loft_of(halves: &[f64]) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     loft_at(halves, 1)
@@ -153,7 +158,7 @@ fn wall_over(all: &BTreeSet<StableName>, over: &[SectionId]) -> StableName {
 /// ring keyed on its position (dropping the second section shifts both).
 #[test]
 fn an_earlier_section_dropped_or_inserted_renames_no_later_name() {
-    let (doc, p, loft) = loft_of(&[0.5, 0.45, 0.4, 0.35]);
+    let (doc, p, loft) = loft_of(&UNEVEN);
     let ids = section_ids(&doc, loft);
     assert_eq!(ids.len(), 4, "one id per section, the first included");
     let before = names(&doc, loft);
@@ -223,12 +228,21 @@ fn one_profile_at_several_stations_names_its_walls_apart() {
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
     );
     doc = d;
+    // The middle station stands aside, so no two slabs' walls lie in one
+    // plane.
+    let mut middle = up(square, 1.0);
+    for along in [editor_core::Axis3::X, editor_core::Axis3::Y] {
+        let by = len(0.125);
+        middle
+            .station
+            .push(editor_core::StationMove::Slide { along, by });
+    }
     let (doc, loft) = insert(
         doc,
         Node::Loft {
             first: square.into(),
             first_id: None,
-            then: vec![up(square, 1.0), up(square, 2.0)],
+            then: vec![middle, up(square, 2.0)],
             v_degree: Formula::count(1),
         },
     );
@@ -256,7 +270,7 @@ fn one_profile_at_several_stations_names_its_walls_apart() {
 /// station's reads would follow; a section keyed on its id does not.
 #[test]
 fn a_retyped_station_renames_nothing() {
-    let (doc, _, loft) = loft_of(&[0.5, 0.45, 0.4]);
+    let (doc, _, loft) = loft_of(&UNEVEN[..3]);
     let before = names(&doc, loft);
     let retyped = doc
         .apply(
@@ -297,7 +311,7 @@ fn appending_a_section_keeps_the_existing_walls() {
     let (doc, p, loft) = loft_of(&[0.5, 0.45]);
     let (doc, third) = insert(
         doc,
-        Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.4)])),
+        Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, UNEVEN[2])])),
     );
     let before = names(&doc, loft);
     let walls: BTreeSet<StableName> = before
@@ -375,7 +389,7 @@ fn a_section_list_minted_afresh_is_a_new_evaluation_key() {
 /// a whole loft's wall listing its sections.
 #[test]
 fn a_slab_wall_is_said_between_its_sections_and_a_whole_loft_wall_by_none() {
-    let (doc, p, loft) = loft_of(&[0.5, 0.45, 0.4, 0.35]);
+    let (doc, p, loft) = loft_of(&UNEVEN);
     let ids = section_ids(&doc, loft);
     let all = names(&doc, loft);
     let middle = wall_over(&all, &ids[1..3]);
@@ -402,7 +416,7 @@ fn a_slab_wall_is_said_between_its_sections_and_a_whole_loft_wall_by_none() {
     let then = editor_core::test_support::said_text(&doc.spoken_name(&last));
     assert!(then.contains("between sections 3 and 4 "), "{then}");
 
-    let (whole, _, cubic) = loft_at(&[0.5, 0.45, 0.4], 2);
+    let (whole, _, cubic) = loft_at(&UNEVEN[..3], 2);
     let ids = section_ids(&whole, cubic);
     let wall = wall_over(&names(&whole, cubic), &ids);
     for said in [

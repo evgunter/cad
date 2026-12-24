@@ -148,7 +148,8 @@ kind is asked for there.
   Through two sections the margin is the height of the fourth corner over
   the plane of the other three, taken from the two sides' directions, so
   that parallel sides are flat at every scalar. A wall through more
-  sections is read at its control points.
+  sections is read at its control points, whose offsets from the plane
+  are the sections' offsets skinned by the same linear map.
 - **Only a decided yes stores the plane.** In the band the wall keeps its
   net. The net is the wall either way, so nothing refuses
   (`[verdicts.consumers]`).

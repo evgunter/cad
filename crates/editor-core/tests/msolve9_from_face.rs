@@ -394,7 +394,7 @@ fn a2_a_nurbs_face_refuses_not_planar_where_its_reader_evaluates() {
         [0.0; 3],
         [1.0, 0.0, 0.0],
         [0.0, 1.0, 0.0],
-        vec![square(0.0, 0.0, 0.3)],
+        vec![vec![(-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.35, 0.2)]],
     );
     let (part, loft) = insert(
         doc,
