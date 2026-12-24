@@ -671,7 +671,9 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
 /// **Where no path decides a ring's side, re-homing escalates carrying
 /// the first path's reading.** A bystander inside the thin lune, within
 /// the band of both its arcs: every path from it reads in the band, and
-/// re-homing escalates with the first escalated path's diagnostic.
+/// re-homing escalates with the first escalated path's diagnostic. Where
+/// the lune is wide enough for the ring to be read, it goes into the
+/// lune's face.
 #[test]
 fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     let s = Sph {
@@ -681,12 +683,13 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     let surface = s.surface();
     let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
+    let (mut placed, mut by_door) = (0, 0);
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
         let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
         let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
-        empty_ring(&mut body, face, p);
+        let bystander = empty_ring(&mut body, face, p);
         let ring = empty_ring(&mut body, face, island.corners[0]);
         let run_edge = spec(&mut body, key, &island.edge(s, 0));
         let h = body
@@ -712,10 +715,24 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             )
             .unwrap();
         let remainder = body.get_half_edge(after).unwrap().parent_loop;
-        let Err(JoinError::Escalated { diag: got, .. }) =
-            ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder, tol())
-        else {
-            continue;
+        let got = match ChordJoiner::new(band()).rehome_rings(
+            &mut body,
+            face,
+            made.face,
+            remainder,
+            tol(),
+        ) {
+            Err(JoinError::Escalated { diag, .. }) => diag,
+            Ok(()) => {
+                assert_eq!(
+                    body.get_loop(bystander).unwrap().face,
+                    made.face,
+                    "offset {delta:e}: a ring inside the lune, read, is in the lune's face"
+                );
+                placed += 1;
+                continue;
+            }
+            Err(e) => panic!("offset {delta:e}: {e:?}"),
         };
         let cycle = outer_cycle(&body, made.face).unwrap().unwrap();
         let arcs = run_loop_arcs(
@@ -743,6 +760,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         // Where every path reads nothing, the escalation is the
         // point-in-face door's at the ring's vertex.
         let Some(first) = readings.iter().find_map(|r| r.err()) else {
+            by_door += 1;
             continue;
         };
         assert_eq!(
@@ -759,6 +777,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         asserted > 0 && distinct,
         "asserted {asserted}, distinct readings {distinct}"
     );
+    println!("[measured] asserted {asserted}, placed {placed}, escalated by the door {by_door}");
 }
 
 /// **A rowless ring the chord join re-homes onto a minted face is

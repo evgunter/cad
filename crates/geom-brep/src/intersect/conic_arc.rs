@@ -105,11 +105,12 @@
 //! is computed, and taken as zero only where it is no more than its own
 //! rounding, or an enclosure that holds zero ([`ConeTilt::parabolic`]). So
 //! the arc is on the cone to rounding at any length, as a hyperbola's is.
-//! What the verdict drops is the rest of the section: the hyperbola's
-//! other branch, or the ellipse's far end. Both stand `|L/K|` off the
-//! vertex or further, so a region that reaches half of that is refused
-//! ([`ConicArcError::PastTheParabola`]) rather than answered with one
-//! branch.
+//! What the verdict drops is the rest of the section, the hyperbola's
+//! other branch or the ellipse's far end, and no region reaches it. It
+//! stands `|L/K| = |δ/D|` off the vertex. `D` levered by the reach from
+//! the apex across the region was decided within the band's zero, and `δ`
+//! past the band (a plane at the apex is a line's or a point's pose), so
+//! it is off by that reach as many times over as the band is wide.
 
 use core::num::NonZeroUsize;
 
@@ -284,10 +285,6 @@ pub enum ConicArcError {
     /// not read under what [`MAX_SPANS`] spans hold: infinite, or an
     /// enclosure reaching that far.
     SpansUnsettled,
-    /// The section was decided a parabola, and over the region the conic
-    /// it is turns back (an ellipse) or has its other branch (a
-    /// hyperbola).
-    PastTheParabola,
     /// The NURBS constructor refused the minted net: at a point scalar a
     /// fault of the closed form, and at an enclosure a weight wider than
     /// a point, which a carrier does not hold yet
@@ -316,12 +313,6 @@ impl core::fmt::Display for ConicArcError {
             ),
             Self::EmptyWindow => write!(f, "the window's two ends are one point of the section"),
             Self::NotFinite => write!(f, "the open conic's closed form read a non-finite value"),
-            Self::PastTheParabola => write!(
-                f,
-                "the plane is within the tolerance of parallel to one of the cone's generators, \
-                 and over this region its section is no parabola: it turns back or has a second \
-                 branch"
-            ),
             Self::SpansUnsettled => write!(
                 f,
                 "the open conic's window is too long for its spans to be counted: how far \
@@ -351,7 +342,6 @@ impl ConicArcError {
             | Self::WindowOffSection { .. }
             | Self::EmptyWindow
             | Self::NotFinite
-            | Self::PastTheParabola
             | Self::SpansUnsettled => geom_core::KERNEL_LIMIT_RECOURSE,
             Self::Carrier(e) => match e.refusal() {
                 SplineError::CarrierWeightNotAPoint { .. } => geom_core::NOT_YET_ENDING,
@@ -711,8 +701,7 @@ impl<T: Decide> ConicBranch<T> {
     /// # Errors
     ///
     /// [`Self::arc`]'s: at `f64` a window whose ends the closed form does
-    /// not read to the band, at an enclosure one too wide to decide. And
-    /// [`ConicArcError::PastTheParabola`].
+    /// not read to the band, at an enclosure one too wide to decide.
     pub fn arc_over(
         &self,
         region: crate::ExtentBall<T>,
@@ -742,16 +731,6 @@ impl<T: Decide> ConicBranch<T> {
             return None;
         }
         let depth = depth.max(T::zero());
-        // The one branch of a parabola stands for the whole section only
-        // short of where the conic it is turns back or has its other
-        // branch (module docs).
-        if self.conic == OpenConic::Parabola {
-            let bend = self.k.abs() * (x.abs() + r) * T::from_f64(2.0);
-            let short = self.l.abs() - bend;
-            if !short.structure_ends().is_some_and(|x| x.lo() > 0.0) {
-                return Some(Err(ConicArcError::PastTheParabola));
-            }
-        }
         let half = (self.l.abs() * depth - self.k * depth.powi(2)).sqrt() / self.cos2.sqrt();
         let (lo, hi) = ((y - r).max(T::zero() - half), (y + r).min(half));
         if clear(hi - lo) {

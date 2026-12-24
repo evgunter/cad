@@ -34,7 +34,6 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
         CarryRefusalKind::Unminted => each("Unminted", NoCarrier::VARIANTS, CarryRefusal::Unminted),
         CarryRefusalKind::OpenArc => [
             geom_brep::ConicArcError::SpansUnsettled,
-            geom_brep::ConicArcError::PastTheParabola,
             geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
                 geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
             )),

@@ -14,7 +14,7 @@ use geom_brep::intersect::{
     OpenConic, PlaneConeSection, Unstated, plane_cone_section, tube_bounds,
 };
 use geom_brep::{AnalyticRung3Refusal, Reach};
-use geom_core::{Band, Interval, KnotVector, Point3, Vec3};
+use geom_core::{Affine3, Band, Interval, KnotVector, Point3, Vec3};
 
 use crate::shared::tol::band;
 
@@ -918,5 +918,96 @@ fn over_a_box_the_bounds_hold_for_every_member_or_are_not_stated() {
                 "width {width:e}"
             );
         }
+    }
+}
+
+/// **A long arc states its bounds wherever its body stands**: the plane
+/// 50 mm off the axis of a 30° cone, over the two metres its hyperbola
+/// runs down either side, as drawn and turned about axes askew to all
+/// three. Each floor is under the least `sin θ` over the arc and within
+/// two of it. Red where a piece is read in a box as long as it is without
+/// being cut: the box of a piece askew to the axes holds points far off
+/// the carrier.
+#[test]
+fn a_long_arc_states_its_bounds_in_every_frame() {
+    let (alpha, d) = (core::f64::consts::FRAC_PI_6, 0.05);
+    for (axis, angle) in [
+        (Vec3::unit_x(), 0.0),
+        (Vec3::new(0.48, 0.6, 0.64), 0.83),
+        (Vec3::new(-0.6, 0.48, 0.64), 2.1),
+    ] {
+        let by = Affine3::translation(Vec3::new(0.7, -0.4, 1.1))
+            * Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+        let turned = |v: Vec3<f64>| by.transform_vec(v).normalize();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                by.transform_point(p(0.0, 0.0, 1.0)),
+                turned(Vec3::unit_z()),
+                turned(Vec3::unit_x()),
+            ),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let cut = plane(by.transform_point(p(d, 0.0, 0.0)), turned(Vec3::unit_x()));
+        let reach = Reach::fixture(by.transform_point(p(0.0, 0.0, 1.0)), 4.0);
+        let Ok(PlaneConeSection::OpenConic(section)) =
+            plane_cone_section(&cut, &cone, &reach, band())
+        else {
+            panic!("an open conic")
+        };
+        let end = |y: f64| by.transform_point(vertical_point(alpha, d, y, 1.0));
+        let arc = section
+            .branch_at(end(0.0), band())
+            .and_then(|b| b.arc(end(-1.0), end(1.0), band()))
+            .expect("an arc");
+        let arc = nurbs(&arc);
+        let got = tube_bounds(&arc, arc.domain(), &cut, &cone, band())
+            .unwrap_or_else(|e| panic!("turned {angle}: {e}"));
+        // On an axis-parallel plane the crossing angle is least at the
+        // vertex, where it is the generator's to the plane.
+        let least = alpha.cos();
+        assert!(
+            got.sin_floor <= least && got.sin_floor >= 0.5 * least,
+            "turned {angle}: {} against {least}",
+            got.sin_floor
+        );
+    }
+}
+
+/// **Near the apex the floor on the crossing angle is the one the section
+/// never passes**: a 5° cone cut 2.5° off its axis, the vertex 33 µm from
+/// it. The angle's closed form over the padded stretch runs past the
+/// vertex to where the section has no point and states nothing there; the
+/// plane's angle to the generators bounds it. Red where the closed form is
+/// read alone.
+#[test]
+fn a_needle_cones_section_near_its_apex_states_its_vertexs_angle() {
+    if band().zero() > 1e-9 {
+        println!(
+            "SKIPPED at ε {:e}: the vertex is in reach of the moat",
+            band().zero()
+        );
+        return;
+    }
+    let (alpha, x) = (5.0_f64.to_radians(), 0.2);
+    let lean = 0.5 * alpha;
+    let (q, n) = (
+        p(0.5 * x * alpha.tan(), 0.0, 1.0 - x),
+        Vec3::new(lean.cos(), 0.0, lean.sin()),
+    );
+    let section = open(alpha, q, n, band());
+    let reach = Reach::fixture(p(0.0, 0.0, 0.5), 0.6);
+    for vertex in section.vertices() {
+        let arc = section
+            .branch_at(vertex, band())
+            .expect("a branch")
+            .arc_over(reach.ball(), band())
+            .expect("listed")
+            .expect("an arc");
+        encloses(
+            &format!("a needle's section at {vertex:?}"),
+            &nurbs(&arc),
+            &plane(q, n),
+            &cone(alpha),
+        );
     }
 }

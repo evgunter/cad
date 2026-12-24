@@ -3030,7 +3030,7 @@ mod tests {
 mod stretch_speed {
     use super::{KnotVector, NurbsCurve3};
     use crate::Curve3;
-    use crate::carrier_speed::{curvature_hi_over, speed_between, speed_range};
+    use crate::carrier_speed::{curvature_hi, curvature_hi_over, speed_between, speed_range};
     use geom_core::{Point3, Real, spline::Knots};
     use std::sync::Arc;
 
@@ -3069,8 +3069,13 @@ mod stretch_speed {
     /// that starts before the domain reads the spans it meets. The
     /// curvature bound over a span holds the curvature there and is
     /// finite metres where the whole carrier's floor would read it under
-    /// a nanometre of radius. Red where a stretch reads the whole
-    /// carrier's bounds.
+    /// a nanometre of radius. A stretch over several spans holds the speed
+    /// at every sample of all of them, and the whole carrier's curvature
+    /// bound is its sharpest span's, within the span's own ratio. Red where
+    /// a stretch reads the whole carrier's bounds, where the spans met are
+    /// joined by the least of the upper bounds or the greatest of the
+    /// lower, and where the curvature is read off the whole carrier's
+    /// greatest `‖C″‖` and least speed.
     #[test]
     fn a_stretch_is_read_at_its_own_spans_speed() {
         let (b, half) = (1e-4, 7);
@@ -3103,6 +3108,25 @@ mod stretch_speed {
                 "span {i}: {inf:?} {sup:?} stand past its own ends' ratio"
             );
         }
+        for i in -half..half - 2 {
+            let run = (4.0_f64.powi(i) * 1.5, 4.0_f64.powi(i + 3) * 0.75);
+            let (inf, sup) = speed_between(&carrier, run.0, run.1);
+            for k in 0..=64 {
+                let s = run.0 * (run.1 / run.0).powf(f64::from(k) / 64.0);
+                let speed = carrier.deriv(s).norm();
+                assert!(
+                    inf.get() <= speed * (1.0 + 1e-9) && speed <= sup.get() * (1.0 + 1e-9),
+                    "three spans from {i} at {s}: {speed} outside {inf:?} {sup:?}"
+                );
+            }
+        }
+        // The curvature is greatest at the vertex, `1/b`.
+        let kappa = curvature_hi(&carrier);
+        assert!(
+            (1.0..40.0).contains(&(kappa * b)),
+            "the whole carrier's curvature {kappa} against {}",
+            1.0 / b
+        );
         let start = 4.0_f64.powi(-half);
         let within = speed_between(&carrier, start, start * 2.0).0.get();
         let before = speed_between(&carrier, -start, start * 2.0).0.get();

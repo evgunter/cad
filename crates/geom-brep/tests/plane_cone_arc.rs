@@ -8,9 +8,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, NurbsCurve3, Surface};
-use geom_brep::Reach;
 use geom_brep::intersect::{OpenConic, PlaneConeSection, SPAN_WEIGHT_MAX, plane_cone_section};
-use geom_core::{Point3, Vec3};
+use geom_brep::{ConicArcError, ExtentBall, Reach};
+use geom_core::{Interval, Point3, Real as _, SplineError, Vec3};
 
 use crate::shared::tol::band;
 
@@ -635,4 +635,132 @@ fn an_arc_is_the_sections_own_points_near_the_parabola() {
             "α {alpha} tilt {tilt}: ends {ends:.3} of the budget, points {points:.3}"
         );
     }
+}
+
+/// **A branch in reach of the region is listed, one clear of it is not,
+/// and an arc runs past the region.** The plane `x = 0.3`'s upper branch,
+/// and a ball under its vertex by a gap counted in the band's escalation
+/// widths: it is listed at any gap up to the pad's, so at one in band too,
+/// and dropped past it. A ball whose widest point stands on the branch
+/// has the arc's end that far off it as the pad is wide. Red where the
+/// region is read with no pad.
+#[test]
+fn an_arc_over_a_region_is_read_to_the_regions_pad() {
+    let alpha = core::f64::consts::FRAC_PI_6;
+    let d = 0.3;
+    let section = open(alpha, Point3::new(d, 0.0, 0.0), Vec3::unit_x());
+    let vertex = vertical_point(alpha, d, 0.0, 1.0);
+    let branch = section.branch_at(vertex, band()).expect("a branch");
+    let width = band().escalate();
+    for (gap, listed) in [
+        (-4.0, true),
+        (-0.5, true),
+        (0.0, true),
+        (0.5, true),
+        (1.5, true),
+        (6.0, false),
+        (1e3, false),
+    ] {
+        let ball = ExtentBall::fixture(vertex - Vec3::unit_z() * (0.2 + gap * width), 0.2);
+        let arc = branch.arc_over(ball, band());
+        assert_eq!(arc.is_some(), listed, "{gap} widths off: {arc:?}");
+        if let Some(arc) = arc {
+            arc.expect("an arc");
+        }
+    }
+    let widest = vertical_point(alpha, d, 0.5, 1.0);
+    let ball = ExtentBall::fixture(Point3::new(d, 0.0, widest.z), 0.5);
+    let arc = branch.arc_over(ball, band()).expect("listed");
+    let curve = arc.expect("an arc");
+    let (lo, hi) = nurbs(&curve).domain();
+    for t in [lo, hi] {
+        let off = ball.stand_off(curve.eval(t));
+        assert!(off > 2.0 * width, "the arc's end stands {off:e} off");
+    }
+}
+
+/// **A section decided a parabola is minted as the conic it is.** The
+/// plane tilted off the generator by a fifth of what the band reads as
+/// parallel across the reach, either way: the arc is on the cone and the
+/// plane to rounding over a window that runs metres along it, where a
+/// parabola through the same vertex stands orders further off. Red
+/// where the section's `K` is dropped.
+#[test]
+fn a_near_parabola_is_on_the_cone_to_rounding() {
+    let alpha = core::f64::consts::FRAC_PI_6;
+    let phi = core::f64::consts::FRAC_PI_2 - alpha;
+    for side in [-1.0, 1.0] {
+        let lean = side * 0.2 * band().zero() / 4.0;
+        let n = Vec3::new((phi + lean).sin(), 0.0, (phi + lean).cos());
+        let q = Point3::new(0.0, 0.0, 1.5);
+        let section = open(alpha, q, n);
+        assert_eq!(section.conic(), OpenConic::Parabola, "lean {lean:e}");
+        let branch = section.branch_at(q, band()).expect("one branch");
+        let arc = branch
+            .arc(branch.point(-9.0), branch.point(8.0), band())
+            .expect("an arc");
+        let ends = nurbs(&arc).control().iter();
+        let scale = ends
+            .map(|p| (*p - Point3::origin()).norm())
+            .fold(0.0, f64::max);
+        let worst = worst_residual(nurbs(&arc), alpha, (q, n));
+        println!("[measured] lean {lean:e}: worst residual {worst:e} at scale {scale}");
+        assert!(
+            worst <= 32.0 * f64::EPSILON * scale,
+            "lean {lean:e}: {worst:e}"
+        );
+    }
+}
+
+/// **At an enclosure the hyperbola's arc is refused by its weights and the
+/// parabola's is minted with weights of one**: a curve holds its weights
+/// as single numbers, which the hyperbola's, read off its window's ends,
+/// are not.
+#[test]
+fn an_enclosure_mints_the_parabola_and_refuses_the_hyperbola() {
+    let at = Interval::from_f64;
+    let up = Vec3::unit_z();
+    let alpha = core::f64::consts::FRAC_PI_6;
+    let apex = Point3::new(at(0.0), at(0.0), at(1.0));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(apex, up, Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(at(alpha)),
+    };
+    let reach = Reach::fixture(apex, at(4.0));
+    let arc = |q: Point3<Interval>, n: Vec3<Interval>| {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(q, n, Vec3::unit_y()),
+        };
+        let Ok(PlaneConeSection::OpenConic(s)) = plane_cone_section(&plane, &cone, &reach, band())
+        else {
+            panic!("an open conic")
+        };
+        let branch = s.branch_at(s.vertices()[0], band()).expect("a branch");
+        (
+            s.conic(),
+            branch.arc_over(reach.ball(), band()).expect("listed"),
+        )
+    };
+    // Leaning off the axis, so that which vertex is the near one is settled.
+    let lean = at(0.2);
+    let (conic, got) = arc(
+        Point3::new(at(0.3), at(0.0), at(0.0)),
+        Vec3::new(lean.cos(), at(0.0), lean.sin()),
+    );
+    assert_eq!(conic, OpenConic::Hyperbola);
+    assert!(
+        matches!(&got, Err(ConicArcError::Carrier(e))
+            if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. })),
+        "{got:?}"
+    );
+    let phi = at(core::f64::consts::FRAC_PI_2) - at(alpha);
+    let (conic, got) = arc(
+        Point3::new(at(0.0), at(0.0), at(1.5)),
+        Vec3::new(phi.sin(), at(0.0), phi.cos()),
+    );
+    assert_eq!(conic, OpenConic::Parabola);
+    let Ok(Curve3::Nurbs(curve)) = got else {
+        panic!("the parabola's arc: {got:?}")
+    };
+    assert_eq!(curve.constant_weight(), Some(1.0));
 }
