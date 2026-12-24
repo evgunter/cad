@@ -66,12 +66,9 @@ fn set_edge_curve_re_describes_every_m7_8_edge_at_f64() {
 /// The split is construction state, and its pcurves minted, tier 3 says
 /// so through check 11: the two children are one transverse locus of the
 /// plane and the NURBS wall, regular at the split vertex, which the wall
-/// is read at on its own chart. Beside it, the minted body's one other
-/// verdict is check 7's on the wall's sub-range trim image, which the
-/// quadrature declines: made although check 11 refused, and reported
-/// first, which is the composed door's order when check 11 is the only
-/// structural refusal (`validate_geometric_certificate`). The join takes
-/// the vertex back.
+/// is read at on its own chart. It is the minted body's one finding: the
+/// quadrature measures the wall over the children's sub-range trim images.
+/// The join takes the vertex back.
 #[test]
 fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     let mut body = m7_8_cube::<f64>();
@@ -86,12 +83,8 @@ fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the split body's pcurves mint");
     let errors = topo::validate_geometric(&body, Tol::witness())
         .expect_err("a split vertex is construction state");
-    let [
-        topo::ValidationError::VolumeUncomputable { .. },
-        topo::ValidationError::JoinableVertexAtRest { vertex },
-    ] = &errors[..]
-    else {
-        panic!("check 7's quadrature refusal, then check 11's joinable vertex: {errors:?}");
+    let [topo::ValidationError::JoinableVertexAtRest { vertex }] = &errors[..] else {
+        panic!("check 11's joinable vertex alone: {errors:?}");
     };
     assert_eq!(*vertex, split, "it names the split vertex");
 

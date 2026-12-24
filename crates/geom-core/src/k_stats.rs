@@ -16,7 +16,8 @@
 //! Every classifying door — [`decide`], [`decide_reported`],
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
-//! and the least-band doors [`prove`] (a proof's inequality, logged) and
+//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), and
+//! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`choose`] (a heuristic's choice, unlogged) —
 //! delegates to one private `classify`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
@@ -246,7 +247,7 @@ use core::mem::ManuallyDrop;
 
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
-    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, Sign, SizedPass,
+    Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, Sign, SizedPass,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -345,6 +346,11 @@ fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
     let _restore = Restore(ROLE.with(Cell::get));
     ROLE.with(|r| r.set(role));
     work()
+}
+
+/// Whether an attempt of [`read_in_turn`] is open on this thread.
+fn in_attempt() -> bool {
+    ATTEMPTS.with(Cell::get) > 0
 }
 
 /// `work` with `depth` attempts of [`read_in_turn`] open on this thread,
@@ -514,16 +520,18 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
-/// The one classification body. [`classify`] is this with the
-/// escalation left as classified; a row whose refusal quotes another
-/// reading of the same decision ([`decide_across`]'s far row, which
-/// quotes the bracket's floor) has it minted as `quote` restates it.
-/// `quote` keeps the predicate, the band and the classifier's verdict on
-/// subdivision, and the verdict channel never sees it.
+/// The one classification body, and the one place a door reads a margin.
+/// [`classify`] is this with the escalation left as classified, and
+/// [`classify_bound`] with the band read as a claim's; a row whose
+/// refusal quotes another reading of the same decision
+/// ([`decide_across`]'s far row, which quotes the bracket's floor) has it
+/// minted as `quote` restates it. `quote` keeps the predicate, the band
+/// and the classifier's verdict on subdivision, and the verdict channel
+/// never sees it.
 fn classify_quoting<T: Decide, A: MarginTerms>(
     name: Predicate,
     margin: Margin<T, A>,
-    band: Band,
+    against: impl Into<Against>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
 ) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
@@ -534,7 +542,9 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let prev = CURRENT.with(|c| c.replace(name));
-    let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
+    let outcome = margin
+        .sign_within(against)
+        .map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -1137,7 +1147,7 @@ pub fn check_unlogged<T: Decide, N: Names>(
     let key = name.predicate();
     let (read, recorded) =
         unlogged_recording(ledger_row, || classify(key, Margin::of(margin), band));
-    if ATTEMPTS.with(Cell::get) > 0 {
+    if in_attempt() {
         FRAMES.with(|f| {
             if let Some(top) = f.borrow_mut().last_mut() {
                 top.recorded.escalations.extend(recorded.escalations);
@@ -1642,10 +1652,9 @@ pub struct Refused<E> {
 /// recorder, classifies `margin` against `band`, and names any
 /// indeterminate outcome. Every deciding crate routes its predicates
 /// through this function (directly or via a thin crate-local wrapper).
-/// The shipped `sign_within` call outside [`Probe`] is the private
-/// `classify` these doors delegate to — **exactly one**, which is what
-/// makes the greppability claim true rather than approximately true;
-/// each door carrying its own copy is what made it false before.
+/// Outside [`Probe`] a margin's sign is read inside the one private
+/// `classify_quoting` these doors delegate to, and nowhere else. That is
+/// what makes the funnel greppable.
 ///
 /// The margin is a [`Margin<T>`] **by signature** (D4's margin
 /// dimensional convention, clause (i)): the caller states its
@@ -1693,6 +1702,98 @@ pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
 ) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band)
         .map_err(|e| name.escalation(e.undecided_passing(passes), Mint(())))
+}
+
+/// **What a claim that a length keeps to a bound answers**
+/// ([`decide_bound`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// The length is no more than the band's zero past its bound.
+    Holds,
+    /// The length is past its bound by the band's escalation or more.
+    Fails,
+}
+
+/// **A claim that a length keeps to a bound**, `≤` or `≥`, decided one
+/// sided (DESIGN `[verdicts.bound]`). `within` is how far the length
+/// stands on the allowed side of its bound (`bound − value` for `≤`,
+/// `value − bound` for `≥`), negative past it. The claim
+///
+/// - holds where no member of `within` is more than `zero` past the
+///   bound, however near the bound it stands and however far inside it
+///   others reach;
+/// - fails where every member is `escalate` or more past it;
+/// - is undecided otherwise.
+///
+/// For a claim whose answer Zero and definitely inside share, and for no
+/// other: a question that those two answer differently (whether there is
+/// a gap at all) is [`decide`]'s, whose band stands on both sides. `=` is
+/// both claims at once, which is [`decide`]'s Zero.
+///
+/// **How it reads.** Once, by each scalar's one classifier, against the
+/// band with its allowed side read as Zero
+/// ([`Against`]), and by no comparison of this
+/// door's. Where [`decide`] would answer, the sign is `decide`'s; where
+/// the claim holds and `decide` would not answer, it is `Zero`; what stays
+/// undecided is `decide`'s own refusal, whose
+/// [`Indeterminate::terminal_sliver`] is then a sliver past the bound.
+///
+/// **What it leaves** is what one decision leaves at every instrument: one
+/// verdict or one escalation under `name`, one sample at a probe build,
+/// one entry in the symbolic shape report. A sample whose claim holds
+/// between `zero` and `escalate` inside the bound is
+/// `Definite(Sign::Zero)` at its own margin, above `band_zero`. **It is no
+/// evidence about K**: no refusal stood there, and no choice of K moves
+/// the answer. `tools/k-lint` flags nothing on it and leaves it out of its
+/// tally of how much of ε a zero uses, and `margin_watch` reads it as
+/// one hit at that margin.
+///
+/// **So `Holds` is logged by either sign**, and a node that places
+/// something and read this door would part from its witness
+/// (ERROR-DESIGN E6) over a box that reaches the bound; a claim checks
+/// and places nothing, and is not in that comparison.
+///
+/// # Errors
+///
+/// [`decide`]'s, where some member may be more than `zero` past the bound
+/// and some less than `escalate`, or the margin is invalid.
+pub fn decide_bound<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T>,
+    band: Band,
+) -> Result<Kept, N::Escalation> {
+    classify_bound(name.predicate(), within, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// [`decide_bound`] on the finding lane: for a comparand whose ledger row
+/// says that no construction door fits it, as [`decide_flagged`] is
+/// [`decide`]'s. The obligation is [`decide_flagged`]'s.
+///
+/// # Errors
+///
+/// As [`decide_bound`].
+pub fn decide_bound_flagged<T: Decide, N: Names>(
+    name: N,
+    within: T,
+    band: Band,
+    ledger_row: &'static str,
+) -> Result<Kept, N::Escalation> {
+    let _ = ledger_row;
+    classify_bound(name.predicate(), Margin::of(within), band)
+        .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// The one-sided doors' body, over the one classification body.
+fn classify_bound<T: Decide>(
+    name: Predicate,
+    within: Margin<T>,
+    band: Band,
+) -> Result<Kept, Indeterminate> {
+    let claim = Against::a_claim(band);
+    classify_quoting(name, within, claim, |source| source).map(|decided| match decided.sign {
+        Sign::Positive | Sign::Zero => Kept::Holds,
+        Sign::Negative => Kept::Fails,
+    })
 }
 
 /// **A proof's inequality, read exactly**, and logged under `name`: the
@@ -2746,14 +2847,14 @@ pub fn proved<T: Decide, A: MarginTerms, N: Names>(
 /// runs the pass and compares the two logs. No margin is measured, so
 /// no sample reaches the sink.
 ///
-/// **A certificate read by its support** is one such caller: it relogs,
-/// in place of the one derivation it stands for, that derivation's
-/// record as [`Replayable::here`] states it in this scope. That is not
-/// the double splice [`Detached`] guards against, which would move one
-/// recording onto a frame twice; a read relogs once, exactly where
-/// deriving would have recorded. The recording scalar (`Probe`) reads no
-/// certificate, so a read never stands for a derivation that would have
-/// sampled. Its row is geom-brep's `a_read_records_what_a_derivation_records`.
+/// **A value held with its derivation's record** ([`replay_or_derive`])
+/// is one such caller: it relogs, in place of the one derivation it
+/// stands for, that derivation's record as [`Replayable::here`] states it
+/// in this scope. That is not the double splice [`Detached`] guards
+/// against, which would move one recording onto a frame twice; a read
+/// relogs once, exactly where deriving would have recorded. A derivation
+/// that sampled is never replayed, so none stands for samples it leaves
+/// out. Its row is geom-brep's `a_read_records_what_a_derivation_records`.
 pub fn relog(recorded: &Recorded) {
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
@@ -2762,20 +2863,29 @@ pub fn relog(recorded: &Recorded) {
     });
 }
 
-/// **A derivation's record, held with the role it was taken in**, for a
-/// certificate that stands for that derivation and replays it in its
-/// place ([`relog`]). A verdict's and a mark's role is the scope's it
-/// was taken in ([`checking`]), not the derivation's own, so a record is
-/// a derivation's in another scope only where the roles agree.
+/// **A derivation's record, held with the scope it was taken in**, for a
+/// value that stands for that derivation and replays it in its place
+/// ([`replay_or_derive`]). What a derivation records is a function of the
+/// derivation and of the scope around it, so a record is a derivation's in
+/// another scope only where the two scopes record alike
+/// ([`Replayable::here`]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Replayable {
     recorded: Recorded,
+    /// The role its verdicts and marks were stamped in ([`checking`]).
     taken_as: Role,
+    /// Whether it was taken inside an attempt of [`read_in_turn`], where
+    /// [`check_unlogged`] hands its escalation to the frame.
+    in_attempt: bool,
+    /// Whether the derivation left a sample.
+    #[cfg(feature = "probe")]
+    sampled: bool,
 }
 
 /// `work`, run under its own frame, its record spliced where this
-/// thread's decisions go, and handed back with the role it was taken in
-/// for a certificate to keep and [`relog`] in place of deriving again.
+/// thread's decisions go, and handed back with the scope it was taken in
+/// for a holder to keep and replay in place of deriving again
+/// ([`replay_or_derive`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a derivation's record, spliced and kept for a certificate to replay"
@@ -2786,21 +2896,63 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     let record = Replayable {
         recorded: recording.recorded().clone(),
         taken_as,
+        in_attempt: in_attempt(),
+        #[cfg(feature = "probe")]
+        sampled: !recording.samples().is_empty(),
     };
     splice(recording);
     (out, record)
 }
 
+impl<R> Got<R> {
+    /// The value, held or derived.
+    pub fn into_value(self) -> R {
+        match self {
+            Self::Held(value) | Self::Derived(value, _) => value,
+        }
+    }
+}
+
 impl Replayable {
     /// **This record as the derivation it stands for would record it
-    /// here, where that is exact**: verbatim in the role it was taken
-    /// in, and every verdict and mark a [`Role::Check`] inside a check
-    /// scope, which records every decision taken in it as a check.
-    /// `None` in a choice scope for a record taken in a check scope,
-    /// whose own checks a choice scope would not record as checks: a
-    /// reader there derives again.
+    /// here, where that is exact**, and `None` where it is not, so that a
+    /// reader derives again. A replay is a derivation in its frame, where
+    /// these hold:
+    ///
+    /// - **The role.** Verbatim in the role it was taken in, and every
+    ///   verdict and mark a [`Role::Check`] inside a check scope, which
+    ///   records every decision taken in it as a check. `None` in a
+    ///   choice scope for a record taken in a check scope, whose own
+    ///   checks a choice scope would not record as checks.
+    /// - **An attempt.** `None` inside an attempt of [`read_in_turn`] for
+    ///   a record taken outside one, and the reverse: an unlogged check
+    ///   hands its escalation to the frame only inside one.
+    /// - **What a replay cannot leave.** `None` for a derivation that
+    ///   left a K sample, and while this thread keeps every decision of
+    ///   the symbolic lane ([`crate::sym::decisions_listed`]): neither is
+    ///   in the record.
+    ///
+    /// Three things differ and are not asked, since no record holds them:
+    ///
+    /// - **The symbolic session's counts** count work done
+    ///   ([`crate::sym::SymCounts`]), and a replay is work not done.
+    /// - **The open mint scope's ordinal.** A derivation that mints an
+    ///   unknown ([`crate::sym::MintScope`]) advances it and a replay does
+    ///   not, so what is minted after it bears another name. A name says
+    ///   only which unknown is which, and no value held today carries one
+    ///   out of its derivation.
+    /// - **The watches** ([`margin_watch`], [`door_watch`]) see a
+    ///   derivation and no replay. They are instruments of test builds
+    ///   that answer what was read, and nothing was.
     #[must_use]
     pub fn here(&self) -> Option<Recorded> {
+        #[cfg(feature = "probe")]
+        if self.sampled {
+            return None;
+        }
+        if self.in_attempt != in_attempt() || crate::sym::decisions_listed() {
+            return None;
+        }
         match (current_role(), self.taken_as) {
             (now, then) if now == then => Some(self.recorded.clone()),
             (Role::Check, Role::Choice) => {
@@ -2817,6 +2969,99 @@ impl Replayable {
         }
     }
 }
+
+/// What [`replay_or_derive`] gave.
+#[derive(Debug)]
+pub enum Got<R> {
+    /// The held value, its derivation's record replayed.
+    Held(R),
+    /// A value derived here, and its record for the caller to keep beside
+    /// it.
+    Derived(R, Replayable),
+}
+
+/// **A value held from its derivation, or derived again where its record
+/// is not exact here**: the door for a value kept with its derivation's
+/// record.
+///
+/// *Not yet* the one door: three holders keep a raw [`Recorded`] and
+/// [`relog`] it, asking nothing of the scope
+/// (`work/boxfinish/three-holders-relog-a-kept-record-without-asking-whether-it-is-exact-here.md`).
+///
+/// Where nothing is `held`, or its record is not what deriving would
+/// record in this scope ([`Replayable::here`]), `derive` runs under its
+/// own decision frame ([`run_replayable`]), whose record is spliced where
+/// the caller's decisions go and handed back with the value. Otherwise
+/// the held value is returned and its derivation's record replayed in the
+/// derivation's place ([`relog`]), so the frame holds exactly what
+/// deriving it would have left.
+///
+/// The caller owes that the held value is one `derive` would return: it
+/// compares what the derivation reads, or holds the inputs fixed. In every
+/// test build (`cfg(test)` here, and `read-pins-testing` for the crates
+/// that depend on this one) the door checks it: a held value is derived
+/// again in a [`trial`]'s frame, so that a build with the check and one
+/// without leave the same records, and the two must `agree` and record the
+/// same decisions. A release build carries no such check.
+///
+/// # Panics
+///
+/// In a test build, where the value derived again does not agree with the
+/// held one, or records other decisions.
+#[cfg_attr(
+    not(any(test, feature = "read-pins-testing")),
+    allow(unused_variables, clippy::needless_pass_by_value)
+)]
+#[cfg_attr(
+    any(test, feature = "read-pins-testing"),
+    expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a re-derivation checked against the held value; its decisions are discarded with its Sym logs"
+    )
+)]
+pub fn replay_or_derive<R>(
+    held: Option<(R, &Replayable)>,
+    derive: impl FnOnce() -> R,
+    agree: impl FnOnce(&R, &R) -> bool,
+) -> Got<R> {
+    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
+    let Some((held, here)) = held else {
+        let (derived, record) = run_replayable(derive);
+        return Got::Derived(derived, record);
+    };
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    {
+        let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
+        let recorded = recording.recorded();
+        // By text where not by value: a margin that is no number is not
+        // equal to itself.
+        assert!(
+            *recorded == here || format!("{recorded:?}") == format!("{here:?}"),
+            "a held value's record is not what deriving it again records: {} verdicts, {} \
+             escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
+            here.verdicts.len(),
+            here.escalations.len(),
+            here.marks.len(),
+            recorded.verdicts.len(),
+            recorded.escalations.len(),
+            recorded.marks.len(),
+            here.verdicts
+                .iter()
+                .zip(&recorded.verdicts)
+                .find(|(a, b)| a != b)
+        );
+        assert!(
+            agree(&held, &again),
+            "a held value differs from the one derived again"
+        );
+    }
+    relog(&here);
+    Got::Held(held)
+}
+
+/// The mint scope of [`replay_or_derive`]'s check.
+#[cfg(any(test, feature = "read-pins-testing"))]
+const PIN: u64 = u64::from_be_bytes(*b"read pin");
 
 /// The one body behind [`splice`] and [`splice_superseded`]: they differ
 /// only in whether the escalation channel travels.
@@ -3446,14 +3691,15 @@ impl crate::spline::SpanLocate for Probe {
 
 #[cfg(feature = "probe")]
 impl Decide for Probe {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        let outcome = self.0.sign_within(band);
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let outcome = self.0.sign_within(against);
         let sample = match &outcome {
             Ok(decided) => SampleOutcome::Definite(decided.sign),
             Err(e) if e.margin.is_invalid() => SampleOutcome::Invalid,
             Err(_) => SampleOutcome::Indeterminate,
         };
-        record(self.0, band, sample);
+        record(self.0, against.band(), sample);
         outcome
     }
 }
@@ -3468,6 +3714,7 @@ mod tests {
     crate::decisions! {
         /// What this file's rows decide.
         enum StatsAsked {
+            Claim,
             LaneGate,
             LaneStraddle,
             RouteBefore,
@@ -3527,6 +3774,151 @@ mod tests {
 
     fn names(r: &Recorded) -> Vec<crate::decision::Predicate> {
         r.verdicts.iter().map(|v| v.predicate).collect()
+    }
+
+    /// How far inside its bound a claim's length stands, in ε:
+    /// points, and enclosures between each two of them.
+    fn margins() -> Vec<(f64, f64)> {
+        let at = [
+            -40.0, -10.5, -9.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 10.5, 40.0,
+        ];
+        at.into_iter()
+            .flat_map(|lo| at.into_iter().map(move |hi| (lo, hi)))
+            .filter(|(lo, hi)| lo <= hi)
+            .collect()
+    }
+
+    /// **[`decide_bound`] answers more than [`decide`] and never
+    /// otherwise.** Over every enclosure, and at the points at `f64` too:
+    /// it holds where the worst end is no more than ε past the bound,
+    /// fails where the best is K·ε past, and is undecided between; where
+    /// `decide` answers, the two agree; and a claim held both ways is
+    /// exactly `decide`'s Zero, which is what `=` is. What it leaves
+    /// undecided is `decide`'s own refusal, whole. Red where the claim is
+    /// read against both sides, where the sides are swapped, or where a
+    /// Zero does not hold.
+    #[test]
+    fn a_claim_on_a_bound_is_undecided_only_past_it() {
+        use crate::interval::Interval;
+        let (band, eps) = (band(), Tol::witness().eps());
+        let mut settled = 0;
+        for (lo, hi) in margins() {
+            let within = Interval::from_bounds(lo * eps, hi * eps);
+            let (one, two) = (
+                decide_bound(StatsAsked::Claim, Margin::of(within), band),
+                decide(StatsAsked::Claim, Margin::of(within), band),
+            );
+            let rule = crate::test_support::claim_on_a_bound((lo * eps, hi * eps), band);
+            assert_eq!(one.as_ref().ok(), rule.as_ref(), "[{lo}, {hi}] ε inside");
+            match (&one, &two) {
+                (Ok(kept), Ok(sign)) => {
+                    assert_eq!(*kept == Kept::Fails, *sign == Sign::Negative);
+                }
+                (Ok(kept), Err(_)) => {
+                    assert_eq!(*kept, Kept::Holds, "[{lo}, {hi}]: only a hold is new");
+                    settled += 1;
+                }
+                (Err(one), Err(two)) => assert_eq!(one, two, "[{lo}, {hi}]"),
+                (Err(_), Ok(sign)) => panic!("[{lo}, {hi}] was decided {sign:?}"),
+            }
+            let mirror = decide_bound(StatsAsked::Claim, Margin::of(-within), band);
+            assert_eq!(
+                (one.as_ref().ok(), mirror.as_ref().ok())
+                    == (Some(&Kept::Holds), Some(&Kept::Holds)),
+                two == Ok(Sign::Zero),
+                "[{lo}, {hi}]: `=` is both claims"
+            );
+            if lo == hi {
+                let at_f64 = decide_bound(StatsAsked::Claim, Margin::of(lo * eps), band);
+                assert_eq!(at_f64.ok(), one.ok(), "{lo} at f64");
+            }
+        }
+        assert!(settled > 0, "no undecided margin was settled");
+    }
+
+    /// **The reading turns at the band's zero, to the ulp**: a margin that
+    /// reaches past its bound by exactly `zero` holds however far inside
+    /// it reaches, and one ulp further is undecided.
+    #[test]
+    fn a_claim_on_a_bound_turns_at_the_bands_zero() {
+        use crate::interval::Interval;
+        let z = band().zero();
+        for hi in [z, 1.0] {
+            let read = |lo: f64| {
+                decide_bound(
+                    StatsAsked::Claim,
+                    Margin::of(Interval::from_bounds(lo, hi)),
+                    band(),
+                )
+                .ok()
+            };
+            assert_eq!(read(-z), Some(Kept::Holds), "to {hi}");
+            assert_eq!(read((-z).next_down()), None, "to {hi}");
+        }
+    }
+
+    /// **A margin that did not evaluate decides no claim**, and one with
+    /// no lower end holds none.
+    #[test]
+    fn a_claim_on_a_poisoned_margin_is_undecided() {
+        use crate::interval::Interval;
+        let read = |e: Result<Kept, crate::Escalation<StatsAsked>>| {
+            e.map_err(|e| e.source().margin.is_invalid())
+        };
+        assert_eq!(
+            read(decide_bound(
+                StatsAsked::Claim,
+                Margin::of(f64::NAN),
+                band()
+            )),
+            Err(true)
+        );
+        let undefined = Interval::from_bounds(-2.0, -1.0).sqrt();
+        assert_eq!(
+            read(decide_bound(
+                StatsAsked::Claim,
+                Margin::of(undefined),
+                band()
+            )),
+            Err(true)
+        );
+        let entire = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+        assert_eq!(
+            read(decide_bound(StatsAsked::Claim, Margin::of(entire), band())),
+            Err(false)
+        );
+    }
+
+    /// **A claim logs one decision**, under its site's name: the sign the
+    /// margin has, `Zero` where it holds with no sign of its own, and an
+    /// escalation where the claim is undecided.
+    #[test]
+    fn a_claim_logs_one_decision() {
+        let eps = Tol::witness().eps();
+        let log = |within: f64| {
+            let bracket = Bracket::open();
+            let _ = decide_bound_flagged(StatsAsked::Claim, within * eps, band(), "F16");
+            let r = bracket.finish();
+            let signs: Vec<_> = r.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            (signs, r.escalations.len())
+        };
+        assert_eq!(
+            log(40.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Positive)], 0)
+        );
+        assert_eq!(
+            log(3.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Zero)], 0)
+        );
+        assert_eq!(
+            log(0.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Zero)], 0)
+        );
+        assert_eq!(log(-3.0), (vec![], 1));
+        assert_eq!(
+            log(-40.0),
+            (vec![(StatsAsked::Claim.erased(), Sign::Negative)], 0)
+        );
     }
 
     /// [`SampleOutcome::ALL`] lists every variant, proven by matching on
@@ -3750,6 +4142,119 @@ mod tests {
             assert_eq!(escalated, want, "refused {refused}");
             assert_eq!(open_frames(), 0);
         }
+    }
+
+    crate::decisions! {
+        /// What the replay rows' derivations read.
+        enum ReplayRow {
+            /// A margin.
+            Read,
+            /// The question an attempt answers.
+            Asked,
+        }
+    }
+
+    /// A derivation that decides, escalates and marks.
+    fn derivation() -> u32 {
+        let _ = decide(ReplayRow::Read, Margin::of(1.0), band());
+        mark_candidates(QuerySite::new("replay_row", "a row's own query"), [3, 5]);
+        let _ = decide(ReplayRow::Read, Margin::of(-1.0), band());
+        let _ = decide(ReplayRow::Read, Margin::of(f64::NAN), band());
+        7
+    }
+
+    fn replayed(held: &Replayable, derive: impl FnOnce() -> u32) -> (Got<u32>, Recorded) {
+        let bracket = Bracket::open();
+        let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+        (got, bracket.finish())
+    }
+
+    /// **A replay leaves what deriving would**: every verdict, escalation
+    /// and mark in its place, stamped as this scope would stamp it. Red
+    /// where a channel is not replayed.
+    #[test]
+    fn a_held_value_replays_every_channel() {
+        let bracket = Bracket::open();
+        let (_, record) = run_replayable(derivation);
+        let first = bracket.finish();
+        assert_eq!(first.verdicts.len(), 2, "the premise");
+        assert_eq!(first.escalations.len(), 1, "the premise");
+        assert_eq!(first.marks.len(), 3, "the premise");
+        let text = |r: &Recorded| format!("{r:?}");
+        let (got, again) = replayed(&record, derivation);
+        assert!(matches!(got, Got::Held(7)));
+        assert_eq!(text(&again), text(&first));
+
+        let (got, checked) = checking(|| replayed(&record, derivation));
+        assert!(matches!(got, Got::Held(7)));
+        let bracket = Bracket::open();
+        checking(derivation);
+        assert_eq!(text(&checked), text(&bracket.finish()));
+    }
+
+    /// **A held value is derived again where a replay is not what deriving
+    /// would leave here**: in a choice scope for a record taken in a check
+    /// scope, on either side of an attempt, and while the thread keeps
+    /// every decision of the symbolic lane.
+    #[test]
+    fn a_held_value_is_derived_again_where_its_record_is_not_exact() {
+        let in_an_attempt = |work: &mut dyn FnMut()| {
+            let _ = read_in_turn(ReplayRow::Asked, [()], |()| {
+                work();
+                Ok::<_, ()>(Ok::<_, Ended<()>>(Sign::Positive))
+            });
+        };
+        let derived = |held: &Replayable| matches!(replayed(held, derivation).0, Got::Derived(..));
+
+        let (_, outside) = run_replayable(derivation);
+        assert!(!derived(&outside), "the premise");
+        let (_, checked) = checking(|| run_replayable(derivation));
+        assert!(derived(&checked));
+        assert!(!checking(|| derived(&checked)));
+
+        let mut inside = Replayable::default();
+        in_an_attempt(&mut || {
+            inside = run_replayable(derivation).1;
+            assert!(derived(&outside));
+            assert!(!derived(&inside));
+        });
+        assert!(derived(&inside));
+
+        #[cfg(feature = "sym-revalue-testing")]
+        crate::sym::revalue::record(|| assert!(derived(&outside)));
+    }
+
+    /// **A derivation that sampled is never replayed**, and one that did
+    /// not is, whatever sink is open.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_derivation_that_sampled_is_derived_again() {
+        start_recording();
+        let sampling = || {
+            let _ = decide(ReplayRow::Read, Margin::of(Probe(1.0)), band());
+            7
+        };
+        let (_, sampled) = run_replayable(sampling);
+        assert!(matches!(replayed(&sampled, sampling).0, Got::Derived(..)));
+        assert_eq!(take_samples().len(), 2);
+        let (_, silent) = run_replayable(derivation);
+        assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
+    }
+
+    /// **The door's check refuses a held value deriving does not give.**
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_value_that_differs_is_refused() {
+        let (_, record) = run_replayable(derivation);
+        let _ = replayed(&record, || derivation() + 1);
+    }
+
+    /// **And one whose record deriving does not leave.**
+    #[test]
+    #[should_panic(expected = "a held value's record is not what deriving it again records")]
+    fn a_held_record_that_differs_is_refused() {
+        let (_, record) = run_replayable(derivation);
+        let _ = replayed(&record, || 7);
     }
 
     /// The K stream does not move across the scope: its samples reach

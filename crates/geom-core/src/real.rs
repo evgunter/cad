@@ -87,8 +87,8 @@ use crate::tolerance::Tol;
 /// The seven arms are exactly the reachable combinations, so the
 /// impossible ones cannot be written down, and a call site reads one
 /// answer. The cost, stated: "was this refused?" is a two-arm match
-/// rather than a field read, and every registrant pays it by hand
-/// (`work/sym/sym-registration-flattens-two-axes`).
+/// rather than a field read, and [`SymRegistration::handle`] is the one
+/// place it is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymRegistration {
     /// Recorded: from here on the two nodes denote one function of the
