@@ -753,3 +753,9 @@ which rests on the class and may have nothing left to ask.
 - The fix pass is with the lane; the reviewer reads the change to
   `parts.rs` again, since the first cure of a bound is where the next hole
   is.
+- 2026-12-24 — From BOXFINISH: the edge rule (PR 10036, Ev's yes of 2026-12-23) goes to main without PR 10099's meter, on `boxfinish/the-edge-rule-on-main`. When 10099 comes, its meter has to read the angle about the edge too:
+  - `sliver_at` takes its normals from `FaceJet::normals_about`, not each face's own `normal`.
+  - The bend (`AcrossBend::along`) reads a wall's `FaceJet::Row` by its `held` jet, which has the edge's own derivatives along the edge.
+  - `classify_faces` and `classify_seam` take the edge's direction as an argument here, where 10099 hands them a station.
+  - The branch `boxfinish/a-wall-is-compared-with-its-edge` (`cb69f0cc21`) holds both together and shows how, with the test `a_ripple_is_no_sliver`.
+  - The meter cures `a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease`, filed on this slate with the row that turns.
