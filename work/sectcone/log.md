@@ -425,5 +425,5 @@ Single tier, FULL (Fable), letter M.
   - A coaxial partner's apex touch is named by its root station's row: new `Coincident::SphereThroughApex` (`kos_apex_station`) and `TorusThroughApex` (`kot_apex_station`).
   - The apex item now names the touch in the air under a conical hole. Its two balls are pinned to their refusals in the sweep file.
   - The row names are shared constants, the join doc is wrapped, a charge row's bound is set by hand (four ulps), and the rod row is renamed to `a_ball_on_the_cones_axis_builds_in_every_order`.
-- Merged main twice.
+- Merged main three times. The third merge took main's typed decision families: the door's two parallel-plane rows join `ConeDecision` with their floors, the coaxial reads report through `SectionPoseRead`, and the apex coincidences name its `ConeSphereStation` and `ConeTorusStation` keys.
 (SECTCONE implementer, elsewhere-cone-poses)
