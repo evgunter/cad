@@ -77,6 +77,7 @@ fn zz_table() {
             let (d, loft) = doc(section, 1e-3, degree, others);
             let ev = editor_core::evaluate::<f64>(
                 &d, None, &editor_core::CancelToken::new(), &editor_core::EvalOptions::default(), Tol::witness());
+            let Ok(ev) = ev else { panic!("stopped") };
             let said = ev.node_error(loft).map(|e| format!("{:?}", e.kind));
             println!("ZZ {name} {walls} f64: {}", said.map_or("builds".into(), |s| s.chars().take(300).collect::<String>()));
             for half in [1e-1, 1e-3, 1e-7] {
