@@ -2,11 +2,13 @@
 id: the-cone-poses-read-elsewhere-have-no-germ-frame
 kind: issue
 title: The cone poses the value reads elsewhere answer NoArm at the germ frame: a sphere on a cone's axis, a coaxial torus, two cones of one aperture on parallel axes
-status: open
+status: review
 opened: 2026-11-24
 priority: P1
 cost: M
 refs: [cone-germ-pairs-against-a-curved-face-have-no-section-frame]
+branch: sectcone/elsewhere-cone-poses
+pr: 10139
 ---
 
 
@@ -69,3 +71,5 @@ poses.
 
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and a
   ball sunk into a countersink refuses.
+
+- 2026-12-23 — In review as PR 10139 (`sectcone/elsewhere-cone-poses`). The three poses' components are listed on the section value through their door (`ClosedDoor::on_the_value`, `pair_section/door_value.rs`), and the join carries them; `join.rs` decides no pose. A ball sunk into a countersink and a torus coaxial with a cone build every op in either order. Two cones of one aperture on parallel axes list their plane's conic but still refuse at a seam's pierce (`CurvedPierceUnsupported`, as on main), so two overlapping countersinks do not build: filed `a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled` (P2) and `two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing` (P2), with `a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch` (P3) for the apex touch.

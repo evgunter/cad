@@ -123,6 +123,15 @@ spiric and spline pairs). The same reader would read a ring's edge
 against its outer loop's on an `Ellipse` carrier, the half of this row
 arms 2, 3 and 5 skip, without a new closed form here.
 
+## A closed solid passes with the planar half (2026-12-23)
+
+SECTARMS found a solid that finishes with a ring crossing its outer loop
+on an ellipse side of a planar face, so that half is a P0 and is theirs:
+`a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3`.
+It is PR 10215, on main by itself.
+This row keeps the faces off a plane, and is re-banded when that PR says
+which carriers it reads. (RESTFRONT orchestrator)
+
 ## Note from BOXFINISH (2026-12-23)
 
 The merge's role pass on a sphere or a spindle sheet reads on the same
