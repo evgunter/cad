@@ -5396,15 +5396,15 @@ pub fn inline(
     // in the new placement's: a Rebind keeps a key's read, and the
     // inline takes that read away.
     for (key, record) in current.doc().appearance().clone() {
-        let Some(&at) = reread_as.get(&key.at) else {
+        if key.at != copies {
             continue;
-        };
+        }
         let name = to_host(&key.name)?;
         reattach_appearance(
             &mut |edit| step(&mut current, edit),
             &key,
             &record,
-            &crate::appearance::AppearanceKey::new(at, name),
+            &crate::appearance::AppearanceKey::new(placed, name),
         )?;
     }
     step(&mut current, DocEdit::DeleteNode { id: instance })?;

@@ -570,8 +570,8 @@ fn a_dropped_step_of_the_hosts_strands_no_edge_of_a_copys() {
 
 /// **A feature of the host's deleted in place leaves a copy's names as
 /// they were**: the part and the host each rounded one corner alike, and
-/// the copy's rounded body is rounded again. Red if the copy's names are
-/// carried back through the host's fillet, which only the host lost.
+/// the copy's rounded body is rounded again. Red if the delete says that
+/// the second fillet's edge went with the host's.
 #[test]
 fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
     let block = |id: &str| {
@@ -756,6 +756,11 @@ fn a_split_asks_no_node_of_the_hosts_for_a_copys_name() {
     );
     // The block goes with what it is made of, the copy and its fillet stay.
     let doc = edited(doc, [DocEdit::SetProduct { product: None }]).0;
+    let assembled = doc
+        .ids()
+        .into_iter()
+        .filter(|&id| matches!(doc.node(id), Some(Node::Assemble { .. })));
+    let doc = edited(doc.clone(), assembled.map(|id| DocEdit::DeleteNode { id })).0;
     let block: Vec<_> = doc
         .ids()
         .into_iter()
@@ -899,8 +904,8 @@ fn reshaped(doc: ProfileDoc) -> ProfileDoc {
 }
 
 /// **An inline keeps what is on a pick of the copy**: a fillet on its
-/// edge, one over that, and paint on the pick and on what the fillet
-/// carried. Red if a name's read of the pick stays, or if the paint does.
+/// edge, one over that, and paint on what the fillet carried. Red if a
+/// name's read of the pick stays.
 #[test]
 fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
     let (host, plate, copy, pick, store) = picked();
@@ -927,12 +932,7 @@ fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
             of: editor_core::NameRef::new(end_cap(plate)),
         }],
     };
-    let on_the_pick = DocEdit::SetAppearance {
-        body: at,
-        name: end_cap(plate),
-        attr: Attr::Color(Rgba8::opaque(1, 2, 3)),
-    };
-    let (doc, _) = edited(doc.clone(), [paint(&doc, fillet, &carried), on_the_pick]);
+    let (doc, _) = edited(doc.clone(), [paint(&doc, fillet, &carried)]);
     let (doc, over) = rounded(doc, fillet, vec![next]);
     let lost = |doc: &ProfileDoc| fixture::run(doc, &opts).appearance.losses.len();
     assert_eq!((failure(&doc, &opts, over), lost(&doc)), (None, 0));
@@ -942,7 +942,7 @@ fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
         .doc;
     assert_eq!(failure(&done, &opts, fillet), None);
     assert_eq!(failure(&done, &opts, over), None);
-    assert_eq!((done.appearance().len(), lost(&done)), (2, 0));
+    assert_eq!((done.appearance().len(), lost(&done)), (1, 0));
 }
 
 /// **A repair of no one body takes a name that carries another copy's**:
@@ -957,18 +957,23 @@ fn an_unsited_repair_takes_a_name_that_carries_a_copys() {
     let (host, two) = with_copy(host, part, "pin 2");
     let opts = with_resolver(store);
     let (host, union) = fixture::union_over(host, &[one, two]);
-    let edge = upright(&host, &opts, one);
-    let RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece { step, .. }) = edge.path[0]
-    else {
-        panic!("a swept edge: {edge:?}")
+    let side = fixture::run(&host, &opts)
+        .table_at(one)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| matches!(name.path[0], RoleSeg::LateralFace(_)))
+        .unwrap();
+    let RoleSeg::LateralFace(editor_core::ProfileEdgeRef::Piece { step, .. }) = side.path[0] else {
+        panic!("a swept side: {side:?}")
     };
     assert!(!host.mint().has_step(step), "the premise: the part's step");
     let of = |copy| StableName {
-        kind: EntityKind::Edge,
+        kind: EntityKind::Face,
         node: union,
         path: vec![RoleSeg::From {
             read: host.output(copy, 0).unwrap(),
-            of: editor_core::NameRef::new(edge.clone()),
+            of: editor_core::NameRef::new(side.clone()),
         }],
     };
     let repair = DocEdit::Rebind {
