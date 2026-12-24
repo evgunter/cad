@@ -753,8 +753,39 @@
 //! the extreme between the roots is past the band's zero, the meetings on
 //! one side are parted by it from every point near the other root, so two on
 //! one side leave the other owed: two spans' ends can both meet the other
-//! span at one root. Where the extreme is within the zero, nothing is owed
-//! ("A found meeting that is all of them", below).
+//! span at one root. Where the extreme is within the zero and the roots are
+//! one with it, nothing is owed ("A found meeting that is all of them", below).
+//!
+//! # A root at a found meeting
+//!
+//! **A found meeting accounts for the root at it, and for no other.** Two
+//! circles that nearly share a centre stay within the zero of each other for
+//! centimetres, and can cross inside that stretch: with centres 1.7e-8 m apart
+//! and radii of a metre, 0.24 m from where they come nearest. So an end can be
+//! within the zero of the other span far from every root, and the spans change
+//! sides at a root that the end does not stand at.
+//!
+//! **A root is at a place `θ` of the first circle where it stands within the
+//! zero of that circle's tangent there**, `r₁·(1 − cos Δ)`, `Δ` the angle
+//! between: a chord too shallow to be told from a touch. Every root of two
+//! circles that is at no found meeting is offered, solved for by itself. Where
+//! a meeting is at one, the other is its reflection. The pair is a touch where
+//! an extreme is within the zero and the roots are at the extreme.
+//!
+//! An offered root that is on both spans is a meeting beside the found one.
+//! Where the spans stay within the band between the two, they are two meetings
+//! in one stretch, which escalates (`MeetRead::Stretch`, C5). Where it is off
+//! a span it is none, so a cusp whose arcs only touch, or whose crossing is
+//! behind its joint, is one meeting.
+//!
+//! **A line and a conic need no such reading.** Let `J` be a found meeting `h`
+//! from the line, `h` within the zero, and `X` the root on its side of the
+//! extremes. The conic is convex, so from `J` to `X` it runs on the line's side
+//! of its tangent at `J`: at `X` that tangent is at a height from `0` to `h`
+//! over the line, and `X` is no farther from it than that. From an extreme
+//! within the zero the same holds of both roots. **Two ellipses in one plane,
+//! and an ellipse and a circle, divide nothing out**: the subdivision offers
+//! every root, whatever the ends found.
 //!
 //! # A root past a span's end
 //!
@@ -926,7 +957,8 @@
 //! `|R| ≤ c` is one arc about the nearer extreme.
 //!
 //! **At a touch** (`EdgePairPose::TouchZero`), for a line and a conic read level
-//! and for two circles in one plane, whichever and however many meetings are
+//! and for two circles in one plane whose roots are at the extreme ("A root at a
+//! found meeting"), whichever and however many meetings are
 //! found: the distance at an extreme is proved within the zero, and the other
 //! extreme is past it. A pair on the carriers within `e` of each other lies to
 //! one side of that extreme, `R` monotone between, so the walk to it is the one
@@ -2410,7 +2442,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
         return Ok(Pose::Generic(Vec::new()));
     }
     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
-        Owed::Nothing => return Ok(Pose::Generic(Vec::new())),
+        Owed::Touched | Owed::Across => return Ok(Pose::Generic(Vec::new())),
         Owed::Both => (all_roots(k, &range, band)?, Root::Crossing),
         Owed::Other(j) if reflected(k, &range, j, e, band) => {
             (Harmonic::Cross(vec![range.mirror(j.tb)]), Root::Unread)
@@ -3253,14 +3285,28 @@ fn coplanar_circles<T: Decide>(
     )
     .principal_as(EdgePairPose::Branch, Band::least());
     let range = past(T::zero(), toward);
+    // How far a root stands from the first circle's tangent at another place
+    // (module docs, "A root at a found meeting").
+    let one_with = |at: T, root: T| in_zero(ra * (T::one() - (root - at).cos()), band);
+    let [ahead, behind] = range.roots();
     let touches = |extreme: T, at: T| {
         let height = kb.height_of(ka.point_at(at));
-        in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
+        in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band) && one_with(at, ahead)
+    };
+    let at = |root: T| known.iter().find(|c| one_with(c.ta, root));
+    let left = || -> Vec<T> {
+        let roots = [ahead, behind].into_iter();
+        roots.filter(|&root| at(root).is_none()).collect()
     };
     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
-        Owed::Nothing => return Ok(Pose::Generic(Vec::new())),
+        Owed::Touched => return Ok(Pose::Generic(Vec::new())),
         Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
-        Owed::Other(j) => (Harmonic::Cross(vec![range.mirror(j.ta)]), Root::Unread),
+        Owed::Other(_) => {
+            let other = at(ahead).or_else(|| at(behind));
+            let roots = other.map_or_else(left, |j| vec![range.mirror(j.ta)]);
+            (Harmonic::Cross(roots), Root::Unread)
+        }
+        Owed::Across => (Harmonic::Cross(left()), Root::Unread),
     };
     Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
@@ -3883,14 +3929,16 @@ enum Owed<'c, T: geom_core::Real> {
     Both,
     /// The other root than the one that this meeting accounts for.
     Other(&'c Candidate<T>),
-    /// None.
-    Nothing,
+    /// None: the pair is within the zero at an extreme.
+    Touched,
+    /// None by their sides: a meeting is found on each side of the extremes.
+    Across,
 }
 
 /// **The roots still owed** (module docs, "The spans' ends, and deflation"),
 /// `known` the meetings already found, each at `angle` on the conic, and
 /// `touches` whether the pair is within the zero at an extreme that reads so far
-/// off in the plane, at an angle. None is owed at a touch, nor where a meeting is
+/// off in the plane, at an angle, and its roots are one with that extreme. None is owed at a touch, nor where a meeting is
 /// found on each side of the extremes. A side that is left open
 /// (`EdgePairPose::RootSide`) parts nothing, and the root is offered.
 fn owed<'c, T: Decide>(
@@ -3910,8 +3958,10 @@ fn owed<'c, T: Decide>(
                 .map_err(geom_core::Escalation::erased)
         })
     };
-    if touches(r.hi, r.at_hi) || touches(r.lo, r.at_hi + T::pi()) || rest.iter().any(across) {
-        Owed::Nothing
+    if touches(r.hi, r.at_hi) || touches(r.lo, r.at_hi + T::pi()) {
+        Owed::Touched
+    } else if rest.iter().any(across) {
+        Owed::Across
     } else {
         Owed::Other(first)
     }

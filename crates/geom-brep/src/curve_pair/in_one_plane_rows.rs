@@ -1325,3 +1325,67 @@ fn two_ends_that_stand_apart_are_not_one_vertex() {
     let _ = InOnePlane::in_sketch(line(0.0), line(1.0))
         .sharing(&[(SpanEnd::Stop, SpanEnd::Stop)], band());
 }
+
+#[test]
+fn probe_cusps() {
+    for (what, d, g, at, sweep) in [
+        ("cross", 17.0, 0.5, 0.0, 1.6),
+        ("cross", 17.0, 0.9, 0.0, 1.6),
+        ("cross", 34.0, 0.5, 0.0, 1.2),
+        ("cross", 100.0, 0.5, 0.0, 0.8),
+        ("cross", 1000.0, 0.5, 0.0, 0.3),
+        ("cross", 17.0, 0.5, -10.0, 1.6),
+        ("cross", 17.0, 0.5, 10.0, 1.6),
+        ("cross", 1000.0, 0.5, -10.0, 0.3),
+        ("valid", 17.0, -0.5, 0.0, 1.6),
+        ("valid", 1e8, -0.5, 0.0, 0.5),
+        ("gap  ", 1e8, 0.2, 0.0, 0.5),
+        ("gap  ", 1e7, 0.3, 0.0, 0.5),
+        ("cross", 1e7, 0.2, 0.0, 0.5),
+        ("cross", 1e5, 0.9, 0.0, 0.5),
+        ("cross", 1000.0, 3.0, 0.0, 0.5),
+    ] {
+        let (d, g, at) = (d * Z, g * Z, at * Z);
+        let arc = |c, k: f64, q: f64, (t0, t1)| {
+            if q == 1.0 {
+                Flat::Arc(c, k, t0, t1 - t0)
+            } else {
+                Flat::Ellipse(c, (k, k * q), 0.0, (t0, t1))
+            }
+        };
+        let (long, short) = ((at - 2.0, at), (at - sweep, at));
+        for (name, pair) in [
+            ("circles", [arc([0.0, 0.0], 1.0, 1.0, long), arc([d, 0.0], 1.0 - d + g, 1.0, short)]),
+            ("ellipses .6", [arc([0.0, 0.0], 1.0, 0.6, long), arc([d, 0.0], 1.0 - d + g, 0.6, short)]),
+            ("ellipses 1.5", [arc([0.0, 0.0], 1.0, 1.5, long), arc([d, 0.0], 1.0 - d + g, 1.5, short)]),
+            ("circle, ellipse", [arc([0.0, 0.0], 1.0, 1.0, long),
+                Flat::Ellipse([0.0, 0.0], (1.0 + g, 1.0 + g - d), 0.0, short)]),
+        ] {
+            let e = edges(Place::Flat, pair);
+            let ends = [(SpanEnd::Stop, SpanEnd::Stop)];
+            let got = e.in_one_plane().sharing(&ends, band()).meet(band());
+            let found = got.as_ref().err().map(|r| r.found.len());
+            if name == "circles" { println!("{what} d={:e} g={:.1} at={:.0} {name}: {:?} found {found:?}", d / Z, g / Z, at / Z, read(got, false).said); }
+        }
+    }
+    // Both ends of the second near the roots, a lens thicker than the zero.
+    for (d, g, off) in [(100.0f64, 20.0f64, 0.0), (100.0, 20.0, -0.9), (100.0, 20.0, 0.9), (1000.0, 20.0, -0.9), (1e8, 20.0, 0.9)] {
+        // The gap `d(1 − cos θ) − g` is `off` at the ends, which the first
+        // arc has on the second's circle.
+        let end = (1.0 - (g + off) / d).acos();
+        let long = |t: f64| [t.cos(), t.sin()];
+        let (c, r) = ([d * Z, 0.0], 1.0 - d * Z + g * Z);
+        let arc = |c: [f64; 2], r: f64| {
+            let [a, b] = [-end, end].map(long);
+            let from = (a[1] - c[1]).atan2(a[0] - c[0]);
+            let to = (b[1] - c[1]).atan2(b[0] - c[0]);
+            Flat::Arc(c, r, from, to - from)
+        };
+        let pair = [arc([0.0, 0.0], 1.0), arc(c, r)];
+        let mut e = edges(Place::Flat, pair);
+        e.vertices[1] = e.vertices[0];
+        let ends = [(SpanEnd::Stop, SpanEnd::Stop), (SpanEnd::Start, SpanEnd::Start)];
+        let got = e.in_one_plane().sharing(&ends, band()).meet(band());
+        println!("circles lens d={d} g={g} ends {off} off, {end:.3}: {:?}", read(got, false).said);
+    }
+}
