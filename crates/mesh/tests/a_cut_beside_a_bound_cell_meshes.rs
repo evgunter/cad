@@ -230,9 +230,11 @@ fn a_loft_cut_at_its_own_knot_meshes() {
             _ => None,
         })
         .expect("a spline wall");
-    // The height of the wall's first knot, about 1.4978.
-    let (at, _) = (wall.knots_v_f64_interim().interior_knots().next()).expect("a knot");
-    let knot = wall.eval(0.0, at).z;
+    // The height of the wall's first knot.
+    let knots = wall.knot_values_v();
+    let first = knots.values()[knots.structure().first_span() + 1];
+    let knot = wall.eval(0.0, first).z;
+    assert!((knot - 1.497_8).abs() < 1e-4, "{knot}");
     // The wall's generatrix below a height, as `(z, r)`.
     let generatrix: Vec<(f64, f64)> = (0..=20_000)
         .map(|i| wall.eval(0.0, f64::from(i) / 20_000.0))
