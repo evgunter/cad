@@ -198,3 +198,67 @@ fn a_choice_of_starts_is_every_members() {
     eprintln!("starts: {said:?} {tally:?}");
     tally.holds_beside("choose_starts", 1000);
 }
+
+/// **Each fault, where the box's witness does not meet it**: the first two
+/// runs tie 30 tolerances from the middle, and a third holds their cuts
+/// whatever they do. `blocked` alone certifies such a box, and the choice of
+/// starts refuses it.
+#[test]
+fn blocked_certifies_past_each_fault_and_no_choice_of_starts_does() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let at = |entry, at: f64, moves: bool, beside| At {
+        entry,
+        aside: if moves {
+            (at, -30.0 * eps, 1.0)
+        } else {
+            (at, 0.0, 0.0)
+        },
+        beside,
+    };
+    // Which far end is read ahead of the other: one way the first run holds the
+    // tied one, and answers beside the tie's own escalation.
+    let first = -1;
+    let poses: [([Run; 3], &str); 2] = [
+        (
+            [
+                (at(0, 0.0, false, 0), at(0, 0.3, false, 0), true),
+                (at(0, 0.0, true, 0), at(0, 0.3, true, 0), true),
+                (at(3, 0.0, false, 0), at(1, 0.0, false, 0), true),
+            ],
+            "one segment and one code",
+        ),
+        (
+            [
+                (at(0, 0.0, false, 0), at(1, 0.0, false, first), true),
+                (at(3, 0.0, false, 0), at(2, 0.0, false, 0), true),
+                (at(0, 0.0, true, 0), at(1, 0.0, false, -first), true),
+            ],
+            "a limit, not a broken invariant",
+        ),
+    ];
+    for (runs, fault) in poses {
+        let half = 40.0 * eps;
+        let mut tally = Tally::default();
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| held(p, &runs).ok().map(|o| o.is_some()),
+            |p| held(p, &runs).ok().map(|o| o.is_some()),
+            || format!("{runs:?}"),
+        );
+        let member = held(30.0 * eps, &runs);
+        eprintln!("{fault}: {member:?} {tally:?}");
+        assert!(
+            invariant(&member).is_some_and(|what| what.contains(fault)),
+            "{member:?}"
+        );
+        assert_eq!(
+            (tally.answered, tally.refused, tally.certified),
+            (1, 1, 1),
+            "{fault}"
+        );
+        let over = geom_core::Interval::from_bounds(-half, half);
+        assert!(chosen(over, &runs).is_err(), "{fault}");
+    }
+}
