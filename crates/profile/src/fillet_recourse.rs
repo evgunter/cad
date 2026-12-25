@@ -38,8 +38,7 @@
     )
 )]
 pub const FILLET_TURN_INBAND_RECOURSE: &str = "if the angle is real, lengthen the shorter leg (or \
-     grow an arc's radius); if smooth, leave the fillet out and continue smoothly (`tangent`); if \
-     they exactly double back, the cusp is refused; otherwise move the geometry";
+     grow an arc's radius); if smooth, continue smoothly (`tangent`) instead; if they exactly double back, the cusp is refused; otherwise move the geometry";
 
 /// The lever of a straight pair's corner turn (`Gate::PathCornerTurn`),
 /// undecided or zero at tolerance
@@ -59,8 +58,7 @@ pub const FILLET_TURN_INBAND_RECOURSE: &str = "if the angle is real, lengthen th
     )
 )]
 pub const FILLET_ANCHOR_TURN_RECOURSE: &str = "if the angle is real, move both anchors away \
-     from the corner; if the rays run on into each other, leave the fillet out and continue \
-     smoothly (`tangent`); if they exactly double back, the cusp is refused; otherwise move the \
+     from the corner; if smooth, continue smoothly (`tangent`) instead; if the rays exactly double back, the cusp is refused; otherwise move the \
      geometry";
 
 /// The lever where no corner of the requested radius may exist: the
@@ -220,9 +218,8 @@ pub const FILLET_STORED_FORM_INBAND_RECOURSE: &str = "drop the fillet; or, if th
 /// the same margin. An arc's end serves the sharp leg and a fused verb's
 /// incoming arc alike.
 pub(crate) const JUNCTION_TURN_LEVER: &str = "if the angle is real, lengthen the shorter leg (or \
-     grow an arc's radius); if smooth, continue smoothly (`tangent`) in place of any direction \
-     written here, and give a leg that aims itself as a line of length (`line`) or an arc by its \
-     end (`End`); otherwise move the geometry";
+     grow an arc's radius); if smooth, continue smoothly (`tangent`) in place of a direction, \
+     into a line of length (`line`) or an arc by its end (`End`); otherwise move the geometry";
 
 /// The same reading at the SEAM, undecided
 /// ([`crate::EscalatedAt::Seam`]) or zero at tolerance

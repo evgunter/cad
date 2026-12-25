@@ -348,8 +348,8 @@ fn a_close_that_misses_the_start_moves_the_leg() {
     };
     let above = p(0.0, 1.0);
     let in_band = 0.5 * (1.0 + tol().k()) * tol().eps();
-    let turned = "turn the direction bound before this leg toward the start, or move the point \
-                  that the leg leaves from";
+    let turned = "turn the direction bound before this leg toward the start, or leave it out, or \
+                  move the point that the leg leaves from";
     let ahead = "move the point that the leg leaves from, so that the start is ahead of it, or, \
                  where a direction is bound before the leg, bind the opposite one";
     let refused = |at, dir| from(at, dir).map(|_| ()).expect_err("off the start");

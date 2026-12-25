@@ -2605,8 +2605,8 @@ impl StraightTarget {
         match self {
             Self::Point => crate::gate::CONTINUATION_TARGET_LEVER,
             Self::Start => {
-                "turn the direction bound before this leg toward the start, or move the point \
-                 that the leg leaves from"
+                "turn the direction bound before this leg toward the start, or leave it out, \
+                 or move the point that the leg leaves from"
             }
         }
     }
@@ -2826,13 +2826,12 @@ impl<T: Real> Tell for PathError<T> {
             ),
             Self::SeamArrivalOffDirection { margin, arm } => write!(
                 f,
-                "the seam declared as Start, arriving tangent (`arrives_tangent`), does not continue the \
+                "the seam declared arriving tangent (`arrives_tangent`) does not continue the \
                  entry\'s outgoing direction: it misses by {margin} over the arriving \
                  leg\'s {arm} arm. {recourse}",
                 recourse = geom_core::move_recourse!(
-                    "so the leg arrives along that side, or end it at Start with no arrival \
-                     declared, and the seam is a corner; for a closing arc tangent at both ends, \
-                     use \"head at angle\" (`angle`), \"fillet corner\" (`fillet`) and \"close with \
+                    "so it arrives along that side, or end at Start undeclared, at a corner; for \
+                     an arc tangent at both ends, use \"head at angle\" (`angle`), \"fillet corner\" (`fillet`) and \"close with \
                      the fillet\" (`to`)"
                 ),
                 margin = margin.told_in(notation),
@@ -2862,9 +2861,16 @@ impl<T: Real> Tell for PathError<T> {
                 f,
                 "this straight leg\'s target is not on its run\'s line (the line bound where the \
                  run\'s direction was bound): it misses by {across} across the line, {along} \
-                 along it from the departing point. Recourse: {lever}; if a turn was meant, leave \
-                 out the direction bound before this \"line to\" (`line_to`)",
+                 along it from the departing point. Recourse: {lever}{turned}",
                 lever = target.onto_the_line(),
+                turned = match target {
+                    // Its lever offers the corner itself.
+                    StraightTarget::Start => "",
+                    StraightTarget::Point => {
+                        "; if a turn was meant, leave out the direction bound before this \
+                         \"line to\" (`line_to`)"
+                    }
+                },
                 across = across.told_in(notation),
                 along = along.told_in(notation)
             ),
@@ -2873,7 +2879,8 @@ impl<T: Real> Tell for PathError<T> {
                     PathNoCornerReason::CarriersTangent => String::from(
                         "the two carriers touch tangentially at tolerance — no corner exists (if \
                          they are meant to run tangentially, leave the fillet out and continue \
-                         smoothly (`tangent`))",
+                         smoothly (`tangent`), or at the seam end at Start, arriving tangent \
+                         (`arrives_tangent`))",
                     ),
                     PathNoCornerReason::CarriersDoNotMeet => String::from(
                         "the two carriers do not meet: a ray missing its circle, or circles \
@@ -3001,10 +3008,9 @@ impl<T: Real> Tell for PathError<T> {
                 f,
                 "this arc leaves a point placed on a fillet's straight arrival, and nothing \
                  draws the run from the fillet's tangent point to that point. Recourse: end \
-                 the arrival at the point, by \"head at angle\" (`angle`) and then \"end fillet \
+                 the arrival at the point, by \"head at angle\" (`angle`) then \"end fillet \
                  side at\" (`to`) in place of \"anchor side at\" (`at`), and continue smoothly (`tangent`) \
-                 into the arc; \"fillet corner onto arc\" (`fillet_arc`) is a different shape, the \
-                 arc arriving at the fillet itself"
+                 into the arc; \"fillet corner onto arc\" (`fillet_arc`) is a different shape"
             ),
             Self::DegenerateArcSpec { value } => write!(
                 f,

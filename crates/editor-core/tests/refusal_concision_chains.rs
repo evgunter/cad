@@ -331,6 +331,25 @@ pub(crate) fn over_budget(rows: &[(String, String)]) -> Vec<String> {
     short_of_the_standard(rows, &mut std::collections::BTreeSet::new())
 }
 
+/// **No profile refusal names a step as one door's code spells it**: an
+/// author who calls methods and one who picks from menus read the same
+/// sentence.
+#[test]
+fn a_profile_refusal_spells_no_doors_call() {
+    let wrong: Vec<String> = profile()
+        .into_iter()
+        .chain(profile_replay())
+        .chain(trace())
+        .flat_map(|(name, kind)| {
+            let wrong = profile::test_support::step_misspellings(&kind.to_string());
+            wrong
+                .into_iter()
+                .map(move |wrong| format!("{name}: {wrong}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// `test_utils::refusal::BARE_RECOURSES` restates `geom_core`'s shared
 /// unlabelled repairs (`test-utils` is a dependency-free leaf); this
 /// holds the copy equal to the constants, longest first.
@@ -5300,7 +5319,9 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "ArcLegOnOpenFillet",
-            P::ArcLegOnOpenFillet { site: "line_to" },
+            P::ArcLegOnOpenFillet {
+                site: "\"fillet corner onto arc\" (`fillet_arc`) makes the arc the arrival side",
+            },
         ),
         ("ArcLegOnBoundArrival", P::ArcLegOnBoundArrival),
         ("SeamRetrimsArcFirstSide", P::SeamRetrimsArcFirstSide),
@@ -5696,7 +5717,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "OverdeterminedJunction",
-            P::OverdeterminedJunction { site: "arc_to" },
+            P::OverdeterminedJunction { site: "leg 2" },
         ),
         (
             "ScheduleDisagrees",
@@ -5780,8 +5801,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
     );
     path.into_iter()
         .map(|(n, p)| {
-            let misspelled = profile::test_support::step_misspellings(&p.to_string());
-            assert!(misspelled.is_empty(), "{misspelled:#?}");
             (
                 format!("ProfileReplay/Path/{n}"),
                 ReplayError::new(2, ReplayErrorKind::Path(p)),

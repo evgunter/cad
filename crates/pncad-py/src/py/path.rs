@@ -751,6 +751,15 @@ impl PointArg {
             Self::Bulge(spec) => Ok(PointSpec::Bulge(spec)),
             Self::Via(spec) => Ok(PointSpec::Via(spec)),
             Self::Center(spec) => Ok(PointSpec::Center(spec)),
+            // No direction gives a leg this mode: its end is the fillet's.
+            Self::Radius(_) if verb == pf::Verb::ArcTo => {
+                Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                    "an arc by its radius alone ends where a fillet starts. Recourse: write it in \
+                     {} or {}, or give this arc its end",
+                    pf::Verb::ArcFillet.noun(),
+                    pf::Verb::ArcFilletArc.noun(),
+                )))
+            }
             Self::Sweep(_) | Self::ArcLen(_) | Self::End(_) | Self::Radius(_) => {
                 let recourse = pf::path::words::Heading::first(verb, state)
                     .map(|heading| format!(". Recourse: {heading}"))

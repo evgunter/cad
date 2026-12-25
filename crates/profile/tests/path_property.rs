@@ -2062,7 +2062,7 @@ fn authored_collinear_target_refuses_naming_the_structural_spelling() {
         "the tangent refusal must name the straight continuation: {text}"
     );
     assert!(
-        text.contains("continue smoothly (`tangent`) in place of any direction written here"),
+        text.contains("continue smoothly (`tangent`) in place of a direction, into"),
         "and still name the declaration door: {text}"
     );
 }

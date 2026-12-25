@@ -440,21 +440,35 @@ impl fmt::Display for Instead {
                 if slot > 0 {
                     f.write_str(", then one by ")?;
                 }
-                let modes: Vec<String> = (ArcMode::ALL.iter())
-                    .filter(|&&mode| forms.admits_mode(mode))
+                let ends = |mode| -> Vec<String> {
+                    (forms.targets(mode))
+                        .map(|end| Quoted(end.phrase()).to_string())
+                        .collect()
+                };
+                let modes: Vec<ArcMode> = (ArcMode::ALL.iter().copied())
+                    .filter(|&mode| forms.admits_mode(mode))
+                    .collect();
+                let to = |ends: Vec<String>| match ends.is_empty() {
+                    true => String::new(),
+                    false => format!(" to {}", ends.join(" / ")),
+                };
+                // Ends that every mode shares are said once, after them.
+                let shared = (modes.windows(2)).all(|pair| ends(pair[0]) == ends(pair[1]));
+                let said: Vec<String> = modes
+                    .iter()
                     .map(|&mode| {
-                        let ends: Vec<String> = (forms.targets(mode))
-                            .map(|end| Quoted(end.phrase()).to_string())
-                            .collect();
-                        let mode = Quoted(mode.phrase());
-                        if ends.is_empty() {
-                            mode.to_string()
+                        let own = if shared {
+                            String::new()
                         } else {
-                            format!("{mode} to {}", ends.join(" / "))
-                        }
+                            to(ends(mode))
+                        };
+                        format!("{}{own}", Quoted(mode.phrase()))
                     })
                     .collect();
-                list(f, &modes)?;
+                list(f, &said)?;
+                if shared {
+                    f.write_str(&modes.first().map_or(String::new(), |&mode| to(ends(mode))))?;
+                }
             }
             return Ok(());
         }

@@ -853,6 +853,48 @@ fn an_already_tangent_corner_asks_for_the_tangent_construction_instead() {
         .expect("the smooth joint draws");
 }
 
+/// The same refusal of a seam's fillet, whose arc touches the first side
+/// at the start: the arc closes there once it arrives tangent.
+#[test]
+fn a_seam_fillet_between_touching_carriers_arrives_tangent_instead() {
+    let tip = || {
+        Open.at(Point2::new(0.0, 0.0))
+            .line_to(Point2::new(2.0, 0.0), Tol::witness())
+            .and_then(|tip| tip.line_to(Point2::new(2.0, 2.0), Tol::witness()))
+            .and_then(|tip| tip.line_to(Point2::new(0.0, 2.0), Tol::witness()))
+            .expect("the legs before the arc")
+    };
+    let about = Point2::new(0.0, 1.0);
+    let err = tip()
+        .arc_fillet(
+            Center {
+                c: about,
+                winding: ArcSweep::Ccw,
+                p: Point2::new(-1.0, 1.0),
+            },
+            0.1,
+            Tol::witness(),
+        )
+        .expect("the arc side")
+        .to(Start, Tol::witness())
+        .expect_err("the arc touches the first side");
+    assert!(
+        err.to_string()
+            .contains("at the seam end at Start, arriving tangent (`arrives_tangent`)"),
+        "{err}"
+    );
+    tip()
+        .arc_to(
+            Center {
+                c: about,
+                winding: ArcSweep::Ccw,
+                p: Start.arrives_tangent(),
+            },
+            Tol::witness(),
+        )
+        .expect("the smooth seam closes");
+}
+
 #[test]
 fn a_side_with_no_extent_is_refused_before_any_angle_is_classified() {
     // The incoming ray STARTS at the derived corner, so the corner is
