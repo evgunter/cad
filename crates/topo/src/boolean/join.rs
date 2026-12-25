@@ -5863,6 +5863,7 @@ fn holding_side<T: geom_brep::ScalarLanes>(
                 .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
             let mut normals = [Vec3::zero(); 2];
             for (n, side) in normals.iter_mut().zip([sides.plus, sides.minus]) {
+                // question-mark: not-a-search — an edge's two faces: the wedge needs both normals.
                 match held_normal(other, side.face, q, band, HOLDER_GONE)? {
                     Ok(read) => *n = read.map(Real::without_tangent),
                     Err(why) => return Ok(Err(why)),
