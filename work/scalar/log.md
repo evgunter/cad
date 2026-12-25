@@ -4118,7 +4118,7 @@ build and takes ten seconds.
 
 - **`topo` did not compile on main from `d02f0ce8fd5`** (20:57Z): PR 11053 gave `climb_agreeing` a scalar that its callers name, and a caller that came in beside it (PR 11045, `side_of_all`) did not. Each was green by itself. Mended by PR 11239, merged at 21:06Z. A lane that merges main takes `1014c13b199` or later. Main builds with rustc 1.97.1 now, so every lane's next build after that merge is a cold one.
 - **On main too** (measured at `ffac6a6fd97` by PR 11230's lane): a fillet of arcs with one end cut by a plane, its torus face's bit turned, passes tiers 3 and 3′, at volume 4.0128 for a body of 3.0654. PR 11230 refuses the faces whose loops are arcs alone; the rest is `work/embedgate/the-at-rest-gate-certifies-embedding.md`, which gets the numbers with that PR.
-- `a_torus_is_claimed_once::a_small_window_in_a_donut_is_sound` took 25 s of the fast set (2.5 s on a runner): it goes in the slow set.
+- `a_torus_is_claimed_once::a_small_window_in_a_donut_is_sound` took 25 s of the fast set (3 s on a runner alone): it is in the slow set, by another program's edit that came in first.
 
 ### 2026-12-25 21:25Z: PR 11129 is on main; PR 11219's review (SCALAR orchestrator)
 

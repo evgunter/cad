@@ -157,13 +157,21 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
         // Pinned unjudged (the doc's list).
-        ("cut_cylinder", 0xc719_d5fa_b17f_e4a7_u64),
+        // Re-cut at PR 10682 (a split pairs its crossings face by face): the
+        // section's chords take the section as the pairing read it, so its
+        // edges read the cutting plane from its other side. No vertex, face or
+        // count moved; only the section curves' statements and the plane
+        // record they cite (on cut_cylinder the ellipse is stated the other
+        // way round, its ends' bits unchanged).
+        ("cut_cylinder", 0xfc48_5fec_e19b_6611_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("part_select", 0x8606_960e_df75_64be),
-        ("kitchen_sink", 0xa19a_725f_8f6c_5499),
+        // Re-cut at PR 10682, as cut_cylinder above.
+        ("part_select", 0xa843_3aea_ea96_de44),
+        // Re-cut at PR 10682, as cut_cylinder above.
+        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()
