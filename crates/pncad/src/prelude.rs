@@ -208,8 +208,8 @@ pub use ::profile::{
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
     CornerRefusal, CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath,
-    PathError, PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle,
-    circle_split, ellipse, rectangle,
+    PathError, PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse,
+    rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a
@@ -625,7 +625,9 @@ pub use topo::{
 // the vocabulary its variants carry, `Budget` what it may spend, a
 // `Question` the two stated together (`Settle::within`), and `Stop` why
 // it stopped.
-// `VolumeEnclosure` is a certificate's bracket. `MassMeasurement` is
+// `Mass` is a volume and an area: `MassProperties` holds one of its
+// closed-form faces and one of its quadrature's. `VolumeEnclosure` is a
+// certificate's bracket. `MassMeasurement` is
 // what a measurement answers (a finished body's `AtRestBody::measure`
 // continues its finish's certificate to one), and
 // `SettleVerdict` what `Stop::Settled` says a deciding predicate
@@ -637,7 +639,7 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, HoldsAt, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
+    Budget, HoldsAt, Mass, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
     SettleVerdict, ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 

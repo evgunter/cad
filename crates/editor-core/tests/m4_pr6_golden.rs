@@ -140,7 +140,9 @@ fn golden() -> ProfileDoc {
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.0]))),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([1.0, 1.5]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([1.0, 1.5])),
+        }),
         ProgramStep::Tangent,
         // A declared-tangent straight leg RIDES the inherited
         // direction, so it authors as a LENGTH (`line(1.5)` — the

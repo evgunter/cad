@@ -460,7 +460,7 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         assert!(
             v.lo() - 1e-12 <= pi4 && pi4 <= v.hi() + 1e-12,
             "{label}: [{}, {}]",

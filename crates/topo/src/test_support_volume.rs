@@ -143,11 +143,16 @@ fn read(relation: &Relation, at: [Measured; 3], slack: f64) -> Reading {
 fn measured(what: &str, body: &Body<f64>, len: f64, tol: Tol) -> Measured {
     let settle = crate::Settle::Resolution(quantity::Length::from_meters(len));
     match crate::test_support::measure_to(body, settle, tol) {
-        Ok((_, e)) => Measured {
-            lo: e.volume_lo,
-            hi: e.volume_hi,
-            area: e.surface_area,
-        },
+        Ok((_, e)) => {
+            let Some((lo, hi)) = e.volume.map(geom_core::Ends::pair) else {
+                panic!("the volume oracle cannot measure {what}: its enclosure is refused")
+            };
+            Measured {
+                lo,
+                hi,
+                area: e.surface_area,
+            }
+        }
         Err(refusal) => panic!("the volume oracle cannot measure {what}: {refusal}"),
     }
 }

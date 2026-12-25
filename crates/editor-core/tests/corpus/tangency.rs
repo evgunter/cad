@@ -24,7 +24,9 @@
 //! D2 bump: the hand-declared bracket's extrude `Distance`.
 
 use super::PlacePart;
-use editor_core::{DocEdit, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, SlotId};
+use editor_core::{
+    DocEdit, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, SlotId,
+};
 
 use crate::fixture::{len, len2, scl};
 
@@ -82,7 +84,9 @@ pub fn document() -> CorpusDoc {
         // derivation (tan(−π/8)) rather than the hand literal
         // −(√2 − 1) — the W1 ulp class, a numbered deviation.
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([1.0, 1.5]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([1.0, 1.5])),
+        }),
         ProgramStep::Tangent,
         // The declared-tangent straight leg rides the inherited
         // direction: authored as its LENGTH (the (1,1.5) → (1,3) run).
