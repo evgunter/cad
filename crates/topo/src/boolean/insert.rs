@@ -1532,10 +1532,10 @@ fn choice_order(pairs: usize) -> Result<Vec<u32>, usize> {
 /// whether a cut is held, which is the answer on the record. Whose it is
 /// is on none, and only names the second partner of the refusal it raises.
 ///
-/// A run read in band over a box and passed over may stop the ladder at a
-/// member: two struts of one code whose ends all tie there
-/// ([`strut_tree`]). Two pieces of one solid then overlap, so it is no
-/// solid at that member, which is the operand's own check to refuse.
+/// *Not yet*: a run read in band over a box and passed over may stop the ladder
+/// at a member, where two struts of one code tie there at both ends
+/// ([`strut_tree`]), two pieces of one operand on one segment
+/// (`work/attempts/a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment.md`).
 fn blocked<T: Decide>(
     plans: &[NullPlan<T>],
     members: &[usize],
@@ -5082,3 +5082,7 @@ mod tests {
 #[cfg(test)]
 #[path = "held_cut_question_rows.rs"]
 mod held_cut_question_rows;
+
+#[cfg(test)]
+#[path = "overlapping_pieces_rows.rs"]
+mod overlapping_pieces_rows;

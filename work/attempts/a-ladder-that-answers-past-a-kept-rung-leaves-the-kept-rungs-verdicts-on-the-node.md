@@ -251,6 +251,10 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   - The two that hand back which item answered were traced: `choose_starts`
     takes `blocked`'s owner into its refusal alone, and `reduce` takes the
     window's `why` into one. Each asks for the item beside the answer.
+  - `blocked` over a box answers past a run that a member refuses as an
+    invariant, where two pieces of one operand overlap on one segment
+    (`a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment`,
+    P1): the operand's own check does not refuse such a pair.
   - `face_crossings` asks only where there is a window, so that its record
     states whether there was one, which its reader goes on from.
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:

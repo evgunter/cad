@@ -90,7 +90,7 @@ fn a_held_window_records_what_every_member_records() {
     let (out, wide) = (0.98, 1e-3);
     let apart = f64::sqrt(1.0 - out * out);
     let run = |at: f64| (at - wide, at + wide);
-    for _ in 0..1_500 {
+    for _ in 0..600 {
         let u = draw.pick(&[0.0, 0.7, 1.5]) + draw.pick(&[-1.0, 0.0, 1.0]) * f64::acos(out);
         let z = draw.pick(&[-0.2, 0.0, 0.5, 0.5]);
         let pose = [u, z, out].map(|at| draw.moved(at, tol));

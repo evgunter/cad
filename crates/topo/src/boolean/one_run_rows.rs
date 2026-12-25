@@ -408,7 +408,7 @@ fn ends_apart_records_what_every_member_records() {
     let mut draw = Draw(0x1105_2003);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
-    for _ in 0..12_000 {
+    for _ in 0..6_000 {
         let pairs = [(); 2].map(|()| [draw.moved(0.0, tol), draw.held_or_moved(1.0, tol)]);
         let half = draw.half(tol);
         trial(

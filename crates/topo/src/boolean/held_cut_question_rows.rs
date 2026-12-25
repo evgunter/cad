@@ -95,6 +95,45 @@ fn a_held_cut_answers_past_a_run_read_in_band() {
     assert!(matches!(got, Ok(None)), "none is held: {got:?}");
 }
 
+/// **A box answers past two struts on one segment that a member refuses.** The
+/// two are read in band over the box, which another run answers for, and tie at
+/// both ends at its middle member, the witness, so no leaf certifies here.
+/// *Not yet* ruled out where the witness does not tie them
+/// (`work/attempts/a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment.md`).
+#[test]
+fn a_box_answers_past_two_struts_on_one_segment_that_a_member_refuses() {
+    let eps = Tol::witness().eps();
+    let at = |entry, c: f64, k| (entry, (0.0, c, k));
+    let near = 0.3 * eps;
+    for (runs, half) in [
+        (
+            [
+                (at(0, -0.7, 0.0), at(0, -near, 0.0), false),
+                (at(1, near, 0.0), at(0, 0.0, 0.0), false),
+                (at(0, 0.0, -1.0), at(0, -0.7, -1.0), true),
+            ],
+            1e5 * eps,
+        ),
+        (
+            [
+                (at(1, -1e-3, 0.0), at(1, 0.0, 0.0), false),
+                (at(0, -near, 1.0), at(1, near, -1.0), true),
+                (at(1, -1e-3, 1.0), at(1, 0.0, 0.0), false),
+            ],
+            3.0 * eps,
+        ),
+    ] {
+        let over = read(geom_core::Interval::from_bounds(-half, half), &runs);
+        assert!(matches!(over, Ok(Some(_))), "{over:?}");
+        let middle = read(0.0, &runs);
+        assert!(
+            matches!(middle, Err(BooleanError::ClassificationInvariant { what })
+                if what.contains("one segment and one code")),
+            "{middle:?}"
+        );
+    }
+}
+
 #[test]
 fn a_held_cut_records_what_every_member_records() {
     let tol = Tol::witness();

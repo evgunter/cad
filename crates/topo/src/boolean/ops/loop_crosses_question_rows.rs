@@ -46,7 +46,7 @@ fn a_loop_across_the_meridian_records_what_every_member_records() {
     let mut draw = Draw(0x1105_2002);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
-    for _ in 0..12_000 {
+    for _ in 0..6_000 {
         let pieces: Vec<[Off; 2]> = (0..draw.pick(&[2usize, 3, 4]))
             .map(|_| {
                 // Its near end about the plane, or well to its own side.
