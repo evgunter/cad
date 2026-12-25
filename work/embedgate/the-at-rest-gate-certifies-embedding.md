@@ -1530,6 +1530,23 @@ ellipses, check 9 refuses it; along a spline it still finishes, until
 `work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
 (`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
 
+## From SECT, 2026-12-25: plain blocks, a wrong volume
+
+A planar pose that finishes on main at a wrong volume, found while testing
+PR 11177 (merge base `66cac6143`, default ε, the second derivation of held
+values switched off). It is not that PR's.
+
+The body is the leg `[0,1]³` joined to a C-shaped hook, `[0,3]×[0.1,3]×[0.2,0.8]`
+less `[0.3,2]×[-1,2]×[-1,2]`. `replace_face_offset` moves the leg's end `x = 1`
+out to `x = 2.5`, through the hook's far leg. It returns `Ok`, and the body
+finishes with volume 5.62. The union of its two parts there is 5.35: the
+overlap, 0.27, is counted twice. At `x = 1.7`, short of the hook, both are 4.82.
+
+The door promises tier 2 and no more, so what should refuse is this gate. The
+embedding question was not run on the body, so **whether the gate as built
+refuses it is not shown.** It costs little to ask, all its faces being planes,
+and would do as a pin.
+
 ## 2026-12-25 (from SCALAR): a torus face with its bit wrong
 
 A ring torus's loops say no side, so a face with its bit wrong is all of the
@@ -1545,6 +1562,6 @@ torus less its patch, and only a check of the whole face sees where it runs
   touches the body along its two tangent rims.
 - **A loop with a plane's section in it finishes today, at a wrong volume.** The
   fillet of a post on a plate 3 wide, turned 1.5 rad, one end cut by a plane
-  parallel to the axis and off it: with its bit turned it passes tiers 3 and 3′ at volume 4.0128,
-  where the body's is 3.0654. A donut with a flat is such a face and is sound,
-  so tier 3 does not refuse it.
+  parallel to the axis and off it: with its bit turned it passes tiers 3 and 3′
+  at volume 4.0128, where the body's is 3.0654. A donut with a flat is such a
+  face and is sound, so tier 3 does not refuse it.

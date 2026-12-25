@@ -2,11 +2,12 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
-refs: [a-closed-foots-zero-reach-enters-its-gap-as-an-unknown]
+branch: boxfinish/the-sine-and-cosine-of-an-arcsine
+refs: [a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box, a-closed-foots-zero-reach-enters-its-gap-as-an-unknown]
 ---
 
 
@@ -146,3 +147,6 @@ over ±1e-3, 1.06e-7 over ±1e-4 and 1.06e-9 over ±1e-5, and 5.1e-6 over ±1e-3
 `sin` and `cos` of an `atan2` under a magnitude. With the bore boxed it is `[0, 8.0e-6]` over ±1e-3, and
 the subtraction certifies over ±1e-6.
 What stops most of those poses is `work/boxfinish/a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box.md`.
+
+Moved here from `work/conic`, which has no orchestrator, to be built with
+`work/boxfinish/a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box.md` as one unit (2026-12-25).
