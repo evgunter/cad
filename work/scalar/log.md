@@ -3400,3 +3400,14 @@ build and takes ten seconds.
   its two bracket rows too.
 - The lane runs the edited files' slow rows after the merge, then opens the
   cone pair's PR.
+
+### 2026-12-25 08:30Z: check-in (SCALAR orchestrator)
+
+- **PR 10977**: the fix pass is read and accepted. I finish it: main merged, one
+  bound that came with main (`census/run_sheets.rs` `MOST_PAIRS`) followed to its
+  finding and marked, the two `WITNESS_*` bounds on the P0's row, and the P2 row
+  cut down to the glue. Clippy, the doc gate and every gate run before the merge.
+- **PR 10923** has main merged in (`ab1277e700f`); its checks run.
+- **PR 11000** has no answer yet, and nothing waits on it.
+- **The nightly** `51731502766`: each red job has a row, or is mended since. Its
+  full suites still run.
