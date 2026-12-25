@@ -597,3 +597,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **Topo's F54 door**: the plan is approved. The door goes and topo calls `meet` as every other caller does, stacked on PR 10980, letter H, dual. The cost in leaves is measured first. An escalation is dropped only at the site where something shows the answer without it, and not by a list of those that stand. No leaf that certifies wrongly by the door is known: 20,000 line pairs and the large draw show none.
 - **PR 10980** is ready for its review, which waits for PR 11050's fix pass.
+
+2026-12-25, 18:26Z
+
+- **PR 11182 merged** (1af34a5644a), ahead of the nightly of 12-26: a test build checks a held reading once, and not at every ask. `every_reachable_crossing_pose_…` takes 413 s on the lane's machine, where it was stopped at 4,800 s before; it took 216 s there before PR 10503. Merged on the hosted run; the lane's own fast sets of topo and sweep had not ended.
+- **PR 11030**'s lane is told to time its slow row on a merge with this main.
