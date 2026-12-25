@@ -1,0 +1,184 @@
+diff --git a/crates/geom-brep/src/curve_pair/whole.rs b/crates/geom-brep/src/curve_pair/whole.rs
+index df83ca6a7..b20ab5435 100644
+--- a/crates/geom-brep/src/curve_pair/whole.rs
++++ b/crates/geom-brep/src/curve_pair/whole.rs
+@@ -42,6 +42,9 @@ pub fn carriers_meet<T: geom::StoresFoot>(
+     (b, t): (&Span<'_, T>, T),
+     band: Band,
+ ) -> Result<Meetings<T>, MeetRefusal<T>> {
++    if std::env::var("R2_MUTANT").is_ok_and(|m| m == "13") {
++        return meet(a, b, band);
++    }
+     match method(a.carrier().kind(), b.carrier().kind()) {
+         Method::Walk => meet(a, b, band),
+         Method::Closed(_) => meet(&whole(a, s, b, band), &whole(b, t, a, band), band),
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 73761220f..61a1f0418 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -2406,10 +2406,16 @@ impl<T: Decide> Corner<T> {
+         use crate::validate::RayPair::{Along, Ordered, Refused, Unread};
+         match (tied.turn, tied.after, tied.before) {
+             (Refused, _, _) | (_, Refused, _) | (_, _, Refused) => Err(ConesUnread::Undecided),
+-            (Unread, Ordered(side), Unread) | (Unread, Unread, Ordered(side)) => {
++            (Unread, Ordered(side), Unread) | (Unread, Unread, Ordered(side))
++                if !std::env::var("R2_MUTANT").is_ok_and(|m| m == "5") =>
++            {
+                 Ok(side == Sign::Positive)
+             }
+-            (Unread, Along, Unread) | (Unread, Unread, Along) => Ok(false),
++            (Unread, Along, Unread) | (Unread, Unread, Along)
++                if !std::env::var("R2_MUTANT").is_ok_and(|m| m == "19") =>
++            {
++                Ok(false)
++            }
+             _ => crate::validate::wedge_holds_tied(
+                 &OVERLAP_CORNER,
+                 axis,
+@@ -2451,6 +2457,9 @@ impl<T: Decide> Corner<T> {
+         turn: crate::validate::RayPair,
+     ) -> Option<crate::validate::WedgeSide<T>> {
+         use crate::validate::{RayPair, WedgeSide};
++        if std::env::var("R2_MUTANT").is_ok_and(|m| m == "11") {
++            return WedgeSide::middle(self.from.side, self.to.side, axis);
++        }
+         match turn {
+             RayPair::Ordered(Sign::Negative) => {
+                 let from = self.from.side;
+@@ -2489,6 +2498,9 @@ fn ray_pair<T: geom::StoresFoot>(
+     band: Band,
+ ) -> crate::validate::RayPair {
+     use crate::validate::RayPair;
++    if std::env::var("R2_MUTANT").is_ok_and(|m| m == "1") {
++        return RayPair::Unread;
++    }
+     if let (Runs::Edge(ex, _), Runs::Edge(ey, _)) = (x.runs, y.runs)
+         && ex == ey
+     {
+@@ -2502,7 +2514,8 @@ fn ray_pair<T: geom::StoresFoot>(
+         return RayPair::Unread;
+     }
+     let cosine = x.side.dir().get().dot(y.side.dir().get());
+-    if geom_core::k_stats::proved(
++    if !std::env::var("R2_MUTANT").is_ok_and(|m| m == "17")
++        && geom_core::k_stats::proved(
+         CensusRead::RaysAlike,
+         Margin::sign_of(-cosine),
+         "the two are read as leaving the same way",
+@@ -2514,7 +2527,9 @@ fn ray_pair<T: geom::StoresFoot>(
+     };
+     match touch_arc::about(&on_x, &on_y, band) {
+         touch_arc::About::Tangents => RayPair::Unread,
++        touch_arc::About::Undecided if std::env::var("R2_MUTANT").is_ok_and(|m| m == "8") => RayPair::Unread,
+         touch_arc::About::Undecided => RayPair::Refused,
++        touch_arc::About::Along(_) if std::env::var("R2_MUTANT").is_ok_and(|m| m == "18") => RayPair::Unread,
+         touch_arc::About::Along(sense) => {
+             if (x.ahead == y.ahead) == (sense == geom_brep::curve_pair::Sense::Same) {
+                 RayPair::Along
+@@ -2523,12 +2538,13 @@ fn ray_pair<T: geom::StoresFoot>(
+             }
+         }
+         touch_arc::About::Touch(parting) => {
+-            if (x.ahead == y.ahead) != parting.alike() {
++            if !std::env::var("R2_MUTANT").is_ok_and(|m| m == "9") && (x.ahead == y.ahead) != parting.alike() {
+                 return RayPair::Unread;
+             }
+             let Some(along) = touch_arc::faces_as(axis, parting.normal) else {
+                 return RayPair::Refused;
+             };
++            let along = along || std::env::var("R2_MUTANT").is_ok_and(|m| m == "16");
+             RayPair::Ordered(if touch_arc::left_of(parting.of_first, x.ahead == along) {
+                 Sign::Positive
+             } else {
+@@ -2541,6 +2557,9 @@ fn ray_pair<T: geom::StoresFoot>(
+ /// `y` beside `x`, given `x` beside `y`.
+ fn flipped(pair: crate::validate::RayPair) -> crate::validate::RayPair {
+     use crate::validate::RayPair;
++    if std::env::var("R2_MUTANT").is_ok_and(|m| m == "12") {
++        return pair;
++    }
+     match pair {
+         RayPair::Ordered(side) => RayPair::Ordered(side.flip()),
+         RayPair::Unread | RayPair::TwoRays | RayPair::Along | RayPair::Refused => pair,
+@@ -2581,7 +2600,16 @@ fn corners_meet<T: Decide>(
+         before,
+     };
+     let apart = |pair: &crate::validate::RayPair| matches!(pair, Ordered(_) | Refused);
+-    let same = !from.iter().chain(&to).any(apart);
++    let apart = |pair: &crate::validate::RayPair| {
++        if std::env::var("R2_MUTANT").is_ok_and(|m| m == "21") {
++            matches!(pair, Ordered(_))
++        } else if std::env::var("R2_MUTANT").is_ok_and(|m| m == "22") {
++            matches!(pair, Refused)
++        } else {
++            apart(pair)
++        }
++    };
++    let same = std::env::var("R2_MUTANT").is_ok_and(|m| m == "4") || !from.iter().chain(&to).any(apart);
+     let middle = |corner: Corner<T>, turn| {
+         let middle = || corner.middle(axis, turn);
+         same.then(middle).flatten()
+@@ -2603,7 +2631,7 @@ fn corners_meet<T: Decide>(
+         (y, middle(x, turns[0]), tied(turns[1], Unread, Unread)),
+     ];
+     // One horn twice, which its bounds alone do not show.
+-    if (from[0], to[1]) == (Along, Along) && matches!(turns[0], Ordered(_)) {
++    if !std::env::var("R2_MUTANT").is_ok_and(|m| m == "10") && (from[0], to[1]) == (Along, Along) && matches!(turns[0], Ordered(_)) {
+         return Ok(true);
+     }
+     let probes = probes
+@@ -3001,6 +3029,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
+                     after: beside(w.from, d),
+                     before: beside(d, w.to),
+                 };
++                let tied = if std::env::var("R2_MUTANT").is_ok_and(|m| m == "14") { Tied::UNREAD } else { tied };
+                 w.holds(axis, d.side, tied, band, errors)
+             }
+         };
+diff --git a/crates/topo/src/touch_arc.rs b/crates/topo/src/touch_arc.rs
+index b9b351433..c4d90416f 100644
+--- a/crates/topo/src/touch_arc.rs
++++ b/crates/topo/src/touch_arc.rs
+@@ -124,7 +124,7 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
+     use geom_brep::curve_pair::{at_an_angle, carriers_meet};
+     let (sa, sb) = (Span::new(&a.curve, a.span), Span::new(&b.curve, b.span));
+     let read = || {
+-        if at_an_angle(&sa, &sb, (a.at, b.at), band) {
++        if !std::env::var("R2_MUTANT").is_ok_and(|m| m == "6") && at_an_angle(&sa, &sb, (a.at, b.at), band) {
+             return About::Tangents;
+         }
+         let whole = carriers_meet((&sa, a.at), (&sb, b.at), band);
+@@ -138,7 +138,7 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
+         // A spline is met over its span, and an end there may lie in an arc
+         // that the walk does not say.
+         let ended = |m: &Meeting<T>| matches!(m.kind, MeetingKind::AtEnd);
+-        let settled = settled && !points.iter().any(ended);
++        let settled = settled && (std::env::var("R2_MUTANT").is_ok_and(|m| m == "7") || !points.iter().any(ended));
+         let at = [(a.at, a.curve.period()), (b.at, b.curve.period())];
+         match holding(points.iter().map(|m| m.kind), settled, &at) {
+             Ok(Some(parting)) => About::Touch(parting),
+@@ -174,6 +174,9 @@ pub(crate) fn reads<T: Decide, E: From<TouchUnsaid>>(
+     if let Some(share) = says(met.iter().copied(), settled, at, sides, (axis, facing))? {
+         return Ok(share);
+     }
++    if std::env::var("R2_MUTANT").is_ok_and(|m| m == "15") {
++        return corners();
++    }
+     match whole() {
+         About::Touch(parting) => Ok(shares(sides, &parting, axis, facing)?),
+         About::Undecided => Err(TouchUnsaid::Undecided.into()),
+@@ -240,9 +243,12 @@ pub(crate) fn holding<T: Decide>(
+             MeetingKind::Touch { parting } => {
+                 let of_each = [parting, parting.swapped()];
+                 let mut out = true;
+-                for (of, &(t, round)) in of_each.iter().zip(at) {
++                for (i, (of, &(t, round))) in of_each.iter().zip(at).enumerate() {
++                    if (i == 1 && std::env::var("R2_MUTANT").is_ok_and(|m| m == "2")) || (i == 0 && at.len() > 1 && std::env::var("R2_MUTANT").is_ok_and(|m| m == "3")) {
++                        continue;
++                    }
+                     let inside = of.inside_first_by(t, round);
+-                    if shown(inside) {
++                    if std::env::var("R2_MUTANT").is_ok_and(|m| m == "20") || shown(inside) {
+                         return Ok(Some(parting));
+                     }
+                     out &= shown(-inside);
