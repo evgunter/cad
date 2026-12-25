@@ -487,8 +487,10 @@ impl<T: Decide + Bounds> Seam<T> {
                     <= SEAM_SHARE * eps * if fault("D") { 1e4 } else { 1.0 }
             });
             if close {
-                let grades: Vec<f64> = (1..=SEAM_GRADES)
-                    .map(|k| SEAM_GRADE.powi(k))
+                // Review probe: another share, down to the same smallest knot.
+                let share = std::env::var("GRADE").ok().and_then(|s| s.parse().ok()).unwrap_or(SEAM_GRADE);
+                let grades: Vec<f64> = (1..=(1e-8_f64.ln() / f64::ln(share)).ceil().min(f64::from(SEAM_GRADES)) as i32)
+                    .map(|k: i32| share.powi(k))
                     .rev()
                     .collect();
                 return Some(Curve3::Nurbs(std::sync::Arc::new(

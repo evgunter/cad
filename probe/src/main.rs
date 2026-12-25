@@ -126,6 +126,8 @@ fn sound(b: &B) -> Result<(), String> {
     for c in [1e-2, 1e-3] { let m = mesh::tessellate(b, c, tol()).map_err(|e| format!("mesh {c}: {e:?}"))?; mesh::validate::check_mesh(&m).map_err(|e| format!("LEAK {c}: {e:?}"))?; }
     step_export::step_string(b, &Default::default(), tol()).map_err(|e| format!("step: {e:?}"))?; Ok(())
 }
+/// [`sound`] with an export refusal told and not counted.
+fn soundm(b: &B) -> Result<(), String> { match sound(b) { Err(e) if e.starts_with("step") => { println!("    export: {}", e.chars().take(110).collect::<String>()); Ok(()) } r => r } }
 fn guard<T>(f: impl FnOnce() -> T) -> Result<T, String> { std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| format!("PANIC {}", p.downcast_ref::<String>().cloned().or(p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())) }
 fn tag(e: &BlendError) -> String { let d = format!("{e:?}"); d.chars().take(70).collect() }
 fn shapes() -> Vec<Shape> { vec![
@@ -138,7 +140,7 @@ fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let a: Vec<String> = std::env::args().collect();
     println!("eps {}", tol().eps());
-    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), "angles" => angles(), "straight" => straight(), x => panic!("{x}") }
+    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), "angles" => angles(), "straight" => straight(), "hole" => hole(), x => panic!("{x}") }
 }
 /// 1: every shape, sizes by share of the largest, both verbs.
 fn wrong() {
@@ -159,13 +161,15 @@ fn wrong() {
 /// 1b: a cut through the new corner and a union over it.
 fn second() {
     let mut bad = 0; let mut n = 0;
+    // control: a whole disc's rim, which main builds, cut and joined off its middle
+    { let b = build(&[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)], 1.0); let e = rim(&b, 1.0, &[(-1.0, 0.0), (1.0, 0.0)]); for f in [true, false] { let o = blend(&b, &e, f, 0.15).unwrap(); for (c, a) in [((0.7, 0.7), 0.1), ((0.7, 0.7), 0.24)] { let t = boxat(c, a, (0.6, 1.4)); println!("CONTROL disc fillet={f}: cut {:?} union {:?}", guard(|| topo::boolean::subtract(&o.body, &t, tol()).map(|x| soundm(&at_rest(&x.body().unwrap().body, tol()))).map_err(|e| format!("{e:?}").chars().take(120).collect::<String>())), guard(|| topo::boolean::union(&o.body, &t, tol()).map(|x| soundm(&at_rest(&x.body().unwrap().body, tol()))).map_err(|e| format!("{e:?}").chars().take(120).collect::<String>()))); } } }
     for s in shapes() { let body = build(&s.o, 1.0); let e = rim(&body, 1.0, &s.pick);
         for fillet in [true, false] { let size = 0.3 * s.max; let Ok(Ok(out)) = guard(|| blend(&body, &e, fillet, size)) else { println!("{} {fillet}: no blend", s.name); continue };
             let v = vol(&out.body).unwrap();
             // control: the same tool on the unblended plate
             for (c, a, z) in [(s.vertex, 0.7 * size, (0.6, 1.4)), ((s.vertex.0 + 0.11 * size, s.vertex.1 - 0.07 * size), 1.6 * size, (1.0 - 0.45 * size, 1.5))] {
                 n += 1; let t = boxat(c, a, z); let vt = vol(&t).unwrap().0;
-                let run = |b: &B| guard(|| -> Result<_, String> { let cut = at_rest(&topo::boolean::subtract(b, &t, tol()).map_err(|e| format!("cut {e:?}"))?.body().unwrap().body, tol()); let add = at_rest(&topo::boolean::union(b, &t, tol()).map_err(|e| format!("union {e:?}"))?.body().unwrap().body, tol()); sound(&cut).map_err(|e| format!("cut {e}"))?; sound(&add).map_err(|e| format!("union {e}"))?; Ok((vol(&cut)?, vol(&add)?)) }).and_then(|r| r);
+                let run = |b: &B| guard(|| -> Result<_, String> { let cut = at_rest(&topo::boolean::subtract(b, &t, tol()).map_err(|e| format!("cut {e:?}"))?.body().unwrap().body, tol()); let add = at_rest(&topo::boolean::union(b, &t, tol()).map_err(|e| format!("union {e:?}"))?.body().unwrap().body, tol()); soundm(&cut).map_err(|e| format!("cut {e}"))?; soundm(&add).map_err(|e| format!("union {e}"))?; Ok((vol(&cut)?, vol(&add)?)) }).and_then(|r| r);
                 let ctl = run(&body).is_ok();
                 match run(&out.body) { Err(x) => { bad += 1; println!("{} fillet={fillet} tool {a:.3}: control {ctl}: {}", s.name, &x[..x.len().min(260)]) }
                     // (A−T) + ((A∪T)) = ... : vol(A∪T) = vol(A−T) + vol T
@@ -258,4 +262,18 @@ fn straight() {
     for (n, o, picks) in [("right triangle", vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [0.25, 0.29, 0.3, 0.32, 0.4]), ("quarter disc", vec![(0.0, 0.0, 0.0), (1.0, 0.0, bulge(90.0)), (0.0, 1.0, 0.0)], [0.4, 0.414, 0.4145, 0.43, 0.49]), ("half disc two edges", vec![(-1.0, 0.0, 0.0), (1.0, 0.0, bulge(180.0))], [0.4, 0.49, 0.499, 0.51, 0.6]), ("quarter annulus", vec![(1.0, 0.0, 0.0), (2.0, 0.0, bulge(90.0)), (0.0, 2.0, 0.0), (0.0, 1.0, -bulge(90.0))], [0.3, 0.45, 0.49, 0.51, 0.55]), ("D plate", vec![(0.0, -1.0, 0.0), (1.5, -1.0, bulge(100.0)), (1.5, 1.0, 0.0), (0.0, 1.0, 0.0)], [0.3, 0.7, 0.9, 0.99, 1.01])] {
         let b = build(&o, 1.5); let p: Vec<P> = o.iter().map(|v| (v.0, v.1)).collect(); let e = rim(&b, 1.5, &p);
         for f in [true, false] { for s in picks { println!("{n} fillet={f} {s}: {}", match guard(|| blend(&b, &e, f, s)) { Ok(Ok(o)) => format!("builds {:?}", sound(&o.body).map_err(|e| e.chars().take(200).collect::<String>())), Ok(Err(x)) => x.to_string().chars().take(260).collect(), Err(p) => p }) } } }
+}
+
+/// 1d: a round hole near an inward corner, clear of the bands: a straight corner beside a round one.
+fn hole() {
+    let ell = vec![(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (3.0, 1.5, 0.0), (1.5, 1.5, 0.0), (1.5, 3.0, 0.0), (0.0, 3.0, 0.0)];
+    // the same L, one side of the inward corner an arc of radius 2 that leaves it at a right angle
+    let k = 4.0 * (1.5_f64 / 4.0).asin(); let bent = |q: f64| { let mut o = ell.clone(); o[2].2 = q; o };
+    let _ = k; let q = (0.5_f64 * (1.5_f64 / 4.0).asin()).tan();
+    for (what, o) in [("straight", ell.clone()), ("arc in", bent(-q)), ("arc out", bent(q))] { let b = build(&o, 1.0); let v = (1.5, 1.5);
+        for size in [0.1, 0.2] { for far in [1.3, 1.6, 2.0, 2.4, 2.8, 3.2, 4.0] { let hr = 0.3 * size; let c = (v.0 - far * size * 0.5_f64.sqrt() - 0.7 * hr * 1.0, v.1 - far * size * 0.5_f64.sqrt() - 0.7 * hr);
+            for (depth, z) in [("through", (-0.5, 1.5)), ("blind", (0.6, 1.5))] {
+            let t = at_rest(&extruded(SketchPlane::xy_at(Point3::new(0.0, 0.0, z.0)), vec![bulge_loop(vec![(Point2::new(c.0 - hr, c.1), 1.0), (Point2::new(c.0 + hr, c.1), 1.0)])], z.1 - z.0, tol()), tol());
+            let h = at_rest(&topo::boolean::subtract(&b, &t, tol()).unwrap().body().unwrap().body, tol()); let e = rim(&h, 1.0, &[(3.0, 1.5), v, (1.5, 3.0)]); assert_eq!(e.len(), 2);
+            for f in [true, false] { println!("{what} size {size} hole's near side at {far} sizes, {depth}, fillet={f}: {}", match guard(|| blend(&h, &e, f, size)) { Ok(Ok(o)) => format!("builds {:?}", sound(&o.body).is_ok()), Ok(Err(x)) => x.to_string(), Err(p) => p }) } } } } }
 }
