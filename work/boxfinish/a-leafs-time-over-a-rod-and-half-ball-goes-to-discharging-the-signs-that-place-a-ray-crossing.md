@@ -46,6 +46,29 @@ every second or so read its stacks:
 Count each function once a sample. gdb stops the process while it reads, so the
 leaf took 128 s of wall time under it.
 
+## Attributed by asker
+
+**Measured** on the same document and build kind, one leaf at a half-width of 1e-6. Two
+askers took most of it, and neither could use what the identity test says: the scan that
+picks a ray's closest crossing (PR 11079: a pick is asked for no proof) and the cull that
+asks whether an edge is clear of a ray's leg (6 asks, 107 s; PR 11078 reads it as a
+bound, which is asked for none).
+
+| | one leaf |
+|---|---|
+| both asked with a proof | 268 s |
+| the pick without | 114 s |
+| the cull without as well | 11 s |
+
+What is left is 3,584 asks of the identity test in 10.9 s, none over 0.6 s. By asker,
+the seconds and asks of the five largest: `EndRunRead::At` 4.4 s in 481,
+`EndRunRead::Run` 2.5 s in 252, `PeriodRow::NearMark` 1.2 s in 155,
+`ChartIncidence::Sphere` 0.8 s in 35, `LinkRead::Wedge` 0.5 s in 70. The asks counted here
+proved nothing.
+
+**Not known:** how many of the 733 `EndRunRead` asks are the same question again, and
+whether a reader of theirs needs to know a proven zero from an undecided margin.
+
 **Done when** the leaf's time is attributed by count (signs discharged, by asker,
 and how many repeat), and the largest part of it is either cured or shown to be
 needed.
