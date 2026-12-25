@@ -11,15 +11,19 @@ cost: M
 DESIGN `[topology.conventions]` says that an edge ends where the way its
 two faces meet changes, whichever door made it. One operation cuts there
 (`topo::construction::Construct::part_at_changes`,
-`crates/topo/src/crease_run.rs`), and today the loft and the path sweep
-over stations are its only callers. What is left:
+`crates/topo/src/crease_run.rs`), and today the loft, the path sweep
+over stations and the Boolean, for the seams it mints
+(`describe_minted_edges`), are its callers. What is left:
 
-- **The other doors.** A Boolean, a blend, an offset and an import each
+- **A Boolean's fold, pinch or undecided change** leaves the seam whole, and
+  its description or tier 3 refuses it in words that name no turn.
+- **The other doors.** A blend, an offset and an import each
   give an edge its description, and none asks for its changes. An import
   is the likeliest to meet one: a file whose author's kernel held the
   edge whole is refused `MixedDihedral` here. No such file is in hand.
 - **Two analytic faces.** The reader (`WedgeWalk::changes`) reads the
-  cover of a spline chart's row, against another row or a plane. Between
+  cover of a spline chart's row, against another row, a plane, or for an arc
+  rim a sphere, a cylinder, a cone or a torus. Between
   two analytic faces it answers `None`, and the edge stays whole.
 - **A change to or from a tangency** that lasts along the edge. DESIGN
   names it beside the change of sign. Within one knot span a wall's sine

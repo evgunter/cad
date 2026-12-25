@@ -1095,8 +1095,8 @@ changes their cells, never re-derived at the gate.
   join removes it. Where they do not lie flat, no body is built. A
   change is between two decided readings. A stretch where the reading is
   undecided ([edges]) gives no place for a vertex, so it ends no edge by
-  itself. *Not yet:* only a loft's edges are ended so, and from any other
-  door such an edge refuses
+  itself. *Not yet:* only a loft's and a Boolean's edges are ended so, and
+  from any other door such an edge refuses
   (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its

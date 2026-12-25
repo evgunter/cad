@@ -141,3 +141,8 @@ and `describe_minted_edges` asks the must-carry rule, which reads no spline.
 
 A second-order reading at that point does not settle this seam by itself: the
 rest of the edge is a corner. The rim is a row of both walls.
+
+**Cured on `lathe/loft-exact-wall`** by neither: the seam turns there from
+convex to concave, so it ends there. The Boolean cuts it before it is
+described (`part_at_turns`, `crates/topo/src/boolean/ops.rs`), and all three
+poses build. This row keeps the seams that are smooth all along.
