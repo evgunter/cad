@@ -214,7 +214,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     outs: Vec<(crate::VarId, Option<RecipeNodeId>, OpOut<T>)>,
     tol: Tol,
 ) -> OpResult<T> {
-    let mut fused = topo::Assembled::new();
+    let mut fused = topo::Assembling::new();
     // Computed in its first result's frame
     // ([`crate::eval::Framed::computing_among`]), each grafted into it
     // through its own placement ([`crate::eval::Framed::graft_into`]).
@@ -314,6 +314,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         [one] => *one,
         _ => topo::BooleanResultKind::Assembly,
     };
+    let fused = fused.close();
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
     let arrivals = super::Arrivals::of(&fused, &arrived);
     let fused = T::finish_assembled(fused, tol)
