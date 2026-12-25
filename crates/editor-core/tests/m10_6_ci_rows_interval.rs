@@ -903,12 +903,14 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when a sweep's finish came to be logged at its own node at every
 /// scalar: each document's extrude holds its finish's rows beside its
-/// build's (`plain_distance`'s 929 rows become 1790, the neck's 2785
-/// become 5358), and no other node's rows moved. The finish asks each
-/// edge's certification again and check 4's dihedrals, and beside them
-/// the windings (`topo::LoopWindingRead::RingRun`), the vertices' rays
-/// (`tied_vertex_ray`), the walls' charts, the side at infinity
-/// (`side_read`) and the volume's sign (`positive_volume_exact`).
+/// build's (`plain_distance`'s 953 rows become 1844, the neck's 2857
+/// become 5516), and no other node's rows moved: the rows it held before
+/// are the first of those it holds now, in their order. The finish asks
+/// each edge's certification again and check 4's dihedrals, and beside
+/// them how each loop turns (`topo::LoopTurnRead::Turn`), the vertices'
+/// rays (`topo::TiedVertexRead::Ray`), the walls' charts, the side at
+/// infinity (`topo::SideAtInfinityRead::Side`) and the volume's sign
+/// (`topo::AtRestRead::VolumeExact`).
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();

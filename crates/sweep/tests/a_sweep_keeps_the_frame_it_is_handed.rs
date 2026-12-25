@@ -1508,12 +1508,16 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// each a theorem, where limb 2 asked once at a free parameter: 24
 /// decisions for 12 on the partial washer, 497 → 509, and the full asks
 /// none.
+/// The door then finishes its body at this scalar as at `f64`, and the
+/// finish asks tier 3 of it: 291 / 590 → 538 / 2055 and 509 / 896 →
+/// 1033 / 2189. The session counts what a reading takes off the node's
+/// record too, so most of the numeric rise is the readings of which edges
+/// meet (`geom_brep::ContactRead`, `geom_brep::EndRunRead`,
+/// `geom_brep::SpanRead`, `geom_core::PeriodRow`).
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    // The door then finishes its body at this scalar as at `f64`, so the
-    // counts take in the finish's tier 3.
     assert_eq!(washer_counts(true), (true, 538, 2055), "the full washer");
-    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 1033, 2189), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
