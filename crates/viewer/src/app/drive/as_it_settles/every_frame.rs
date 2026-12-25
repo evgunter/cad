@@ -150,7 +150,16 @@ impl Acted {
         // Nothing is waited for of a node that is deleted.
         let waits = (waiting.values()).any(|waited| self.truth.doc.node(waited.node()).is_some());
         let faded = (self.bench.shades().iter()).any(|flags| flags & FADED != 0);
-        assert_eq!(faded, !waiting.is_empty(), "the shade: {}", at());
+        // The inputs of what a stopped run did not get to wear the shade too:
+        // nothing is waited for there, and nothing refused.
+        let stopped = index.parts().iter().any(|part| {
+            let (node, body) = place(part);
+            (index.stands_in_for(node, body)).is_some_and(|place| {
+                let mut readers = place.readers.iter();
+                readers.all(|&at| crate::world::is_owed(evaluation, at))
+            })
+        });
+        assert_eq!(faded, stopped || !waiting.is_empty(), "the shade: {}", at());
         assert!(
             !waits || self.bench.says("worked out"),
             "nothing says what is waited for: {}",
@@ -184,7 +193,7 @@ impl Acted {
 /// is true of the document as it stands, or says what of it is not, and once
 /// nothing runs nothing waits.**
 ///
-/// It draws one short stream of acts; [`sweep_every_frame_of_drawn_acts`]
+/// It draws two short streams of acts; [`sweep_every_frame_of_drawn_acts`]
 /// is the larger one.
 ///
 /// *Red if* some sequence of acts leaves a body of an older document plain,
@@ -192,6 +201,8 @@ impl Acted {
 #[test]
 fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
     acts_drawn_from(0, 4);
+    // One that cancels a run in the middle of an operation.
+    acts_drawn_from(1, 1);
 }
 
 /// [`every_frame_of_drawn_acts_says_what_is_not_up_to_date`], over ten

@@ -794,7 +794,10 @@ which of its landings), and what is kept by the run is kept by that.
   Drawing, the ray, zoom to fit and the captions know of it, and nothing
   else can be handed it. `app::drawn` counts how long each has been out
   of date, from when the document was changed after it, and marks it
-  after a glance (`app::drawn::GLANCE`).
+  after a glance (`app::drawn::GLANCE`). *Not yet*: a body that is up to
+  date again loses its mark while only runs that a later one replaced are
+  seen
+  (`work/ux/a-right-body-stays-faded-in-a-drag-of-another.md`).
 - **A node that is owed is not one that failed**, whether or not it ever
   had a body (`world::RunStanding::awaits`). With none to hold, what it
   reads is drawn as it stood and unmarked, for a glance; then it is marked
