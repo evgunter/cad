@@ -198,6 +198,18 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
         })
     }
 
+    /// [`Self::read`] of two solids by their keys.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::read`]'s.
+    pub(super) fn read_of(&self, pair: [SolidKey; 2]) -> Result<PairStands, BooleanError> {
+        self.read(pair.map(|solid| {
+            let place = self.solids.iter().position(|&k| k == solid);
+            place.unwrap_or_else(|| unreachable!("{solid:?} is a solid of the body read"))
+        }))
+    }
+
     fn census(&self) -> &[([SolidKey; 2], bool)] {
         self.census.get_or_init(|| {
             let records = crate::FinishedBody::records(self.body);

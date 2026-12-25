@@ -86,7 +86,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
             &mut records,
         )?;
     }
-    let (mut records, moved) = through.onto_material(riding, records, &body);
+    let (mut records, moved) = through.onto_material(riding, records, (tool, &body));
     if !moved.is_empty() {
         let of = |cell| Some(*within.get(&crate::census_cell_solid(tool, cell)?)?);
         let between = moved.iter().filter_map(|row| {
@@ -683,9 +683,11 @@ impl<T: geom_core::Real> Through<T> {
         }
         let last = material.body();
         let fused: &Body<T> = &last.body;
-        // A face the union minted is a piece of the first tool face it
-        // holds, and a face that is a tool face's holds that face: a face
-        // holding several is the merge of flush faces of two pieces,
+        // A face of the union is a piece of the first tool face it holds, but
+        // where it holds the one whose key it kept. A key says which face was
+        // divided or merged last, and not whose area is left: a face that
+        // merged into a flush one can keep its key and none of its area. A
+        // face holding several is the merge of flush faces of two pieces,
         // which the holdings state whole.
         let mut pieces = BTreeMap::new();
         let mut held_by = BTreeMap::new();
@@ -702,12 +704,9 @@ impl<T: geom_core::Real> Through<T> {
                 }
                 None => return Err(unread()),
             };
-            match (faces.get(&f), held.first()) {
-                (Some(t), _) if held.contains(t) => {}
-                (None, Some(&t)) => {
-                    pieces.insert(f, t);
-                }
-                _ => return Err(unread()),
+            if faces.get(&f).is_none_or(|t| !held.contains(t)) {
+                faces.remove(&f);
+                pieces.insert(f, *held.first().ok_or_else(unread)?);
             }
             held_by.insert(f, held);
         }
@@ -1000,13 +999,13 @@ impl<T: geom_core::Real> Through<T> {
     /// forward to the material's keys, the record cited as the tool's.
     /// The material's records are `carried`, its own list carried in;
     /// these follow them, and [`Self::records`] learns their places. Beside
-    /// them, the records a cell of which is no one cell of the material: the
-    /// fold divided or consumed it.
+    /// them, the records a cell of which the fold did not leave whole
+    /// ([`Self::whole`]): it divided it, or took the part that the touch is on.
     pub(super) fn onto_material(
         &mut self,
         riding: &OperandRecords,
         carried: OperandRecords,
-        fused: &Body<T>,
+        (tool, fused): (&Body<T>, &Body<T>),
     ) -> (OperandRecords, Vec<super::CarriedRecord>) {
         fn forward<K: Copy + Ord>(
             map: &BTreeMap<K, K>,
@@ -1027,13 +1026,48 @@ impl<T: geom_core::Real> Through<T> {
         };
         let (mut out, mut moved) = (carried, Vec::new());
         for &row in riding.rows() {
-            let [x, y] = row.contact.cells().map(cell);
+            let [x, y] = row.contact.cells().map(|c| {
+                let image = cell(c)?;
+                self.whole((tool, c), (fused, image)).then_some(image)
+            });
             match x.zip(y).and_then(|(a, b)| super::Contact::of(a, b).ok()) {
                 Some(contact) => out.push(self.cited(contact, vec![row.record])),
                 None => moved.push(row),
             }
         }
         (out, moved)
+    }
+
+    /// **Whether `image`, the cell of `fused` that keeps the key of the tool's
+    /// `cell`, is all of it**: a vertex is, an edge that ends where it ended,
+    /// and a face that holds no other's area and is bounded by the same edges,
+    /// each whole. A key alone does not say so, since a division leaves it on
+    /// one of the pieces.
+    fn whole(&self, (tool, cell): (&Body<T>, Cell), (fused, image): (&Body<T>, Cell)) -> bool {
+        let edge = |of: EdgeKey, e: EdgeKey| {
+            let ends = |body: &Body<T>, e| {
+                let (u, w) = crate::query::edge_ends(body, e);
+                [u, w]
+            };
+            let now = ends(fused, e).map(|v| self.vertices.get(&v).copied());
+            let then = ends(tool, of).map(Some);
+            !self.many_edges.contains(&e) && (now == then || now == [then[1], then[0]])
+        };
+        match (cell, image) {
+            (Cell::Vertex(_), Cell::Vertex(_)) => true,
+            (Cell::Edge(of), Cell::Edge(e)) => edge(of, e),
+            (Cell::Face(of), Cell::Face(f)) => {
+                let alone = |held: &BTreeSet<FaceKey>| held.len() == 1 && held.contains(&of);
+                let (then, now) = (bounding(tool, of), bounding(fused, f));
+                let kept = now.iter().map(|&e| {
+                    let of = self.edges.get(&e).copied()?;
+                    edge(of, e).then_some(of)
+                });
+                self.held.get(&f).is_some_and(alone)
+                    && kept.collect::<Option<BTreeSet<_>>>() == Some(then)
+            }
+            _ => false,
+        }
     }
 
     /// A record of the material that carries the tool's records `tool`.
@@ -1244,6 +1278,9 @@ impl<T: geom_core::Real> Through<T> {
             substituted: _,
             uncut: _,
             edge_classes: _,
+            shared_rims: _,
+            rim_chords: _,
+            zipped_edges: _,
             unread_partners: _,
             null_copies: _,
             cone_splits: _,
@@ -1318,17 +1355,22 @@ impl<T: geom_core::Real> Through<T> {
         // A row names the operand's own edge its piece lies on. A piece of
         // a seam that runs along no edge of the tool lies on none: it is
         // where two of the tool's faces cross.
+        let own = |e| match self.images(Cell::Edge(e)).map(|i| i.row.0) {
+            Some(Cell::Edge(own)) => Some(own),
+            _ => None,
+        };
+        let onto = |edge: &mut EdgeKey| own(*edge).map(|e| *edge = e).is_some();
         n.edge_classes.retain_mut(|row| {
-            if row.operand != b {
-                return true;
+            row.operand != b || {
+                row.vertex = self.vertex(row.vertex);
+                onto(&mut row.edge)
             }
-            row.vertex = self.vertex(row.vertex);
-            match self.images(Cell::Edge(row.edge)).map(|i| i.row.0) {
-                Some(Cell::Edge(edge)) => {
-                    row.edge = edge;
-                    true
-                }
-                _ => false,
+        });
+        n.shared_rims.retain_mut(|row| onto(&mut row.b));
+        n.rim_chords.retain_mut(|row| {
+            row.operand != b || {
+                row.chord = self.edge(row.chord);
+                onto(&mut row.edge)
             }
         });
         for row in &mut n.unread_partners {
@@ -1555,6 +1597,17 @@ fn last_holdings<T: AtRestPolicy>(material: &ToolMaterial<T>) -> &Holdings {
         .last()
         .unwrap_or_else(|| unreachable!("a tool of two or more solids folds at least once"))
         .holdings
+}
+
+/// The edges round `face`.
+fn bounding<T: geom_core::Real>(body: &Body<T>, face: FaceKey) -> BTreeSet<EdgeKey> {
+    let loops = body.face(face).into_iter().flat_map(|f| f.loops());
+    let cycles = loops.filter_map(|(_, l, _)| match l.boundary {
+        crate::LoopBoundary::Cycle { first } => body.loop_cycle(first),
+        crate::LoopBoundary::Empty { .. } => None,
+    });
+    let edges = cycles.flatten().filter_map(|h| body.get_half_edge(h));
+    edges.map(|h| h.edge).collect()
 }
 
 /// **The tool's cells `cell`, a cell of the fold's `result`, lies in**,

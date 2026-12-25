@@ -5,7 +5,7 @@ title: While a value is dragged over a slow operation, a copy of its body is dra
 status: parked
 opened: 2026-12-24
 priority: P3
-blocked_on: [a-cheap-result-waits-for-the-slow-one-beside-it]
+blocked_on: [a-drag-draws-nothing-while-a-run-takes-longer-than-a-frame]
 ---
 
 ## What a person sees
