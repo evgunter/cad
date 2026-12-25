@@ -8,11 +8,11 @@
 //!   is left, the face comes no deeper than the band's zero width: it
 //!   touches the material at most, and the reading of the cells the blend
 //!   made says so. A face with a window, or a notch, round the material is
-//!   read by its edges instead, all of them straight, each clipped so. Where none comes deeper, the
-//!   face covers each part of its plane's section of the material whole or
-//!   not at all. A part is the section less the tube, which is convex, so
-//!   each has a corner of the section, and where every such corner is out of
-//!   the solid the face covers none.
+//!   read by its edges instead, all of them straight, each clipped so. Where
+//!   none comes deeper, the face covers each part of its plane's section of
+//!   the material whole or not at all. A part is the section less the tube,
+//!   which is convex, so each has a corner of the section, and where every
+//!   such corner is out of the solid the face covers none.
 //! - [`point_within`]: the other way, a point of the other solid that is
 //!   certainly in the material. The places it looks at are only a choice;
 //!   each is decided where it is read. Of a flat face with straight edges it
