@@ -373,13 +373,13 @@ pub const ACCEPT_UPDATED_VERSION: &str = "Accept updated version";
 /// ([`SessionOp::EachMember`]), which the refusal's own words name.
 pub const EACH_MEMBER: &str = "Each member";
 
-/// What the label begins with of the control that puts a bend where an arc
-/// of a swept path makes a corner ([`crate::sketch::bends_at_corner`]).
+/// The label of the control that puts a bend where an arc of a swept path
+/// makes its one corner ([`crate::sketch::corners_bent`]).
 pub const BEND_HERE: &str = "bend smoothly there";
 
 /// What [`BEND_HERE`] says on hover.
-const BEND_MOVES_THE_END: &str =
-    "The arc leaves along the leg before it and keeps its turn, so its end moves.";
+const BEND_MOVES_THE_END: &str = "Each arc leaves along the leg before it and keeps its turn, so its end moves. A \
+     later step that ends at a point keeps the point and changes shape.";
 
 /// The label of the control that re-evaluates after a cancel.
 pub const REEVALUATE: &str = "Re-evaluate";
@@ -464,15 +464,20 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
 
 /// **A failure an act answers**, as [`crate::session::DocSession::clears`] looks for it
 /// after the act.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answers {
     /// The product makes no body.
     Product,
     /// The node failed.
     Node(RecipeNodeId),
-    /// The sweep is refused at the corner after a drawn leg of its path,
-    /// and the act leaves it refused at a later leg or corner alone.
-    Corner(RecipeNodeId, usize),
+    /// The sweep is refused along its path, and the act leaves it refused at
+    /// most at another place than the arcs it bends.
+    NodeBut {
+        /// The sweep.
+        sweep: RecipeNodeId,
+        /// The drawn legs that are the arcs bent.
+        bent: Vec<usize>,
+    },
     /// Nothing uses the node's body.
     Unused(RecipeNodeId),
     /// The body stands where the free-move probe moves nothing.
@@ -907,22 +912,44 @@ pub fn failure_offers(
 }
 
 /// **The bend offered where an arc of a swept path makes the corner that
-/// refuses the sweep** ([`crate::sketch::bends_at_corner`]): the first that
-/// clears the sweep, else takes this corner out of it. Its label says the
-/// radius where that is not the arc's, and that a later leg is refused
-/// where one is.
-fn bend_offer(current: Current<'_>, corner: (RecipeNodeId, usize)) -> Option<Offer> {
-    let (sweep, after) = corner;
-    let bends = current.bends_at(corner).into_iter();
-    let mut tried = bends.flat_map(|bend| {
-        let label = match &bend.radius {
-            None => BEND_HERE.to_owned(),
-            Some(radius) => format!("{BEND_HERE} at a radius of {radius}"),
+/// refuses the sweep** ([`crate::sketch::corners_bent`]): one press for it
+/// and every later corner that an arc makes. The first way that clears the
+/// sweep, or leaves it refused only at a place the press does not touch.
+/// Its label says how many corners it bends, the radius of each that does
+/// not keep its own, and what stays.
+fn bend_offer(current: Current<'_>, (sweep, after): (RecipeNodeId, usize)) -> Option<Offer> {
+    let bent = current.corners_bent((sweep, after))?;
+    let corners = bent.legs.len();
+    let stays = match bent.stay {
+        0 => "a later leg is refused next".to_owned(),
+        1 => "one corner stays".to_owned(),
+        more => format!("{} corners stay", crate::nodes::number_word(more)),
+    };
+    let act = match corners {
+        1 => BEND_HERE.to_owned(),
+        2 => "bend both corners smoothly".to_owned(),
+        more => format!(
+            "bend all {} corners smoothly",
+            crate::nodes::number_word(more)
+        ),
+    };
+    let mut tried = bent.ways.into_iter().flat_map(|way| {
+        let label = match way.wider {
+            (0, _) => act.clone(),
+            (wider, radius) if wider == corners => format!("{act} at a radius of {radius}"),
+            (wider, radius) => format!(
+                "{act}, {} at a radius of {radius}",
+                crate::nodes::number_word(wider)
+            ),
         };
-        let next = format!("{label}: a later leg is refused next");
+        let next = format!("{label}: {stays}");
+        let but = Answers::NodeBut {
+            sweep,
+            bent: bent.legs.clone(),
+        };
         [
-            (Answers::Node(sweep), label, bend.op.clone()),
-            (Answers::Corner(sweep, after), next, bend.op),
+            (Answers::Node(sweep), label, way.op.clone()),
+            (but, next, way.op),
         ]
     });
     let mut offer = tried.find_map(|(answers, label, op)| cleared(current, answers, label, op))?;

@@ -1171,16 +1171,13 @@ impl<'a> Current<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
-    /// [`crate::sketch::bends_at_corner`] of this run.
-    pub(crate) fn bends_at(self, corner: (RecipeNodeId, usize)) -> Vec<crate::sketch::CornerBend> {
-        crate::sketch::bends_at_corner(
-            self.doc(),
-            &self.run.evaluation,
-            corner,
-            self.session.notation(),
-            self.session.tol(),
-        )
-        .unwrap_or_default()
+    /// [`crate::sketch::corners_bent`] of this run.
+    pub(crate) fn corners_bent(
+        self,
+        corner: (RecipeNodeId, usize),
+    ) -> Option<crate::sketch::CornersBent> {
+        let (notation, tol) = (self.session.notation(), self.session.tol());
+        crate::sketch::corners_bent(self.doc(), &self.run.evaluation, corner, notation, tol)
     }
 
     /// The run's standing ([`DocSession::run_standing`]).

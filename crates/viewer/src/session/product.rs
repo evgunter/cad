@@ -40,12 +40,14 @@ pub(super) struct Staged {
     seed: Option<crate::evalseam::Seed>,
 }
 
-/// Whether `kind` refuses a path sweep past the corner after leg `corner`
-/// of its path, at a later corner or an arc later than the one there.
-fn refused_past(kind: &NodeErrorKind, corner: usize) -> bool {
+/// Whether `kind` refuses a path sweep at a corner or an arc of its path
+/// other than those of the drawn legs `bent`.
+fn refused_elsewhere(kind: &NodeErrorKind, bent: &[usize]) -> bool {
     match kind {
-        NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => *after > corner,
-        NodeErrorKind::PathSweep(PathSweepRefusal::Bend { leg, .. }) => *leg > corner + 1,
+        NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => {
+            !bent.contains(&(after + 1))
+        }
+        NodeErrorKind::PathSweep(PathSweepRefusal::Bend { leg, .. }) => !bent.contains(leg),
         _ => false,
     }
 }
@@ -662,7 +664,7 @@ impl Bench {
             }
             Question::IntoWorld => Answered::IntoWorld(self.world_label()),
             Question::Act(asked) => {
-                let does = self.does(&asked.0, asked.1, press);
+                let does = self.does(&asked.0, asked.1.clone(), press);
                 Answered::Act(asked, does)
             }
         }
@@ -752,11 +754,11 @@ impl Bench {
         let raised = now.raised_since(&was);
         Ok(match answers {
             Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
-            Answers::Corner(sweep, corner) => {
+            Answers::NodeBut { sweep, bent } => {
                 // failure-read: admitted — judges what a trial leaves refused by its kind, and draws
                 // no words of it
                 let left = after.node_error(sweep);
-                raised.is_empty() && left.is_some_and(|error| refused_past(&error.kind, corner))
+                raised.is_empty() && left.is_some_and(|error| refused_elsewhere(&error.kind, &bent))
             }
             Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
             Answers::Probe => raised.is_empty(),
