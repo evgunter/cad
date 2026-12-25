@@ -1560,8 +1560,16 @@ torus less its patch, and only a check of the whole face sees where it runs
   four as uncertified (second order): a round, whose turned face crosses its
   end caps, and three fillets, whose turned face runs through the air and
   touches the body along its two tangent rims.
-- **A loop with a plane's section in it finishes today, at a wrong volume.** The
-  fillet of a post on a plate 3 wide, turned 1.5 rad, one end cut by a plane
-  parallel to the axis and off it: with its bit turned it passes tiers 3 and 3′
-  at volume 4.0128, where the body's is 3.0654. A donut with a flat is such a
-  face and is sound, so tier 3 does not refuse it.
+- **A loop with a plane's section in it finishes on main, at a wrong volume**
+  (run at `ffac6a6fd97`). One end of each body is cut by a plane parallel to
+  the axis and off it, and its torus face's bit is turned. Tiers 3 and 3′ pass:
+
+  | body, turned 1.5 rad and cut | volume, sound → turned |
+  |---|---|
+  | a fillet of a post on a plate 3 wide | 3.0654 → 4.0128 |
+  | a crowned rim over a step 20 wide, whose turned face crosses the step | 1492.125 → 1490.203 |
+  | a round groove in a rim, a sound body turned as well | 0.3628 → 8.2622 |
+
+  A round on a post, one on a thin disc and a bead are `NegativeVolume`. A donut
+  with a flat is such a face and is sound, so tier 3 does not refuse one by its
+  shape.
