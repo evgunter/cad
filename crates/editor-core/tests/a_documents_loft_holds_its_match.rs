@@ -1795,29 +1795,39 @@ fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
     }
 }
 
-/// **The recourse in a document of three profiles, followed as worded.**
+/// **A loft whose seams turn has the same edges and names in a dual
+/// evaluation as in the plain one**, which a sensitivity reads its
+/// document by.
 #[test]
-fn what_a_document_says_of_a_fold() {
-    for phase in [0.0, 45.0] {
+fn a_turned_loft_has_its_plain_names_at_a_dual() {
+    use geom_core::Dual64;
+    let mut off = Vec::new();
+    for phase in [-135.0, -30.0] {
         let (doc, loft, _) = rectangle_to_split_circle(phase);
-        println!("{phase}: {}", said(&doc, loft).1);
+        let plain = run(&doc, &EvalOptions::default());
+        let dual: editor_core::Evaluation<Dual64> = editor_core::test_support::evaluate_bound(
+            &doc,
+            None,
+            &editor_core::CancelToken::new(),
+            &EvalOptions::default(),
+            geom_core::Tol::witness(),
+        );
+        assert!(dual.node_error(loft).is_none(), "{phase}: it builds");
+        let of = |table: &editor_core::NameTable| -> BTreeSet<StableName> {
+            table.iter().map(|(name, _)| name.clone()).collect()
+        };
+        let (p, d) = (
+            of(plain.table_at(loft).expect("a table")),
+            of(dual.table_at(loft).expect("a table")),
+        );
+        let (lost, more) = (p.difference(&d).count(), d.difference(&p).count());
+        println!("{phase}: {} names, {lost} lost, {more} more", p.len());
+        if lost + more > 0 {
+            off.push((phase, lost, more));
+        }
     }
-    let (doc, a) = drawn(
-        empty("a-vase"),
-        "Base",
-        LoopProgram::rectangle(0.0, 0.0, 40.0, 30.0).unwrap(),
+    assert!(
+        off.is_empty(),
+        "phase, names lost at the dual, names only there: {off:?}"
     );
-    let (doc, b) = drawn(doc, "Waist", neck(45.0));
-    let (doc, c) = drawn(doc, "Lip", neck(60.0));
-    let (doc, loft) = insert(
-        doc,
-        Node::Loft {
-            first: a.into(),
-            first_id: None,
-            then: vec![up(b, 10.0), up(c, 20.0)],
-            matching: Match::InOrder,
-            v_degree: Formula::count(1),
-        },
-    );
-    println!("three: {}", said(&doc, loft).1);
 }
