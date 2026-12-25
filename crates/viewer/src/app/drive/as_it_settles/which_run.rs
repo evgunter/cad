@@ -316,7 +316,10 @@ fn a_pick_on_a_new_member_is_read_as_that_member() {
         let made = bench.driver.app.session.perform(op);
         let doc = bench.driver.session().committed_doc();
         let of = made.made.map(|n| {
-            pncad::document::sentence!(pncad::document::Speaker::of(doc).node(n)).to_string()
+            crate::nodes::said_in(
+                doc,
+                &pncad::document::sentence!(pncad::document::Speaker::of(doc).node(n)),
+            )
         });
         let vars: Vec<_> = doc
             .ids()

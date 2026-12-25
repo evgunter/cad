@@ -1736,11 +1736,14 @@ impl PickIndex {
         // A body that refuses is said by the picture's own index alone, and
         // waits on the way there: each index would try it again.
         let mut refused = BTreeSet::new();
-        while let (Some(steps), Some(next)) = (steps, waiting.last().copied()) {
+        let long = |body: &ToTessellate| body.triangles >= LONG_TO_TESSELLATE;
+        while let (Some(steps), Some(next)) = (steps, waiting.last().copied())
+            && waiting.first().is_some_and(long)
+        {
             if steps.given_up() {
                 return Err(PickIndexError::GivenUp);
             }
-            if news && next.triangles >= LONG_TO_TESSELLATE {
+            if news && long(&next) {
                 let beside = Beside {
                     last,
                     waiting: (waiting.iter().map(|body| body.node))
@@ -1753,6 +1756,10 @@ impl PickIndex {
                 news = false;
             }
             waiting.pop();
+            // The last is the picture's own to tessellate.
+            if waiting.is_empty() {
+                break;
+            }
             if NodePick::build_with(eval, next.node, next.body, delta, tol, memo).is_err() {
                 refused.insert(next.node);
             }
@@ -4932,7 +4939,7 @@ impl Say for PickError {
                 f,
                 "what is drawn there stands in for ",
                 by.node(*node),
-                ", which is still being worked out"
+                ", which is not worked out yet"
             ),
         }
     }

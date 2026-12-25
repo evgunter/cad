@@ -66,6 +66,7 @@ use crate::gpu::{DEPTH_BITS, ViewportRenderer};
 use crate::idpass::{IdChannel, IdQueryLog};
 use crate::input::InputMap;
 use crate::marks;
+use crate::pane::viewport::Fit;
 use crate::parts::PartChooser;
 use crate::pickcache::{self, IndexSeam, PickCache};
 use crate::pickindex::{EdgeNamesRefused, PickIndex, PictureKey};
@@ -880,7 +881,7 @@ pub struct ViewerApp {
     controls_shown: bool,
     /// A fit is owed, and will be taken by the viewport pane on the
     /// next frame — the only place that knows the real aspect.
-    pending_fit: bool,
+    pending_fit: Fit,
     /// The drawn corners of what was just added, which the viewport pane
     /// shows whole on the next frame ([`Camera::drawn_back_to_show`]).
     pending_added: Vec<pncad::geom_core::Point3<f64>>,
@@ -1250,6 +1251,19 @@ fn ranger() -> Result<Box<dyn crate::evalseam::RangeService>, StartupError> {
     }
 }
 
+/// **The view of a document that opens part by part**, from the fit of its
+/// first body until it is all drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum OpeningView {
+    /// The person's.
+    #[default]
+    No,
+    /// A fit is owed.
+    Fitting,
+    /// The camera that the last fit left.
+    Fitted(crate::camera::Camera),
+}
+
 /// **What the viewer owes the document under the session when its
 /// first scene lands, and what the budget said about it.**
 ///
@@ -1274,6 +1288,8 @@ pub(crate) struct DocumentDerived {
     /// The document arrives asynchronously, so fitting at the door
     /// would frame the outgoing picture.
     fit_camera: bool,
+    /// The view of a document that opens part by part.
+    opening_view: OpeningView,
     /// Whether the first landing with a body to price should have its
     /// δ CHOSEN by the triangle budget, rather than drawn at the δ
     /// already in force.
@@ -1326,6 +1342,7 @@ impl DocumentDerived {
     fn owed() -> Self {
         Self {
             fit_camera: true,
+            opening_view: OpeningView::No,
             fit_delta: true,
             fit_asked: None,
             fit_from: None,
@@ -1609,7 +1626,7 @@ impl ViewerApp {
             split_dragged: false,
             side_dragged: false,
             drafts: Drafts::default(),
-            pending_fit: true,
+            pending_fit: Fit::Owed,
             pending_added: Vec::new(),
             // Whatever the preferences file had to say, in the one
             // place this crate puts a thing that went wrong.
@@ -1875,6 +1892,13 @@ impl ViewerApp {
         self.drawn
             .await_nodes(self.session.landed_run(), self.session.generation());
         self.session.mark_awaited(self.drawn.marked().clone());
+        if let Some(index) = self.drawn.index() {
+            let retired = frame::awaited_status(self.status.as_ref(), |node| {
+                index.held().iter().any(|part| part.node() == node)
+                    || index.awaits().any(|awaited| awaited == node)
+            });
+            frame::deliver(&mut Vec::new(), &mut self.status, retired);
+        }
         let waiting = self.drawn.waiting();
         // The scene is a function of (index, display state, focus): a
         // display or selection change over a current index still owes
@@ -1967,7 +1991,25 @@ impl ViewerApp {
                 // is owed for.
                 if self.derived.fit_camera {
                     self.derived.fit_camera = self.scene.bounds().is_none();
-                    self.pending_fit = true;
+                    self.pending_fit = Fit::Owed;
+                    self.derived.opening_view = OpeningView::Fitting;
+                }
+                // **A document that opens part by part is fitted again
+                // where a part is outside the view**, until it is all there
+                // or the camera is another than the fit left.
+                match self.derived.opening_view {
+                    OpeningView::Fitted(left) if left == self.camera => {
+                        if self.pending_fit == Fit::No {
+                            self.pending_fit = Fit::WhereOutside;
+                        }
+                    }
+                    OpeningView::Fitted(_) => self.derived.opening_view = OpeningView::No,
+                    OpeningView::Fitting | OpeningView::No => {}
+                }
+                if self.session.landed_run().is_none_or(|run| {
+                    !run.goes_on() && index.key().is_of(run.generation(), run.part())
+                }) {
+                    self.derived.opening_view = OpeningView::No;
                 }
                 // The gather's own verdict is NOT written here: it is
                 // a standing fact about the landed pair, not this
@@ -3586,7 +3628,7 @@ impl ViewerApp {
             // The toolbar has no pane rectangle, so it asks for a fit
             // rather than performing one; the viewport takes it at the
             // real aspect.
-            Control::ZoomToFit => self.pending_fit = true,
+            Control::ZoomToFit => self.pending_fit = Fit::Owed,
             Control::Controls => self.controls_shown = !self.controls_shown,
         }
     }
@@ -4186,6 +4228,7 @@ impl eframe::App for ViewerApp {
                     step_edited: &mut step_edited,
                     step_note: self.step_note,
                     pending_fit: &mut self.pending_fit,
+                    opening_view: &mut self.derived.opening_view,
                     pending_added: &mut self.pending_added,
                     projection_fault: &mut self.projection_fault,
                     viewport_reads: &mut self.viewport_reads,
@@ -4486,7 +4529,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// What the editor says under the step it held on the last frame
     /// ([`marks::PanelFocus::note`]), with the step it is about.
     pub(crate) step_note: Option<marks::HeldNote>,
-    pub(crate) pending_fit: &'a mut bool,
+    pub(crate) pending_fit: &'a mut Fit,
+    pub(crate) opening_view: &'a mut OpeningView,
     pub(crate) pending_added: &'a mut Vec<pncad::geom_core::Point3<f64>>,
     /// Where the viewport leaves a view matrix it could not form, for
     /// [`frame::projection_badge`] to read: a read of the camera, so
@@ -14861,7 +14905,7 @@ mod properties_pane_tests {
     }
 
     fn fit(driven: &mut Driven) {
-        driven.app.pending_fit = true;
+        driven.app.pending_fit = crate::pane::viewport::Fit::Owed;
         driven.quiet();
     }
 
@@ -15483,7 +15527,7 @@ mod properties_pane_tests {
     /// its picture is on its way, however many frames that takes, the
     /// badges say what the checks said of the one there, and once the new
     /// picture, or none because the index was refused, has been up for long
-    /// ([`super::drawn::MARK_AFTER`]), they say pending.
+    /// ([`super::drawn::GLANCE`]), they say pending.
     #[test]
     fn the_checks_badges_speak_of_the_picture_drawn() {
         for refused in [false, true] {
@@ -15709,13 +15753,13 @@ mod properties_pane_tests {
         }
     }
 
-    /// **A run that stopped leaves what is drawn as it was**, whether it
-    /// was canceled or ran out of its budget: the run landed before it stays
-    /// the landed one, the picture of that run still comes, and its checks
-    /// say what they said. Red if a run that stopped lands, or if its
-    /// landing drops the picture under way.
+    /// **A run that stopped lands with what it has**, whether it was canceled
+    /// or ran out of its budget: an older picture stands until its own comes,
+    /// and what the checks said stands with it; then they say that they were
+    /// not run, and nothing is ever pending. Red if the picture goes blank,
+    /// or a check is owed that nothing answers.
     #[test]
-    fn a_run_that_stopped_leaves_what_is_drawn_as_it_was() {
+    fn a_run_that_stopped_is_drawn_and_leaves_nothing_pending() {
         const FRAMES: usize = 4;
         for canceled in [false, true] {
             let mut made = None;
@@ -15775,19 +15819,19 @@ mod properties_pane_tests {
                     stopped == crate::session::Outstanding::Canceled,
                     "{why}: {stopped:?}"
                 );
-                assert_eq!(
-                    driven.app.session.landed_generation(),
-                    Some(landed),
-                    "{why}"
-                );
-                let drawn = driven.app.drawn.generation();
-                if drawn != Some(landed) {
-                    assert_eq!(drawn, from, "{why}");
-                    assert!(driven.app.picks.builds(landed), "{why}: it still comes");
+                let stopped = Some(driven.app.session.generation());
+                assert_ne!(stopped, Some(landed), "{why}: the premise");
+                assert_eq!(driven.app.session.landed_generation(), stopped, "{why}");
+                assert!(!driven.app.session.checking(), "{why}");
+                assert!(!driven.app.scene.positions().is_empty(), "{why}");
+                if driven.app.drawn.generation() == stopped {
+                    assert_eq!(now, ["checks: not run"], "{why}");
+                } else {
+                    assert_eq!(now, words, "{why}");
                 }
-                assert_eq!(now, words, "{why}");
             }
-            assert_eq!(driven.app.drawn.generation(), Some(landed), "{canceled}");
+            let drawn = driven.app.drawn.generation();
+            assert_eq!(drawn, Some(driven.app.session.generation()), "{canceled}");
         }
     }
 
@@ -21259,7 +21303,7 @@ mod properties_pane_tests {
         );
         assert_eq!(asked_for(), Vec::new(), "still nothing was priced");
         let framed = camera_pose(&driven.app);
-        driven.app.pending_fit = true;
+        driven.app.pending_fit = crate::pane::viewport::Fit::Owed;
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         assert_eq!(
             camera_pose(&driven.app),
@@ -33966,8 +34010,8 @@ mod properties_pane_tests {
         }
 
         /// **A row's commit waits for the run, greyed and saying so**: its
-        /// spacing is measured off the body, and after an edit whose run
-        /// was cancelled there is no body of that document to measure. A
+        /// spacing is measured off the body, and after an edit of it whose
+        /// run was cancelled there is none of that document to measure. A
         /// ring measures nothing, and stays live.
         ///
         /// Red if a row's commit is live there, which its press would
@@ -33976,7 +34020,7 @@ mod properties_pane_tests {
         fn the_patterns_commit_waits_for_the_run_and_says_so() {
             use crate::forms::PatternLayoutChoice;
             use crate::tools::ToolKind;
-            let why = crate::nodes::Waits::RUN;
+            let why = "was not worked out: the evaluation was stopped";
             // Inline, so the run is cancelled before it begins: a worker may
             // be done with the plate by then.
             let mut driven = Driven::with_seams(Vec::new(), |app| {
@@ -34001,16 +34045,11 @@ mod properties_pane_tests {
                 painted.iter().any(|(run, _)| run.contains(why))
             };
             assert!(!said(&mut driven), "the premise: the run is landed");
-            let space = driven
-                .app
-                .session
-                .committed_doc()
-                .node_space(extrude())
-                .expect("a space");
-            driven
-                .app
-                .session
-                .perform(SessionOp::AddDatum { space, seat: None });
+            driven.app.session.perform(SessionOp::SetSlot {
+                node: extrude(),
+                slot: pncad::document::SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(0.013),
+            });
             driven.app.session.perform(SessionOp::CancelEvaluation);
             assert!(said(&mut driven), "the row waits, and says so");
             let states = driven.app.session.history().len();

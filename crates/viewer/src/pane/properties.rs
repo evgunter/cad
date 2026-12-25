@@ -1440,8 +1440,14 @@ impl ViewerBehavior<'_> {
         // changes, or an offer arriving ahead, moves no button.
         let mut seen: Vec<(String, usize)> = Vec::new();
         let offers = self.session.placement_offers(node);
-        let waits = (offers.waits).map(|waits| waits.said(self.session.committed_doc()));
+        let doc = self.session.committed_doc();
+        let waits = (offers.waits).map(|waits| waits.said(doc));
         for offer in offers.answer {
+            // A way to a node reads the document alone, and changes nothing.
+            // select-pick: admitted — reads which node an offer leads to
+            let leads = matches!(&offer.op, SessionOp::Follow(Selection::Node(to))
+                if doc.node(*to).is_some());
+            let waits = waits.as_deref().filter(|_| !leads);
             let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
                 Some((_, count)) => {
                     *count += 1;
@@ -1458,7 +1464,7 @@ impl ViewerBehavior<'_> {
             });
             super::hold::block(ui, (key, "act"), |ui| {
                 let button = egui::Button::new(offer.label);
-                if crate::widgets::gated_button(ui, button, waits.as_deref(), None) {
+                if crate::widgets::gated_button(ui, button, waits, None) {
                     self.ops.push(offer.op);
                 }
             });

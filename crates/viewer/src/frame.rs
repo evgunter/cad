@@ -360,9 +360,17 @@ pub enum Subject {
     ///
     /// Issued by [`drag_status`], on every batch that moves one.
     Drag,
+    /// **What is drawn in the place of a node with no body yet** — retired
+    /// once the picture has the node's own.
+    ///
+    /// Issued by [`awaited_status`], once per picture.
+    Awaited {
+        /// The node.
+        node: RecipeNodeId,
+    },
 }
 
-/// **Three of the seven subjects are observationally identical on the
+/// **Three of the eight subjects are observationally identical on the
 /// LINE today**, and saying so is part of the vocabulary rather than a
 /// caveat on it. It is a statement about messages: a badge is retired
 /// by the state it reads changing and asks no issuer for anything.
@@ -386,7 +394,8 @@ pub enum Subject {
 ///
 /// **Deliberately partial, and told when [`Subject`] grows.** Nothing
 /// forces this list to be complete — completeness is what it does not
-/// claim, and the three without an issuer belong out of it. What the
+/// claim, and the three without an issuer belong out of it, and so does
+/// [`Subject::Awaited`], whose issuer is told of one node. What the
 /// `partial_mirror!` invocation below forces
 /// (`crates/viewer/src/vocab.rs` declares the macro) is that every
 /// subject is either offered at a seat of this list or named there as
@@ -419,6 +428,8 @@ partial_mirror! {
         Preferences => "its event is the next write of the preferences \
                         file, which nothing marks yet; swept only by \
                         `RankedVerdict::Clear`, for `Display`'s reason",
+        Awaited { node: _ } => "`awaited_status` retires it, for one node, \
+                                which no list can name",
     ],
 }
 
@@ -939,6 +950,19 @@ pub fn refusal_subject(op: &SessionOp) -> Subject {
         Subject::Drag
     } else {
         Subject::Document
+    }
+}
+
+/// **What a picture retires**: the line's [`Subject::Awaited`] message
+/// about a node that it no longer `awaits`.
+#[must_use]
+pub fn awaited_status(
+    line: Option<&Message>,
+    awaits: impl FnOnce(RecipeNodeId) -> bool,
+) -> StatusUpdate {
+    match line.map(Message::subject) {
+        Some(subject @ Subject::Awaited { node }) if !awaits(node) => StatusUpdate::Expire(subject),
+        _ => StatusUpdate::Keep,
     }
 }
 
@@ -2465,7 +2489,11 @@ pub fn pick_refusal(
 ) -> Message {
     let (doc, evaluation) = landed;
     let by = Speaker::of(doc).within(evaluation);
-    Message::new(Subject::Document, Said(error, by).sentence(), Retold::Again)
+    let subject = match error {
+        PickError::NotYet { node } => Subject::Awaited { node: *node },
+        _ => Subject::Document,
+    };
+    Message::new(subject, Said(error, by).sentence(), Retold::Again)
 }
 
 /// **What a tool did on its own** — a survival drop or a declined pick

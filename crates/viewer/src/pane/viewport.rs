@@ -9,7 +9,7 @@ use std::sync::Arc;
 use eframe::egui;
 use pncad::document::{Doc, Evaluation, ProfileProgram, RecipeNodeId};
 
-use crate::app::{ViewerBehavior, chrome};
+use crate::app::{OpeningView, ViewerBehavior, chrome};
 use crate::camera::{self, Camera, CameraOp};
 use crate::display::DisplayView;
 use crate::drafts::ProfileDoors;
@@ -237,6 +237,34 @@ pub(crate) struct CommittedLanes {
     pub(crate) tips: Vec<LitPoint>,
 }
 
+/// **A frame's fit of what it draws.**
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Fit {
+    #[default]
+    No,
+    /// Where some of what is drawn is outside the view: the view was fitted
+    /// to less of a document that is opening.
+    WhereOutside,
+    Owed,
+}
+
+/// Whether some corner of `extent` is outside the view of `camera`.
+fn is_outside(camera: &Camera, extent: Option<bvh::Aabb>, aspect: f64) -> bool {
+    let (Some(of), Ok(projector)) = (extent, camera.projector(aspect)) else {
+        return false;
+    };
+    let shows = |corner: usize| {
+        let side = |axis: usize, lo, hi| if corner >> axis & 1 == 0 { lo } else { hi };
+        let at = projector.project(pncad::geom_core::Point3::new(
+            side(0, of.min_x, of.max_x),
+            side(1, of.min_y, of.max_y),
+            side(2, of.min_z, of.max_z),
+        ));
+        (at.ok().flatten()).is_some_and(|at| at[0].abs() <= 1.0 && at[1].abs() <= 1.0)
+    };
+    !(0..8).all(shows)
+}
+
 /// What a frame's camera half takes: the camera it starts from, what
 /// it draws, whether a fit is owed, and the events it folds.
 pub(crate) struct CameraFrame<'a> {
@@ -259,7 +287,7 @@ pub(crate) struct CameraFrame<'a> {
     /// What the doors' fillet steps construct.
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
-    pub(crate) fit: bool,
+    pub(crate) fit: Fit,
     /// The corners of what was just added, which the frame shows whole;
     /// empty on every other frame.
     pub(crate) added: &'a [pncad::geom_core::Point3<f64>],
@@ -326,12 +354,14 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     } = frame;
     let mut preview = marks::LegLane::default();
     push_previews(&mut preview, previews, edit_in_place);
-    let fit = viewport.aspect().filter(|_| fit).map(|aspect| {
-        let op = CameraOp::Frame {
-            extent: drawn_extent(scene, &profiles, &preview),
-            aspect,
-        };
-        camera::fold_recorded(camera, std::slice::from_ref(&op))
+    let fit = viewport.aspect().filter(|_| fit != Fit::No);
+    let fit = fit.and_then(|aspect| {
+        let extent = drawn_extent(scene, &profiles, &preview);
+        if frame.fit == Fit::WhereOutside && !is_outside(camera, extent, aspect) {
+            return None;
+        }
+        let op = CameraOp::Frame { extent, aspect };
+        Some(camera::fold_recorded(camera, std::slice::from_ref(&op)))
     });
     let start = fit.as_ref().map_or(*camera, |fit| fit.camera);
     // A camera that cannot show what was added stays: the picture is
@@ -1006,14 +1036,20 @@ fn stand_in_row() -> f32 {
 /// **The stand-ins' line's contents: `size` in `frame`**. One stand-in
 /// has both rows, two have one each, and of more the first is said and
 /// the rest counted. What does not fit is cut with "…", and the hover
-/// says them all. Answers the one clicked, by its place in `said`.
+/// says them all. `said` is each one's words, and whether it is a body
+/// that waits. Answers the one clicked, by its place there.
 fn stand_in_contents(
     ui: &mut egui::Ui,
     frame: egui::Frame,
     size: egui::Vec2,
-    said: &[String],
+    said: &[(String, bool)],
 ) -> Option<usize> {
-    let hover = |ui: &mut egui::Ui| said_whole(ui, &said.join("\n"));
+    let all_said = || {
+        said.iter()
+            .map(|(words, _)| words.as_str())
+            .collect::<Vec<_>>()
+    };
+    let hover = |ui: &mut egui::Ui| said_whole(ui, &all_said().join("\n"));
     frame
         .show(ui, |ui| {
             let (all, _) = ui.allocate_exact_size(size, egui::Sense::hover());
@@ -1039,7 +1075,7 @@ fn stand_in_contents(
             };
             let rows = if said.len() == 1 { room } else { 1 };
             let mut followed = None;
-            for (k, words) in said[..whole].iter().enumerate() {
+            for (k, (words, _)) in said[..whole].iter().enumerate() {
                 let one = line(&mut lines, words.clone(), rows, egui::Sense::click());
                 if one
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1049,13 +1085,15 @@ fn stand_in_contents(
                 }
             }
             if said.len() > whole {
-                let rest = said.len() - whole;
-                line(
-                    &mut lines,
-                    format!("and {rest} more shown in place of others"),
-                    1,
-                    egui::Sense::hover(),
-                );
+                let waited = said[whole..].iter().filter(|(_, waited)| *waited).count();
+                let words = match (said.len() - whole - waited, waited) {
+                    (stand_ins, 0) => format!("and {stand_ins} more shown in place of others"),
+                    (0, waited) => format!("and {waited} more not up to date"),
+                    (stand_ins, waited) => format!(
+                        "and {stand_ins} more shown in place of others, {waited} not up to date"
+                    ),
+                };
+                line(&mut lines, words, 1, egui::Sense::hover());
             }
             ui.interact(all, ui.id().with("every stand-in"), egui::Sense::hover())
                 .on_hover_ui(hover);
@@ -2600,6 +2638,9 @@ impl ViewerBehavior<'_> {
         });
         if let Some(fit) = &framed.fit {
             land(self.camera, self.notices, self.status, fit);
+            if !matches!(self.opening_view, OpeningView::No) {
+                *self.opening_view = OpeningView::Fitted(fit.camera);
+            }
         }
         *self.camera = framed.start;
         // ONE fold, the same one `map_stream` gives the tests.
@@ -3023,8 +3064,12 @@ impl ViewerBehavior<'_> {
             return;
         };
         let (doc, _) = run.pair();
-        let (nodes, said): (Vec<RecipeNodeId>, Vec<String>) = stand_ins
-            .filter_map(|one| Some((one.node()?, crate::nodes::said_in(doc, &one.said(run)?))))
+        let (nodes, said): (Vec<RecipeNodeId>, Vec<(String, bool)>) = stand_ins
+            .filter_map(|one| {
+                let waited = matches!(one, super::captions::About::Waited(_));
+                let words = crate::nodes::said_in(doc, &one.said(run)?);
+                Some((one.node()?, (words, waited)))
+            })
             .unzip();
         if said.is_empty() {
             return;
@@ -5339,7 +5384,7 @@ mod tests {
             previews: &previews,
             edit_in_place: true,
             constructions: &super::Constructions::default(),
-            fit: true,
+            fit: super::Fit::Owed,
             added: &[],
             input: &map,
             viewport,
@@ -5765,7 +5810,7 @@ mod tests {
                 previews: &previews,
                 edit_in_place: true,
                 constructions,
-                fit: false,
+                fit: super::Fit::No,
                 added: &[],
                 input: &map,
                 viewport: ViewportSize {
@@ -5818,7 +5863,7 @@ mod tests {
                 previews: &previews,
                 edit_in_place: true,
                 constructions,
-                fit: true,
+                fit: super::Fit::Owed,
                 added: &[],
                 input: &map,
                 viewport: ViewportSize {

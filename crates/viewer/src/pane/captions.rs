@@ -93,6 +93,7 @@ impl About<'_> {
 /// waits for**: `fillet, as it was, until plate is worked out`, or, for a
 /// node that never had one, `fillet, waiting until plate is worked out`.
 fn waited_said(run: &LandedRun, waited: Waited) -> Option<Sentence> {
+    use pncad::document::Owed;
     let (doc, _) = run.pair();
     let node = waited.node();
     doc.node(node)?;
@@ -108,7 +109,14 @@ fn waited_said(run: &LandedRun, waited: Waited) -> Option<Sentence> {
                 said.append(Sentence::from(waits.to_owned()));
                 said.append(until);
             }
-            None => said.append(Sentence::from(", being worked out".to_owned())),
+            None => said.append(Sentence::from(
+                match owed {
+                    Owed::Queued => ", still to be worked out",
+                    Owed::Stopped => ", not worked out",
+                    Owed::Running | Owed::Waiting { .. } => ", being worked out",
+                }
+                .to_owned(),
+            )),
         },
         // It has its result, and that is not in the picture yet, or a later
         // run works it out.

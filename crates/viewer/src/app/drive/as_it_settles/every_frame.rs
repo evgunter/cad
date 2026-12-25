@@ -1,0 +1,227 @@
+//! Every frame of drawn sequences of acts, held to what the picture owes.
+//!
+//! Module kind: **driver** — tests of the app driver.
+use super::*;
+use pncad::document::Evaluation;
+
+/// What a person does.
+#[derive(Clone, Copy, Debug)]
+enum Act {
+    /// The next step of a drag of the block's and the plate's heights.
+    Drag,
+    /// The block's alone.
+    Beside,
+    Create,
+    Delete,
+    Undo,
+    Redo,
+    Cancel,
+    Open,
+}
+
+const ACTS: [Act; 8] = [
+    Act::Drag,
+    Act::Beside,
+    Act::Create,
+    Act::Delete,
+    Act::Undo,
+    Act::Redo,
+    Act::Cancel,
+    Act::Open,
+];
+
+/// A document as it stands, worked out whole.
+struct Truth {
+    doc: Doc<ProfileProgram>,
+    run: Evaluation<f64>,
+}
+
+impl Truth {
+    fn of(doc: &Doc<ProfileProgram>) -> Self {
+        let tol = Tol::witness();
+        let never = pncad::document::CancelToken::new();
+        let run = pncad::document::evaluate(doc, None, &never, &Default::default(), tol);
+        Self {
+            doc: doc.clone(),
+            run: run.expect("nothing stops it"),
+        }
+    }
+
+    /// Whether `run` has of `node` what the document has.
+    fn agrees(&self, run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+        let key = |run: &Evaluation<f64>| run.stand(node).ok().map(|stand| stand.content_key());
+        self.doc.node(node).is_some() && key(run).is_some() && key(run) == key(&self.run)
+    }
+}
+
+/// The bench, and what was done to it.
+struct Acted {
+    bench: Bench,
+    truth: Truth,
+    /// The frames since the document changed.
+    since: usize,
+    heights: [f64; 2],
+    log: Vec<String>,
+}
+
+impl Acted {
+    fn act(&mut self, act: Act) {
+        let bench = &mut self.bench;
+        let set = |node, mm: f64| SessionOp::SetSlot {
+            node,
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(mm * 1e-3),
+        };
+        let (plate, height) = (bench.plate, bench.height);
+        match act {
+            Act::Drag | Act::Beside => {
+                self.heights[0] += 1.0;
+                let mut ops = vec![set(height, self.heights[0])];
+                if matches!(act, Act::Drag) {
+                    self.heights[1] += 1.0;
+                    ops.push(set(plate, self.heights[1]));
+                }
+                bench.driver.app.perform_batch(ops);
+            }
+            Act::Create => {
+                let shell = SessionOp::AddShell {
+                    target: bench.cut,
+                    thickness: len(0.001),
+                    open: Vec::new(),
+                };
+                bench.driver.app.perform_batch(vec![shell]);
+            }
+            Act::Delete => {
+                let node = bench.cut;
+                (bench.driver.app).perform_batch(vec![SessionOp::DeleteNode { node }]);
+            }
+            Act::Undo => bench.driver.app.perform_batch(vec![SessionOp::Undo]),
+            Act::Redo => bench.driver.app.perform_batch(vec![SessionOp::Redo]),
+            Act::Cancel => (bench.driver.app).perform_batch(vec![SessionOp::CancelEvaluation]),
+            Act::Open => {
+                let doc = bench.driver.session().committed_doc().clone();
+                bench.driver.app.session =
+                    DocSession::new(doc, Tol::witness(), Box::new(bench.paced.clone()));
+                bench.driver.app.document_replaced();
+            }
+        }
+        let doc = bench.driver.session().committed_doc();
+        if *doc != self.truth.doc || matches!(act, Act::Open) {
+            self.truth = Truth::of(doc);
+            self.since = 0;
+        }
+    }
+
+    /// One frame, and what it owes: what is drawn plain is of the document as
+    /// it stands, or was within a glance; what is not says so.
+    fn frame(&mut self) {
+        self.bench.frames(1);
+        let app = &self.bench.driver.app;
+        let Some(index) = app.drawn.index() else {
+            return;
+        };
+        let at = || format!("{:#?}, frame {}", self.log, self.since);
+        let (run, waiting) = (app.drawn.run().expect("its run"), app.drawn.waiting());
+        let (_, evaluation) = run.pair();
+        let place = |part: &pncad::select::NodePick| (part.node(), part.body());
+        // The frame that a glance ends in is on either side of it.
+        if self.since > A_GLANCE {
+            for part in index.parts() {
+                let (node, body) = place(part);
+                let said = waiting.contains_key(&(node, body))
+                    || index.stands_in_for(node, body).is_some();
+                assert!(
+                    said || self.truth.agrees(evaluation, node),
+                    "a body of an older document is drawn plain: {node:?}, {}",
+                    at()
+                );
+            }
+            for part in index.held() {
+                assert!(
+                    waiting.contains_key(&place(part)),
+                    "a held body is drawn plain: {:?}, {}",
+                    part.node(),
+                    at()
+                );
+            }
+        }
+        let faded = (self.bench.shades().iter()).any(|flags| flags & FADED != 0);
+        assert_eq!(faded, !waiting.is_empty(), "the shade: {}", at());
+        assert!(
+            waiting.is_empty() || self.bench.says("worked out"),
+            "nothing says what is waited for: {}",
+            at()
+        );
+        assert!(
+            !self.bench.driver.scene().positions().is_empty(),
+            "a blank picture: {}",
+            at()
+        );
+        self.since += 1;
+    }
+
+    /// Nothing runs, and nothing waits.
+    fn rests(&mut self) {
+        self.bench.paced.hold(None);
+        let settled = self.bench.driver.settle();
+        let at = format!("{:#?}", self.log);
+        settled.unwrap_or_else(|unsettled| panic!("{unsettled:?}: {at}"));
+        let app = &self.bench.driver.app;
+        assert!(!app.session.checking(), "{at}");
+        assert!(app.drawn.marked().is_empty(), "{at}");
+        assert!(app.drawn.waiting().is_empty(), "{at}");
+        let index = app.drawn.index().expect("a picture");
+        assert!(index.held().is_empty(), "{at}");
+        for said in ["being worked out", "to be worked out", "pending"] {
+            assert!(!self.bench.says(said), "{said}: {at}");
+        }
+    }
+}
+
+/// **Whatever is done, with quick operations and with slow ones, every frame
+/// is true of the document as it stands, or says what of it is not, and once
+/// nothing runs nothing waits.**
+///
+/// *Red if* some sequence of acts leaves a body of an older document plain,
+/// a blank picture, a shade with no words, or a wait that nothing ends.
+#[test]
+fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
+    let mut drawn = 0x2545_f491_4f6c_dd1d_u64;
+    let mut draw = |below: usize| {
+        drawn ^= drawn << 13;
+        drawn ^= drawn >> 7;
+        drawn ^= drawn << 17;
+        usize::try_from(drawn >> 33).expect("31 bits") % below
+    };
+    for _ in 0..10 {
+        let bench = Bench::at_rest();
+        bench.paced.finishes();
+        let truth = Truth::of(bench.driver.session().committed_doc());
+        let mut acted = Acted {
+            bench,
+            truth,
+            since: 2 * A_GLANCE,
+            heights: [20.0, 10.0],
+            log: Vec::new(),
+        };
+        for _ in 0..6 {
+            let act = ACTS[draw(ACTS.len())];
+            let slow = [
+                None,
+                Some(acted.bench.cut),
+                Some(acted.bench.plate),
+                Some(acted.bench.height),
+            ][draw(4)];
+            let frames = 1 + draw(2 * A_GLANCE);
+            (acted.log).push(format!("{act:?}, slow {slow:?}, {frames} frames"));
+            acted.bench.paced.hold(slow);
+            acted.act(act);
+            (0..frames).for_each(|_| acted.frame());
+            if draw(4) == 0 {
+                acted.log.push("at rest".to_owned());
+                acted.rests();
+            }
+        }
+        acted.rests();
+    }
+}

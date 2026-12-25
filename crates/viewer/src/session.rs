@@ -1313,12 +1313,14 @@ pub struct LandedRun {
     generation: Generation,
     /// What the gather left this pair ([`Gathered`]), or its refusal
     /// ([`DocSession::product_fault`]); `None` while the check seam is
-    /// reading it ([`DocSession::checking`]).
+    /// reading it ([`DocSession::checking`]), and in a landing that is not
+    /// [`Reach::Whole`], whose product nothing gathers.
     gather: Option<Arc<Result<Gathered, ProductError>>>,
     /// The advisory-check report for this pair
-    /// ([`DocSession::checks`]), every check pending in it while the check
-    /// seam runs them ([`owed_report`]); `None` when the registry itself
-    /// refused, or did not run. It sits outside [`LandedRun::gather`]
+    /// ([`DocSession::checks`]), every check pending in it until the check
+    /// seam has run them ([`owed_report`]), which it does once a landing is
+    /// whole; `None` when the registry itself refused, or did not run, as
+    /// over a run that was stopped. It sits outside [`LandedRun::gather`]
     /// because one refusal still has a report: the one
     /// `ProductErrorKind::means_no_body` reads as an absence.
     checks: Option<ChecksReport>,
@@ -1361,7 +1363,15 @@ pub struct LandedRun {
     /// **The answers the landing before had to the clearances this one
     /// asks the same** ([`LandedRun::certified`]): said while this
     /// landing's own are owed.
-    kept: Vec<pncad::analysis::ClearanceAnswer>,
+    kept: Vec<KeptAnswer>,
+}
+
+/// A clearance answer, and the content of the requirement it answers: its
+/// bounds and everything it reads.
+#[derive(Clone, Debug)]
+struct KeptAnswer {
+    of: editor_core::eval::ContentKey,
+    answer: pncad::analysis::ClearanceAnswer,
 }
 
 /// **How far a landed run had got, and what becomes of the rest.** Where it
@@ -1516,14 +1526,16 @@ impl LandedRun {
     }
 
     /// **What this landing says of the clearance requirement
-    /// `assertion`**: the certifying scalar's answer; while it is owed,
+    /// `assertion`**, which it has a result for: the certifying scalar's answer; while it is owed,
     /// or its job was stopped, the answer the landing before had to the
     /// same question; else that it is owed. `None` where the landing owes
     /// none, or its answers leave this one out.
     fn certified(&self, assertion: RecipeNodeId) -> Option<nodes::Certified> {
         let kept = || {
-            let kept = self.kept.iter().find(|a| a.assertion == assertion)?;
-            Some(nodes::Certified::Answered(kept.answer.clone()))
+            let now = asked_of(&self.evaluation, assertion)?;
+            let kept = (self.kept.iter())
+                .find(|kept| kept.answer.assertion == assertion && kept.of == now)?;
+            Some(nodes::Certified::Answered(kept.answer.answer.clone()))
         };
         match &self.clearances {
             Clearances::None => None,
@@ -1540,37 +1552,55 @@ impl LandedRun {
         }
     }
 
+    /// `row`, one of this run's, says what the certifying scalar said.
+    fn answer(&self, row: &mut NodeRow) {
+        if let Some(nodes::Readout::Clearance(cleared)) = &mut row.readout
+            && let Some(answer) = self.certified(row.id)
+        {
+            cleared.answer = answer;
+        }
+    }
+
     /// **The answers of this landing that `next` may go on saying**: each
     /// to a clearance whose content key is the same in both runs, so its
-    /// bounds and everything it reads are ([`ContentKey`]). A name is no
+    /// bounds and everything it reads are ([`ContentKey`]), or that `next`
+    /// has not got to, for a later landing to say. A name is no
     /// part of that key, so a rename keeps them, and an answer kept says
     /// the old name until the new one is in.
     ///
     /// [`ContentKey`]: pncad::document::Evaluation
-    fn answers_kept(
-        &self,
-        doc: &Doc<ProfileProgram>,
-        next: &Evaluation<f64>,
-    ) -> Vec<pncad::analysis::ClearanceAnswer> {
+    fn answers_kept(&self, doc: &Doc<ProfileProgram>, next: &Evaluation<f64>) -> Vec<KeptAnswer> {
         if self.doc.id() != doc.id() {
             return Vec::new();
         }
         let answers = match &self.clearances {
-            Clearances::Settled(answers) => answers,
-            Clearances::Certifying | Clearances::Stopped | Clearances::NotRun => &self.kept,
+            Clearances::Settled(answers) => (answers.iter())
+                .filter_map(|answer| {
+                    Some(KeptAnswer {
+                        of: asked_of(&self.evaluation, answer.assertion)?,
+                        answer: answer.clone(),
+                    })
+                })
+                .collect(),
+            Clearances::Certifying | Clearances::Stopped | Clearances::NotRun => self.kept.clone(),
             Clearances::None | Clearances::OutOfBudget(_) => return Vec::new(),
         };
-        // One with no value keeps no answer.
-        let key = |run: &Evaluation<f64>, id| run.stand(id).ok().map(|stand| stand.content_key());
-        answers
-            .iter()
-            .filter(|a| {
-                key(next, a.assertion)
-                    .is_some_and(|now| key(&self.evaluation, a.assertion) == Some(now))
+        (answers.into_iter())
+            .filter(|kept| {
+                let assertion = kept.answer.assertion;
+                crate::world::is_owed(next, assertion) || asked_of(next, assertion) == Some(kept.of)
             })
-            .cloned()
             .collect()
     }
+}
+
+/// What `run` asks by the requirement `assertion`: its content, `None` where
+/// it has no value.
+fn asked_of(
+    run: &Evaluation<f64>,
+    assertion: RecipeNodeId,
+) -> Option<editor_core::eval::ContentKey> {
+    run.stand(assertion).ok().map(|stand| stand.content_key())
 }
 
 /// **A landing's clearance answers**: none owed, owed, or in.
@@ -1582,7 +1612,8 @@ impl LandedRun {
 enum Clearances {
     /// The document holds no clearance requirement.
     None,
-    /// The certify seam is answering this landing.
+    /// The certify seam is answering this landing, or will answer the whole
+    /// one that it is on the way to.
     Certifying,
     /// The next request stopped the certify job before it answered: the
     /// landing stands, and nothing is certifying it.
@@ -1694,10 +1725,10 @@ impl core::fmt::Debug for LandedRun {
     }
 }
 
-/// **An answer a landing owes**, run at rest on its own seam and settled
+/// **An answer that follows its landing**, run at rest on its own seam and settled
 /// into the landing under its generation ([`DocSession::settle`]).
 #[derive(Debug)]
-pub enum Owed {
+pub enum LateAnswer {
     /// The product, and the checks at rest over it.
     Checks(CheckDone),
     /// The coincidence door's findings.
@@ -3369,11 +3400,9 @@ impl DocSession {
         // A clearance row reads what the certifying scalar said
         // ([`LandedRun::certified`]).
         for row in &mut rows {
-            let Some(nodes::Readout::Clearance(cleared)) = &mut row.readout else {
-                continue;
-            };
-            if let Some(answer) = run.certified(row.id) {
-                cleared.answer = answer;
+            // One this run has not got to says what it said before.
+            if run.owed(row.id).is_none() {
+                run.answer(row);
             }
         }
         // An offer acts on the COMMITTED document, so it is read
@@ -3508,7 +3537,7 @@ impl DocSession {
     /// wants the run before that one's calls this first.
     pub fn settle_checks(&mut self) {
         while let Some(done) = self.checker.poll() {
-            self.settle(Owed::Checks(done));
+            self.settle(LateAnswer::Checks(done));
         }
     }
 
@@ -3536,11 +3565,11 @@ impl DocSession {
         // The checks before the door, whose job they hand on.
         self.settle_checks();
         while let Some(done) = self.door.poll() {
-            self.settle(Owed::Door(done));
+            self.settle(LateAnswer::Door(done));
         }
         self.ask_the_door();
         while let Some(done) = self.certifier.poll() {
-            self.settle(Owed::Certify(done));
+            self.settle(LateAnswer::Certify(done));
         }
         if let Some(report) = self.ranger.poll() {
             self.take_range(report);
@@ -3555,11 +3584,11 @@ impl DocSession {
     /// rows — and only into that landing: an answer for a landing since replaced, or one the next request
     /// canceled, is dropped, and a second answer for one already settled
     /// is dropped too.
-    pub fn settle(&mut self, owed: Owed) {
-        let generation = match &owed {
-            Owed::Checks(done) => done.generation,
-            Owed::Door(done) => done.generation,
-            Owed::Certify(done) => done.generation,
+    pub fn settle(&mut self, answer: LateAnswer) {
+        let generation = match &answer {
+            LateAnswer::Checks(done) => done.generation,
+            LateAnswer::Door(done) => done.generation,
+            LateAnswer::Certify(done) => done.generation,
         };
         let Some(run) = self
             .derived
@@ -3571,8 +3600,8 @@ impl DocSession {
             return;
         };
         run.settled += 1;
-        match owed {
-            Owed::Checks(done) => {
+        match answer {
+            LateAnswer::Checks(done) => {
                 let Some(ProductRead { body, checks }) = done.read.filter(|_| run.gather.is_none())
                 else {
                     return;
@@ -3599,7 +3628,7 @@ impl DocSession {
                 run.door = door;
                 self.ask_the_door();
             }
-            Owed::Door(done) => {
+            LateAnswer::Door(done) => {
                 if let (Some(report), Ok(findings)) = (run.checks.as_mut(), done.findings)
                     && report.pending.contains(&CheckId::UnprovenCoincidence)
                 {
@@ -3607,7 +3636,7 @@ impl DocSession {
                     run.door = None;
                 }
             }
-            Owed::Certify(done) => {
+            LateAnswer::Certify(done) => {
                 if matches!(run.clearances, Clearances::Certifying) {
                     run.clearances = match done.answers {
                         Ok(answers) => Clearances::Settled(answers),
@@ -3713,8 +3742,6 @@ impl DocSession {
         if contradicts_the_read(&self.store, &doc, &evaluation) {
             self.reread_store(None);
         }
-        // Only a document that instantiates a part has a part to name.
-        let names_parts = instantiates_a_part(&doc);
         // **The picture lands and its checks follow it**: the product is
         // gathered and checked at rest, and until that settles the report
         // reads every check pending ([`DocSession::settle`]).
@@ -3735,45 +3762,22 @@ impl DocSession {
         if !states_a_clearance(&doc) {
             self.certifier.forget();
         }
-        let clearances = if holds_a_clearance(&evaluation) {
+        let landed = self.lands_as(
+            (done.generation, &doc, &evaluation),
+            Reach::Whole,
+            crate::pickindex::LastDrawn::default(),
+        );
+        if matches!(landed.clearances, Clearances::Certifying) {
             self.certifier.submit(CertifyRequest {
                 generation: done.generation,
                 doc: Arc::clone(&doc),
                 resolver: evaluation.parts_as_read(),
                 tol: self.tol,
             });
-            Clearances::Certifying
-        } else {
-            Clearances::None
-        };
-        let kept = match (&clearances, &self.derived.landed) {
-            (Clearances::Certifying, Some(before)) => before.answers_kept(&doc, &evaluation),
-            _ => Vec::new(),
-        };
+        }
         self.on_its_way = None;
-        let part = self.next_part(self.generation);
-        self.derived.whole = Some(Arc::clone(&evaluation));
-        // The landed pair and its verdicts become the session's as ONE
-        // value, which is the same value `Derived::none` clears.
-        self.derived.landed = Some(Arc::new(LandedRun {
-            standing: crate::world::RunStanding::of(&evaluation),
-            evaluation,
-            doc: Arc::clone(&doc),
-            generation: done.generation,
-            gather: None,
-            checks: Some(owed_report(&doc)),
-            checks_refused: None,
-            names_parts,
-            clearances,
-            kept,
-            door: None,
-            settled: 0,
-            reach: Reach::Whole,
-            before: Arc::default(),
-            had: Arc::default(),
-            last: crate::pickindex::LastDrawn::default(),
-            part,
-        }));
+        self.derived.whole = Some(evaluation);
+        self.derived.landed = Some(Arc::new(landed));
         // **The second prune** (DI5): whether a free-move gesture's copy
         // still evaluates is asked here, of the evaluation and the
         // document it answers, rather than when the edit committed. A
@@ -3915,14 +3919,16 @@ impl DocSession {
                 return Some(row.clone());
             }
             let node = landed.doc.node(id).filter(|node| nodes::has_row(node))?;
-            Some(nodes::row(
+            let mut row = nodes::row(
                 &landed.doc,
                 index,
                 id,
                 node,
                 Some(&landed.evaluation),
                 self.part_files(),
-            ))
+            );
+            landed.answer(&mut row);
+            Some(row)
         };
         Arc::new(
             (run.order().iter())
@@ -3930,6 +3936,61 @@ impl DocSession {
                 .filter_map(|&id| Some((id, said(id)?)))
                 .collect(),
         )
+    }
+
+    /// **What `evaluation` of `doc` lands as**, having got to `reach`, `last`
+    /// drawn of the nodes it has no result for: with the verdicts that follow
+    /// it still owed, or never to come ([`Reach`]).
+    fn lands_as(
+        &self,
+        (generation, doc, evaluation): (
+            Generation,
+            &Arc<Doc<ProfileProgram>>,
+            &Arc<Evaluation<f64>>,
+        ),
+        reach: Reach,
+        last: crate::pickindex::LastDrawn,
+    ) -> LandedRun {
+        let clearances = match &reach {
+            Reach::Whole if holds_a_clearance(evaluation) => Clearances::Certifying,
+            Reach::Whole => Clearances::None,
+            _ if !states_a_clearance(doc) => Clearances::None,
+            Reach::Stopped(_) => Clearances::NotRun,
+            Reach::OnItsWay(_) | Reach::Overtaken(_) | Reach::OvertakenWhole => {
+                Clearances::Certifying
+            }
+        };
+        let kept = match (&clearances, &self.derived.landed) {
+            (Clearances::None, _) | (_, None) => Vec::new(),
+            (_, Some(before)) => before.answers_kept(doc, evaluation),
+        };
+        let checks = match reach {
+            Reach::Stopped(_) => None,
+            _ => Some(owed_report(doc)),
+        };
+        let before = match &reach {
+            Reach::OnItsWay(run) | Reach::Overtaken(run) => self.said_before(generation, run),
+            Reach::Stopped(_) | Reach::Whole | Reach::OvertakenWhole => Arc::default(),
+        };
+        LandedRun {
+            standing: last.standing(doc, evaluation),
+            evaluation: Arc::clone(evaluation),
+            doc: Arc::clone(doc),
+            generation,
+            gather: None,
+            checks,
+            checks_refused: None,
+            names_parts: instantiates_a_part(doc),
+            clearances,
+            kept,
+            door: None,
+            settled: 0,
+            before,
+            had: (reach.run()).map_or_else(Arc::default, |run| self.had_before(generation, run)),
+            last,
+            part: self.next_part(generation),
+            reach,
+        }
     }
 
     /// **Lands the shown document's run as far as it has got**, or what one
@@ -3968,51 +4029,20 @@ impl DocSession {
                 (evaluation, reach)
             }
         };
-        let (last, before) = match &reach {
-            Reach::OnItsWay(run) | Reach::Overtaken(run) => {
-                (last.while_it_goes_on(), self.said_before(generation, run))
-            }
+        if overtaken && self.derived.names == Names::Landed {
+            // The run named by was of the document shown, and this is not.
+            self.derived.names = Names::Abstain;
+        }
+        let last = match &reach {
+            Reach::OnItsWay(_) | Reach::Overtaken(_) => last.while_it_goes_on(),
             // Nothing works out what a stopped run has no result for: its
             // place is its inputs'.
             Reach::Stopped(_) | Reach::Whole | Reach::OvertakenWhole => {
-                (crate::pickindex::LastDrawn::default(), Arc::default())
+                crate::pickindex::LastDrawn::default()
             }
         };
-        let had = (reach.run()).map_or_else(Arc::default, |run| self.had_before(generation, run));
-        // Nothing checks a stopped run, nor certifies it.
-        let stopped = matches!(reach, Reach::Stopped(_));
-        if overtaken {
-            // The run named by was of the document shown, and this is not.
-            if self.derived.names == Names::Landed {
-                self.derived.names = Names::Abstain;
-            }
-        }
-        let kept = (self.derived.landed.as_ref())
-            .map_or_else(Vec::new, |before| before.answers_kept(&doc, &evaluation));
-        let clearances = match states_a_clearance(&doc) {
-            true if stopped => Clearances::NotRun,
-            true => Clearances::Certifying,
-            false => Clearances::None,
-        };
-        self.derived.landed = Some(Arc::new(LandedRun {
-            standing: last.standing(&doc, &evaluation),
-            last,
-            before,
-            had,
-            evaluation,
-            generation,
-            gather: None,
-            checks: (!stopped).then(|| owed_report(&doc)),
-            checks_refused: None,
-            names_parts: instantiates_a_part(&doc),
-            clearances,
-            kept,
-            door: None,
-            settled: 0,
-            reach,
-            part: self.next_part(generation),
-            doc,
-        }));
+        let landed = self.lands_as((generation, &doc, &evaluation), reach, last);
+        self.derived.landed = Some(Arc::new(landed));
         self.measure_inserts();
     }
 
@@ -4022,7 +4052,8 @@ impl DocSession {
     /// that takes longer than its steps is drawn by these alone.
     ///
     /// One of a document that the person has left
-    /// ([`Self::forward_from`]), or older than what is landed, is
+    /// ([`Self::forward_from`]), or that has a node deleted since, or older
+    /// than what is landed, is
     /// [`Landing::Stale`], and so is any where runs are shown whole.
     fn land_overtaken(&mut self, done: crate::evalseam::EvalSeen) -> Landing {
         let landed = self.landed_generation();
@@ -4032,6 +4063,7 @@ impl DocSession {
         if self.shows_part_way.is_none()
             || done.generation < self.forward_from
             || landed.is_some_and(|landed| done.generation < landed)
+            || (done.doc.ids().iter()).any(|&node| self.doc().node(node).is_none())
         {
             return Landing::Stale;
         }

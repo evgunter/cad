@@ -269,7 +269,7 @@ fn a_block_is_drawn_and_picked_while_the_cut_beside_it_is_worked_out() {
     bench.frames(2);
     assert_eq!(*bench.driver.session().selection(), selected);
     assert!(
-        bench.says("which is still being worked out"),
+        bench.says("which is not worked out yet"),
         "{}",
         bench.driver.dump()
     );
@@ -415,7 +415,7 @@ fn a_tool_refuses_an_input_drawn_in_the_place_of_a_waiting_node() {
     bench.click_at(on_the_plate);
     bench.frames(2);
     assert!(
-        bench.says("which is still being worked out"),
+        bench.says("which is not worked out yet"),
         "{}",
         bench.driver.dump()
     );
@@ -512,8 +512,8 @@ fn what_reads_the_cut_waits_for_it_by_name_and_nothing_else_does() {
         let row = &graph.node_box(node).expect("a box").row;
         crate::pane::graph::status_glyph(&row.status)
     };
-    assert_eq!(glyph(bench.cut), Some("⏳"));
-    assert_eq!(glyph(of_the_cut), Some("◌"));
+    assert_eq!(glyph(bench.cut), Some("⏱"));
+    assert_eq!(glyph(of_the_cut), Some("◎"));
     assert_eq!(glyph(bench.block), Some("⏺"));
 }
 
@@ -760,6 +760,15 @@ fn the_line_of_a_leaning_extrude_waits_for_its_body() {
         slide: [len(0.005), len(0.0)],
     };
     let (doc, leaning) = inserted(&doc, leaning, tol);
+    // Something else drawn in the extrude's own space, which no edit of it
+    // reaches.
+    let space = doc.node_space(leaning).expect("its space");
+    let copy = Node::place(
+        pncad::document::BodyRead::plain(pncad::document::Operand::from(beside)),
+        pncad::document::Operand::Var(space),
+        pncad::document::stand().bundle(),
+    );
+    let (doc, beside) = inserted(&doc, copy, tol);
     bench.driver.app.session = DocSession::new(doc, tol, Box::new(bench.paced.clone()));
     bench.driver.app.picks = crate::pickcache::PickCache::inline();
     bench.driver.app.document_replaced();
@@ -790,7 +799,11 @@ fn the_line_of_a_leaning_extrude_waits_for_its_body() {
     }]);
     bench.until_held();
     bench.frames(PAST_A_GLANCE);
-    assert_eq!(bench.drawn(), [[beside].into(), [leaning].into()]);
+    assert_eq!(
+        bench.drawn(),
+        [[beside].into(), [leaning].into()],
+        "the premise"
+    );
     assert_eq!(line(&bench), 0);
     bench.paced.hold(None);
     bench.driver.settle().expect("settles");
@@ -875,4 +888,6 @@ fn what_the_product_holds_keeps_its_shade_while_it_is_worked_out() {
     assert_eq!(bench.shades(), [0].into());
 }
 
+mod around_a_landing;
+mod every_frame;
 mod which_run;

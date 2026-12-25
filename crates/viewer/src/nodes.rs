@@ -376,7 +376,8 @@ impl pncad::document::Say for Waits {
         let (node, rest) = match owed {
             Owed::Stopped => (node, "was not worked out: the evaluation was stopped"),
             Owed::Waiting { on } => (on, "is still being worked out"),
-            Owed::Running | Owed::Queued => (node, "is still being worked out"),
+            Owed::Running => (node, "is still being worked out"),
+            Owed::Queued => (node, "is still to be worked out"),
         };
         pncad::document::say!(f, by.node(node), " ", rest)
     }

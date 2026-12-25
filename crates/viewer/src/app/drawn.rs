@@ -24,10 +24,12 @@ use crate::recourse::Offer;
 use crate::session::{Current, DocSession, LandedRun};
 
 /// **How long work runs before the window says that it does**, in seconds:
-/// quicker than that, a mark of it would only blink.
-pub(super) const MARK_AFTER: f64 = 0.25;
+/// before the picture marks a body as one from before the document as it
+/// stands, and before a badge says pending. Quicker than that, a mark would
+/// only blink.
+pub(super) const GLANCE: f64 = 0.2;
 
-/// A wait, for a mark to say once it is long ([`MARK_AFTER`]).
+/// A wait, for a mark to say once it is long ([`GLANCE`]).
 #[derive(Clone, Copy, Debug, Default)]
 struct Wait {
     since: Option<f64>,
@@ -39,13 +41,13 @@ impl Wait {
     /// starts again at every step are one wait.
     fn is_long(&mut self, waits: bool, now: f64) -> bool {
         self.since = waits.then(|| self.since.unwrap_or(now));
-        self.since.is_some_and(|since| now - since >= MARK_AFTER)
+        self.since.is_some_and(|since| now - since >= GLANCE)
     }
 
     /// How long until the mark is due, where one is.
     fn due(&self, now: f64) -> Option<f64> {
         self.since
-            .map(|since| since + MARK_AFTER - now)
+            .map(|since| since + GLANCE - now)
             .filter(|left| *left > 0.0)
     }
 }
@@ -128,11 +130,6 @@ pub(super) struct Drawn {
     /// The time of this frame.
     now: f64,
 }
-
-/// **How long a body from before the document as it stands is drawn before
-/// it is marked as one**, in seconds, and the words that go with it: an
-/// edit worked out within it changes the body and no mark.
-pub(super) const GLANCE: f64 = 0.2;
 
 impl Drawn {
     /// The index the picture is made of.
