@@ -331,83 +331,213 @@ pub fn members_shown(
     Some((count, (0..count).filter(shows).collect()))
 }
 
+/// How many members the family has that `var` reads; `None` where it reads
+/// none.
+pub fn member_count(doc: &Doc<ProfileProgram>, var: VarId) -> Option<u32> {
+    family_read(doc, var).map(|(_, count)| count)
+}
+
 /// Whether `var` reads a family, whole or a half of each member.
 pub fn is_a_family(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     family_read(doc, var).is_some()
 }
 
-/// **`entries`, those of `list`, with the members `at` of the family `var`
-/// back in**, `is_it` saying which reads are of it: the entry that leaves
-/// one out leaves it out no more, and one that no entry leaves out is an
-/// entry of its own after the rest. A key of that family whose value names no
-/// member any more, since the count came down, goes with them.
-pub fn with_members(
+/// **The member of the family `var` that the placement `placement` copies**,
+/// by its place in the family; `None` for one that copies something else, the
+/// whole family, or a member for each of its own.
+pub fn member_copied(
     doc: &Doc<ProfileProgram>,
-    (list, entries): (RecipeNodeId, Vec<Entry>),
-    (var, at): (VarId, &BTreeSet<u32>),
-    is_it: &dyn Fn(VarId) -> bool,
-) -> Vec<Rewritten> {
-    let node = doc.operation_of(doc.through_sources(var).read);
-    let mut absent = at.clone();
-    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let mut written = entry.written;
-        if is_it(entry.reads.read().read) {
-            let mut stays = |key: &Vec<VarId>| {
-                let member = node
-                    .and_then(|node| crate::world::members_read(doc, list, node, key))
-                    .and_then(|members| members.first().copied());
-                match member {
-                    Some(member) => !absent.remove(&member),
-                    // Without a value it says nothing, and is left alone.
-                    None => key.iter().any(|&index| doc.count_at(index, None).is_none()),
-                }
-            };
-            let stays: Vec<bool> = entry.reads.left_out().iter().map(&mut stays).collect();
-            for entry in [&mut written.kept, &mut written.afresh] {
-                if let Spell::All { less, .. } = entry {
-                    let mut stays = stays.iter();
-                    less.retain(|_| stays.next().copied().unwrap_or(true));
-                }
-            }
-        }
-        out.push(written);
+    var: VarId,
+    placement: RecipeNodeId,
+) -> Option<u32> {
+    let (family, _) = family_read(doc, var)?;
+    let Some(Node::Place { source, .. }) = doc.node(placement) else {
+        return None;
+    };
+    let copied = crate::world::shown_by(doc, placement, source.read, &source.at)?;
+    if copied.node != family.node || copied.piece.is_some() {
+        return None;
     }
-    let absent = absent.into_iter();
-    out.extend(absent.filter_map(|at| member_alone(doc, var, at)));
-    out
+    match &copied.covers {
+        Covers::Only(bodies) => match Vec::from_iter(bodies)[..] {
+            [&body] if family.covers.covers(body) => member_at(doc, var, body),
+            _ => None,
+        },
+        Covers::AllBut(_) => None,
+    }
 }
 
-/// The entry that reads member `at` of the family `var` and no other.
-fn member_alone(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<Rewritten> {
-    let node = doc.operation_of(doc.through_sources(var).read)?;
-    let key = crate::world::members_of(doc, node)?
+/// What the index key `key`, read by `list`, names of a family.
+enum Named {
+    /// The member at this place.
+    Member(u32),
+    /// No member, though each index has a value: the count came down.
+    Gone,
+    /// An index has no value in the list, or one for each of its members.
+    Unsaid,
+}
+
+fn named_by(
+    doc: &Doc<ProfileProgram>,
+    list: RecipeNodeId,
+    family: RecipeNodeId,
+    key: &[VarId],
+) -> Named {
+    match crate::world::members_read(doc, list, family, key).as_deref() {
+        Some(&[member]) => Named::Member(member),
+        Some(_) => Named::Unsaid,
+        None if key.iter().any(|&at| doc.count_at(at, None).is_none()) => Named::Unsaid,
+        None => Named::Gone,
+    }
+}
+
+/// The operation that makes the family `var` reads.
+fn family_of(doc: &Doc<ProfileProgram>, var: VarId) -> Option<RecipeNodeId> {
+    doc.operation_of(doc.through_sources(var).read)
+}
+
+/// Whether one of `entries`, those of `list`, reads a member that the family
+/// `var` does not have any more: that entry fails the list. `is_it` says
+/// which reads are of the family.
+pub fn names_a_member_gone(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, &[Entry]),
+    var: VarId,
+    is_it: &dyn Fn(VarId) -> bool,
+) -> bool {
+    family_of(doc, var).is_some_and(|family| {
+        let mut its = entries.iter().filter(|entry| is_it(entry.var()));
+        its.any(|entry| {
+            entry.is_member()
+                && matches!(
+                    named_by(doc, list, family, &entry.reads.read().at),
+                    Named::Gone
+                )
+        })
+    })
+}
+
+/// `entry` with those of its left-out keys that `stays` answers to.
+fn keeping(mut entry: Rewritten, stays: &[bool]) -> Rewritten {
+    for entry in [&mut entry.kept, &mut entry.afresh] {
+        if let Spell::All { less, .. } = entry {
+            let mut stays = stays.iter();
+            less.retain(|_| stays.next().copied().unwrap_or(true));
+        }
+    }
+    entry
+}
+
+/// **`entries`, those of `list`, with member `at` of the family `var` back
+/// in**, `is_it` saying which reads are of it: the entry that leaves it out
+/// leaves it out no more, and one that no entry leaves out is an entry of its
+/// own after the rest. What names a member that the family does not have any
+/// more goes with it, a key or an entry. `None` where no entry spells the
+/// member.
+pub fn with_member(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, Vec<Entry>),
+    (var, at): (VarId, u32),
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<Vec<Rewritten>> {
+    let family = family_of(doc, var)?;
+    let mut absent = true;
+    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len() + 1);
+    for entry in entries {
+        if !is_it(entry.var()) {
+            out.push(entry.written);
+            continue;
+        }
+        if entry.is_member()
+            && matches!(
+                named_by(doc, list, family, &entry.reads.read().at),
+                Named::Gone
+            )
+        {
+            continue;
+        }
+        let stays = |key: &Vec<VarId>| match named_by(doc, list, family, key) {
+            Named::Member(member) if member == at => {
+                absent = false;
+                false
+            }
+            Named::Member(_) | Named::Unsaid => true,
+            Named::Gone => false,
+        };
+        let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
+        out.push(keeping(entry.written, &stays));
+    }
+    if absent {
+        out.push(member_alone(doc, var, at)?);
+    }
+    Some(out)
+}
+
+/// **`entries`, those of `list`, with the family `var` as one entry less the
+/// members `less`**, `is_it` saying which reads are of it: so the list
+/// follows the family's count. It stands where the first entry of the family
+/// did, and the entries of the members go into it, with any that names one
+/// the family does not have any more. An entry that reads a member for each
+/// of the list's own stays as it is. `None` where a member has no key.
+pub fn with_the_family(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, Vec<Entry>),
+    (var, less): (VarId, &BTreeSet<u32>),
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<Vec<Rewritten>> {
+    let family = family_of(doc, var)?;
+    let goes_in = |entry: &Entry| {
+        is_it(entry.var())
+            && !(entry.is_member()
+                && matches!(
+                    named_by(doc, list, family, &entry.reads.read().at),
+                    Named::Unsaid
+                ))
+    };
+    // The family's own entry keeps the keys of the members still left out as
+    // they were written, and those that say nothing here.
+    let own = entries
+        .iter()
+        .find(|entry| goes_in(entry) && entry.reads.is_splice());
+    let mut left = less.clone();
+    let written = match own {
+        Some(entry) => {
+            let stays = |key: &Vec<VarId>| match named_by(doc, list, family, key) {
+                Named::Member(member) => left.remove(&member),
+                Named::Unsaid => true,
+                Named::Gone => false,
+            };
+            let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
+            keeping(entry.written.clone(), &stays)
+        }
+        None => Entry::of(doc, var).written,
+    };
+    let members = crate::world::members_of(doc, family)?;
+    let keys: Vec<Vec<i64>> = left
+        .into_iter()
+        .map(|at| members.get(usize::try_from(at).ok()?).cloned())
+        .collect::<Option<_>>()?;
+    let mut written = Some(written.leaving_out(&keys));
+    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len() + 1);
+    for entry in entries {
+        if goes_in(&entry) {
+            out.extend(written.take());
+        } else {
+            out.push(entry.written);
+        }
+    }
+    out.extend(written);
+    Some(out)
+}
+
+/// The entry that reads member `at` of the family `var` and no other; `None`
+/// where the family has no such member.
+pub fn member_alone(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<Rewritten> {
+    let key = crate::world::members_of(doc, family_of(doc, var)?)?
         .into_iter()
         .nth(usize::try_from(at).ok()?)?;
     let index = key.into_iter().map(Formula::count).collect();
     Some(Spell::One(BodyRead::indexed(written_out(doc, var), index)).into())
-}
-
-/// **`entries` with member `at` of the family `var` alone in the place of
-/// each entry that `is_it` answers to**, once: what a list says of a family
-/// that came in for one of its members.
-pub fn with_that_member_alone(
-    doc: &Doc<ProfileProgram>,
-    entries: Vec<Entry>,
-    (var, at): (VarId, u32),
-    is_it: &dyn Fn(VarId) -> bool,
-) -> Vec<Rewritten> {
-    let mut alone = member_alone(doc, var, at);
-    entries
-        .into_iter()
-        .filter_map(|entry| {
-            if is_it(entry.var()) {
-                alone.take()
-            } else {
-                Some(entry.written)
-            }
-        })
-        .collect()
 }
 
 /// **`entries`, those of `list`, without member `at` of the family that

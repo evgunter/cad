@@ -29,7 +29,7 @@ use super::{
 };
 use crate::evalseam::{Trial, TrialRequest, TrialService};
 use crate::generation::{Moment, RunMemo, Settled, Waits};
-use crate::group::{self, Group, InWorld, Listed, NoOnePress, Replaced, Rewrite};
+use crate::group::{self, Asked, Brings, Group, InWorld, Listed, NoOnePress, Replaced, Rewrite};
 use crate::lists::{self, Entry};
 use crate::recourse::{
     Answered, Answers, Bend, BendAsked, BendLeaves, BodyAsked, Found, ProductAct, Question,
@@ -141,11 +141,24 @@ enum Door {
     Group(Box<Group>),
     /// Any other body: placed into the world by the identity bundle.
     Place(VarId),
+    /// One member of a family: an entry of that member, once the placement
+    /// that makes the family is in the world.
+    Member {
+        /// The family.
+        family: VarId,
+        /// The member's place.
+        at: u32,
+        /// The placement to move there, for a family outside the world.
+        moves: Option<RecipeNodeId>,
+    },
 }
 
 impl Door {
     /// The branch the body `read` names takes in `doc`, `product` what
-    /// the product reads.
+    /// the product lists.
+    ///
+    /// **It is of what is `asked` for**: one member of a family, or all of
+    /// it that nothing else shows, and what it answers brings that.
     ///
     /// **A body joins the product once.** Where the product reads it in
     /// the world, or a world copy of it, the door refuses
@@ -156,8 +169,8 @@ impl Door {
     fn of(
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
-        product: &[VarId],
-        read: VarId,
+        product: &[Entry],
+        (read, asked): (VarId, Asked),
     ) -> Result<Self, Refusal> {
         let not_a_body = || Refusal::NotABodyRead {
             read: Box::new(Operand::Var(read)),
@@ -169,19 +182,35 @@ impl Door {
             through.read
         };
         let node = doc.operation_of(body).ok_or_else(not_a_body)?;
-        let in_product = |copy: VarId| {
-            product
-                .iter()
-                .any(|&held| world::same_body(doc, held, copy))
+        let reads = reads_of(product);
+        // By an entry of its own, and not by a group's.
+        let in_product = |var: VarId| {
+            group::listed_by(doc, product, var).is_some_and(|listed| listed.group().is_none())
         };
         let already = |node| {
             Err(Refusal::InTheProduct {
                 copy: doc.spoken(node),
             })
         };
+        let member = match asked {
+            Asked::Member(at) if lists::is_a_family(doc, body) => Some(at),
+            _ => None,
+        };
+        // Of a family that other bodies stand for, member by member, there is
+        // nothing to add.
+        if asked == Asked::Whole
+            && let Some(count) = lists::member_count(doc, body)
+            && (0..count).all(|at| group::stand_elsewhere(doc, standing, body).contains(&at))
+        {
+            return already(node);
+        }
         if doc.space_of(body) == Some(VarId::WORLD) {
             if !in_product(body) {
-                return Ok(Self::Add(body));
+                return Ok(member.map_or(Self::Add(body), |at| Self::Member {
+                    family: body,
+                    at,
+                    moves: None,
+                }));
             }
             // A copy of a body others are mated to since: they join it.
             let placement = group::drawn_as(doc, body).and_then(|drawn| doc.operation_of(drawn));
@@ -191,7 +220,13 @@ impl Door {
             if let Some(source) = source
                 && let Some(placement) = placement
             {
-                match Group::of(doc, standing, source, product, Some(placement)) {
+                match Group::of(
+                    doc,
+                    standing,
+                    (source, Asked::AsListed),
+                    &reads,
+                    Some(placement),
+                ) {
                     Ok(Some(group)) if group.in_world == InWorld::OfOneMember(placement) => {
                         has_values(doc, standing, &group)?;
                         return Ok(Self::Group(Box::new(group)));
@@ -208,14 +243,13 @@ impl Door {
             }
             return already(node);
         }
-        let group =
-            Group::of(doc, standing, read, product, None).map_err(|held| no_press(doc, held))?;
+        let group = Group::of(doc, standing, (read, asked), &reads, None)
+            .map_err(|held| no_press(doc, held))?;
         if let Some(group) = group {
             has_values(doc, standing, &group)?;
             return match &group.in_world {
                 InWorld::Copies { one, .. }
-                    if group.is_written()
-                        && !product.iter().any(|&held| group.holds(doc, held)) =>
+                    if group.is_written() && !reads.iter().any(|&held| group.holds(doc, held)) =>
                 {
                     if in_product(*one) {
                         already(doc.operation_of(*one).unwrap_or(node))
@@ -226,6 +260,15 @@ impl Door {
                 InWorld::Nowhere | InWorld::Copies { .. } | InWorld::OfOneMember(_) => {
                     Ok(Self::Group(Box::new(group)))
                 }
+            };
+        }
+        if let Some(at) = member
+            && let Some(copy) = group::world_body_of_member(doc, product, (body, at))
+        {
+            return if in_product(copy) {
+                already(doc.operation_of(copy).unwrap_or(node))
+            } else {
+                Ok(Self::Add(copy))
             };
         }
         let world_copies = world::world_copies_of_read(doc, &Operand::Var(body));
@@ -240,10 +283,20 @@ impl Door {
             return Ok(Self::Add(copy));
         }
         let placement = group::drawn_as(doc, body).and_then(|drawn| doc.operation_of(drawn));
+        // A family stays where it is while the world has a copy of one of its
+        // members, which would stand where that member does.
         if let Some(placement) = placement
+            && group::member_copies(doc, body).is_empty()
             && let Some(copy) = world::movable_into_world(doc, placement)
         {
-            return Ok(Self::IntoWorld { placement, copy });
+            return Ok(match member {
+                Some(at) => Self::Member {
+                    family: copy,
+                    at,
+                    moves: Some(placement),
+                },
+                None => Self::IntoWorld { placement, copy },
+            });
         }
         super::placeable(doc, &Operand::Var(body))?;
         Ok(Self::Place(body))
@@ -251,10 +304,10 @@ impl Door {
 
     /// This door, where it would place a family: no one placement copies
     /// that, so a `⊔` of it comes in as a group.
-    fn of_one_body(self, doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Self {
+    fn of_one_body(self, doc: &Doc<ProfileProgram>, standing: &RunStanding, asked: Asked) -> Self {
         match self {
             Self::Place(body) if lists::is_a_family(doc, body) => {
-                Group::of_one(doc, standing, body)
+                Group::of_one(doc, standing, body, asked)
                     .map_or(Self::Place(body), |group| Self::Group(Box::new(group)))
             }
             door => door,
@@ -265,8 +318,12 @@ impl Door {
     /// each body it places there. None for a body that stands there.
     fn relations(&self, doc: &Doc<ProfileProgram>) -> Vec<Relation> {
         let placed = match self {
-            Self::Add(_) => Vec::new(),
-            Self::IntoWorld { placement, .. } => {
+            Self::Add(_) | Self::Member { moves: None, .. } => Vec::new(),
+            Self::IntoWorld { placement, .. }
+            | Self::Member {
+                moves: Some(placement),
+                ..
+            } => {
                 return vec![Relation::Move {
                     placement: *placement,
                     into: VarId::WORLD,
@@ -292,7 +349,7 @@ impl Door {
     fn says(&self, doc: &Doc<ProfileProgram>, (read, body): (VarId, Option<u32>)) -> String {
         let member = group::member_said(doc, read, body);
         let then = match self {
-            Self::Add(_) => {
+            Self::Add(_) | Self::Member { .. } => {
                 let of = member.unwrap_or_else(|| group::named(doc, &[read]));
                 format!("add {of} to the product")
             }
@@ -300,18 +357,20 @@ impl Door {
                 Some(member) => format!("add {member} to the product"),
                 None => "add to the product".to_owned(),
             },
-            Self::Group(group) => added_as_one(doc, group, (read, body)),
+            Self::Group(group) => added_as_one(doc, group),
         };
         let relations = self.relations(doc);
         match self {
             Self::Group(group) => {
+                // What the world holds of the group already is not placed.
+                let gained = matches!(group.in_world, InWorld::Copies { .. });
                 let named = |of: &BodyRead<Formula>| match world::read_var(doc, &of.read) {
-                    Some(var) => group.said(doc, &[var], (read, body)),
+                    Some(var) => group.said(doc, &[var], gained),
                     None => crate::nodes::said_in(doc, &crate::combine::operand_said(doc, of)),
                 };
                 crate::combine::into_words_naming(doc, &relations, &then, &named)
             }
-            Self::Add(_) | Self::IntoWorld { .. } | Self::Place(_) => {
+            Self::Add(_) | Self::IntoWorld { .. } | Self::Place(_) | Self::Member { .. } => {
                 crate::combine::into_words(doc, &relations, &then)
             }
         }
@@ -346,7 +405,7 @@ fn members_placed(
 
 /// What a press on `group` does to the product, once its bodies are in the
 /// world.
-fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group, asked: (VarId, Option<u32>)) -> String {
+fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
     let product = world::product_reads(doc);
     let held = matches!(&group.in_world, InWorld::Copies { one, .. }
         if product.contains(one));
@@ -373,7 +432,7 @@ fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group, asked: (VarId, Option<
     let mut words = if added == group.entering(doc) {
         format!("add to the product{changed}")
     } else {
-        let added = group.said(doc, &added, asked);
+        let added = group.said(doc, &added, held);
         format!("add {added} to the product{changed}")
     };
     if !swapped.is_empty() {
@@ -443,21 +502,23 @@ impl Bench {
                 }
                 let read = read_of(doc, *node, *body)?;
                 match Way::of(doc, &self.standing, read, *body) {
-                    Way::Back(listed, members) => {
-                        self.staged_edits(|run| put_back(run, read, &listed, &members))
+                    Way::Back(listed, asked, members) => {
+                        self.staged_edits(|run| put_back(run, read, &listed, asked, &members))
                     }
-                    Way::Used => Err(Refusal::InTheProduct {
-                        copy: doc.spoken(*node),
+                    Way::There(at) => Err(Refusal::InTheProduct {
+                        copy: doc.spoken(at),
                     }),
-                    Way::Door(alone) => {
+                    Way::Door(asked) => {
                         let mut next = Some(read);
-                        self.staged_doors(press, alone, |_, _| next.take())
+                        self.staged_doors(press, asked, |_, _| next.take())
                     }
                 }
             }
-            SessionOp::ProductIntoWorld => self.staged_doors(press, None, |doc, product| {
-                world::strays_of(doc, product).first().copied()
-            }),
+            SessionOp::ProductIntoWorld => {
+                self.staged_doors(press, Asked::AsListed, |doc, product| {
+                    world::strays_of(doc, product).first().copied()
+                })
+            }
             SessionOp::TakeFromProduct { node, body } => {
                 let var = read_of(doc, *node, *body)?;
                 self.staged_edits(|run| taken_out(run, &self.standing, (*node, *body), var))
@@ -494,15 +555,13 @@ impl Bench {
     }
 
     /// The product door on each body `next` names, given the document and
-    /// what the product reads as each act leaves them, one action. The
-    /// slot is written once, after the last: a `⊔` over bodies in two
-    /// spaces is never written on the way. `alone` is the member that an add
-    /// is of, of a family that the product does not list: of what the door
-    /// brings of that family, it alone stays ([`member_brought`]).
+    /// what the product reads as each act leaves them, one action, `asked`
+    /// for as much of each. The slot is written once, after the last: a `⊔`
+    /// over bodies in two spaces is never written on the way.
     fn staged_doors(
         &self,
         press: Press<'_>,
-        alone: Option<u32>,
+        asked: Asked,
         mut next: impl FnMut(&Doc<ProfileProgram>, &[VarId]) -> Option<VarId>,
     ) -> Result<Option<Staged>, Refusal> {
         let mut moved = Moved::default();
@@ -510,31 +569,50 @@ impl Bench {
         let staged = self.staged_edits(|run| {
             let was = lists::of_the_product(run.doc());
             let mut product = was.clone();
-            let mut brought = None;
+            // The one member asked for, which only a list reads.
+            let mut alone = None;
             while let Some(read) = next(run.doc(), &reads_of(&product)) {
-                let door = Door::of(run.doc(), &self.standing, &reads_of(&product), read)?;
+                let mut door = Door::of(run.doc(), &self.standing, &product, (read, asked))?;
+                // The members a group's list is to have of the family go in
+                // it, and then the group comes in as it is written.
+                if let Door::Group(group) = &door
+                    && let Some(brings) = &group.brings
+                {
+                    brought_back(run, brings, asked)?;
+                    door = Door::of(run.doc(), &self.standing, &product, (read, asked))?;
+                }
                 let places = matches!(door, Door::Add(_) | Door::Place(_));
-                let mut listed = false;
                 let of_members = |entry: &Entry| entry.var() == read && entry.is_member();
+                if let Door::Member { family, at, moves } = door {
+                    if let Some(placement) = moves {
+                        self.write_into_world(run, placement)?;
+                    }
+                    let entry = lists::member_alone(run.doc(), family, at);
+                    alone = Some(entry.ok_or(Refusal::NotBroughtIn { body: read })?);
+                    continue;
+                }
                 product = if places && product.iter().any(of_members) {
                     members_placed(run, product, of_members)?
                 } else {
-                    let door = door.of_one_body(run.doc(), &self.standing);
-                    listed = matches!(&door, Door::Group(group) if group.lists(run.doc(), read));
-                    self.write_door(run, door, read, product, press, (&mut moved, &mut seed))?
+                    let door = door.of_one_body(run.doc(), &self.standing, asked);
+                    self.write_door(
+                        run,
+                        door,
+                        (read, asked),
+                        product,
+                        press,
+                        (&mut moved, &mut seed),
+                    )?
                 };
                 if world::strays_of(run.doc(), &reads_of(&product)).contains(&read) {
                     return Err(Refusal::NotBroughtIn { body: read });
                 }
-                brought = Some((read, listed));
             }
-            if product != was {
-                product_written(run, product)?;
+            if product == was && alone.is_none() {
+                return Ok(());
             }
-            match (brought, alone) {
-                (Some((read, listed)), Some(at)) => member_brought(run, read, at, listed),
-                _ => Ok(()),
-            }
+            let list = product.into_iter().map(|entry| entry.written);
+            lists::write_product(run, list.chain(alone).collect()).map_err(refused)
         })?;
         Ok(staged.map(|staged| Staged {
             moved,
@@ -565,7 +643,7 @@ impl Bench {
         &self,
         run: &mut Recording<'_, ProfileProgram>,
         door: Door,
-        read: VarId,
+        (read, asked): (VarId, Asked),
         was: Vec<Entry>,
         press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<pncad::document::Answered>),
@@ -575,7 +653,7 @@ impl Bench {
             .into_iter()
             .filter(|&at| match &door {
                 Door::Group(group) => group.holds(doc, at),
-                Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) => {
+                Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) | Door::Member { .. } => {
                     world::same_body(doc, at, read)
                 }
             })
@@ -594,7 +672,10 @@ impl Bench {
             Door::Place(body) => {
                 super::placed_in_world(run, BodyRead::plain(Operand::Var(body))).map_err(refused)?
             }
-            Door::Group(group) => self.write_group(run, (&group, read), press, (moved, seed))?,
+            Door::Group(group) => {
+                self.write_group(run, (&group, read, asked), press, (moved, seed))?
+            }
+            Door::Member { .. } => unreachable!("a member is an entry, and no body of its own"),
         };
         // One entry of the copy, where the first replaced stood.
         let mut brought = Some(Entry::of(run.doc(), copy));
@@ -609,7 +690,7 @@ impl Bench {
         // One the product did not hold leaves out what features took of it
         // before it came.
         product.extend(brought.map(|mut entry| {
-            let taken = group::taken_alone(run.doc(), &self.standing, copy);
+            let taken = group::elsewhere_keys(run.doc(), &self.standing, copy);
             entry.written = entry.written.leaving_out(&taken);
             entry
         }));
@@ -652,7 +733,7 @@ impl Bench {
     fn write_group(
         &self,
         run: &mut Recording<'_, ProfileProgram>,
-        (group, read): (&Group, VarId),
+        (group, read, asked): (&Group, VarId, Asked),
         press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<pncad::document::Answered>),
     ) -> Result<VarId, Refusal> {
@@ -698,7 +779,8 @@ impl Bench {
         };
         // The list as written holds each body once, as the latest it has
         // become, or the press is none.
-        if !group::lists_each_body_once(run.doc(), &self.standing, list) {
+        let body = group::drawn_as(run.doc(), read).unwrap_or(read);
+        if !group::lists_each_body_once(run.doc(), &self.standing, list, (body, asked)) {
             return Err(Refusal::NotBroughtIn { body: read });
         }
         let place = match &group.in_world {
@@ -762,14 +844,23 @@ impl Bench {
         let press = || self.recordable(&SessionOp::AddToProduct { node, body }, press);
         let beside = group::beside_what_took(doc, &self.standing, read, body);
         let way = Way::of(doc, &self.standing, read, body);
-        if let Way::Back(listed, _) = &way {
+        if let Way::There(_) = &way {
+            let label = crate::recourse::ADD_TO_THE_PRODUCT.to_owned();
+            return Some(ProductAct {
+                named: label.clone(),
+                label,
+                joins: false,
+                held: held(press()),
+            });
+        }
+        if let Way::Back(listed, ..) = &way {
             let of = group::member_said(doc, read, body).unwrap_or_else(|| {
                 let family = group::named(doc, &[read]);
                 // Of a family used up, the list names it and shows none.
-                if listed.shows(doc, None) {
-                    format!("the rest of {family}")
-                } else {
+                if listed.shows_none() {
                     family
+                } else {
+                    format!("the rest of {family}")
                 }
             });
             let label = format!("Add {of} to the product{beside}");
@@ -780,8 +871,17 @@ impl Bench {
                 held: held(press()),
             });
         }
-        let door = Door::of(doc, &self.standing, &world::product_reads(doc), read)
-            .map(|door| door.of_one_body(doc, &self.standing));
+        let asked = match way {
+            Way::Door(asked) => asked,
+            Way::Back(..) | Way::There(_) => Asked::AsListed,
+        };
+        let door = Door::of(
+            doc,
+            &self.standing,
+            &lists::of_the_product(doc),
+            (read, asked),
+        )
+        .map(|door| door.of_one_body(doc, &self.standing, asked));
         let mut named = match &door {
             Ok(door) => door.says(doc, (read, body)),
             Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
@@ -791,7 +891,9 @@ impl Bench {
         // the press is of is what a person cannot see.
         let of_a_family = lists::is_a_family(doc, read);
         let label = match &door {
-            Ok(Door::Group(_) | Door::IntoWorld { .. } | Door::Place(_)) => named.clone(),
+            Ok(Door::Group(_) | Door::IntoWorld { .. } | Door::Place(_) | Door::Member { .. }) => {
+                named.clone()
+            }
             Ok(Door::Add(_)) if of_a_family => named.clone(),
             Ok(Door::Add(_)) | Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
@@ -996,12 +1098,15 @@ impl Bench {
         let mut places = String::new();
         let mut moves = true;
         for &stray in &strays {
-            let door = Door::of(doc, &self.standing, &world::product_reads(doc), stray)
+            let product = lists::of_the_product(doc);
+            let door = Door::of(doc, &self.standing, &product, (stray, Asked::AsListed))
                 .map_err(|refusal| self.words(&refusal))?;
             moves &= matches!(door, Door::IntoWorld { .. });
             let bodies: Vec<VarId> = match &door {
                 Door::Group(group) => group.members().collect(),
-                Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) => vec![stray],
+                Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) | Door::Member { .. } => {
+                    vec![stray]
+                }
             };
             if let Door::Group(group) = &door {
                 places += &group.placements_changed(doc);
@@ -1533,13 +1638,13 @@ fn read_of(
 enum Way {
     /// These members of the family go back into the list that has an entry
     /// of it.
-    Back(Listed, BTreeSet<u32>),
-    /// A group lists the family, and features have every member that it
-    /// does not show.
-    Used,
-    /// By the door ([`Door::of`]): of the member of a family at this place
-    /// alone, where the product lists none of it.
-    Door(Option<u32>),
+    Back(Listed, Asked, BTreeSet<u32>),
+    /// There is nothing to add: the product has a copy of the member at this
+    /// placement, or features have every member that a group's list does not
+    /// show, of the family of this node.
+    There(RecipeNodeId),
+    /// By the door ([`Door::of`]).
+    Door(Asked),
 }
 
 impl Way {
@@ -1549,16 +1654,27 @@ impl Way {
         read: VarId,
         body: Option<u32>,
     ) -> Self {
+        let member = body.and_then(|body| lists::member_at(doc, read, body));
+        let asked = member.map_or(Asked::Whole, Asked::Member);
         let Some(listed) = group::in_product(doc, read) else {
-            return Self::Door(body.and_then(|body| lists::member_at(doc, read, body)));
+            return Self::Door(asked);
         };
-        let absent = listed.absent(doc, standing, body);
-        if !absent.is_empty() {
-            Self::Back(listed, absent)
-        } else if listed.group().is_some() && !listed.shows(doc, None) {
-            Self::Used
-        } else {
-            Self::Door(None)
+        let absent = listed.absent(doc, standing, asked);
+        if absent.is_empty() {
+            return match doc.operation_of(read) {
+                Some(node) if listed.group().is_some() && listed.shows_none() => Self::There(node),
+                _ => Self::Door(Asked::AsListed),
+            };
+        }
+        // A copy of the member that the product lists is that member.
+        let copies = group::member_copies(doc, read).into_iter();
+        let copy = copies
+            .filter(|&(_, at)| member == Some(at))
+            .find(|&(copy, _)| group::in_product(doc, copy).is_some())
+            .and_then(|(copy, _)| doc.operation_of(copy));
+        match copy {
+            Some(copy) => Self::There(copy),
+            None => Self::Back(listed, asked, absent),
         }
     }
 }
@@ -1587,55 +1703,43 @@ fn relisted(
 }
 
 /// The members at `members` of the family `read` written into the list that
-/// has an entry of it again.
+/// has an entry of it again: the one `asked` for by itself, or the family as
+/// one entry, which follows its count.
 fn put_back(
     run: &mut Recording<'_, ProfileProgram>,
     read: VarId,
     listed: &Listed,
+    asked: Asked,
     members: &BTreeSet<u32>,
 ) -> Result<(), Refusal> {
     let list = listed.list;
     relisted(run, list, read, |doc, entries, is_it| {
-        let of = (read, members);
-        Ok(lists::with_members(doc, (list, entries), of, is_it))
+        let entries = (list, entries);
+        let back = match asked {
+            Asked::Member(at) => lists::with_member(doc, entries, (read, at), is_it),
+            Asked::Whole | Asked::AsListed => {
+                let less = listed.left_out_after(members);
+                lists::with_the_family(doc, entries, (read, &less), is_it)
+            }
+        };
+        back.ok_or(Refusal::NotBroughtIn { body: read })
     })
 }
 
-/// **An add of one member adds that one**: of the family that a door brought
-/// in for `read`, member `at` alone left in the list that has it. Where the
-/// family came in by a group's list that had an entry of it already
-/// (`listed`), that list is somebody's, and stays as it is written, with the
-/// member asked for in it.
-fn member_brought(
+/// [`put_back`], for a group that the product does not hold yet.
+fn brought_back(
     run: &mut Recording<'_, ProfileProgram>,
-    read: VarId,
-    at: u32,
-    listed_before: bool,
+    brings: &Brings,
+    asked: Asked,
 ) -> Result<(), Refusal> {
-    // A family in its own space came in by a copy of it in the world.
-    let copies = world::world_copies_of_read(run.doc(), &Operand::Var(read));
-    let reads = core::iter::once(read).chain(copies);
-    let Some((read, listed)) = reads
-        .into_iter()
-        .find_map(|read| Some((read, group::in_product(run.doc(), read)?)))
-    else {
-        return Ok(());
-    };
-    if listed_before {
-        let absent = listed.absent_of([at].into());
-        if absent.is_empty() {
-            return Ok(());
-        }
-        return put_back(run, read, &listed, &absent);
-    }
-    relisted(run, listed.list, read, |doc, entries, is_it| {
-        Ok(lists::with_that_member_alone(
-            doc,
-            entries,
-            (read, at),
-            is_it,
-        ))
-    })
+    let Brings {
+        family,
+        list,
+        members,
+    } = brings;
+    let listed = group::listed_by_list(run.doc(), *list, *family)
+        .ok_or(Refusal::NotBroughtIn { body: *family })?;
+    put_back(run, *family, &listed, asked, members)
 }
 
 /// What the `⊔` `list` lists, as it takes it back.

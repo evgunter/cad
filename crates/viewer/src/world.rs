@@ -1757,10 +1757,20 @@ pub fn movable_into_world(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Opti
 }
 
 /// **The world copies of the body `read` names**, in document order:
-/// the copy each world placement reading it defines ([`world_copy`]).
+/// the copy each world placement reading it defines ([`world_copy`]). A copy
+/// of one member of a family is that member's
+/// ([`crate::lists::member_copied`]), and none of the family.
 pub fn world_copies_of_read(doc: &Doc<ProfileProgram>, read: &Operand) -> Vec<VarId> {
+    let family = read_var(doc, read).filter(|&var| crate::lists::is_a_family(doc, var));
+    let whole = |placement: &RecipeNodeId| match doc.node(*placement) {
+        Some(Node::Place { source, .. }) => {
+            !source.is_indexed() && !doc.through_sources(source.read).is_indexed()
+        }
+        _ => true,
+    };
     placements_of_read(doc, read)
         .into_iter()
+        .filter(|placement| family.is_none() || whole(placement))
         .filter_map(|placement| world_copy(doc, placement))
         .collect()
 }
