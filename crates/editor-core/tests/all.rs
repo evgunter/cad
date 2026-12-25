@@ -121,6 +121,8 @@ mod a_rerun_asks_again_only_what_changed;
 mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
+mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
@@ -137,6 +139,8 @@ mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 mod aligned_overlap_quiets;
 #[path = "an_evaluation_reports_the_factor_it_needed.rs"]
 mod an_evaluation_reports_the_factor_it_needed;
+#[path = "an_operation_belongs_to_what_it_reads.rs"]
+mod an_operation_belongs_to_what_it_reads;
 #[path = "asm1_identity_pins.rs"]
 mod asm1_identity_pins;
 #[path = "asm2a_instantiate.rs"]
@@ -431,6 +435,8 @@ mod a_body_cut_twice_certifies_over_its_box;
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
+#[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
+mod a_placements_pole_is_read_at_its_shortest_arm_interval;
 #[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
 mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]

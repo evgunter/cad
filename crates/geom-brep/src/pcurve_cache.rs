@@ -1299,14 +1299,11 @@ pub(crate) fn iso_arc_g<T: SpanLocate>(
         let k = span.saturating_sub(degree);
         let kf = T::integer(span.saturating_sub(degree));
         let phi = (t - t0) - (kf + T::from_f64(0.5)) * h;
-        let s = crate::edge_nurbs::sub_arc_fraction_at_angle(phi, tan_q);
-        let s = match (ends.get(k), ends.get(k + 1)) {
-            (Some(&a), Some(&b)) => {
-                let lambda = iso_arc_skew(a, b);
-                lambda * s / (lambda * s + T::one() - s)
-            }
-            _ => s,
+        let skew = match (ends.get(k), ends.get(k + 1)) {
+            (Some(&a), Some(&b)) => Some(iso_arc_skew(a, b)),
+            _ => None,
         };
+        let (s, _) = sub_arc_place(phi, tan_q, skew);
         let g = (kf + s) / m;
         acc = Some(match acc {
             None => g,
@@ -11397,6 +11394,19 @@ pub(crate) fn one_value<T: Real>(weights: &[T]) -> bool {
 #[must_use]
 pub fn iso_arc_skew<T: Real>(a: T, b: T) -> T {
     (a / b).sqrt()
+}
+
+/// **Where the angle `phi` from a sub-arc's middle lies in its knot span**,
+/// in the span's own `[0, 1]`, and the denominator of that place in the
+/// standard one: `λs / (λs + 1 − s)`, `λ` the span's [`iso_arc_skew`]
+/// (`skew`, `None` at one end weight, where it is `s` over 1) and `s`
+/// [`crate::edge_nurbs::sub_arc_fraction_at_angle`].
+pub(crate) fn sub_arc_place<T: Real>(phi: T, tan_q: T, skew: Option<T>) -> (T, T) {
+    let s = crate::edge_nurbs::sub_arc_fraction_at_angle(phi, tan_q);
+    skew.map_or((s, T::one()), |skew| {
+        let under = skew * s + T::one() - s;
+        (skew * s / under, under)
+    })
 }
 
 fn arc_rim_weight<T: SpanLocate>(
