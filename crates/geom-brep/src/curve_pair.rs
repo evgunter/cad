@@ -54,6 +54,42 @@
 //! no topology: two edges joined at a vertex meet there because their
 //! ends meet.
 //!
+//! # What the record holds
+//!
+//! **[`meet`] records its answer, and not how it read it** ([`MeetAnswer`]):
+//! a box and its member read one pair by other readings and in another order,
+//! and answer it alike. So a leaf is held by the answer alone, and **a reading
+//! that a box leaves undecided and goes on past owes one of three things**:
+//! another reading that decides the same question, an escalation on the log,
+//! or a refusal. The route's verdicts go; every escalation of it stands,
+//! beside an answer too (ledger row F54,
+//! `docs/predicate-dimension-audit.md`).
+//!
+//! Most readings are taken on the log, where an undecided one leaves its
+//! escalation. The ones that are not:
+//!
+//! - **A proof that lets the pose stop, or take a shorter road** (the spans
+//!   apart, the found meetings all there are, a root past an end answered, a
+//!   ball clear of a span). What is read where it is not shown holds either
+//!   way, and finds every meeting or refuses.
+//! - **A gap past the zero**: the places read beside it are used by nothing.
+//! - **A run of an end not certified** joins nothing. The two meetings then
+//!   stand in one stretch, whose middle a member that certifies the run has
+//!   on the other span, so `stretches` refuses.
+//! - **An end's ring left open**: the end is read on the other span, and is
+//!   held where it is on it.
+//! - **A foot, a seed, a polish step, the nearer end, which conic is read
+//!   across**: a place to read at, which decides nothing.
+//! - **Whether two spans that part, or lie end to end, are of one curve**, and
+//!   **an overlap of two lines that may hold a run**: nothing after them asks,
+//!   so they stand where a member may read a yes (`pose`'s `left_open` and
+//!   `beside`).
+//! - **A ring open to a found crossing** by a second one, which would make it
+//!   none: it stands (`Found::passes`).
+//!
+//! The list is argued and not proved whole, and `answer_rows` draws boxes
+//! beside the turns of an answer against it.
+//!
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
@@ -591,6 +627,10 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// # Errors
 ///
 /// [`MeetRefusal`], as [`MeetFault`] says.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, door (ledger row F54): the meeting is one question, whose answer is recorded in place of its route; every escalation of the route stands"
+)]
 pub fn meet<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,

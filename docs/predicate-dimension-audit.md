@@ -849,6 +849,8 @@ which is what actually moves the number.
 | boolean/edge_join.rs (`joined_spec`) | EdgeJoinRead::FarShortOfATurn | the arc left from the joined edge's far parameter to a whole turn on, metered at the least speed over that arc (`carrier_speed::speed_inf_between`), less how far another candidate for that parameter could lie | m | OK |
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::prove_one_sided`), against no band, so its unit is the carrier's own |
 | curve_pair/walk.rs (`crosses`, read by a meeting's kind) | PairWalkRead::Crosses | `g − 2K·r`, the sine between two curves at an in-band pair less twice what they turn over `r = 4(σ + e)/g`, the stretch on which they leave the band; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive is a crossing, anything else leaves the meeting undecided | – | OK |
+| curve_pair.rs (`Meetings::says`) | MeetAnswer::Shared / OpenBeside / Another / AnotherBeside / OnFirst / OnSecond / Crosses / SideOfFirst / SideOfSecond | what `curve_pair::meet` answered, each a question of the two spans set out on `MeetAnswer`, recorded once in place of its readings; no margin, the readings' own rows are the route's (ledger row F54) | — | OK |
+| curve_pair/pose.rs (`beside`) | EdgePairPose::NoRun | `s·e − 2z`, how far two lines at the sine `s` part over the band's escalation less twice its zero; a proof (`k_stats::prove_one_sided`) that they share no run longer than that, on whose lack an undecided overlap is left open | m | OK |
 | curve_pair/kind.rs (`Parting::read`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
 | curve_pair/polish.rs (`Along::beside`, read by a meeting's spread) | PolishRead::Placed | `g² − K·ρ·g − 2·G·K`, `g` the sine between two curves at a pair, `K·ρ` what they turn over the box about it and `G·K` its gap against their curvature; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive places the closest pair within `√2·σ_w·g` over it, zero or Negative places none and refuses, and undecided escalates | – | OK |
 | curve_pair/pose.rs (`spread_held`; read by a coplanar touch, a touch of the other's plane and the walk's undecided meetings) | EdgePairPose::TouchSpread | how far apart two readings of one meeting's point can lie along its carriers: Zero keeps it, in band it escalates, and past the band it refuses; with no such bound at all the refusal is `PolishRead::Placed`'s | m | OK |
@@ -2450,7 +2452,14 @@ Flagged, NOT fixed here (dispositions):
   order was always read on, a tie not below. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F54** (added by HELDRECORDS' census-log unit) every verdict
+- **F54** (added by HELDRECORDS' census-log unit) every verdict that
+  `geom_brep::curve_pair::meet` takes on its way to an answer. **`meet`
+  itself keeps them off the log for every caller**, records its answer in
+  their place (`curve_pair::MeetAnswer`), and forwards every escalation, beside
+  an answer too: some of them the answer rests on (`curve_pair`'s module docs,
+  "What the record holds"). The rest of this row is topo's door, which drops
+  more: the answer's own verdicts, and the escalations of a meeting that
+  decides. Every verdict
   `geom_brep::curve_pair::meet` takes where the census reads two
   spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
   topo's one door to `meet` off the log. Tier 3's self-meeting arm
