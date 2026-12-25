@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-21
 closed: 2026-12-25
 priority: P3
+pr: 10970
 cost: M
 refs: [a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6]
 ---
