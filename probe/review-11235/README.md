@@ -16,3 +16,9 @@ disagreement at each ε, the same on main and on the head.
 `mutants.patch` puts five changes in the kernel behind `RMUT`: 1 no rounding
 charged, 2 the run's middle past an end, 3 the ends' open readings dropped,
 4 the sense turned over, 5 (a prototype) no length asked at a joint.
+
+For the fix pass (81649acaa7): `JOINT=1` with `sa` or `sb` draws pairs about a
+joint, `o` a short edge folded back at a corner, and `mutants-fix-pass.patch`
+is on that commit: 2, 3, 4 as above, 6 the joint at the first's stop missed,
+7 the two lengths' charge a quarter of what it is, 8 the joint read without
+the sense.

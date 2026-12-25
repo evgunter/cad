@@ -1,0 +1,64 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 41b5139ef9..4d4fbf68d8 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -901,7 +901,7 @@ fn posed_meetings<T: geom::StoresFoot>(
+                     });
+                 }
+             }
+-            found.held.extend(ends);
++            if !rmut(3) { found.held.extend(ends); }
+             found.finish(a, b, Some(sense), band)
+         }
+         Pose::Tangent(c) => {
+@@ -2263,3 +2263,5 @@ mod two_arc_rows;
+ mod two_line_rows;
+ #[cfg(test)]
+ mod two_projections_rows;
++
++fn rmut(n: u8) -> bool { std::env::var("RMUT").is_ok_and(|v| v == n.to_string()) }
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 110af1bdcc..6020bd942e 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2511,7 +2511,7 @@ impl<T: Decide> Laid<T> {
+     fn length(&self, band: Band) -> Length<T> {
+         let turned = self.turned();
+         let [u, v] = self.units.map(UnitVec3::get);
+-        let parts = u.cross(v).norm() * T::from_f64(4.0 * band.zero());
++        let parts = u.cross(v).norm() * T::from_f64(if super::rmut(7) { 1.0 } else { 4.0 } * band.zero());
+         let [(x, m), (y, n)] = [(self.at, self.noise), (turned.at, turned.noise)]
+             .map(|(at, noise)| (at.extent(), noise));
+         Length {
+@@ -2631,9 +2631,9 @@ fn line_line<T: Decide>(
+     let whole = || one_line((ends_a, unit1), (ends_b, unit2), band);
+     let one_curve = || {
+         Ok(Pose::Coincident {
+-            sense: sense(u1.get().dot(u2.get()), arm, band)?,
++            sense: { let s = sense(u1.get().dot(u2.get()), arm, band)?; if super::rmut(4) { match s { Sense::Same => Sense::Opposite, Sense::Opposite => Sense::Same } } else { s } },
+             overlap: Some(Overlap {
+-                middle: middle(),
++                middle: if super::rmut(2) { let p = laid.ends[0].0 + laid.units[0].get() * (laid.at.lo() - T::from_f64(5e-8)); Candidate { point: p, ta: la.param(p), tb: lb.param(p), bound: None, root: Root::Own } } else { middle() },
+                 length: laid.length(band),
+             }),
+         })
+diff --git a/crates/geom-brep/src/curve_pair/runs_along.rs b/crates/geom-brep/src/curve_pair/runs_along.rs
+index 5ea45c9b3d..5d49f74d33 100644
+--- a/crates/geom-brep/src/curve_pair/runs_along.rs
++++ b/crates/geom-brep/src/curve_pair/runs_along.rs
+@@ -296,13 +296,14 @@ pub(super) fn read<T: StoresFoot>(
+     found: &[Meeting<T>],
+     band: Band,
+ ) -> Result<Option<(Candidate<T>, MarginDiag)>, MeetFault> {
+-    let joints = [SpanEnd::Start, SpanEnd::Stop].map(|end| joint(found, sense, end));
++    let joints = [SpanEnd::Start, SpanEnd::Stop].map(|end| joint(found, sense, end) || super::rmut(8) && (joint(found, Sense::Same, end) || joint(found, Sense::Opposite, end)));
+     let Some(Overlap { middle, length }) = overlap else {
+         return read_arcs(spans, sense, joints, band);
+     };
+     // Two lines overlap once, and at a joint that is the joint.
+     let past_joints = match joints {
+         [false, false] => &[length][..],
++        [false, true] if super::rmut(6) => &[length][..],
+         [true, _] | [_, true] => &[],
+     };
+     Ok(run_of(past_joints, band)?.map(|(_, margin)| (middle, margin)))

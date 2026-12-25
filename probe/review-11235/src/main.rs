@@ -13,6 +13,9 @@ use geom_core::{Band, Interval, Point3, Size, Sym, SymBudget, SymRetry, SymRules
 use geom_brep::curve_pair::{self, Hit, MeetFault, Span, meet};
 use geom_brep::curve_pair::pose::run_left_open;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+static MISSED: AtomicUsize = AtomicUsize::new(0);
+static MADE: AtomicUsize = AtomicUsize::new(0);
+static FALSE: AtomicUsize = AtomicUsize::new(0);
 static MIDOUT: AtomicUsize = AtomicUsize::new(0);
 static SENSE: AtomicUsize = AtomicUsize::new(0);
 static LEFT: AtomicUsize = AtomicUsize::new(0);
@@ -205,6 +208,19 @@ fn count() -> usize {
 /// long and tilted by up to the band over their length; else one long span and
 /// a second about an end of it, inside it, or holding it, far from the origin.
 fn draw(rng: &mut Rng, z: f64, short: bool) -> (Draw, f64) {
+    if std::env::var("JOINT").is_ok() {
+        // The second's start or stop within a few bands of an end of the first,
+        // running on or folded back, short or long, tilted up to the band.
+        let mut size = || if rng.below(2) == 0 { rng.range(0.3, 30.0) * z } else { rng.log(1e-3, 50.0) };
+        let (la, lb) = (size(), size());
+        let slip = [0.0, rng.range(-1.2, 1.2), rng.range(-14.0, 14.0)][rng.below(3)] * z;
+        let b0 = [la + slip, la - lb + slip, slip, slip - lb][rng.below(4)];
+        let (off, end) = (rng.range(-1.0, 1.0) * z, rng.range(-1.0, 1.0) * z);
+        let tilt = ((end - off) / la.max(lb)).clamp(-1.2, 1.2);
+        let w = [rng.log(1e-3 * z, 0.3 * z), rng.log(1e-6, 0.3)][rng.below(2)].min(0.3 * la.min(lb));
+        let turned = [0.0, 0.7, 2.1][rng.below(3)];
+        return (Draw { la, b0, off, tilt, lb, turned, far: [0.0; 3], flip: rng.below(2) == 0, how: rng.below(HOWS) }, w);
+    }
     if std::env::var("TIGHT").is_ok() {
         // Both spans about the escalation long, crossing in a shallow X inside the zero.
         let lb = rng.range(9.7, 10.3) * z;
@@ -267,6 +283,15 @@ fn hunt(name: &str, short: bool, z: f64) {
                 orders += 1;
                 if turned < 6 && last_turned != n { last_turned = n; turned += 1; eprintln!("ORDER {name} eps {z:e} draw {n} {member:?} at {:.3e}, lengths {:?} e, {d:?}", s / z, d.lengths(s).map(|l| l / z)); }
             }
+            let [x, y] = d.lengths(s);
+            for (what, told) in [("box", said), ("member", member)] { for told in told {
+                let missed = matches!(told, Said::Points(_)) && x.min(y) > 10.05 * z;
+                let made = told == Said::Run && x.max(y) < 9.95 * z;
+                if missed || made {
+                    if missed { MISSED.fetch_add(1, Relaxed); } else { MADE.fetch_add(1, Relaxed); }
+                    if what == "member" && FALSE.fetch_add(1, Relaxed) < 3 { eprintln!("FALSE member {told:?} lengths {:?} {d:?} s {s:e}", [x / z, y / z]); }
+                }
+            } }
             for (o, (said, member)) in said.into_iter().zip(member).enumerate() {
                 if against(said, member) {
                     clash += 1;
@@ -498,11 +523,47 @@ fn rso_splits() {
     }
 }
 
+/// A short edge folded back on a long one from the corner `2 + s` they share,
+/// `n` eps long: a run past the escalation, none short of it.
+fn rso_short_fold() {
+    fn told<T: StoresFoot + geom_core::Bounds>(s: T, n: f64, angle: f64, back: (bool, bool), joined: bool) -> [Said; 2] {
+        let (k, zero) = (T::from_f64, T::zero());
+        let (sin, cos) = angle.sin_cos();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let at = |x: T| Point3::new(k(3.0) + k(cos) * x, k(sin) * x, zero);
+        let corner = k(2.0) + s;
+        let (p, c, q) = (at(zero), at(corner), at(corner - k(n * 1e-9)));
+        let dir = UnitVec3::squared(Vec3::new(zero, zero, k(1.0)).cross(Vec3::new(k(sin), k(-cos), zero)));
+        let edge = |p, q, back: bool| {
+            let read = geom_brep::line_through(Some(dir), if back { (q, p) } else { (p, q) });
+            (Curve3::Line(read.line), (zero, read.length))
+        };
+        let ((e, own), (f, other)) = (edge(p, c, back.0), edge(c, q, back.1));
+        let (mut a, mut b) = (Span::new(&e, own), Span::new(&f, other));
+        if joined {
+            use geom_brep::curve_pair::SpanEnd::{Start, Stop};
+            a = a.joined(if back.0 { Start } else { Stop }, c, band);
+            b = b.joined(if back.1 { Stop } else { Start }, c, band);
+        }
+        [say(&a, &b, band), say(&b, &a, band)]
+    }
+    for joined in [false, true] { for n in [5.0, 20.0, 100.0] { for w in [0.0, 1e-7, 1e-5, 1e-3, 0.1] {
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        for angle in [0.0, 0.7, 2.1] { for back in [(false, false), (true, false), (false, true), (true, true)] {
+            let said = if w == 0.0 { told::<f64>(0.0, n, angle, back, joined) }
+                else { over(w, true, |s| told(s, n, angle, back, joined), |s| told(s, n, angle, back, joined)) };
+            for s in said { *tally.entry(match s { Said::Run => "run", Said::Points(_) => "one meeting", _ => "refused" }.into()).or_default() += 1; }
+        } }
+        eprintln!("fold of {n} eps, joined {joined}, w {w:e}: {tally:?}");
+    } } }
+}
+
 fn main() {
     match std::env::args().nth(1).unwrap().as_str() {
         "sa" => rso_short_a(), "sb" => rso_short_b(), "la" => rso_long_a(), "lb" => rso_long_b(),
-        "c" => rso_corner_spellings(), "f" => rso_far_corner(), "d" => rso_splits(), "k" => rso_corner_through(), _ => rso_arcs(),
+        "c" => rso_corner_spellings(), "f" => rso_far_corner(), "d" => rso_splits(), "o" => rso_short_fold(), "k" => rso_corner_through(), _ => rso_arcs(),
     }
+    eprintln!("false against the drawn overlap: runs missed {}, runs made {}, of them a member's {}", MISSED.load(Relaxed), MADE.load(Relaxed), FALSE.load(Relaxed));
     eprintln!("runs whose middle is outside a span {}, wrong sense {}, no run by meet but run_left_open {} (by the overlap {})",
         MIDOUT.load(Relaxed), SENSE.load(Relaxed), LEFT.load(Relaxed), LEFTF.load(Relaxed));
 }
