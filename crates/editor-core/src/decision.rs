@@ -7,11 +7,16 @@
 //! what was being decided instead, and reads the words here.
 //!
 //! The words live with each predicate's owner, beside the decision
-//! they describe: the naming layer's (`names::DECISION_WORDS`), this
-//! crate's evaluation's (`eval::DECISION_WORDS`), the mate solve's
-//! (`mate::DECISION_WORDS`), the boolean's
-//! (`topo::decision_words`) and the sketch validator's
-//! (`profile::gate::decision_subject`). This function only consults them, so
+//! they describe:
+//!
+//! - the naming layer's, `names::DECISION_WORDS`;
+//! - this crate's evaluation's, `eval::DECISION_WORDS`;
+//! - the mate solve's, `mate::DECISION_WORDS`;
+//! - the boolean's, `topo::decision_words`;
+//! - the sweeps', `sweep::decision_words`;
+//! - the sketch validator's, `profile::gate::decision_subject`.
+//!
+//! This function only consults them, so
 //! a predicate is given words in one place, where it is decided.
 
 use geom_core::{COINCIDENCE_RECOURSE, EndingKind, Indeterminate};
@@ -24,6 +29,7 @@ pub(crate) fn words(predicate: geom_core::Predicate) -> Option<&'static str> {
         .or_else(|| lookup(crate::eval::DECISION_WORDS, predicate))
         .or_else(|| lookup(crate::mate::DECISION_WORDS, predicate))
         .or_else(|| topo::decision_words(predicate))
+        .or_else(|| sweep::decision_words(predicate))
         .or_else(|| profile::gate::decision_subject(predicate))
 }
 
