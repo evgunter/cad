@@ -347,4 +347,3 @@ fn a_pocket_that_arches_inside_its_block_passes() {
     }
     assert!(wrong.is_empty(), "{k:?}: {wrong:?}");
 }
-
