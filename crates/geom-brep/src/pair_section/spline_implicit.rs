@@ -523,24 +523,26 @@ impl SplineImplicitPose<f64> {
         })
     }
 
-    /// The two surfaces as the certificate of a search on `posed`, this
-    /// pose read about its anchor, holds them in the world: the partner, a
-    /// plane at the pivot it is read at ([`Self::pivot`]), and the wall's
-    /// net.
-    fn searched_pair(&self, posed: &Self) -> [Surface<f64>; 2] {
-        let partner = match &self.partner {
+    /// The pairs a certificate of a search on `posed`, this pose read about
+    /// its anchor, may name, as they stand in the world: the partner as this
+    /// pose states it, or a plane at the pivot it is read at
+    /// ([`Self::pivot`]) where its proof could not name the stated one
+    /// ([`LocusCertificate::naming`]); and the wall's net.
+    fn searched_pairs(&self, posed: &Self) -> Vec<[Surface<f64>; 2]> {
+        let net = Surface::Nurbs(std::sync::Arc::new(self.net.clone()));
+        let at_the_pivot = match &self.partner {
             Surface::Plane { frame } => {
                 let foot = posed.pivot().foot();
-                Surface::Plane {
+                Some(Surface::Plane {
                     frame: frame.with_origin(foot + posed.grid.offset()),
-                }
+                })
             }
-            partner => partner.clone(),
+            _ => None,
         };
-        [
-            partner,
-            Surface::Nurbs(std::sync::Arc::new(self.net.clone())),
-        ]
+        core::iter::once(self.partner.clone())
+            .chain(at_the_pivot)
+            .map(|partner| [partner, net.clone()])
+            .collect()
     }
 
     /// The anchor the pose is read about.
@@ -885,19 +887,17 @@ pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    let partner = pose.partner.clone();
-    let read = match pose.posed() {
+    match pose.posed() {
         Some(posed) => {
-            let (grid, pair) = (posed.grid, pose.searched_pair(&posed));
+            let (grid, pairs) = (posed.grid, pose.searched_pairs(&posed));
             section_read(posed, band)?.written_back(
                 PairPose::SplineImplicit(Box::new(pose)),
-                &pair,
+                &pairs,
                 grid,
-            )?
+            )
         }
-        None => section_read(pose, band)?,
-    };
-    Ok(read.naming(&partner))
+        None => section_read(pose, band),
+    }
 }
 
 /// [`section`] on the pose as it is read: about its anchor, or the
@@ -1189,15 +1189,14 @@ pub(super) fn whole(
     pose: &SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    let read = match pose.posed() {
+    match pose.posed() {
         Some(posed) => whole_read(&posed, band)?.written_back(
             PairPose::SplineImplicit(Box::new(pose.clone())),
-            &pose.searched_pair(&posed),
+            &pose.searched_pairs(&posed),
             posed.grid,
-        )?,
-        None => whole_read(pose, band)?,
-    };
-    Ok(read.naming(&pose.partner))
+        ),
+        None => whole_read(pose, band),
+    }
 }
 
 /// [`whole`] on the pose as it is read: about its anchor, or the
@@ -1297,6 +1296,8 @@ impl Whole {
 ///
 /// - each branch carried as the reading fitted it, on its cells
 ///   ([`cells`]), an arc to a node carried on to it;
+/// - each carried proof names the plane as `pose` states it, where it can
+///   ([`LocusCertificate::naming`]);
 /// - each `Side` region's certified row an open arc along its side,
 ///   carried as a branch is ([`Whole`]); a region whose row
 ///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
@@ -1308,6 +1309,18 @@ impl Whole {
 /// rectangle; [`SectionError::Pinched`] as above, and [`SectionError::Escalated`]
 /// for a ray read in the band.
 fn listed(
+    pose: SplineImplicitPose<f64>,
+    partner: Bracketed<'_>,
+    whole: Whole,
+    listing: Option<&Listing<'_>>,
+    band: Band,
+) -> Result<PairSection<f64>, SectionError> {
+    let stated = pose.partner.clone();
+    Ok(listed_as_read(pose, partner, whole, listing, band)?.naming(&stated, band))
+}
+
+/// [`listed`], each carried proof of the surface that was read.
+fn listed_as_read(
     pose: SplineImplicitPose<f64>,
     partner: Bracketed<'_>,
     Whole { out, regions }: Whole,

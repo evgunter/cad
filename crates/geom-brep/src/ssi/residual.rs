@@ -262,6 +262,28 @@ impl ImplicitForm {
         Self { lift, ..self }
     }
 
+    /// **The planes from this one to its stored one, read as one**: the same
+    /// form with its origin enclosed over the way from the origin read to
+    /// the stored plane's, `lift` below it along the normal, so every value
+    /// that the form reads encloses both planes' (`f` and `f + lift`), and
+    /// so do its gradient's, which is one. Nothing is read past the frame's
+    /// enclosure there ([`Self::value_at`]'s columns are a stored frame's,
+    /// about a stored origin).
+    pub(crate) fn across(self, lift: Interval) -> Self {
+        let way = Interval::hull(Interval::point(0.0), lift);
+        let [_, _, m] = self.frame;
+        let origin = Vec3::new(
+            self.origin.x - way * m.x,
+            self.origin.y - way * m.y,
+            self.origin.z - way * m.z,
+        );
+        Self {
+            origin,
+            fine: None,
+            ..self
+        }
+    }
+
     /// The stored surface's `f`, from this form's `f`: the value an
     /// exact empty answer reads the sign of. A distance read against the
     /// band reads this form's own `f`, its band padded by the lift.

@@ -2207,6 +2207,24 @@ impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
         })
     }
 
+    /// This chart read again on its surface's own cells, for a second
+    /// reading of a certificate already made on it: not counted as a mint,
+    /// as [`Self::charted_on`] is not.
+    ///
+    /// # Errors
+    ///
+    /// As [`ChartedNurbs::mint`].
+    pub(crate) fn read_again(surface: &'a NurbsSurface<T>) -> Result<Self, SsiError> {
+        let boxes = NurbsBoxes::new(surface);
+        let speeds = boxes.chart_speeds()?;
+        Ok(Self {
+            surface,
+            speeds,
+            own: Rc::new(boxes),
+            on_grid: None,
+        })
+    }
+
     /// This chart with every chart enclosure, the speeds among them,
     /// read off `grid`'s finer cells ([`enclose::CellGrid`]).
     ///

@@ -200,7 +200,11 @@ pub(super) fn section(
         .nets
         .clone()
         .map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
-    section_read(posed, grid, band)?.written_back(PairPose::SplinePair(Box::new(pose)), &pair, grid)
+    section_read(posed, grid, band)?.written_back(
+        PairPose::SplinePair(Box::new(pose)),
+        &[pair],
+        grid,
+    )
 }
 
 /// [`section`] on the pose as it is read, about `grid`.
