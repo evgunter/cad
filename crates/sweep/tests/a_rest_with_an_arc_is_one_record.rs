@@ -148,16 +148,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     ]);
     let boss = extruded(sketch_at(1.0), vec![round], 1.0, tol());
     topo::graft_disjoint(&mut body, &boss).unwrap();
-    let seat: Vec<_> = body
-        .faces()
-        .filter(|&(f, _)| match body.face_surface(f) {
-            Ok(geom::Surface::Plane { frame, .. }) => {
-                (frame.origin().z - 1.0).abs() < 1e-9 && frame.axis().z.abs() > 0.5
-            }
-            _ => false,
-        })
-        .map(|(f, _)| f)
-        .collect();
+    let seat = at_the_seat(&body);
     let [x, y] = seat[..] else {
         panic!("two faces at the seat: {seat:?}")
     };
@@ -184,4 +175,108 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
             .any(|e| matches!(e, topo::ValidationError::StaleContactDeclaration { .. })),
         "{refused:?}"
     );
+}
+
+/// The faces of `body` in the plane `z = 1`.
+fn at_the_seat(body: &Body<f64>) -> Vec<topo::FaceKey> {
+    body.faces()
+        .filter(|&(f, _)| match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame, .. }) => {
+                (frame.origin().z - 1.0).abs() < 1e-9 && frame.axis().z.abs() > 0.5
+            }
+            _ => false,
+        })
+        .map(|(f, _)| f)
+        .collect()
+}
+
+/// **A body at rest is clean once its seat's faces are on record**, the one
+/// contact that the census names: every wall stands on the seat and nowhere
+/// else. The last seat has its arcs in the outline it stands on, and
+/// straight walls.
+#[test]
+fn a_seat_with_an_arc_is_clean_with_its_pair_on_record() {
+    const QUARTER: f64 = core::f64::consts::SQRT_2 - 1.0;
+    const PLATE: Outline = &[
+        (0.0, 0.0, 0.0),
+        (9.0, 0.0, 0.0),
+        (9.0, 9.0, 0.0),
+        (0.0, 9.0, 0.0),
+    ];
+    let seats: [(&str, Outline, Outline); 5] = [
+        (
+            "a round post",
+            PLATE,
+            &[(3.0, 4.0, QUARTER), (4.0, 3.0, QUARTER), (5.0, 4.0, 1.0)],
+        ),
+        (
+            "a D-shaped foot",
+            PLATE,
+            &[(3.0, 3.0, 0.0), (5.0, 3.0, 1.0)],
+        ),
+        (
+            "a block with rounded corners",
+            PLATE,
+            &[
+                (3.0, 2.0, 0.0),
+                (5.0, 2.0, QUARTER),
+                (6.0, 3.0, 0.0),
+                (6.0, 5.0, QUARTER),
+                (5.0, 6.0, 0.0),
+                (3.0, 6.0, QUARTER),
+                (2.0, 5.0, 0.0),
+                (2.0, 3.0, QUARTER),
+            ],
+        ),
+        (
+            "a slot's ends",
+            PLATE,
+            &[
+                (3.0, 3.0, 0.0),
+                (6.0, 3.0, 1.0),
+                (6.0, 5.0, 0.0),
+                (3.0, 5.0, 1.0),
+            ],
+        ),
+        (
+            "a square block on a plate with a round corner",
+            &[
+                (0.0, 0.0, 0.0),
+                (8.0, 0.0, QUARTER),
+                (9.0, 1.0, 0.0),
+                (9.0, 9.0, 0.0),
+                (0.0, 9.0, 0.0),
+            ],
+            &[
+                (3.0, 3.0, 0.0),
+                (5.0, 3.0, 0.0),
+                (5.0, 5.0, 0.0),
+                (3.0, 5.0, 0.0),
+            ],
+        ),
+    ];
+    for (what, below, above) in seats {
+        let mut body = prism(below, 0.0);
+        topo::graft_disjoint(&mut body, &prism(above, 1.0)).unwrap();
+        let validate =
+            |records: &topo::ContactRecords| topo::validate_pseudomanifold(&body, records, tol());
+        let left = validate(&topo::ContactRecords::default()).unwrap_err();
+        let [x, y] = at_the_seat(&body)[..] else {
+            panic!("{what}: two faces at the seat")
+        };
+        let (x, y) = (topo::Cell::Face(x), topo::Cell::Face(y));
+        let named: Vec<_> = (left.iter().map(topo::census_contact_row))
+            .map(|row| row.map(|r| r.cells))
+            .collect();
+        assert!(
+            matches!(named[..], [Some(cells)] if cells == [x, y] || cells == [y, x]),
+            "{what}: the seat is the one finding: {left:?}"
+        );
+        let mut records = topo::ContactRecords::default();
+        records.extend([topo::Cited::new(
+            topo::Contact::new(&body, x, y).unwrap(),
+            topo::Cites::decided(0),
+        )]);
+        assert_eq!(validate(&records), Ok(()), "{what}");
+    }
 }

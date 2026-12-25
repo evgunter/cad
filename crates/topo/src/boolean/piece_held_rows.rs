@@ -30,18 +30,22 @@ fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     let to = at + Vec3::new(lit(dx) + lit(kx) * p, lit(dy) + lit(ky) * p, T::zero());
     let mid = at.mid(to);
     let normal = Vec3::new(T::zero(), T::zero(), T::one());
+    let corners =
+        || super::held_at_corners(body, top, [(Some(corner), at, to), (None, to, at)], band);
     super::piece_held(
         || {
-            if !super::beside_its_end(mid, at, band) {
-                return Ok(None);
+            if super::beside_its_end(mid, at, band) {
+                corners()
+            } else {
+                Ok(None)
             }
-            super::held_at_corners(body, top, [(Some(corner), at, to), (None, to, at)], band)
         },
         || {
             crate::contain::contfp_decided(body, top, normal, mid, band)
                 .map(|at| matches!(at.0, crate::contain::FaceContainment::In))
                 .map_err(|e| super::esc(e, crate::boolean::Operand::B, top))
         },
+        corners,
     )
     .ok()
 }

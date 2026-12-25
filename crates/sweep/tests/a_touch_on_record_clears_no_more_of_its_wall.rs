@@ -17,8 +17,7 @@ use sweep::test_support::{
     brick, extruded, lofted_cylinder, revolved_about_y, sketch_at, turn_about,
 };
 use topo::{
-    Body, Cell, CensusContact, Cited, Cites, Contact, ContactRecords, ValidationError,
-    validate_pseudomanifold,
+    Body, Cell, Cited, Cites, Contact, ContactRecords, ValidationError, validate_pseudomanifold,
 };
 
 type Outline = Vec<(f64, f64, f64)>;
@@ -157,8 +156,9 @@ fn stood(post: &Body<f64>, swapped: bool, by: &Affine3<f64>) -> Stood {
     topo::graft_disjoint_all_keyed(&mut body, second).unwrap();
     let (tops, seat): (Vec<_>, Vec<_>) = level(&body).into_iter().partition(|&f| {
         let corner = Point3::new(4.0, 3.0, 1.0);
-        (body.vertex_points())
-            .any(|(v, p)| p == corner && body.faces_of_vertex(v).unwrap().contains(&f))
+        (body.vertex_points()).any(|(v, p)| {
+            (p - corner).norm() < 1e-12 && body.faces_of_vertex(v).unwrap().contains(&f)
+        })
     });
     let [top] = tops[..] else {
         panic!("the plate has one top: {tops:?}")
@@ -188,23 +188,6 @@ fn records(body: &Body<f64>, cells: &[(Cell, Cell)]) -> ContactRecords {
     out
 }
 
-/// The cells of a contact that a record can hold.
-fn cells(contact: &CensusContact) -> Option<(Cell, Cell)> {
-    Some(match contact {
-        CensusContact::VertexVertex { a, b } => (Cell::Vertex(*a), Cell::Vertex(*b)),
-        CensusContact::VertexOnFace { vertex, face } => (Cell::Vertex(*vertex), Cell::Face(*face)),
-        CensusContact::VertexOnEdge { vertex, edge } => (Cell::Vertex(*vertex), Cell::Edge(*edge)),
-        CensusContact::EdgeEdgeCross { a, b, .. } | CensusContact::EdgeEdgeOverlap { a, b } => {
-            (Cell::Edge(*a), Cell::Edge(*b))
-        }
-        CensusContact::EdgeFaceOverlap { edge, face } => (Cell::Edge(*edge), Cell::Face(*face)),
-        CensusContact::ConformalPatch { finding } => {
-            (Cell::Face(finding.pair.a), Cell::Face(finding.pair.b))
-        }
-        _ => return None,
-    })
-}
-
 type Verdict = Result<(), Vec<ValidationError>>;
 
 /// The body's verdicts by what is recorded.
@@ -216,10 +199,8 @@ fn verdicts(s: &Stood) -> Vec<(&'static str, Verdict)> {
     let answered = loop {
         let verdict = read(&asked);
         let more: Vec<_> = (verdict.as_ref().err().into_iter().flatten())
-            .filter_map(|e| match e {
-                ValidationError::UnrecordedContact { contact, .. } => cells(contact),
-                _ => None,
-            })
+            .filter_map(topo::census_contact_row)
+            .map(|row| (row.cells[0], row.cells[1]))
             .filter(|c| !asked.contains(c))
             .collect();
         if more.is_empty() {

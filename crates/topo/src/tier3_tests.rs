@@ -4099,10 +4099,16 @@ mod line_conic_review {
         );
         // The record answers for the seat, and not for the round wall.
         let recorded = validate(&body, &patch(cap, under));
+        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
         assert!(
-            recorded
-                .iter()
-                .any(|e| matches!(e, ValidationError::CensusUndecidable { .. })),
+            recorded.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: crate::EntityId::Face(a),
+                    b: crate::EntityId::Face(b),
+                    ..
+                } if (round(*a) && *b == under) || (*a == under && round(*b))
+            )),
             "the wall against the shelf stays hard: {recorded:?}"
         );
     }
