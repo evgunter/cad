@@ -80,7 +80,7 @@ pub(super) fn face_run<T: Decide>(
                 return None;
             }
             keep(&mut least, edge.along.0, T::min);
-            if edge.placed && below(left) && above(right) {
+            if edge.met {
                 keep(&mut met, edge.along.0, T::min);
             } else {
                 keep(&mut farthest, edge.along.1, T::max);
@@ -96,8 +96,9 @@ pub(super) fn face_run<T: Decide>(
 struct Beside<T> {
     across: (T, T),
     along: (T, T),
-    /// Whether the two of `along` are the one place its line meets the ray.
-    placed: bool,
+    /// Whether every value the ray and the edge stand for meets it, at the one
+    /// place that the two of `along` are.
+    met: bool,
 }
 
 impl<T: Decide> Beside<T> {
@@ -111,10 +112,12 @@ impl<T: Decide> Beside<T> {
         } else {
             ends
         };
+        let (left, right) = (su.min(sv), su.max(sv));
+        let zero = T::zero();
         Self {
-            across: (su.min(sv), su.max(sv)),
+            across: (left, right),
             along,
-            placed,
+            met: placed && structure_ascends(left, zero) && structure_ascends(zero, right),
         }
     }
 
@@ -131,7 +134,7 @@ impl<T: Decide> Beside<T> {
         Some(Self {
             across: cover.range_along(p, across),
             along: cover.range_along(p, d),
-            placed: false,
+            met: false,
         })
     }
 
@@ -186,7 +189,8 @@ impl<T: Decide> Beside<T> {
         } else {
             return None;
         };
-        if structure_ascends(span, T::from_f64(2.0) * half) {
+        let back = T::from_f64(2.0) * half;
+        if structure_ascends(span, back) {
             return Some(None);
         }
         let (sin, cos) = half.sin_cos();
@@ -194,7 +198,7 @@ impl<T: Decide> Beside<T> {
         flat.then_some(Some(Self {
             across: (zero, zero),
             along: (t, t),
-            placed: false,
+            met: structure_ascends(back, span),
         }))
     }
 
@@ -230,7 +234,7 @@ impl<T: Decide> Beside<T> {
                 .map(|along| Self {
                     across: (zero, zero),
                     along,
-                    placed: false,
+                    met: false,
                 }),
         )
     }
@@ -297,6 +301,32 @@ mod tests {
         let folded = |span| Beside::conic((v, up), span, axes(0.0, 1.0), false);
         assert!(folded(whole).is_none());
         assert!(matches!(folded(0.5 * PI), Some(None)));
+    }
+
+    /// **Over a box of directions a conic's chord encloses each one's**, and is
+    /// met by all of them only where each is within the edge's span.
+    #[test]
+    fn a_boxed_direction_meets_a_conic_where_each_of_its_values_does() {
+        fn met<T: Decide>(x: T, span: f64) -> Option<Beside<T>> {
+            let at = |x: f64, y: f64| Vec3::new(fixture(x), fixture(y), T::zero());
+            let d = Vec3::new(x, T::one(), T::zero()).normalize();
+            let axes = (at(0.0, 0.0) + Vec3::new(-d.y, d.x, T::zero()), d);
+            Beside::conic((at(2.0, 0.0), at(0.0, 1.0)), fixture(span), axes, true)
+                .expect("the ray is off the edge")
+        }
+        // Back on the ray at a half turn along (0, 1), and sooner to its right.
+        for (lo, hi, span, all) in [(-0.2, 0.3, 4.5, true), (-0.2, 0.3, 3.0, false)] {
+            let boxed = met(Interval::from_bounds(lo, hi), span).expect("some meet it");
+            assert_eq!(boxed.met, all, "{span}");
+            for i in 0..=20 {
+                let own = met(lo + (hi - lo) * f64::from(i) / 20.0, span);
+                assert!(own.is_some() || !all, "{span}: {i}");
+                if let Some(own) = own {
+                    let (least, most) = (boxed.along.0.lo(), boxed.along.1.hi());
+                    assert!(least <= own.along.0 && own.along.0 <= most, "{span}: {i}");
+                }
+            }
+        }
     }
 
     /// **A spline that leaves the vertex is met no nearer than its nets**, and
