@@ -107,9 +107,10 @@ pub struct Tally {
     pub wrong: usize,
     /// Of those, the ones a member refuses.
     pub refused: usize,
-    /// Of the refused, the ones whose middle member, the witness, leaves the
-    /// box's record: they certify.
-    pub certified_past_a_refusal: usize,
+    /// Of the wrong and the refused, the ones whose middle member, the
+    /// witness, answers as the box does and leaves its verdicts: they
+    /// certify, falsely.
+    pub certified: usize,
     /// The first of each, to read.
     pub shown: Vec<String>,
 }
@@ -228,5 +229,5 @@ pub fn trial<O: PartialEq + core::fmt::Debug>(
     tally.beside += usize::from(beside);
     tally.wrong += usize::from(wrong);
     tally.refused += usize::from(refused);
-    tally.certified_past_a_refusal += usize::from(refused && witnessed);
+    tally.certified += usize::from((refused || wrong) && witnessed);
 }

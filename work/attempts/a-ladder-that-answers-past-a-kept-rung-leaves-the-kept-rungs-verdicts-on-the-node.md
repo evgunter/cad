@@ -209,9 +209,12 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     reading that rung left undecided is in band at every member, so that each
     member leaves it undecided too. Before, a box passed over a rung that some
     member decides against the rest: 53 of 4,446 boxes of two rims, 94 of
-    1,417 of a ring's corners, 1,107 of 4,419 of a complex's witnesses. None
-    was seen to certify, since the verdicts of these ladders are still on the
-    record and part there; asked as one question they would. A caller states
+    1,417 of a ring's corners, 1,107 of 4,419 of a complex's witnesses. The
+    record does not catch it: with the ladder as it was, all 15 of the ring's
+    wrong boxes in 188 and 93 of the witnesses' 1,107 leave the verdicts of
+    their middle member, so **that reading certifies falsely on main**. Not
+    shown through a whole drive: another check of the same battery may refuse
+    (a planar ring of lines and arcs has check 9's contact arms). A caller states
     no reason, since the reasons did not hold: a ring that crosses its loop is
     check 9's to refuse, which has no contact arm off a plane or on a spline's
     edge. `climb_differing` keeps no rung past an agreement. A rung kept on no
