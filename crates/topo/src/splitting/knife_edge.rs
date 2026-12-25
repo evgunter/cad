@@ -136,7 +136,10 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
     let stretch = |edge: Option<&Bound<T>>, dir: UnitVec3<T>, normal: OutwardNormal<T>| match edge {
         Some(bound) => {
             let end = body.proven_half_edge_end(bound.he);
-            Some(OnRuling::to(body.resolve_vertex_point(end, Proven)))
+            let edge = proven(&body.half_edges, bound.he, EntityId::HalfEdge).edge;
+            let curve = body.proven_edge(edge).certified()?;
+            let end = body.resolve_vertex_point(end, Proven);
+            Some(OnRuling::of_edge(end, curve.carrier(), curve.params()))
         }
         None => {
             crate::face_reach::inside_on_ruling(body, key, star.vertex, (dir, normal.vec()), band)
@@ -160,10 +163,9 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
                 let edge = Ruling {
                     dir,
                     normal,
-                    from: vertex,
                     far: vertex,
                     at: Some(vertex),
-                    known: known.map(|known| known.end),
+                    known: known.map(|known| known.run),
                 };
                 if cut.ruling_is_a_knife(edge)? {
                     return Ok(true);
@@ -172,9 +174,9 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
             // A ruling the plane leans off in the sector next to this one
             // is this face's too.
             if runs
-                || [ruling, ruling.reversed()].into_iter().any(|dir| {
-                    along(dir).is_some_and(|known| cut.leans_off(dir, vertex, known.end))
-                })
+                || [ruling, ruling.reversed()]
+                    .into_iter()
+                    .any(|dir| along(dir).is_some_and(|known| cut.leans_off(dir, known.run)))
             {
                 return Ok(false);
             }
@@ -192,10 +194,9 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
                 let edge = Ruling {
                     dir: bound.dir,
                     normal,
-                    from: vertex,
                     far: vertex + bound.dir.get() * reach.above().length(),
                     at: known.map(|known| known.point),
-                    known: known.map(|known| known.end),
+                    known: known.map(|known| known.run),
                 };
                 // Each ruling is an edge the cut would leave, so what one
                 // refuses stands whatever the other reads.
@@ -278,14 +279,12 @@ struct Ruling<T: geom_core::Real> {
     dir: UnitVec3<T>,
     /// The face's outward normal along it.
     normal: OutwardNormal<T>,
-    /// The vertex.
-    from: Point3<T>,
     /// Where the wedge is read from above.
     far: Point3<T>,
     /// A point of the face on it, where the wedge is read from below.
     at: Option<Point3<T>>,
-    /// The end of the stretch of it from the vertex known in the face.
-    known: Option<Point3<T>>,
+    /// How far it is known to run in the face from the vertex.
+    known: Option<Lever<T>>,
 }
 
 impl<'a, T: geom_brep::ScalarLanes> Cut<'a, T> {
@@ -294,12 +293,11 @@ impl<'a, T: geom_brep::ScalarLanes> Cut<'a, T> {
         let Ruling {
             dir,
             normal,
-            from,
             far,
             at,
             known,
         } = ruling;
-        if known.is_some_and(|end| self.leans_off(dir, from, end)) {
+        if known.is_some_and(|run| self.leans_off(dir, run)) {
             return Ok(false);
         }
         let wedge = Wedge::about(self, normal, dir);
@@ -340,11 +338,10 @@ impl<'a, T: geom_brep::ScalarLanes> Cut<'a, T> {
         wedge.corners(Some((vertex, line)), above).map(|()| false)
     }
 
-    /// **Whether the plane leans off the ruling along `dir` between `from`
-    /// and `to`, read from below**: past the band out at `to`, all of the
-    /// stretch between them known to lie in the face.
-    fn leans_off(&self, dir: UnitVec3<T>, from: Point3<T>, to: Point3<T>) -> bool {
-        let run = geom_brep::points_lever_from(from, [to]);
+    /// **Whether the plane leans off the ruling along `dir` over `run`, read
+    /// from below**: past the band out at its end, all of it known to lie in
+    /// the face.
+    fn leans_off(&self, dir: UnitVec3<T>, run: Lever<T>) -> bool {
         matches!(
             self.lean(SplitKnifeRead::LeanKnown, dir, run),
             Ok((Magnitude::Positive, _))
@@ -536,8 +533,8 @@ impl<'a, T: geom_brep::ScalarLanes> Wedge<'a, T> {
         });
         match read {
             Ok(Ok(_)) => Ok(()),
-            // reader_door: refusal — the endings and reports choose the refusal's words; no answer is read off them
             Ok(Err(unanswered)) => {
+                // reader_door: refusal — the endings and reports choose the refusal's words; no answer is read off them
                 let kept: Vec<Kept> = unanswered
                     .into_attempts()
                     .into_iter()

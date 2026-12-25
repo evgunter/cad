@@ -190,7 +190,8 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
     (ruling, normal): (UnitVec3<T>, Vec3<T>),
     band: Band,
 ) -> Option<OnRuling<T>> {
-    let ruling = ruling.get();
+    let dir = ruling;
+    let ruling = dir.get();
     let across = ruling.cross(normal);
     let at = body.resolve_vertex_point(vertex, Proven);
     // The nearest place found so far.
@@ -223,7 +224,7 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
                 (Some(near), ((Some(across), Some(off)), Some((_, ahead)))) => {
                     let clear = |(lo, hi): (T, T)| lo.max(-hi);
                     let gap = clear(across).max(clear(off)).max(-ahead);
-                    if (gap - T::from_f64(band.escalate())).structure_positive() {
+                    if (gap - band.escalate_width().at::<T>()).structure_positive() {
                         continue;
                     }
                     near
@@ -241,7 +242,11 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
     let candidate = at + ruling * (nearest * T::from_f64(0.5));
     inside_point(body, face, candidate, band).map(|p| OnRuling {
         point: p.point(),
-        end: at + ruling * nearest,
+        run: geom_brep::edge_extent_inf(
+            &Curve3::Line(geom::Line { origin: at, dir }),
+            T::zero(),
+            nearest,
+        ),
     })
 }
 
@@ -250,15 +255,22 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
 pub(crate) struct OnRuling<T: geom_core::Real> {
     /// A point of the face on it.
     pub point: Point3<T>,
-    /// Its far end.
-    pub end: Point3<T>,
+    /// How far it runs from the vertex, read off its carrier: the straight
+    /// edge along it, or the ruling's own line.
+    pub run: Lever<T>,
 }
 
 impl<T: geom_core::Real> OnRuling<T> {
-    /// The stretch to `end`, a point of the face on the ruling: the far
-    /// end of a straight edge along it.
-    pub(crate) fn to(end: Point3<T>) -> Self {
-        Self { point: end, end }
+    /// The stretch along a straight edge of the face out of the vertex,
+    /// whose far end is `end`.
+    pub(crate) fn of_edge(end: Point3<T>, carrier: &Curve3<T>, (t0, t1): (T, T)) -> Self
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        Self {
+            point: end,
+            run: geom_brep::edge_extent_inf(carrier, t0, t1),
+        }
     }
 }
 
