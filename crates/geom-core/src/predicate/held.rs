@@ -3,7 +3,7 @@
 
 use super::{
     Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginTerms,
-    sealed,
+    UpperBound, sealed,
 };
 use crate::real::Real;
 use core::ops::{Add, Div, Mul, Neg, Sub};
@@ -336,6 +336,17 @@ impl<T: Real> Margin<T, HeldTerms> {
         Margin {
             reading: self.reading,
             terms: HeldHullBound(self.terms, HullBound(())),
+        }
+    }
+
+    /// **This margin, whose reading is an upper bound on a magnitude**:
+    /// [`Margin::at_most`] of a bound that was computed. A `Zero` that the
+    /// scalar proves of the reading is kept, and a reading past the band
+    /// is undecided between zero and it, and never final.
+    pub fn upper_bound(self) -> Margin<T, UpperBound> {
+        Margin {
+            reading: self.reading,
+            terms: UpperBound(()),
         }
     }
 }

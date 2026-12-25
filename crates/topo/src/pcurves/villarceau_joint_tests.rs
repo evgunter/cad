@@ -77,7 +77,7 @@ fn a_whole_turn_decides_one_period_on_each_channel() {
                                         &surface,
                                         band,
                                     ),
-                                    Err(geom_brep::PcurveCertifyError::ResidualExceeded {
+                                    Err(geom_brep::PcurveCertifyError::Escalated {
                                         check: geom_brep::PcurveCheck::EnvelopeTerm(
                                             geom_brep::EnvelopeTerm::FidelityU
                                         ),

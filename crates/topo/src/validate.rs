@@ -4096,9 +4096,6 @@ pub(crate) fn classify_certify(
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
-        CertifyError::StatedImageUnsettled => {
-            geom_core::undecided!("whether the chart image it states follows it")
-        }
         CertifyError::PendingSurface { .. } => geom_brep::PENDING_SURFACE,
         CertifyError::ChartImageUnavailable { .. }
         | CertifyError::UnresolvedSurface { .. }
@@ -4329,7 +4326,6 @@ pub(crate) fn classify_certify(
             | CertifyError::SessionBoxUncovered { .. }
             | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
-            | CertifyError::StatedImageUnsettled
             | CertifyError::ImageSpent { .. }
             | CertifyError::NoGeneralLane { .. }
             | CertifyError::Incidence(_)
@@ -4632,6 +4628,11 @@ pub(crate) fn classify_mass_props(
             | P::QuadratureUnsupported { .. } => reading(
                 "the kernel cannot yet measure a face of this kind",
                 NOT_YET_ENDING.into(),
+                Ok(Refusal::Limit),
+            ),
+            P::WallCostly(costly) => reading(
+                "a rational spline face's degrees and knot spans take too long to measure",
+                format!("Recourse: {}", costly.recourse()).into(),
                 Ok(Refusal::Limit),
             ),
             // An edge that does not lie on its own face's surface: a

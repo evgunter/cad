@@ -946,7 +946,7 @@ fn a_lifted_copy_refuses_as_its_channels_term_on_every_lane() {
     let f = <Interval as Real>::from_f64;
     let read = |r: Result<(), PcurveCertifyError>| match r {
         Ok(()) => None,
-        Err(PcurveCertifyError::ResidualExceeded {
+        Err(PcurveCertifyError::Escalated {
             check: PcurveCheck::EnvelopeTerm(term),
             ..
         }) => Some(Ok(term)),

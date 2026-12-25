@@ -87,6 +87,7 @@
 use std::borrow::Cow;
 
 use geom_core::decision::Escalation;
+use geom_core::spline::pieces::binomial_at;
 use geom_core::{Band, Decide, Held, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
 use geom::{Curve3, Surface};
@@ -392,15 +393,6 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
 #[derive(Clone, Debug)]
 pub(crate) struct Bern<T>(Vec<T>);
 
-/// `C(n, k)` at `T` ([`geom_core::spline::pieces::binomial`]): exact for
-/// every degree a Bernstein product forms ([`Bern::times`]).
-fn binomial<T: Real>(n: usize, k: usize) -> T {
-    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
-    //   an exact binomial integer (a Bernstein product's weight; `row_product`'s degree cap
-    //   keeps every one below 2^53)
-    T::from_f64(geom_core::spline::pieces::binomial(n, k))
-}
-
 impl<T: Real> Bern<T> {
     /// The constant `c`.
     pub(crate) fn constant(c: T) -> Self {
@@ -461,9 +453,13 @@ impl<T: Real> Bern<T> {
     }
 
     /// The product, of degree the sum of the two
-    /// ([`geom_core::spline::derivative::row_product`]). `None` past the degree at
-    /// which its binomials are exact, where the cover is not formed.
+    /// ([`geom_core::spline::derivative::row_product`]). `None` past degree
+    /// 56, a limit that no bound needs: what a longer product is for is a
+    /// cover's crossing, and the contact is read there without it.
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
+        if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
+            return None;
+        }
         geom_core::spline::derivative::row_product(&self.0, &o.0).map(Self)
     }
 
@@ -1202,7 +1198,7 @@ fn factors<'r, T: Decide>(
             touching: crate::ReachBounds::exact(r.arm),
             closes: Closes::Apex(r.apex),
         },
-        // Past the product's degree cap the sine stands at the arm's
+        // Past the product's degree limit the sine stands at the arm's
         // bound from above, which decides no crossing.
         None => Factor {
             form: p.sine.clone(),
@@ -1492,8 +1488,8 @@ fn end_read_factor<T: Decide>(
         let quotient = Bern(
             (0..=n - order)
                 .map(|j| {
-                    coefficients[j + order] * binomial::<T>(n, j + order)
-                        / binomial::<T>(n - order, j)
+                    coefficients[j + order] * binomial_at::<T>(n, j + order)
+                        / binomial_at::<T>(n - order, j)
                 })
                 .collect(),
         );
@@ -3997,6 +3993,8 @@ mod tests {
     use geom_core::canonical_form::CanonicalSurface;
     use geom_core::{Interval, Point3, Tol};
 
+    // Marked here too: the gates read a file as test code by its own `mod`.
+    #[cfg(test)]
     mod two_copies_rows;
 
     fn band() -> Band {
@@ -5328,7 +5326,7 @@ mod tests {
             let quartic = q
                 .iter()
                 .enumerate()
-                .map(|(j, &q)| q * binomial::<T>(3, j) / binomial::<T>(4, j + 1));
+                .map(|(j, &q)| q * binomial_at::<T>(3, j) / binomial_at::<T>(4, j + 1));
             let form = core::iter::once(T::zero()).chain(quartic).collect();
             let piece = |origin: u32, from: f64, form| {
                 let map = ParamMap::Affine(T::one(), c(from));

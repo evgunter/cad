@@ -650,7 +650,6 @@ fn certify_errors() -> Vec<CertifyError> {
             sample: geom_brep::certify::NOT_A_SAMPLE,
             margin: None,
         },
-        CertifyError::StatedImageUnsettled,
         CertifyError::NoGeneralLane {
             chart: geom::SurfaceKind::Sphere,
             carrier: geom::CurveKind::Ellipse,
@@ -1220,6 +1219,10 @@ fn props_errors() -> Vec<PropsError> {
         PropsError::QuadratureUnsupported {
             what: "a NURBS face",
         },
+        PropsError::WallCostly(geom_brep::patch_bound::TooCostly {
+            degrees: (29, 29),
+            spans: (2, 1),
+        }),
     ]
 }
 

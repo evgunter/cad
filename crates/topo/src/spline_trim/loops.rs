@@ -17,7 +17,7 @@
 use std::rc::Rc;
 
 use geom_core::interval::{Interval, certified_hi, certified_lo};
-use geom_core::{Band, Decide, Margin, Real, Sign};
+use geom_core::{Band, Decide, Margin, Real};
 
 use super::{
     Chain, Channel, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
@@ -29,7 +29,7 @@ use crate::entity::FaceKey;
 use crate::pcurves::{
     FaceLift, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
 };
-use crate::validate::decide;
+use crate::validate::decide_positive;
 
 /// How many pairs of pieces, or of runs of them, one pair of loops may
 /// have read. A cap: loops that spend it are not shown apart, which
@@ -347,7 +347,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The meter over a window round `at`, the widest of [`Trim::windows`]
-    /// that has arms.
+    /// that has arms; why the widest is said there.
     fn meter_about(&self, cells: &[Patch<S>], at: Rect, band: Band) -> Option<Meter> {
         let q = self.principal(at);
         let ((du, dv), (su, sv)) = (self.domain.size(), q.size());
@@ -361,7 +361,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             };
             let exit = self
                 .ways_out(q, window)
-                .map(|(room, channel)| certified_lo(point(room) * point(arm(channel))))
+                .map(|(room, channel, _)| certified_lo(point(room) * point(arm(channel))))
                 .fold(f64::INFINITY, f64::min);
             Some(Meter { arms, exit })
         })
@@ -405,11 +405,8 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
             unread::<T>(self.band).map_err(|_| None)?;
             return Err(None);
         };
-        match decide(SplineTrimRead::Clear, Margin::<T>::bound(least), charged) {
-            Ok(Sign::Positive) => Ok(()),
-            Ok(_) => Err(None),
-            Err(diag) => Err(Some(diag.erased())),
-        }
+        decide_positive(SplineTrimRead::Clear, Margin::<T>::at_least(least), charged)
+            .map_err(|diag| Some(diag.erased()))
     }
 
     /// The least way read between `a` and `b`, where every pair of their
