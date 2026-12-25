@@ -3284,3 +3284,12 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
   1e-9. The first run of `sweep`, `editor-core` and `verbs` here was killed for
   memory before a test ran; `editor-core`, `verbs`, `mesh` and `step-import` run
   again on this commit, and `sweep` at the lane.
+
+## 2026-12-25 06:00Z — two reds on main are ours; PR 11015 mends one, and PRs 10970 and 10972 are read
+
+- **The k-lint roster** was red since PR 10933, which took out `classify_len_as`. PR 11015 is merged: the pin reads `k_stats::decide`, the call that the lanes make now. All of `tools/k-lint`'s tests pass.
+- **Three `sweep` rows are red since PR 10892's fix pass** (`7280c72ed75`), and GREEN's row `main-red-closure-yml-is-red-after-pr-10994-merged` holds exactly them: `a_seam_inside_a_chart_a_hair_wider_takes_its_interior_column` and `a_seam_in_the_band_takes_its_general_image_at_f64` / `_at_interval`. The lane ran the eight rows that it had found red on a binary from before the PR: these three pass there, four are red there with the same words, and one is still running. The three put a seam's column a band's width from the chart's edge. The pick asks the line's certificate now, which does not decide there, and the seam takes its general image. The first row says itself that the line's certificate escalates there, so the old pick may have been a line that no row could store. The lane settles that before it changes code: what storing the line's row said before, whether the general image is certified, and whether a reader needs the line.
+- **PR 10970** (check 6 refuses a spline face whose side is not read): final head `b805e3f037`, all checks but the last of `sweep`'s slow set. Its unit's row stays open, since units 5 and 6 stand: my note to close it was wrong. Unit 5 can start once this is on main, and goes to the same lane.
+- **PR 10972** (a host says what a cap refused in its part): the fix pass is read and accepted at `8e7b25297ae`; it merges on its lane's checks.
+- **PR 11004** lands without the two pinned counts that its lane found red beside it (`revalue_boss_union_apart_to_its_parting`, `revalue_cut_cylinder`), which it does not move. They come next, each with the decision that moved it.
+- **For the next brief:** a fix pass that changes which candidate a pick admits runs `sweep`'s fast set before it merges, and I ask for it before I accept. A unit that retires a decision door searches the tools that read source text (`tools/k-lint/tests/predicate_roster.rs`), which no workspace run compiles.
