@@ -3809,7 +3809,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 // A face on one of their carriers, of a kind with one sheet
                 // at a point, is their sibling on that sheet, which a valid
                 // body never lets overlap them: it holds the point outside.
-                if one_sheeted(surface.kind())
+                if (one_sheeted(surface.kind()) || true)
                     && own
                         .iter()
                         .any(|&o| one_carrier(piercing_body, o, face, band))
