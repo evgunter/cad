@@ -2,8 +2,9 @@
 //! `Curve3::Nurbs` with varying weights bounds
 //! (`a-planar-face-bounded-by-a-rational-spline-rim-has-no-vector-area`, closed by PR 5689).
 //!
-//! A plane's flux is `anchor·A⃗` and its area `‖A⃗‖`, so the cap needs
-//! only each edge's vector-area term `(1/2)∫(P − ref) × P′ dt`. On a
+//! A plane's flux and area are read off its boundary's vector area `A⃗`
+//! and its strip's sum (`super::planar`, [`rational_strip`]), so the cap
+//! needs each edge's vector-area term `(1/2)∫(P − ref) × P′ dt`. On a
 //! rational carrier `P = A/w` this is, with the homogeneous numerator
 //! about the reference `B = A − ref·w`,
 //!
@@ -429,6 +430,39 @@ pub(super) fn rational_vector_area_each(
     (if e.forward { va } else { va.map(|x| -x) }, removable)
 }
 
+/// **One rational rim edge's strip sum `∫ h dω`** over the plane whose
+/// normal is `normal` and which the reference stands `offset` over
+/// (`super::planar`), at `pieces` per span, traversal folded in, and the
+/// part of its width a later round removes: with `h = offset + N·B/w` and
+/// `dω = N·(B × B′)/w² dt`, the integrand is
+/// `(offset·w + N·B)·(N·(B × B′))/w³`.
+pub(super) fn rational_strip(
+    e: &RationalEdgeQ,
+    (normal, offset): (&RVec3, Interval),
+    pieces: usize,
+) -> (Interval, f64) {
+    let along = |v: &[Jet; 3]| {
+        v[0].scale(normal[0])
+            .add(v[1].scale(normal[1]))
+            .add(v[2].scale(normal[2]))
+    };
+    let ([sum], [removable]) = rational_integrals_each(
+        e,
+        |_| pieces,
+        |j| {
+            let (b, db) = (j.b, j.db);
+            let rate = [
+                b[1].mul(db[2]).sub(b[2].mul(db[1])),
+                b[2].mul(db[0]).sub(b[0].mul(db[2])),
+                b[0].mul(db[1]).sub(b[1].mul(db[0])),
+            ];
+            let height = along(&b).add(j.w.scale(offset));
+            [height.mul(along(&rate)).mul(j.w.mul(j.w.sqr()).recip())]
+        },
+    );
+    (if e.forward { sum } else { -sum }, removable)
+}
+
 #[cfg(test)]
 // The truths are quoted at the reference's 40 digits, rounded at the parse.
 #[allow(clippy::unwrap_used, clippy::panic, clippy::excessive_precision)]
@@ -498,6 +532,44 @@ mod tests {
             acc += if i % 2 == 1 { 4.0 } else { 2.0 } * g(t);
         }
         acc * h / 3.0
+    }
+
+    /// **A rational rim's strip sum encloses its definition**,
+    /// `∫ h·N·((P − r) × P′) dt` over a plane leaning well off the rim's
+    /// own, against composite Simpson at `f64` off the carrier's own
+    /// evaluator; the reversed edge reads its negative.
+    #[test]
+    fn a_rational_rims_strip_encloses_its_definition() {
+        let (n, offset) = (geom_core::Vec3::new(0.125, -0.25, 1.0), 0.375);
+        let normal = [iv(n.x), iv(n.y), iv(n.z)];
+        for (name, c) in cases() {
+            let f = c.fixture_at(|x: Interval| x.lo());
+            let (r, (lo, hi)) = (f.control()[0], domain(&c));
+            let g = |t: f64| {
+                let (p, d) = f.ders1(t);
+                (offset + n.dot(p - r)) * n.dot((p - r).cross(d))
+            };
+            let panels = 1 << 16;
+            let h = (hi - lo) / f64::from(panels);
+            let sum: f64 = (1..panels)
+                .map(|i| if i % 2 == 1 { 4.0 } else { 2.0 } * g(lo + f64::from(i) * h))
+                .sum();
+            let want = (g(lo) + g(hi) + sum) * h / 3.0;
+            let read = |forward, pieces| {
+                let e = rational_edge_q(&c, iv(lo), iv(hi), forward, c.control()[0]).unwrap();
+                rational_strip(&e, (&normal, iv(offset)), pieces).0
+            };
+            for pieces in [16, 128] {
+                let got = read(true, pieces);
+                assert!(
+                    got.lo() - 1e-11 <= want && want <= got.hi() + 1e-11,
+                    "{name} at {pieces} pieces: {got:?} must hold {want:e}"
+                );
+            }
+            let (got, back) = (read(true, 128), read(false, 128));
+            assert!(got.width() < 1e-8, "{name}: {:e} wide", got.width());
+            assert_eq!((back.lo(), back.hi()), (-got.hi(), -got.lo()), "{name}");
+        }
     }
 
     /// **A jet carried to fewer coefficients holds the full jet's

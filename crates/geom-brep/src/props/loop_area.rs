@@ -185,11 +185,19 @@ pub fn arc_segment_term<T: Real>(axis: Vec3<T>, rate: T, span: T) -> Vec3<T> {
     axis * (rate * chord_bulge(span))
 }
 
+/// A fixed quadrature rule on `[−1, 1]`: its nodes and their weights.
+pub(super) type Rule = (&'static [f64], &'static [f64]);
+
+/// The greatest spline degree the exact rules here integrate a face's
+/// boundary sums over: the exportable degrees with headroom. Past it the
+/// caller refuses typed rather than truncating.
+const SPLINE_DEGREE_MAX: usize = 5;
+
 /// The fixed Gauss–Legendre rules on `[−1, 1]`, by node count `n`
-/// (exact through polynomial degree `2n − 1`). The inventory covers
-/// the exportable spline degrees with headroom; past it the caller
-/// refuses typed rather than truncating.
-fn gauss_rule(n: usize) -> Option<(&'static [f64], &'static [f64])> {
+/// (exact through polynomial degree `2n − 1`), at the counts the vector
+/// area (`n = k`) and a planar face's strip (`2n ≥ 3k`,
+/// [`planar_spline_rule`]) take through degree [`SPLINE_DEGREE_MAX`].
+fn gauss_rule(n: usize) -> Option<Rule> {
     // Correctly-rounded f64-nearest values (R1 m-2: five 16-digit
     // literals sat one ulp off; re-derived at 50-digit precision).
     const X2: f64 = 0.577_350_269_189_625_7; // 1/√3
@@ -205,12 +213,42 @@ fn gauss_rule(n: usize) -> Option<(&'static [f64], &'static [f64])> {
     const W5O: f64 = 0.568_888_888_888_888_9;
     const W5A: f64 = 0.478_628_670_499_366_47;
     const W5B: f64 = 0.236_926_885_056_189_08;
+    const X6: [f64; 3] = [
+        0.238_619_186_083_196_9,
+        0.661_209_386_466_264_5,
+        0.932_469_514_203_152,
+    ];
+    const W6: [f64; 3] = [
+        0.467_913_934_572_691_04,
+        0.360_761_573_048_138_6,
+        0.171_324_492_379_170_36,
+    ];
+    const X8: [f64; 4] = [
+        0.183_434_642_495_649_8,
+        0.525_532_409_916_329,
+        0.796_666_477_413_626_7,
+        0.960_289_856_497_536_3,
+    ];
+    const W8: [f64; 4] = [
+        0.362_683_783_378_362,
+        0.313_706_645_877_887_27,
+        0.222_381_034_453_374_48,
+        0.101_228_536_290_376_26,
+    ];
     match n {
         1 => Some((&[0.0], &[2.0])),
         2 => Some((&[-X2, X2], &[1.0, 1.0])),
         3 => Some((&[-X3, 0.0, X3], &[W3B, W3A, W3B])),
         4 => Some((&[-X4B, -X4A, X4A, X4B], &[W4B, W4A, W4A, W4B])),
         5 => Some((&[-X5B, -X5A, 0.0, X5A, X5B], &[W5B, W5A, W5O, W5A, W5B])),
+        6 => Some((
+            &[-X6[2], -X6[1], -X6[0], X6[0], X6[1], X6[2]],
+            &[W6[2], W6[1], W6[0], W6[0], W6[1], W6[2]],
+        )),
+        8 => Some((
+            &[-X8[3], -X8[2], -X8[1], -X8[0], X8[0], X8[1], X8[2], X8[3]],
+            &[W8[3], W8[2], W8[1], W8[0], W8[0], W8[1], W8[2], W8[3]],
+        )),
         _ => None,
     }
 }
@@ -233,13 +271,41 @@ pub fn vector_area_reads<T: SpanLocate>(carrier: &Curve3<T>) -> bool {
 /// The fixed rule that integrates a spline carrier's vector area exactly
 /// ([`nurbs_vector_area`]): `None` for a rational carrier, and for a
 /// degree past the inventory.
-fn spline_gauss_rule<T: SpanLocate>(
-    curve: &NurbsCurve3<T>,
-) -> Option<(&'static [f64], &'static [f64])> {
-    if is_rational(curve) {
+fn spline_gauss_rule<T: SpanLocate>(curve: &NurbsCurve3<T>) -> Option<Rule> {
+    if is_rational(curve) || curve.degree() > SPLINE_DEGREE_MAX {
         return None;
     }
     gauss_rule(curve.degree().max(1))
+}
+
+/// The refusal of a non-rational spline past [`SPLINE_DEGREE_MAX`].
+fn past_the_rules() -> PropsError {
+    PropsError::QuadratureUnsupported {
+        what: "a non-rational B-spline boundary carrier of degree > 5 — the exact \
+               Gauss inventory covers the exportable degrees; extend the table \
+               before integrating higher",
+    }
+}
+
+/// The fixed rule that integrates a planar face's strip over a spline
+/// carrier exactly: its integrand has degree `3k − 1` on each knot span
+/// (`super::planar`).
+///
+/// # Errors
+///
+/// As [`loop_vector_area`]: a rational carrier, and a degree past the
+/// inventory.
+pub(super) fn planar_spline_rule<T: SpanLocate>(
+    curve: &NurbsCurve3<T>,
+) -> Result<Rule, PropsError> {
+    if is_rational(curve) {
+        return Err(PropsError::Unimplemented);
+    }
+    let k = curve.degree().max(1);
+    (k <= SPLINE_DEGREE_MAX)
+        .then(|| gauss_rule((3 * k).div_ceil(2)))
+        .flatten()
+        .ok_or_else(past_the_rules)
 }
 
 /// Is this carrier rational: are its weights not all one plain constant
@@ -257,12 +323,7 @@ pub fn is_rational<T: SpanLocate>(curve: &NurbsCurve3<T>) -> bool {
 /// that integrates its degree exactly). A rational carrier refuses
 /// [`PropsError::Unimplemented`]; [`super::rational_rim`] encloses it.
 ///
-/// Span walking is generic-scalar sound: the covered span range comes
-/// from [`SpanLocate::locate_spans`] at the interval's ends, each
-/// span's sub-interval is clipped with the scalar's own total
-/// `min`/`max` (Q1: no raw comparisons), and a span the interval does
-/// not reach clips to length ≤ 0, whose `max(0)` half-length zeroes
-/// its contribution identically — no value branching anywhere.
+/// The spans are walked by [`nurbs_gauss`].
 fn nurbs_vector_area<T: SpanLocate>(
     curve: &NurbsCurve3<T>,
     t0: T,
@@ -272,23 +333,41 @@ fn nurbs_vector_area<T: SpanLocate>(
     if is_rational(curve) {
         return Err(PropsError::Unimplemented);
     }
-    let Some((nodes, weights)) = spline_gauss_rule(curve) else {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a non-rational B-spline boundary carrier of degree > 5 — the exact \
-                   Gauss inventory covers the exportable degrees; extend the table \
-                   before integrating higher",
-        });
-    };
+    let rule = spline_gauss_rule(curve).ok_or_else(past_the_rules)?;
+    let twice = nurbs_gauss((curve, t0, t1), rule, Vec3::zero(), |acc, p, d, w| {
+        acc + (p - ref_point).cross(d) * w
+    });
+    Ok(match twice {
+        Ok(twice) => twice * T::from_f64(0.5),
+        Err(poison) => Vec3::<T>::zero().map(|_| poison),
+    })
+}
+
+/// **A sum over `rule`'s nodes on each knot span the interval `[t0, t1]`
+/// reaches**: `step(sum, P, P′, w)`, `w` the node's weight times its
+/// sub-interval's half-length. `Err` holds the poison of an end that
+/// locates no span, in every channel the ends carry.
+///
+/// Span walking is generic-scalar sound: the covered span range comes
+/// from [`SpanLocate::locate_spans`] at the interval's ends, each
+/// span's sub-interval is clipped with the scalar's own total
+/// `min`/`max` (Q1: no raw comparisons), and a span the interval does
+/// not reach clips to length ≤ 0, whose `max(0)` half-length zeroes
+/// its contribution identically — no value branching anywhere.
+pub(super) fn nurbs_gauss<T: SpanLocate, S>(
+    (curve, t0, t1): (&NurbsCurve3<T>, T, T),
+    (nodes, weights): Rule,
+    start: S,
+    mut step: impl FnMut(S, Point3<T>, Vec3<T>, T) -> S,
+) -> Result<S, T> {
     let kv = curve.knots_f64_interim();
     let (Some(lo_spans), Some(hi_spans)) = (t0.locate_spans(kv), t1.locate_spans(kv)) else {
-        // A poison end locates no span, and the area is poison in every
-        // channel the ends carry.
-        return Ok(Vec3::<T>::zero().map(|_| geom_core::spline::poison_from(t0 + t1)));
+        return Err(geom_core::spline::poison_from(t0 + t1));
     };
     let first = lo_spans.first.index().min(hi_spans.first.index());
     let last = lo_spans.last.index().max(hi_spans.last.index());
     let half = T::from_f64(0.5);
-    let mut acc = Vec3::zero();
+    let mut acc = start;
     for index in first..=last {
         // Emptiness check and span validation are one step.
         let Some(span) = curve.span(index) else {
@@ -303,15 +382,15 @@ fn nurbs_vector_area<T: SpanLocate>(
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
             //   table held as f64): a Gauss node
             let t = mid + half_len * T::from_f64(*x);
-            // `P × P′` at one parameter: one order-1 basis pass
-            // answers both halves of the integrand.
+            // The point and its derivative at one parameter: one
+            // order-1 basis pass answers both.
             let (p, d) = span.ders1_in_span(t);
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
             //   table held as f64): a Gauss weight
-            acc = acc + (p - ref_point).cross(d) * (half_len * T::from_f64(*w));
+            acc = step(acc, p, d, half_len * T::from_f64(*w));
         }
     }
-    Ok(acc * half)
+    Ok(acc)
 }
 
 /// A curved edge's term in a planar loop's winding sum.
