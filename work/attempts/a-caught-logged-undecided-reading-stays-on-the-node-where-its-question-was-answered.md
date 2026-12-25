@@ -71,3 +71,16 @@ lane)
   shown" ends**: at five of the sites that PR converted it ended in a refusal
   that claims to have read nothing, and the reading had to be put back there
   (`OneSided::rests`).
+- 2026-12-25 — **Two readers of a pair of straight spans.** `profile`'s
+  `seg::gaps_apart` left this list: its pair is one question
+  (`Gate::SegmentsMeet`) and its screens are one-sided. `topo::validate`'s
+  `gaps_apart` (check 9, `AtRestRead::RingMeetGap`, read by `lines_meet`)
+  has the shape still: a gap not shown leaves its escalation, the four
+  sides answer, and the gap's sign turns as two walls draw level. 32
+  extruded sketches driven over ±1e-3, holes level with a wall among them,
+  did not stop there, so what reaches it is not known. In `profile`, the
+  arc arms still leave a reading beside an answer in `candidates` (settled
+  by `end_in_stretch`), the chord read both ways, and `touches_from`.
+  Dropping all of them is wrong: a box then answers a pair as a crossing
+  that a member reads as a touch (the mutant is in the PR of
+  `an-l-whose-inner-wall-moves-leaves-two-segments-gap-open`). (BOXFINISH)

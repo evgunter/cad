@@ -3316,3 +3316,4 @@ hours, so `an-intermediate-ci-mode-if-busy-mode-oscillates` is built and closed
 (PR 10007). `ci-busy.py` takes `busy`, `mindful` or `normal` in place of `on` and
 `off`. Coupled changes to `closure.yml` (a run that waited stands down in busy
 mode) and to `nightly.yml`'s `busy-mode` job.
+- 2026-12-25 — **From BOXFINISH, a crossing on this program's ground:** `boxfinish/an-l-whose-inner-wall-moves-is-read` adds `crates/editor-core/tests/a_sketch_whose_walls_draw_level_certifies_over_a_box.rs`, and re-pins the rows that counted a pair of segments' readings (`docm9_range`'s among them), since the record now holds the pair's answer alone. (an-l-whose-inner-wall lane)

@@ -222,6 +222,15 @@ the path door and validation share (`Gate::PathJunctionTurn`,
   every pair are neighbours, so that loop is also read across: a third
   corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
+- **A pair of segments is asked one question**, whether they meet anywhere
+  but at a corner they share (`Gate::SegmentsMeet`), and the record holds
+  that answer alone. Which reading settles it (their projections lie
+  apart, one stands to one side of the other, their carriers miss) turns
+  as two walls draw level, with nothing meeting. A cheap reading that
+  shows a pair clear is asked first at every scalar, so a box and its
+  members take one route, and where it shows nothing the pair is read in
+  full. An undecided reading that an arc's pair answers past stays beside
+  the answer, unless it is proved that no member refuses there.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however

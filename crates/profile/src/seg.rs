@@ -2866,10 +2866,10 @@ fn line_arc_carriers<T: Decide>(
 /// apex, and so does `foot`, their midpoint; `arc_span` would not read
 /// it a definite miss. That carries to `Interval`, whose definite
 /// readings hold of the real points. At `f64` a wrong miss would need
-/// `foot`'s rounding to outrun its depth inside that span. Ends past the
-/// band on the centre's side put them at least `Kε` above the line and P
-/// some `d ≥ 0` below it, `d` less than the radius `r`, so the depth is at
-/// least `√(2r(d + Kε)) − d`, which is of the order of `√(rKε)` or more.
+/// `foot`'s rounding to outrun its depth inside that span. Both ends stand
+/// past `Kε` on the centre's side, so at least about `√(2rKε)` of the arc
+/// lies between P and either, and the span's margin, compressed near a
+/// full turn ([`arc_span`]), still reads that as about `Kε` or more.
 fn arc_clear_of_carrier<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
