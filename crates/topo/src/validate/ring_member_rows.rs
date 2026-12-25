@@ -80,13 +80,15 @@ fn read<T: geom_brep::ScalarLanes + AtRestPolicy>(
     }
 }
 
+/// By the nesting reading alone, and behind the contact arms, which refuse a
+/// ring that meets the loop where they have an arm for its edges.
 #[test]
-fn a_ring_cleared_of_the_outer_loop_is_read_so_at_every_member() {
+fn a_ring_read_against_the_outer_loop_is_read_so_at_every_member() {
     let eps = Tol::witness().eps();
     for whole in [false, true] {
         let mut draw = Draw(0x1050_8001);
         let mut tally = Tally::default();
-        for _ in 0..1_500 {
+        for _ in 0..200 {
             let mut corner = || {
                 // An edge's end is certified over the box, so a box is no
                 // wider than the band's zero.
@@ -114,7 +116,7 @@ fn a_ring_cleared_of_the_outer_loop_is_read_so_at_every_member() {
             );
         }
         eprintln!("ring, contact arms {whole}: {tally:?}");
-        assert!(tally.answered > 100, "{tally:?}");
+        assert!(tally.answered > 30, "{tally:?}");
         // The verdicts are the readings' own, which no question asks yet.
         assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
     }

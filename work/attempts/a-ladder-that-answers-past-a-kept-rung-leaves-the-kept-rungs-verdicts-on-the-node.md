@@ -203,11 +203,19 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     face it had not decided, since the faces of a chart agree. A member may
     read that face across the apex and refuse, so a leaf certified past
     it (460 of 1,994 boxes that answered). PR 10913 cured it by itself:
-    every face decides, or none answers. The other readers of `climb_agreeing` and `climb_differing`
-    owe the same question, whether a member can disagree but by a fault:
-    `unanimous_rim_side`, `loop_side`, `stands::ladder_agreeing`,
-    `seam_germ_side`, `tangent_lump`, `chord_join`'s, `second_order`'s and
-    `rim_wedge`'s.
+    every face decides, or none answers. The other readers of `climb_agreeing` had the
+    same hole, and the ladder now closes it for them all
+    (`attempts/agreeing-door`): it answers past a kept rung only where every
+    reading that rung left undecided is in band at every member, so that each
+    member leaves it undecided too. Before, a box passed over a rung that some
+    member decides against the rest: 53 of 4,446 boxes of two rims, 94 of
+    1,417 of a ring's corners, 1,107 of 4,419 of a complex's witnesses. None
+    was seen to certify, since the verdicts of these ladders are still on the
+    record and part there; asked as one question they would. A caller states
+    no reason, since the reasons did not hold: a ring that crosses its loop is
+    check 9's to refuse, which has no contact arm off a plane or on a spline's
+    edge. `climb_differing` keeps no rung past an agreement. A rung kept on no
+    margin is still answered past.
   - **A row has to pose the kept rung.** Five of them were green under a
     broken door until their poses held a reading in band ahead of one that
     answers, so run each new row against such a door.
