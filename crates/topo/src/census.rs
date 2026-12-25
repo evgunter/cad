@@ -29856,6 +29856,20 @@ mod decided_meeting_rows {
             .collect()
     }
 
+    /// The face pairs `findings` report at rest over an area.
+    fn rests(findings: &[ValidationError]) -> BTreeSet<(FaceKey, FaceKey)> {
+        findings
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::ConformalPatch { finding },
+                    ..
+                } => Some((finding.pair.a, finding.pair.b)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The post's wall and the block's top.
     fn wall_and_top(body: &Body<f64>) -> (FaceKey, FaceKey) {
         let wall = body
@@ -29985,16 +29999,16 @@ mod decided_meeting_rows {
     }
 
     /// **The region door loses no refusal**: arm 1 leaves the same pairs
-    /// undecided through it as without it.
+    /// undecided through it as without it, but for the seat, which the
+    /// door decides is a rest.
     #[test]
     fn the_region_door_leaves_the_same_pairs_undecided() {
         for (pose, at) in POSES {
             let body = block_and_post(at);
-            assert_eq!(
-                undecided(&census(&body)),
-                undecided(&census_through(&body, None)),
-                "{pose}"
-            );
+            let through = census(&body);
+            let mut without = undecided(&census_through(&body, None));
+            without.retain(|pair| !rests(&through).contains(pair));
+            assert_eq!(undecided(&through), without, "{pose}");
         }
     }
 
@@ -30043,7 +30057,9 @@ mod decided_meeting_rows {
 
     /// **Two curved walls whose rims cross, and which touch nowhere else,
     /// are still asked**: that crossing's verdicts are off the log, so it
-    /// excuses no search ([`super::decided_meetings`]).
+    /// excuses no search ([`super::decided_meetings`]). The seat under them
+    /// answers for the crossing, so it is a finding only where no region
+    /// door finds the seat.
     #[test]
     fn two_curved_walls_whose_rims_cross_are_still_asked() {
         let (body, walls) = post_on_a_round(0.3, (0.45, 0.1));
@@ -30053,16 +30069,18 @@ mod decided_meeting_rows {
             let (x, y) = crate::readback::edge_sides(&body, e).unwrap().faces();
             [walls.0, walls.1].iter().any(|w| [x, y].contains(w))
         };
+        let bare = census_through(&body, None);
         assert!(
-            findings.iter().any(|e| matches!(
+            bare.iter().any(|e| matches!(
                 e,
                 ValidationError::UnrecordedContact {
                     contact: crate::CensusContact::EdgeEdgeCross { a, b, .. },
                     ..
                 } if of_walls(*a) && of_walls(*b)
             )),
-            "the premise: the rims cross: {findings:?}"
+            "the premise: the rims cross: {bare:?}"
         );
+        assert!(!met(&body, &bare).contains(&walls), "{bare:?}");
         assert!(!met(&body, &findings).contains(&walls), "{findings:?}");
         assert!(read > 0);
         let left = undecided(&findings);
@@ -30070,8 +30088,8 @@ mod decided_meeting_rows {
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
-    /// pose are the pairs whose boxes meet and which the search does not
-    /// part, whether or not an earlier arm decided that they meet. Red
+    /// pose are the pairs, less a seat found at rest, whose boxes meet and
+    /// which the search does not part, whether or not an earlier arm decided that they meet. Red
     /// where a decided meeting drops its pair, or where the pairs arm 1
     /// examines move.
     ///
@@ -30096,11 +30114,14 @@ mod decided_meeting_rows {
                 .into_iter()
                 .all(|(al, ah, bl, bh)| (bl - ah).max(al - bh) < band().escalate())
             };
+            let findings = census(&body);
+            let decided = rests(&findings);
             let mut want = BTreeSet::new();
             for (i, a) in reaches.iter().enumerate() {
                 for b in &reaches[i + 1..] {
                     if a.solid != b.solid
                         && !(a.line_bounded && b.line_bounded)
+                        && !decided.contains(&(a.face, b.face))
                         && boxes_meet(a.boxed, b.boxed)
                         && !super::faces_apart((&body, a.face), (&body, b.face), &[], pad, band())
                     {
@@ -30109,7 +30130,7 @@ mod decided_meeting_rows {
                 }
             }
             assert!(!want.is_empty(), "{pose}: the premise");
-            assert_eq!(undecided(&census(&body)), want, "{pose}");
+            assert_eq!(undecided(&findings), want, "{pose}");
         }
     }
 }
