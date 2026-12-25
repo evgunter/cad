@@ -7010,6 +7010,31 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.read_body(var, index)
     }
 
+    /// **The pose variable `pose` in the coordinates of `body`**, bound
+    /// as a reader binds it ([`wire::pose::eval_posed`]) under `env`.
+    /// `None` where it refuses, or the two frames' relative motion does.
+    pub(crate) fn pose_beside(
+        &self,
+        (doc, env): (&crate::ProfileDoc, &crate::expr::VarEnv<T>),
+        pose: crate::VarId,
+        body: &Framed<T>,
+        tol: Tol,
+    ) -> Option<PoseValue<T>>
+    where
+        T: EvalScalar + crate::mate::SolveScalar,
+    {
+        for node in doc.port_reaches(pose) {
+            self.asked(node);
+        }
+        let view = wire::View::of_evaluation(&self.0);
+        let read = crate::pose::RoleRead::plain(pose);
+        let slot = crate::OperandSlot::Tool;
+        let band = geom_core::Band::linear(tol).ok()?;
+        wire::pose::eval_posed(doc, &view, slot, read, env, tol)
+            .and_then(|posed| posed.read_into(body.frame(), band))
+            .ok()
+    }
+
     /// [`traced_faces_of`], of a profile asked for ([`Self::asked`]): the
     /// bodies its faces are on are the profile's own reads, so asking for
     /// it asked for them.

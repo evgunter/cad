@@ -384,26 +384,31 @@ pub(crate) fn poses_equated<P>(
     crate::pose::RoleRead<crate::VarId>,
     bool,
 ) {
-    // A flip is unwound under any read with a sense, the role carried
-    // down onto the pose flipped where that pose is read plainly; it
-    // turns the read over where it reverses what is read
-    // ([`crate::pose::RoleRead::flip_reverses`]).
-    let unwound = |mut read: crate::pose::RoleRead<crate::VarId>| {
-        let mut flipped = false;
-        while let Some(reverses) = read.flip_reverses()
-            && let Some(crate::var::VarDef::Pose(crate::pose::PoseDef::Flip { pose })) =
-                doc.var(read.read).map(crate::Var::def)
-            && (read.role.is_none() || pose.role.is_none())
-        {
-            flipped ^= reverses;
-            read = read.through_kept(pose);
-        }
-        (read, flipped)
-    };
-    let (on, on_flipped) = unwound(mate.on);
-    let (to, to_flipped) = unwound(mate.to);
+    let (on, on_flipped) = unwound(doc, mate.on);
+    let (to, to_flipped) = unwound(doc, mate.to);
     let opposed = mate.sense() == Some(MateSense::Opposed);
     (on, to, opposed != (on_flipped != to_flipped))
+}
+
+/// **`read` unwound through the flips of a pose read plainly**, and
+/// whether they turn over what it reads. A flip is unwound under any read
+/// with a sense, the role carried down onto the pose flipped where that
+/// pose is read plainly; it turns the read over where it reverses what is
+/// read ([`crate::pose::RoleRead::flip_reverses`]).
+pub(crate) fn unwound<P>(
+    doc: &crate::doc::Doc<P>,
+    mut read: crate::pose::RoleRead<crate::VarId>,
+) -> (crate::pose::RoleRead<crate::VarId>, bool) {
+    let mut flipped = false;
+    while let Some(reverses) = read.flip_reverses()
+        && let Some(crate::var::VarDef::Pose(crate::pose::PoseDef::Flip { pose })) =
+            doc.var(read.read).map(crate::Var::def)
+        && (read.role.is_none() || pose.role.is_none())
+    {
+        flipped ^= reverses;
+        read = read.through_kept(pose);
+    }
+    (read, flipped)
 }
 
 /// **The sides of a sensed mate that read their plane, axis, pivot or

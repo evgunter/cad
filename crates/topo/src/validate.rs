@@ -5391,8 +5391,13 @@ fn classify_chart_region(
             "Recourse: simplify the faces' boundaries",
         ),
         ChartRegionError::DegenerateLoop { .. } => (
-            "a face's boundary encloses no definite area at this tolerance (a sliver)",
+            "a face's boundary on a closed surface encloses no definite area at this \
+             tolerance, so which side of it is the face cannot be told",
             "Recourse: widen the face well past the tolerance",
+        ),
+        ChartRegionError::SenseInverted { .. } => (
+            "a face is inside-out: its stored orientation disagrees with its boundary",
+            defect_ending(at),
         ),
         ChartRegionError::ShortLoop { .. } => (
             "a face's boundary images to fewer than three straight segments on its \
