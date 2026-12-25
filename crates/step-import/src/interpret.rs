@@ -1080,8 +1080,8 @@ impl Refusal {
                                  file refuses on something else)"
                             }
                             Rest::Miss => {
-                                "which does not read the whole file: another edge misses by more \
-                                 than any ε_in is offered for"
+                                "which does not read the whole file: another edge misses, and no \
+                                 ε_in is offered for it"
                             }
                         };
                         format!("{}, {rest}", wider(eps_in))

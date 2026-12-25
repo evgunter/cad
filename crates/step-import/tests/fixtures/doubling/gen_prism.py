@@ -2,8 +2,9 @@
 
 A prism on a wall of the given kind (`wave`, `weights`, `two` walls on one rim, or `closed`), each rim
 control printed up to the last argument off the wall's: kind, seed, degree, amplitude, uncertainty, nudge
-and, where it stands off the origin, how far along x,
-and how far the middle control of the second rim is pushed along y besides."""
+and, where it stands off the origin, how far along x (or `x,y,z`),
+how far the middle control of the second rim is pushed along y besides,
+and the scale it is written at."""
 
 import math
 import os.path
@@ -36,12 +37,15 @@ def f(x):
     return repr(float(x))
 
 
-OFF = float(sys.argv[7]) if len(sys.argv) > 7 else 0.0
+OFF = [float(x) for x in sys.argv[7].split(",")] if len(sys.argv) > 7 else [0.0]
+OFF += [0.0] * (3 - len(OFF))
 PUSH = float(sys.argv[8]) if len(sys.argv) > 8 else 0.0
+SCALE = float(sys.argv[9]) if len(sys.argv) > 9 else 1.0
 
 
 def pt(p):
-    return E("CARTESIAN_POINT('', (%s, %s, %s))" % tuple(map(f, (p[0] + OFF, p[1], p[2]))))
+    at = tuple(f(x * SCALE + off) for x, off in zip(p, OFF, strict=True))
+    return E("CARTESIAN_POINT('', (%s, %s, %s))" % at)
 
 
 def d(v):

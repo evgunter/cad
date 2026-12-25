@@ -136,7 +136,7 @@ fn an_offered_uncertainty_says_where_another_edge_misses_past_any() {
     let text = refused.render();
     assert!(
         rest == Rest::Miss
-            && text.contains("another edge misses by more than any ε_in is offered for")
+            && text.contains("another edge misses, and no ε_in is offered for it")
             && !text.contains("every such miss"),
         "{text}"
     );
@@ -147,6 +147,33 @@ fn an_offered_uncertainty_says_where_another_edge_misses_past_any() {
             && text.contains("would reach the edge's own length")
             && !text.contains("import with"),
         "{text}"
+    );
+}
+
+/// **An edge's miss that no ε_in is offered for may be the smaller one**: a
+/// two-metre prism whose rims stand 2e-4 m off, and beside it one a tenth of
+/// a millimetre long in all, whose rims stand a tenth of that off, which is
+/// as much as such an edge can miss by and be offered an ε_in. Red if that
+/// miss is told as the greater.
+#[test]
+fn a_short_edges_miss_beside_a_wider_offer_is_not_told_as_the_greater() {
+    let refused = import("short_edge_beside_long").map(|_| ()).unwrap_err();
+    let (_, AgreesAt::Found { eps_in, rest }) = miss(&refused) else {
+        panic!("an ε_in is known: {}", refused.render());
+    };
+    let text = refused.render();
+    assert!(
+        rest == Rest::Miss
+            && text.contains("another edge misses, and no ε_in is offered for it")
+            && !text.contains("misses by more"),
+        "{text}"
+    );
+    // The short prism's rims, read at the file's own ε_in.
+    let short = import("short_edge_alone").map(|_| ()).unwrap_err();
+    let (off, agrees_at) = miss(&short);
+    assert!(
+        agrees_at == AgreesAt::AsLongAsTheEdge && off < eps_in / 2.0,
+        "{off:e} beside {eps_in:e}"
     );
 }
 
