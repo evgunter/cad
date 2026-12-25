@@ -586,48 +586,30 @@ fn look(seed: u64, met: &mut Met) {
     }
 }
 
+/// The documents made. They show each fault this was tried against, the
+/// contradiction at 59 alone. More seeds look further.
+const SEEDS: core::ops::Range<u64> = 57..61;
+
 /// **Every statement holds wherever the numbers move the copies**, and no
-/// document's statements contradict each other. `STATED_SEEDS=from..to`
-/// looks at other documents.
+/// document's statements contradict each other.
 ///
 /// Red where a pose that a mate reads through a role is taken for the whole
 /// pose, on most seeds: a flag and its plane are then stated one, and a
-/// pivot's axis and point.
+/// pivot's axis and point, which some documents call their own opposite.
 #[test]
 fn every_statement_holds_at_any_numbers() {
-    let span = std::env::var("STATED_SEEDS").ok().map(|span| {
-        let (from, to) = span.split_once("..").expect("from..to");
-        from.parse::<u64>().expect("a seed")..to.parse::<u64>().expect("a seed")
-    });
     let mut met = Met::default();
-    for seed in span.unwrap_or(57..61) {
-        let looked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut met = Met::default();
-            look(seed, &mut met);
-            met
-        }));
-        match looked {
-            Ok(one) => {
-                met.statements += one.statements;
-                met.seen += one.seen;
-                met.refused += one.refused;
-                met.joined += one.joined;
-                met.wrong.extend(one.wrong);
-            }
-            Err(why) => {
-                let why = why.downcast_ref::<String>().cloned().unwrap_or_default();
-                met.wrong.push(format!("seed {seed} panicked: {why}"));
-            }
-        }
+    for seed in SEEDS {
+        println!("seed {seed}");
+        look(seed, &mut met);
     }
     println!(
-        "eps {:e}: {} statements, {} read placed, {} refused, {} joined, {} wrong",
+        "eps {:e}: {} statements, {} read placed, {} refused, {} joined",
         Tol::witness().eps(),
         met.statements,
         met.seen,
         met.refused,
         met.joined,
-        met.wrong.len()
     );
     assert!(met.wrong.is_empty(), "{}", met.wrong.join("\n"));
     assert!(met.seen > 0 && met.joined > 0, "{met:?}");
