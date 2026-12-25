@@ -19,6 +19,12 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
+/// A box's half width ([`Draw::half`]), no wider than a pose is built over
+/// at a coarse tolerance: a millimetre.
+fn half(draw: &mut Draw) -> f64 {
+    draw.half(Tol::witness()).min(1e-3)
+}
+
 /// `read` of a parameter over `[-half, half]`, in a session of its own.
 fn over<R>(half: f64, read: impl FnOnce(Sym<Interval>) -> R) -> R {
     let budget = SymBudget {
@@ -93,7 +99,7 @@ fn a_brick_beside_a_brick_records_what_every_member_records() {
     let mut draw = Draw(0x1225_0001);
     let mut tally = Tally::default();
     for _ in 0..200 {
-        let half = draw.half(tol);
+        let half = half(&mut draw);
         let (_, c, k) = draw.moved(1.0, tol);
         // Past the band the small brick is outside at every member: the
         // question's premise is that it does not cross.
@@ -185,7 +191,7 @@ fn a_section_read_inside_records_what_every_member_records() {
     let mut draw = Draw(0x1225_0002);
     let mut tally = Tally::default();
     for _ in 0..80 {
-        let half = draw.half(tol);
+        let half = half(&mut draw);
         // Within the square: `far` stops at a millimetre.
         let x = (
             0.0,
