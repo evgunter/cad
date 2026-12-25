@@ -1408,7 +1408,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
                     _ => false,
                 };
                 // any-climb: pin — a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed
-                match geom_core::ladder::climb_agreeing(middles, shown, agree) {
+                match geom_core::ladder::climb_agreeing::<T, _, _, _>(middles, shown, agree) {
                     Ok(Climb::Answered { answer, .. }) => answer?,
                     Ok(Climb::Undecided(e)) => return Err(open(e)),
                     Ok(Climb::Passed) | Err(_) => return Err(Limit::RingUnplaced.into()),
@@ -2831,8 +2831,12 @@ mod owed_rows {
                 geom_core::Size::fixture(0.3 * 2f64.sqrt()),
                 geom_core::Vec3::new(-1.0, -1.0, 0.0).normalize(),
             );
-            let arc = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-                .unwrap();
+            let arc = geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(circle),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap();
             let site = crate::euler::MevSite::Lone { r#loop: ring };
             body.mev(site, to, arc, tol).unwrap();
             let (he1, he2) = (
