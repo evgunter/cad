@@ -333,3 +333,5 @@ fn swept(a: &geom::Surface<f64>, b: &geom::Surface<f64>, band: Band) -> Sweep {
 mod cone_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+mod review_loft_prunes_rows;
