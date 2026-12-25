@@ -59,7 +59,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide, Point3, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -219,6 +219,18 @@ impl From<LadderRefusal> for PointInSolidError {
     }
 }
 
+/// What a cell offers the ladder to read it at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Offered<T: geom_core::Real> {
+    /// A point of it.
+    At(Point3<T>),
+    /// None, at any member of a box that offers none.
+    Nothing,
+    /// None, with something left undecided that a member may decide: the
+    /// escalation that says so is live.
+    Open,
+}
+
 /// One rung of the witness ladder: a cell whose witness is read.
 enum Cell {
     Vertex(HalfEdgeKey),
@@ -239,8 +251,8 @@ impl Cell {
 }
 
 /// The cells of the complex `faces` in ladder order (module docs), and
-/// the reader of each cell's witness: `None` for a cell already read or
-/// one that offers none. `read` is [`face_interior_point`]'s.
+/// the reader of each cell's witness: [`Offered::Nothing`] for a cell already
+/// read or one that offers none. `read` is [`face_interior_point`]'s.
 #[allow(clippy::type_complexity)]
 fn cells<'a, T: geom_brep::ScalarLanes>(
     body: &'a Body<T>,
@@ -250,7 +262,7 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
 ) -> Result<
     (
         Vec<Cell>,
-        impl FnMut(Cell) -> Result<Option<Point3<T>>, LadderRefusal> + 'a,
+        impl FnMut(Cell) -> Result<Offered<T>, LadderRefusal> + 'a,
     ),
     LadderRefusal,
 > {
@@ -263,21 +275,22 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
     let half = move |he: HalfEdgeKey| proven(&body.half_edges, he, EntityId::HalfEdge);
     let mut seen_vertex: SecondaryMap<VertexKey, ()> = SecondaryMap::new();
     let mut seen_edge: SecondaryMap<EdgeKey, ()> = SecondaryMap::new();
-    let witness = move |cell: Cell| -> Result<Option<Point3<T>>, LadderRefusal> {
+    let witness = move |cell: Cell| -> Result<Offered<T>, LadderRefusal> {
         Ok(match cell {
             Cell::Vertex(he) => {
                 let v = half(he).start;
                 if seen_vertex.insert(v, ()).is_some() {
-                    return Ok(None);
+                    return Ok(Offered::Nothing);
                 }
-                Some(body.resolve_vertex_point(v, Proven))
+                Offered::At(body.resolve_vertex_point(v, Proven))
             }
             Cell::Edge(he) => {
                 let e = half(he).edge;
                 if seen_edge.insert(e, ()).is_some() {
-                    return Ok(None);
+                    return Ok(Offered::Nothing);
                 }
-                witnessed_curve(body, e).map(|curve| curve.mid_point())
+                witnessed_curve(body, e)
+                    .map_or(Offered::Nothing, |curve| Offered::At(curve.mid_point()))
             }
             Cell::Face(face) => planar_interior_point(body, face, read, band)?,
         })
@@ -291,16 +304,18 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
 
 /// One witness as a rung: a decisive side answers, one on a probed
 /// surface passes, an inconclusive reading is kept, and a refusal about
-/// the complex or the probed surface aborts. `on_boundary` and
-/// `in_band` count the witnesses read on a surface and in band.
+/// the complex or the probed surface aborts. A cell that offers none
+/// passes, whatever its search left live ([`Offered::Open`]); [`ladder`]
+/// takes that rung itself. `on_boundary` and `in_band` count the witnesses
+/// read on a surface and in band.
 fn witness_rung<T: Decide, S, K, E: From<LadderRefusal>>(
-    witness: Result<Option<Point3<T>>, LadderRefusal>,
+    witness: Result<Offered<T>, LadderRefusal>,
     probe: &mut impl FnMut(Point3<T>) -> Result<Witness<S, K>, E>,
     (on_boundary, in_band): (&mut usize, &mut usize),
 ) -> Rung<Result<S, E>, K> {
     let q = match witness {
-        Ok(Some(q)) => q,
-        Ok(None) => return Rung::Passes,
+        Ok(Offered::At(q)) => q,
+        Ok(Offered::Nothing | Offered::Open) => return Rung::Passes,
         Err(refusal) => return Rung::Aborts(Err(E::from(refusal))),
     };
     // The witness ladder's table. `insides_at` reads `Witness` the other
@@ -330,7 +345,10 @@ fn witness_rung<T: Decide, S, K, E: From<LadderRefusal>>(
 /// every side under the premise that the complex crosses no probed
 /// surface (module docs), so a witness set aside ahead of it is
 /// superseded in the record ([`Answering::Any`]); ahead of an abort it
-/// stays live. A witness is found inside its rung, so the readings that
+/// stays live. A face whose search for a point left something undecided is
+/// a rung set aside too, but no witness was refused there, so it is in no
+/// [`Tally`]: its escalation is what says it, where nothing answers. A
+/// witness is found inside its rung, so the readings that
 /// find it (a face's interior point) are recorded in rung order with the
 /// probe's. A question for which that premise is the thing checked
 /// reads [`ladder_agreeing`] instead.
@@ -351,17 +369,35 @@ pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     let (cells, mut witness) = cells(body, faces, PointRead::Alike, band).map_err(E::from)?;
     let (mut on_boundary, mut in_band) = (0, 0);
     // any-climb: pin — a_cylinder_wall_turned_off_the_ruling_is_no_tangency
-    let climbed = climb_evidence(Answering::Any, cells, |cell| {
-        witness_rung(witness(cell), &mut probe, (&mut on_boundary, &mut in_band))
+    // `None` where no witness was refused: the face's search was left open.
+    let climbed = climb_evidence(Answering::Any, cells, |cell| match witness(cell) {
+        Ok(Offered::Open) => Rung::Unsettled(None),
+        offered => {
+            witness_rung(offered, &mut probe, (&mut on_boundary, &mut in_band)).map_kept(Some)
+        }
     });
-    match climbed {
-        Ok((_, answer)) => answer.map(Reading::Side),
-        Err(kept) => Ok(Reading::Undecided(Box::new(Tally {
-            on_boundary,
-            in_band,
-            kept,
-        }))),
+    let ranked = match climbed {
+        Ok((_, answer)) => return answer.map(Reading::Side),
+        Err(kept) => kept.ranked(),
+    };
+    // The one the ranking names is all a reader takes of what was kept.
+    let mut kept = geom_core::ladder::Evidence::default();
+    match ranked {
+        Ranked::Blocked(Some(e)) => kept.blocked(e),
+        Ranked::InBand(Some(e)) => kept.in_band(e),
+        Ranked::Unsettled(None) | Ranked::Neither => {}
+        Ranked::Capped(_)
+        | Ranked::Blocked(None)
+        | Ranked::InBand(None)
+        | Ranked::Unsettled(Some(_)) => {
+            unreachable!("a witness is kept blocked or in band, and a face's search unsettled")
+        }
     }
+    Ok(Reading::Undecided(Box::new(Tally {
+        on_boundary,
+        in_band,
+        kept,
+    })))
 }
 
 /// What every witness of a complex read ([`ladder_agreeing`]).
@@ -445,9 +481,8 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
 
 /// **A point certified strictly inside `face`, where `face` is planar**
 /// (module docs, rung 3): [`face_interior_point`] over the face's
-/// outward plane. `None` for a curved face, which offers none, and for
-/// a planar face no candidate of which certifies. `read` is
-/// [`face_interior_point`]'s.
+/// outward plane. [`Offered::Nothing`] for a curved face, which offers
+/// none. `read` is [`face_interior_point`]'s.
 ///
 /// # Errors
 ///
@@ -458,9 +493,9 @@ pub(crate) fn planar_interior_point<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     read: PointRead,
     band: Band,
-) -> Result<Option<Point3<T>>, LadderRefusal> {
+) -> Result<Offered<T>, LadderRefusal> {
     let Some(geom_brep::PlaneDesc { normal, .. }) = face_plane(body, face) else {
-        return Ok(None);
+        return Ok(Offered::Nothing);
     };
     face_interior_point(body, face, normal, read, band)
 }
@@ -481,16 +516,15 @@ pub(crate) enum PointRead {
 /// rung 3): each consecutive vertex triple's centroid, then the
 /// midpoint of each pair of the face's vertices, over its outer loop
 /// and every ring, then the points across its edges ([`across_edges`]).
-/// `None` when no candidate certifies, and what they left undecided is
-/// then live.
-///
+/// Where no candidate certifies, [`Offered::Nothing`] if each was decided,
+/// and otherwise [`Offered::Open`].
 fn face_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
     read: PointRead,
     band: Band,
-) -> Result<Option<Point3<T>>, LadderRefusal> {
+) -> Result<Offered<T>, LadderRefusal> {
     let loops = face_loop_points(body, face)?;
     let triples = loops.iter().filter(|p| p.len() >= 3).flat_map(|p| {
         let n = p.len();
@@ -502,16 +536,18 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
         .enumerate()
         .flat_map(|(i, &a)| vertices[i + 1..].iter().map(move |&b| chord_midpoint(a, b)));
     let across = core::iter::once_with(|| across_edges(body, face, normal, band));
-    let candidates = (triples.chain(chords).map(Ok)).chain(across.flat_map(|points| {
-        let (points, refused) = match points {
-            Ok(points) => (points, None),
-            Err(refusal) => (Vec::new(), Some(Err(refusal))),
-        };
-        points.into_iter().map(Ok).chain(refused)
-    }));
+    let candidates =
+        (triples.chain(chords).map(|q| Ok(Some(q)))).chain(across.flat_map(|candidates| {
+            let (candidates, refused) = match candidates {
+                Ok(candidates) => (Some(candidates), None),
+                Err(refusal) => (None, Some(Err(refusal))),
+            };
+            candidates.into_iter().flatten().map(Ok).chain(refused)
+        }));
     let certify = |q| {
         let q = match q {
-            Ok(q) => q,
+            Ok(Some(q)) => q,
+            Ok(None) => return Rung::InBand(()),
             Err(refusal) => return Rung::Aborts(Err(refusal)),
         };
         match point_in_face(body, face, normal, q, band) {
@@ -531,8 +567,9 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
         PointRead::Itself => climb(Answering::First, candidates, certify),
     };
     match climbed {
-        Climb::Answered { answer, .. } => answer.map(Some),
-        Climb::Passed | Climb::Undecided(()) => Ok(None),
+        Climb::Answered { answer, .. } => answer.map(Offered::At),
+        Climb::Passed => Ok(Offered::Nothing),
+        Climb::Undecided(()) => Ok(Offered::Open),
     }
 }
 
@@ -560,18 +597,21 @@ pub(crate) fn inward<T: Decide>(normal: Vec3<T>, t: Vec3<T>) -> Vec3<T> {
 /// candidate is `m + (s/2)·w`. The nearest meeting is no farther than
 /// the line's first exit from the face, so its candidate is inside the
 /// face however thin the face is; the others are hints the certifier
-/// may refuse. A meeting not finite (a parallel line) or not decided
-/// beyond the band proposes nothing. Spiric and spline carriers yield
+/// may refuse. A parallel line, or a meeting decided not beyond the band,
+/// proposes nothing. `None` is a meeting left undecided, its escalation on
+/// the record: one in band, or, over a box, one whose line may be parallel
+/// at a member or whose direction may vanish at one. Each candidate is
+/// decided as it is asked for. Spiric and spline carriers yield
 /// no meetings, so a face whose nearest boundary along every such line
 /// is one of them offers none; so does an edge with no certified
 /// carrier, or with no direction at its midpoint.
-fn across_edges<T: Decide>(
-    body: &Body<T>,
+fn across_edges<'a, T: Decide>(
+    body: &'a Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
     band: Band,
-) -> Result<Vec<Point3<T>>, LadderRefusal> {
-    let mut carriers: Vec<&geom::Curve3<T>> = Vec::new();
+) -> Result<impl Iterator<Item = Option<Point3<T>>> + 'a, LadderRefusal> {
+    let mut carriers: Vec<&'a geom::Curve3<T>> = Vec::new();
     let mut inward_lines: Vec<geom::Line<T>> = Vec::new();
     for he in face_loops(body, face)?.into_iter().flatten() {
         let e = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
@@ -583,36 +623,37 @@ fn across_edges<T: Decide>(
         let (t0, t1) = curve.params();
         let t = curve.carrier().deriv(geom::mid_param(t0, t1));
         let w = UnitVec3::squared(inward(normal, if plus { t } else { -t }));
-        if [w.get().x, w.get().y, w.get().z]
-            .iter()
-            .all(|c| !c.is_poison())
-        {
-            inward_lines.push(geom::Line {
-                origin: curve.mid_point(),
-                dir: w,
-            });
-        }
+        inward_lines.push(geom::Line {
+            origin: curve.mid_point(),
+            dir: w,
+        });
     }
     let half = T::from_f64(0.5);
-    let mut out = Vec::new();
-    for &line @ geom::Line { origin: m, dir: w } in &inward_lines {
-        for c in &carriers {
-            for s in line_meetings(c, normal, line) {
-                if geom_core::is_finite_length(s)
-                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, s, band)
-                {
-                    out.push(m + w.get() * (s * half));
-                }
+    let meetings = inward_lines.into_iter().flat_map(move |line| {
+        let met = carriers.iter().flat_map(|c| line_meetings(c, normal, line));
+        met.map(|s| (line, s)).collect::<Vec<_>>()
+    });
+    Ok(
+        meetings.filter_map(move |(geom::Line { origin: m, dir: w }, s)| {
+            // A meeting that is no length is decided nowhere.
+            let past = if geom_core::is_finite_length(s) {
+                s
+            } else {
+                geom_core::width(s)
+            };
+            match crate::validate::decide(StandsRead::AcrossMeeting, Margin::of(past), band) {
+                Ok(Sign::Positive) => Some(Some(m + w.get() * (s * half))),
+                Ok(Sign::Zero | Sign::Negative) => None,
+                Err(_) => Some(None),
             }
-        }
-    }
-    Ok(out)
+        }),
+    )
 }
 
 /// The parameters `s` at which the line `m + s·w` (unit `w`, in the
 /// plane normal to `normal`) meets carrier `c`, where `c` is a line or
-/// a conic in that plane: the line's one meeting (not finite where the
-/// two lines are parallel), both roots of a conic's quadratic (one
+/// a conic in that plane: the line's one meeting (none where the two
+/// lines are parallel, not finite where a box leaves that open), both roots of a conic's quadratic (one
 /// double root where the line misses it, read at its nearest
 /// approach). Empty for a spiric or a spline.
 #[expect(
@@ -640,7 +681,11 @@ fn line_meetings<T: Decide>(
     };
     match *c {
         geom::Curve3::Line(geom::Line { origin, dir }) => {
-            vec![(origin - m).cross(dir.get()).dot(normal) / w.get().cross(dir.get()).dot(normal)]
+            let across = w.get().cross(dir.get()).dot(normal);
+            if across.point_value() == Some(0.0) {
+                return Vec::new();
+            }
+            vec![(origin - m).cross(dir.get()).dot(normal) / across]
         }
         geom::Curve3::Circle(circle) => {
             let (center, axis, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
@@ -946,10 +991,17 @@ mod rung_three_rows {
         (body, prism.top_face, disc, center)
     }
 
+    fn at(offered: Offered<f64>) -> Option<Point3<f64>> {
+        match offered {
+            Offered::At(q) => Some(q),
+            Offered::Nothing | Offered::Open => None,
+        }
+    }
+
     fn interior(body: &Body<f64>, face: FaceKey) -> Option<Point3<f64>> {
         let band = Band::linear(Tol::witness()).unwrap();
         let normal = face_plane(body, face).unwrap().normal;
-        face_interior_point(body, face, normal, PointRead::Alike, band).unwrap()
+        at(face_interior_point(body, face, normal, PointRead::Alike, band).unwrap())
     }
 
     /// **A disc of one vertex is witnessed at its centre**: no vertex
@@ -981,6 +1033,95 @@ mod rung_three_rows {
         );
     }
 
+    /// **A face whose search for a point is left open is passed for a later
+    /// face that answers.** The first is a strip twelve ε wide, each
+    /// candidate of which stands in band of its long edges; the second a wall
+    /// a metre long. Read in turn, the wall's point answers and nothing of
+    /// the strip is left undecided. The strip alone offers no witness, and
+    /// its escalation is what says so.
+    #[test]
+    fn a_face_left_open_is_passed_for_a_later_face_that_answers() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wide = 1.2 * band.escalate();
+        let strip = [(0.0, 0.0), (1.0, 0.0), (1.0, wide), (0.0, wide)];
+        let prism = prism_z::<f64>(&strip, 0.0, 0.5, Tol::witness());
+        let (body, top) = (prism.body, prism.top_face);
+        let wall = body
+            .faces()
+            .map(|(face, _)| face)
+            .find(|&face| face_plane(&body, face).unwrap().normal.y < -0.5)
+            .unwrap();
+        // Every vertex and edge middle stands on the probed surface.
+        let read = |faces: &[FaceKey]| {
+            let log = geom_core::k_stats::Bracket::open();
+            let read = ladder(&body, faces, band, |q: Point3<f64>| {
+                let on = [0.0, 0.25, 0.5].contains(&q.z);
+                Ok::<_, PointInSolidError>(if on { Witness::On } else { Witness::Side(()) })
+            });
+            (read.unwrap(), log.finish().escalations.len())
+        };
+        let (both, open) = read(&[top, wall]);
+        assert!(matches!(both, Reading::Side(())), "{both:?}");
+        assert_eq!(open, 0, "the wall answers past the strip");
+        let (alone, open) = read(&[top]);
+        assert!(
+            matches!(&alone, Reading::Undecided(t) if t.kept.is_empty()),
+            "no witness of the strip was refused: {alone:?}"
+        );
+        assert!(open > 0, "the strip's search is open");
+    }
+
+    /// **A meeting that only a box leaves without a length is left open, not
+    /// passed as parallel.** The quadrilateral `(0,0) (1,0) (1+p,1) (0,1)`:
+    /// the line in from its first side runs along its second at `p = 0`
+    /// alone. At a point there it proposes nothing and is decided; over a box
+    /// about it the search says that it was left open.
+    #[test]
+    fn a_line_that_may_be_parallel_over_a_box_is_left_open() {
+        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+        fn read<T: Decide + crate::props::AtRestPolicy>(p: T) -> (usize, usize) {
+            let (tol, mut body) = (Tol::witness(), Body::<T>::new());
+            let ops = crate::test_support_fixtures::prism_ops(
+                &mut body,
+                &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                (0.0, 0.5),
+                |x, y, z| {
+                    let lean = if x == 1.0 && y == 1.0 { p } else { T::zero() };
+                    Point3::new(T::from_f64(x) + lean, T::from_f64(y), T::from_f64(z))
+                },
+                crate::test_support_fixtures::FaceGeometry::Certified,
+                tol,
+            );
+            let (top, band) = (ops.seed.face, Band::linear(tol).unwrap());
+            let normal = face_plane(&body, top).unwrap().normal;
+            let log = geom_core::k_stats::Bracket::open();
+            let open = across_edges(&body, top, normal, band)
+                .unwrap()
+                .filter(Option::is_none)
+                .count();
+            (open, log.finish().escalations.len())
+        }
+        assert_eq!(read(0.0), (0, 0), "parallel at a point is decided");
+        assert_eq!(read(1e-3), (0, 0), "and so is a member that leans");
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (open, escalated) = geom_core::sym::with_session(budget, || {
+            read(Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("a_leaning_side")),
+                Interval::from_bounds(-1e-3, 1e-3),
+                -1e-3,
+                1e-3,
+            ))
+        })
+        .0;
+        assert!(
+            open > 0 && escalated >= open,
+            "{open} open, {escalated} said"
+        );
+    }
+
     /// **A candidate in band of a loop is passed for one that certifies**:
     /// the disc's rim stands in band of the top face's first corner triple's
     /// centroid. The face's witness is a later candidate. Where any point of
@@ -1000,7 +1141,7 @@ mod rung_three_rows {
             let log = geom_core::k_stats::Bracket::open();
             let q = face_interior_point(&body, top, normal, read, band).unwrap();
             let log = log.finish();
-            let q = q.expect("a later candidate certifies");
+            let q = at(q).expect("a later candidate certifies");
             assert!((q - first).norm() > 0.1, "{q:?} is the first candidate");
             assert_eq!(!log.escalations.is_empty(), open, "{:?}", log.escalations);
         }

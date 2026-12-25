@@ -111,7 +111,7 @@ geom_core::decisions! {
 #[derive(Debug)]
 pub(super) enum Reading {
     /// A witness's side, `In` or `Out`; or `On`, where each was decided to
-    /// lie on the other's boundary.
+    /// lie on the other's boundary, or none is offered.
     Side(SideCode),
     /// No witness read a side, and one was refused.
     Undecided(Box<crate::stands::Tally>),
@@ -135,7 +135,11 @@ impl From<LadderRefusal> for BooleanError {
 
 /// The side of `other` the cell complex `faces` of `body` lies on,
 /// read off its first decisive witness ([`crate::stands::ladder`]), or `On`
-/// where every witness is decided to lie on its boundary.
+/// where every witness is decided to lie on its boundary. A complex that
+/// offers none (closed curved faces, whose loops hold no edge or vertex) is
+/// `On` too: no witness says otherwise, and the callers, who go on from `On`
+/// to what the faces' settled pairs or the seam's germs show, take the two
+/// alike.
 ///
 /// **It is one question** ([`k_stats::asked`]), and the record holds its
 /// answer and none of the witnesses read on the way: not one passed as on
@@ -144,7 +148,9 @@ impl From<LadderRefusal> for BooleanError {
 /// the boundary, so every point of it off the boundary is on the one side,
 /// and a member of a box that reads its side off another witness reads the
 /// same side. That a complex lies `On` the boundary rests on every witness,
-/// so it is an answer only where each is decided; with one undecided, a
+/// so it is an answer only where each is decided, and where each face that
+/// offers no point offers none at any member
+/// ([`crate::stands::Offered::Nothing`]); with one undecided, a
 /// member may decide it, and the question stands unanswered with its
 /// escalation.
 ///
