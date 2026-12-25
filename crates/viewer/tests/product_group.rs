@@ -120,7 +120,7 @@ fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
     session
         .tried_out(|session| viewer::test_support::product_commits(session.current()))
         .into_iter()
-        .map(|viewer::recourse::Commit { label, op }| {
+        .map(|viewer::recourse::Commit { label, op, .. }| {
             let before = session.committed_doc().clone();
             let out = session.perform(op);
             assert!(
