@@ -30,7 +30,7 @@ use topo::{
 const FAR: [f64; 3] = [40.0, 0.0, 2.0];
 
 type Planes = Vec<HalfSpace>;
-type Got<T> = Result<BooleanResult<T>, BooleanError>;
+pub(crate) type Got<T> = Result<BooleanResult<T>, BooleanError>;
 
 /// The box that a tool is cut from, clear of every tool's own planes.
 fn within(v: [f64; 3]) -> [(f64, f64); 3] {
@@ -44,9 +44,9 @@ fn tool(planes: &[HalfSpace], v: [f64; 3]) -> AtRestBody<f64> {
 
 /// The union, what the two share, the post less the tool and the tool less
 /// the post.
-const OPS: [&str; 4] = ["the union", "the meet", "post less tool", "tool less post"];
+pub(crate) const OPS: [&str; 4] = ["the union", "the meet", "post less tool", "tool less post"];
 
-fn combine<T>(op: usize, post: &AtRestBody<T>, tool: &AtRestBody<T>) -> Got<T>
+pub(crate) fn combine<T>(op: usize, post: &AtRestBody<T>, tool: &AtRestBody<T>) -> Got<T>
 where
     T: AtRestPolicy<Finished = AtRestBody<T>> + Decide + Bounds,
 {
@@ -61,8 +61,8 @@ where
 /// What a result holds: its volume and pad, and how many faces, edges and
 /// vertices bound it.
 #[derive(Debug)]
-struct Held {
-    volume: (f64, f64),
+pub(crate) struct Held {
+    pub(crate) volume: (f64, f64),
     cells: [usize; 3],
 }
 
@@ -72,7 +72,7 @@ struct Held {
 /// undecided, in either twin and seldom in both, so an undecided pair is
 /// let by
 /// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`).
-fn held(what: &str, got: BooleanResult<f64>) -> Held {
+pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
     match got {
         BooleanResult::Empty => Held {
             volume: (0.0, 0.0),
@@ -106,7 +106,7 @@ fn held(what: &str, got: BooleanResult<f64>) -> Held {
 }
 
 /// The four results over one pair of bodies.
-fn four(what: &str, post: &AtRestBody<f64>, tool: &AtRestBody<f64>) -> [Held; 4] {
+pub(crate) fn four(what: &str, post: &AtRestBody<f64>, tool: &AtRestBody<f64>) -> [Held; 4] {
     core::array::from_fn(|op| {
         let what = format!("{what}, {}", OPS[op]);
         let got = combine(op, post, tool).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -118,8 +118,32 @@ fn sum((a, p): (f64, f64), (b, q): (f64, f64)) -> (f64, f64) {
     (a + b, p + q)
 }
 
+/// A result at the enclosure scalar has as many faces as `at`, and its
+/// volume holds `at`'s.
+pub(crate) fn encloses(what: &str, wide: &BooleanResult<Interval>, at: &Held) {
+    let BooleanResult::Body(wide) = wide else {
+        assert_eq!(at.cells, [0; 3], "{what}: nothing at the enclosure scalar");
+        return;
+    };
+    let sum = topo::mass_properties(
+        &wide.body,
+        tol(),
+        topo::test_support::pinned_resolution(tol()),
+    )
+    .unwrap_or_else(|e| panic!("{what}: {e}"))
+    .enclosure;
+    let (lo, hi) = (sum.volume.lo(), sum.volume.hi());
+    let slack = at.volume.1 + sum.volume_pad.hi() + 1e-12;
+    assert_eq!(wide.body.faces().count(), at.cells[0], "{what}");
+    assert!(
+        lo - slack <= at.volume.0 && at.volume.0 <= hi + slack && hi - lo <= 1e-3,
+        "{what}: {} in [{lo}, {hi}]",
+        at.volume.0
+    );
+}
+
 /// Two volumes agree within their pads and rounding, which grows with them.
-fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
+pub(crate) fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
     let slack = pad + more + 1e-11 * (1.0 + a.abs() + b.abs());
     assert!(
         (a - b).abs() <= slack,
@@ -128,7 +152,12 @@ fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
 }
 
 /// The four results count what the bodies share as they must, with no twin.
-fn adds_up(what: &str, [union, meet, less, rest]: &[Held; 4], post: (f64, f64), tool: (f64, f64)) {
+pub(crate) fn adds_up(
+    what: &str,
+    [union, meet, less, rest]: &[Held; 4],
+    post: (f64, f64),
+    tool: (f64, f64),
+) {
     let shared = meet.volume;
     for (law, a, b) in [
         (
@@ -883,26 +912,7 @@ fn a_leaned_post_combines_at_the_enclosure_scalar() {
                 continue;
             }
             let wide = wide.unwrap_or_else(|e| panic!("{what}, boxed: {e:?}"));
-            let at = held(&what, got);
-            let BooleanResult::Body(wide) = wide else {
-                assert_eq!(at.cells, [0; 3], "{what}: nothing at the enclosure scalar");
-                continue;
-            };
-            let sum = topo::mass_properties(
-                &wide.body,
-                tol(),
-                topo::test_support::pinned_resolution(tol()),
-            )
-            .unwrap_or_else(|e| panic!("{what}: {e}"))
-            .enclosure;
-            let (lo, hi) = (sum.volume.lo(), sum.volume.hi());
-            let slack = at.volume.1 + sum.volume_pad.hi() + 1e-12;
-            assert_eq!(wide.body.faces().count(), at.cells[0], "{what}");
-            assert!(
-                lo - slack <= at.volume.0 && at.volume.0 <= hi + slack && hi - lo <= 1e-3,
-                "{what}: {} in [{lo}, {hi}]",
-                at.volume.0
-            );
+            encloses(&what, &wide, &held(&what, got));
         }
     }
     assert!(undecided.len() <= 32, "undecided: {undecided:#?}");

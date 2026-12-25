@@ -243,7 +243,8 @@ pub enum PoseRung {
     Noise,
     /// Whether a residual is constant along the carrier, and its value.
     Coaxial,
-    /// A first harmonic's extremes.
+    /// A first harmonic's extremes, and a round span's distance from an
+    /// elliptic wall.
     Extreme,
     /// The relative curvature across a double root.
     Kappa,
@@ -389,6 +390,13 @@ pub(super) struct Refused<T> {
     window: Option<(T, T)>,
 }
 
+impl<T> Refused<T> {
+    /// `why`, over the stretch `window` of the span.
+    pub(super) const fn over(why: PoseRefusal, window: Option<(T, T)>) -> Self {
+        Self { why, window }
+    }
+}
+
 impl<T> From<PoseRefusal> for Refused<T> {
     fn from(why: PoseRefusal) -> Self {
         Self { why, window: None }
@@ -423,9 +431,8 @@ pub fn pose<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
-                Err(PoseRefusal::Unbuilt(way).into())
-            }
+            Door::EllipticCylinder => conic_elliptic(span, surface, band),
+            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -2191,6 +2198,24 @@ fn line_cone<T: ScalarLanes>(
             return kappa(span, on, graze, band);
         }
     })
+}
+
+// ---------------------------------------- conic × elliptic cylinder
+
+/// **The conic × elliptic cylinder arm** ([`Door::EllipticCylinder`]): the
+/// span clear of the wall, or a refusal ([`super::conic_elliptic`]).
+fn conic_elliptic<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Pose<T>, Refused<T>> {
+    const DESYNC: &str = "the elliptic wall's arm was handed another pair of kinds";
+    match (span.carrier().conic(), surface) {
+        (Some(conic), &geom::Surface::EllipticCylinder { frame, section }) => {
+            super::conic_elliptic::clear(span, conic, (&frame, section), band)
+        }
+        _ => Err(PoseRefusal::Fault(DESYNC).into()),
+    }
 }
 
 // ------------------------------------------------- conic × quadric

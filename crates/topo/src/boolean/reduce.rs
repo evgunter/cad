@@ -761,7 +761,8 @@ pub(super) struct UnsupportedPair {
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
 /// a spheroid or a spindle face typed (no lane yet), and an elliptic
-/// cylinder's against any edge but a line. The converse does not hold
+/// cylinder's against any edge but a line or a conic clear of it. The
+/// converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
 /// refuses may be one no edge of the sweep ever examines.
@@ -4145,8 +4146,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         .map(|event| event.lying(on))
                         .ok_or_else(frontier);
                 }
-                // **The circle × sphere, × cylinder, × cone and × torus
-                // root lanes.** An uncovered arc against one of those
+                // **The conic × sphere, × cylinder of either section, × cone
+                // and × torus root lanes.** An uncovered arc against one of those
                 // kinds takes the same endpoint-sign arms as a line
                 // below, and `cross` decides every one of them through
                 // [`wall_crossing`], its pose's `Apart` (the clearance
@@ -4169,6 +4170,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             geom::Surface::Torus { .. }
                                 | geom::Surface::Sphere { .. }
                                 | geom::Surface::Cylinder { .. }
+                                | geom::Surface::EllipticCylinder { .. }
                                 | geom::Surface::Cone { .. }
                         ) => {}
                 // Uncovered, an arc reaching here is against a kind with
@@ -7304,7 +7306,9 @@ fn crossing_decision<T: geom_core::Real>(
         (true, geom::Surface::Torus { .. }) => BooleanDecision::TorusRoots,
         (true, _) => BooleanDecision::ConeRoots,
         (false, geom::Surface::Sphere { .. }) => BooleanDecision::ArcSphereRoots,
-        (false, geom::Surface::Cylinder { .. }) => BooleanDecision::ArcCylinderRoots,
+        (false, geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. }) => {
+            BooleanDecision::ArcCylinderRoots
+        }
         (false, geom::Surface::Torus { .. }) => BooleanDecision::ArcTorusRoots,
         (false, _) => BooleanDecision::ArcConeRoots,
     }
@@ -11566,6 +11570,30 @@ mod conic_root_lane_tests {
             (
                 BooleanDecision::ArcCylinderRoots,
                 Some(geom_brep::EdgeFacePose::Constant.erased())
+            )
+        );
+    }
+
+    /// **The elliptic wall is the cylinder arm's too**: a circle about its
+    /// axis, off the ends of its longer semi-axis by a distance in the gap.
+    ///
+    /// Mutant: the wall left to the last arm, which names a cone.
+    #[test]
+    fn the_elliptic_wall_arc_lane_escalates_as_the_cylinders() {
+        let tol = geom_core::Tol::witness();
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            section: geom::SectionAxes::fixture(1.0, 0.5, tol),
+        };
+        assert_eq!(
+            escalated_as(1.0 + in_the_gap(), 0.0, &wall),
+            (
+                BooleanDecision::ArcCylinderRoots,
+                Some(geom_brep::EdgeFacePose::Clearance.erased())
             )
         );
     }
