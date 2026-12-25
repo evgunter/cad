@@ -74,7 +74,7 @@ impl<T: Decide> Form<T> {
         let position = conic.position();
         let along = |axis, semi: T| {
             let share = position.height(frame.origin(), axis).divided(semi).square();
-            let slope = share.clone().divided(semi).divided(semi);
+            let slope = share.divided(semi).divided(semi);
             (share, slope)
         };
         let (x, sx) = along(frame.u_ref(), section.semi_u());
@@ -144,11 +144,11 @@ pub fn rides<T: ScalarLanes>(
     super::pose::within(span, wall, band)
 }
 
+/// A conic, and an elliptic wall by its frame and semi-axes.
+type Pair<'s, T> = (&'s dyn Conic<T>, Frame<T>, SectionAxes<T>);
+
 /// The conic and the wall of the pair.
-fn pair<'s, T: Decide>(
-    span: &Span<'s, T>,
-    wall: &Surface<T>,
-) -> Result<(&'s dyn Conic<T>, Frame<T>, SectionAxes<T>), PoseRefusal> {
+fn pair<'s, T: Decide>(span: &Span<'s, T>, wall: &Surface<T>) -> Result<Pair<'s, T>, PoseRefusal> {
     match (span.carrier().conic(), wall) {
         (Some(conic), &Surface::EllipticCylinder { frame, section }) => Ok((conic, frame, section)),
         _ => Err(PoseRefusal::Fault(
@@ -187,7 +187,7 @@ pub(super) fn read<T: ScalarLanes>(
 /// - neither found: the route again.
 fn clear<T: Decide>(
     span: &Span<'_, T>,
-    (conic, frame, section): (&dyn Conic<T>, Frame<T>, SectionAxes<T>),
+    (conic, frame, section): Pair<'_, T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     const WHY: &str = "a piece not shown clear is halved, and one never shown clear refuses";
