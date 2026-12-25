@@ -127,3 +127,10 @@ own derivation made, so a release build reads the right one there.
 
 **Left to do**: compare a deferred zero as deferred, whatever its index, and
 run the seven rows. The two `editor-core` rows and the donut rows were not run.
+
+## Two more `editor-core` slow rows, on main with PR 11105 (2026-12-25, CENSUSREAD)
+
+Run locally on main at `0c655141f8a`, which holds PR 11105, at the default ε,
+both at the same panic:
+`coincidence_door::two_copies_on_one_axis_glue_their_walls_on_one_axis` and
+`corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes`.
