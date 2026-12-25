@@ -302,11 +302,12 @@ impl<T: Decide + Bounds> Sides<T> {
 
     /// **How far short of crossing the trims of sides `i` and `j` are**, at
     /// the share `k`, less than nothing where they cross; the corner that
-    /// they share is no crossing. For each point that their carriers cross at,
-    /// the further of how far it stands past an end of either trim, and, for
-    /// two that share no corner, how far the carriers themselves are from
-    /// reaching one another; so two that all but touch are read as that close,
-    /// and not by which side of touching they are on.
+    /// they share is no crossing. Of two straight trims, how far one stands
+    /// to one side of the other's line. With an arc, for each point that their
+    /// carriers cross at, the further of how far it stands past an end of
+    /// either trim, and, for two that share no corner, how far the carriers
+    /// themselves are from reaching one another; so two that all but touch are
+    /// read as that close, and not by which side of touching they are on.
     ///
     /// `None` where there is nothing to read at any size: every crossing that
     /// the two have is a corner of theirs, or they have none, or another meter
@@ -349,15 +350,17 @@ impl<T: Decide + Bounds> Sides<T> {
             }
             (Some(c), Some(_)) => Some(past_an_end(c.both()[1])),
             (None, Some(_)) => None,
+            // Two straight trims cross where each has an end on either side
+            // of the other's line, however nearly they run alike.
             (None, None) => {
-                // Two sides that run alike never cross, and two that all but do
-                // cross past the end of either.
-                if let [SeamRim::Line { dir, .. }, SeamRim::Line { out, .. }] = rims
-                    && certified_lo(dir.dot(out).abs()) <= self.band.zero()
-                {
-                    return None;
-                }
-                Some(past_an_end(crossing_point(rims, w, self.normal, vertex)))
+                let beside = |line: usize, feet: [Point3<T>; 2]| {
+                    let [a, b] = feet.map(|p| match rims[line] {
+                        SeamRim::Line { origin, out, .. } => (p - origin).dot(out) - w[line],
+                        SeamRim::Circle { .. } => unreachable!("two lines have no crossing"),
+                    });
+                    a.min(b).max(-a.max(b))
+                };
+                Some(beside(0, feet[1]).max(beside(1, feet[0])))
             }
         }
     }
