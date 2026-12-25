@@ -25,10 +25,16 @@ fn waisted(tol: Tol) -> AtRestBody<f64> {
         ])]
     };
     let sections = [1.4, 1.0, 1.4].map(circle);
-    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 1, tol)
-        .expect("the loft builds")
-        .body
-        .into_body();
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the loft builds")
+    .body
+    .into_body();
     finished("the loft", body, tol)
 }
 
