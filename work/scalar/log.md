@@ -3052,3 +3052,9 @@ Two reviews ended, so two sessions were free. `geom-brep`'s part of the gate (PR
 ## 2026-12-25 03:03Z: PR 10934's two-ended arm is built and read
 
 `fb39fa437ad` on the lane's `-fixes` branch, read whole and right: an arm over a box is its least and its longest (`ArmEnds`), a definite sign is claimed at the least and a zero at the longest, a refusal is final only where every member's margin is in one sliver, and an arm that is one number decides as it did. End to end, on ONEHOME's plate: at a tilt of 3e-5 the cube slid 0 and 10 µm refuses alone, slid 5 and 10 mm places, the box 0..10 mm is open and can be split, the box 5..10 mm still places. Two questions went back, on how a box is told that parts on the conditioning, and on what a box may decide whose shortest arm is within the zero band. The rest of the fix brief is still to do.
+
+## 2026-12-25 03:05Z: PR 10933: a placement is a reading, and the envelope's lower end
+
+- The lane went through every caller of `upper_bound()`: all hold a bound but `off_placement` and the placement terms, which are the offset of one pair of points. The first is now a decision of its own again, after the envelope has passed, and shows a lifted copy (`1bf437114be`, on its `-fixes` branch).
+- The second was built as a decision *after* the envelope's refusal, which is the review's MAJOR once more: the record starts with an escalation that the drive splits on. The placement is a term of the envelope's sum, so it is a lower end of the same number, and one decision over both answers it. Sent back.
+- `a_general_row_whose_image_leaves_the_knot_rectangle…` is re-stated to undecided, and the floor that would show it goes on a P2 row: the escape is metered at the chart's sup arm, and the speed at any one point is a lower end of a sup.
