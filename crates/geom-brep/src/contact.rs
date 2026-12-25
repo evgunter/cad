@@ -175,7 +175,7 @@ const DEPTH: u8 = 10;
 /// vertex that its faces may turn from a hair away, and the end is where
 /// one of them may come to a point.
 // work-bound: construction — the edge is left whole there, with no turn read beside its end
-const END_DEPTH: u8 = 31;
+const END_DEPTH: u8 = 40;
 
 /// How many pieces the cover reads in all: a round of halving that would
 /// take it past this is not begun ([`decide_cover`]).
@@ -197,7 +197,7 @@ pub struct CoverPoint {
     /// The first cut's index, in the cover's order.
     pub piece: u32,
     /// The fraction's numerator.
-    pub num: u32,
+    pub num: u64,
     /// The fraction's power of two.
     pub depth: u8,
 }
@@ -676,7 +676,7 @@ pub(crate) struct Piece<T> {
     /// The first cut it lies in.
     origin: u32,
     /// Its place in that cut: `[num, num + 1] / 2^depth`.
-    num: u32,
+    num: u64,
     depth: u8,
     map: ParamMap<T>,
     sine: Bern<T>,
@@ -1033,7 +1033,7 @@ impl<T: Real> Piece<T> {
     }
 
     /// The carrier's parameter at a fraction `num/2^depth` of its cut.
-    fn param(&self, num: u32) -> T {
+    fn param(&self, num: u64) -> T {
         let x = T::integer(num) / T::integer(1_u64 << self.depth);
         self.map.at(x)
     }
@@ -1041,7 +1041,7 @@ impl<T: Real> Piece<T> {
     /// Where it ends in the edge's order: the next piece's [`Self::key`]
     /// where the two abut.
     fn end_key(&self) -> (u32, u64) {
-        let end = u64::from(self.num + 1) << (u32::from(END_DEPTH) - u32::from(self.depth));
+        let end = (self.num + 1) << (u32::from(END_DEPTH) - u32::from(self.depth));
         if end == 1_u64 << END_DEPTH {
             (self.origin + 1, 0)
         } else {
@@ -1053,7 +1053,7 @@ impl<T: Real> Piece<T> {
     fn key(&self) -> (u32, u64) {
         (
             self.origin,
-            u64::from(self.num) << (u32::from(END_DEPTH) - u32::from(self.depth)),
+            self.num << (u32::from(END_DEPTH) - u32::from(self.depth)),
         )
     }
 }
@@ -2006,8 +2006,8 @@ fn explore<T: Decide>(
             return [None, None];
         }
         let start = (p.origin == first_origin && p.num == 0).then_some(End::Start);
-        let finish = (p.origin == last_origin && u64::from(p.num) + 1 == 1_u64 << p.depth)
-            .then_some(End::Finish);
+        let finish =
+            (p.origin == last_origin && p.num + 1 == 1_u64 << p.depth).then_some(End::Finish);
         [start, finish]
     };
     let deepest = |p: &Piece<T>| {

@@ -179,7 +179,8 @@ fn elbow(tilt: f64, ended: bool, tol: Tol) -> Body<f64> {
 /// Red where a count of shared edges asks for the cut: the tilted elbow is
 /// then refused on `Departure`.
 ///
-/// **The tilted elbow as the loft ends its rims is not certified.** The
+/// **The tilted elbow as the loft ends its rims is not certified** at the
+/// default ε, and is at `1e-6`, where it is as much wider. The
 /// certificate has no reading for a vertex where its two faces are tangent
 /// (`work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`).
 /// Red when it is `Embedded` again: that item is then done.
@@ -199,24 +200,28 @@ fn a_pinched_elbow_is_embedded_however_its_rims_are_cut() {
         return;
     }
     let ended = elbow(0.3, true, tol);
-    let of = topo::geometric(&ended, tol).expect("the elbow passes tier 3");
-    let faces = ended.faces().map(|(f, _)| f).collect();
-    let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: 65_536,
-    };
-    let band = Band::linear(tol).expect("the witness band");
-    let read = embedded(&of, faces, band, budgets).verdict;
-    assert!(
-        matches!(
-            read,
-            Embedding::Refused(EngineRefusal::Uncertified {
-                arm: CertificateArm::Departure,
-                ..
-            })
-        ),
-        "{read:?}"
-    );
+    if tol.eps() < 1e-8 {
+        let of = topo::geometric(&ended, tol).expect("the elbow passes tier 3");
+        let faces = ended.faces().map(|(f, _)| f).collect();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        };
+        let band = Band::linear(tol).expect("the witness band");
+        let read = embedded(&of, faces, band, budgets).verdict;
+        assert!(
+            matches!(
+                read,
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: CertificateArm::Departure,
+                    ..
+                })
+            ),
+            "{read:?}"
+        );
+    } else {
+        ask("the tilted elbow, its rims ended", &ended);
+    }
 
     let elbow = elbow(0.3, false, tol);
     ask("the tilted elbow", &elbow);

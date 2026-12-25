@@ -195,7 +195,9 @@ fn a_seam_parted_as_flat_is_on_no_crossed_body() {
     let none = topo::ContactRecords::default();
     for (phase, parted_seams) in [
         (-45.0, 2),
-        (-36.8, 4),
+        // Two of these turn so close to the circle that they are cut only
+        // where the band is fine enough.
+        (-36.8, if tol.eps() < 1e-7 { 4 } else { 2 }),
         (-36.7, 4),
         (-15.0, 4),
         (-0.01, 4),

@@ -30,13 +30,13 @@ use super::{
     PieceRead, PosedRow, explore, row_pieces,
 };
 
-/// How many times a bracket is halved: a place within `2^-40` of its knot
+/// How many times a bracket is halved: a place within `2^-50` of its knot
 /// span, which the Newton step then squares.
 // work-bound: unspendable — it always runs in full: the stored place is one Newton step from the part reached
-const HALVINGS: u32 = 40;
+const HALVINGS: u32 = 50;
 
 /// How far the Newton step moves a place, in its first cut, that is a zero
-/// of the sine: a halved bracket is there to some `2^-40`, so more is a
+/// of the sine: a halved bracket is there to some `2^-50`, so more is a
 /// sine that is not zero there, or too flat to say where it is. A sign that
 /// jumps between two knots a few ε apart may have a zero of its next
 /// stretch's polynomial that near before that stretch, which is no place

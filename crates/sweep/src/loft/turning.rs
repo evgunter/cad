@@ -23,9 +23,10 @@ use crate::strut::{LoftMatch, MatchError, RimPiece, Strut, StrutEnd, WallsMeet};
 use crate::swept::{SweptKind, SweptSeg};
 
 /// **An edge of the loft stated whole**, along which its two faces may
-/// turn: every edge that a wall shares. Whether one does is asked of each,
-/// whatever its description: a certificate that reads one crease along it
-/// says so at a scalar that runs one, and a dual runs none.
+/// turn: every edge that a wall shares, but for one whose certificate read
+/// one crease or one tangency along all of it ([`one_class`]). A dual runs
+/// no certificate, so there every edge is asked, by the reading its value's
+/// build takes.
 pub(super) struct Stated<T: Real> {
     pub(super) edge: EdgeKey,
     pub(super) place: Place,
@@ -33,6 +34,13 @@ pub(super) struct Stated<T: Real> {
     /// as where it is held on one; `None` where their nets hold none, and
     /// at a cap.
     pub(super) row: Option<EdgeDescriptionSpec<T>>,
+}
+
+/// Whether an edge stated as the row of both its walls (`held` on neither
+/// alone) is one class along all of it by its certificate, which a scalar
+/// that certifies has run.
+pub(super) fn one_class<T: topo::AtRestPolicy>(held: Option<OneWall>) -> bool {
+    held.is_none() && T::nurbs_lane().is_some()
 }
 
 /// Where an edge of the loft is.

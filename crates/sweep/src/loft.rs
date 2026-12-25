@@ -2130,8 +2130,9 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                         },
                     },
                 };
-                if let Some(why) = held {
-                    one_wall_junctions.push((strut, why));
+                one_wall_junctions.extend(held.map(|why| (strut, why)));
+                if turning::one_class::<T>(held) {
+                    continue;
                 }
                 stated.push(turning::Stated {
                     edge: strut,
@@ -2177,8 +2178,9 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 wall: owner[li][j].0,
             },
         };
-        if let Some(why) = held {
-            one_wall_junctions.push((rim, why));
+        one_wall_junctions.extend(held.map(|why| (rim, why)));
+        if turning::one_class::<T>(held) {
+            continue;
         }
         stated.push(turning::Stated {
             edge: rim,
