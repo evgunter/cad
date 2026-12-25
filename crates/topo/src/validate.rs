@@ -12531,7 +12531,10 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     // vertex definitely off the locus is nowhere on the edge, and one
     // definitely past the trim is nowhere on it either, however close
     // it stands to the circle or the line the edge is cut from. Only a
-    // pair neither gate clears can escalate.
+    // pair neither gate clears can escalate. An undecided trim is no miss,
+    // though arm 1 has read the vertex against the edge's ends: a vertex can
+    // stand on the edge at a place that is in band from its end, and its
+    // straight distance from that end be past the band.
     match geom.carrier().on_carrier(p, geom.sample_param(4), band) {
         Ok(geom::OnCarrier::Off) => Ok(None),
         on_locus => match (on_locus, edge_trim(segment, p, band)) {

@@ -209,6 +209,30 @@ fn a_pair_that_an_arm_is_silent_on_is_not_recorded_apart() {
     );
 }
 
+/// **A corner inside a wall's end by two legs of the band is not cleared.**
+/// The hole's corner stands 0.9ε off the L's wall and 9.99ε along it from its
+/// end: on the wall, within the zero, at a place along it that is in band. Its
+/// straight distance from the wall's end is 10.03ε, which reads decided apart,
+/// so the two corners' gap does not stand in for the place along the wall.
+///
+/// Red with an undecided place along an edge taken as a miss
+/// (`vertex_on_edge_interior`): then another arm speaks, if any does.
+#[test]
+fn a_corner_two_legs_of_the_band_inside_a_walls_end_is_refused_at_its_place() {
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let corner = (k(4.0 - 0.9 * eps), k(2.0 + 9.99 * eps));
+    let hole = Hole::Polygon(vec![corner, (k(3.0), k(2.5)), (k(3.0), k(2.2))]);
+    let (said, _) = read(&holed::<f64>(&an_l(), &hole, 0.0), true);
+    let RingOuterVerdict::Escalated(source) = said else {
+        panic!("{said:?}");
+    };
+    assert_eq!(
+        source.predicate,
+        Some(AtRestRead::RingSegmentSide.erased()),
+        "{source:?}"
+    );
+}
+
 /// **A hole that reaches the outline over part of a box is refused there, and
 /// not as final**: a square hole's side from a millimetre inside the outline's
 /// to on it.
