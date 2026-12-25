@@ -215,12 +215,16 @@ impl<'a, T: Decide> OpenBand<'a, T> {
     /// [`junction::admit_chain`]'s refusals at a junction;
     /// [`BlendError::UnsupportedChain`] when a link's arm is neither
     /// plane–plane nor ruled nor a band of revolution whose every end is
-    /// a junction or a cut-off of `end_faces`, the verdict's.
+    /// a junction, a cut-off of `end_faces`, a turn or a corner with a round
+    /// rim, the verdict's.
     pub(super) fn admit(
         body: &Body<T>,
         chain: &'a Chain<T>,
         end_faces: &CutOffs<T>,
-        turns: &[super::band_end::Turn<T>],
+        (turns, corners): (
+            &[super::band_end::Turn<T>],
+            &[super::band_end::RoundCorner<T>],
+        ),
     ) -> Result<Self, BlendError> {
         // Three open links are built: the plane–plane link, terminating
         // in trivalent corners, cut-offs or turns; the RULED link — a
@@ -249,6 +253,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
                 at_junction(v)
                     || end_faces.at(link.edge(), v).is_some()
                     || turns.iter().any(|t| t.vertex == v)
+                    || corners.iter().any(|c| c.vertex == v)
             };
             open_link(link, built(link.start()) && built(link.end()))?;
         }
@@ -792,9 +797,14 @@ impl<T: Decide> RequestedBoundary<T> {
                 }
             }
         }
-        // A face that is not a plane is carved only between splits of its
-        // own boundary: a strut across it would be a secant.
-        if outward_of(body, face).is_none() && stations.iter().any(|s| s.kind.spins_a_strut()) {
+        // A face that is not a plane is carved between splits of its own
+        // boundary and at corners: a strut across it is a secant, which only
+        // a corner's fusion retires whole.
+        if outward_of(body, face).is_none()
+            && stations
+                .iter()
+                .any(|s| s.kind.spins_a_strut() && s.kind != StationKind::Corner)
+        {
             return Err(unbuilt_geometry(
                 EntityId::Face(face),
                 CORNER_SUPPORT_NOT_PLANAR,
@@ -924,9 +934,14 @@ mod tests {
         let admitted: Vec<AdmittedOpen<'_, f64>> = chains
             .iter()
             .map(|c| {
-                OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
-                    .expect("a cube's links are plane–plane")
-                    .first()
+                OpenBand::admit(
+                    &body,
+                    c,
+                    &crate::blend::band_end::CutOffs::none(),
+                    (&[], &[]),
+                )
+                .expect("a cube's links are plane–plane")
+                .first()
             })
             .collect();
         let vertex = links[0].start();

@@ -115,7 +115,7 @@ use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, S
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
-use super::band_end::{MixedVertex, Turn, TurnRunOut};
+use super::band_end::{MixedVertex, RoundCorner, Turn, TurnRunOut};
 use super::battery::{
     SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, measured, outward,
 };
@@ -1360,12 +1360,14 @@ fn station<T: Decide, S: LinkSite>(
 }
 
 /// What the reach reads of a request: its chains, its contacts' links,
-/// and the mixed corners and turns predicate 6 admitted.
+/// and the mixed corners, the turns and the corners with a round rim
+/// predicate 6 admitted.
 type Request<'a, T> = (
     &'a [Chain<T>],
     &'a [[ContactLink<T>; 2]],
     &'a [MixedVertex],
     &'a [Turn<T>],
+    &'a [RoundCorner<T>],
 );
 
 /// **Where a straight link's window ends**: at a vertex of its edge, or
@@ -1596,6 +1598,11 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             let n = normal_at(body, f, pv)?;
             let cap = half_space(pv, n, q);
             core.push(cap.clone());
+            // Its plane at the vertex is not the wall where the wall is
+            // round (a corner with a round rim), so nothing is exact there.
+            if patch.is_some() {
+                exact &= matches!(surface_of(body, f)?, Surface::Plane { .. });
+            }
             if patch.is_none() {
                 // Predicate 6 read the end's three normals independent
                 // (`BlendDecision::CornerIndependence`, levered at the size), so
@@ -2261,15 +2268,16 @@ type CornerReach<T> = (Stretch<T>, Vec<PatchEnd<T>>);
 /// incident link's window ends there: at a uniform corner, over the
 /// run of the ball's centre (the chamfer's vertex and three feet) along
 /// its edge, its core from the vertex; at a mixed corner, as
-/// [`mixed_corner_reach`] says. `None` where the corner is not three
-/// plane supports with three requested links.
+/// [`mixed_corner_reach`] says. `None` where the corner is neither three
+/// plane supports with three requested links nor a corner with a round
+/// rim (`rounds`).
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn corner_reach<T: Decide + Bounds>(
     body: &Body<T>,
     v: VertexKey,
     here: &[(usize, &Link<T>)],
-    mixed: &[MixedVertex],
+    (mixed, rounds): (&[MixedVertex], &[RoundCorner<T>]),
     (ball, kind): (Size<T>, BlendKind),
     band: Band,
 ) -> Result<Option<CornerReach<T>>, BlendError> {
@@ -2284,10 +2292,11 @@ fn corner_reach<T: Decide + Bounds>(
     if faces.len() != 3 || links.len() != 3 {
         return Ok(None);
     }
+    let round = rounds.iter().find(|c| c.vertex == v);
     let mut surfaces = Vec::new();
     for f in &faces {
         let s = surface_of(body, *f)?;
-        if !matches!(s, Surface::Plane { .. }) {
+        if round.is_none() && !matches!(s, Surface::Plane { .. }) {
             return Ok(None);
         }
         surfaces.push(s);
@@ -2318,9 +2327,29 @@ fn corner_reach<T: Decide + Bounds>(
     let mut confine = None;
     let (q, anchors, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
-                .map_err(corner_missed(v))?;
-            let c = ball.center;
+            // The centre, the sphere's frame (about any axis at a round
+            // corner: the reach reads the sphere, not its chart), and the
+            // point the supports' sides are read at: a chord from the
+            // vertex to the centre may leave the material at a wall that
+            // curves away from it, so a round corner's are read at the
+            // centre, which stands a radius inside all three.
+            let (c, frame, inside) = match round {
+                Some(round) => (
+                    round.centre,
+                    Frame::new(
+                        round.centre,
+                        Vec3::new(T::zero(), T::zero(), T::one()),
+                        Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
+                    round.centre,
+                ),
+                None => {
+                    let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
+                        .map_err(corner_missed(v))?;
+                    let c = ball.center;
+                    (c, ball.frame, pv + (c - pv) * T::from_f64(0.25))
+                }
+            };
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
             // Every extreme point of the corner's material — the vertex,
             // the feet, where each edge meets its band's end plane — lies
@@ -2333,13 +2362,19 @@ fn corner_reach<T: Decide + Bounds>(
                     r: (pv - c).norm(),
                 },
             ));
-            bounds.push((Role::Other, half_space(c, c - pv, pv)));
+            // At a round corner a wall may curve its foot past that plane,
+            // so there it bounds nothing.
+            if round.is_none() {
+                bounds.push((Role::Other, half_space(c, c - pv, pv)));
+            }
             // Each band ends in the plane through the centre normal to its
             // edge, and where the centre lies ahead of the vertex along
             // that edge the patch lies on the vertex's side of it. Where
             // it lies behind (an oblique corner), the band runs past the
             // vertex and the plane bounds nothing here.
-            for l in &links {
+            // A round rim's chord is not its direction here, and its band
+            // reads its own arc, so it states no plane.
+            for l in links.iter().filter(|l| !l.arm.is_coaxial()) {
                 let far = l.far_end(v);
                 let tau = point_of(body, far)? - pv;
                 // A sign read alone: `tau` is the edge's chord, not unit,
@@ -2350,10 +2385,10 @@ fn corner_reach<T: Decide + Bounds>(
                 }
             }
             let sphere = Surface::Sphere {
-                frame: ball.frame,
-                radius: super::arms::ball_radius(ball.radius, EntityId::Vertex(v), band)?,
+                frame,
+                radius: super::arms::ball_radius(ball, EntityId::Vertex(v), band)?,
             };
-            (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
+            (inside, vec![c], sphere)
         }
         BlendKind::Chamfer => {
             // Each support's foot: where the two trimlines on it cross.
@@ -3869,7 +3904,7 @@ fn section_vertices<T: Real, B>(
 // meter, deciding only the meter's own question
 pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
-    (chains, contacts, mixed, turns): Request<'_, T>,
+    (chains, contacts, mixed, turns, rounds): Request<'_, T>,
     ball: Size<T>,
     kind: BlendKind,
     band: Band,
@@ -3902,7 +3937,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         if !fan.iter().all(|e| requested.binary_search(e).is_ok()) {
             continue;
         }
-        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (ball, kind), band)? {
+        if let Some((r, ends)) = corner_reach(body, v, &at(v), (mixed, rounds), (ball, kind), band)?
+        {
             reaches.push(r);
             corners.push((v, ends));
         }
@@ -3912,6 +3948,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .iter()
         .filter(|t| t.meet.seam.is_some())
         .map(|t| t.vertex)
+        .chain(rounds.iter().map(|c| c.vertex))
         .collect();
     let taken: Vec<LoopKey> = unclear
         .taken()
