@@ -6862,3 +6862,22 @@ differ in whose finality speaks. That is the lane's next PR.
   drives keep their receipts. It stacks on CENSUSREAD's PR 11045, which
   rewrites the same crossing reading; found only after the GO, by a search of
   the open PRs' titles, which belongs before one.
+
+## 2026-12-25 ~11:35Z — the walk's second review is in, and it orders the merge
+
+- PR 11002 (letter M, dual, second reviewer after the fix pass): **not mergeable as it is, for order
+  alone.** With the steps that the walk really takes, folds near the band's size lose a crossing: 138 of
+  16,000 readings, the same on main; with the far leg in the pose, 34 to 36 of 142 a slope where main
+  refuses. ATTEMPTS' PR 11050 loses none, alone or merged. So 11002 lands after 11050, and its author
+  stacks on that head. The other findings go into the same fix pass; the report and the adjudication are
+  on `analysis/opus-first/boxfinish-walk-answers`. The counts are posted on 11050.
+- **"No pose is known to reach it" had been true of random places only.** A row that says so names the
+  population it looked at.
+- PR 10503 (ATTEMPTS) is in main. The row on the separating gap stays open on that base. PR 11083's lane
+  counts it again there.
+- PR 11017: its own new row found that a run's gap was metered by the chord over the gap, 0/0 at one
+  place. Now at the carrier's least speed. `stretch_between` has the same meter on main (unit B, or a
+  row). One more red of its own in editor-core: a refusal's detail passed as a parameter, which the
+  budget row cannot measure. Handed to the lane: pass the refusal, not its words.
+- Lesson: nobody had run editor-core on 11017 though it changes a blend refusal. A PR that touches
+  `sweep/src/blend` runs `refusal_concision_chains` by name.
