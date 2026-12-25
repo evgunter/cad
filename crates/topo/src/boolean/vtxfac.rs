@@ -3958,7 +3958,8 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                     int.norm(),
                     lever,
                     arm.length(),
-                )),
+                ))
+                .lower_bound(),
                 band,
             )?;
             if let Some(refused) = geom_brep::recourse::Refused::of(decided, band) {

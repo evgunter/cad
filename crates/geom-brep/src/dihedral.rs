@@ -1376,7 +1376,8 @@ pub fn classify_seam<T: Decide>(
         Margin::held_levered(
             Held::read(sin_theta),
             reach.below().held_read().min(a.lo).min(b.lo),
-        ),
+        )
+        .lower_bound(),
         band,
     )
     .map(|()| DihedralClass::Transverse)

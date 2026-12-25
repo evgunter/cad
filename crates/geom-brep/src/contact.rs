@@ -1381,7 +1381,8 @@ fn factor_length<T: Decide>(
 
 /// Whether a factor is decided off zero with `sign` at its crossing arm:
 /// `false` where that is decided against, which is an answer and leaves no
-/// escalation.
+/// escalation. At an arm that is a bound from below it is never decided
+/// against, since the factor's own arm may be longer.
 ///
 /// # Errors
 ///
@@ -1399,7 +1400,7 @@ fn factor_crosses<T: Decide>(
 fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate> {
     geom_core::k_stats::decide_passing(
         ContactRead::Crossing,
-        Margin::held(length).hull_bound(),
+        Margin::held(length).hull_bound().lower_bound(),
         band,
         geom_core::SizedPass::Positive,
     )
@@ -1419,8 +1420,8 @@ fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate
 /// The question's one escalation, which the door has recorded. It quotes
 /// the first sign left open, whichever that is: a sign decided against
 /// ends its attempt with nothing to quote. Only where both are decided
-/// against (the sine turns within the piece) does it quote a rejection, the
-/// positive one.
+/// against (the sine turns within the piece, at an arm that is read) does it
+/// quote a rejection, the positive one.
 fn crossing_sign<T: Decide>(
     factors: &[Factor<'_, T>],
     norms: Norms<T>,
@@ -1463,7 +1464,7 @@ fn crossing_sign<T: Decide>(
                         let length = factor_length(f, NonzeroSign::Positive, norms, band)?;
                         crate::dihedral::decide_positive(
                             ContactRead::Crossing,
-                            Margin::held(length).hull_bound(),
+                            Margin::held(length).hull_bound().lower_bound(),
                             band,
                         )
                         .map_err(Escalation::erased)
@@ -1604,7 +1605,9 @@ fn end_read_factor<T: Decide>(
         };
         geom_core::k_stats::decide_passing(
             ContactRead::EndOrder,
-            Margin::held_levered(Held::read(x * norms.least), arm).hull_bound(),
+            Margin::held_levered(Held::read(x * norms.least), arm)
+                .hull_bound()
+                .lower_bound(),
             band,
             geom_core::SizedPass::Positive,
         )

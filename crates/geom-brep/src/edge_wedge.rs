@@ -1217,7 +1217,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 };
                 match crate::dihedral::decide_positive(
                     WedgeChartRead::Span,
-                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read()),
+                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read())
+                        .lower_bound(),
                     band,
                 ) {
                     Ok(()) => Rung::Answers(()),
