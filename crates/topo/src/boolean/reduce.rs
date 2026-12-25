@@ -2346,12 +2346,6 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .any(|w| contacts.rests_in(lie.x_is, w, lie.face))
                 || piece_held(at_corners, at_midpoint, corners)?;
-            eprintln!(
-                "DBG settle {:?} piece {piece:?} {p0:?} {p1:?} face {:?} held {held} rests {:?}",
-                lie.x_is,
-                lie.face,
-                [w0, w1].map(|w| contacts.rests_in(lie.x_is, w, lie.face))
-            );
             if !held {
                 continue;
             }
