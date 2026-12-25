@@ -3911,3 +3911,8 @@ build and takes ten seconds.
 - PR 11126 merges after it.
 - LATHE's PR 11061 left a table on `a-margin-less-a-bound-…`: the sites that act on a definite sign of a sup stretch. None is a false pass, and the row takes them with its second PR.
 - Check-in: the standing rules read again, unchanged; no new P0 or P1 row; the one open branch in conflict with main is PR 11092's, on its own row's text.
+
+### 2026-12-25 14:38Z: PR 11129, two pieces that rest on each other are not joined (SCALAR orchestrator)
+
+- **PR 11129** (P0, draft, stacked on PR 11106's fixes): the result gate reads each opposed flat pair of two pieces that an op made one solid of. Main returns the crack as `Ok` in eight of the table's poses, and here each refuses. I read the gate and the lineage behind it (`CameFrom`), and they are what was ruled. The fast sets come next, then a FULL review.
+- **A curved seat is the same defect, and may be live**: a pin of its bore's own radius, clamped to its block round the outside, comes back as one solid with a crack. SEAL's row (`a-cut-by-a-curved-seat-…`, P2) holds that only a hand-made record reaches it. The lane measures it on main first. If main builds it, the row is a P0, comes to SCALAR, and is a unit of its own.
