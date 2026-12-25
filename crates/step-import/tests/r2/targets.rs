@@ -328,3 +328,21 @@ fn losses() {
         }
     }
 }
+
+/// A half-round bar cut on a slant at every azimuth: shard `I` of 4.
+#[test]
+fn dcut() {
+    let bar = rest(prism(mm(&[(-15., 0., 1.0), (15., 0., 0.0)], 1.0), 0.08, Tol::witness())).unwrap();
+    let (shard, deg, t): (usize, f64, f64) = (env("I", 0), env("DEG", 1.0), env("T", 3.0));
+    let (from, step, n): (f64, f64, usize) = (env("AZ", 0.0), env("BY", 0.17453292519943295), env("N", 36));
+    for i in (0..n).filter(|i| i % 4 == shard) {
+        let az = from + step * i as f64;
+        let k = f64::tan(f64::to_radians(deg));
+        let n = [k * az.cos(), k * az.sin(), 1.0];
+        let c = below(&bar, [0., 0., 0.035], n).unwrap();
+        let mouth: Vec<FaceKey> = c.faces().map(|(f, _)| f).filter(|&f| matches!(c.face_surface(f), Ok(Surface::Plane { frame }) if norm(cross(v3(frame.axis()), unit(n))) < 1e-9)).collect();
+        let clock = Instant::now();
+        let how = match open(&c, t * 1e-3, &mouth) { Ok(s) => format!("opens {:.3}", vol(&s.body).unwrap().0 * 1e9), Err(e) => e.to_string().chars().take(230).collect() };
+        println!("T\tdcut {deg} t{t} az {az:.3}\t{:.2} s\t{how}", clock.elapsed().as_secs_f64());
+    }
+}
