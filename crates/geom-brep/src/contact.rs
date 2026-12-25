@@ -676,8 +676,9 @@ pub(crate) struct Piece<T> {
     /// identically zero only where its whole's is.
     asks: bool,
     /// Whether it is one of several pairings of the pieces beside an open
-    /// cut ([`stretches`]), not all of which the edge holds: it stands only
-    /// where it reads as the pieces on either side do.
+    /// cut, not all of which the edge holds, or lays one curve on another in
+    /// a run of breakpoints, where the edge may not hold it ([`stretches`]):
+    /// it stands only where it reads as the pieces on either side do.
     open: bool,
 }
 
@@ -3489,7 +3490,9 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
 /// run alone the curves' spans are laid on each other**, each whole, though
 /// one may lie past the other: a run is no longer than the band, and two
 /// walls that climb in it together would otherwise each climb beside the
-/// other's flat. Where the curves have not as many breakpoints each, no one
+/// other's flat. A curve laid so where it does not lie leans by what it
+/// turns over the move, so that stretch stands only where it reads as the
+/// pieces on either side do ([`Piece::open`]). Where the curves have not as many breakpoints each, no one
 /// of one is another's, and the cut is open ([`stretches`]).
 ///
 /// `curves` ends with the edge's own two ends. **A run that holds one of
@@ -3559,8 +3562,9 @@ struct Stretch<T> {
     ends: (T, T),
     /// For each curve, its part of one of its knot spans.
     parts: Vec<Part<T>>,
-    /// Whether it is one pairing of the pieces beside an open cut, which
-    /// says nothing by itself ([`Piece::open`]).
+    /// Whether it is one pairing of the pieces beside an open cut, or lays
+    /// one curve on another in a run, and so says nothing by itself
+    /// ([`Piece::open`]).
     open: bool,
 }
 
@@ -3699,12 +3703,14 @@ fn stretches<T: Decide>(
                 true_part(k, j, [ends.0, ends.1])
             })
         };
+        // Whether a curve is laid where it does not lie ([`cuts_along`]).
+        let moved = cut.runs_on && !(one_place(cut.t, cut.upto) && one_place(next.t, next.upto));
         // Every curve holds the edge whole, so it has a span on the edge.
         let parts: Option<Vec<_>> = at.iter().enumerate().map(over).collect();
         read.push(Stretch {
             ends,
             parts: parts.ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowSpan, band))?,
-            open: false,
+            open: moved,
         });
     }
     Ok(read)
@@ -7691,6 +7697,56 @@ mod tests {
                         got,
                         Some(false),
                         "a climb over {over}, knots {apart} bands apart, at {scalar}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **In a run of knots within the band a wall laid on the other's gives
+    /// no class of its own**: one surface that climbs 45° over a millimetre,
+    /// or over sixty bands, cut into two walls that each have two knots close
+    /// together which its shape does not turn at, the one's pair beside the
+    /// other's by up to half a band. The walls touch, and are read so where
+    /// the pairs are at one place; beside each other they are read as
+    /// touching or not at all, and one that leans crosses or is not read.
+    /// Red where the stretch inside the run is believed by itself: it leans by
+    /// what the surface climbs over the offset, which reads as a turn.
+    #[test]
+    fn a_wall_laid_on_anothers_run_gives_no_class_of_its_own() {
+        let e = band().zero();
+        for over in [1e6 * e, 60.0 * e] {
+            let wall = |knots: [f64; 2], y: f64, lean: f64| {
+                let mut knots = vec![-0.5, -over / 2.0, knots[0], knots[1], over / 2.0, 0.5];
+                knots.dedup();
+                let mut wall = Strip::along(&knots, [0.0, y, 0.0]);
+                for (step, &x) in wall.steps.iter_mut().zip(&knots) {
+                    step[2] = y * (x / over + 0.5).clamp(0.0, 1.0) + lean;
+                }
+                wall
+            };
+            for (offset, short) in [(0.0, 0.1), (0.5, 0.1), (-0.5, 0.1), (0.3, 0.3)] {
+                for (lean, class, read) in [
+                    (0.0, false, offset == 0.0),
+                    (0.002, true, offset == 0.0),
+                    (0.05, true, true),
+                ] {
+                    let pair = [
+                        wall([0.0, short * e], 1.0, 0.0),
+                        wall([offset * e, (offset + short) * e], -1.0, lean),
+                    ];
+                    for (scalar, got) in at_every_scalar(&pair) {
+                        let what = format!(
+                            "{over:e} long, {offset} bands beside, leaning {lean}, at {scalar}"
+                        );
+                        assert_ne!(got, Some(!class), "{what}");
+                        assert!(got.is_some() || !read, "{what}: no class");
+                    }
+                    let edge = line([0.0; 3], [1.0, 0.0, 0.0]);
+                    let got = read_strips::<f64>(&pair, &edge, (-0.5, 0.5));
+                    assert!(
+                        !matches!(got, Ok(Contact::Mixed { .. } | Contact::Crossings { .. })),
+                        "{over:e} long, {offset} bands beside, leaning {lean}: {got:?}"
                     );
                 }
             }
