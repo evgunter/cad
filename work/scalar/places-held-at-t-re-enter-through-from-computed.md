@@ -2,8 +2,9 @@
 id: places-held-at-t-re-enter-through-from-computed
 kind: issue
 title: Places a search or a walk evaluates at are held as T and re-entered through from_computed
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-25
 priority: P2
 cost: M
 parent: from-computed-claims-a-zero-tangent-at-a-dual
@@ -82,11 +83,21 @@ gone, and `Link::lowest_on` is the one left:
   builds one by hand.
 
 **2026-12-25 (`scalar/the-lowest-point-on-a-link-holds-its-root-still`).**
-The last is gone. `Link::lowest_on` reads each candidate where its root
-stands, tangent and all, and hands out the least alone through
-`StoresFoot::found`: the least's tangent is the envelope's, formed inside
-the door's step, where the root and a tie's share are held fixed. At
-`f64` and `Sym` no tangent is read for, so the 6 to 26 decisions a call
-asked to pick one are not asked; they came last, and what is left is the
-old record's prefix on eleven segments at four scalars. At `Sym` the
-least is now an expression of its root and holds no unknown.
+The last is gone, and the row closes. `Link::lowest_on` reads each
+candidate where its root stands, and hands each out through
+`StoresFoot::found` with its envelope tangent, formed inside the door's
+step, where the root and a tie's `λ` are held fixed; the least is their
+`T::min`, which hulls a tie at an enclosure.
+
+- **At `f64`, `Interval` and `Sym` no tangent is read for**, so the
+  decisions that picked one are not asked: up to 47 fewer a call and 11 in
+  the mean, over 2,240 segments beside 112 cones at `f64`. No value and no
+  refusal moved there.
+- **At `Sym` the least is an expression of its root** and holds no unknown.
+  Over a box, readings moved for the better (the review of PR 10940, 100
+  segments): two that refused `Undecided` read, one enclosure is tighter,
+  and a drive over the gap of two crossing ridges certifies a leaf that it
+  did not.
+- **What the door's rows do not reach** went elsewhere: a sensitivity at
+  contact with the wrong sign, on main before this too, is a dated note on
+  `an-f64-dual-tangent-carries-left-and-right-slopes`.
