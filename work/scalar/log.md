@@ -3479,3 +3479,21 @@ build and takes ten seconds.
 - **The nightly** `51731502766` is read whole: ten reds on no row, all in
   GREEN's
   `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`.
+
+### 2026-12-25 09:50Z: no loop says a side on a torus (SCALAR orchestrator)
+
+- **Check 6 and the torus**, the lane's second survey. A loop that winds
+  neither channel bounds a disc and the rest of the torus, and both are sound
+  faces: the small piece of a donut, turned round, is the big piece to ten
+  digits. So a reader of the winding's sign would refuse sound bodies, and no
+  torus face is refused for an unread side. What is wrong in the P1's body is an
+  **overlap**: its two faces each claim the rest of the torus. The sphere has
+  that check (its cover census, C12 item 7, "A region has to be claimed exactly
+  once"), and the torus gets the same one, in a PR of its own that goes first.
+  The point reader follows for the cylinder and the cone. The ruling is
+  `briefs/the-torus-is-claimed-once.md` on `scalar/briefs`.
+- **The same fact asks about the chart-region door**, by reading: it takes a
+  face's outer polygon as its region whichever way it runs, so of a face that is
+  the rest of a torus it takes the hole. That would be a third cause of a wrong
+  `Empty`. PR 11058's reviewer runs the table. Unit 5 has the sense in hand and
+  takes the mend; as it stood it would have called such a face inside-out.
