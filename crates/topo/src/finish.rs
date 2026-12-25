@@ -1162,12 +1162,12 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
 pub struct Replay<T: AtRestPolicy> {
     body: Body<T>,
     records: ContactRecords,
-    /// A `⊔`'s leaf at a box scalar: its gate, not run yet or run once.
+    /// A `⊔`'s leaf at a box scalar: its gate, not run yet or kept.
     gated: Option<Gated<T>>,
 }
 
 /// **A `⊔`'s gate over its replay** ([`Replay::gate`]): what it reads, the
-/// scope it runs in, and its one run.
+/// scope it runs in, and its run.
 ///
 /// The scope is the maker's and never a reader's, so what the gate mints
 /// and reads in the symbolic session does not follow which reader asked
@@ -1185,8 +1185,8 @@ struct Gated<T: AtRestPolicy> {
     /// The record of the node that made the leaf, whose registrations the
     /// gate reads ([`Replay::door_closed`]).
     door: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
-    /// What the gate decided and the record it left, kept for every
-    /// reader of this value.
+    /// What the gate decided and what that left, kept for every reader of
+    /// this value.
     run: std::sync::OnceLock<GateRun<T>>,
 }
 
@@ -1210,7 +1210,8 @@ impl<T: AtRestPolicy> Gated<T> {
 /// built body, which each arm calls.
 pub(crate) mod box_leaf {
     use super::{
-        AtRestPolicy, CensusedLeaf, CompletedAssembled, LeafCensus, NotFinished, Replay, Tol,
+        AtRestPolicy, CensusedLeaf, CompletedAssembled, GateReader, LeafCensus, NotFinished,
+        Replay, Tol,
     };
     use std::sync::Arc;
 
@@ -1224,22 +1225,20 @@ pub(crate) mod box_leaf {
         )?)))
     }
 
-    /// [`AtRestPolicy::take`]: a `⊔`'s leaf through its gate's one run,
+    /// [`AtRestPolicy::take`]: a `⊔`'s leaf through its gate's kept run,
     /// that run's decisions entered here, on the log and in the symbolic
     /// session; any other leaf finished here.
     pub(crate) fn take<T: AtRestPolicy<Leaf = Replay<T>>>(
         leaf: &Arc<Replay<T>>,
         tol: Tol,
     ) -> Result<Arc<T::Finished>, NotFinished> {
-        match leaf.gate(|assembled| T::finish_assembled(assembled, tol)) {
-            Some(run) => {
-                geom_core::k_stats::relog(&run.record);
-                geom_core::sym::rest_on(&run.left);
-                run.outcome
-                    .as_ref()
-                    .map(|census| Arc::clone(&census.body))
-                    .map_err(Clone::clone)
-            }
+        match leaf.gate(GateReader::Taker, |assembled| {
+            T::finish_assembled(assembled, tol)
+        }) {
+            Some(outcome) => outcome
+                .as_ref()
+                .map(|census| Arc::clone(&census.body))
+                .map_err(Clone::clone),
             None => T::finish(leaf.built(), tol).map(Arc::new),
         }
     }
@@ -1259,11 +1258,10 @@ pub(crate) mod box_leaf {
         leaf: &Arc<Replay<T>>,
         tol: Tol,
     ) -> Option<Result<LeafCensus<T>, NotFinished>> {
-        leaf.gate(|assembled| T::finish_assembled(assembled, tol))
-            .map(|run| {
-                geom_core::sym::reads([&run.left]);
-                run.outcome.clone()
-            })
+        leaf.gate(GateReader::Census, |assembled| {
+            T::finish_assembled(assembled, tol)
+        })
+        .cloned()
     }
 }
 
@@ -1353,22 +1351,29 @@ impl<T: AtRestPolicy> Clone for LeafCensus<T> {
     }
 }
 
-/// **A `⊔`'s gate, run once over its replay**: what it decided, and the
-/// record its decisions left, on the log and in the symbolic session,
-/// which each taker enters as its own ([`Replay::gate`]).
-pub(crate) struct GateRun<T: AtRestPolicy> {
-    pub(crate) record: Arc<geom_core::k_stats::Recorded>,
-    /// What it left in the symbolic session.
-    left: Arc<geom_core::sym::NodeRecord>,
-    pub(crate) outcome: Result<LeafCensus<T>, NotFinished>,
+/// **A `⊔`'s gate, run over its replay and kept** ([`Replay::gate`]): what
+/// it decided, a refusal too, and what deciding it left.
+struct GateRun<T: AtRestPolicy> {
+    outcome: Result<LeafCensus<T>, NotFinished>,
+    left: geom_core::k_stats::Left,
+}
+
+/// **Who asks for a `⊔`'s gate** ([`Replay::gate`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GateReader {
+    /// A taker of the finished body ([`AtRestPolicy::take`]), whose
+    /// decisions the gate's are.
+    Taker,
+    /// A reader of the census's verdict ([`AtRestPolicy::leaf_census`]),
+    /// which enters none of them.
+    Census,
 }
 
 impl<T: AtRestPolicy> Clone for GateRun<T> {
     fn clone(&self) -> Self {
         Self {
-            record: Arc::clone(&self.record),
-            left: Arc::clone(&self.left),
             outcome: self.outcome.clone(),
+            left: self.left.clone(),
         }
     }
 }
@@ -1456,15 +1461,13 @@ impl<T: AtRestPolicy> Replay<T> {
         })
     }
 
-    /// **A `⊔`'s gate, run once for every reader of this value**: its
-    /// census is part of its gate and is asked once per value, as the
-    /// `f64` leaf's finish is (`AtRestPolicy::leaf_assembled`). The first
-    /// reader runs `gate` over the graft and its arrivals. What it decides
-    /// is held off that reader's log and record, and each taker enters it
-    /// as its own, once per take ([`AtRestPolicy::take`],
-    /// `docs/predicate-dimension-audit.md` F34); a reader of the census's
-    /// verdict enters none of it ([`AtRestPolicy::leaf_census`]). `None`
-    /// for any other leaf.
+    /// **A `⊔`'s gate, kept for every reader of this value**: its census
+    /// is part of its gate and is asked once per value, as the `f64`
+    /// leaf's finish is (`AtRestPolicy::leaf_assembled`). The first reader
+    /// runs `gate` over the graft and its arrivals. Each taker enters what
+    /// it decided as its own, once per take, and a reader of the census's
+    /// verdict enters none of it ([`GateReader`],
+    /// `docs/predicate-dimension-audit.md` F34). `None` for any other leaf.
     ///
     /// In the symbolic session it runs in a scope of its own, the maker's
     /// ([`Gated`]), over the registrations of the node that made this leaf.
@@ -1480,46 +1483,47 @@ impl<T: AtRestPolicy> Replay<T> {
     /// where their boxes agree on every parameter that the door reads, so
     /// whichever leaf runs the gate leaves the run that each would.
     ///
-    /// A reader that arrives while another is running the gate waits for
-    /// it here, so the run must never wait on a thread that waits here.
-    /// Under a symbolic session, where a drive's leaves meet, the run is
-    /// serial (`geom_core::sym::decisions_are_thread_portable`). With no
-    /// session its face walks map over a rayon pool, and the readers are
-    /// steps of one evaluation, each with a pool of its own
-    /// (`editor_core`'s `eval/crew.rs`), so a map holds no other reader's
-    /// step.
+    /// **No reader waits for another's run.** The gate runs with no lock
+    /// held, and two first readers at once each run it, to one answer and
+    /// one record, so whichever is kept is the other's. A run can map over
+    /// a rayon pool, whose waiting thread can be handed a reader of this
+    /// same gate: that one runs it too, and ends.
     pub(crate) fn gate(
         &self,
+        reader: GateReader,
         gate: impl FnOnce(Assembled<T>) -> Result<Censused<T>, NotFinished>,
-    ) -> Option<&GateRun<T>> {
+    ) -> Option<&Result<LeafCensus<T>, NotFinished>> {
+        use geom_core::k_stats::{Got, read_or_derive, serve_or_derive};
         let gated = self.gated.as_ref()?;
-        Some(gated.run.get_or_init(|| {
+        let run = || {
             #[cfg(debug_assertions)]
             GATES.with(|n| n.set(n.get().saturating_add(1)));
+            // Unset where no evaluator closes a node over this leaf: a
+            // caller of the kernel's doors, who registers nothing.
+            geom_core::sym::reads(gated.door.get());
             // The replay read none of its arrivals' verdicts; its taker's
             // gate carries them, as a finish of the graft would.
-            let assembled = Assembled {
+            gate(Assembled {
                 body: self.body.clone(),
                 carried: self.records.clone(),
                 arrivals: gated.arrivals.clone(),
-            };
-            let scope = geom_core::k_stats::Bracket::open();
-            let (outcome, left) = gated.mints.kept(|| {
-                // Unset where no evaluator closes a node over this leaf: a
-                // caller of the kernel's doors, who registers nothing.
-                geom_core::sym::reads(gated.door.get());
-                gate(assembled).map(|censused| LeafCensus {
-                    body: Arc::new(censused.body),
-                    rows: censused.rows,
-                    findings: censused.findings,
-                })
-            });
-            GateRun {
-                record: Arc::new(scope.finish()),
-                left,
-                outcome,
-            }
-        }))
+            })
+            .map(|censused| LeafCensus {
+                body: Arc::new(censused.body),
+                rows: censused.rows,
+                findings: censused.findings,
+            })
+        };
+        let kept = gated.run.get().map(|kept| (kept, &kept.left));
+        let got = match reader {
+            GateReader::Taker => serve_or_derive(kept, gated.mints, run),
+            GateReader::Census => read_or_derive(kept, gated.mints, run),
+        };
+        let run = match got {
+            Got::Held(kept) => kept,
+            Got::Derived(outcome, left) => gated.run.get_or_init(|| GateRun { outcome, left }),
+        };
+        Some(&run.outcome)
     }
 
     /// **The node that made this leaf has closed with `record`**, which its
@@ -2834,6 +2838,90 @@ mod tests {
                 "{what}: {findings:?}"
             );
         }
+    }
+
+    /// **A gate asked for inside its own run ends, and each asker holds
+    /// what one alone holds**, its answer, its log and its symbolic
+    /// record. A run can map over a rayon pool, whose waiting thread can be
+    /// handed another reader of the same gate; here the run asks for it
+    /// outright. Red where a reader waits for a run that is under way: it
+    /// never ends.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_gate_asked_for_inside_its_own_run_ends_with_one_answer() {
+        use super::{AtRestPolicy, GateReader, Replay};
+        use geom_core::sym::{MintScope, NodeRecord};
+        use geom_core::{Interval, Sym, SymBudget, Tol};
+
+        /// What an asker was told, its log, and its symbolic record.
+        type Held = (
+            String,
+            geom_core::k_stats::Recorded,
+            std::sync::Arc<NodeRecord>,
+        );
+
+        /// `reader` asks `leaf`'s gate, whose run, if it makes one, first
+        /// calls `inside`. The asker is a node of its own.
+        fn asked<T: AtRestPolicy>(
+            leaf: &Replay<T>,
+            reader: GateReader,
+            inside: impl FnOnce(),
+        ) -> Held {
+            let scope = geom_core::k_stats::Bracket::open();
+            let (told, record) = MintScope::owed().kept(|| {
+                let outcome = leaf.gate(reader, |graft| {
+                    inside();
+                    T::finish_assembled(graft, Tol::witness())
+                });
+                let census = outcome.unwrap().as_ref().unwrap();
+                format!("{:?} {:?} {:?}", census.body, census.rows, census.findings)
+            });
+            (told, scope.finish(), record)
+        }
+
+        fn row<T: geom_core::Decide + AtRestPolicy>() {
+            use GateReader::{Census, Taker};
+            let tol = Tol::witness();
+            let leaf = || {
+                let mut graft = crate::Assembled::<T>::new();
+                for x in [0.0, 3.0] {
+                    let at = crate::test_support_fixtures::brick::<T>(
+                        (x, x + 1.0),
+                        (0.0, 1.0),
+                        (0.0, 1.0),
+                        tol,
+                    );
+                    let leaf = T::leaf(crate::Built::of(at), tol).unwrap();
+                    graft.graft_leaf(&leaf, None, tol).unwrap();
+                }
+                let (graft, refused) = graft.completed(tol).unwrap();
+                assert!(refused.is_empty());
+                Replay::of_assembled(graft.into_assembled()).unwrap()
+            };
+            let alone = |reader| asked(&leaf(), reader, || {});
+            assert!(!alone(Taker).1.verdicts.is_empty(), "a taker logs the gate");
+            assert!(alone(Census).1.verdicts.is_empty(), "and a census does not");
+            for outer in [Taker, Census] {
+                for inner in [Taker, Census] {
+                    let leaf = leaf();
+                    let mut within = None;
+                    let around = asked(&leaf, outer, || {
+                        within = Some(asked(&leaf, inner, || {}));
+                    });
+                    let what = format!("{inner:?} inside {outer:?}");
+                    assert!(around == alone(outer), "{what}: the outer asker's");
+                    assert!(within == Some(alone(inner)), "{what}: the inner asker's");
+                    let after = asked(&leaf, Taker, || unreachable!("it is kept"));
+                    assert!(after == alone(Taker), "{what}: a later taker's");
+                }
+            }
+        }
+        row::<Interval>();
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 8,
+        };
+        let ((), _) = geom_core::sym::with_session(budget, row::<Sym<Interval>>);
     }
 
     /// **A refusal is the census's escalation only where every finding

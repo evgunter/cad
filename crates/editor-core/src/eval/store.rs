@@ -74,8 +74,8 @@
 //! named where the value was made, over that node's record, and is kept
 //! with what it left, which every reader of the census enters as its own,
 //! and every taker of the gate. So a leaf served the door holds what a
-//! leaf that built it holds. It may wait on a gate that another leaf is
-//! running: under a leaf's session the run is serial, so it returns.
+//! leaf that built it holds. No leaf waits for another's run: two that
+//! ask first at once each run it, to one answer.
 //!
 //! # What is not served
 //!

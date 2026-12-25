@@ -3549,11 +3549,19 @@ pub struct Replayable {
 /// thread's decisions go, and handed back with the scope it was taken in
 /// for a holder to keep and replay in place of deriving again
 /// ([`replay_or_derive`]).
+pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
+    let (out, recording, record) = held_replayable(work);
+    splice(recording);
+    (out, record)
+}
+
+/// `work` run under its own frame, with its recording where nothing has it
+/// yet and its record for a holder to keep.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: a derivation's record, spliced and kept for a certificate to replay"
+    reason = "reader door, home: a derivation's record, kept to replay; its run is spliced by the door that enters it, or left off the log of a reader that only builds on it"
 )]
-pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
+fn held_replayable<R>(work: impl FnOnce() -> R) -> (R, Detached, Replayable) {
     let taken_as = current_role();
     let (out, recording) = detached(work);
     let record = Replayable {
@@ -3563,8 +3571,7 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
         #[cfg(feature = "probe")]
         sampled: !recording.samples().is_empty(),
     };
-    splice(recording);
-    (out, record)
+    (out, recording, record)
 }
 
 impl<R> Got<R> {
@@ -3669,7 +3676,7 @@ pub struct Left {
 /// [`replay_or_derive`]): `K` is what a holder keeps beside the value.
 #[derive(Debug)]
 pub enum Got<H, R = H, K = Replayable> {
-    /// The held value, its derivation's record replayed.
+    /// The held value, its derivation's record entered as the door says.
     Held(H),
     /// A value derived here, and its record for the caller to keep beside
     /// it.
@@ -3716,6 +3723,26 @@ pub fn serve_or_derive<H, R>(
     }
     let ((derived, sym), log) = run_replayable(|| mints.kept(derive));
     crate::sym::rest_on(&sym);
+    Got::Derived(derived, Left { log, sym })
+}
+
+/// **[`serve_or_derive`] for a reader that builds on the result and does
+/// not take it**: the result's decisions are entered by the readers that
+/// take it, so this one enters none of them, held or derived, and holds
+/// what it registered in the symbolic session alone
+/// ([`crate::sym::reads`]). What is held serves it in any scope, since
+/// nothing is replayed.
+pub fn read_or_derive<H, R>(
+    held: Option<(H, &Left)>,
+    mints: crate::sym::MintScope,
+    derive: impl FnOnce() -> R,
+) -> Got<H, R, Left> {
+    if let Some((held, left)) = held {
+        crate::sym::reads([&left.sym]);
+        return Got::Held(held);
+    }
+    let ((derived, sym), _, log) = held_replayable(|| mints.kept(derive));
+    crate::sym::reads([&sym]);
     Got::Derived(derived, Left { log, sym })
 }
 
