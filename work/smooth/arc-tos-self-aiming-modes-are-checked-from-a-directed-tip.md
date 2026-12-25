@@ -6,7 +6,6 @@ status: review
 opened: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [arc-to-gains-the-end-mode]
 pr: 10865
 branch: smooth/arc-modes-at-directed
 ---
