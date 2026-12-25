@@ -4007,7 +4007,7 @@ fn strictly_inside<T: Decide>(
 /// A stretch of an edge's carrier ([`stretch_between`]).
 struct Stretch<T: Real> {
     /// The edge's own carrier, or it reversed.
-    carrier: geom::Curve3<T>,
+    carrier: geom_brep::StatedCurve<T>,
     /// Its two ends' parameters on `carrier`, the first the lesser.
     ends: (T, T),
 }
@@ -4030,7 +4030,7 @@ struct Stretch<T: Real> {
 ///
 /// The band's escalation, where the box does not say which way.
 fn stretch_between<T: Decide>(
-    forward: &geom::Curve3<T>,
+    forward: &geom_brep::StatedCurve<T>,
     (t0, t1): (T, T),
     (from, to): (geom_core::Point3<T>, geom_core::Point3<T>),
     band: Band,
@@ -4088,6 +4088,7 @@ mod stretch_rows {
     fn runs<T: Decide>(to: T) -> Option<bool> {
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
         let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
         let span = (T::from_f64(-3.0), T::from_f64(3.0));
         let band = Band::linear(Tol::witness()).unwrap();
@@ -4124,7 +4125,8 @@ mod stretch_rows {
     fn a_stretch_left_open_or_of_no_length_still_has_a_margin() {
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         fn read<T: Decide>(frame: Frame<T>, to: T) -> Result<bool, geom_core::Indeterminate> {
-            let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+            let circle =
+                geom_brep::StatedCurve::new(Curve3::Circle(Circle::new(frame, Size::one())));
             let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
             let span = (T::from_f64(-3.0), T::from_f64(3.0));
             let band = Band::linear(Tol::witness()).unwrap();
@@ -4150,6 +4152,7 @@ mod stretch_rows {
     fn a_corner_on_a_long_seam_is_named_inside_it() {
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
         let mut rng = test_utils::fuzz::Rng::from_seed(0x4a22);
         for _ in 0..20_000 {
             let start = rng.range(-7.0, 7.0);
@@ -4172,6 +4175,7 @@ mod stretch_rows {
         use geom_core::Real as _;
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
         let at = |t: f64| circle.eval(Interval::from_f64(t));
         let band = Band::linear(Tol::witness()).unwrap();
         for w in [0.0, 0.06, 0.2] {
@@ -4204,7 +4208,7 @@ fn along<T: Decide>(
         unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
     };
     let (t0, t1) = curve.params();
-    let found = stretch_between(curve.carrier(), (t0, t1), (from, to), band)
+    let found = stretch_between(&curve.carrier_as_read(), (t0, t1), (from, to), band)
         .map_err(|source| ShellError::Escalated { source })?;
     let Some(Stretch {
         carrier,

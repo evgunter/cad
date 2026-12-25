@@ -352,6 +352,10 @@ impl Boolean {
                     verdicts,
                     holdings,
                     lost,
+                    // A pair's crossings are read at the vertices its
+                    // result holds; only an n-ary run's judgements are
+                    // asked at another body's.
+                    dissolved: _,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,

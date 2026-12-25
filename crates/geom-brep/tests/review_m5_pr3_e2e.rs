@@ -143,7 +143,7 @@ fn f9_certification_pipeline_and_pinned_nurbs_refusal() {
     // Nurbs carrier refuses with the typed Unimplemented, even though
     // the payload is now a real, evaluable curve.
     let mut nurbs_spec = EdgeCurveSpec::line_between(p0, p1);
-    nurbs_spec.carrier = Curve3::Nurbs(Arc::new(nurbs_unit_circle()));
+    nurbs_spec.carrier = geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(nurbs_unit_circle())));
     let err = EdgeCurve::certify(
         nurbs_spec,
         p0,
