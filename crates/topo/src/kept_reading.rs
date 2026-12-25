@@ -5,6 +5,7 @@ use std::cell::{Cell, OnceCell};
 use geom_core::k_stats::{
     Got, HeldReading, Replayable, leave_once, relog, replay_or_derive, run_replayable,
 };
+use geom_core::sym::MintScope;
 
 /// **A reading held from its first ask, with the decisions it stands
 /// on**: the decision frame an asker reads in holds them once, wherever
@@ -22,7 +23,15 @@ use geom_core::k_stats::{
 /// only proposed to every pair, on which no pair's answer rests, are held with
 /// no record ([`crate::separating::OperandAxes`]).
 #[derive(Debug)]
-pub(crate) struct Kept<V>(OnceCell<Held<V>>);
+pub(crate) struct Kept<V> {
+    /// **What taking the reading mints is named by the reading**, in a scope of
+    /// its own ([`MintScope::owed`]), and not by where its first asker's count
+    /// stood. So one derived again under counts begun anew bears the same names,
+    /// and an asker's own names do not say whether it took the reading or was
+    /// served it.
+    names: MintScope,
+    held: OnceCell<Held<V>>,
+}
 
 /// The reading, once taken.
 #[derive(Debug)]
@@ -60,8 +69,11 @@ impl<V> Default for Kept<V> {
 }
 
 impl<V> Kept<V> {
-    pub(crate) const fn new() -> Self {
-        Self(OnceCell::new())
+    pub(crate) fn new() -> Self {
+        Self {
+            names: MintScope::owed(),
+            held: OnceCell::new(),
+        }
     }
 }
 
@@ -70,7 +82,8 @@ impl<V: core::fmt::Debug> Kept<V> {
     /// one derivation: what it reads is held beside the reading. A test build
     /// derives it again at the first ask that the record stands for, and
     /// compares ([`replay_or_derive`]), by text, since a margin that is no
-    /// number is not equal to itself.
+    /// number is not equal to itself. The text names every value minted, and the
+    /// two derivations mint one set of names.
     ///
     /// **Once for each reading held, and not at each ask**: a Boolean asks for
     /// one section in hundreds of frames, and a march at each costs a slow row
@@ -79,21 +92,25 @@ impl<V: core::fmt::Debug> Kept<V> {
     /// it, from what is held or borrowed beside it, so nothing it reads can
     /// change between.
     pub(crate) fn get(&self, derive: impl FnOnce() -> V) -> &V {
-        if let Some(held) = self.0.get() {
+        let derive = || {
+            let _names = self.names.enter();
+            derive()
+        };
+        if let Some(held) = self.held.get() {
             leave_once(held.reading, || held.leave(derive));
             return &held.value;
         }
         let reading = HeldReading::mint();
         leave_once(reading, || {
             let (value, record) = run_replayable(derive);
-            let _ = self.0.set(Held {
+            let _ = self.held.set(Held {
                 value,
                 record,
                 reading,
                 checked: Cell::new(false),
             });
         });
-        let held = self.0.get().map(|held| &held.value);
+        let held = self.held.get().map(|held| &held.value);
         // unreachable-ok: the closure above ran, since no frame holds a reading just minted.
         held.unwrap_or_else(|| unreachable!("a reading just derived is held"))
     }
@@ -244,6 +261,118 @@ mod tests {
             Ok::<_, ()>(Ok::<_, Ended<()>>(geom_core::Sign::Positive))
         });
         kept.get(|| 2);
+    }
+
+    /// A place minted here, at `x`.
+    fn place(x: f64) -> Sym<f64> {
+        geom_core::Real::from_place(x)
+    }
+
+    /// `row` in a symbolic session that defers nothing.
+    fn in_a_session<R>(row: impl FnOnce() -> R) -> R {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        geom_core::sym::with_session(budget, row).0
+    }
+
+    /// **A held reading that minted names is the one derived again**, alone and
+    /// about another held one that mints, whichever of the two was asked for
+    /// first, and with an ask between that derives for its record alone. Red
+    /// where the check names what it mints apart, or where an asker's count says
+    /// whether it took the inner reading or was served it.
+    #[test]
+    fn a_held_reading_that_mints_is_the_one_derived_again() {
+        let attempt = |ask: &dyn Fn()| {
+            let _ = read_in_turn(SeparatingRead::Gap, [()], |()| {
+                ask();
+                Ok::<_, ()>(Ok::<_, Ended<()>>(geom_core::Sign::Positive))
+            });
+        };
+        for (inner_first, between) in [(false, false), (true, false), (false, true), (true, true)] {
+            in_a_session(|| {
+                let (inner, outer) = (Kept::new(), Kept::new());
+                let ask_inner = || *inner.get(|| place(0.5) + place(0.25));
+                let ask_outer = || {
+                    outer.get(|| {
+                        let before = place(1.0);
+                        (before, ask_inner(), place(2.0) * before)
+                    });
+                };
+                if inner_first {
+                    ask_inner();
+                }
+                ask_outer();
+                if between {
+                    attempt(&ask_outer);
+                }
+                ask_outer();
+                ask_inner();
+                ask_outer();
+            });
+        }
+    }
+
+    /// **Two places at one number, swapped, are refused.** Red where the check
+    /// passes over the names.
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_reading_whose_places_are_swapped_is_refused() {
+        in_a_session(|| {
+            let kept = Kept::new();
+            for swapped in [false, true] {
+                kept.get(|| {
+                    let (a, b) = (place(0.5), place(0.5));
+                    if swapped { (b, a) } else { (a, b) }
+                });
+            }
+        });
+    }
+
+    /// **An expression over another place is refused**, each standing once and
+    /// at one number.
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_expression_over_another_place_is_refused() {
+        in_a_session(|| {
+            let kept = Kept::new();
+            for at in [0, 1] {
+                kept.get(|| {
+                    let of = [place(0.5), place(0.5)][at];
+                    of * of
+                });
+            }
+        });
+    }
+
+    /// **A check leaves the names minted after it what they were**, passed or
+    /// refused: the scope it was asked in, and the reading's own. Red where the
+    /// session's counts are not put back.
+    #[test]
+    fn a_check_leaves_the_counts_as_they_were() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        let after = |asks: &[f64]| {
+            in_a_session(|| {
+                let kept = Kept::new();
+                kept.get(|| place(0.5));
+                for &x in asks {
+                    let check = || {
+                        kept.get(|| place(x));
+                    };
+                    let refused = catch_unwind(AssertUnwindSafe(check)).is_err();
+                    assert_eq!(refused, x != 0.5, "the premise");
+                }
+                let own = {
+                    let _names = kept.names.enter();
+                    place(3.0)
+                };
+                format!("{:?} {own:?}", place(3.0))
+            })
+        };
+        let none = after(&[]);
+        assert_eq!(after(&[0.5]), none, "a check that passed");
+        assert_eq!(after(&[0.75]), none, "a check that refused");
     }
 
     /// The margin of a Zero that a deferring session keeps, `x - y`'s, and of

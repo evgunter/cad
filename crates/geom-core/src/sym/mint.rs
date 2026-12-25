@@ -23,6 +23,13 @@
 //! (a node evaluated twice in one session, a scope entered from inside
 //! itself or its child) continues where it stopped.
 //!
+//! **One run does, and none of its values leaves it**: a test build's check of
+//! a held value, which derives it again to compare the two by text
+//! ([`CountsAnew`]). The two are one derivation's, so each name stands for the
+//! same real in both, and where it does not they differ, which the check says.
+//! What the check derives is dropped with the texts, so no expression holds a
+//! name of the check's beside the held value's.
+//!
 //! **Two sessions mint the same names**, and may bind them to two
 //! numbers: a node whose inputs differ between two replays mints
 //! different values at the same ordinals. Those meet only where a value
@@ -235,6 +242,47 @@ fn parked(leaving: (u128, u64), entering: u128) -> Option<u64> {
         sess.mints.insert(leaving.0, leaving.1);
         sess.mints.get(&entering).copied()
     })
+}
+
+/// **The installed session's counts, set aside until this drops**: every scope
+/// entered meanwhile counts from zero, so work that enters a scope of its own
+/// mints the names that it minted there first. For the check of a held value
+/// alone (module docs), whose caller drops all that the work gives it. Outside a
+/// session it does nothing: no scope names a mint there.
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(crate) struct CountsAnew {
+    held: Option<super::IndetMap<u64>>,
+    session: u64,
+}
+
+#[cfg(any(test, feature = "read-pins-testing"))]
+impl CountsAnew {
+    pub(crate) fn begin() -> Self {
+        Self {
+            held: SESSION.with(|s| {
+                s.borrow_mut()
+                    .as_mut()
+                    .map(|s| core::mem::take(&mut s.mints))
+            }),
+            session: SESSIONS.get().1,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "read-pins-testing"))]
+impl Drop for CountsAnew {
+    fn drop(&mut self) {
+        if self.session != SESSIONS.get().1 {
+            return;
+        }
+        if let Some(held) = self.held.take() {
+            SESSION.with(|s| {
+                if let Some(sess) = s.borrow_mut().as_mut() {
+                    sess.mints = held;
+                }
+            });
+        }
+    }
 }
 
 /// Where this thread's next mint would land, inside a session and

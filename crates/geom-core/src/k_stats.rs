@@ -4233,8 +4233,10 @@ impl Replayable {
     /// - **The open mint scope's ordinal.** A derivation that mints an
     ///   unknown ([`crate::sym::MintScope`]) advances it and a replay does
     ///   not, so what is minted after it bears another name. A name says
-    ///   only which unknown is which, and no value held today carries one
-    ///   out of its derivation.
+    ///   only which unknown is which. A holder whose value carries one out of
+    ///   its derivation derives in a scope of its own
+    ///   ([`crate::sym::MintScope::owed`]), which leaves its asker's count
+    ///   alone, and lets the check derive under the same names.
     /// - **The watches** ([`margin_watch`], [`door_watch`]) see a
     ///   derivation and no replay. They are instruments of test builds
     ///   that answer what was read, and nothing was.
@@ -4422,7 +4424,11 @@ pub fn replay_or_derive<R>(
         let here = record
             .here()
             .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
+        // A value held under a scope of its own is derived again under the names
+        // it was derived under.
+        let counts = crate::sym::mint::CountsAnew::begin();
         let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
+        drop(counts);
         let recorded = recording.recorded();
         // By text where not by value: a margin that is no number is not
         // equal to itself.
