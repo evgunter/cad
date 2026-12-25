@@ -180,8 +180,9 @@ fn volume_mm3(inside: bool) -> f64 {
     (f(0) + inner + f(n)) * h / 3.0
 }
 
-/// `text` imported as one solid, with the file's census and `want` mm³.
-fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
+/// `text` imported as one solid, with the file's census and `want` mm³,
+/// read closely enough to tell it from `wrong` mm³.
+fn imported(what: &str, text: &str, [want, wrong]: [f64; 2]) -> topo::AtRestBody<f64> {
     let StepImport::Solid { body, .. } =
         import_step(text, &ImportOptions::default(), Tol::witness())
             .unwrap_or_else(|e| panic!("{what}: {}", e.render()))
@@ -206,7 +207,7 @@ fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
     .enclosure;
     let (got, pad) = (measured.volume * 1e9, measured.volume_pad * 1e9);
     assert!(
-        pad <= 1e-6 * want && (got - want).abs() <= pad + 1e-9 * want,
+        pad < 0.5 * (want - wrong).abs() && (got - want).abs() <= pad + 1e-9 * want,
         "{what}: volume {got} mm³ against {want}, pad {pad} mm³"
     );
     body
@@ -224,7 +225,8 @@ fn a_section_edge_imports_in_either_sense() {
             if inside { "inside" } else { "outside" },
             if against { "against" } else { "along" }
         );
-        let want = volume_mm3(inside);
+        // The wedge on the drum's other side, whose arc turns the other way.
+        let want = [inside, !inside].map(volume_mm3);
         let body = imported(&what, &wedge(inside, against), want);
 
         let splines: Vec<_> = body

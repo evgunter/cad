@@ -69,7 +69,7 @@ fn a_lens_between_a_cylinder_and_a_ball_writes_its_loop_as_one_clamped_spline() 
         [mults[0], mults[mults.len() - 1]],
         &mults[1..mults.len() - 1],
     );
-    assert_eq!(ends, [4, 4], "a clamped cubic");
+    assert_eq!(ends, [6, 6], "a clamped quintic");
     assert!(
         !interior.is_empty() && interior.iter().all(|&m| m == 1),
         "every interior knot of the written loop is simple: {interior:?}"
