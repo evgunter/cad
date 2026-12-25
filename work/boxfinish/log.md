@@ -6651,3 +6651,15 @@ differ in whose finality speaks. That is the lane's next PR.
   mine: I froze the head without it.
 - Two seeds seen red on main (06:50Z) are faults of the rows: one takes its truth from rounded ends, the
   other has no arm for a refusal. Both filed in `work/green`.
+
+### 2026-12-25 07:15Z — reviews of PRs 10925 and 11024: a certificate that is asked in more places needs its charge
+
+- **PR 11024**, APPROVE-WITH-FIXES, and one finding holds the merge: at `f64` a crossing reads clear once
+  a carrier's radius is about 1e5 m. **Class: a proof that rested on being asked only in the band is no
+  longer that proof once the question is always asked.** The doubt was in the brief, and the review gave
+  it numbers. The box's `Clear` held over 1.56 M pairs. The certificates are charged, and the hunt at 0
+  is the bar.
+- **PR 10925**, re-read: lines outside a run of knots 0 wrong and 0 lost of 5,787 (main 102 and 68). Inside
+  a run 51 of 213 wrong, as on main; its lane found the same on its own, and cures it there.
+- A head I had frozen anew (11024, 06:36Z) did not compile in editor-core's tests after its merge of main.
+  The rule is that a head is compiled after its last merge before it is frozen, and I had not asked.
