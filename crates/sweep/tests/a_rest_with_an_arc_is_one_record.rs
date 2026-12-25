@@ -3,76 +3,16 @@
 //! proves the area they share.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
 use crate::common::operands::{slab as plate, three_arc_cylinder};
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{extruded, sketch_at};
-use topo::{Assembled, Body};
+use topo::Assembled;
 
 fn tol() -> Tol {
     Tol::witness()
 }
-
-/// An outline's corners, each with the bulge of the side leaving it.
-type Outline = &'static [(f64, f64, f64)];
-
-fn prism(outline: Outline, z0: f64) -> Body<f64> {
-    let corners = outline
-        .iter()
-        .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
-        .collect();
-    extruded(sketch_at(z0), vec![bulge_loop(corners)], 1.0, tol())
-}
-
-/// Two bars at rest across each other, by outline.
-const SEATS: [(&str, Outline, Outline); 3] = [
-    (
-        "far ends round, flush sides",
-        &[
-            (0.0, 0.0, 0.0),
-            (10.0, 0.0, 1.0),
-            (10.0, 1.0, 0.0),
-            (0.0, 1.0, 0.0),
-        ],
-        &[
-            (0.0, 0.0, 0.0),
-            (1.0, 0.0, 0.0),
-            (1.0, 9.0, 1.0),
-            (0.0, 9.0, 0.0),
-        ],
-    ),
-    (
-        "near ends round, crossing",
-        &[
-            (0.0, 0.0, 0.0),
-            (10.0, 0.0, 0.0),
-            (10.0, 1.0, 0.0),
-            (0.0, 1.0, 1.0),
-        ],
-        &[
-            (0.0, 0.0, 1.0),
-            (1.0, 0.0, 0.0),
-            (1.0, 9.0, 0.0),
-            (0.0, 9.0, 0.0),
-        ],
-    ),
-    (
-        "one round corner on a flush side",
-        &[
-            (0.0, 0.0, 0.0),
-            (10.0, 0.0, 0.0),
-            (10.0, 1.0, 0.0),
-            (0.0, 1.0, 0.0),
-        ],
-        &[
-            (0.5, 0.0, 0.0),
-            (1.0, 0.0, 0.0),
-            (1.0, 9.0, 0.0),
-            (0.0, 9.0, 0.0),
-            (0.0, 0.5, core::f64::consts::SQRT_2 - 1.0),
-        ],
-    ),
-];
 
 /// The face pairs that `done` reports at rest and leaves unrecorded, having
 /// checked that it records nothing and calls no such pair undecided.
@@ -110,10 +50,7 @@ fn reported(done: &topo::Censused<f64>) -> usize {
 #[test]
 fn two_bodies_at_rest_over_an_arc_are_one_pair() {
     for (what, a, b) in SEATS {
-        let mut tool = prism(a, 0.0);
-        topo::graft_disjoint_all_keyed(&mut tool, &prism(b, 1.0)).unwrap();
-        let done = topo::finish_assembled(Assembled::of_solids(tool), tol()).unwrap();
-        assert_eq!(reported(&done), 1, "{what}");
+        assert_eq!(reported(&bars(a, b)), 1, "{what}");
     }
 }
 
@@ -140,7 +77,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
         (4.0, 4.0, 0.0),
         (0.0, 4.0, 0.0),
     ];
-    let mut body = prism(square, 0.0);
+    let mut body = prism(square, 0.0, 1.0);
     let (x, r) = (4.0 + 0.5 - 5e-9, 0.5);
     let round = bulge_loop(vec![
         (Point2::new(x, 2.0 - r), 1.0),
@@ -148,16 +85,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     ]);
     let boss = extruded(sketch_at(1.0), vec![round], 1.0, tol());
     topo::graft_disjoint(&mut body, &boss).unwrap();
-    let seat: Vec<_> = body
-        .faces()
-        .filter(|&(f, _)| match body.face_surface(f) {
-            Ok(geom::Surface::Plane { frame, .. }) => {
-                (frame.origin().z - 1.0).abs() < 1e-9 && frame.axis().z.abs() > 0.5
-            }
-            _ => false,
-        })
-        .map(|(f, _)| f)
-        .collect();
+    let seat = at_height(&body, 1.0);
     let [x, y] = seat[..] else {
         panic!("two faces at the seat: {seat:?}")
     };

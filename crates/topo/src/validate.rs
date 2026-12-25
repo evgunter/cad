@@ -8180,7 +8180,7 @@ construction_facts!(
 /// lane holds no values, the sign is its base's: the body is copied out,
 /// every edge and chart row of it certified at the base, and each solid's
 /// faces walked there through the base's lane
-/// ([`crate::AtRestPolicy::roles_at_base`]); the certificate this door
+/// ([`crate::props::roles_at_base`]); the certificate this door
 /// hands on is still the dual's own round 0. A face the closed form does
 /// not compute is refused typed at the scalar's own round 0
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed

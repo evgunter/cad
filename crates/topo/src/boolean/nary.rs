@@ -1511,7 +1511,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
             (true, true) => {
                 return Err(BooleanError::TouchesItself {
                     operand: Operand::B,
-                    record: carried.record,
+                    record: Some(carried.record),
                     faces: [x, y],
                 });
             }
