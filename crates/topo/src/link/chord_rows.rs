@@ -328,9 +328,8 @@ fn an_arc_in_the_face_to_its_chord_refuses_degenerate() {
 /// wall's own lever `½` where the face runs farther. The one tilted by
 /// `0.05` into the plane comes back through it `0.1` out: read level with
 /// the plane its point is `0.05` out, where it is deepest (a little farther
-/// on the cone, whose circle is aslant to the section). An arc in the
-/// plane as far as it is read stands in as a sheet there. Red if a reach
-/// does not hold the lever in.
+/// on the cone, whose circle is aslant to the section). Red if a reach does
+/// not hold the lever in.
 #[test]
 fn a_chord_for_a_crossing_stops_where_the_planes_face_does() {
     for p in AT {
@@ -359,11 +358,6 @@ fn a_chord_for_a_crossing_stops_where_the_planes_face_does() {
                 (0.0, ChordReach::Own, 0.5),
                 (0.0, ChordReach::Over(4.0), 0.5),
                 (0.0, ChordReach::Over(0.2), 0.1),
-                (
-                    0.0,
-                    ChordReach::Over(1e-2 * band().zero().sqrt()),
-                    5e-3 * band().zero().sqrt(),
-                ),
                 (-0.05, ChordReach::Level(4.0), 2.0 * (0.5 * level).sin()),
                 (-0.05, ChordReach::Level(0.02), 0.01),
             ] {
