@@ -73,4 +73,5 @@ piece cites it. The reader of flat faces took the rows as they are.
 
 On a curved face the kernel refuses a parting that would leave a slit
 (`EdgeInFaceGap`), so none reaches the reader there. The equal slopes still refuse,
-in both orders, so the missing line was not their cause.
+in both orders, so the missing line was not their cause
+(`two-grooves-that-meet-end-to-end-refuse-their-corner`).

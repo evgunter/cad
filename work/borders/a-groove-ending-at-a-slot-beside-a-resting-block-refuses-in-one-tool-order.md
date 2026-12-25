@@ -24,3 +24,10 @@ In the order `j, e, b` the naming refuses: "a piece of a face held as several bo
 no recorded discard between them". In that order the line first ends inside the top at
 `y = 2`, the slot then divides the top at the line's end, and `b` comes last. Not
 traced: which piece it is, and whether the slot's step or `b`'s loses the record.
+
+**A simpler one, of two tools** (the slits' review): a groove on the triangle
+`(2,2) (1.25,-1) (3.75,-1)` over `y` in `[-1,4]`, and a block `[2,4] × [0,3] × [2,4]`
+that rests on the top with its side on the groove's line. With the groove first it
+refuses "a copy of a corner held as several meets no recorded discard between them",
+and with the block first it names. With the block over `y` in `[1,3]`, inside the top,
+both orders name.

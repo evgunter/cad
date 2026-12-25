@@ -100,6 +100,8 @@ enum Mem {
     Prism(Vec<Vec<(f64, f64)>>, f64, f64),
     /// A profile in the xz plane at y = y1, extruded toward −y by dy.
     Side(Vec<(f64, f64)>, f64, f64),
+    /// A profile in the yz plane at x = x0, extruded toward +x by dx.
+    Along(Vec<(f64, f64)>, f64, f64),
 }
 
 /// `m`, drawn in its own coordinates, and placed against `root` where it
@@ -117,6 +119,13 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
             (
                 extrude(doc, p, *dz),
                 axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            )
+        }
+        Mem::Along(pts, x0, dx) => {
+            let (doc, p) = on_frame(doc, identity.0, identity.1, identity.2, vec![pts.clone()]);
+            (
+                extrude(doc, p, *dx),
+                axes_at([*x0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
             )
         }
         Mem::Side(pts, y1, dy) => {
@@ -3627,6 +3636,68 @@ fn a_face_divided_along_a_line_beside_a_resting_tool_cites_every_tool_on_it() {
         &cut_by_order(&at),
         &[("p:z=2.00", slants()), ("p:z=2.00+r:z=2.00", slants())],
     );
+}
+
+/// The same line in a floor that a slot leaves, which is the slot's face, and
+/// so the joining operand's where a groove was cut before it. In the four
+/// orders that cut the slot before one of the grooves, each piece of the floor
+/// cites both, and `p`'s sides past which the slot's floor was lost. The other
+/// two refuse the corner where the grooves meet
+/// (`work/borders/two-grooves-that-meet-end-to-end-refuse-their-corner.md`).
+#[test]
+fn a_slots_floor_divided_along_a_line_cites_every_tool_on_it() {
+    let groove =
+        |left, right, y1| Mem::Side(vec![(3.0, 1.0), (left, -1.0), (right, -1.0)], y1, 4.0);
+    let at = labelled(
+        "a_floor_divided_along_a_line",
+        vec![
+            ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 3.0))),
+            ("f", b((1.0, 9.0), (-1.0, 7.0), (1.0, 3.0))),
+            ("a", groove(2.0, 4.0, 3.0)),
+            ("b", groove(2.3, 3.6, 7.0)),
+        ],
+    );
+    let read = cut_by_order(&at).into_iter();
+    let read: Vec<_> = read.filter(|(order, _)| order[2] != 1).collect();
+    assert_eq!(read.len(), 4);
+    assert_right(
+        "a slot's floor",
+        &read,
+        &[(
+            "f:z=1.00",
+            vec![
+                w(&["a:slant", "b:slant", "p:y=0.00", "p:y=6.00"]),
+                w(&["a:slant", "b:slant", "p:x=8.00", "p:y=0.00", "p:y=6.00"]),
+            ],
+        )],
+    );
+}
+
+/// `a`'s line ends inside the top where `b`'s crosses, and neither divides it.
+/// The corner that the two lines meet at is held as several, each beside a
+/// line that the top lost, so each is told by the slants there.
+#[test]
+fn a_corner_where_two_slits_meet_is_named() {
+    let at = labelled(
+        "two_slits_that_meet",
+        vec![
+            ("p", b((0.0, 7.0), (0.0, 9.0), (0.0, 2.0))),
+            (
+                "a",
+                Mem::Side(vec![(1.0, 2.0), (-0.25, -1.0), (2.25, -1.0)], 6.0, 5.0),
+            ),
+            (
+                "b",
+                Mem::Along(vec![(6.0, 2.0), (5.5, -1.0), (6.5, -1.0)], -1.0, 6.0),
+            ),
+        ],
+    );
+    let read = cut_by_order(&at).into_iter();
+    let read: Vec<_> = read.filter(|(order, _)| *order == [1, 2]).collect();
+    let end = ("p:x=0.00", vec![w(&["b:slant"]); 2]);
+    assert_right("two slits that meet", &read, &[end]);
+    let named = read[0].1.as_ref().unwrap();
+    assert!(!named.contains_key("p:z=2.00"), "one top: {named:?}");
 }
 
 /// **A slit that divides nothing is cited by nobody.** The groove `a` stops
