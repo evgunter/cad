@@ -414,8 +414,7 @@ fn a_half_disc_turned_about_its_chord_builds_a_lune() {
 }
 
 /// **The lune in the last slab**: stacked under a lifted half disc, the
-/// hinge is the last slab's and the lune (two quarter walls) its only
-/// walls there.
+/// hinge is the last slab's and the lune its only wall there.
 #[test]
 fn a_half_disc_turned_in_the_last_slab_builds_a_lune_on_a_straight_slab() {
     let (turned, lune) = turned_dee();
@@ -427,7 +426,7 @@ fn a_half_disc_turned_in_the_last_slab_builds_a_lune_on_a_straight_slab() {
     );
     assert_eq!(
         census(&stacked),
-        (7, 12, 7),
+        (4, 7, 5),
         "half disc in the last slab: a straight slab under the lune"
     );
     let cylinder = core::f64::consts::FRAC_PI_2 * 2.0;

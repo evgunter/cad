@@ -564,9 +564,8 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
 /// toward the bend's axis or 45° off it. At v-degree 1 the wall is ruled
 /// between stations and creases at the middle station: convex on the
 /// bend's outside, concave inside, smooth where the circle crosses the
-/// bend's binormal. Started 45° off, an arc there runs from the outside
-/// to the inside (probed at r 0.3: `(n₁ × n₂)·τ̂` from −0.54 through 0 at
-/// the arc's middle to +0.54), so that side is parted there.
+/// bend's binormal. Each half of the circle runs from one side to the other
+/// from either start, so each is parted there.
 #[test]
 fn a_tight_bend_tube_sweeps_from_any_start() {
     let tol = Tol::witness();
@@ -592,7 +591,7 @@ fn a_tight_bend_tube_sweeps_from_any_start() {
                 let out = sweep_body::<f64>(&profile, place, &path, stations, v, tol);
                 builds(
                     &out,
-                    shift > 0.0 && (stations, v) == (3, 1),
+                    (stations, v) == (3, 1),
                     &format!("r {r}, shift {shift}, {stations} stations, v {v}"),
                 );
             }

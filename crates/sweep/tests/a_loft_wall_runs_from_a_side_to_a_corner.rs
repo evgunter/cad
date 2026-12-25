@@ -345,11 +345,11 @@ fn several_walls_meet_at_one_vertex() {
     watertight("antiprism", &l);
 }
 
-/// **An arc wider than one sub-arc runs to one corner in several
-/// pieces**: a half disc under a triangle, the half circle's two quarter
-/// pieces meeting along a joint that ends at the triangle's corner.
+/// **An arc wider than one sub-arc runs to one corner as one wall**: a half
+/// disc under a triangle, the half circle's wall narrowing to the triangle's
+/// corner.
 #[test]
-fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
+fn a_wide_arc_runs_to_one_corner_as_one_wall() {
     let dee = bulge_loop(vec![
         (Point2::new(-2.0, -0.8), 0.0),
         (Point2::new(2.0, -0.8), 1.0),
@@ -370,12 +370,8 @@ fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
     let wide = (0..4)
         .find(|&w| matches!(l.struts.round(0, 0).rim(w), Rim::Side { side: 1, .. }))
         .expect("the half circle's wall");
-    assert_eq!(
-        l.side_faces[0][wide].len(),
-        2,
-        "the half circle's two pieces"
-    );
-    assert_eq!(census(&l), (6, 11, 7), "half disc to a triangle");
+    assert_eq!(l.side_faces[0][wide].len(), 1, "the half circle's wall");
+    assert_eq!(census(&l), (5, 9, 6), "half disc to a triangle");
     let volume = spanned_volume(2, &l.struts, 2048, side);
     holds("half disc", &l, volume, 1e-6);
     watertight("half disc", &l);
