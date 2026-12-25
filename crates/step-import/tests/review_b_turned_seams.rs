@@ -712,47 +712,54 @@ fn rb_stack_22() {
             }
         }
     }
-    // Two circles and a polygon, as a person draws a vase.
-    let (mut built, mut mixed, mut rest) = (0, 0, 0);
-    for case in 0..240 {
-        let mut rng = Rng(5_000 + case);
-        let n = 3 + (case % 4) as u32;
-        let (r1, r2, r3) = (
-            rng.within(0.6, 1.4),
-            rng.within(0.6, 1.4),
-            rng.within(0.6, 1.4),
+    let band = geom_core::Band::linear(tol).unwrap();
+    for (j, slabs) in cut.seam_edges[1].iter().enumerate() {
+        let run = slabs[0].as_ref().unwrap();
+        for e in run.pieces() {
+            println!(
+                "[t22] {j}: {e:?} {:?}",
+                topo::edge_wedge(&cut.body, e, band)
+            );
+        }
+        for t in run.turns() {
+            println!(
+                "[t22] {j}: turn {:?} at {:?}",
+                t.to,
+                cut.body.vertex_points().find(|p| p.0 == t.vertex)
+            );
+        }
+        let m = whole.side_faces[1].len();
+        let chart = |w: usize, last: bool| {
+            let parts = &whole.side_faces[1][w];
+            let f = if last { parts.last() } else { parts.first() }.unwrap()[0].unwrap();
+            whole
+                .body
+                .get_surface(whole.body.get_face(f).unwrap().surface)
+                .unwrap()
+                .clone()
+        };
+        let (a, b) = (chart((j + m - 1) % m, true), chart(j, false));
+        println!(
+            "[t22] {j}: walls start {:?} {:?}",
+            a.jet(1.0, 0.0).point,
+            b.jet(0.0, 0.0).point
         );
-        let (t2, t3) = (
-            0.1 * (rng.unit() * 8.0).floor(),
-            0.1 * (rng.unit() * 8.0).floor(),
-        );
-        let middle = 0.5 + 0.1 * (rng.unit() * 10.0).floor();
-        let s = [
-            vec![arcs(&mut rng, n, r1, 0.0, 0.0, true)],
-            vec![arcs(&mut rng, n, r2, t2, 0.0, true)],
-            vec![arcs(&mut rng, n, r3, t3, 0.0, false)],
-        ];
-        match loft_body::<f64>(
-            &s,
-            &stacked_at(&[0.0, middle, 2.0]),
-            &LoftMatch::InOrder,
-            2,
-            tol,
-        ) {
-            Ok(_) => built += 1,
-            Err(e) => {
-                let text = short(&e);
-                if text.contains("Mixed") {
-                    mixed += 1;
-                    println!("[s22] mixed: n {n} r {r1} {r2} {r3} t {t2} {t3} z {middle}: {text}");
-                } else {
-                    rest += 1;
-                    println!("[s22] rest: n {n} t {t2} {t3} z {middle}: {e}");
-                }
-            }
+        let mut row = String::new();
+        for i in 0..=48 {
+            let v = f64::from(i * i) / 48.0 / 48.0 * 0.06;
+            let (p, q) = (a.jet(1.0, v).du, b.jet(0.0, v).du);
+            let sine = (p.x * q.y - p.y * q.x) / (p.norm() * q.norm());
+            row += &format!("{:.6}:{sine:.2e} ", 3.0 * v);
+        }
+        println!("[t22] {j}: by height {row}");
+        if let geom::Surface::Nurbs(n) = &a {
+            println!(
+                "[t22] {j}: a u {:?} v {:?}",
+                n.knots_u_f64_interim(),
+                n.knots_v_f64_interim()
+            );
         }
     }
-    println!("[s22] vases built {built} mixed {mixed} rest {rest}");
     for l in 0..2 {
         for j in 0..whole.side_faces[l].len() {
             let m = whole.side_faces[l].len();
