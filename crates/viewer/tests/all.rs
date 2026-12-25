@@ -388,6 +388,8 @@ mod review_10254;
 mod review_10401;
 #[path = "review_10479.rs"]
 mod review_10479;
+#[path = "review_10782_r1.rs"]
+mod review_10782_r1;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]
