@@ -9,6 +9,7 @@ closed: 2026-12-25
 cost: M
 refs: [check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read, 11058]
 branch: scalar/chart-regions-are-ordered-by-the-faces-sense
+pr: 11121
 ---
 
 
@@ -44,7 +45,7 @@ The mend: with the face's sense, a loop that turns against it on a chart closed
 both ways says that the face is the rest. The door refuses that by name, or
 reads the area with the polygon as a hole.
 
-## Closed
+## Closed by PR 11121 (2026-12-25)
 
 The door compares the turn of a face's outer loop with the face's sense
 wherever the surface is closed: a torus, a spline closed both ways, a sphere
