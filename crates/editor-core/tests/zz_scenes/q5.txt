@@ -1,0 +1,452 @@
+scene P mid s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U cap h
+eval U
+scene P mid s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U h cap
+eval U
+scene P wide s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U cap h
+eval U
+scene P wide s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U h cap
+eval U
+scene P off s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U cap h
+eval U
+scene P off s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U h cap
+eval U
+scene P neg s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U cap h
+eval U
+scene P neg s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U h cap
+eval U
+scene P out s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U cap h
+eval U
+scene P out s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U h cap
+eval U
+scene P mid s15/o0
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U cap h
+eval U
+scene P mid s15/o1
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U h cap
+eval U
+scene P wide s15/o0
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U cap h
+eval U
+scene P wide s15/o1
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U h cap
+eval U
+scene P off s15/o0
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U cap h
+eval U
+scene P off s15/o1
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U h cap
+eval U
+scene P neg s15/o0
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U cap h
+eval U
+scene P neg s15/o1
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U h cap
+eval U
+scene P out s15/o0
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U cap h
+eval U
+scene P out s15/o1
+ring t 1 0.3 15 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U h cap
+eval U
+scene P mid s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U cap h
+eval U
+scene P mid s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U h cap
+eval U
+scene P wide s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U cap h
+eval U
+scene P wide s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U h cap
+eval U
+scene P off s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U cap h
+eval U
+scene P off s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U h cap
+eval U
+scene P neg s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U cap h
+eval U
+scene P neg s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U h cap
+eval U
+scene P out s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U cap h
+eval U
+scene P out s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U h cap
+eval U
+scene P mid s45/o0
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U cap h
+eval U
+scene P mid s45/o1
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U h cap
+eval U
+scene P wide s45/o0
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U cap h
+eval U
+scene P wide s45/o1
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U h cap
+eval U
+scene P off s45/o0
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U cap h
+eval U
+scene P off s45/o1
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U h cap
+eval U
+scene P neg s45/o0
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U cap h
+eval U
+scene P neg s45/o1
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U h cap
+eval U
+scene P out s45/o0
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U cap h
+eval U
+scene P out s45/o1
+ring t 1 0.3 45 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U h cap
+eval U
+scene P mid s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U cap h
+eval U
+scene P mid s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U h cap
+eval U
+scene P wide s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U cap h
+eval U
+scene P wide s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U h cap
+eval U
+scene P off s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U cap h
+eval U
+scene P off s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U h cap
+eval U
+scene P neg s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U cap h
+eval U
+scene P neg s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U h cap
+eval U
+scene P out s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U cap h
+eval U
+scene P out s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U h cap
+eval U
+scene P mid s-20/o0
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U cap h
+eval U
+scene P mid s-20/o1
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.2 -2 1 0.2 2
+union U h cap
+eval U
+scene P wide s-20/o0
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U cap h
+eval U
+scene P wide s-20/o1
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.5 -2 1.1 0.5 2
+union U h cap
+eval U
+scene P off s-20/o0
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U cap h
+eval U
+scene P off s-20/o1
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 0.1 -2 1 0.4 2
+union U h cap
+eval U
+scene P neg s-20/o0
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U cap h
+eval U
+scene P neg s-20/o1
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 0.9 -0.4 -2 1 -0.1 2
+union U h cap
+eval U
+scene P out s-20/o0
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U cap h
+eval U
+scene P out s-20/o1
+ring t 1 0.3 -20 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block h 1.05 -0.2 -2 1.15 0.2 2
+union U h cap
+eval U
+scene Pt s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b cap h
+eval S
+scene Pt s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h cap
+eval S
+scene Pt s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b cap h
+eval S
+scene Pt s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h cap
+eval S

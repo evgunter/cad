@@ -1,0 +1,125 @@
+scene Q mid/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b cap h
+eval S
+scene Q mid/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h cap
+eval S
+scene Q2 mid
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub A b h
+sub S A cap
+eval S
+scene Q off/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 0.1 -2 1 0.4 2
+sub S b cap h
+eval S
+scene Q off/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 0.1 -2 1 0.4 2
+sub S b h cap
+eval S
+scene Q2 off
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 0.1 -2 1 0.4 2
+sub A b h
+sub S A cap
+eval S
+scene Q wide/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.5 -2 1.1 0.5 2
+sub S b cap h
+eval S
+scene Q wide/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.5 -2 1.1 0.5 2
+sub S b h cap
+eval S
+scene Q2 wide
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.5 -2 1.1 0.5 2
+sub A b h
+sub S A cap
+eval S
+scene Q out/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 1.05 -0.2 -2 1.15 0.2 2
+sub S b cap h
+eval S
+scene Q out/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 1.05 -0.2 -2 1.15 0.2 2
+sub S b h cap
+eval S
+scene Q2 out
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 1.05 -0.2 -2 1.15 0.2 2
+sub A b h
+sub S A cap
+eval S
+scene Q low/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 0
+sub S b cap h
+eval S
+scene Q low/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 0
+sub S b h cap
+eval S
+scene Q2 low
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 0
+sub A b h
+sub S A cap
+eval S

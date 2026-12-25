@@ -1,0 +1,474 @@
+scene T3 s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b cap h g
+eval S
+scene T3 s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b h g cap
+eval S
+scene T3 s0/o2
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b g cap h
+eval S
+scene T3 s0/o3
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b g h cap
+eval S
+scene T2up s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b cap h
+eval S
+scene T2up s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h cap
+eval S
+scene I3 s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S cap b g
+eval S
+scene I3 s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S b g cap
+eval S
+scene I3 s0/o2
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S g cap b
+eval S
+scene I2 s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block g 0.9 -0.5 -1 1.1 0.4 1
+inter S cap g
+eval S
+scene I2 s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block g 0.9 -0.5 -1 1.1 0.4 1
+inter S g cap
+eval S
+scene B2 s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S cap b h
+eval S
+scene B2 s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S cap h b
+eval S
+scene T2far s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block g 0.6 -1.5 -2 0.7 1.5 2
+sub S b cap g
+eval S
+scene T2far s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block g 0.6 -1.5 -2 0.7 1.5 2
+sub S b g cap
+eval S
+scene T2disc s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+disc d 0.15 4 1 0.05 -2 1 0 0 0 1 0
+sub S b cap d
+eval S
+scene T2disc s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+disc d 0.15 4 1 0.05 -2 1 0 0 0 1 0
+sub S b d cap
+eval S
+scene T3 s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b cap h g
+eval S
+scene T3 s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b h g cap
+eval S
+scene T3 s60/o2
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b g cap h
+eval S
+scene T3 s60/o3
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b g h cap
+eval S
+scene T2up s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b cap h
+eval S
+scene T2up s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h cap
+eval S
+scene I3 s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S cap b g
+eval S
+scene I3 s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S b g cap
+eval S
+scene I3 s60/o2
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S g cap b
+eval S
+scene I2 s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block g 0.9 -0.5 -1 1.1 0.4 1
+inter S cap g
+eval S
+scene I2 s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block g 0.9 -0.5 -1 1.1 0.4 1
+inter S g cap
+eval S
+scene B2 s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S cap b h
+eval S
+scene B2 s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S cap h b
+eval S
+scene T2far s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block g 0.6 -1.5 -2 0.7 1.5 2
+sub S b cap g
+eval S
+scene T2far s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block g 0.6 -1.5 -2 0.7 1.5 2
+sub S b g cap
+eval S
+scene T2disc s60/o0
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+disc d 0.15 4 1 0.05 -2 1 0 0 0 1 0
+sub S b cap d
+eval S
+scene T2disc s60/o1
+ring t 1 0.3 60 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+disc d 0.15 4 1 0.05 -2 1 0 0 0 1 0
+sub S b d cap
+eval S
+scene T3 s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b cap h g
+eval S
+scene T3 s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b h g cap
+eval S
+scene T3 s30/o2
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b g cap h
+eval S
+scene T3 s30/o3
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+block g 1.1 -0.1 -2 1.2 0.5 2
+sub S b g h cap
+eval S
+scene T2up s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b cap h
+eval S
+scene T2up s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h cap
+eval S
+scene I3 s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S cap b g
+eval S
+scene I3 s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S b g cap
+eval S
+scene I3 s30/o2
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block g 0.85 -0.5 -1 2 0.4 1
+inter S g cap b
+eval S
+scene I2 s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block g 0.9 -0.5 -1 1.1 0.4 1
+inter S cap g
+eval S
+scene I2 s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block g 0.9 -0.5 -1 1.1 0.4 1
+inter S g cap
+eval S
+scene B2 s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S cap b h
+eval S
+scene B2 s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0 -2 0.02 3 2 1
+block h 0.9 -0.2 -2 1 0.2 2
+sub S cap h b
+eval S
+scene T2far s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block g 0.6 -1.5 -2 0.7 1.5 2
+sub S b cap g
+eval S
+scene T2far s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+block g 0.6 -1.5 -2 0.7 1.5 2
+sub S b g cap
+eval S
+scene T2disc s30/o0
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+disc d 0.15 4 1 0.05 -2 1 0 0 0 1 0
+sub S b cap d
+eval S
+scene T2disc s30/o1
+ring t 1 0.3 30 0 0 0 1 0 0 0 1 0
+block k -3 -3 -1 0.8 3 1
+sub cap t k
+block b 0.5 -2 -1 3 2 0.05
+disc d 0.15 4 1 0.05 -2 1 0 0 0 1 0
+sub S b d cap
+eval S
+scene R2 s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b t h
+eval S
+scene R2 s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h t
+eval S
+scene RI3 s0/o0
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block b 0 -2 0.02 3 2 1
+block g 0.5 -0.6 -1 2 0.4 1
+inter S t b g
+eval S
+scene RI3 s0/o1
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block b 0 -2 0.02 3 2 1
+block g 0.5 -0.6 -1 2 0.4 1
+inter S b g t
+eval S
+scene RI3 s0/o2
+ring t 1 0.3 0 0 0 0 1 0 0 0 1 0
+block b 0 -2 0.02 3 2 1
+block g 0.5 -0.6 -1 2 0.4 1
+inter S g t b
+eval S
+scene R2 s90/o0
+ring t 1 0.3 90 0 0 0 1 0 0 0 1 0
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b t h
+eval S
+scene R2 s90/o1
+ring t 1 0.3 90 0 0 0 1 0 0 0 1 0
+block b 0.5 -2 -1 3 2 0.05
+block h 0.9 -0.2 -2 1 0.2 2
+sub S b h t
+eval S
+scene RI3 s90/o0
+ring t 1 0.3 90 0 0 0 1 0 0 0 1 0
+block b 0 -2 0.02 3 2 1
+block g 0.5 -0.6 -1 2 0.4 1
+inter S t b g
+eval S
+scene RI3 s90/o1
+ring t 1 0.3 90 0 0 0 1 0 0 0 1 0
+block b 0 -2 0.02 3 2 1
+block g 0.5 -0.6 -1 2 0.4 1
+inter S b g t
+eval S
+scene RI3 s90/o2
+ring t 1 0.3 90 0 0 0 1 0 0 0 1 0
+block b 0 -2 0.02 3 2 1
+block g 0.5 -0.6 -1 2 0.4 1
+inter S g t b
+eval S
