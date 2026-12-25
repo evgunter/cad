@@ -1175,16 +1175,17 @@ impl<T: Real> Cover<T> {
 
     /// **A cone's surface over a stretch of its rulings**: the points
     /// `apex + s·g(u)` of the cone on `frame` (`apex` its origin), `g(u)` the
-    /// unit direction of `cos α·axis + sin α·ρ(u)`, for any frame and either
-    /// sign of `α`, whose length `s` along the ruling lies in `along`, signed
-    /// by the nappe. The rulings climb the unit axis at slopes between two
-    /// Gram bounds, both `|tan α|` for a unit orthogonal frame: a point
-    /// stands `s·cos` high and `|s|·sin` off the axis at one of them, so its
-    /// offset is its height times a slope of the two, and it lies in the
-    /// frustum ([`Cover::frustum`]) of the greater and nowhere nearer the
-    /// axis than the lesser, its wall, allows. Height and offset are read
-    /// off the one length, so each is exact to its own rounding at every
-    /// slope.
+    /// unit direction of `cos α·axis + sin α·ρ(u)`, for either sign of `α`,
+    /// whose length `s` along the ruling lies in `along`, signed by the
+    /// nappe. A point stands `s·cos` high and `|s|·sin` off the axis at its
+    /// ruling's slope, which is `|tan α|` on a frame that is unit and
+    /// orthogonal. A frame squares what states it, so it is one to its
+    /// rounding (at `Interval`, over its enclosure), and the slope is held
+    /// between two Gram bounds that say how far it is not. So the surface
+    /// lies in the frustum ([`Cover::frustum`]) of the greater slope, and
+    /// nowhere nearer the axis than the lesser, its wall, allows. Height and
+    /// offset are read off the one length, so each is exact to its own
+    /// rounding at every slope.
     ///
     /// It is measured about the axis and off the cone's two lines
     /// ([`Cover::about`]); it lies at no level about the axis. `None` for a
