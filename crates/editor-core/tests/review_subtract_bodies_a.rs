@@ -379,18 +379,23 @@ fn every_order_of_the_tools_decides_and_records_alike() {
 /// a fold side. Red if a fold side's read leaks into a published name.
 #[test]
 fn no_published_name_of_a_fold_is_keyed_by_a_fold_side() {
+    let mut read = 0;
     for (what, orders) in every_order() {
         for (order, got) in orders {
             if let Ok((said, ..)) = got {
                 for name in &said.names {
+                    // The fold's two sides are reads no document mints,
+                    // ordinal zero.
                     assert!(
-                        !name.contains("FOLD") && !name.contains("Fold"),
+                        !name.contains("From { read: VarId(MintId { ordinal: 0, "),
                         "{what} {order:?}: {name}"
                     );
+                    read += usize::from(name.contains("From { read: VarId(MintId { ordinal: "));
                 }
             }
         }
     }
+    assert!(read > 0, "some cut publishes a name heading a read");
 }
 
 /// A through hole from below up to the plate's top, and a block above

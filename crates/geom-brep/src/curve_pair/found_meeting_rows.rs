@@ -1436,6 +1436,10 @@ fn a_ring_is_open_where_a_members_pair_may_leave_it() {
         for (half, answers) in [(0.8 * Z, false), (0.005 * Z, true)] {
             let members = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|x| read(x * half, flip));
             let all = members.iter().all(|&m| m == (Some(1), 0));
+            for (x, &m) in [-1.0, -0.5, 0.0, 0.5, 1.0].iter().zip(&members) {
+                let dual = read(geom_core::Dual::<f64>::variable(x * half), flip);
+                assert_eq!(dual, m, "a dual reads its value's own pair");
+            }
             assert_eq!(members[0], (Some(1), 0), "a crossing past the line's end");
             assert_eq!(all, answers, "{half:e}: {members:?}");
             let (met, open) = over_a_box(0.0, half, |p| read(p, flip));
@@ -1509,4 +1513,14 @@ fn an_undecided_witness_refuses_no_run_that_another_finds() {
         assert!(met.as_ref().is_ok_and(Meetings::shares_a_run), "{met:?}");
         assert!(left > 0, "the first is on the log");
     });
+}
+
+/// **Which scalars hold one member** ([`super::one_member`]).
+#[test]
+fn a_box_is_not_one_member_at_any_scalar_that_holds_one() {
+    use super::one_member;
+    assert!(one_member::<f64>() && one_member::<geom_core::Dual<f64>>());
+    assert!(one_member::<geom_core::Sym<f64>>());
+    assert!(!one_member::<geom_core::Interval>() && !one_member::<Boxed>());
+    assert!(!one_member::<geom_core::Dual<geom_core::Interval>>());
 }

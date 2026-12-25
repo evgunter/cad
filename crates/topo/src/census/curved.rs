@@ -598,11 +598,13 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
             crate::link::TouchUnread::Curved(crate::CurvedUnread::Unreadable),
         )
     };
-    let (Some(ra), Some(rb)) = (
+    let (ra, rb) = match (
         read(body, a, band, &mut Vec::new()),
         read(body, b, band, &mut Vec::new()),
-    ) else {
-        return vec![Err(unread(a))];
+    ) {
+        (Some(ra), Some(rb)) => (ra, rb),
+        (None, _) => return vec![Err(unread(a))],
+        (_, None) => return vec![Err(unread(b))],
     };
     let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
     let on = |span: &Span<'_, T>, r: &Read<T>, p: Point3<T>| match span.contact(
