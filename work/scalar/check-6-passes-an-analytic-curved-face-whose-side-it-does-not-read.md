@@ -101,3 +101,42 @@ torus, and its area does not say which. Beside two faces that read, the first is
 a sound body's sliver, and the second an overlap that nothing reports. Refusing
 the one would refuse the other. No body of the second kind is known. The sliver's
 bit is then read by nothing but its edges (check 4).
+
+## What reads them now (2026-12-25)
+
+Check 6 refuses a face whose side it does not read, and names it
+(`ValidationError::CurvedSideUnread`, which was the spline faces'). The point
+reader that spline faces have is general over a chart
+(`crates/topo/src/spline_trim/side.rs`, `Chart`), and reads a cylinder, cone,
+sphere or spindle face that neither the closed form nor the lane does
+(`side/revolved.rs`). What passes with its bit unheld is what `NoSide`
+(`crates/topo/src/validate.rs`) names: a whole sphere or sheet, a torus face,
+and one loop that passes both poles once each.
+
+Over the same fast sets (`b89f01374a`, ε 1e-9; 8261 distinct face states of
+sound bodies) no face refuses as unread. The point reader agrees with the
+closed form or the lane on all 5821 cylinder and cone faces that they read, and
+reads the 18 that neither does. An earlier head refused one sound face, a
+horn's lune: its two apexes are one place, and are told apart by the chart's
+own `v` now (`at_poles`).
+
+Loops that pass both poles close under either bit, since the lift takes the
+turn at a pole by the face's bit and the two turns cancel. So the reader
+counts their outlines (`one_outline`): a lune with a hole, or a band between
+two circles that each pass one pole, is two regions under the wrong bit.
+
+Left as it is:
+
+- **One loop alone that passes both poles, one of them more than once**,
+  refuses as unread where the seam region does not read it
+  (`CurvedSideWhy::BothPoles`). A ball less a cap at each pole, the two joined
+  by a meridian, is one, and its region reads it. The sectors of the face at a
+  pole would tell the side, but a loop that touches itself there can have one
+  sector in another.
+- **A sphere with a hole and no pole on its loop** is refused by the closed
+  form under both bits. No public door was found that builds one: a whole ball
+  about two axes, united with and cut by four square pegs and a round pin (20
+  bodies), always keeps both poles on the rest's loops, by a meridian. Bodies
+  built by hand are refused loudly.
+- **The faces of one spindle sheet, all turned**:
+  `turned-lunes-of-one-spindle-sheet-are-not-counted-together`.
