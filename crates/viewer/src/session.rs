@@ -1176,6 +1176,18 @@ impl<'a> Current<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
+    /// [`crate::sketch::bends_at_corner`] of this run.
+    pub(crate) fn bends_at(self, corner: (RecipeNodeId, usize)) -> Vec<crate::sketch::CornerBend> {
+        crate::sketch::bends_at_corner(
+            self.doc(),
+            &self.run.evaluation,
+            corner,
+            self.session.notation(),
+            self.session.tol(),
+        )
+        .unwrap_or_default()
+    }
+
     /// The run's standing ([`DocSession::run_standing`]).
     pub fn run_standing(self) -> &'a crate::world::RunStanding {
         &self.run.standing
@@ -5797,7 +5809,7 @@ impl DocSession {
         // of the halves is written: what the slot reads, and what the
         // placements would be re-pointed onto
         // ([`SessionOp::RepointPlacements`]).
-        let whole = takeover.plan.slot.is_some()
+        let whole = takeover.plan.slot_is_the_result()
             || !crate::world::placements_of_read(doc, &target).is_empty();
         Ok(taking_over(takeover, move |run| {
             let split = run.insert(Node::Split {
@@ -6332,7 +6344,7 @@ impl DocSession {
             match output {
                 // Several bodies, the family itself.
                 PatternOutputChoice::Instances => Ok(Wrote {
-                    listed: Results::One(vec![pncad::document::Spell::All(
+                    listed: Results::One(vec![pncad::document::Spell::all(
                         pncad::document::BodyRead::plain(Operand::Node(row)),
                     )]),
                     ..Wrote::one(row)
@@ -8819,7 +8831,7 @@ impl Takeover {
     /// **Re-point every reader to what the action `wrote`** (A10), in the
     /// action that authored it: each `⊔` lists it as the plan says, each
     /// body it became an entry of its own, and the product slot reads
-    /// what is listed, or the `whole` where there is one; and, for the
+    /// what is listed, or the `whole` where that is all it reads; and, for the
     /// accepted re-point alone, each placement of the body copies
     /// `replacement` in its place through the kernel's takeover
     /// (`Recording::take_over`), asked about the `intact` reads beside the
@@ -8842,12 +8854,13 @@ impl Takeover {
             listed,
             intact,
         } = wrote;
+        let alone = self.plan.slot_is_the_result();
         for rewrite in self.plan.lists {
             let members = crate::lists::written(rewrite.pieces, &listed);
             crate::lists::set_list(run, rewrite.list, members)?;
         }
         if let Some(pieces) = self.plan.slot {
-            let listed = match whole {
+            let listed = match whole.filter(|_| alone) {
                 Some(whole) => Results::One(vec![crate::lists::listing(run.doc(), whole.into())]),
                 None => listed,
             };
