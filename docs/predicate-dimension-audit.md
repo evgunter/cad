@@ -1845,7 +1845,7 @@ Flagged, NOT fixed here (dispositions):
     could carry a pair from one meeting into another's ring and lose the
     first. The bound keeps the place near the pieces it came from; nothing
     reads that it did
-    (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+    (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
   - **A dropped step loses no meeting.** The pair it ends at is read with
     the window its pieces make, the polish's run included, and an Off
     there prunes only where the window's bound says the pieces hold no
