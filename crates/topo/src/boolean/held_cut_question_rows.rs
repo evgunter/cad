@@ -103,10 +103,18 @@ fn a_held_cut_records_what_every_member_records() {
     let mut said = std::collections::BTreeMap::new();
     for _ in 0..12_000 {
         let runs: Vec<Run> = (0..draw.pick(&[2usize, 3]))
-            .map(|_| {
-                let mut at = |entries: &[usize]| (draw.pick(entries), draw.moved(0.0, tol));
-                let (from, to) = (at(&[0, 0, 1]), at(&[0, 1, 2, 3]));
-                (from, to, draw.pick(&[true, false]))
+            .map(|k| {
+                let entry = draw.pick(&[0usize, 0, 1]);
+                let from = (entry, draw.moved(0.0, tol));
+                // A strut, its ends well apart in one corner, or a fan. Two
+                // struts on one segment are two pieces of one solid that
+                // touch there, one in and one out ([`super::strut_tree`]).
+                if k < 2 && draw.pick(&[true, false]) {
+                    (from, (entry, draw.moved(0.3, tol)), k == 0)
+                } else {
+                    let to = (entry + 1) % 4 + draw.pick(&[0, 1]);
+                    (from, (to, draw.moved(0.0, tol)), draw.pick(&[true, false]))
+                }
             })
             .collect();
         let half = draw.half(tol);
@@ -123,5 +131,8 @@ fn a_held_cut_records_what_every_member_records() {
         );
     }
     eprintln!("blocked: {said:?} {tally:?}");
-    tally.holds("blocked", 1000);
+    // Two cuts that tie leave the parallel reading's escalation beside the
+    // answer ([`crate::star::turn`] catches it).
+    tally.holds_beside("blocked", 1000);
+    assert!(tally.beside > 0, "then `holds` is the claim: {tally:?}");
 }

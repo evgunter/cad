@@ -237,6 +237,22 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     (`k_stats::undecided_in`), since a query keeps the geometry past the ray
     that built it.
   - `census.rs`'s ladders can move now that PR 10267 has landed.
+- 2026-12-25 — **Part 2, its second group** (`attempts/ladder-sites-2`):
+  the Boolean's small ones, five sites. `blocked`, `pieces_hold`,
+  `read_loop_tube`'s crossing, `one_run`'s ends (`ends_apart`) and
+  `face_crossings`' windows (`first_held`). Each row is red under a reading
+  in band dropped at its site.
+  - `held_cut`, `unheld_walk` and `some_piece_wholly` keep their climbs, each
+    read only inside one of these questions.
+  - `pieced_arc`'s `contact` was covered already: it is read only inside a
+    region's `on_boundary`.
+  - `junction_end_boundary_clear` keeps no rung, as its marker proves, so
+    there is nothing for a question to drop.
+  - The two that hand back which item answered were traced: `choose_starts`
+    takes `blocked`'s owner into its refusal alone, and `reduce` takes the
+    window's `why` into one. Each asks for the item beside the answer.
+  - `face_crossings` asks only where there is a window, so that its record
+    states whether there was one, which its reader goes on from.
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
   `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
   and where that is undecided it answers "neither beside nor end to end" and the

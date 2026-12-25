@@ -49,8 +49,10 @@ fn a_loop_across_the_meridian_records_what_every_member_records() {
     for _ in 0..12_000 {
         let pieces: Vec<[Off; 2]> = (0..draw.pick(&[2usize, 3, 4]))
             .map(|_| {
+                // Its near end about the plane, or well to its own side.
                 let side = draw.pick(&[-0.4, 0.4]);
-                [draw.moved(0.0, tol), (side, 0.0, 0.0)]
+                let near = draw.pick(&[0.0, 0.5 * side]);
+                [draw.moved(near, tol), (side, 0.0, 0.0)]
             })
             .collect();
         let half = draw.half(tol);

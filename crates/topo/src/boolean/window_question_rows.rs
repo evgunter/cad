@@ -109,5 +109,7 @@ fn a_held_window_records_what_every_member_records() {
         );
     }
     eprintln!("windows: {said:?} {tally:?}");
-    tally.holds("first_held", 100);
+    // A boundary member's gap in band reads "not clear" beside its
+    // escalation, at a member a rounding inside the band's edge.
+    tally.holds_beside("first_held", 100);
 }

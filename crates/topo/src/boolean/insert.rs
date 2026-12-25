@@ -1531,6 +1531,11 @@ fn choice_order(pairs: usize) -> Result<Vec<u32>, usize> {
 /// One question, [`InsertRead::CutHeld`]. [`choose_starts`] goes on from
 /// whether a cut is held, which is the answer on the record. Whose it is
 /// is on none, and only names the second partner of the refusal it raises.
+///
+/// A run read in band over a box and passed over may stop the ladder at a
+/// member: two struts of one code whose ends all tie there
+/// ([`strut_tree`]). Two pieces of one solid then overlap, so it is no
+/// solid at that member, which is the operand's own check to refuse.
 fn blocked<T: Decide>(
     plans: &[NullPlan<T>],
     members: &[usize],
@@ -1743,7 +1748,7 @@ fn held_cut<T: Decide>(
             _ => true,
         })
     };
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_held_cut_answers_past_a_run_read_in_band
     climb(Answering::Any, cuts.iter().copied(), |cut| {
         Rung::holds(holds(cut), cut.owner, BooleanError::refusal)
     })
