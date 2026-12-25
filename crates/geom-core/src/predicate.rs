@@ -1510,7 +1510,7 @@ impl<T: Decide> Margin<T, UpperBound> {
             if matches!(point, Ok(d) if d.sign == Sign::Positive) {
                 return (1, point);
             }
-            let ends = open.margin.from_a_point(seen(&point));
+            let ends = open.margin.held_below_by(seen(&point));
             (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
         })
     }
@@ -2975,7 +2975,7 @@ impl MarginDiag {
     /// **The ends of a distance that `self` holds from above and `point`
     /// from below**: `point` is the distance measured at one place, or it
     /// was poisoned and holds nothing.
-    fn from_a_point(self, point: Self) -> Self {
+    fn held_below_by(self, point: Self) -> Self {
         match (self.ends(), point.ends()) {
             (Some((lo, hi)), Some((least, _))) => Self::enclosure(least.max(lo).min(hi), hi),
             _ => self,

@@ -54,6 +54,10 @@ a slower reading or an open answer, but it is on the record.
   plus a reach. `Zero` holds for every candidate; `Positive` holds for the
   farthest only.
 
+- `crates/geom-brep/src/contact.rs:1410` (`bound_or_identity`), with no
+  subtraction: a contact form's bound from above, held in `T` and decided
+  through `Margin::of`.
+
 **The subtracted number is a position or a chosen width**, and both sides
 are answers.
 
