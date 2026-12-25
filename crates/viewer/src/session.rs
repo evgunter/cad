@@ -1045,8 +1045,9 @@ struct Derived {
     landed: Option<Arc<LandedRun>>,
     /// **The last whole run**, which is `landed`'s but while that goes on:
     /// what the runs taken beside the seam start from ([`DocSession::memo`]).
-    /// The evaluator starts its own from the same one, so nothing more is
-    /// held for it.
+    /// They run on the window's thread, and over the seam's own store
+    /// ([`crate::evalseam::EvalRequest::kept`]) they would wait there for a
+    /// node that the seam's run is at.
     whole: Option<Arc<Evaluation<f64>>>,
     /// **The `range?` run**, and the field it was taken for: layer-3
     /// state, never persisted, and its one home.
@@ -2667,7 +2668,7 @@ impl DocSession {
     }
 
     /// **The last whole run as a memo** for the runs taken beside the
-    /// seam, under any resolver, as the seam primes its own (IDENTITY DI2):
+    /// seam, under any resolver (IDENTITY DI2):
     /// one that is still on its way has nothing to say of the nodes it has
     /// not got to, and each of them would be worked out in the frame.
     fn memo(&self) -> Option<Arc<Evaluation<f64>>> {
@@ -4715,9 +4716,10 @@ impl DocSession {
             },
         };
         Some(crate::evalseam::FitRequest {
-            generation: run.generation,
-            part: run.part,
-            requested,
+            of: crate::evalseam::FitKey {
+                landing: self.landed()?,
+                requested,
+            },
             subject,
             tol: self.tol,
         })

@@ -24,10 +24,10 @@ use editor_core::test_support::evaluate;
 use pncad::document::{CancelToken, EvalOptions, Halted, KeptResults, RunOf, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
-    EvalRequest, EvalSeen, EvalService, FitDone, FitRequest, FitService, FitSubject, IndexDone,
-    IndexRequest, IndexService, InlineEvaluator, InlineFitter, InlineIndexer, Word,
+    EvalRequest, EvalSeen, EvalService, FitDone, FitKey, FitRequest, FitService, FitSubject,
+    IndexDone, IndexRequest, IndexService, InlineEvaluator, InlineFitter, InlineIndexer, Word,
 };
-use viewer::generation::Generation;
+use viewer::generation::{Generation, Landed};
 use viewer::pickindex::PictureKey;
 use viewer::props::SlotValue;
 use viewer::scene::DisplayTolerance;
@@ -1197,8 +1197,8 @@ fn the_fit_seam_answers_with_the_key_it_was_asked_with() {
     assert!(seam.busy(), "asked, and not yet answered");
     let done = seam.poll().expect("the inline seam answers inside poll");
     assert!(!seam.busy());
-    assert_eq!(done.generation, generation);
-    assert_eq!(done.requested, fit_delta_request());
+    assert_eq!(done.of.landing.run, generation);
+    assert_eq!(done.of.requested, fit_delta_request());
     let fitted = done.fit.expect("the plate fits behind the seam too");
     assert_eq!(
         fitted.delta, direct.delta,
@@ -1234,9 +1234,13 @@ fn the_fit_seams_gathering_arm_answers_what_the_shared_body_answers() {
     );
     let (pair_doc, _) = session.landed_pair().expect("a landed pair");
     let gathering = FitRequest {
-        generation,
-        part: 0,
-        requested: fit_delta_request(),
+        of: FitKey {
+            landing: Landed {
+                run: generation,
+                part: 0,
+            },
+            requested: fit_delta_request(),
+        },
         subject: FitSubject::Ungathered {
             doc: Arc::new(pair_doc.clone()),
             evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
@@ -1283,10 +1287,34 @@ fn the_threaded_fit_seam_answers_only_the_newest_of_two_submits() {
     assert!(!seam.busy());
     assert_eq!(results.len(), 1, "one answer for one ask");
     assert_eq!(
-        results[0].requested,
+        results[0].of.requested,
         fit_delta_request(),
         "and it is the newest ask, not the first",
     );
+}
+
+/// **A part of a run and the whole of it are two questions**, at one δ: the
+/// price of the part, which the worker has in hand when the whole's comes,
+/// is not given for it.
+///
+/// *Red if* the worker matches an answer to a request by less than all that
+/// the request is of.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn the_threaded_fit_seam_gives_no_parts_price_for_the_next_part() {
+    let tol = Tol::witness();
+    let (doc, _profile, _extrude) = common::parametric_plate(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let mut seam = viewer::evalseam::ThreadFitter::spawn().expect("the worker starts");
+    let first = (session.fit_request(fit_delta_request())).expect("a landing to price");
+    let mut next = first.clone();
+    next.of.landing.part += 1;
+    let asked = next.of;
+    seam.submit(first);
+    seam.submit(next);
+    let results: Vec<FitDone> = drained(&mut seam, 1);
+    assert_eq!(results.last().expect("an answer").of, asked);
 }
 
 /// The fit seam's traffic is `Send` too — checked here as well as by

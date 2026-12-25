@@ -1301,11 +1301,11 @@ pub(crate) struct DocumentDerived {
     /// document was read at says nothing about this one: it is a
     /// length, and the new document may be a different size.
     fit_delta: bool,
-    /// The landing the budget was last asked about; `None` once the user
+    /// What the budget was last asked about; `None` once the user
     /// has set δ. A landing is asked about before its product is known
     /// to gather ([`crate::session::DocSession::fit_request`]), so one
     /// that has none hands the ask back, for a later landing.
-    fit_asked: Option<(crate::generation::Generation, u32)>,
+    fit_asked: Option<crate::evalseam::FitKey>,
     /// The δ the document arrived at, from the first ask to the answer that
     /// settles the δ it opens at. A run that is shown as it goes is drawn at
     /// a δ priced for what there is of it, never a finer one than before;
@@ -1671,17 +1671,15 @@ impl ViewerApp {
     /// typed refusal, and two opinions about that would be one too many.
     fn take_fit(&mut self) {
         while let Some(done) = self.fit.poll() {
-            let of = Some((done.generation, done.part));
             // No product to price: a later landing may have one, and may
             // be in already.
             if matches!(done.fit, Err(crate::scene::SceneError::NoProduct(..)))
-                && self.derived.fit_asked == of
+                && self.derived.fit_asked == Some(done.of)
             {
                 self.derived.fit_delta = true;
                 self.derived.fit_refused = true;
             }
-            let from = self.derived.fit_from.unwrap_or(self.delta);
-            if of != self.landing() || done.requested != from {
+            if self.priced_now() != Some(done.of) {
                 continue;
             }
             if self.session.landed_run().is_some_and(|run| !run.is_whole()) {
@@ -1695,14 +1693,19 @@ impl ViewerApp {
             }
             self.derived.fit_from = None;
             let fitted = done.fit.ok();
-            self.delta = fitted.as_ref().map_or(from, |fitted| fitted.delta);
+            self.delta = fitted
+                .as_ref()
+                .map_or(done.of.requested, |fitted| fitted.delta);
             self.derived.budget_delta = fitted.filter(|fitted| fitted.requested_cost.is_some());
         }
     }
 
-    /// The landing the session holds: its generation, and which of it.
-    fn landing(&self) -> Option<(crate::generation::Generation, u32)> {
-        (self.session.landed_run()).map(|run| (run.generation(), run.part()))
+    /// What a fit asked for now is of: the landing in hand, at the δ the
+    /// document arrived at.
+    fn priced_now(&self) -> Option<crate::evalseam::FitKey> {
+        let landing = self.session.landed()?;
+        let requested = self.derived.fit_from.unwrap_or(self.delta);
+        Some(crate::evalseam::FitKey { landing, requested })
     }
 
     /// **Ask the display budget about the landing in hand**, while the δ the
@@ -1717,7 +1720,7 @@ impl ViewerApp {
         let whole = self.session.landed_run().is_some_and(|run| run.is_whole());
         let refused = self.derived.fit_refused;
         if !self.derived.fit_delta
-            || self.derived.fit_asked == self.landing()
+            || self.derived.fit_asked == self.priced_now()
             || (refused && (!whole || self.session.checking()))
         {
             return;
@@ -1733,7 +1736,7 @@ impl ViewerApp {
             return;
         };
         self.derived.fit_delta = !whole;
-        self.derived.fit_asked = Some((request.generation, request.part));
+        self.derived.fit_asked = Some(request.of);
         self.derived.fit_from = Some(from);
         self.fit.submit(request);
     }
@@ -16436,7 +16439,7 @@ mod properties_pane_tests {
         driven.settled(fitted, Some(Driven::ELSEWHERE));
         let derived = driven.app.derived;
         assert!(
-            derived.fit_delta && derived.fit_asked == driven.app.landing(),
+            derived.fit_delta && derived.fit_asked == driven.app.priced_now(),
             "asked of a landing that has none, and owed still: {derived:?}"
         );
         // The picture waits for a fit that is asked, so a landing is not
@@ -21454,7 +21457,7 @@ mod properties_pane_tests {
             self.asked
                 .lock()
                 .expect("the record is not poisoned")
-                .push(request.generation);
+                .push(request.of.landing.run);
             self.inner.submit(request);
         }
         fn poll(&mut self) -> Option<crate::evalseam::FitDone> {

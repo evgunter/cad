@@ -133,7 +133,7 @@ use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
 use pncad::topo::AtRestBody;
 
-use crate::generation::{Generation, Moment};
+use crate::generation::{Generation, Landed, Moment};
 use crate::pickindex::{LastDrawn, PickIndex, PickIndexError, PictureKey};
 use crate::recourse::{Answered, Question};
 use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product_of_evaluation};
@@ -569,24 +569,26 @@ impl IndexService for InlineIndexer {
 
 // --- the display budget's fit -----------------------------------------
 
-/// What the display budget was asked to price: a landed body, and the
-/// δ someone wants to see it at.
+/// **What a fit is of**: a landing, and the δ someone wants to see it at.
 ///
-/// **Keyed by generation alone**, where [`IndexRequest`]'s key is a
-/// pair. δ is this request's ANSWER and not an input to it, so two
-/// outstanding fits of one landing could not be two different wants.
-/// The requested δ rides along so an answer can be recognised as being
-/// about a number the View pane has since moved off — see
-/// [`FitDone::requested`].
+/// It is said once, in the request, and the answer carries it back, so
+/// that whoever matches an answer to a question compares all of it. A run
+/// lands part by part, and the price of one part is no answer for the next;
+/// and a user who typed a δ while a fit ran has asked for that number
+/// verbatim.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FitKey {
+    /// The landing that is priced.
+    pub landing: Landed,
+    /// The δ that was asked for: what the ladder prices, and may coarsen.
+    pub requested: DisplayTolerance,
+}
+
+/// What the display budget was asked to price.
 #[derive(Clone, Debug)]
 pub struct FitRequest {
-    /// The landing this fit prices.
-    pub generation: Generation,
-    /// Which landing of the generation it prices: a run lands part by part.
-    pub part: u32,
-    /// The δ that was asked for — what the ladder prices, and may
-    /// coarsen.
-    pub requested: DisplayTolerance,
+    /// What it is of.
+    pub of: FitKey,
     /// What to probe.
     pub subject: FitSubject,
     /// The ε the probe tessellations run at.
@@ -635,16 +637,8 @@ pub enum FitSubject {
 /// a built index — and one answer has exactly one reader.
 #[derive(Debug)]
 pub struct FitDone {
-    /// The generation the request carried.
-    pub generation: Generation,
-    /// Which landing of it.
-    pub part: u32,
-    /// The δ the request asked for. The submitter compares it against
-    /// the δ in force now: a user who typed a δ while this ran has
-    /// asked for that number verbatim, and the budget's authority is
-    /// over the δ a document OPENS at and nothing else
-    /// (`crate::pickcache::PickCache::sync`).
-    pub requested: DisplayTolerance,
+    /// What it is of, the request's own.
+    pub of: FitKey,
     /// The budget's answer, or why it had none.
     pub fit: Result<FittedDelta, SceneError>,
 }
@@ -673,10 +667,10 @@ pub trait FitService {
 /// in one place, so the two cannot disagree.
 fn run_fit(request: &FitRequest) -> FitDone {
     let fit = match &request.subject {
-        FitSubject::Landed(body) => fit_delta(body, request.requested, request.tol),
+        FitSubject::Landed(body) => fit_delta(body, request.of.requested, request.tol),
         FitSubject::Ungathered { doc, evaluation } => {
             product_of_evaluation(doc, evaluation, request.tol)
-                .and_then(|body| fit_delta(&body, request.requested, request.tol))
+                .and_then(|body| fit_delta(&body, request.of.requested, request.tol))
         }
         FitSubject::PartWay {
             doc,
@@ -685,13 +679,11 @@ fn run_fit(request: &FitRequest) -> FitDone {
             last,
         } => {
             let bodies = crate::pickindex::bodies_to_draw(doc, evaluation, shown, last);
-            crate::scene::fit_bodies(&bodies, request.requested, request.tol)
+            crate::scene::fit_bodies(&bodies, request.of.requested, request.tol)
         }
     };
     FitDone {
-        generation: request.generation,
-        part: request.part,
-        requested: request.requested,
+        of: request.of,
         fit,
     }
 }
@@ -1901,15 +1893,15 @@ mod threaded {
         /// the answer already in hand would cost a second ladder for a
         /// number nobody's view of the world has moved off.
         ///
-        /// **The pair is not a [`crate::pickindex::PictureKey`] and
-        /// must not become one.** It is spelled identically and sits
+        /// **The key is not a [`crate::pickindex::PictureKey`] and
+        /// must not become one.** It is spelled much alike and sits
         /// one impl from one that is, but `requested` is the δ somebody
         /// ASKED for — this seam's question, not its answer — where a
         /// picture's δ is what an index was built at. A fit for a δ the
         /// ladder will coarsen and a picture at that δ are different
         /// things.
         fn supersedes(&self, done: &FitDone) -> bool {
-            (self.generation, self.requested) != (done.generation, done.requested)
+            self.of != done.of
         }
     }
 

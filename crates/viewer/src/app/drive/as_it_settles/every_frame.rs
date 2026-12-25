@@ -184,20 +184,23 @@ impl Acted {
 /// is true of the document as it stands, or says what of it is not, and once
 /// nothing runs nothing waits.**
 ///
-/// It draws one short stream of acts. A larger sweep, of ten sequences for
-/// each of seeds 1 to 12 and about a minute a seed, is run with
-/// `ACTS_SEEDS=12`, in front of
-/// `cargo nextest run -p viewer --features app --ignore-default-filter -E 'test(every_frame_of_drawn_acts)'`.
+/// It draws one short stream of acts; [`sweep_every_frame_of_drawn_acts`]
+/// is the larger one.
 ///
 /// *Red if* some sequence of acts leaves a body of an older document plain,
 /// a blank picture, a shade with no words, or a wait that nothing ends.
 #[test]
 fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
-    let swept = std::env::var("ACTS_SEEDS").map(|to| to.parse().expect("a number of seeds"));
-    match swept {
-        Ok(to) => (1..=to).for_each(|seed| acts_drawn_from(seed, 10)),
-        Err(_) => acts_drawn_from(0, 4),
-    }
+    acts_drawn_from(0, 4);
+}
+
+/// [`every_frame_of_drawn_acts_says_what_is_not_up_to_date`], over ten
+/// sequences for each of twelve seeds.
+#[test]
+#[ignore = "a sweep of some twelve minutes: cargo nextest run -p viewer --features app \
+            --ignore-default-filter --run-ignored only -E 'test(sweep_every_frame)'"]
+fn sweep_every_frame_of_drawn_acts() {
+    (1..=12).for_each(|seed| acts_drawn_from(seed, 10));
 }
 
 /// Holds every frame of `sequences` sequences of acts, drawn from `seed`, to
