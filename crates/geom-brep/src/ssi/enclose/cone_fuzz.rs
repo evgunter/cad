@@ -12,6 +12,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/implicit.rs",
     "crates/geom-core/src/interval.rs",
     "crates/geom-core/src/interval/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom_core::{Point3, Vec3};

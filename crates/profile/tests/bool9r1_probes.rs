@@ -219,12 +219,14 @@ fn r1_the_all_tangent_loop_lifts_at_every_seam() {
                 println!("seam {r}: {fidelity:?} worst_ulps {worst_ulps}: {program:?}");
                 assert!(
                     matches!(
-                        program.last(),
-                        Some(
+                        program.as_slice(),
+                        [
+                            ..,
+                            Step::Tangent,
                             Step::ArcTo(ArcData::End {
                                 target: Target::StartArriving
-                            }) | Step::ContinueTo(Target::StartArriving)
-                        )
+                            }) | Step::LineTo(Target::StartArriving)
+                        ]
                     ),
                     "seam {r}: the arrival carries the tangency: {program:?}"
                 );
@@ -259,7 +261,7 @@ fn r1_a_two_arc_circle_lifts_as_the_circle_form() {
 
 /// A closing joint collinear to within 1e-13 m — inside the band, so
 /// validation decides it one carrier continuing, a tangent joint. The
-/// lift spells `continue_to`, the driver accepts within the band, and
+/// lift spells `.tangent().line_to`, the driver accepts within the band, and
 /// the replayed table is the source bit for bit: the lift moves nothing
 /// and re-adjudicates nothing.
 #[test]
@@ -280,7 +282,10 @@ fn r1_a_closing_joint_collinear_within_the_band_lifts_bit_identical() {
             assert_eq!(rotation, 0);
             assert_eq!(fidelity, Fidelity::BitIdentical, "{program:?}");
             assert!(
-                matches!(program.last(), Some(Step::ContinueTo(Target::Start))),
+                matches!(
+                    program.as_slice(),
+                    [.., Step::Tangent, Step::LineTo(Target::Start)]
+                ),
                 "{program:?}"
             );
         }

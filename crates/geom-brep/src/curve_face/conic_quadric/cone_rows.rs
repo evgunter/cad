@@ -24,20 +24,17 @@ fn cone(apex: [f64; 3], axis: [f64; 3], half_angle: f64) -> geom::Surface<f64> {
     let axis = Vec3::from_array(axis).normalize();
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::from_array(apex), axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
-/// `(apex, axis, half-angle)` of a cone surface.
-fn parts(s: &geom::Surface<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = *s
-    else {
+/// `(apex, axis, slope)` of a cone surface.
+fn parts(s: &geom::Surface<f64>) -> (Point3<f64>, Vec3<f64>, geom::ConeSlope<f64>) {
+    let geom::Surface::Cone { frame, slope, .. } = *s else {
         unreachable!("the rows build cones")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
-    (apex, axis, half_angle.get())
+    (apex, axis, slope)
 }
 
 /// The cone's quadric form at `p`, from `p`: positive outside both
@@ -720,7 +717,7 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
                 Vec3::from_array(axis),
                 Vec3::from_array(u_ref),
             ),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
     let cases = [
         (
@@ -949,7 +946,7 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
             ]),
             Vec3::from_array([0.9854212451578827, 0.17013221209250257, 0.0]),
         ),
-        half_angle: geom::HalfAngle::fixture(1.1109037283720684),
+        slope: geom::ConeSlope::fixture_half_angle(1.1109037283720684),
     };
     let (t0, t1) = (5.709087228385727, 10.08162235503239);
     let band = Band::new(1e-6, 1e-5).unwrap();

@@ -395,7 +395,7 @@ pub(super) fn proposed<T: Decide>(
 /// face proposes, the offset from it to the other face's nearest
 /// boundary segment point, off the axis or from the centre. This only
 /// proposes. Arm 1 reads both faces' reaches along each direction
-/// ([`crate::separating::apart_by`]), and the gap there is
+/// ([`crate::separating::parted_by`]), and the gap there is
 /// the certificate, whatever aimed it. A core depth or a boundary with
 /// no segment proposes nothing, and neither does an offset the band cannot
 /// read as a unit direction.
@@ -894,7 +894,7 @@ mod tests {
         let key = body.get_face(top).unwrap().surface;
         *body.surface_mut(key).expect("its surface") = Surface::Cone {
             frame: geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         (body, top)
     }
