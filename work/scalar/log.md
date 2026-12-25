@@ -4106,3 +4106,10 @@ build and takes ten seconds.
   again after every change of the rule: PR 11204's pole rule came in after its
   first clean count. And a rule that compares points in space is asked about the
   shapes where two of its points are one place.
+
+### 2026-12-25 21:02Z: Two P0 fixes tried on one tree, and what a height read in the band must be (SCALAR orchestrator)
+
+- **Main at `590ae90d2c4`** (PRs 11106, 11137, 11092 and 11126 in): the fast sets of sweep, editor-core, mesh, verbs, step-import, step-export and stl, 8102 run and 8102 passed.
+- **PR 11230** (a torus's loop of arcs says no side) is a draft in FULL review. A torus face that is the rest round its loops is measured rightly and refused by name, until EMBEDGATE's gate says that it stays clear of its body.
+- **PR 11129 beside PR 11219, on a trial merge** (branch `scalar/probe-a-recorded-arc-seat-in-an-op`). PR 11219 puts one seat with an arc on record, so an op then holds the record. Cuts by it build, where PR 11129 alone refuses, and the body is right: its area is the one with the seat open, 2 less than with a crack. A union refuses `CarryRefused`, a poorer name than the square seat's `TouchesItself`. Neither the volume nor tier 3′ would have told a crack from the open seat: a row on this is held by the *area*. For briefs: a unit that puts a new kind of contact on record is asked what each op does with that record.
+- **PR 11219's review, its first finding.** A wall of a rational spline that dips 80 ε below the plane still passes, on main too. Two causes, both classes of their own. A quantity read against the band has to be a length: the rise was scaled by the squared weights over the cell's first, which shrinks a fall to 1/400. And an allowance of one zero given to each cell adds up over the cells: one question spends one allowance. The lane mends both on `-fixes`.
