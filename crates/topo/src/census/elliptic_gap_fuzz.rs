@@ -3,8 +3,10 @@
 //! elliptic one, each leaned any way up to 60° and cut by two level planes.
 //!
 //! The oracle reads the two faces alone. A pair meets where a ruling of one
-//! crosses the other's wall between its ends, a quadratic's root. A pair that
-//! does not meet is as far apart as the nearest two of the rulings drawn on
+//! crosses the other's wall between its ends, a quadratic's root, or where at a
+//! height that both reach the one's section stands on both sides of the
+//! other's wall: a pair that shares a sliver of height crosses between the
+//! rulings. A pair that does not meet is as far apart as the nearest two of the rulings drawn on
 //! each, an upper bound on the distance that is over it by no more than the
 //! rulings' spacing leaves.
 
@@ -101,6 +103,21 @@ impl Face {
         })
     }
 
+    /// Whether this face's section at `z` stands on both sides of `other`'s
+    /// wall.
+    fn astride(&self, other: &Self, z: f64) -> bool {
+        let [u, v, _] = self.axes();
+        let [p, q, _] = other.axes();
+        let sides = (0..8 * RULINGS).map(|i| {
+            let t = TAU * f64::from(i) / f64::from(8 * RULINGS);
+            let foot = u * (self.semi.0 * t.cos()) + v * (self.semi.1 * t.sin());
+            let off = self.up(foot, z) - other.origin();
+            (off.dot(p) / other.semi.0).hypot(off.dot(q) / other.semi.1) > 1.0
+        });
+        let out = sides.filter(|&out| out).count();
+        0 < out && out < 8 * RULINGS as usize
+    }
+
     /// The rim at `z` as its centre, and its principal halves by their
     /// directions and lengths.
     fn rim(&self, z: f64) -> (Point3<f64>, Vec3<f64>, (f64, f64)) {
@@ -175,7 +192,10 @@ fn between([p, q]: [Point3<f64>; 2], [r, s]: [Point3<f64>; 2]) -> f64 {
 /// far apart.
 fn oracle(x: &Face, y: &Face) -> Option<f64> {
     let (of_x, of_y) = (x.rulings(), y.rulings());
-    let meet = of_x.iter().any(|&l| y.crossed(l)) || of_y.iter().any(|&l| x.crossed(l));
+    let shared = (x.run.0.max(y.run.0), x.run.1.min(y.run.1));
+    let meet = of_x.iter().any(|&l| y.crossed(l))
+        || of_y.iter().any(|&l| x.crossed(l))
+        || (0..=8).any(|i| x.astride(y, shared.0 + (shared.1 - shared.0) * f64::from(i) / 8.0));
     let gaps = of_x
         .iter()
         .flat_map(|&l| of_y.iter().map(move |&m| between(l, m)));
@@ -277,7 +297,7 @@ fn beside(gap: f64) -> (Face, [(&'static str, Face); 3]) {
 }
 
 /// **A touch is never parted, and a small gap is**: all round a sleeve down
-/// to 1e-4 of the wall's radius, beside a pin that stands off it down to 1e-5,
+/// to 1e-4 of the wall's radius past the pads, beside a pin that stands off it down to 1e-5,
 /// and beside one inside it down to a few hundred bands.
 ///
 /// Mutants, each red: the pads left out of a gap; the turn's cap at 64.
@@ -297,7 +317,7 @@ fn a_touch_is_left_and_a_small_gap_is_parted() {
         }
     }
     for gap in [1e-4, 1e-3, 0.1] {
-        let (wall, cases) = beside(gap);
+        let (wall, cases) = beside(gap + 30.0 * zero);
         for (what, other) in cases {
             assert!(parted::<f64>(&wall, &other), "{what} at {gap:e}");
             assert!(

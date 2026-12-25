@@ -269,7 +269,12 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
             let [(all, _), (over, _)] = extremes(&post, &carrier, (t0, t0 + TAU));
             part += usize::from(all < 0.0 && over > 0.0);
         } else {
-            assert!(off < 1.05 * kappa, "{what}");
+            // The form is of the size of the square of the conic's reach over
+            // the shorter semi-axis, and resolves no finer than its rounding:
+            // an ε at 1e-12 for a conic of tens of metres.
+            let reach = (centre - origin).cross(axis).norm() + big;
+            let grain = 8.0 * f64::EPSILON * reach * reach / short;
+            assert!(off < 1.05 * kappa + grain, "{what}");
             refused += 1;
             let (lo, hi) = window.unwrap();
             let beside = |t: f64| post.distance(carrier.eval(t)).abs() < 1e-3 * short;

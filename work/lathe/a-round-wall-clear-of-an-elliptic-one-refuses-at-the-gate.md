@@ -51,5 +51,6 @@ down to a named clearance.
 
 The family is `crates/topo/src/census/elliptic_gap_fuzz.rs`: every pair whose
 faces stand 0.02 apart or more, on walls of radius 0.2 to 2, is proved, and no
-pair that meets is. A sleeve is proved down to 1e-4 of the wall's radius. Below
+pair that meets is. A sleeve is proved down to
+1e-4 of the wall's radius past the pads. Below
 those a pair may refuse as it did.
