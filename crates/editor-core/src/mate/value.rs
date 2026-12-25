@@ -329,12 +329,18 @@ fn nearest<T: SolveScalar>(
 /// least turn minted at the orientation nearest the target ([`nearest`]),
 /// whose chord from the pole is the longest any orientation gives, over
 /// the same `lever`, refuses its conditioning
-/// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's rounding
-/// reach, on its enclosure). An `IllConditioned` answer there holds for
-/// every member of the box, being read at the least arm. Where it refuses,
-/// past the reach or straddling it, the refusal is the lever's, not the pole band's (`[placement.values]`:
-/// that band is about one pole, and its recourse is an orientation to
-/// write, which here would refuse too).
+/// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's
+/// rounding reach, on its enclosure). Where it does, past the reach or
+/// straddling it, the refusal is the lever's, not the pole band's
+/// (`[placement.values]`: that band is about one pole, and its recourse is
+/// an orientation to write, which here would refuse too).
+///
+/// Over a box an `IllConditioned` answer holds for every member, being
+/// read at the least arm. A box that straddles the reach is told by the
+/// same refusal, and a smaller one may still decide it: the refusal
+/// carries no escalation, but the undecided conditioning is on the node's
+/// escalation log, not final, and a drive reads that log before it reads
+/// the node's failure (`drive::classify_replay`), so it splits.
 fn past_rounding_reach<T: SolveScalar>(
     copy_d: UnitVec3<T>,
     d: UnitVec3<T>,

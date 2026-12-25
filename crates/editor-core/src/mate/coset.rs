@@ -608,6 +608,12 @@ impl Arm {
     /// turn moves no point it reads past the band
     /// (`mate::value::DatumChart::decided`, `mate::value::FaceChart::decided`).
     ///
+    /// Over a box the longest arm is asked, so a refusal holds for every
+    /// member. A box that passes may have a member whose own arm is within
+    /// the threshold, which alone would refuse here, and a decision over
+    /// the box may still answer `Zero`: at the longest arm, so for that
+    /// member too, whose turn moves no point past the band.
+    ///
     /// # Errors
     ///
     /// [`LeverRefusal::BelowZeroBand`], carrying the arm and the

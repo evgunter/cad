@@ -1064,9 +1064,10 @@ impl<T: crate::real::Real> Lever<T> {
         Self(length)
     }
 
-    /// This arm, a reading, among [`Held`] numbers. An arm that is a bound
-    /// goes in by [`Lever::held_bound`]: at `f64` this door takes it for a
-    /// reading, and its refusal for final.
+    /// This arm among [`Held`] numbers, **where it is a reading**; an `f64`
+    /// arm that is a bound goes in by [`Lever::held_bound`]. At `f64` the
+    /// types do not tell the two apart, and a bound taken here has its
+    /// refusal marked final.
     #[must_use]
     pub fn held_read(self) -> Lever<Held<T>> {
         Lever(Held::read(self.0))

@@ -1312,12 +1312,12 @@ pub(crate) fn bundle_arm<T: SolveScalar>(
 /// naming no mate: what a placement's fold and a face's chart
 /// ([`super::value::FaceChart`]) both lever their chart over.
 ///
+/// Each term is read at both of its ends, so over a box the arm knows the
+/// least of any member and the longest ([`geom_core::ArmEnds`]).
+///
 /// # Errors
 ///
 /// [`super::LeverRefusal::OutOfRange`].
-///
-/// Each term is read at both of its ends, so over a box the arm knows the
-/// least of any member and the longest ([`geom_core::ArmEnds`]).
 pub(crate) fn arm_of<'a, T: SolveScalar, A>(
     reach: Reached,
     mates: impl IntoIterator<Item = (&'a PoseValue<T>, &'a PoseValue<T>)>,
@@ -1347,11 +1347,11 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
     Arm::over(reach + slid, datum)
 }
 
-/// **How far a pose stands from `about`**, a point of its space: to its point, its line or its plane
-/// ([`crate::pose::pose_distance`], unsigned), or to its frame's origin;
-/// a direction stands nowhere. A lever reads where the pose stands, so a
-/// frame is its origin here, where a selection's offset reads it as its
-/// `xy` plane.
+/// **How far a pose stands from `about`**, a point of its space: to its
+/// point, its line or its plane ([`crate::pose::pose_distance`],
+/// unsigned), or to its frame's origin; a direction stands nowhere. A
+/// lever reads where the pose stands, so a frame is its origin here, where
+/// a selection's offset reads it as its `xy` plane.
 pub(crate) fn distance_from<T: SolveScalar>(
     pose: &PoseValue<T>,
     about: geom_core::linalg::Point3<T>,

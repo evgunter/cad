@@ -4916,8 +4916,9 @@ mod crossing_and_turn_rows {
     }
 
     /// **A box is ill conditioned only where its least arm is**, and well
-    /// conditioned only where its longest is: between them it is undecided,
-    /// where the longest arm alone would refuse a member that turns. Red
+    /// conditioned only where its longest is: between them it is undecided
+    /// and not final, so a drive splits it, where the longest arm alone
+    /// would refuse a member that turns. Red
     /// where the refusal is read at the longest arm.
     #[test]
     fn conditioning_over_a_box_is_refused_at_its_least_arm() {
@@ -4945,7 +4946,7 @@ mod crossing_and_turn_rows {
         ));
         assert!(matches!(
             turned(0.5 * level, 2.0 * level),
-            Err(TurnError::ConditioningUndecided(_))
+            Err(TurnError::ConditioningUndecided(e)) if !e.terminal_sliver
         ));
     }
 
