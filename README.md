@@ -63,6 +63,12 @@ that has N. Count `onecut` with
 `valgrind --tool=callgrind --toggle-collect='*run_cut*' <scn> onecut N 1`;
 `count.sh` does not suit either.
 
+Three rows mesh a body that is built once (since 2026-12-24): `mesh-washer`,
+`mesh-torus` and `mesh-plate`. They print the triangle count, so a row that
+draws more is told from one that got slower; `count.sh` suits them. Meshing
+also runs in parallel, so time them at 1 and 4 threads too: a cost on the
+calling thread alone hides in the one-thread count.
+
 ### CI
 
 `tools/ci_fetch_runs.py` then `tools/ci_fetch_jobs.py` read the Actions API

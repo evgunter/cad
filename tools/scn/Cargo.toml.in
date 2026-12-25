@@ -8,6 +8,7 @@ publish = false
 geom-core = { path = "@TREE@/crates/geom-core" }
 profile = { path = "@TREE@/crates/profile" }
 sweep = { path = "@TREE@/crates/sweep" }
+mesh = { path = "@TREE@/crates/mesh" }
 topo = { path = "@TREE@/crates/topo" }
 # benches/Cargo.toml's posture: optimised, debug assertions off.
 [profile.release]

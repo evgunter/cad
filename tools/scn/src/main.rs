@@ -87,6 +87,25 @@ fn plate(n: usize) -> topo::AtRestBody<f64> {
     extrude(&profile, Extrusion::Distance { depth: real(3.0), side: ExtrudeSide::Along }, Tol::witness())
         .expect("the plate extrudes").body
 }
+/// The tour's `hollowring` outer wall: `benches/kernel.rs`'s torus.
+fn torus() -> topo::AtRestBody<f64> {
+    let circle = profile::circle(p2(0.30, 0.0), 0.07, Tol::witness()).expect("a positive radius").into();
+    let profile = validated(SketchPlane::<f64>::xy(), vec![circle], Tol::witness()).expect("the profile validates");
+    revolve(&profile, RevolveAxis { origin: p2(0.0, 0.0), dir: v2(0.0, 1.0) }, Revolution::Full, Tol::witness())
+        .expect("the torus revolves").body
+}
+/// Meshes `b` `n` times and prints the triangle count once: a row that got
+/// slower by drawing more is another question than one that got slower.
+fn meshes(b: &topo::AtRestBody<f64>, delta: f64, n: usize) -> std::time::Instant {
+    let t0 = std::time::Instant::now();
+    for i in 0..n {
+        let m = run_mesh(b, delta);
+        if i == 0 { eprintln!("{} triangles", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()); }
+    }
+    t0
+}
+#[inline(never)]
+fn run_mesh(b: &topo::AtRestBody<f64>, delta: f64) -> mesh::Mesh { mesh::tessellate(black_box(b), delta, Tol::witness()).expect("meshes") }
 #[inline(never)]
 fn run_cut(a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>) { black_box(topo::subtract(black_box(a), black_box(b), Tol::witness()).expect("the hole cuts")); }
 
@@ -122,6 +141,9 @@ fn main() {
             let post = fin(slab((0.5, 1.5), (0.5, 1.5), (0.5, 2.0)));
             t0 = std::time::Instant::now();
             for _ in 0..n { run_union(&base, &post); } }
+        "mesh-washer" => { let b = washer(); t0 = meshes(&b, 1e-4, n); }
+        "mesh-torus" => { let b = torus(); t0 = meshes(&b, 1e-3, n); }
+        "mesh-plate" => { let b = plate(49); t0 = meshes(&b, 1e-2, n); }
         "revolve" => { t0 = std::time::Instant::now(); for _ in 0..n { black_box(washer()); } }
         // N holes cut one after another through one plate, the whole chain
         // once: `n` is the number of holes here, not of iterations.
