@@ -7171,3 +7171,17 @@ no row that has not been seen to pass. A compile goes to a throwaway branch.
 **One point in band silences the points that decide.** `read_cover_side` reads one fact at several points and stops at the first in
 band. That shape (first undecided reading ends a search whose readings all say one thing) was found again in a reader that a review had
 just passed; it is filed (`one-corner-in-band-of-the-other-surface-…`), and is worth a look wherever a loop over points returns on `Err`.
+
+## 2026-12-25, ~17:45Z — an edge's curve is stated once, and two pieces of it know it
+
+PR 11065 is in main (c5e5012bc7), merged with main by the orchestrator: a row of PR 11116 states one more carrier. An edge's carrier is
+a reading of a `geom_brep::StatedCurve`, a split's children share the statement, and the join of two pieces asks for it by address in
+every lane. An `EdgeCurveSpec` literal says `StatedCurve::new`. Equal bits still join behind it (`carried_by_bits`), marked *Not yet*
+with its P1 row. Next in that lane: a wall's section is read once for all the wall's faces.
+
+PR 11047 (two flat faces that stand clear) was approved after its fix pass. Its reviewer found that a gap may ask for a split although
+neither side of the edge it stands on is clear: 7 to 13 splits, then the refusal that main gives at once. Bounded, a row goes with it.
+**A search that asks for a smaller box should first know that some part of the box can answer.**
+
+A merge pushed with its conflict markers in a test file (PR 11148) went unseen, since a draft PR compiles nothing. Seen by reading the
+lane's own resolution (`git show --remerge-diff`). `git diff --check` finds it before the commit.
