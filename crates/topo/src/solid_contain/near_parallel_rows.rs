@@ -379,7 +379,7 @@ fn from_the_edges_line(x: f64) -> Result<Option<Strict>, RayFault<PointInSolidEr
         .any(|p| p.gap[0] < kept && p.along[0] < -kept && p.along[1] > kept);
         assert!(straddles, "the edge's line is passed about the start");
     }
-    cast_ray(&body, &geos, ball, d, band)
+    cast_ray(&body, &RayFaces::every(&geos), ball, d, band)
 }
 
 /// **An edge whose line the ray may pass at its start, two metres past the

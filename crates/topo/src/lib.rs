@@ -1715,6 +1715,89 @@ pub mod test_support {
         .ok_or(errors)
     }
 
+    /// [`crate::point_in_solid`] over `body` read as given, asked twice:
+    /// of a selection that reads every face, and of one that reads what is
+    /// near ([`crate::face_boxes::Indexed::faces`]), in that order. The
+    /// first is the second's reference.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    #[allow(clippy::type_complexity)] // the two answers, side by side
+    pub fn point_in_solid_both_ways<T>(
+        body: &Body<T>,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<(
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+    )>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let every = crate::solid_contain::operand_faces(body);
+        let near = crate::face_boxes::Indexed::fresh(body, band);
+        points
+            .iter()
+            .map(|&q| {
+                let every = every
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                let near = near
+                    .faces()
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                (every, near)
+            })
+            .collect()
+    }
+
+    /// The rings of planar `face` that a near query about `p` on its plane
+    /// walks ([`crate::face_boxes::Near::rings_at`]), as indices into the
+    /// face's; `None` where it walks them all.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn rings_near<T>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        p: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Option<Vec<usize>>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        crate::face_boxes::Indexed::fresh(body, band)
+            .near()
+            .rings_at(body, face, p)
+    }
+
+    /// How many faces the point-in-solid queries that read what is near
+    /// resolved, and loops they walked, while `work` ran on this thread
+    /// ([`PointReads`]).
+    pub fn point_reads_during<R>(work: impl FnOnce() -> R) -> (PointReads, R) {
+        PointReads::during(work)
+    }
+    pub use crate::solid_contain::PointReads;
+
+    /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
+    /// operand: of a selection that reads what is near.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn point_in_solid_near<T>(
+        body: &T::Finished,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<Result<crate::SolidContainment, crate::PointInSolidError>>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let near = crate::face_boxes::Indexed::finished(body, band);
+        points
+            .iter()
+            .map(|&q| crate::point_in_solid_faces(near.faces()?, q, band, tol))
+            .collect()
+    }
+
     /// Is `p`, on `face`'s plane, inside the face? `point_in_solid`'s
     /// planar in-face test, which the ray sweep reaches only through a
     /// hit it decides to take — named here so a row can ask it about a

@@ -15434,7 +15434,7 @@ pub(crate) struct LinePass<T: Real> {
 ///
 /// Both spans are read as given: the ray's by
 /// its start and direction ([`span_along`]), each edge by its stored line
-/// ([`on_its_line`]), found once. The caller keeps only edges whose line
+/// ([`on_its_line`]), found once. The caller names only edges whose line
 /// is not parallel to the span: the closed form divides by the sine of
 /// their angle.
 ///
