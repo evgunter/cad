@@ -77,8 +77,8 @@ pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
-    SpanRefusal, place_nearest,
+    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootGap, RootPlace, RootUnplaced, Span,
+    SpanEnd, SpanRefusal, place_nearest,
 };
 pub use tangent::placed;
 pub use walk::PairWalkRead;
