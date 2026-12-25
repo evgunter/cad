@@ -1027,7 +1027,7 @@ fn a_zero_over_two_ends_reports_the_farther() {
             band(),
         )
         .map_err(|e| e.erased())
-        .expect("both ends are in the zero");
+        .unwrap();
         assert_eq!(read.sign, Sign::Zero);
         let got = read.margin.diagnostic_f64_for_error_text().value().unwrap();
         assert!((got - want).abs() < 1e-24, "{got:e}, not {want:e}");

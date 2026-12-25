@@ -3796,7 +3796,7 @@ fn edge_side_keys<T: Real>(
 /// surfaces, so it is their section. Anywhere else the edge is the
 /// section of the two MOVED surfaces through C5, seeded by the old
 /// carrier for branch and sense ([`derive_edge`]).
-fn plan_between_moved<'w, 's, T: geom::StoresFoot>(
+fn plan_between_moved<'w, 's, T: geom_brep::ScalarLanes>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
     (curve, region): (
         &geom_brep::EdgeCurve<T>,
@@ -4050,7 +4050,7 @@ fn arm_serves<T: Decide>(
 /// under-determined the old edge, as the must-carry rule reads the
 /// section ([`crate::offset_restate::re_ask_on_pair`]).
 /// Its ends are its corners', read once those are solved.
-fn derive_edge<'w, 's, T: geom::StoresFoot>(
+fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
     (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
@@ -9471,31 +9471,49 @@ mod corner_rows {
             matches!(pair(20.0 * eps, reach(4.0 * eps)), Ok(Some(_))),
             "past ε at every candidate"
         );
-        // The nearest candidate decided within ε and the farthest decided
-        // past the band: no one answer, over the two readings' whole hull.
-        // Red where the two bounds are handed to the straddle door the
-        // wrong way round: it panics.
-        for (gap, along) in [(0.0, 11.5), (6.0, 5.5)] {
-            let got = pair(
-                gap * eps,
-                Some(geom_core::solved::Reach::metres(along * eps)),
-            );
-            let Err(diag) = &got else {
-                panic!("{gap}ε apart with a reach of {along}ε: {got:?}");
+    }
+
+    /// **Two ends of a corner's reach that are decided apart are its
+    /// straddle**, at `f64` and at an enclosure: past ε at the farthest
+    /// candidate, and at the nearest in the zero band, or within ε by more
+    /// than the band. Each escalates with the two ends for its
+    /// margin, the lower first. Red where the ends are handed to the straddle
+    /// the other way round, which panics.
+    #[test]
+    fn a_pairs_ends_decided_apart_are_its_straddle() {
+        use super::{ReplaceFaceRead, within_eps_along};
+        use geom_core::solved::Reach;
+        use geom_core::{Decide, ErrorTextReading, Interval, Real as _};
+        fn parts<T: Decide>(gap: T, reach: f64, (lo, hi): (f64, f64)) {
+            let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+            let got = within_eps_along(gap, Some(Reach::metres(reach)), tol, band);
+            let Err(diag) = got else {
+                unreachable!("the ends part: {got:?}")
             };
+            assert_eq!(
+                diag.predicate,
+                Some(ReplaceFaceRead::VertexAgreement.erased())
+            );
+            let told = diag.margin.diagnostic_f64_for_error_text();
+            let ErrorTextReading::Enclosure { lo: l, hi: h } = told else {
+                unreachable!("a straddle holds both ends: {told:?}")
+            };
+            let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * hi.abs().max(lo.abs());
             assert!(
-                !diag.in_band() && !diag.terminal_sliver,
-                "{gap}ε apart with a reach of {along}ε: {diag:?}"
+                near(l, lo) && near(h, hi),
+                "[{l:e}, {h:e}], owed [{lo:e}, {hi:e}]"
             );
-            let (lo, hi) = (
-                geom_core::test_support::lower(diag.margin),
-                geom_core::test_support::upper(diag.margin),
-            );
-            assert!(
-                (lo / eps - (1.0 - gap - along)).abs() < 1e-6
-                    && (hi / eps - (1.0 - gap + along)).abs() < 1e-6,
-                "{gap}ε apart with a reach of {along}ε: [{lo:e}, {hi:e}]"
-            );
+        }
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (eps, past) = (band.zero(), band.escalate());
+        // The nearest within ε by half of it; and past the band on its side.
+        let half = 0.5 * past + eps;
+        for (gap, reach) in [(half + 0.5 * eps, half), (0.5 * eps, 3.0 * past)] {
+            let ends = (eps - gap - reach, eps - gap + reach);
+            assert!(ends.0 <= -past, "past ε at the farthest: {ends:?}");
+            assert!(ends.1.abs() <= eps || ends.1 >= past, "decided: {ends:?}");
+            parts(gap, reach, ends);
+            parts(Interval::from_f64(gap), reach, ends);
         }
     }
 }
