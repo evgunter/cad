@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-refs: [a-wall-does-not-end-square-at-an-opening]
+refs: [a-wall-does-not-end-square-at-an-opening, asking-whether-a-rim-crosses-a-face-is-most-of-an-upright-opening]
 ---
 
 ## Finding
@@ -18,19 +18,20 @@ the inner cylinder. Each is described as the pair's intersection and
 certified by `geom_brep::ssi::certify` with a fitted image on the patch.
 
 A 60 × 40 × 30 mm cup, drafted by 5 degrees, its corners rounded at 4 mm,
-opened at `t` = 2 mm. Release build:
+opened at `t` = 2 mm. Release build on a quiet machine, three runs, beside main
+at `62b8bc499b`, whose rim is flat:
 
-| | widens to its mouth | narrows to it |
+| | here | main |
 |---|---|---|
-| the shell | 4.0 to 4.5 s | 4.6 s |
-| the shell of the same cup with sharp corners | 0.06 s | 0.08 s |
-| union with a block across a flat end | 1.2 to 1.3 s | 1.2 to 1.4 s |
-| the same, its rim cut flat first | 0.02 s | 0.02 to 0.03 s |
-| union with a block across a rounded corner | 0.9 to 1.0 s | 0.9 to 1.1 s |
-| the same, its rim cut flat first | 0.03 s | 0.02 to 0.03 s |
+| the shell | 2.4 to 3.6 s | 0.022 to 0.029 s |
+| the shell of the same cup with sharp corners | 0.053 to 0.074 s | 0.002 to 0.003 s |
+| union with a block across a flat end | 0.17 s | 0.017 to 0.019 s |
+| union with a block across a rounded corner | 0.19 s | 0.019 s |
 
-The unions are the operation alone. Finishing the result again, measuring it
-and meshing it take each to between 2 and 3.2 s. Two runs, beside a build.
+The unions are the operation alone, in the middle run. Finishing the result
+again, measuring it and meshing it take each to about 0.5 s, from 0.03 s. The
+sharp cup has no patch: its time is in the check that no end runs into
+another face (`asking-whether-a-rim-crosses-a-face-is-most-of-an-upright-opening`).
 
 In a debug build `certify_branch` runs 16 times for the cup, 0.6 to 0.75 s
 each, on images of 33 to 37 control points. Most of the rest is in fitting
