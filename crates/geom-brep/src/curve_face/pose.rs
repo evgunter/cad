@@ -454,7 +454,7 @@ pub(super) fn posed<T: ScalarLanes>(
         return (Ok(Pose::Apart), Cull(None));
     }
     let (read, record) = geom_core::k_stats::detached(|| arm(span, surface, way, band));
-    if matches!(read, Ok(Pose::Apart)) && record.recorded().escalations.is_empty() {
+    if matches!(read, Ok(Pose::Apart)) && crate::rv_mut() != 8 && (crate::rv_mut() == 7 || record.recorded().escalations.is_empty()) {
         geom_core::k_stats::step(
             "the rungs show the span apart, which the record says once",
             || geom_core::k_stats::splice(record),
@@ -463,7 +463,7 @@ pub(super) fn posed<T: ScalarLanes>(
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return (read, Cull(None));
     }
-    geom_core::k_stats::splice(record);
+    if crate::rv_mut() != 3 { geom_core::k_stats::splice(record); }
     (read, Cull(Some(clear)))
 }
 
@@ -482,7 +482,7 @@ impl Cull {
     /// leaves nothing. Anywhere else a member may have been, and the reading
     /// goes on the record: undecided there, it is the box's cue to split.
     pub(super) fn settle(self, meets: bool) {
-        if !meets && let Some(clear) = self.0 {
+        if match crate::rv_mut() { 1 => false, 2 => true, _ => !meets } && let Some(clear) = self.0 {
             let _ = clear.rests();
         }
     }

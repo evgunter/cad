@@ -3153,7 +3153,7 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if one_side_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
+        if (if crate::rv_mut() == 5 { matches!(extremes_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band), Ok(true)) } else { one_side_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) }) {
             return Ok(Pose::Apart);
         }
     }
@@ -3195,7 +3195,11 @@ fn conic_conic<T: geom::StoresFoot>(
         // rows, and the window certifies a tangent pair's touch either way;
         // the difference is antisymmetric bit for bit, so at `f64` only an
         // exact zero reads by argument order.
-        let across_b = match choose(EdgePairPose::Across, Margin::of(by_b), "F33") {
+        if crate::rv_mut() == 10 {
+            eprintln!("across by_b {by_b:?}");
+        }
+        let near_tie = crate::rv_mut() == 9 && !matches!(decide(EdgePairPose::Across, Margin::of(by_b * T::from_f64(1e3)), band), Ok(Sign::Positive | Sign::Negative));
+        let across_b = !near_tie && match choose(EdgePairPose::Across, Margin::of(by_b), "F33") {
             Pick::Positive => true,
             Pick::Negative | Pick::Tie => false,
         };

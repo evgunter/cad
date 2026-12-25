@@ -426,3 +426,12 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
 };
+
+/// The review's mutant switch (`RV_MUT`; never merged): 1 the cull always
+/// dropped, 2 never dropped, 3 the splice skipped, 4 `HoldsOnly` swapped, 5 the
+/// old straddle, 6 the window always dropped, 7 `Apart` with a rung open, 8
+/// `Apart` never one answer, 9 a near tie read as the first conic, 10 prints it.
+pub(crate) fn rv_mut() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RV_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+}

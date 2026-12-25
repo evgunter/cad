@@ -580,9 +580,9 @@ impl<T: Decide> Window<'_, T> {
         let holds = geom_core::k_stats::step(
             "every piece of the window is shown clear or leaving a found meeting",
             || self.holds_only(window, joints, band),
-            |holds| *holds,
+            |holds| crate::rv_mut() == 6 || *holds,
         );
-        let sign = if holds { Sign::Positive } else { Sign::Zero };
+        let sign = if holds != (crate::rv_mut() == 4) { Sign::Positive } else { Sign::Zero };
         geom_core::k_stats::answered(PairWindowRead::HoldsOnly, sign);
         holds
     }
