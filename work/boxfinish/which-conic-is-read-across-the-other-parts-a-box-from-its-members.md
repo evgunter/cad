@@ -33,9 +33,11 @@ margins. The 60 frames agree, also with the pick turned over
 in 227 of 20,000 drawn pairs, as before: a member whose planes are not read apart goes on
 to readings of its own, and nothing shows that none of them refuses.
 
-**A document certifies by it.** The rod with a bell below, driven with this cure and PR 11083
-merged, certifies in one leaf at `h` of 1e-10, 1e-8 and 1e-6: 4,888 verdicts alike in both
-lanes and nothing open. At 1e-3 `SeparatingRead::Gap` is left open, which is another row's.
+**A document certified by an earlier head** of the cure, which let go the doubt of two tests that
+this one keeps. The rod with a bell below, with PR 11083 merged, certified in one leaf at `h` of
+1e-10, 1e-8 and 1e-6; at 1e-3 `SeparatingRead::Gap` is left open, which is another row's. On the
+cure as it stands the same solids, built and joined by the kernel's own calls, leave 5,368 verdicts
+alike in both lanes at those three `h`, and nothing open. It was not driven as a document there.
 
 **What is left** is the half ball on a rod in one turned frame, on a tree where the
 upright one certifies.

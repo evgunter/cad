@@ -27,9 +27,17 @@ middle refuse.
 
 **Seldom, and only drawn.** Of 36,000 drawn pairs of conics over boxes, a few hold such a member, all
 read so far with radii past 600 m. The ends are read before the two conics' question
-(`curve_pair::by_either_way`), so which conic is read across is no part of it. No wrong
+(`curve_pair::by_either_way`), so which conic is read across is no part of the open end. No wrong
 answer is known: a member that does not build at `f64` refuses there. The row
-`a_box_with_nothing_open_records_as_its_members_by_either_way` passes such a member by.
+`a_box_with_nothing_open_records_as_its_members_by_either_way` passes such a member by whole.
+
+**A member may then refuse on a reading of the question itself.** An end left undecided is not
+divided out of the pose, so the pose is another than its box's. In one drawn pose
+`SpanRead::On` is open at the member and its refusal is
+`Unsettled(Meter { row: EdgePairPose::Basin })`, by either way, where the box closes: two ellipses
+nearly in one plane, 906.396 by 277.192 and 0.159801 by 0.0448105. That the open end is the cause
+is by reading. It is the first pose that `hunt_refusing` prints at `CAD_FUZZ_SEED=0x408`
+(`either_way_rows/review_hunt.rs` on `review/either-conic`).
 
 **First step:** why the foot's bound at `f64` is wider than the box's (`geom::Curve3::foot`),
 and whether a closer polish or a tighter bound closes it.

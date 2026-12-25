@@ -386,13 +386,26 @@ fn drawn_through_a_chord(rng: &mut fuzz::Rng) -> Pair {
     }
 }
 
+/// The row that holds the one red known to this draw: main leaves the same.
+const AN_ENDS_RUN: &str =
+    "work/boxfinish/a-member-can-leave-an-ends-run-open-in-a-box-that-closes.md";
+
 /// **A box with nothing open answers and records as each member does, read
 /// either way, and one whose road left a reading open says so.** Drawn pairs,
 /// each over a box of up to a thousand times the band against its ends, its
 /// middle and two members between; none of them refuses, and none is open by
-/// its own pick. A member left open by its ends is passed: they are read before
-/// the question, and `f64` can bound a foot far out less closely than a box
-/// does (`work/boxfinish/an-end-far-out-reads-in-the-gap-at-f64-where-its-box-decides-it.md`).
+/// its own pick.
+///
+/// **A member left open by its ends is passed whole**, and so is what it
+/// refuses on later: an end left undecided is not divided out of the pose, so
+/// the question that follows is another than its box's. The ends are read
+/// before the question, and `f64` can bound a foot far out less closely than a
+/// box does
+/// (`work/boxfinish/an-end-far-out-reads-in-the-gap-at-f64-where-its-box-decides-it.md`).
+///
+/// **A rare red on "a member left open" at `EndRunRead::Run` is no fault of
+/// the pair's question** ([`AN_ENDS_RUN`]).
+///
 /// Red where the readings of either way are on the record, and where an answer
 /// drops a reading its own way left open.
 #[test]
@@ -466,7 +479,11 @@ fn a_box_with_nothing_open_records_as_its_members_by_either_way() {
         }
     }
     let count: BTreeMap<_, _> = wrong.iter().map(|(what, all)| (what, all.len())).collect();
-    assert!(wrong.is_empty(), "{count:?} {wrong:#?}; {}", fuzz::replay());
+    assert!(
+        wrong.is_empty(),
+        "{count:?} {wrong:#?}; a member left open on `EndRunRead::Run` alone is {AN_ENDS_RUN}; {}",
+        fuzz::replay()
+    );
     println!("{closed} closed, {kept} with a reading kept, {refused} refused");
 }
 
@@ -601,7 +618,7 @@ fn a_crossing_whose_polish_runs_past_a_seam_answers_at_every_member() {
         (short_across_thin, 1.8540992104219978e-12),
         (two_rims, 1e-12),
     ] {
-        let left = pair.over(w, By::Meet);
+        let left = pair.read(Interval::from_bounds(-w, w), By::Meet);
         assert!(left.answer.is_some(), "{left:?}");
         for d in [-w, -0.3 * w, 0.0, 0.3 * w, w] {
             assert_eq!(
@@ -730,4 +747,34 @@ fn a_refusal_on_no_margin_says_what_was_found() {
     for (i, one) in all.iter().enumerate() {
         assert!(all[..i].iter().all(|other| other != one), "{one:?}");
     }
+}
+
+/// **A pair that both ways refuse on no margin is asked for what it found.**
+/// Two thin ellipses on one major axis, square to each other: they cross at
+/// both tips. One tip is both seams, whose ends meet there. At the other
+/// neither way shows its polish to have one solution (`EdgePairPose::Basin`),
+/// which leaves no margin. The record says that the question was refused, and
+/// then the meeting at the ends. Red where [`by_either_way`] says only that it was refused.
+#[test]
+fn a_pair_refused_on_no_margin_records_the_meeting_at_its_ends() {
+    let x = Vec3::unit_x();
+    let thin = |n, b| Arc {
+        c: Vec3::new(0.0, 0.0, 0.0),
+        n,
+        u: x,
+        a: 10.0,
+        b: Some(b),
+        span: (-PI, PI),
+    };
+    let arcs = [thin(Vec3::unit_z(), 0.02), thin(Vec3::unit_y(), 0.01)];
+    let pair = Pair { arcs, way: x };
+    let left = pair.read::<f64>(0.0, By::Meet);
+    assert_eq!(left.answer, None, "{left:?}");
+    assert!(left.open.is_empty(), "{left:?}");
+    let says = [
+        "geom_core::DoorRead::Unanswered:Zero",
+        "geom_brep::MeetRead::OnFirst:Negative",
+        "geom_brep::MeetRead::OnSecond:Negative",
+    ];
+    assert!(left.verdicts.ends_with(&says.map(String::from)), "{left:?}");
 }
