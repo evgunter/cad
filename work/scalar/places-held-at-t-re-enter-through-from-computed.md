@@ -45,8 +45,7 @@ row, E12). Each site's destination by that rule, from its marker:
   reader answers for: the decision's sign must not depend on which
   place was chosen.
 
-**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Three marks are
-left; the rest are gone:
+**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Gone:
 
 - **Found, handed to the evaluator as an `f64`**: Newton's iterates on a
   curve and a surface (`project_from_seed`, `iterate_at`, through the span
@@ -60,18 +59,24 @@ left; the rest are gone:
 - **`Round::lowest_on`** is no re-entry: the least's parameter is a
   closed form and stays in `T` with its tangent.
 
-What is left is no place, because what was evaluated there is handed on
-at `T`, stored, or read for its tangent:
+What is left is no place, because its reader takes the tangent of what
+was evaluated there:
 
-- `curve_pair/polish.rs` `pair_held`: the pair is handed on at `T`. No body
-  stores its zero tangent, as the text above has it: since PR 10129
-  `curve_pair::tangent` and `curve_face::stored_beside` each take the
-  tangent back. The search belongs on the value channel.
-- `pair_section.rs` `witness`: a tube run's ends are the window its foot
-  is held to, so the foot can be an end, and `reads` returns it as a
-  site's stored parameter. No dual marches a component (`SsiLane::marched`),
-  so `runs` is empty there.
 - `link.rs` `Link::lowest_on`: a candidate is held still so that each
   piece's offset there carries the piece's own derivative, which
   `grafted` puts on the least. `editor_core`'s gap measure reads that
   tangent. It wants the least's tangent formed without a stilled number.
+
+**2026-12-25 (`scalar/a-search-hands-out-what-it-found`).** Two more are
+gone, and `Link::lowest_on` is the one left:
+
+- **`pair_held`** runs on the value channel, and hands its pair out there
+  too (`curve_pair/tangent.rs` `closest_pair`). `tangent::meeting` and
+  `curve_face::stored_beside` give what is kept the tangent of the equation
+  it solves, through `StoresFoot::found`. The sentence above that a body
+  stores its tangentless iterate has not been so since PR 10129.
+- **`witness`**: a run's ends are the window a foot is searched in, and
+  enter as places (`run_window`). The foot found there leaves as a value,
+  and `CarriedComponent::polished` makes the parameter, with the tangent of
+  the foot's equation. No dual marches a component, so the row for it
+  builds one by hand.
