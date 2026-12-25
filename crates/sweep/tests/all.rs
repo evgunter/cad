@@ -474,6 +474,8 @@ mod band_mixed_corner_odd_plus_one;
 mod band_mixed_corner_reach;
 #[path = "band_mixed_rim_shared_supports.rs"]
 mod band_mixed_rim_shared_supports;
+#[path = "band_round_turn.rs"]
+mod band_round_turn;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]
