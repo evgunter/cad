@@ -685,6 +685,74 @@ fn rb_stack_22() {
     // The inner loop's walls about each strut: the sine and the cosine of
     // the turn, off the walls' own jets.
     println!("[s22] params {:?}", whole.section_params);
+    let cut = sweep::test_support::loft_body_construction::<f64>(
+        &sections,
+        &stacked_at(&z),
+        &LoftMatch::InOrder,
+        degree,
+        tol,
+    )
+    .unwrap();
+    let mut findings = Vec::new();
+    if let Err(e) = topo::validate_geometric(&cut.body, tol) {
+        findings.push(short(&e));
+    }
+    println!("[s22] findings {findings:?}");
+    for (l, struts) in cut.seam_edges.iter().enumerate() {
+        for (j, slabs) in struts.iter().enumerate() {
+            let run = slabs[0].as_ref().unwrap();
+            for e in run.pieces() {
+                let (a, b) = cut.body.edge_vertices(e).unwrap();
+                let at = |v| cut.body.vertex_points().find(|p| p.0 == v).unwrap().1;
+                println!(
+                    "[s22] seam {l} {j}: {e:?} z {:.6} to {:.6}",
+                    at(a).z,
+                    at(b).z
+                );
+            }
+        }
+    }
+    // Two circles and a polygon, as a person draws a vase.
+    let (mut built, mut mixed, mut rest) = (0, 0, 0);
+    for case in 0..240 {
+        let mut rng = Rng(5_000 + case);
+        let n = 3 + (case % 4) as u32;
+        let (r1, r2, r3) = (
+            rng.within(0.6, 1.4),
+            rng.within(0.6, 1.4),
+            rng.within(0.6, 1.4),
+        );
+        let (t2, t3) = (
+            0.1 * (rng.unit() * 8.0).floor(),
+            0.1 * (rng.unit() * 8.0).floor(),
+        );
+        let middle = 0.5 + 0.1 * (rng.unit() * 10.0).floor();
+        let s = [
+            vec![arcs(&mut rng, n, r1, 0.0, 0.0, true)],
+            vec![arcs(&mut rng, n, r2, t2, 0.0, true)],
+            vec![arcs(&mut rng, n, r3, t3, 0.0, false)],
+        ];
+        match loft_body::<f64>(
+            &s,
+            &stacked_at(&[0.0, middle, 2.0]),
+            &LoftMatch::InOrder,
+            2,
+            tol,
+        ) {
+            Ok(_) => built += 1,
+            Err(e) => {
+                let text = short(&e);
+                if text.contains("Mixed") {
+                    mixed += 1;
+                    println!("[s22] mixed: n {n} r {r1} {r2} {r3} t {t2} {t3} z {middle}: {text}");
+                } else {
+                    rest += 1;
+                    println!("[s22] rest: n {n} t {t2} {t3} z {middle}: {e}");
+                }
+            }
+        }
+    }
+    println!("[s22] vases built {built} mixed {mixed} rest {rest}");
     for l in 0..2 {
         for j in 0..whole.side_faces[l].len() {
             let m = whole.side_faces[l].len();
