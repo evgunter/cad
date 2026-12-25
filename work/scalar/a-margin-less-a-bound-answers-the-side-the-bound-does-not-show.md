@@ -66,6 +66,27 @@ are answers.
 The scaled doors (`levered_at`, `bound_levered`, `metered_bound`) carry a
 bound as well. They were not read here.
 
+## A computed floor answers one side, 2026-12-25
+
+The same fault stood in check 4's floors and levers, which are readings
+less a hull bound held in `Held<T>`: `Positivity::positive_held` refused one
+below zero as a definite miss. `Margin::lower_bound` decides them now
+(`crates/geom-core/src/predicate/held.rs`): positive, or undecided. So no
+site under `geom-brep`'s `pcurve_cache` is left of this class.
+
+What is left is the lists above, on plain margins. None of the three sites
+that take a definite sign from the wrong side is a one-line move:
+
+- `CellOnRecord`: the gap it adds the bound to is itself "at most"
+  (`spline_gap`), so two ends of the limb alone would still show a miss
+  that is not there. The whole sum is an upper bound, and its refusal names
+  a cell and a reading (`ClassReading::Definite`) that has to become an
+  open one.
+- `bound_within_eps`: its negative sign picks
+  `ReplaceFaceError::ReanchorPastCarrierEnd` over an escalation.
+- `decide_lengthened`: its `Positive` is `CarrierRead::Gap`'s "off the
+  carrier", and one door for the exact candidate and the reached one.
+
 ## Done when
 
 No caller takes a definite answer from the side that its bound does not

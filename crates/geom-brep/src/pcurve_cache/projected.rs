@@ -3366,8 +3366,9 @@ fn checked<R>(
     }
 }
 
-/// [`Positivity::positive`] of `value` as a check-4 verdict ([`checked`]): `value`
-/// when it decides positive.
+/// [`Positivity::positive`] of `value` as a check-4 verdict ([`checked`]):
+/// `value` when it decides positive. Only a reading comes to `refused`: a
+/// number that a bound went into is undecided there.
 fn require_positive_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     value: Held<T>,
@@ -4023,9 +4024,8 @@ impl<T: Real> ApexRead<T> {
 ///
 /// [`PcurveCertifyError::ImageMismatch`] where a stated apex end is not
 /// the edge's end at the net's domain end, or an apex part's reach is
-/// not certified; a part's floor not decided positive refuses
-/// [`PcurveCertifyError::ResidualExceeded`] at the fidelity term; and
-/// [`net_incidence_past`]'s.
+/// not certified; a part's floor not shown positive is undecided at the
+/// fidelity term; and [`net_incidence_past`]'s.
 #[allow(clippy::too_many_arguments)]
 fn apex_reading<T: Decide>(
     image: &ProjectedImage<T>,
@@ -4205,9 +4205,9 @@ fn apex_reading<T: Decide>(
 /// # Errors
 ///
 /// [`PcurveCertifyError::ImageMismatch`] when no part meets the window,
-/// or one that does has no certified composite bound or floor; a cone's
-/// or a torus's lever that does not decide positive refuses
-/// [`SectorChannel::Lever`] at the part.
+/// or one that does has no certified composite bound or floor;
+/// [`PcurveCertifyError::Escalated`] at the part for a cone's or a torus's
+/// lever not shown positive.
 pub(super) fn net_incidence<T: Decide>(
     hull: &ProjectedHull,
     window: (T, T),

@@ -198,7 +198,7 @@ Waits on both.
 `PcurveCertificate::envelope` is an `f64` on every lane. A term that a
 hull bound goes into is computed in `Held<T>`, and one that no bound goes
 into at `T`; the total is decided through `Margin::held`, and the record
-holds the end that the decision read. The six marks in `projected.rs` and
+holds an upper end of what was decided, no more than the band's zero. The six marks in `projected.rs` and
 the one in `fitted_lane` are gone, so no site of this row is left. One new
 re-entry is owed to a row of its own,
 `a-measured-chart-window-is-widened-at-t-by-an-f64-bound`.
@@ -226,10 +226,14 @@ At rest the quarter's envelope is `2.794e-4` and the bulge's `4.847e-5`.
 | | `1e-4` | `4.741e-4`, `2.475e-4` | `3.74e-4`, `1.47e-4` |
 | | `1e-3` | undecided, and told as final | undecided, and a split may settle it |
 | | `1e-2`, `1e-1` | `ResidualExceeded` | undecided, and a split may settle it |
+| | `0.5`, `0.6`, `1`, `4` | `ResidualExceeded` | the same |
 
 The first block is the case that the design's probe measured, and
 `a_record_holds_the_end_its_check_decided_on` holds it. In the second the
 width is the hull's own: `projected_hull_lane` reads a control's plain
 bracket before check 4 has a term to compute.
 `a_pair_translated_over_a_box_is_never_refused_as_a_miss` holds its last
-two lines, by the two changes together.
+lines to `1e-1`, by the two changes together. From `0.6` a part's floor, the
+chart's radius less the hull's own width, is below zero:
+`a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss` holds that
+it is undecided there too (`Margin::lower_bound`), and not a miss.

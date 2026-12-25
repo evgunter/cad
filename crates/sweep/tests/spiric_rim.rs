@@ -1194,6 +1194,14 @@ mod interval_rows {
                      (measured at most 2.84e-15): {:?}",
                     cert.envelope
                 );
+                // That end alone would pass an image certainly off its
+                // carrier by less. The bracket of the sampled miss reaches
+                // down to nothing, but for a denormal of outward rounding.
+                assert!(
+                    (-1e-300..=0.0).contains(&cert.max_residual.lo()),
+                    "no sample is certainly off the carrier: {:?}",
+                    cert.max_residual
+                );
             }
         }
         assert_eq!(walls, 2, "two wall-side half-edges at the certified scalar");

@@ -987,6 +987,46 @@ fn a_computed_upper_bound_keeps_its_zero_and_shows_no_miss() {
     });
 }
 
+/// **A lower bound that was computed is positive or open**: one past the
+/// band is `Positive`, and any other is undecided over ends that reach up
+/// without end, and never final. A reading that no bound went into keeps
+/// every answer.
+#[test]
+fn a_computed_lower_bound_is_positive_or_open() {
+    fn read<T: Decide>(x: Held<T>) -> Result<Decided, Indeterminate> {
+        k_stats::decide_reported(
+            AllowanceAsked::AllowanceRows,
+            Margin::held(x).lower_bound(),
+            band(),
+        )
+        .map_err(|e| e.erased())
+    }
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        assert_eq!(read(Held::<T>::bound(1.0)).unwrap().sign, Sign::Positive);
+        for x in [5e-9, 0.0, -5e-9, -1.0] {
+            let e = read(Held::<T>::bound(x)).unwrap_err();
+            assert_eq!(e.margin, MarginDiag::enclosure(x, f64::INFINITY), "{x:e}");
+            assert!(!e.terminal_sliver && !e.in_band(), "{e:?}");
+        }
+        assert!(
+            read(Held::<T>::bound(f64::NAN))
+                .unwrap_err()
+                .margin
+                .is_invalid()
+        );
+        for (x, want) in [
+            (1.0, Sign::Positive),
+            (0.0, Sign::Zero),
+            (-1.0, Sign::Negative),
+        ] {
+            assert_eq!(read(Held::read(at(x))).unwrap().sign, want, "a reading {x}");
+        }
+        assert!(read(Held::read(at(5e-9))).is_err());
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
+}
+
 /// **A floor shows a miss past the band and nothing short of it**: a zero
 /// floor is an answer, and one in the band is refused as a sliver is.
 #[test]

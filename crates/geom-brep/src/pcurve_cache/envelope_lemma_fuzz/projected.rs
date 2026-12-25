@@ -1306,10 +1306,11 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
     assert!(
         matches!(
             wrong_nappe_refusal(),
-            PcurveCertifyError::SectorRefused {
-                channel: SectorChannel::Lever,
+            PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
+                cause,
                 ..
-            }
+            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
         ),
         "the cone's lever is load-bearing"
     );
@@ -1414,18 +1415,20 @@ fn wrong_nappe_refusal() -> PcurveCertifyError {
 
 /// **The cone's lever refuses typed, and on the lever**: a stored image
 /// on the wrong nappe with its branch centres turned to hold their
-/// sectors ([`wrong_nappe_refusal`]). At the interval scalar, where no
-/// schedule runs ahead of the envelope.
+/// sectors ([`wrong_nappe_refusal`]). The lever is a lower bound off the
+/// hull, so one below zero is undecided and shows no miss. At the interval
+/// scalar, where no schedule runs ahead of the envelope.
 #[test]
 fn the_wrong_nappe_refuses_on_the_cone_lever() {
     let err = wrong_nappe_refusal();
     assert!(
         matches!(
             err,
-            PcurveCertifyError::SectorRefused {
-                channel: SectorChannel::Lever,
+            PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
+                cause,
                 ..
-            }
+            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
         ),
         "{err:?}"
     );
@@ -2057,10 +2060,11 @@ fn each_conversion_reads_its_stated_floors() {
     assert!(
         matches!(
             mirror,
-            Err(PcurveCertifyError::SectorRefused {
-                channel: SectorChannel::Lever,
+            Err(PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
+                cause,
                 ..
-            })
+            }) if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
         ),
         "{mirror:?}"
     );

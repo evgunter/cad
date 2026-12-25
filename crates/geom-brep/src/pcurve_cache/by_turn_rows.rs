@@ -979,6 +979,110 @@ fn a_torus_parts_lever_in_the_band_is_limb_twos_to_divide_by() {
     );
 }
 
+/// Check 4's terms at `Interval` of `carrier` on `surface`, its image that
+/// of `stored` on `on`, with the `|v|` that the image's box reaches.
+fn terms_of(
+    (stored, on): (&Curve3<f64>, &Surface<f64>),
+    (carrier, surface): (&Curve3<f64>, &Surface<f64>),
+    band: Band,
+) -> (crate::pcurve_cache::EnvelopeTerms<geom_core::Interval>, f64) {
+    use geom_core::Bounds as _;
+    let at = geom_core::Interval::from_f64;
+    let c = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(at));
+    let s = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Stated(&at));
+    let image = projected::project(&c(stored), None, &s(on), band).unwrap();
+    let (t0, t1) = (at(0.0), at(1.0));
+    let boxed = image.chart_box(t0, t1);
+    let (terms, _) = projected::projected_envelope(
+        &image,
+        t0,
+        t1,
+        &boxed,
+        &c(carrier),
+        &s(surface),
+        band,
+        Some(crate::FittedLane::certified()),
+        Parts::ByTurn,
+    )
+    .unwrap();
+    (terms, boxed.v_reach().ends().unwrap().hi())
+}
+
+/// **Each term that reads the carrier's distance from its chart reads
+/// it**: the Lipschitz floors `r − incidence − d` of the cylinder, the
+/// sphere and the torus, the torus's core that a stored major radius is
+/// divided by, and the reach that a cone's drift is levered at. The
+/// carrier stands a tenth of its size off its chart, so a term that left
+/// the incidence out would read short by more than a hundredth of itself.
+#[test]
+fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
+    use crate::pcurve_cache::EnvelopeTerm::{Fidelity, FidelityV, Incidence};
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    let reads = |what: &str, got: f64, want: &dyn Fn(f64) -> f64, incidence: f64| {
+        let want_at = want(incidence);
+        assert!(
+            (got - want_at).abs() <= 1e-9 * want_at,
+            "{what} reads {got:e}, and {want_at:e} is its formula"
+        );
+        assert!(
+            want(0.0) < 0.99 * want_at,
+            "{what}: the incidence {incidence:e} shows in it"
+        );
+    };
+    let equator = |radius: f64, by: f64| {
+        let at = |k: f64| {
+            let a = 0.1 * k;
+            Point3::new(radius * a.cos(), radius * a.sin(), by)
+        };
+        spline(&[at(0.0), at(1.0), at(2.0), at(3.0)])
+    };
+    let d = 0.05;
+    for (what, surface, radius) in [
+        ("the cylinder's floor", cylinder(), 1.1),
+        ("the sphere's floor", sphere(), 1.1),
+        ("the torus's floors", torus(), 2.6),
+    ] {
+        let (carrier, stored) = (equator(radius, 0.0), equator(radius, d));
+        let (terms, _) = terms_of((&stored, &surface), (&carrier, &surface), band);
+        let lipschitz = |inc: f64| match surface {
+            Surface::Torus { .. } => 2.5 / (1.5 - inc - d) + 0.5 / (0.5 - inc - d),
+            _ => 1.0 / (1.0 - inc - d),
+        };
+        reads(
+            what,
+            terms.0[Fidelity.slot()].hi(),
+            &|inc| d * lipschitz(inc),
+            terms.0[Incidence.slot()].hi(),
+        );
+    }
+    let wide = Surface::Torus {
+        frame: torus().frame().unwrap(),
+        ring: geom::RingTorus::fixture(2.01, 0.5, geom_core::Tol::witness()),
+    };
+    let carrier = equator(2.6, 0.0);
+    let (terms, _) = terms_of((&carrier, &wide), (&carrier, &torus()), band);
+    reads(
+        "the torus's core",
+        terms.0[FidelityV.slot()].hi(),
+        &|inc| 0.5 * 0.01 / (0.5 - inc),
+        terms.0[Incidence.slot()].hi(),
+    );
+    let half = core::f64::consts::FRAC_PI_6;
+    let open = Surface::Cone {
+        frame: cone().frame().unwrap(),
+        half_angle: geom::HalfAngle::fixture(half + 0.05),
+    };
+    let carrier = on_cone(1.0);
+    let (terms, v_reach) = terms_of((&carrier, &cone()), (&carrier, &open), band);
+    let drift = 2.0 * (0.025_f64).sin();
+    reads(
+        "the cone's drift",
+        terms.0[FidelityV.slot()].hi(),
+        &|inc| drift * (v_reach + inc),
+        terms.0[Incidence.slot()].hi(),
+    );
+}
+
 /// How a pair is moved by a parameter over its box ([`moved_pair`]).
 #[derive(Clone, Copy, Debug)]
 enum Moved {
@@ -1100,12 +1204,12 @@ fn a_pair_translated_over_a_box_is_never_refused_as_a_miss() {
     }
 }
 
-/// **The envelope a record holds is the end its check decided on**
+/// **The envelope a record holds is an upper end of what its check decided**
 /// (`geom-core` README, DL5.2: a kept bound is read through the read door).
 /// A carrier moved along its cylinder's axis over a box, its stored net
 /// with it: the gap between the net and its twin is zero by identity, and
 /// its own bracket is as wide as the box. Check 4 reads the envelope at the
-/// door, so it certifies at every width, and the record holds that end,
+/// door, so it certifies at every width, and the record holds its end there,
 /// which is the resting pair's. Red where the arithmetic leaves the pair
 /// for a plain `Interval` (it refuses from `1e-3`), and where the record
 /// reads the bracket (it holds the box's width beside a verdict that
@@ -1264,15 +1368,14 @@ fn recorded_envelope(
     envelope: geom_core::Sym<geom_core::Interval>,
     band: Band,
 ) -> PcurveCertificate<geom_core::Sym<geom_core::Interval>> {
-    let held = Held::read(envelope);
-    envelope_verdict(held, band, || PcurveCheck::Envelope).unwrap();
+    let passed = envelope_verdict(Held::read(envelope), band, || PcurveCheck::Envelope).unwrap();
     PcurveVerdict::closed(
         0,
         Real::zero(),
-        held,
+        passed,
         crate::pcurve_cache::EnvelopeStatement::MapResidualProjected,
     )
-    .certificate(band)
+    .certificate()
 }
 
 /// `|(x + 3)(x − 3) − x² + 9|`: zero by identity, with a bracket and a
