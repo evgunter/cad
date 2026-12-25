@@ -1071,6 +1071,7 @@ fn a_family_used_up_in_a_group_comes_back() {
         let entries = viewer::lists::entries(session.committed_doc(), list);
         assert_eq!(entries.len(), if by_hand { 1 } else { 2 }, "{by_hand}");
         let used_up = session.committed_doc().clone();
+        let held = viewer::lists::of_the_product(&used_up).len();
         for (body, count) in [(Some(1), 1.0), (None, 3.0)] {
             let mut session = common::inline_without_door(used_up.clone(), Tol::witness());
             session.pump();
@@ -1083,7 +1084,57 @@ fn a_family_used_up_in_a_group_comes_back() {
             assert!(near(shown, want), "{by_hand} {body:?}: {shown}");
             let want: Vec<u32> = body.map_or(vec![0, 1, 2], |at| vec![at]);
             assert_eq!(members_in(&session, across, 3), want, "{by_hand}");
+            // Back in the group's list, or beside the group.
+            let doc = session.committed_doc();
+            let product = viewer::lists::of_the_product(doc).len();
+            assert_eq!(product, held + usize::from(by_hand), "{body:?}");
+            let entries = viewer::lists::entries(doc, list).len();
+            assert_eq!(entries, if by_hand { 1 } else { 2 }, "{body:?}");
         }
+    }
+}
+
+/// **A family in a space of its own, in no group, comes in**, whole or one
+/// member of it: moved there where nothing in its space reads it, and else
+/// as a group of one, since no one placement copies a family. Red if the
+/// press would place it.
+#[test]
+fn a_family_in_no_group_comes_in() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("apart", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    session.pump();
+    let apart = session.committed_doc().clone();
+    let space = apart.node_space(across).expect("a space");
+    let bundle = pncad::document::stand().bundle();
+    let tool = Node::place(BodyRead::plain(a), Operand::Var(space), bundle);
+    let (read_there, tool) = common::inserted(&apart, tool, tol);
+    let read_there = drawn::pinned(read_there, tool, &drawn::translated([0.0; 3]));
+    let mut session = common::inline_without_door(read_there, tol);
+    session.pump();
+    let press = combine(
+        &session,
+        BooleanSpec::Union(vec![member(across, 0), tool.into()]),
+    );
+    session_insert(&mut session, press);
+    let read_there = session.committed_doc().clone();
+    for (doc, body, want) in [
+        (&apart, None, vec![0u32, 1, 2]),
+        (&apart, Some(1), vec![1]),
+        (&read_there, None, vec![1, 2]),
+        (&read_there, Some(1), vec![1]),
+    ] {
+        let mut session = common::inline_without_door(doc.clone(), tol);
+        session.pump();
+        assert_eq!(members_in(&session, across, 3), [0u32; 0], "the premise");
+        let label = add_label(&mut session, across, body);
+        assert_eq!(label.contains("[1]"), body.is_some(), "{label}");
+        let add = SessionOp::AddToProduct { node: across, body };
+        lands(&mut session, add, "added");
+        assert_eq!(members_in(&session, across, 3), want, "{label}");
+        let shown = product_volume(&session, "added");
+        assert!(near(shown, want.len() as f64 * volume(A)), "{shown}");
     }
 }
 
