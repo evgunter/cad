@@ -336,6 +336,12 @@ pub(crate) type LegReading<T> = (Vec<Landing<T>>, Vec<UnreadMeeting<T>>);
 #[derive(Default)]
 pub(crate) struct Windowed(Vec<geom_core::k_stats::Detached>);
 
+/// A review probe's mutant, by the environment.
+pub(crate) fn rw_mutant() -> u32 {
+    static M: OnceLock<u32> = OnceLock::new();
+    *M.get_or_init(|| std::env::var("RW_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
+}
+
 impl Windowed {
     /// What `read` answers, its record held where it refuses over windows and in
     /// place anywhere else.
@@ -348,7 +354,14 @@ impl Windowed {
         read: impl FnOnce() -> Result<R, MeetRefusal<T>>,
     ) -> Result<R, MeetRefusal<T>> {
         let (read, log) = geom_core::k_stats::detached(read);
-        if matches!(read, Err(MeetRefusal::Windows { .. })) {
+        let hold = match &read {
+            // 11: only a reading that found nothing beside its windows is held.
+            Err(MeetRefusal::Windows { found, .. }) => rw_mutant() != 11 || found.is_empty(),
+            _ => false,
+        };
+        // 12: one reading a path is held, and the rest are spliced.
+        let hold = hold && (rw_mutant() != 12 || self.0.is_empty());
+        if hold {
             self.0.push(log);
         } else {
             geom_core::k_stats::splice(log);
@@ -376,6 +389,15 @@ fn settled<R>(path: impl FnOnce(&mut Windowed) -> Result<R, Fault>) -> Result<R,
     let mut windowed = Windowed::default();
     let read = path(&mut windowed);
     for log in windowed.0 {
+        #[cfg(test)]
+        if hunt::OLD.get() {
+            geom_core::k_stats::splice(log);
+            continue;
+        }
+        #[cfg(test)]
+        if read.is_ok() {
+            hunt::DROPPED.set(hunt::DROPPED.get() + log.recorded().escalations.len());
+        }
         if read.is_ok() {
             geom_core::k_stats::supersede(
                 log,
@@ -626,12 +648,22 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     }
                     | CrossWhy::End { .. },
                 ) => {
+                    // 15: a window is passed over and not offered.
+                    if rw_mutant() == 15 {
+                        return Ok(true);
+                    }
                     let (y, reach) = window_middle(edge, w.window);
                     let mid = geom::mid_param(w.window.0, w.window.1);
                     let run = edge.carrier.deriv(mid).map(T::without_tangent);
                     let middle = y.map(T::without_tangent);
                     let foot = square.reach(middle, run, reach.without_tangent());
                     let at = (middle, Some(MeetingReach::Space(foot)));
+                    #[cfg(test)]
+                    if hunt::mutant() == 1 {
+                        return Ok(true);
+                    }
+                    #[cfg(test)]
+                    let at = if hunt::mutant() == 2 { (middle, None) } else { at };
                     if !off_leg(at.0, at.1) {
                         let fault = match on_leg(square.section(), y, Some(reach)) {
                             Ok(false) => return Ok(true),
@@ -1818,7 +1850,9 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             let Ok(Some(spread)) = values.course.spread(y, reach, D::AT, band) else {
                 return Err(fault);
             };
-            along.push_reaching(spread.place, spread.image, Err(fault), false);
+            // 14: a window is offered at its middle alone.
+            let image = if rw_mutant() == 14 { None } else { spread.image };
+            along.push_reaching(spread.place, image, Err(fault), false);
             offered = true;
         }
         for (at, t, sideless) in landings {
@@ -2592,6 +2626,9 @@ pub(crate) fn refusal_class(
         _ => Some(geom_core::UNNAMED_PREDICATE),
     })
 }
+
+#[cfg(test)]
+pub(crate) mod hunt;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

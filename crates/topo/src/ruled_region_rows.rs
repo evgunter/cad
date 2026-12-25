@@ -2983,3 +2983,20 @@ fn a_faces_region_keeps_the_side_of_each_point_it_placed() {
     }
     assert!(joined > 0, "no point is joined to one kept");
 }
+
+/// A review probe ([`crate::region::hunt`]).
+#[test]
+#[ignore = "a review probe"]
+fn hunt_ruled() {
+    use crate::region::hunt::{Kind, band, hunt, shape, spread};
+    spread("ruled", 100_000, |rng, met| {
+        let kind = if rng.below(2) == 0 { Kind::Cylinder } else { Kind::Cone(ALPHA) };
+        let s = shape(rng, kind);
+        let f = match kind {
+            Kind::Cylinder => cylinder(s.edges.clone()),
+            _ => cone(s.edges.clone(), 3.0),
+        };
+        let i = lifted(&f, 3.0);
+        hunt(rng, kind, &s, (&f, &i), |p| f.contains(p, band()), |p| i.contains(p, band()), 12, met);
+    });
+}

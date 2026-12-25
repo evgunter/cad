@@ -417,8 +417,21 @@ impl<T: Decide, H> Crossings<T, H> {
         // below certifies it against every other.
         let mut best = 0;
         for k in 1..self.ahead.len() {
+            #[cfg(test)]
+            if crate::region::hunt::OLD.get() {
+                if gap_as(k, best) == Ok(Sign::Negative) {
+                    best = k;
+                }
+                continue;
+            }
             let gap = Margin::of(self.ahead[k].0 - self.ahead[best].0);
-            if geom_core::k_stats::steer(order, gap, "F79") == geom_core::k_stats::Pick::Negative {
+            // 13: the farthest is named.
+            let wants = if crate::region::rw_mutant() == 13 {
+                geom_core::k_stats::Pick::Positive
+            } else {
+                geom_core::k_stats::Pick::Negative
+            };
+            if geom_core::k_stats::steer(order, gap, "F79") == wants {
                 best = k;
             }
         }
