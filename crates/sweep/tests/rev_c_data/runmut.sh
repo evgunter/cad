@@ -1,0 +1,3 @@
+N=/root/.local/share/cad-work/rev-11074-c/notes
+go(){ (cd $N/../cad/crates/topo; timeout 200 $N/bin/mrow --test-threads 3 --skip two_sector 2>&1; timeout 100 $N/bin/mlib --test-threads 3 solid_pairs solid_contain nary material separati discard shell_witness 2>&1; cd ../sweep; timeout 100 $N/bin/mswp --test-threads 3 a_ 2>&1 ); }
+for m in "$@"; do export REV_MUT=$m; o=$(go); echo "$m: $(echo "$o" | grep -c '^test .* \.\.\. FAILED') red, $(echo "$o" | grep -c 'test result') of 3 finished: $(echo "$o" | grep '^test .* \.\.\. FAILED' | sed 's/^test //;s/ \.\.\. FAILED//;s/.*:://' | head -4 | tr '\n' ' ')"; done
