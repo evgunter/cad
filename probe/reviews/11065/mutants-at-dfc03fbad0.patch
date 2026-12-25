@@ -1,0 +1,25 @@
+diff --git a/crates/topo/src/boolean/edge_join.rs b/crates/topo/src/boolean/edge_join.rs
+index d80616549c3..c0404807046 100644
+--- a/crates/topo/src/boolean/edge_join.rs
++++ b/crates/topo/src/boolean/edge_join.rs
+@@ -1771,10 +1771,18 @@ fn carried_far<T: Decide>(
+         geom::CurveKind::Nurbs | geom::CurveKind::Periodic
+     );
+     if passes_twice {
+-        let speed = geom::carrier_speed::speed_sup_between(carrier, at_w, tw);
++        let mutant = std::env::var("MUT").unwrap_or_default();
++        let speed = if mutant == "one_end" {
++            geom_core::SupSpeed::new(carrier.ders1(tw).1.norm())
++        } else {
++            geom::carrier_speed::speed_sup_between(carrier, at_w, tw)
++        };
+         let arc = Margin::metered_sup(at_w - tw, speed);
+         let place = geom_core::k_stats::decide(EdgeJoinRead::OnePlace, arc, band);
+-        if place.map_err(Escalation::erased)? != Sign::Zero {
++        if std::env::var_os("REV_PROBE").is_some() {
++            eprintln!("PLACE|{:?}|at_w-tw={:?}|{:?}", carrier.kind(), at_w - tw, place.as_ref().map(|s| *s).map_err(|_| "undecided"));
++        }
++        if mutant != "zero" && place.map_err(Escalation::erased)? != Sign::Zero {
+             return Ok(None);
+         }
+     }

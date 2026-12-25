@@ -16,7 +16,10 @@ fn names_alike<T: Decide>(gw: T, tw: T) -> bool {
     let p = Period::new(T::one());
     let k = p.near_turns(gw, tw).unwrap();
     let w = if k == 0 { gw } else { p.moved(gw, k) };
-    geom_core::is_exact_zero(w - tw)
+    // `carried_far`'s question at the fixed head, on a loop run at 7 metres a turn.
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let arc = geom_core::Margin::metered_sup(w - tw, geom_core::SupSpeed::new(T::from_f64(7.0)));
+    matches!(geom_core::k_stats::decide(topo::boolean::EdgeJoinRead::OnePlace, arc, band), Ok(geom_core::Sign::Zero))
 }
 
 #[test]

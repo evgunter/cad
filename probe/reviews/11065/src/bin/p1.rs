@@ -39,7 +39,7 @@ fn main() {
         }
         println!("{k}: worst miss {:e} (names {} read on {})", worst.0, worst.2, worst.1);
         if let Curve3::Ellipse(e) = c.curve() {
-            let h = e.half_turned();
+            let Some(h) = e.half_turned() else { println!("   half_turned: None"); continue };
             println!("   Ellipse::half_turned at t vs source at t+pi: {:e}; vs source at t: {:e}",
                 h.eval_probe(0.4).distance(e.eval_probe(0.4 + std::f64::consts::PI)), h.eval_probe(0.4).distance(e.eval_probe(0.4)));
         }

@@ -7,6 +7,7 @@ edition = "2024"
 sweep = { path = "/home/user/cad/crates/sweep", features = ["test-support"] }
 topo = { path = "/home/user/cad/crates/topo", features = ["sweep-testing", "test-support"] }
 profile = { path = "/home/user/cad/crates/profile", features = ["test-support"] }
+test-utils = { path = "/home/user/cad/crates/test-utils" }
 geom = { path = "/home/user/cad/crates/geom", features = ["test-support"] }
 geom-brep = { path = "/home/user/cad/crates/geom-brep", features = ["test-support"] }
 geom-core = { path = "/home/user/cad/crates/geom-core", features = ["test-support"] }

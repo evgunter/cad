@@ -34,7 +34,7 @@ fn trial<T: AtRestPolicy + geom_brep::ScalarLanes>(t: T, spline: bool) -> String
         let witness = net.eval(T::from_f64(0.5));
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection { pair, selector: CurveSelector::Witness(witness) },
-            carrier: Curve3::Nurbs(Arc::new(net)).into(), param_start: T::zero(), param_end: T::one(),
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(net))), param_start: T::zero(), param_end: T::one(),
         };
         if let Err(e) = b.set_edge_curve(e, spec, tol) { return format!("net refused {e:?}").chars().take(300).collect(); }
     }
