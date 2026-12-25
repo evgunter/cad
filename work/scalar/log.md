@@ -3826,3 +3826,9 @@ build and takes ten seconds.
 
 - **PR 11077**, `ca8adc54f8d..385c7c54bce` read whole and accepted. A touch and a crossing are one object, the double root on the tangency's own ruling (`RuledCone::double_root`), and the point leaves with its true tangent. That mends the review's MAJOR (a touch that some members of a box have was listed as none), and at `f64` the point was up to 1.2e-4 off the place it was built on, and is 7.6e-13 off now. The witness alone is still read again at `T`, with its own row. Left: main with the slope of PR 10890, then the merge.
 - **PR 11106** (the P0 rest) opened at 12:58Z and is under a full review, frozen at `72577d7ddc9`. Its body says that the round boss's three joints no longer pass alone, and gives the other reading of Ev's decision 2 in PR 3422. Ev has been told that in chat, and has not objected so far.
+
+### 2026-12-25 13:07Z: PR 11092's count, and a main red that is ATTEMPTS' (SCALAR orchestrator)
+
+- **PR 11092**: 617 censuses of a torus's seam region in five fast sets. 607 read once, 6 twice, each a turned body, and the lane refuses 4, all in the one row that swaps two stored images on purpose. No sound body is refused or left undecided. A refusal of the lane's now reaches the user (`5146ce07e63`).
+- Its slow rows stop at a pin that main has red: a held value differs from the one derived again. The row is GREEN's and the ground is ATTEMPTS'. What our branch shows is written there: a fourth row, and PR 10891 is not the cause. The lane runs its slow rows with that one assertion off, locally and not committed.
+- **The op that joins pieces whose contact is unread** (P0, second PR): the pairs are read on the result's own faces, by solid and not by shell, at the one gate that every op passes. The shape is on `scalar/briefs`; the lane answers four points before it builds.

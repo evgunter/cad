@@ -31,3 +31,19 @@ merges of that day that touch held readings; ATTEMPTS owns both.
 
 **Done when** the merge that turned them is named, the held value and the
 derived one agree, and the three rows are green.
+
+## A fourth row, and one of the two suspects is out (2026-12-25 13:07Z, SCALAR)
+
+- `sweep`
+  `a_face_entered_for_its_side_measures_as_the_body_alone::a_hollowed_ends_sphere_face_measures_as_the_body_alone`
+  panics at the same pin on main at `661f2375e24`, at ε 1e-9. It takes 17 s,
+  so it is the cheapest of the four to bisect with. On PR 11092's branch, where
+  it was read, the backtrace ends in `SectionTable::carried`, from
+  `join::germ_section`, inside `subtract`.
+- That branch was green on it with main at `da1eed6f350`, which holds PR 10891,
+  and red with main at `30b71e616c8`. So for this row the merge is one of the
+  eight between them: PRs 11012, 11082, **10503**, 11079, 11083, 11089, 11006
+  and 11090. PR 10503 is the one that rewrote `section_table.rs` and
+  `k_stats.rs`. Not bisected further.
+- Not seen before: slow rows that cut a donut with a Boolean fail at the same
+  line (three on that branch).
