@@ -14,7 +14,7 @@ test_utils::gated_to![
 
 use geom::Surface;
 use geom_core::{Point2, Tol, Vec2};
-use profile::{Profile, ProfileLoop, SketchPlane};
+use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::finished;
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::{Body, BooleanResult, ValidationError};
