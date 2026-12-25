@@ -1326,11 +1326,11 @@ impl TwoEnds {
     /// [`EndTerm::Bare`]'s decision. Each end is read by the `f64`
     /// classifier, whose answer on a bound every scalar's is; the end that
     /// the answer rests on then takes the decision at the scalar.
-    fn bare<T: Decide>((lo, hi): (f64, f64), against: Against) -> Result<Decided, Indeterminate> {
+    fn bare<T: Decide>((lo, hi): (f64, f64), asked: Asked) -> Result<Decided, Indeterminate> {
         let lift = |b: f64| T::from_bound(HeldBound(b));
-        let sign = |x: f64| x.sign_within(against).ok().map(|d| d.sign);
+        let sign = |x: f64| x.sign_within(asked.against).ok().map(|d| d.sign);
         if lo.is_nan() || hi.is_nan() {
-            return lift(f64::NAN).sign_within(against);
+            return asked.sign(lift(f64::NAN));
         }
         match (sign(lo), sign(hi)) {
             (Some(a), Some(b)) if a == b => {
@@ -1341,11 +1341,11 @@ impl TwoEnds {
                     Sign::Zero if hi.abs() >= lo.abs() => hi,
                     Sign::Zero => lo,
                 };
-                lift(rests_on).sign_within(against)
+                asked.sign(lift(rests_on))
             }
             // Ends the wrong way round bound nothing.
-            _ if lo > hi => lift(f64::NAN).sign_within(against),
-            _ => Err(T::undecided_between((lo, hi), against)),
+            _ if lo > hi => asked.sign(lift(f64::NAN)),
+            _ => Err(T::undecided_between((lo, hi), asked.against)),
         }
     }
 
@@ -1354,9 +1354,9 @@ impl TwoEnds {
     fn less<T: Decide>(
         reading: T,
         (lo, hi): (f64, f64),
-        against: Against,
+        asked: Asked,
     ) -> Result<Decided, Indeterminate> {
-        let end = |b: f64| (reading - T::from_bound(HeldBound(b))).sign_within(against);
+        let end = |b: f64| asked.sign(reading - T::from_bound(HeldBound(b)));
         // Ends the wrong way round bound nothing, and neither does one alone.
         if lo.is_nan() || hi.is_nan() || lo > hi {
             return end(f64::NAN);
@@ -1374,7 +1374,10 @@ impl TwoEnds {
             }
             let ends = seen(&lower).hull(seen(&upper));
             let ends = ends.unwrap_or(MarginDiag::INVALID);
-            (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
+            (
+                0,
+                Err(Indeterminate::over_ends(ends, asked.against, T::WITNESS)),
+            )
         })
     }
 }
@@ -1387,9 +1390,9 @@ impl TwoEnds {
     fn scaled<T: Decide>(
         reading: T,
         (lo, hi): (f64, f64),
-        against: Against,
+        asked: Asked,
     ) -> Result<Decided, Indeterminate> {
-        let end = |b: f64| (reading * T::from_bound(HeldBound(b))).sign_within(against);
+        let end = |b: f64| asked.sign(reading * T::from_bound(HeldBound(b)));
         // Ends the wrong way round bound nothing, and neither does one alone.
         if lo.is_nan() || hi.is_nan() || lo > hi {
             return end(f64::NAN);
@@ -1416,7 +1419,10 @@ impl TwoEnds {
             }
             let ends = seen(&least).hull(seen(&longest));
             let ends = ends.unwrap_or(MarginDiag::INVALID);
-            (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
+            (
+                0,
+                Err(Indeterminate::over_ends(ends, asked.against, T::WITNESS)),
+            )
         })
     }
 }
@@ -1482,36 +1488,46 @@ impl<T, A: MissTerms> Margin<T, A> {
     }
 }
 
+/// **How a margin's terms ask a scalar for a sign**: against what, and
+/// whether for a decision or for a pick off the record.
+#[derive(Clone, Copy)]
+pub struct Asked {
+    against: Against,
+    pick: bool,
+}
+
+impl Asked {
+    /// The sign of `reading`, asked this way.
+    fn sign<T: Decide>(self, reading: T) -> Result<Decided, Indeterminate> {
+        if self.pick {
+            reading.pick_within(self.against)
+        } else {
+            reading.sign_within(self.against)
+        }
+    }
+}
+
 mod sealed {
     use super::{
-        Against, Allowance, Decide, Decided, EndTerm, HullBound, Indeterminate, MarginDiag, Sign,
+        Allowance, Asked, Decide, Decided, EndTerm, HullBound, Indeterminate, MarginDiag, Sign,
         TwoEnds, UpperBound, one_sample, seen,
     };
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
-        fn sign_of<T: Decide>(self, reading: T, against: Against)
-        -> Result<Decided, Indeterminate>;
+        fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate>;
     }
 
     impl Sealed for () {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
-            reading.sign_within(against)
+        fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate> {
+            asked.sign(reading)
         }
     }
 
     impl Sealed for Allowance {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
-            self.apply(reading).sign_within(against).map_err(|e| {
-                if self.no_smaller_bound_decides(e.margin, against.band()) {
+        fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate> {
+            asked.sign(self.apply(reading)).map_err(|e| {
+                if self.no_smaller_bound_decides(e.margin, asked.against.band()) {
                     e
                 } else {
                     e.a_split_may_decide()
@@ -1521,42 +1537,30 @@ mod sealed {
     }
 
     impl Sealed for HullBound {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
-            reading.hull_bound_within(against)
+        fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate> {
+            reading.hull_bound_within(asked.against)
         }
     }
 
     impl Sealed for TwoEnds {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
+        fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate> {
             match self.0 {
-                EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
-                EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
-                EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), against),
+                EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), asked),
+                EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), asked),
+                EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), asked),
                 // A point scalar holds no hull, and no identity with it.
                 EndTerm::Identity { lo, hi } => match T::WITNESS {
-                    crate::Witness::Exact => reading.sign_within(against),
-                    crate::Witness::Inexact => Self::bare::<T>((lo, hi), against),
+                    crate::Witness::Exact => asked.sign(reading),
+                    crate::Witness::Inexact => Self::bare::<T>((lo, hi), asked),
                 },
             }
         }
     }
 
     impl Sealed for UpperBound {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, Indeterminate> {
+        fn sign_of<T: Decide>(self, reading: T, asked: Asked) -> Result<Decided, Indeterminate> {
             one_sample(|| {
-                let read = reading.sign_within(against);
+                let read = asked.sign(reading);
                 let past = match &read {
                     Ok(d) if d.sign == Sign::Zero => return (0, read),
                     // No magnitude is negative: the reading bounds nothing.
@@ -1566,7 +1570,10 @@ mod sealed {
                 let ends = past
                     .hull(MarginDiag::value(0.0))
                     .unwrap_or(MarginDiag::INVALID);
-                (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
+                (
+                    0,
+                    Err(Indeterminate::over_ends(ends, asked.against, T::WITNESS)),
+                )
             })
         }
     }
@@ -1617,7 +1624,25 @@ impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// The classify seam's one read of a margin: its sign against
     /// the band, the bound (if any) applied.
     pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
-        self.terms.sign_of(self.reading, against.into())
+        self.terms.sign_of(
+            self.reading,
+            Asked {
+                against: against.into(),
+                pick: false,
+            },
+        )
+    }
+
+    /// [`Margin::sign_within`] for a pick off the record
+    /// ([`Decide::pick_within`]), on the same terms.
+    pub(crate) fn pick_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        self.terms.sign_of(
+            self.reading,
+            Asked {
+                against: band.into(),
+                pick: true,
+            },
+        )
     }
 }
 
@@ -4743,6 +4768,26 @@ pub trait Decide: SpanLocate {
     ///
     /// [`Decide::sign_within`]'s.
     fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        // The trait's own default: a scalar with no expression has one read.
+        self.sign_within(against)
+    }
+
+    /// **The sign of a margin that picks** ([`crate::k_stats::Pick`]):
+    /// [`Decide::sign_within`]'s readings, and at [`crate::Sym`] no
+    /// identity test. A margin whose number reads `Zero` stands so; one
+    /// whose number is undecided is read by its expression's enclosures.
+    ///
+    /// The test could answer `Zero` alone, and a pick takes a zero as it
+    /// takes an undecided margin: a tie, by the caller's rule. So a pick
+    /// answers the same without it. A decision does not, since its zero is
+    /// a finding that its caller hands on.
+    ///
+    /// A `Zero` read here is marked as asked for no proof.
+    ///
+    /// # Errors
+    ///
+    /// [`Decide::sign_within`]'s, and where it proves a zero.
+    fn pick_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         // The trait's own default: a scalar with no expression has one read.
         self.sign_within(against)
     }
