@@ -3192,3 +3192,29 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
   bullet is cut back to what `[failure]` gives, so nothing in it is a decision.
   One silence that moves with the work factor is left, where the refusal is the
   kernel's limit with a cap as its payload; it is ATREST's row that ends it.
+
+### 2026-12-25 04:57Z: PRs 10892 and 10933 are on main; PR 10970's review; the shared cap's first reports (SCALAR orchestrator)
+
+- **PR 10892 merged 04:46Z** (`f3379865eb0`): the edge's bracket is read at
+  places, and a line through measured feet enters with its row's own
+  certificate. No row closes: `restated` is left of the three, with INLANE.
+- **PR 10933 merged 04:55Z** (`4a90593d2e1`): a bound answers only the side that
+  it bounds. The P1 row is closed. Its lane goes on to the P1 row that it filed,
+  `a-margin-less-a-bound-answers-the-side-the-bound-does-not-show`: `Margin::less`
+  first, the `Held` half once PR 10934 is in. PRs 10934 and 10920 take main now,
+  in whichever order they are ready, and PR 10923 after them.
+- **PR 10970's review: APPROVE-WITH-FIXES**, no MAJOR
+  (`briefs/reports/review-pr-10970.md`, fix list @ `df190e12a5e`). A sound cup
+  with a vertex at its point passed `topo::geometric` and is now refused. I keep
+  that, since `validate_geometric` refused it already at check 7, and have the
+  text corrected. The side reader's cap charged the first piece of every edge, so
+  a sound face of over 65,536 edges was refused for its size; it should charge
+  only what is cut finer.
+- **The shared cap** (the reached-cap row's item 8): three designers' first
+  reports are in, recorded before any saw another's, and agree on the final
+  state. A cap belongs to one question and its parts share it; two questions share
+  none; the wait is the caller's stop. A second round tests one text for
+  `[failure]` (`briefs/fork-pool/` @ `9d96193ef09`). An `[ev]` PR follows, since the
+  sentence it replaces came from Ev's words. The next units need not wait: what
+  is handed down stays as it is.
+- Main's fast sets with both merges in are running here.
