@@ -161,8 +161,6 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
     EllipseTo(ArcSweep, K),
-    /// `tangent_arc_to`.
-    TangentArcTo(K),
     /// `arc_onto`.
     ArcOnto(K),
     /// `fillet`.
@@ -209,7 +207,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::ContinueTo(_) => Verb::ContinueTo,
             Self::ArcTo(_) => Verb::ArcTo,
             Self::EllipseTo(..) => Verb::EllipseTo,
-            Self::TangentArcTo(_) => Verb::TangentArcTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
             Self::Fillet => Verb::Fillet,
             Self::FilletArc(_) => Verb::FilletArc,
@@ -278,7 +275,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::ContinueTo(t) => StepForm::ContinueTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
-            Self::TangentArcTo(t) => StepForm::TangentArcTo(target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
             Self::Fillet => StepForm::Fillet,
             Self::FilletArc(a) => StepForm::FilletArc(a.map(&target)),
@@ -313,7 +309,6 @@ impl<T: Real> Step<T> {
             Self::EllipseTo {
                 winding, target, ..
             } => StepForm::EllipseTo(*winding, target.kind()),
-            Self::TangentArcTo(t) => StepForm::TangentArcTo(t.kind()),
             Self::ArcOnto(t) => StepForm::ArcOnto(t.kind()),
             Self::Fillet { .. } => StepForm::Fillet,
             Self::FilletArc { spec, .. } => StepForm::FilletArc(spec.into()),
@@ -1028,7 +1023,7 @@ fn walk_step(
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
         }
-        (_, StepForm::TangentArcTo(target) | StepForm::ArcTo(ArcForm::End(target))) => {
+        (_, StepForm::ArcTo(ArcForm::End(target))) => {
             order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.classified_close(target, Seg::Arc).map_err(order)?;
             let rounds = target != TargetKind::Point && walk.along(state);

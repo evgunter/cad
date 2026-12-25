@@ -120,17 +120,21 @@ fn the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides() {
         let fill = wedge_fill(k, da, db, r);
         let delta = if adds { fill } else { -fill };
         assert!(
-            p0.enclosure.volume.hi() - p0.enclosure.volume.lo() < 1e-12,
+            p0.enclosure.volume_bracket().hi() - p0.enclosure.volume_bracket().lo() < 1e-12,
             "{name}: the source's own enclosure is a point"
         );
-        assert_brackets(p1.enclosure.volume, p0.enclosure.volume.lo() + delta, name);
+        assert_brackets(
+            p1.enclosure.volume_bracket(),
+            p0.enclosure.volume_bracket().lo() + delta,
+            name,
+        );
         // And the SIGN is DEFINITE on whichever side this fixture is —
         // the two directions need different comparisons, and asserting
         // only the adding one would let a straddle pass on the removing
         // side (the enclosures must not overlap either way).
         if adds {
             assert!(
-                p1.enclosure.volume.lo() - p0.enclosure.volume.hi() > 0.0,
+                p1.enclosure.volume_bracket().lo() - p0.enclosure.volume_bracket().hi() > 0.0,
                 "{name}: the concave band definitely ADDS material \
                  ({:?} vs {:?})",
                 p1.enclosure.volume,
@@ -138,7 +142,7 @@ fn the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides() {
             );
         } else {
             assert!(
-                p0.enclosure.volume.lo() - p1.enclosure.volume.hi() > 0.0,
+                p0.enclosure.volume_bracket().lo() - p1.enclosure.volume_bracket().hi() > 0.0,
                 "{name}: the convex band definitely REMOVES material \
                  ({:?} vs {:?})",
                 p1.enclosure.volume,
@@ -167,7 +171,7 @@ fn the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_sca
     let p0 = topo::mass_properties(&source, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("interval props");
     assert!(
-        p0.enclosure.volume.hi() - p0.enclosure.volume.lo() < 1e-12,
+        p0.enclosure.volume_bracket().hi() - p0.enclosure.volume_bracket().lo() < 1e-12,
         "the source's own enclosure is a point"
     );
 
@@ -190,12 +194,12 @@ fn the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_sca
 
     let removed = plane_sphere_cut(1.0, r);
     assert_brackets(
-        p1.enclosure.volume,
-        p0.enclosure.volume.lo() - removed,
+        p1.enclosure.volume_bracket(),
+        p0.enclosure.volume_bracket().lo() - removed,
         "the plane-sphere hostless carve",
     );
     assert!(
-        p0.enclosure.volume.lo() - p1.enclosure.volume.hi() > 0.0,
+        p0.enclosure.volume_bracket().lo() - p1.enclosure.volume_bracket().hi() > 0.0,
         "the convex band definitely REMOVES material ({:?} below {:?})",
         p1.enclosure.volume,
         p0.enclosure.volume
