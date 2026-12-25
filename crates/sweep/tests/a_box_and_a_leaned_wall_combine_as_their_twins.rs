@@ -423,12 +423,70 @@ fn a_leaned_drawn_in_plate_combines_as_its_twin() {
 /// corner, whether the walls bow apart, as the lens's do, or one way, as the
 /// lune's.
 ///
+/// *Not yet*, at an ε of `1e-6`: three tools with a side that leaves the lens's
+/// wall within a thousandth of a radian, as in
+/// [`a_side_nearly_in_the_wall_is_undecided_within_its_bend`] (`work/lathe/a-tools-side-nearly-in-the-wall-refuses-where-its-face-crosses-it.md`).
+///
 /// Mutant: the arc left unread in `slit::conic_or_line_on`, which refuses most
 /// of what is built here.
 #[test]
 fn a_leaned_lens_combines_as_its_twin() {
-    compared(every_tool("the lens", &[LENS], LEAN), 0);
+    let shallow = [
+        "right through, along x",
+        "right through, along y",
+        "a pocket along x",
+    ];
+    let bodies = both::<f64>(&[LENS], LEAN);
+    let (near, rest): (Vec<_>, Vec<_>) = tools(LEAN, (0.8, 0.0))
+        .into_iter()
+        .partition(|t| shallow.contains(&t.0) && tol().eps() > 1e-7);
+    compared(as_their_twins("the lens", &bodies, LEAN, rest), 0);
+    for (name, planes) in near {
+        for op in 0..OPS.len() {
+            let got = combine(op, &bodies[0], &tool(&planes, LEAN));
+            assert!(
+                matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+                "{name}: {got:?}"
+            );
+        }
+    }
     compared(every_tool("the lune", &[LUNE], LEAN), 0);
+}
+
+/// **A tool's side is told from the wall only where it stands off it past the
+/// wall's bend.** A block's level edge pierces the post where the block's
+/// upright side lies almost in the wall's tangent plane. At a slope `s` a ray
+/// clears a bend of radius `L` by `s²L/4` at most, and under ε that is no side.
+///
+/// Mutants: `bend_radius_about` ten thousand times over, which builds the first;
+/// a hundredth of it, which refuses the last.
+#[test]
+fn a_side_nearly_in_the_wall_is_undecided_within_its_bend() {
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    let [vx, vy, vz] = LEAN;
+    let z = 0.42 * vz;
+    let eps = tol().eps();
+    for (clears, builds) in [(0.4, false), (400.0, true)] {
+        let slope = (4.0 * clears * eps).sqrt();
+        // The wall's normal has no part along z where the section's normal
+        // stands square to the lean, and `slope` of it a little round.
+        let square = vx.atan2(-vy);
+        let a = square + slope * vz / vx.hypot(vy);
+        let edge = a.sin() + 0.42 * vy;
+        let block = a_box((-8.0, 8.0), (-8.0, edge), (z, 8.0));
+        for (op, name) in OPS.iter().enumerate() {
+            let got = combine(op, &post, &tool(&block, LEAN));
+            let what = format!("{name}, clear by {clears} ε: {got:?}");
+            if builds {
+                assert!(got.is_ok(), "{what}");
+            } else {
+                assert!(
+                    matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+                    "{what}"
+                );
+            }
+        }
+    }
 }
 
 /// **A body of round and elliptic walls combines with boxes as its upright
@@ -488,7 +546,7 @@ fn a_body_of_round_and_elliptic_walls_combines_as_its_twin() {
             let what = format!("{name}, {what}");
             let t = topo::test_support::finished(&what, brick::<f64>(x, y, z, tol()), tol());
             let [a, b] = [0, 1].map(|k| four(&what, &bodies[k], &t));
-            adds_up(&what, &a, volume(&what, &bodies[0]), volume(&what, &t));
+            adds_up(&what, &b, volume(&what, &bodies[1]), volume(&what, &t));
             for (a, b) in a.iter().zip(&b) {
                 assert_eq!(a.cells, b.cells, "{what}: faces, edges and vertices");
                 // A leaned slice stands off the upright one by less than the
@@ -558,7 +616,10 @@ fn a_post_leaned_far_combines_as_its_twin() {
         let t = tool(&seam[0].1, FAR);
         for (op, what) in OPS.iter().enumerate() {
             let got = combine(op, &bodies[0], &t);
-            assert!(got.is_err(), "{name}, {through}, {what}: {got:?}");
+            assert!(
+                matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
+                "{name}, {through}, {what}: {got:?}"
+            );
         }
     }
 }
