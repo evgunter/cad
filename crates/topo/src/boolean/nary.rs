@@ -816,7 +816,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             let BooleanResult::Body(mut body) = judgement else {
                 return empty("pairwise judgement");
             };
-            body.lost = Vec::new();
+            body.lost = super::LostRegions::none();
             let place = judgements.len();
             judged.extend(body.verdicts.iter().map(|verdict| PairVerdict {
                 a,
@@ -1218,10 +1218,11 @@ fn lift<T: Decide + crate::AtRestPolicy>(
         })
         .collect();
     let lost = step
-        .lost
+        .naming
+        .discards
         .iter()
         .zip(step.holdings.lost_rows())
-        .map(|(lost, held)| {
+        .map(|(row, held)| {
             let Held::Faces(s) = held else {
                 return held.clone();
             };
@@ -1229,11 +1230,11 @@ fn lift<T: Decide + crate::AtRestPolicy>(
                 Err(refused) => refused,
                 Ok((exact, maybe)) if maybe.is_empty() => Held::Faces(exact),
                 Ok(c) => {
-                    let how = match lost.region().cell() {
+                    let how = match row.region {
                         RegionCell::Face(_) => RegionMeets::Area,
                         RegionCell::Line(_) => RegionMeets::Points,
                     };
-                    read(c, (lost.region(), how))
+                    read(c, (step.lost.of(row).region(), how))
                 }
             }
         })

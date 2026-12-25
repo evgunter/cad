@@ -36,7 +36,7 @@
 //! so the pass over that edge and its two ends reads all of it: along it
 //! where the two share a run ([`geom_brep::curve_face::WithEdge`]).
 //!
-//! On why the witnesses are enough: Where two regions meet in
+//! The witnesses are enough for this reason. Where two regions meet in
 //! area, their meeting is bounded by boundary of one or the other; a
 //! stretch of one face's boundary inside the other's region is a piece
 //! some cut leaves strictly inside it, and a meeting bounded only by
@@ -789,8 +789,9 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
     band: Band,
     least: &mut Option<RegionMeets>,
 ) -> Result<(), OverlapRefusal> {
-    // A line holds nothing inside it: what meets it meets its ends or its
-    // edge, which the pass over its boundary reads ([`read_boundary`]).
+    // A line has no inside for a piece's middle to lie in. What meets it is
+    // read before the pieces are: its meetings with its edge and ends, and a
+    // run along the edge ([`read_boundary`]).
     let Some((y, y_turned)) = y.sided() else {
         return Ok(());
     };

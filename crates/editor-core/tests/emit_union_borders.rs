@@ -2885,6 +2885,80 @@ fn an_edge_along_two_lost_regions_that_cross_meets_both() {
     );
 }
 
+/// `from` cut by `tool`, read as [`read_splits`] does.
+fn cut((doc, _, labels): &Members, from: RecipeNodeId, tool: RecipeNodeId) -> SplitsRead {
+    let (doc, node) = insert(
+        doc.clone(),
+        Node::Subtract {
+            from: from.into(),
+            tool: tool.into(),
+        },
+    );
+    read_splits(&doc, node, labels)
+}
+
+/// **A tool that rests on the top loses region over the top's edge**, held
+/// in the tool's sense turned. The slot `a` divides the top, and `b` rests on
+/// it north of the slot and overhangs it past `x = 3`. That part of `b`'s
+/// bottom is lost, borders one piece and touches no slot, so `p`'s wall there
+/// is not cited. Read in its own sense, the tool's bottom faces against the
+/// top, and the reading refuses.
+#[test]
+fn a_tool_resting_on_the_top_loses_its_overhang_in_the_tops_sense() {
+    let ell = vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.0),
+        (3.0, 1.0),
+        (3.0, 7.0),
+        (0.0, 7.0),
+    ];
+    let (doc, ids, labels) = labelled(
+        "a_tool_resting_on_the_top",
+        vec![
+            ("p", Mem::Prism(vec![ell], 0.0, 2.0)),
+            ("a", b((0.0, 9.0), (1.0, 2.0), (1.0, 2.0))),
+            ("b", b((1.0, 4.0), (3.0, 4.0), (2.0, 1.0))),
+        ],
+    );
+    let read: Vec<_> = [[1, 2], [2, 1]]
+        .into_iter()
+        .map(|order| {
+            let (doc, tool) = crate::fixture::union_over(doc.clone(), &order.map(|i| ids[i]));
+            let at = (doc, ids.clone(), labels.clone());
+            (order.to_vec(), cut(&at, ids[0], tool))
+        })
+        .collect();
+    assert_right(
+        "a tool resting on the top",
+        &read,
+        &[
+            ("p:z=2.00", vec![w(&["p:y=1.00+a:y=1.00"])]),
+            ("p:z=2.00+b:z=2.00", vec![w(&["a:y=2.00"])]),
+        ],
+    );
+}
+
+/// **A face divided along a line cites the walls that meet it there.** The
+/// keel `k` cuts a groove from below whose tip reaches the top along
+/// `x = 3`, so it takes no area there, and the line is all the top lost.
+#[test]
+fn a_top_parted_along_a_line_cites_the_slants_that_part_it() {
+    let at = labelled(
+        "a_top_parted_along_a_line",
+        vec![
+            ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0))),
+            (
+                "k",
+                Mem::Side(vec![(3.0, 2.0), (1.0, -1.0), (5.0, -1.0)], 7.0, 8.0),
+            ),
+        ],
+    );
+    let read = [(vec![0, 1], cut(&at, at.1[0], at.1[1]))];
+    let slants = vec![w(&["k:slant"]), w(&["k:slant"])];
+    assert_right("a keel", &read, &[("p:z=2.00", slants)]);
+}
+
 /// `members`, the first the root, each labelled.
 fn labelled(label: &'static str, members: Vec<(&'static str, Mem)>) -> Members {
     let (doc, ids) = placed(ProfileDoc::empty_derived(label, Tol::witness()), &members);

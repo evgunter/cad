@@ -2197,7 +2197,7 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
     pub(crate) fn step(
         &mut self,
         naming: &topo::BooleanNaming,
-        lost: &[topo::LostRegion<T>],
+        lost: &topo::LostRegions<T>,
         result: &topo::Body<T>,
         holdings: &'l topo::Holdings,
     ) -> Result<(), NamingError> {

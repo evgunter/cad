@@ -66,7 +66,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Band, Decide, Real};
-use topo::{Body, Cell, EdgeKey, FaceKey, LostRegion, Provenance, VertexKey};
+use topo::{Body, Cell, EdgeKey, FaceKey, LostRegion, LostRegions, Provenance, VertexKey};
 
 use super::discriminate::NameRead;
 use super::emit::{NamingError, edge_ends, face_half_edges};
@@ -170,7 +170,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     pub(crate) fn record(
         &mut self,
         naming: &topo::BooleanNaming,
-        lost: &[LostRegion<T>],
+        lost: &LostRegions<T>,
         body: &Body<T>,
         mut parents_of: impl FnMut(usize) -> Result<BTreeSet<K>, NamingError>,
     ) -> Result<(), NamingError> {
@@ -192,11 +192,6 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                  constructors)"
             ),
         }
-        assert_eq!(
-            lost.len(),
-            naming.discards.len(),
-            "a boolean keeps the region of each discard row"
-        );
         let settler = naming.settler(body);
         // A bordered stretch settles on a seam edge: the zip made the
         // kept face's section edge one edge with the wall's. A stretch
@@ -385,7 +380,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 .map(|k| (self.records, row.operand, k))
                 .collect();
             self.discards.push(Discard {
-                region: lost[place].clone(),
+                region: lost.of(row),
                 along: r.along,
                 seams: r.seams,
                 whole: r.whole,
@@ -539,10 +534,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 stretches.entry(seam).or_default().push((i, own));
             }
         }
-        let mut open: Option<NamingError> = None;
-        // Each boundary edge's regions: the region, the boundary, the wall
-        // across, and whether the answer is decided.
-        let mut borders: Vec<(usize, usize, FaceKey, bool)> = Vec::new();
+        let mut answers = Answers::new();
         for (p, hes) in boundaries.iter().enumerate() {
             for &he in hes {
                 let (edge, across) = edge_and_across(body, he);
@@ -553,63 +545,32 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                         if beside.get(&i) == Some(&true) {
                             continue;
                         }
-                        match runs_beside(body, edge, self.discards[i].region.body(), own, band) {
-                            Ok(true) => {
-                                beside.insert(i, true);
-                            }
-                            Ok(false) => {}
-                            Err(e @ NamingError::Escalated { .. }) => {
-                                beside.insert(i, false);
-                                open.get_or_insert(e);
-                            }
-                            Err(e) => failed = Err(e),
+                        let region = self.discards[i].region.body();
+                        let runs = runs_beside(body, edge, region, own, band);
+                        if let Err(e) = answers.beside(&mut beside, i, runs) {
+                            failed = Err(e);
                         }
                     }
                     false
                 });
                 failed?;
-                borders.extend(beside.into_iter().map(|(i, sure)| (i, p, across, sure)));
+                let borders = beside.into_iter().map(|(i, sure)| (i, p, across, sure));
+                answers.borders.extend(borders);
             }
         }
-        let mut link = LeastRoot::new();
-        let mut maybe = Vec::new();
         for (n, &i) in mine.iter().enumerate() {
-            link.insert(i);
+            answers.link.insert(i);
             for &j in mine.iter().take(n) {
-                if link.root(i) == link.root(j) {
+                if answers.link.root(i) == answers.link.root(j) {
                     continue;
                 }
                 let [a, b] = [i, j].map(|i| self.discards[i].region.region());
-                match topo::region_meeting(a, b, band)
-                    .and_then(|met| met.at_least(topo::RegionMeets::Points))
-                {
-                    Ok(true) => link.join(i, j),
-                    Ok(false) => {}
-                    Err(refusal) => maybe.push((i, j, refusal)),
-                }
+                let touch = topo::region_meeting(a, b, band)
+                    .and_then(|met| met.at_least(topo::RegionMeets::Points));
+                answers.touch(i, j, touch);
             }
         }
-        let mut read = |link: &LeastRoot<usize>, all: bool| {
-            let met = borders
-                .iter()
-                .filter(|&&(.., sure)| sure || all)
-                .map(|&(i, p, across, _)| (link.root(i), p, across))
-                .collect();
-            dividing(met, boundaries.len(), &mut wall)
-        };
-        let least = read(&link, false)?;
-        for &(i, j, _) in &maybe {
-            link.join(i, j);
-        }
-        if read(&link, true)? == least {
-            return Ok(least);
-        }
-        let unread = |(_, _, refusal)| NamingError::LostRegionsUnread(refusal);
-        Err(open
-            .or_else(|| maybe.into_iter().next().map(unread))
-            .unwrap_or_else(|| {
-                unreachable!("the walls differ by an answer left open, and none was")
-            }))
+        answers.walls(boundaries.len(), &mut wall)
     }
 
     /// The discards whose lost region held area of `parent`.
@@ -810,6 +771,103 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     }
 }
 
+/// **What was answered of a parent's lost regions**, and what was left open
+/// ([`Obstacles::plane_walls`]).
+struct Answers {
+    /// Each region that borders a boundary edge: the region, the boundary,
+    /// the wall across, and whether that is decided.
+    borders: Vec<(usize, usize, FaceKey, bool)>,
+    /// The first answer left open on a border.
+    open: Option<NamingError>,
+    /// The regions, joined where two are known to touch.
+    link: LeastRoot<usize>,
+    /// Each two of which it is open whether they touch.
+    maybe: Vec<(usize, usize, topo::OverlapRefusal)>,
+}
+
+impl Answers {
+    fn new() -> Self {
+        Self {
+            borders: Vec::new(),
+            open: None,
+            link: LeastRoot::new(),
+            maybe: Vec::new(),
+        }
+    }
+
+    /// Takes whether a stretch of region `i` runs beside one boundary edge
+    /// into `beside`, that edge's regions so far with whether each is
+    /// decided.
+    ///
+    /// # Errors
+    ///
+    /// An answer that failed for another reason than its band.
+    fn beside(
+        &mut self,
+        beside: &mut BTreeMap<usize, bool>,
+        i: usize,
+        runs: Result<bool, NamingError>,
+    ) -> Result<(), NamingError> {
+        match runs {
+            Ok(true) => {
+                beside.insert(i, true);
+            }
+            Ok(false) => {}
+            Err(e @ NamingError::Escalated { .. }) => {
+                beside.entry(i).or_insert(false);
+                self.open.get_or_insert(e);
+            }
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+
+    /// Takes whether regions `i` and `j` touch.
+    fn touch(&mut self, i: usize, j: usize, touch: Result<bool, topo::OverlapRefusal>) {
+        match touch {
+            Ok(true) => self.link.join(i, j),
+            Ok(false) => {}
+            Err(refusal) => self.maybe.push((i, j, refusal)),
+        }
+    }
+
+    /// The walls of each of `boundaries` boundaries, read with every open
+    /// answer taken for no and with every one taken for yes.
+    ///
+    /// # Errors
+    ///
+    /// The first open answer's, where the two differ.
+    fn walls<W: Ord + Clone>(
+        mut self,
+        boundaries: usize,
+        wall: &mut impl FnMut(FaceKey) -> Result<W, NamingError>,
+    ) -> Result<Vec<BTreeSet<W>>, NamingError> {
+        let mut read = |link: &LeastRoot<usize>, all: bool| {
+            let met = self
+                .borders
+                .iter()
+                .filter(|&&(.., sure)| sure || all)
+                .map(|&(i, p, across, _)| (link.root(i), p, across))
+                .collect();
+            dividing(met, boundaries, wall)
+        };
+        let least = read(&self.link, false)?;
+        for &(i, j, _) in &self.maybe {
+            self.link.join(i, j);
+        }
+        if read(&self.link, true)? == least {
+            return Ok(least);
+        }
+        let unread = |(_, _, refusal)| NamingError::LostRegionsUnread(refusal);
+        Err(self
+            .open
+            .or_else(|| self.maybe.into_iter().next().map(unread))
+            .unwrap_or_else(|| {
+                unreachable!("the walls differ by an answer left open, and none was")
+            }))
+    }
+}
+
 /// The walls of each of the first `counted` boundaries, out of `met`: each
 /// obstacle, the boundary it borders and the face across there. An
 /// obstacle divides where it borders two or more.
@@ -888,7 +946,8 @@ fn group<W: Ord, I: Copy>(walls: Vec<BTreeSet<W>>, items: &[I]) -> BTreeMap<Vec<
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use super::Obstacles;
+    use super::{Answers, Obstacles};
+    use crate::names::NamingError;
     use geom_core::{Band, Tol};
     use std::collections::BTreeSet;
     use topo::test_support::{brick, finished, prism_z};
@@ -905,6 +964,76 @@ mod tests {
         obstacles.split_from.extend([(e1, e2), (e2, e1)]);
         let mut seen = BTreeSet::new();
         obstacles.up_lineage(&topo::Body::<f64>::new(), e1, |up| !seen.insert(up));
+    }
+
+    fn face(i: u64) -> FaceKey {
+        slotmap::KeyData::from_ffi((1 << 32) | i).into()
+    }
+
+    /// An answer in band.
+    fn in_band() -> NamingError {
+        NamingError::Escalated {
+            source: geom_core::Indeterminate {
+                margin: geom_core::MarginDiag::INVALID,
+                band: Band::new(1e-9, 1e-6).unwrap(),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                terminal_sliver: false,
+            },
+        }
+    }
+
+    /// The walls of two boundaries: region 0 borders both, across faces 1 and
+    /// 2, and region 1 borders the second, across face `last`. `runs` is what
+    /// was read of region 1's border, and `touch` of whether the two regions
+    /// touch.
+    fn walls_of(
+        last: u64,
+        runs: Result<bool, NamingError>,
+        touch: Result<bool, topo::OverlapRefusal>,
+    ) -> Result<Vec<Vec<FaceKey>>, NamingError> {
+        let mut answers = Answers::new();
+        for (i, p, across, runs) in [(0, 0, 1, Ok(true)), (0, 1, 2, Ok(true)), (1, 1, last, runs)] {
+            let mut beside = std::collections::BTreeMap::new();
+            answers.beside(&mut beside, i, runs)?;
+            let borders = beside
+                .into_iter()
+                .map(|(i, sure)| (i, p, face(across), sure));
+            answers.borders.extend(borders);
+        }
+        answers.link.insert(0);
+        answers.link.insert(1);
+        answers.touch(0, 1, touch);
+        let walls = answers.walls(2, &mut |f| Ok::<_, NamingError>(f))?;
+        Ok(walls.into_iter().map(|w| w.into_iter().collect()).collect())
+    }
+
+    /// **An open answer refuses exactly where it decides a wall.** No body is
+    /// known that leaves one open where it does: a kernel step reads the two
+    /// solids closer than that first, and refuses. So the answers are given.
+    #[test]
+    fn an_open_answer_refuses_where_it_decides_a_wall_and_nowhere_else() {
+        let open = || Err(topo::OverlapRefusal::OppositeSenses);
+        let [one, two, three] = [1, 2, 3].map(face);
+        let apart = vec![vec![one], vec![two]];
+        let joined = vec![vec![one], vec![two, three]];
+        assert_eq!(walls_of(3, Ok(true), Ok(false)).unwrap(), apart);
+        assert_eq!(walls_of(3, Ok(true), Ok(true)).unwrap(), joined);
+        // Whether the two touch decides wall 3, and so does whether region 1
+        // borders the boundary there, once they do.
+        assert!(matches!(
+            walls_of(3, Ok(true), open()),
+            Err(NamingError::LostRegionsUnread(_))
+        ));
+        assert!(matches!(
+            walls_of(3, Err(in_band()), Ok(true)),
+            Err(NamingError::Escalated { .. })
+        ));
+        // Either is open beside another answer that settles it: the regions
+        // are apart, or the border is not there, or its wall is cited anyway.
+        assert_eq!(walls_of(3, Err(in_band()), Ok(false)).unwrap(), apart);
+        assert_eq!(walls_of(3, Ok(false), open()).unwrap(), apart);
+        assert_eq!(walls_of(2, Ok(true), open()).unwrap(), apart);
+        assert_eq!(walls_of(2, Err(in_band()), Ok(true)).unwrap(), apart);
     }
 
     /// **The order the discards are read in shows in no wall.** Two blocks

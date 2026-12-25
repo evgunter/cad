@@ -62,7 +62,7 @@ pub struct BooleanRecord<T: Real> {
     /// area it holds.
     pub holdings: topo::Holdings,
     /// The region each discard row of [`Self::naming`] lost.
-    pub lost: Vec<topo::LostRegion<T>>,
+    pub lost: topo::LostRegions<T>,
 }
 
 /// **What the split produced**: its two sides, each a body or the

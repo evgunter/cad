@@ -34,8 +34,7 @@ use crate::live::FaceView;
 use super::overlap::{CarrierRegion, RegionCell};
 use super::{BooleanError, BooleanOp, Operand};
 
-/// **A region a boolean lost**, one per discard row and in the rows' order
-/// (`BooleanBody::lost`): the discarded face in its operand's clone as the
+/// **A region a boolean lost**, a discard row's ([`LostRegions::of`]): the discarded face in its operand's clone as the
 /// cuts left it, before any discard, zip, merge or join; or, where the
 /// result divided a face along an edge lying in it, that edge as the
 /// parting left it.
@@ -47,15 +46,6 @@ pub struct LostRegion<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> LostRegion<T> {
-    /// The line `edge` of `body`.
-    pub(super) fn line(body: Arc<Body<T>>, edge: EdgeKey) -> Self {
-        Self {
-            body,
-            cell: RegionCell::Line(edge),
-            turned: false,
-        }
-    }
-
     /// The body it stands in, whose keys each stretch's own edge is in
     /// ([`LostStretch::edge`]).
     #[must_use]
@@ -72,33 +62,69 @@ impl<T: geom_core::Real> LostRegion<T> {
     }
 }
 
-/// The region of each of `discards`, faces of `clones`, A's then B's, which
-/// `op` discarded.
-///
-/// # Panics
-///
-/// Where a row's operand has no clone.
-pub(super) fn lost_regions<T: geom_core::Real>(
-    op: BooleanOp,
-    discards: &[DiscardRow],
-    clones: [Option<&Arc<Body<T>>>; 2],
-) -> Vec<LostRegion<T>> {
-    discards
-        .iter()
-        .map(|row| {
-            let Some(body) = clones[row.operand.index()] else {
-                unreachable!(
-                    "{:?} lost face {:?} and kept no clone",
-                    row.operand, row.face
-                )
-            };
-            LostRegion {
-                body: Arc::clone(body),
-                cell: RegionCell::Face(row.face),
-                turned: op.holds_turned(row.operand),
-            }
-        })
-        .collect()
+/// **The regions a boolean lost** (`BooleanBody::lost`): the bodies they
+/// stand in. A discard row names its own region there
+/// ([`DiscardRow::region`]), so a region is read by its row
+/// ([`Self::of`]) and by no place in a list.
+#[derive(Clone, Debug)]
+pub struct LostRegions<T: geom_core::Real> {
+    /// Each operand's clone as the cuts left it, A's then B's, with whether
+    /// the result holds its faces turned, where a row lost a face of it.
+    operands: [Option<(Arc<Body<T>>, bool)>; 2],
+    /// The result as the parting left it, where a row lost a line of it.
+    parted: Option<Arc<Body<T>>>,
+}
+
+impl<T: geom_core::Real> LostRegions<T> {
+    /// No region: of an operation that discarded nothing, or whose rows'
+    /// regions nobody reads.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self {
+            operands: [None, None],
+            parted: None,
+        }
+    }
+
+    /// The regions of `discards`, which `op` lost: `clone_of` gives an
+    /// operand's clone, asked once of each operand that lost a face, and
+    /// `parted` is the body the lines stand in, where there are any.
+    pub(super) fn new(
+        op: BooleanOp,
+        discards: &[DiscardRow],
+        mut clone_of: impl FnMut(Operand) -> Body<T>,
+        parted: Option<Arc<Body<T>>>,
+    ) -> Self {
+        let operands = [Operand::A, Operand::B].map(|operand| {
+            discards
+                .iter()
+                .any(|d| d.operand == operand && matches!(d.region, RegionCell::Face(_)))
+                .then(|| (Arc::new(clone_of(operand)), op.holds_turned(operand)))
+        });
+        Self { operands, parted }
+    }
+
+    /// The region that `row`, a discard row of the same boolean, lost.
+    ///
+    /// # Panics
+    ///
+    /// Where these are not the regions of `row`'s boolean, or it kept none
+    /// (an n-ary run's pairwise judgement).
+    #[must_use]
+    pub fn of(&self, row: &DiscardRow) -> LostRegion<T> {
+        let stands_in = match row.region {
+            RegionCell::Face(_) => self.operands[row.operand.index()].clone(),
+            RegionCell::Line(_) => self.parted.clone().map(|body| (body, false)),
+        };
+        let Some((body, turned)) = stands_in else {
+            unreachable!("no body was kept for the region of {row:?}")
+        };
+        LostRegion {
+            body,
+            cell: row.region,
+            turned,
+        }
+    }
 }
 
 /// One stretch of a lost region's boundary along which it bordered a face
@@ -124,6 +150,9 @@ pub struct DiscardRow {
     /// `face_fragments_a`/`face_fragments_b` for the operand face it is
     /// a fragment of.
     pub face: FaceKey,
+    /// The region it lost, as a cell of the body the region stands in
+    /// ([`LostRegions::of`]): the face, or the line it was divided along.
+    pub region: RegionCell,
     /// Each stretch along which it bordered a face the result KEPT:
     /// the kept side's two end vertices, in result keys before the
     /// zip's splits per cone, its fusions, the output stage's join and
@@ -294,6 +323,7 @@ pub(super) fn discard_row<T: geom_core::Real>(
     let mut row = DiscardRow {
         operand,
         face: face.key(),
+        region: RegionCell::Face(face.key()),
         bordered: Vec::new(),
         bordered_through: Vec::new(),
         boundary_chains: Vec::new(),

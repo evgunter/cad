@@ -254,10 +254,10 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// operand A at place 0 and B at place 1, read from the naming's
     /// records ([`Holdings::of_records`]).
     pub holdings: Holdings,
-    /// The region each discard row of [`Self::naming`] lost, in row order
-    /// ([`super::LostRegion`]). An n-ary run's pairwise judgement keeps
-    /// none ([`super::NaryJudgement`]).
-    pub lost: Vec<super::LostRegion<T>>,
+    /// The region each discard row of [`Self::naming`] lost, read by its
+    /// row ([`super::LostRegions::of`]). An n-ary run's pairwise judgement
+    /// keeps none ([`super::NaryJudgement`]).
+    pub lost: super::LostRegions<T>,
 }
 
 impl<T: AtRestPolicy> BooleanBody<T> {
@@ -1517,9 +1517,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let [mut face_fragments_a, face_fragments_b] =
         pass.face_divisions([&connected.a_fragments, &connected.b_fragments])?;
     let mut discards = fin.discards;
-    let clones = [fin.clone_a, fin.clone_b].map(Arc::new);
-    let mut lost = super::discard::lost_regions(op, &discards, clones.each_ref().map(Some));
-    lost.extend(lines_lost(&parted, lines));
     name_parted(
         &parted,
         &mut graft_faces,
@@ -1528,6 +1525,13 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &mut vertex_merges,
         &mut discards,
     )?;
+    let mut clones = [Some(fin.clone_a), Some(fin.clone_b)];
+    let clone_of = |operand: Operand| {
+        clones[operand.index()]
+            .take()
+            .unwrap_or_else(|| unreachable!("each operand's clone is asked for once"))
+    };
+    let lost = super::LostRegions::new(op, &discards, clone_of, lines);
     let naming = BooleanNaming {
         a_keys: OperandKeys::Direct,
         b_keys: OperandKeys::Grafted,
@@ -1611,6 +1615,7 @@ fn name_parted(
         discards.push(super::DiscardRow {
             operand,
             face,
+            region: super::RegionCell::Line(p.kept),
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
@@ -1631,34 +1636,19 @@ fn divided_body<T: Real>(parted: &[super::slit::Parted], body: &Body<T>) -> Opti
         .then(|| Arc::new(body.clone()))
 }
 
-/// The line each parting of `parted` that divided a face lost, in the
-/// order [`name_parted`] rows them, standing in `body`
-/// ([`divided_body`]).
-fn lines_lost<T: Real>(
-    parted: &[super::slit::Parted],
-    body: Option<Arc<Body<T>>>,
-) -> impl Iterator<Item = super::LostRegion<T>> {
-    parted
-        .iter()
-        .filter(|p| p.divided.is_some())
-        .zip(body.into_iter().cycle())
-        .map(|(p, body)| super::LostRegion::line(body, p.kept))
-}
-
-/// The region of each of `discards`, a containment fallback's, in the
-/// reduction's clones as its cuts left them.
+/// The regions of `discards`, a containment fallback's, in the reduction's
+/// clones as its cuts left them and in `parted` ([`divided_body`]).
 fn fallback_lost<T: Decide + AtRestPolicy>(
     op: BooleanOp,
     red: &BooleanReduction<T>,
     discards: &[super::DiscardRow],
-) -> Vec<super::LostRegion<T>> {
-    let clones = [(Operand::A, &red.a), (Operand::B, &red.b)].map(|(operand, clone)| {
-        discards
-            .iter()
-            .any(|d| d.operand == operand)
-            .then(|| Arc::new(clone.clone()))
-    });
-    super::discard::lost_regions(op, discards, clones.each_ref().map(Option::as_ref))
+    parted: Option<Arc<Body<T>>>,
+) -> super::LostRegions<T> {
+    let clone_of = |operand| match operand {
+        Operand::A => red.a.clone(),
+        Operand::B => red.b.clone(),
+    };
+    super::LostRegions::new(op, discards, clone_of, parted)
 }
 
 /// **The output stage's merge and join, again after the parting**
@@ -9706,8 +9696,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let mut cone_splits =
                 crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
             let mut vertex_merges = Fusions::new(crate::lineage::LineageRows::Fusions);
-            let mut lost = fallback_lost(op, red, &discards);
-            lost.extend(lines_lost(&parted, lines));
             name_parted(
                 &parted,
                 &mut graft_faces,
@@ -9716,6 +9704,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut vertex_merges,
                 &mut discards,
             )?;
+            let lost = fallback_lost(op, red, &discards, lines);
             let naming = BooleanNaming {
                 a_keys: OperandKeys::Direct,
                 b_keys: OperandKeys::Grafted,
@@ -10104,7 +10093,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
             ..BooleanNaming::default()
         },
     };
-    let lost = fallback_lost(op, red, &naming.discards);
+    let lost = fallback_lost(op, red, &naming.discards, None);
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         lost,

@@ -27,9 +27,16 @@ So both faults that the planes had are still open there, silently:
 - two lost regions that meet under a third member share no cell, and are two
   obstacles.
 
-No fixture shows either on a curved carrier yet. The planar shapes that did are
-pinned in `emit_union_borders`, and a cylinder's or a cone's wall in place of the
-top is where to look first.
+One shape shows a wrong table on a cylinder's wall, on main as well. It was found
+by the review of PR 10872. A union of three, boxes written `[x] × [y] × [z]`:
+
+- a cylinder of radius 3.2 about `(3,3)`, `z` in `[0,2]`;
+- `a` = `[5,6] × [5,13] × [0,3]`;
+- `b` = `[5,9] × [1,2] × [0,3]`.
+
+In 2 of 6 member orders the pieces of the cylinder's wall cite its bottom as well.
+The planar shapes that showed each fault are pinned in `emit_union_borders`, and
+the same shapes on a cylinder's or a cone's wall are where to look for the rest.
 
 ## What stands in the way
 
@@ -44,5 +51,6 @@ top is where to look first.
   contact. It needs a design of its own (round 3 of
   `analysis/design-fork/borders-joined-edge`).
 
-`touches`, `meets`, `whole`, `bounds` and the seam grouping go with the last
+`plane_walls` and `walls` are two readers of one rule, and this row is what ends
+that: `touches`, `meets`, `whole`, `bounds` and the seam grouping go with the last
 reader of them.
