@@ -418,6 +418,22 @@ fn a_corner_is_one_meeting_whichever_way_its_edges_run() {
     );
 }
 
+/// **A listed meeting's gap is the three zeros it was listed within, and not
+/// what a box reads there**: a rail bent hard beside a side whose length moves
+/// by a fifth of itself, at a drive's scalar, and one over a hundredth at bare
+/// `Interval`, where the gap at the corner reads as wide as the box. Red where
+/// the gap is measured there, which leaves the walk halving until its budget
+/// is spent.
+#[test]
+fn a_corners_gap_is_what_it_was_listed_within() {
+    corners(&[0.0], &[[0.4, 0.9, 0.05]], &[3.0], &[0.1]);
+    let met = corner(
+        Interval::from_bounds(0.49, 0.51),
+        (0.5, [0.0, 0.0, 1.0], 1.0),
+    );
+    assert_eq!(met, Ok(vec![true]));
+}
+
 /// How many meetings a straight cubic 0.3 m long has with a line at `Interval`,
 /// on point data: from `x` along `u`, the line's `x` at `on` metres along it.
 fn straight_cubic_on_a_line(on: f64, sine: f64, lift: f64) -> Result<usize, String> {

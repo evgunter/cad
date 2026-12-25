@@ -2128,6 +2128,34 @@ mod tests {
         );
     }
 
+    /// **Two splines joined end to end read their joint's window one-sided**,
+    /// and meet there alone. Two straight degree-2 splines run along `y = 0`,
+    /// the first from `(−0.3, 0, 0)` to the joint at the origin and the second
+    /// on from there to `(0.3, 0, 0)`, each with its middle control point off
+    /// the chord's middle so that its parameter is not arc length. At the
+    /// joint the tangents are parallel, so the two-sided sine is zero and its
+    /// basin (`PairWalkRead::Basin`) cannot prove. The half-tangents pointing
+    /// into the spans part by `180°`, so the one-sided sine is `1`, and the
+    /// window bounds a reach. Red where nothing reads one-sided.
+    #[test]
+    fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
+        use geom_core::spline::{KnotVector, Knots};
+        let straight = |from: f64, to: f64| {
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let net = [from, from + (to - from) * 0.3, to].map(|x| Point3::new(x, 0.0, 0.0));
+            let net = geom::NurbsCurve3::new(Knots::from(knots), net.to_vec(), vec![1.0; 3]);
+            Curve3::Nurbs(std::sync::Arc::new(net.unwrap()))
+        };
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (a, b) = (straight(-0.3, 0.0), straight(0.0, 0.3));
+        let (a, b) = (Span::new(&a, (0.0, 1.0)), Span::new(&b, (0.0, 1.0)));
+        let reach =
+            reach_covers_its_pairs((&a, (0.99, 1.0), 1.0), (&b, (0.0, 0.01), 0.0), band, 1000);
+        assert!(reach.is_finite(), "the one-sided window bounds its reach");
+        let met = super::meet(&a, &b, band).unwrap();
+        assert!(met.points.len() == 1, "one meeting, the joint: {met:?}");
+    }
+
     /// **A stop decides its polished pair no angle**: the lowest point of
     /// `y = x²` against a line half the band's zero under it, read through
     /// the stop's own composition ([`read_polished`]), is one meeting whose
