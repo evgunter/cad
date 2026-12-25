@@ -1654,7 +1654,7 @@ fn rb_edges(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> Vec<String
                 Entry::Unique(_) => "one",
                 _ => "TIED",
             };
-            format!("{kind} {:?} {:?}", n.path, n.qual)
+            format!("{kind} {:?} {:?}", n.kind, n.path)
         })
         .collect()
 }

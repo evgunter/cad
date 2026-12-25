@@ -6,11 +6,12 @@
 
 use geom_brep::Convexity;
 use geom_core::{Point2, Tol};
-use profile::ProfileLoop;
+use profile::{ProfileLoop, RawLoop};
 use sweep::test_support::stacked_at;
 use sweep::{LoftError, LoftMatch, Lofted, MatchError, SkinError, loft_body};
 
 type P = [f64; 2];
+type V = [f64; 3];
 
 fn sub(a: P, b: P) -> P {
     [a[0] - b[0], a[1] - b[1]]
@@ -512,7 +513,6 @@ fn rb_smooth_seams_at_size() {
     done();
 }
 
-type V = [f64; 3];
 fn d3(a: V, b: V) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -718,7 +718,7 @@ fn rb_downstream() {
     }
     match topo::shell(&body, 0.2, tol, geom_core::WorkAllowance::ONE) {
         Ok(_) => println!("[down] shell: ok"),
-        Err(e) => println!("[down] shell: {e}"),
+        Err(e) => println!("[down] shell: {}", short(&e)),
     }
     // A cut whose plane passes through the turns themselves.
     for k in 0..2 {
@@ -742,7 +742,7 @@ fn rb_downstream() {
                 println!("[down] cut at the turn {k}: {:?}", m.enclosure.volume);
             }
             Ok(_) => println!("[down] cut at the turn {k}: another result"),
-            Err(e) => println!("[down] cut at the turn {k}: {e}"),
+            Err(e) => println!("[down] cut at the turn {k}: {}", short(&e)),
         }
     }
     done();
