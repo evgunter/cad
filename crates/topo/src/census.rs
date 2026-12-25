@@ -15684,17 +15684,19 @@ fn dives_in<T: geom_brep::ScalarLanes>(
 /// two consecutive cuts of it** ([`ef_cuts`]), one question of the reader
 /// door (`CensusRead::CellHeld`). No boundary of the face crosses the edge
 /// between the two cuts, so whatever places one point there answers: the
-/// stretch's middle, else an end of it or the point half way on to a cut,
-/// strictly in the face or out of it, else the way the edge leaves a boundary
-/// edge crossing it at a cut ([`leaves_inward`]). A shallow edge that leaves a
-/// side at a few degrees has its middle in the band of that side, and is clear
-/// of it farther on.
+/// stretch's middle, else a point half way on from it to a cut, else an end of
+/// the stretch strictly in the face or out of it, else the way the edge leaves
+/// a boundary edge crossing it at a cut ([`leaves_inward`]). A point strictly
+/// between the cuts that is on the boundary says that the edge runs along it
+/// there, and is not in the face; an end may be the cut. A shallow edge that
+/// starts at a corner, or leaves a side at a few degrees, has its middle in the
+/// band of the corner or of the side, and is clear of it farther on.
 ///
-/// That point may stand off the plane, and answers for the stretch all the same.
-/// It is no more than some six zeros off, half way from where the zero ends to
-/// where the edge is decided off the plane. A side that the edge crosses short of
-/// it is crossed no farther off, and there [`ef_cuts`] has it as a cut, or has
-/// refused on it in band. It is not the cut itself, short of which a side
+/// The point farther on may stand off the plane, and answers for the stretch all
+/// the same. It is no more than some six zeros off, half way to where the edge is
+/// decided off the plane. A side that the edge crosses short of it is crossed no
+/// farther off, and there [`ef_cuts`] has it as a cut, or has refused on it in
+/// band. It is not the cut itself, short of which a side
 /// crossed nearly at the band's edge may be no cut.
 ///
 /// Where the face is so narrow about the edge that all of it
@@ -15713,16 +15715,17 @@ fn cell_held<T: geom_brep::ScalarLanes>(
     errors: &PairFindings,
 ) -> Result<bool, PairFindings> {
     enum Reading<T> {
-        Middle,
-        At(T),
+        Between(T),
+        End(T),
         Leaves(Cut<T>, T),
     }
+    let middle = geom::mid_param(run.0, run.1);
     let readings = [
-        Reading::Middle,
-        Reading::At(run.0),
-        Reading::At(run.1),
-        Reading::At(geom::mid_param(lo.s, run.0)),
-        Reading::At(geom::mid_param(run.1, hi.s)),
+        Reading::Between(middle),
+        Reading::Between(geom::mid_param(middle, hi.s)),
+        Reading::Between(geom::mid_param(lo.s, middle)),
+        Reading::End(run.0),
+        Reading::End(run.1),
         Reading::Leaves(lo, run.1),
         Reading::Leaves(hi, run.0),
     ];
@@ -15736,11 +15739,9 @@ fn cell_held<T: geom_brep::ScalarLanes>(
             contain(body, f.plane(), foot, band, &mut unread)
         };
         let held = match reading {
-            Reading::Middle => {
-                place(geom::mid_param(run.0, run.1)).map(|at| at == FaceContainment::In)
-            }
-            // On the boundary, or in its band, such a point says nothing.
-            Reading::At(s) => match place(s) {
+            Reading::Between(s) => place(s).map(|at| at == FaceContainment::In),
+            // On the boundary, or in its band, an end says nothing.
+            Reading::End(s) => match place(s) {
                 Some(FaceContainment::In) => Some(true),
                 Some(FaceContainment::Out) => Some(false),
                 Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => None,

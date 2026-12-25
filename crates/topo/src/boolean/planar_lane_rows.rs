@@ -1336,28 +1336,39 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
 /// up along it, and crosses the box's bottom edge there. A tall slab across the
 /// box, flush with its bottom, takes that edge's record to the merged bottom,
 /// and the carry asks whether the ridge lies in it: it touches it at a point of
-/// its side. The union builds, with the ridge's bar beside both.
+/// its side, or at the corner where the slab's side `x = 0.4` leaves it. The
+/// union builds, with the ridge's bar beside both.
 ///
 /// Red, `CarryRefused`, where the ridge near that point is placed by its
-/// distance in space from the side below it (a sine of `0.05`), and where each
-/// half of its stretch there is a length in band (`0.15`).
+/// distance in space from the side below it (a sine of `0.05`), where each half
+/// of its stretch there is a length in band (`0.15`), and at the corner where
+/// its middle alone places what rests (`0.08`).
 #[test]
 fn a_shallow_ridge_flush_with_a_side_is_carried_through_a_union() {
     use crate::test_support_fixtures::brick;
     let tol = Tol::witness();
-    for sine in [0.05, 0.15] {
+    // The sine, where the ridge crosses, and how high its bar stands over it.
+    for (sine, at, top) in [(0.05, 0.65, 0.06), (0.15, 0.65, 0.06), (0.08, 0.4, 0.005)] {
         let along = Vec3::new(1.0, 0.0, sine).normalize();
-        let bottom = 1.0 - 0.15 * sine;
-        let start = Vec3::new(0.5, 1.0, 1.0 - 0.25 * sine);
-        let bar = bar(start, along, [(0.0, 0.0), (-0.1, 0.06), (-0.1, -0.06)], 0.5);
+        let bottom = 1.0;
+        let start = Vec3::new(at - 0.15, 1.0, bottom - 0.15 * sine);
+        let section = [(0.0, 0.0), (-0.1, top), (-0.1, -0.1)];
+        let bar = bar(start, along, section, 0.5);
         let block = brick::<f64>((-0.5, 1.3), (1.0, 1.6), (bottom, 2.2), tol);
         let slab = brick::<f64>((0.2, 0.4), (-1.0, 3.0), (bottom, 2.5), tol);
         let [bar, block, slab] =
             [bar, block, slab].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
         let both = crate::union(&block, &bar, tol).unwrap();
         let all = held(crate::union(&both.body().unwrap().body, &slab, tol));
-        let (high, over) = (2.2 - bottom, 2.5 - bottom);
-        let owed = 1.8 * 0.6 * high + 0.2 * 4.0 * over - 0.2 * 0.6 * high + 0.5 * 0.006;
+        // Where the ridge crosses at the slab's side, the bar's top is over the
+        // bottom a little before that: a wedge of the bar is in the slab too.
+        let lap = if at > 0.4 {
+            0.0
+        } else {
+            0.1 * top.powi(2) * (1.0 + sine * sine) / (6.0 * sine)
+        };
+        let owed =
+            1.8 * 0.6 * 1.2 + 0.2 * 4.0 * 1.5 - 0.2 * 0.6 * 1.2 + 0.5 * 0.05 * (top + 0.1) - lap;
         assert!(
             all.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-9),
             "{sine}: {all:?}, not {owed}"
