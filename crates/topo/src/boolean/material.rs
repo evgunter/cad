@@ -215,7 +215,8 @@ pub(super) struct Through<T: geom_core::Real> {
     held: BTreeMap<FaceKey, BTreeSet<FaceKey>>,
     /// The material's edges along which the union fused two of the
     /// tool's solids: between faces holding faces of two of them, which
-    /// share no edge of the tool.
+    /// share no edge of the tool, or with no edge of the tool in their
+    /// lineage.
     seams: Vec<EdgeKey>,
     /// A seam of [`Self::seams`] the union split off one of the tool's
     /// edges → that edge: the seam lies along it.
@@ -716,14 +717,21 @@ impl<T: geom_core::Real> Through<T> {
             }
             part.along = live;
         }
-        let mut seams = Vec::new();
-        for (e, _) in fused.edges() {
+        let between_members = |e| {
             let [x, y] = crate::wedge_reach::edge_faces(fused, e);
-            if member_of(x).is_disjoint(&member_of(y)) {
-                edges.remove(&e);
-                seams.push(e);
-            }
-        }
+            member_of(x).is_disjoint(&member_of(y))
+        };
+        edges.retain(|&e, _| fused.get_edge(e).is_none() || !between_members(e));
+        // Two members' faces that met at a seam may each have merged with a
+        // flush face of a third since, so the edge between them is one also
+        // where no edge of the tool is in its lineage.
+        let seams: Vec<EdgeKey> = fused
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                between_members(e) || tool_edge_of(e, |k| fused.split_parent(k), &edges).is_none()
+            })
+            .collect();
         let mut hops = BTreeMap::new();
         for (e, _) in fused.edges() {
             if seams.contains(&e) || edges.contains_key(&e) {

@@ -60,6 +60,10 @@ needs before the editor's distribution can retire: retired today, the
 - A `∩` that holds material inside two overlapping pieces refuses
   `SolidsOverlap`. It returned that material once, where the rule holds it
   once with each piece.
+- A cut whose tool has a wall inside two overlapping pieces refuses the
+  same. In one drawn pose in about 400 it built, with each such wall once:
+  18.25 where 14.21 is right
+  (`a_cut_of_two_pieces_that_share_a_wall_of_the_tool_is_right_or_refuses`).
 - Still refusing: a tool through both pieces (`JoinDesync`, `Join`), and any
   cut or union that leaves two crossing outers (`Pieces(Overlapping)`), a
   tool that reaches neither piece among them.
