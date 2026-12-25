@@ -395,6 +395,8 @@ mod review_10171;
 mod review_10194;
 #[path = "review_10277_b_scenes.rs"]
 mod review_10277_b_scenes;
+#[path = "review_10874.rs"]
+mod review_10874;
 #[path = "review_10879.rs"]
 mod review_10879;
 #[path = "review_9816.rs"]
@@ -429,6 +431,8 @@ mod a_body_cut_twice_certifies_over_its_box;
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
+#[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
+mod a_placements_pole_is_read_at_its_shortest_arm_interval;
 #[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
 mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
