@@ -365,7 +365,7 @@ fn pair(near: &[P], far: &[P], z: f64) -> Result<Lofted<f64>, LoftError> {
 fn a_fold_beside_a_pinch_is_not_read_flat() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let mut wrong = Vec::new();
-    let mut seen = [[0usize; 4]; 2];
+    let mut seen = [[0usize; 5]; 2];
     for size in [1.0, 1e2, 1e4, 1e5] {
         for step in 0..40 {
             for widths in [3.0, 30.0, 100.0, 300.0, 3000.0] {
@@ -404,6 +404,8 @@ fn a_fold_beside_a_pinch_is_not_read_flat() {
                             ..
                         }))) => 1 + usize::from(*pinched),
                         Err(LoftError::TurnUndecided { .. }) => 3,
+                        // A check of the finished body leaves it undecided.
+                        Err(LoftError::NotFinished { .. }) => 4,
                         Err(e) => panic!("{size} {k} {run:e}: {e:?}"),
                     };
                     seen[usize::from(fold)][read] += 1;
@@ -414,7 +416,7 @@ fn a_fold_beside_a_pinch_is_not_read_flat() {
             }
         }
     }
-    println!("ε {zero:e}; [flat, fold] by [built, fold, pinch, undecided]: {seen:?}");
+    println!("ε {zero:e}; [flat, fold] by [built, fold, pinch, undecided, not finished]: {seen:?}");
     for (size, k, run, read) in wrong.iter().take(12) {
         println!("WRONG size {size:e} k {k} level at {run:e} read {read}");
     }
