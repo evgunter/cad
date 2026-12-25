@@ -903,19 +903,21 @@ fn a_split_of_a_placed_part_keeps_its_own_names() {
 /// What is wrong with a name or a segment as `copy`'s mark goes, at every
 /// depth: a name of the part, which `own` minted, stands under one mark of
 /// the copy, and no other mark is anywhere. `within` is whether what is
-/// read stands under the copy's mark already.
+/// read stands under the copy's mark already. What `split` named is its
+/// own, whatever it cites.
 fn mismarked(
     read: &serde_json::Value,
-    (copy, own): (&serde_json::Value, &serde_json::Value),
+    [copy, own, split]: [&serde_json::Value; 3],
     within: bool,
 ) -> Option<&'static str> {
     use serde_json::Value;
-    let below = |v: &Value, within| mismarked(v, (copy, own), within);
+    let below = |v: &Value, within| mismarked(v, [copy, own, split], within);
     match read {
         Value::Object(name) if name.contains_key("path") => {
             let path = name["path"].as_array().unwrap();
             let marked = path.first().and_then(|s| s.get("Copy"));
             match marked {
+                None if name["node"] == *split => None,
                 Some(_) if within => Some("is marked twice"),
                 Some(_) if name["node"] != *copy => Some("is marked as another node's"),
                 Some(of) => {
@@ -994,11 +996,11 @@ fn a_name_of_a_placed_part_has_one_mark() {
             let names = names_at(&ev, node);
             let mut of_the_part = 0;
             for name in &names {
-                // What a split names is its own, whatever it cites.
-                if split == Some(name.node) {
-                    continue;
-                }
-                let wrong = mismarked(&json(name), (&json(&copy), &json(&own)), false);
+                let wrong = mismarked(
+                    &json(name),
+                    [&json(&copy), &json(&own), &json(&split)],
+                    false,
+                );
                 assert_eq!(wrong, None, "after {between}: {name}");
                 of_the_part += usize::from(in_the_part(copy, name).is_some());
             }
