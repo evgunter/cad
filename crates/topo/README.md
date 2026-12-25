@@ -327,9 +327,10 @@ the *one-sided cover*:
 - **At a junction that runs all the way round its circle**, between a
   sphere and a cylinder, the circle parts the two faces: each lies on its
   own side of it, and they share nothing else. So an edge of one is read
-  against the circle and not against the other surface, which it stays
-  within the band of for a while. It touches where it meets the circle,
-  and it leaves to its own face's side.
+  against the circle, and not against the other surface: near the circle
+  the edge is within the band of that surface, so a reading against it
+  decides nothing. The edge touches where it meets the circle, and it
+  leaves to its own face's side.
   *Not yet*: a junction on part of a circle, or with a torus, reads the
   edge against the surface
   (`work/boxfinish/a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface.md`).
