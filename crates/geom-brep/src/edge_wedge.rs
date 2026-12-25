@@ -992,7 +992,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 
     /// **What the identity means read of the walk**
-    /// ([`crate::contact::contact_along`]), a spline face's arm read off as
+    /// ([`crate::contact::contact_over`]), a spline face's arm read off as
     /// few of its cells as decide a crossing: any certified bound of the arm
     /// from below that decides the sine off zero does, so the cheapest cut of
     /// the cells is read first, and the next only where the reading is no
