@@ -312,14 +312,14 @@ pub mod props;
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_order;
-#[cfg(test)]
-mod review_10814_r2_order;
 pub(crate) mod ray_walk;
 pub mod readback;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
 pub mod revert;
+#[cfg(test)]
+mod review_10814_r2_order;
 #[cfg(test)]
 mod review_7474_probes;
 #[cfg(test)]

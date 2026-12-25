@@ -1887,8 +1887,6 @@ mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
 #[cfg(test)]
-mod review_10814_r2_meet;
-#[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]
 mod one_spline_fuzz;
@@ -1902,6 +1900,8 @@ mod parallel_margin_rows;
 mod placed_rows;
 #[cfg(test)]
 mod plane_rows;
+#[cfg(test)]
+mod review_10814_r2_meet;
 #[cfg(test)]
 mod router_question_rows;
 #[cfg(test)]
