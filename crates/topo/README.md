@@ -185,6 +185,18 @@ Everything else is excluded: it refuses `CensusUndecidable`. This
 *exclusion step* takes in **a curved face that meets any other face**,
 so some valid shells of several solids are refused
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+**Whether two faces on one surface share material at a point** is read
+from the order of their edges round it (`census.rs` `corners_meet`,
+`ray_order.rs`). Two edges that leave the point nearly one way are ordered
+by what they do as they run, and not by their directions alone. Where a
+touch's arc holds the point, the touch says which side the one runs on
+(C5, `crates/geom-brep/README.md`), and two edges of which one ends before
+they are a band apart run together. Two corners share material where a
+stretch between two edges that do not run together is in both. Every
+order of the edges is tried, and one stands where all the pairs can be as
+they are read, each direction up to thirty degrees off, which is as far
+as a touch turns one. The answer is what every order that stands gives.
+
 A touch inside a sphere's or a cylinder's face has a reading, but no
 body reaches it, because the pair refuses first (same row). **A straight
 edge in a planar face of the other solid is read, though a wall of it is a
