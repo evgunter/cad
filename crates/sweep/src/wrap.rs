@@ -1282,12 +1282,9 @@ fn clearance<T: Decide>(pairs: &[Pair<T>; 2], band: Band) -> Result<T, Indetermi
     let gap = |n: Vec2<T>| pairs[0].gap(n).min(pairs[1].gap(n));
     // Most holes are parted square to the line between them.
     let (between, length) = (pairs[0].between + pairs[1].between).direction_and_length();
-    if steer(WrapRead::Plainly, length - T::from_f64(band.escalate())) {
+    if steer(WrapRead::Plainly, length) {
         let plain = gap(between);
-        if steer(
-            WrapRead::Plainly,
-            plain - T::from_f64(2.0 * band.escalate()),
-        ) {
+        if steer(WrapRead::Plainly, plain - length * T::from_f64(1e-3)) {
             return Ok(plain);
         }
     }
