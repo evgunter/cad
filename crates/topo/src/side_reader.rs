@@ -904,7 +904,7 @@ enum Aimed {
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
 /// ([`AIM_TURN`]), read off the sign of its count from a start a radius
 /// before the near end of the selection's ball about `aim`
-/// ([`selection_ball`]).
+/// (`solid_contain::selection_ball`).
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
 /// starts at, never a start point and a direction read back off it: the
@@ -1004,11 +1004,12 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         },
     )
 }
-/// **The radius of each solid's ball about `aim`** ([`selection_ball`]):
-/// an aimed ray from `aim` starts a radius before the ball's near end
-/// ([`aimed_ray`]), and the probes read the ball's scale off it. A solid
-/// with no face aims no ray, and reads as such: the ball is asked only of
-/// a selection holding a face, as every production caller asks.
+/// **The radius of each solid's ball about `aim`**
+/// (`solid_contain::selection_ball`): an aimed ray from `aim` starts a
+/// radius before the ball's near end ([`aimed_ray`]), and the probes read
+/// the ball's scale off it. A solid with no face aims no ray, and reads as
+/// such: the ball is asked only of a selection holding a face, as every
+/// production caller asks.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn aim_ball_radii(
     body: &Body<f64>,
