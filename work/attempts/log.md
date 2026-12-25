@@ -370,3 +370,70 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 02:31Z
 
 - PR 10503's lane answered all that was asked beside its review: each `leave_once` row is red under its own fault, and the boxed loft's findings are byte-identical with main's. Its review and `cut_cylinder` are out.
+
+2026-12-25, 02:51Z
+
+- **The review of PR 10503's fix pass: APPROVE-WITH-FIXES, no MAJOR** (107 minutes). No wrong body or record over 230 certified leaves of 170 drawn documents; `leave_once` held over 60,000 drawn programs; nothing changed at `f64` over 335 documents. Left: screens that say `Stands` where something was unread (a turn where a split would do, never a wrong certificate), and three searches whose answer no row pins. One list to the lane, then the orchestrator's read, the dual row and the merge. Rows and faults: `attempts/review-pair-walk-fixes`.
+- The lofts' prunes: the row's trace blamed the wrong site; the open readings come from the walk's halvings. Two PRs: composite and the sweep, then `spline_region`.
+- The sub-ε lean under PR 10855's review gives no wrong body in 4,500 comparisons; whether it gives a wrong persistent name is being run.
+
+2026-12-25, 03:57Z
+
+- **The wrong body under overlapping pieces goes to BYPIECE**, which has an orchestrator again and dispatches the target's side of the same readings. The link lane had no cause yet and hands its trace over. BYPIECE holds every cone whose solids share material by more than the band.
+- **The long probe over two solids that tie gives a wrong persistent name through a document (P0)**: of 137 results with a 60 long edge across the seam of a split assembly, 100 differ from the flush blocks' in names, none in volume. The link lane's cure reads a parity reference at the sheets' own reach, and is nearly out, off main, ahead of PR 10855. PR 10855 keeps its reference on the record for a cone of solids that share material, until BYPIECE's cure.
+- PR 10503: its lane's sweep of the refusals read as "not clear" found one worse than the review's: `settle_pieces` named a candidate clear over a piece that was never read. Cured, with a row asked for.
+
+2026-12-25, 04:12Z
+
+- **PR 10980 replaces PR 10859**: `curve_pair::meet` records its answer and none of its readings. Single full review, frozen at 4bcf516dd1. The lane made every search land at a random place, and so found a fifth false answer (a touch's two sides rested on a foot), now cured. That is the check to ask of any unit that takes a search's readings off the record.
+- **The account's limit on running sessions refused the review's session** (04:11Z). The review runs as an agent on the orchestrator's machine, and the other orchestrators are told.
+- PR 10942's review saw `SpanClear` undecided over a box whose member answers `Apart` by it, records parted with nothing open. PR 10980 takes that reading off the record.
+
+2026-12-25, 05:23Z
+
+- **PR 10504**: accepted, its row written, its hosted run green but for three `sweep` rows red on main (`main-red-closure-yml-is-red-after-pr-10994-merged`). Before it could merge, main took SCALAR's PR 10933, which types a margin by the side it bounds. That is about the same two bounds, so the lane does the merge and decides which of the two spellings stays.
+- **Marking a PR ready in the same minute as a push loses the run**: the push's run still reads the PR as a draft, cancels the ready event's, skips everything and is green. Mark it ready first or a minute later, and look for `test (kernel)`.
+- The names P0's cure is PR 10991, a draft: a side is read no farther out than either sheet runs.
+
+2026-12-25, 05:35Z
+
+- **PR 10891** (ladders, group 1): fix pass accepted at e48014ea02, no second review. It conflicts with PERF's PR 10657, which builds a query's faces lazily and only near the point, so which faces are built is a route; its lane settles what that means for the record.
+- **The strayed polished pair is cured ahead of PR 10980**, as a PR of its own off main, H and dual as SHELL had set it. SHELL holds the row and is asked on PR 10418; BOXFINISH's PR 11002, at the same place, is told.
+
+2026-12-25, 05:42Z
+
+- **PR 10980's review: NOT-MERGEABLE-AS-IS** (single, full; rows on `attempts/review-meet-answer`). A box can answer `meet` with nothing left open while some of its members REFUSE: over the box the posed pair's polish lands in a found end's ring and is dropped, and at those members it finds a crossing beside the end. Of 35,718 closed boxes drawn near such a pose 114 had a refusing member; 90 of the 112 that would certify do so on main today. Sent back, with a drive of it through a document first: P0 if a leaf certifies.
+- **A check of a box against its members must fail on a member that refuses.** The lane's own check, some 2 million readings with "none differ", skipped them, and so did its reviewer at first. A box that answers closed owes that every member answers, and the same. To be asked of every box row of the program.
+
+2026-12-25, 06:22Z
+
+- **PR 10991** (a tie read at the corner's reach) is frozen at f9c76b9ef1 and with its one full reviewer. An edge that runs out between the two sheets was driven through a document: 226 of 396 poses build, none misnamed. Found on the way, P2 with its own row: a union that builds in one order of its members and refuses in the other.
+- **PR 11018**, draft: a met curved edge leaves one verdict. On PR 10504's branch; its runs wait for that PR's merge with SCALAR's change.
+- **PR 10980's fault is found and its cure is on the strayed pair's branch**: a box's polished pair and its member's can lie as far apart as the gap over the sine, and the ring was asked about the box's alone. With the distance added, 0 of 5,600 closed boxes had a refusing member, against 23 of 6,054.
+- Asked BOXFINISH, on PR 11002, for the unrounded pose of the gap row.
+
+2026-12-25, 06:55Z
+
+- **PR 11030** (lofts' prunes, first of two) is up at f19115940e, and its single full review runs on this machine. Cut lofts, and lofts united with a flush block, leave nothing open at f64. Its first version also dropped the closing bracket's readings, and its draw found boxes certified beside refusing members: those readings stay, with a row.
+- **PR 10525** counts members that refuse in two rows more; nothing was hidden there.
+
+2026-12-25, 07:14Z
+
+- **PR 10504** is merged with SCALAR's PR 10933 by its lane, and I read the resolution: a line edge's two bounds are one decision, `k_stats::decide_past_between`, the upper one first. Accepted; it merges after the hosted run at 0e0776bf5f. The mutants are run on the new door in PR 11018.
+
+2026-12-25, 07:24Z
+
+- **An hour lost on two sessions that never started.** `send_message` answers "delivered" to an idle session whose container is gone, and the start is then refused for the account's limit (its events say "Too many tasks at once"). PR 10991's reviewer and the link readings' lane both. After a message to a session that reads `disconnected`, look at its events a minute later. The review now runs on this machine; the lane is tried again.
+- SHELL and BOXFINISH have not answered yet on PRs 10418 and 11002.
+
+2026-12-25, 07:36Z
+
+- **PR 10891**: its re-cut on PERF's near faces is read and accepted at 3694204d35, and its hosted run goes. The boundary pass before the rays is one for every selection, and records the side alone (F78 widened); a closure that is left undecided stays with the geometry it made.
+- **PR 10504's hosted run** at 0e0776bf5f: red in the three `sweep` rows of main, three rows over the time bar that main has since moved to the slow set, and `link::oracle_rows::a_least_keeps_its_values_bits_at_a_dual` at ε 1e-6, from PR 10940: its differences step 1e-6, which is inside that band. Being run on main alone.
+
+2026-12-25, 07:45Z
+
+- **PR 10504 merged** (3ce352c898): a ray within the band of an edge reads that edge, at every member of a box. Nine red rows in its hosted run, none its own; two that nobody held are filed (`work/scalar`, `work/germ`).
+- **PR 10503** is read at f0d34d3800 and accepted but for one line: a fragment with one piece held and another unread stood, with nothing on the record to say so. Its lane mends that, and takes main once more when PR 10891 is in too, so that there is one merge.
+- **PR 10902 (SECT) left a slow row without an end**: `the_lanes_record_alike_at_the_nominal_interval::vessel`, 99 s on its parent, over an hour after it. Found by the pair walk's lane; the row in `work/green` is P1.
+- PR 10940 merged with its hosted run skipped whole, and brought a row that is red at ε 1e-6.

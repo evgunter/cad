@@ -2043,7 +2043,7 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     match cell {
         EntityId::Vertex(v) => Some(Margin::norm3(u - *geo.vmap.get(&v)?)),
         EntityId::Edge(e) => {
-            let e = line_edge(geo, e)?.span();
+            let e = geo.line_edge(e)?.span();
             Some(Margin::of(e.line().distance_within(u, (T::zero(), e.arc))))
         }
         EntityId::Face(f) => {
@@ -2070,24 +2070,19 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     }
 }
 
-/// The line edge `e`'s snapshot entry, or `None` for a curved one.
-fn line_edge<T: Real>(geo: &Geo<T>, e: EdgeKey) -> Option<&EdgeGeo<T>> {
-    geo.edges.iter().find(|g| g.key == e)
-}
-
 /// Where two cells' carriers meet: a vertex's point, two lines' closest
 /// point on the first, or a line's point on a plane. `None` for a curved
 /// cell, two faces, or carriers that are parallel.
 fn meeting_point<T: Real>(geo: &Geo<T>, (p, q): (EntityId, EntityId)) -> Option<Point3<T>> {
     let line_plane = |e: EdgeKey, f: FaceKey| {
-        let (e, f) = (line_edge(geo, e)?, planar_face(geo, f)?);
+        let (e, f) = (geo.line_edge(e)?, planar_face(geo, f)?);
         let along = e.dir.get().dot(f.normal);
         bounded(e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along))
     };
     match (p, q) {
         (EntityId::Vertex(v), _) | (_, EntityId::Vertex(v)) => geo.vmap.get(&v).copied(),
         (EntityId::Edge(a), EntityId::Edge(b)) => {
-            let (a, b) = (line_edge(geo, a)?, line_edge(geo, b)?);
+            let (a, b) = (geo.line_edge(a)?, geo.line_edge(b)?);
             let k = a.dir.get().dot(b.dir.get());
             let w = a.p0 - b.p0;
             let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
@@ -2111,7 +2106,7 @@ fn bounded<T: Real>(p: Point3<T>) -> Option<Point3<T>> {
 fn ends<T: Real>(geo: &Geo<T>, cell: EntityId) -> Vec<Point3<T>> {
     match cell {
         EntityId::Vertex(v) => geo.vmap.get(&v).copied().into_iter().collect(),
-        EntityId::Edge(e) => line_edge(geo, e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
+        EntityId::Edge(e) => geo.line_edge(e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
         _ => Vec::new(),
     }
 }
@@ -3918,22 +3913,6 @@ impl<T: Real> Geo<T> {
         self.edges.iter().find(|d| d.key == e)
     }
 
-    /// Whether `a` and `b` are one vertex or sit on one point — the
-    /// structural rung of D1 tier 3′ ("same surface or point key"): an
-    /// op's copies of one vertex share its point, and so do the cones of
-    /// a pinch (Ev, PR 4057), whose vertices may be copies of several
-    /// operand vertices the op glued there by a value decision (one
-    /// pierce ring serving several pierces, `boolean::vtxfac::mint_ring`).
-    /// So do
-    /// two vertices a boolean decided one point from values, across
-    /// solids too: the touching corners of an assembly's parts share
-    /// the key their vertex-vertex record ties
-    /// (`boolean::ops::record_classes`). The op records each such
-    /// decision (`DecisionSite::VertexFusion`) for the
-    /// `unproven-coincidence` lint, whatever the result made of the
-    /// vertex (`boolean::reduce::PendingRow`). The census reads keys,
-    /// not lineage, so it cannot tell a pinch from a value decision and
-    /// does not ask for the record.
     /// The line edges bounding `f`.
     fn sides_of(&self, f: FaceKey) -> impl Iterator<Item = &EdgeGeo<T>> + '_ {
         self.edges
@@ -3958,6 +3937,22 @@ impl<T: Real> Geo<T> {
             .map_or_else(Vec::new, |fs| fs.iter().copied().collect())
     }
 
+    /// Whether `a` and `b` are one vertex or sit on one point — the
+    /// structural rung of D1 tier 3′ ("same surface or point key"): an
+    /// op's copies of one vertex share its point, and so do the cones of
+    /// a pinch (Ev, PR 4057), whose vertices may be copies of several
+    /// operand vertices the op glued there by a value decision (one
+    /// pierce ring serving several pierces, `boolean::vtxfac::mint_ring`).
+    /// So do
+    /// two vertices a boolean decided one point from values, across
+    /// solids too: the touching corners of an assembly's parts share
+    /// the key their vertex-vertex record ties
+    /// (`boolean::ops::record_classes`). The op records each such
+    /// decision (`DecisionSite::VertexFusion`) for the
+    /// `unproven-coincidence` lint, whatever the result made of the
+    /// vertex (`boolean::reduce::PendingRow`). The census reads keys,
+    /// not lineage, so it cannot tell a pinch from a value decision and
+    /// does not ask for the record.
     fn same_point(&self, a: VertexKey, b: VertexKey) -> bool {
         a == b
             || matches!(
@@ -16322,6 +16317,7 @@ pub struct RecordedAtRest {
 /// How many passes of [`record_at_rest`]'s census may mint records: one
 /// to find the touches, and two more for what a recorded touch exposes.
 /// A touch found after them stays a finding.
+// work-bound: cap — a touch found later stays a finding: the body is finished no higher than `Bar::Tier3`, with that finding handed back beside it
 const MINTING_PASSES: usize = 3;
 
 /// Two groups, the lesser first.

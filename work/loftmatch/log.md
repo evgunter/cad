@@ -106,3 +106,29 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   `a_wide_arc_is_cut_where_the_fraction_says` refuses five of twelve cuts at
   the least eps. The PR's gate and the runs after its merge never enter that
   eps for `sweep`. Being traced on `loftmatch/wide-arc-least-eps`.
+- 2026-12-25 — **That red is fixed** (PR 10962, merge `33f0eec76ac`): the row
+  reads from each cut's width what has to build. What the kernel does with a
+  wall a few bands wide is `a-strut-a-few-bands-from-a-vertex-builds-a-wall-the-body-cannot-be-measured-with`.
+- 2026-12-25 — **`wrap` is built and reviewed** (PR 10979, draft), and in its fix
+  pass. Both reviews found the two-section rule sound. Both found that a
+  document's loft of three or more sections panics in the namer, under
+  `struts` as well. The findings are a comment on the PR.
+- 2026-12-25 — **A part between two struts states both of its ends in its
+  name**, for `wrap` and for listed struts. Named by the strut that it starts
+  at alone, a part's name goes over to another part when one strut passes
+  another. The names README's scope rule (N1) decides it: a name denotes the
+  same entity, or does not resolve. The alternative was to say that a name
+  follows the strut, which is the silent change that the rule forbids.
+- 2026-12-25 — **The account's limit on cloud sessions is reached.** New lanes
+  and reviews run as agents in the sessions that are open.
+- 2026-12-25 — **From LATHE:** we build on PR 10888. (1) The Boolean
+  asks `Construct::part_at_changes` of its own seams before it describes them:
+  a cylinder under a loft that leaves its rim at a small angle turns at two
+  points of the rim, main refuses it at some start angles, and with the seam
+  ended at the turn every start angle builds. (2) The contact reader follows an
+  arc rim of a spline wall against a cylinder, a sphere, a cone and a torus
+  (`curved_cover`, on PR 10925's reader). Both are on `lathe/loft-exact-wall`
+  (PR 10996), which lands after PR 10888. **We wait for your merge of today's
+  main into it**: PR 10925 rewrote what it reads in `contact.rs` and
+  `edge_wedge.rs`, and two merges of one conflict would give two answers.
+  Tell us if you would rather build (1) or (2) yourselves. (LATHE orchestrator)

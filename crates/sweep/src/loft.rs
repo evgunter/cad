@@ -301,8 +301,7 @@ pub enum OneWall {
     /// column, or the row of a section that gives the wall a corner.
     CollapsedSide,
     /// An interior section's arc rim, which the loft does not state as a
-    /// row of both walls, though the contact reader reads one whose two
-    /// copies are one row number for number
+    /// row of both walls, though the contact reader reads one
     /// (`work/embedsmooth/a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity.md`).
     ArcRim,
     /// The walls cross along one stretch of the row and touch, or cross
@@ -340,10 +339,26 @@ geom_core::decisions! {
         /// A segment is one curve in both sections: every control row is
         /// one point.
         RimPinned,
+        /// That, asked of every row together.
+        RimHeld,
         /// The step from a section to the next runs forward along a
         /// section's normal.
         Stacking,
     }
+}
+
+/// **What a loft's decision decides, in the words a flip report states** in
+/// place of the predicate's name, as `topo::decision_words` does for its
+/// own. `None` for a predicate that is no loft's.
+#[must_use]
+pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
+    geom_core::decision::Decision::of(predicate).map(|read| match read {
+        LoftRead::CornerPinned => "whether a corner of a loft is one point in two of its sections",
+        LoftRead::RimPinned | LoftRead::RimHeld => {
+            "whether a segment of a loft is one curve in two of its sections"
+        }
+        LoftRead::Stacking => "whether a loft's sections run forward from one to the next",
+    })
 }
 
 /// Typed refusal of the loft/sweep body assembly (closed enum, D4 ¶3).
