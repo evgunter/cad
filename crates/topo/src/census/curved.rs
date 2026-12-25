@@ -1103,7 +1103,9 @@ fn meetings_of<T: geom::StoresFoot>(
 mod cover_rows {
     use geom::{Circle, Curve3, Frame, Line};
     use geom_brep::curve_pair::Span;
-    use geom_core::{Band, Interval, Point3, Size, Tol, UnitVec3, Vec3};
+    use geom_core::{
+        Band, Interval, ParamSymbol, Point3, Size, Sym, SymBudget, Tol, UnitVec3, Vec3,
+    };
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -1177,9 +1179,21 @@ mod cover_rows {
         ] {
             assert_eq!(ask(x, z), want, "the member {x}, {z}");
         }
-        let over = Interval::from_bounds;
-        assert!(!ask(over(4.0, 6.0), over(5.0, 5.5)), "the box of all four");
-        assert!(ask(over(4.9, 5.1), over(5.2, 5.4)), "a box with no gap");
+        // At the driver's scalar: a bare enclosure does not tell that a wide
+        // point of the line is on it.
+        let boxed = |x: (f64, f64), z: (f64, f64)| {
+            let budget = SymBudget {
+                max_terms: 64,
+                max_degree: 8,
+            };
+            let over = |name: &str, (lo, hi): (f64, f64)| {
+                let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+                Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+            };
+            geom_core::sym::with_session(budget, || ask(over("x", x), over("z", z))).0
+        };
+        assert!(!boxed((4.0, 6.0), (5.0, 5.5)), "the box of all four");
+        assert!(boxed((4.9, 5.1), (5.2, 5.4)), "a box with no gap");
     }
 
     /// Two runs that touch at one place cover an edge past it; two that stop
