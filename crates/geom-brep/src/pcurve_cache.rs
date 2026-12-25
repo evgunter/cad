@@ -187,7 +187,7 @@ use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
     CertifiedEnclosure, Decide, Decided, Held, Indeterminate, InfSpeed, Margin, Point2, Point3,
-    Real, Sign, SupSpeed, Vec2, Vec3, rounding_charge,
+    Real, Sign, SupSpeed, SupSpeedEnds, Vec2, Vec3, rounding_charge,
 };
 
 pub(crate) use geom::Window;
@@ -11045,6 +11045,21 @@ fn nurbs_stretch_bounds<T: Real>(s: &geom::NurbsSurface<T>) -> (SupSpeed<T>, Sup
     s.stretch_sup()
 }
 
+/// `(sup |S_u|, sup |S_v|)` of a spline chart, each by its ends over the
+/// box ([`SupSpeedEnds`]): what meters a slack or a gap on it. It reads the
+/// chart's own statement, as [`chart_stretch_sup`] does.
+#[must_use]
+pub fn stretch_ends<T: Decide>(s: &geom::NurbsSurface<T>) -> (SupSpeedEnds, SupSpeedEnds) {
+    let (u, v) = nurbs_stretch_bounds(s);
+    (SupSpeedEnds::of(u), SupSpeedEnds::of(v))
+}
+
+/// A span in a chart's parameter, crossed to metres by a rate that is a
+/// bound: a bound itself, for an envelope to add.
+fn metered_slack<T: Real>(span: T, rate: SupSpeedEnds) -> Held<T> {
+    Held::read(span) * Held::bound(rate.greatest().get())
+}
+
 /// The INF-side reading of a spline chart's derivative nets — the
 /// certified quantities a positive-extent claim needs, where
 /// [`chart_stretch_sup`] is the escape side's single sup pair.
@@ -11803,10 +11818,9 @@ fn run_iso_arc_checks<T: Decide>(
         slack_span,
         band,
     )?;
-    // A bound formed at `T`: the hull of a control net held there, and the
-    // slacks, each metered by the wall's stretch
-    // ([`geom::NurbsSurface::stretch_sup`]), an upper bound over the chart.
-    let envelope = hull_verdict(Held::bound_read(envelope), (T::zero(), T::zero()), band)?;
+    // A bound: the hull of a control net held at `T`, and the slacks, each
+    // metered by the wall's sup stretch ([`stretch_ends`]).
+    let envelope = hull_verdict(envelope, (T::zero(), T::zero()), band)?;
 
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
@@ -11870,7 +11884,7 @@ fn iso_arc_envelope<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     slack_span: T,
     band: Band,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     let radius = circle.radius();
     let esc = |cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::Envelope,
@@ -11878,7 +11892,7 @@ fn iso_arc_envelope<T: Decide>(
         cause,
     };
     let bad = |what: &'static str| PcurveCertifyError::IsoUnsupported { what };
-    let (stretch_u, stretch_v) = nurbs_stretch_bounds(payload);
+    let (stretch_u, stretch_v) = stretch_ends(payload);
     // The chart's OWN domain (`side_of`'s note, #327), as the chart
     // holds it.
     let (cu0, cu1) = payload.knot_values_u().domain();
@@ -11890,7 +11904,7 @@ fn iso_arc_envelope<T: Decide>(
         cv0,
         cv1,
         stretch_v,
-        stretch_v.to_meters(pd.y.abs()),
+        metered_slack(pd.y.abs(), stretch_v),
         band,
         &esc,
     )?
@@ -11959,7 +11973,7 @@ fn iso_arc_envelope<T: Decide>(
     }
     match decide(
         IsoImageRead::Boundary,
-        Margin::metered_sup(knot_dev, stretch_u),
+        Margin::metered_sup_between(knot_dev, stretch_u),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -11973,7 +11987,7 @@ fn iso_arc_envelope<T: Decide>(
             ));
         }
     }
-    let slack_knots = stretch_u.to_meters(knot_dev);
+    let slack_knots = metered_slack(knot_dev, stretch_u);
     let held = b.weights();
     if held.len() != 2 * spans + 1 {
         return Err(bad(
@@ -12086,7 +12100,8 @@ fn iso_arc_envelope<T: Decide>(
     // Which traversal this is, is the SAME two-way boundary question
     // `side_of` answers for the fixed channel — asked of the moving
     // one's start, and refused typed when the answer is neither.
-    let Some((reversed, slack_start)) = side_of(p0.x, cu0, cu1, stretch_u, T::zero(), band, &esc)?
+    let Some((reversed, slack_start)) =
+        side_of(p0.x, cu0, cu1, stretch_u, Held::read(T::zero()), band, &esc)?
     else {
         return Err(bad(
             "an arc rim whose u-start is on neither domain end — the class is a \
@@ -12144,14 +12159,19 @@ fn iso_arc_envelope<T: Decide>(
     } else {
         (p0.x + pd.x - cu0).abs()
     };
-    let slack_affine = slack_start.max(stretch_u.to_meters(far));
+    let slack_affine = geom_core::Arithmetic::max(slack_start, metered_slack(far, stretch_u));
     #[cfg(test)]
     let slack_span = if mutants::arc_rim_span_unpaid() {
         T::zero()
     } else {
         slack_span
     };
-    Ok(hull + slack_v + slack_affine + slack_knots + slack_weight + slack_span)
+    Ok(Held::bound_read(hull)
+        + slack_v
+        + slack_affine
+        + slack_knots
+        + Held::read(slack_weight)
+        + Held::read(slack_span))
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,
@@ -12184,32 +12204,32 @@ fn side_of<T: Decide>(
     w: T,
     lo: T,
     hi: T,
-    arm: SupSpeed<T>,
-    drift: T,
+    arm: SupSpeedEnds,
+    drift: Held<T>,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<Option<(bool, T)>, PcurveCertifyError> {
+) -> Result<Option<(bool, Held<T>)>, PcurveCertifyError> {
     if let Sign::Zero = decide(
         IsoImageRead::Boundary,
         // span-end-gap: chart-domain — the chart coordinate against its domain's low end, metered
         // at the chart's sup arm; no carrier span
-        Margin::metered_sup(w - lo, arm),
+        Margin::metered_sup_between(w - lo, arm),
         band,
     )
     .map_err(|e| esc(e.erased()))?
     {
-        return Ok(Some((false, arm.to_meters((w - lo).abs()) + drift)));
+        return Ok(Some((false, metered_slack((w - lo).abs(), arm) + drift)));
     }
     if let Sign::Zero = decide(
         IsoImageRead::Boundary,
         // span-end-gap: chart-domain — the chart coordinate against its domain's high end, metered
         // at the chart's sup arm; no carrier span
-        Margin::metered_sup(w - hi, arm),
+        Margin::metered_sup_between(w - hi, arm),
         band,
     )
     .map_err(|e| esc(e.erased()))?
     {
-        return Ok(Some((true, arm.to_meters((w - hi).abs()) + drift)));
+        return Ok(Some((true, metered_slack((w - hi).abs(), arm) + drift)));
     }
     Ok(None)
 }
@@ -12288,10 +12308,9 @@ fn run_iso_checks<T: Decide>(
 
     // ---- Check 4: the control-difference hull envelope, by class. ----
     let envelope = iso_envelope(payload, (line, at0, rate), (t0, t1), carrier, band)?;
-    // A bound formed at `T`: the hull of a control net held there, and the
-    // slacks, each metered by the wall's stretch
-    // ([`geom::NurbsSurface::stretch_sup`]), an upper bound over the chart.
-    let envelope = hull_verdict(Held::bound_read(envelope), (T::zero(), T::zero()), band)?;
+    // A bound: the hull of a control net held at `T`, and the slacks, each
+    // metered by the wall's sup stretch ([`stretch_ends`]).
+    let envelope = hull_verdict(envelope, (T::zero(), T::zero()), band)?;
 
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
@@ -12309,25 +12328,25 @@ fn iso_envelope<T: Decide>(
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
     band: Band,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     let span = t1 - t0;
     let esc = |cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::Envelope,
         sample: 0,
         cause,
     };
-    let (stretch_u, stretch_v) = nurbs_stretch_bounds(payload);
+    let (stretch_u, stretch_v) = stretch_ends(payload);
     // The moving channel moves: its extent over the span, in metres
     // through its own stretch, is decided past the band.
     let moves = match line.axis {
         crate::ssi::ChartAxis::U => decide(
             IsoImageRead::AxisV,
-            Margin::metered_sup(rate.abs() * span, stretch_v),
+            Margin::metered_sup_between(rate.abs() * span, stretch_v),
             band,
         ),
         crate::ssi::ChartAxis::V => decide(
             IsoImageRead::AxisU,
-            Margin::metered_sup(rate.abs() * span, stretch_u),
+            Margin::metered_sup_between(rate.abs() * span, stretch_u),
             band,
         ),
     };
@@ -12382,17 +12401,19 @@ fn iso_envelope<T: Decide>(
 fn traversed_column<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     u_start: T,
-    stretch_u: SupSpeed<T>,
+    stretch_u: SupSpeedEnds,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<(NurbsCurve3<T>, T), PcurveCertifyError> {
+) -> Result<(NurbsCurve3<T>, Held<T>), PcurveCertifyError> {
     let (cu0, cu1) = payload.knot_values_u().domain();
-    match side_of(u_start, cu0, cu1, stretch_u, T::zero(), band, esc) {
+    let still = Held::read(T::zero());
+    match side_of(u_start, cu0, cu1, stretch_u, still, band, esc) {
         Ok(Some((end, slack_u))) => crate::nurbs_iso::boundary_iso_u(payload, end)
             .map(|column| (column, slack_u))
             .map_err(|source| PcurveCertifyError::ChartRow { source }),
-        Ok(None) | Err(_) => collapsed_column(payload, u_start, stretch_u, band, esc)
-            .map(|column| (column, T::zero())),
+        Ok(None) | Err(_) => {
+            collapsed_column(payload, u_start, stretch_u, band, esc).map(|column| (column, still))
+        }
     }
 }
 
@@ -12404,7 +12425,7 @@ fn traversed_column<T: Decide>(
 fn collapsed_column<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     u_start: T,
-    stretch_u: SupSpeed<T>,
+    stretch_u: SupSpeedEnds,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<NurbsCurve3<T>, PcurveCertifyError> {
@@ -12412,7 +12433,7 @@ fn collapsed_column<T: Decide>(
     let outside = escape((cu0 - u_start).max(u_start - cu1));
     match decide(
         IsoImageRead::Domain,
-        Margin::metered_sup(outside, stretch_u),
+        Margin::metered_sup_between(outside, stretch_u),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -12461,10 +12482,10 @@ fn seam_envelope<T: Decide>(
     (u_start, v0, rate): (T, T, T),
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
-    (stretch_u, stretch_v): (SupSpeed<T>, SupSpeed<T>),
+    (stretch_u, stretch_v): (SupSpeedEnds, SupSpeedEnds),
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     let span = t1 - t0;
     // **The LINE-carrier limb** (#388): a straight ruling
     // edge whose carrier was promoted to `Curve3::Line`
@@ -12519,7 +12540,7 @@ fn seam_envelope<T: Decide>(
         let over = escape((d0 - v_at_0.min(v_at_1)).max(v_at_0.max(v_at_1) - d1));
         match decide(
             IsoImageRead::Domain,
-            Margin::metered_sup(over, stretch_v),
+            Margin::metered_sup_between(over, stretch_v),
             band,
         )
         .map_err(|e| esc(e.erased()))?
@@ -12532,7 +12553,7 @@ fn seam_envelope<T: Decide>(
                 });
             }
         }
-        return Ok(hull + slack_u + stretch_v.to_meters(over));
+        return Ok(Held::bound_read(hull) + slack_u + metered_slack(over, stretch_v));
     }
     let Curve3::Nurbs(c) = carrier else {
         return Err(PcurveCertifyError::IsoUnsupported {
@@ -12572,7 +12593,7 @@ fn seam_envelope<T: Decide>(
     // read backwards.
     let backward = match decide(
         IsoImageRead::SeamSense,
-        Margin::metered_sup(rate * span, stretch_v),
+        Margin::metered_sup_between(rate * span, stretch_v),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -12642,9 +12663,10 @@ fn seam_envelope<T: Decide>(
             t
         }
     };
-    let slack_param = c
-        .speed_upper_bound()
-        .to_meters((v_at_0 - along(t0)).abs().max((v_at_1 - along(t1)).abs()));
+    let slack_param = metered_slack(
+        (v_at_0 - along(t0)).abs().max((v_at_1 - along(t1)).abs()),
+        SupSpeedEnds::of(c.speed_upper_bound()),
+    );
     // Domain containment: the hull and rate bounds hold on the knot
     // domains only — the image's `v` on the row's, the span on the
     // carrier's (one domain, unless the carrier is reflected).
@@ -12658,7 +12680,7 @@ fn seam_envelope<T: Decide>(
     );
     match decide(
         IsoImageRead::Domain,
-        Margin::metered_sup(over, stretch_v),
+        Margin::metered_sup_between(over, stretch_v),
         band,
     )
     .map_err(|e| esc(e.erased()))?
@@ -12671,7 +12693,7 @@ fn seam_envelope<T: Decide>(
             });
         }
     }
-    Ok(hull + slack_u + slack_param + stretch_v.to_meters(over))
+    Ok(Held::bound_read(hull) + slack_u + slack_param + metered_slack(over, stretch_v))
 }
 
 /// **Where a derivation places its angular phases** (C4): over the
@@ -19486,20 +19508,95 @@ mod escape_tests {
     /// refuses (fail-loud); an escape meters as `+inf` and is definite.
     #[test]
     fn a_contained_gap_through_an_infinite_arm_refuses() {
-        let arm = SupSpeed::new(f64::INFINITY);
+        let arm = SupSpeed::new(f64::INFINITY).into();
         for gap in [-1.0, 0.0] {
-            let m = Margin::metered_sup(escape(gap), arm);
-            assert!(m.value().is_nan(), "gap {gap}");
-            assert!(
-                decide(geom_core::test_support::StandIn::Reading, m, band()).is_err(),
-                "gap {gap}"
-            );
+            let m = Margin::metered_sup_between(escape(gap), arm);
+            let read = decide(geom_core::test_support::StandIn::Reading, m, band());
+            assert!(read.unwrap_err().erased().margin.is_invalid(), "gap {gap}");
         }
-        let m = Margin::metered_sup(escape(1.0), arm);
+        let m = Margin::metered_sup_between(escape(1.0), arm);
         assert_eq!(
             decide(geom_core::test_support::StandIn::Reading, m, band()),
             Ok(Sign::Positive)
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod stretch_ends_rows {
+    //! **A chart's sup stretch as the bound it is** ([`SupSpeedEnds`],
+    //! [`metered_slack`]), at each scalar a certificate runs at.
+    use super::{hull_verdict, metered_slack};
+    use geom_core::sym::with_session;
+    use geom_core::{
+        Band, Decide, Dual, Held, Interval, Margin, Real, SupSpeed, SupSpeedEnds, Sym, SymBudget,
+    };
+
+    fn band() -> Band {
+        Band::new(1e-6, 1e-5).unwrap()
+    }
+
+    /// A row whose hull is zero and whose one slack is `span`, at `rate`.
+    fn passes<T: Decide>(span: T, rate: f64) -> bool {
+        let envelope = Held::read(T::zero()) + metered_slack(span, SupSpeed::new(rate).into());
+        hull_verdict(envelope, (T::zero(), T::zero()), band()).is_ok()
+    }
+
+    fn a_rate_that_is_no_number<T: Decide>(name: &str) {
+        assert!(passes(T::zero(), 2.0), "{name}: a slack of zero is paid");
+        let paid = T::from_f64(1e-3);
+        assert!(!passes(paid, 2.0), "{name}: a slack past the band is not");
+        for rate in [f64::NAN, f64::INFINITY] {
+            assert!(
+                !passes(T::zero(), rate),
+                "{name}: {rate} beside a slack of 0"
+            );
+            let gap = Margin::metered_sup_between(T::zero(), SupSpeed::new(rate).into());
+            let read =
+                geom_core::k_stats::decide(geom_core::test_support::StandIn::Reading, gap, band());
+            assert!(read.is_err(), "{name}: a gap of 0 at {rate}");
+        }
+        assert!(
+            SupSpeedEnds::of(SupSpeed::new(T::from_f64(f64::NAN)))
+                .greatest()
+                .get()
+                .is_nan(),
+            "{name}: a poisoned stretch is no bound"
+        );
+    }
+
+    /// A stretch that is poisoned or infinite refuses at every scalar, also
+    /// beside a slack that is zero by identity. Red where the slack's zero
+    /// is taken for the product's.
+    #[test]
+    fn a_stretch_that_is_no_finite_number_refuses_beside_a_slack_of_zero() {
+        a_rate_that_is_no_number::<f64>("f64");
+        a_rate_that_is_no_number::<Interval>("Interval");
+        a_rate_that_is_no_number::<Dual<f64>>("Dual");
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        with_session(budget, || a_rate_that_is_no_number::<Sym<f64>>("Sym<f64>"));
+        with_session(budget, || {
+            a_rate_that_is_no_number::<Sym<Interval>>("Sym<Interval>");
+        });
+    }
+
+    /// A slack is metered at the rate's upper end, and rounded out:
+    /// `0.1·0.1` lies strictly between two `f64`s, and the slack's upper end
+    /// is the one above.
+    #[test]
+    fn a_slack_is_metered_at_the_upper_end_and_outward() {
+        let wide = SupSpeedEnds::of(SupSpeed::new(Interval::from_bounds(0.05, 0.1)));
+        let slack = metered_slack(Interval::from_f64(0.1), wide);
+        let ends = slack.ends().unwrap();
+        // `0.1_f64²` is `0.1 * 0.1` less a rounding, or more: the ends hold
+        // the exact product, which `mul_add` reads the sign of.
+        assert!(0.1_f64.mul_add(0.1, -ends.hi()) <= 0.0);
+        assert!(0.1_f64.mul_add(0.1, -ends.lo()) >= 0.0);
+        assert!(ends.lo() < ends.hi());
     }
 }
 
