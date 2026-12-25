@@ -61,15 +61,14 @@ that built before (`crates/sweep/tests/a_vertex_beside_a_lofted_wall_joins.rs`):
 - a chord beside a cap's line, where the chord was kept. The join keeps the
   closed form now (`edge_join::kept_edge`);
 - two chords of one section whose nets part in the last bit, the plane being
-  reached from two operations. The far end is read as a foot on the kept net
-  now (`edge_join::walk`).
+  reached from two operations. Every station of the killed edge is read on the
+  kept net now, the far end last (`edge_join::Piece::spans`).
 
 What is left refuses typed, and no public boolean was seen to reach it:
 
-- the kept spline ends before the other edge's far end, the other spline
-  running on over the kept edge or not. The pick between two that both run
-  on through the vertex is arena order, so where one reaches and the other
-  does not the answer hangs on it;
+- neither spline runs on over the whole of the other. Where one does it is
+  the one kept, whichever the arena lists first
+  (`edge_join::only_the_first_reaches`);
 - a closed join of two splines whose nets differ;
 - an `OnPair` edge beside another with a spline between them
   (`edge_join::one_carrier`), whose readings would have to tell a station
