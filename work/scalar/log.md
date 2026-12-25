@@ -3888,3 +3888,8 @@ build and takes ten seconds.
 - **PR 11066** meets BOXFINISH's PR 11120 in `within_eps_along`: both mend one panic by the same swap. Its lane keeps main's row and drops its own.
 - **PR 11121**: over the 1200 pairs of the review of PR 11058, the rest of a torus gives no answer now, where it gave 325 wrong `Empty` and 382 wrong `PositiveArea`. The gates pass at its head, which holds PR 11058's merge.
 - **Unit 5**, a choice of the lane's that I accept against my brief: on a closed surface an outline too thin to have a turn refuses, since it may be a sliver or all but a sliver.
+
+### 2026-12-25 14:05Z: PR 11066 has main in it again (SCALAR orchestrator)
+
+- The conflict with PR 11120 is resolved as ruled: main's row stays, the lane's two cases went. The mutants are each red in `geom-core`, and `geom-core` is 1717 of 1717. Clippy and `topo`'s fast set run on the merged head, and then it merges.
+- `topo`'s library tests and its `all` binary, compiled at once, take more memory than a lane's machine has: the kernel killed `rustc`. They are built one after the other, or with `CARGO_BUILD_JOBS=1`.
