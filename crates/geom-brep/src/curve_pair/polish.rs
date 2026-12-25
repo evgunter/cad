@@ -12,7 +12,7 @@
 //! window is read (`Found::read_with`). A polish that ran from another
 //! meeting into that ring would lose the other, and what stops it is how
 //! far a step may move the pair (`walk`'s `step_taken`), not a reading
-//! (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 //!
 //! **At an enclosing scalar the search is `f64` structure**
 //! (`geom::projection_policy`'s "f64 structure + T payload"): a step

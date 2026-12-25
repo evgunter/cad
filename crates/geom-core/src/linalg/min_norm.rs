@@ -8,6 +8,17 @@ use crate::interval::certification::Certification as _;
 use crate::interval::{Interval, div_down, middle_of};
 use crate::real::Bounds as _;
 
+/// The points [`min_norm_point_iterates`] adds to its corral at most.
+// work-bound: construction — the iterates reached are the directions that a floor or a separator is read along
+const MAJOR_CYCLES: usize = 64;
+/// The steps it takes at most toward the corral's affine minimizer after
+/// each point added.
+// work-bound: unspendable — each step drops a point, and the corral has five at most: four affinely independent, and the one added
+const MINOR_CYCLES: usize = 8;
+/// The steps [`frank_wolfe_iterates`] takes at most.
+// work-bound: construction — the best iterate reached is the direction that the floor is read along
+const WOLFE_STEPS: usize = 64;
+
 /// **The iterates of Wolfe's min-norm-point algorithm on `points`**
 /// (P. Wolfe, "Finding the nearest point in a polytope", 1976): each
 /// major iterate is the nearest point of the affine hull of a corral of
@@ -24,7 +35,7 @@ use crate::real::Bounds as _;
 ///
 /// The search ends: each step inside a corral drops a point, and an
 /// iterate is kept only where its norm is strictly below the last one's,
-/// so none comes twice. It is capped at 64 major iterates.
+/// so none comes twice. It is stopped at [`MAJOR_CYCLES`] all the same.
 ///
 /// At `f64`, so its callers take only a DIRECTION from it and certify
 /// their own reading along that direction: an iterate that rounding
@@ -45,7 +56,7 @@ pub fn min_norm_point_iterates(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
     let mut w = vec![1.0];
     let mut x = points[first];
     let mut out = vec![x];
-    for _ in 0..64 {
+    for _ in 0..MAJOR_CYCLES {
         let Some(j) =
             (0..points.len()).min_by(|&a, &b| dot(&points[a], &x).total_cmp(&dot(&points[b], &x)))
         else {
@@ -59,7 +70,7 @@ pub fn min_norm_point_iterates(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
         w.push(0.0);
         // Minor cycles: move toward the corral's affine minimizer,
         // dropping the points whose weight stops the move.
-        for _ in 0..8 {
+        for _ in 0..MINOR_CYCLES {
             let Some(lambda) = affine_minimizer(points, &set) else {
                 break;
             };
@@ -156,12 +167,12 @@ pub fn min_norm_point(points: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// `points`' point nearest the origin, from `start`, with exact line
 /// search: each moves toward the point furthest along `−x`. Only a
 /// DIRECTION is taken from these (as [`min_norm_point_iterates`]'s), so
-/// the cap trades tightness for time, never soundness. Capped at 64 steps.
+/// the count ([`WOLFE_STEPS`]) trades tightness for time, never soundness.
 fn frank_wolfe_iterates(points: &[[f64; 3]], start: [f64; 3]) -> Vec<[f64; 3]> {
     let dot = |p: &[f64; 3], q: &[f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
     let mut x = start;
     let mut out = Vec::new();
-    for _ in 0..64 {
+    for _ in 0..WOLFE_STEPS {
         if !x.iter().all(|v| v.is_finite()) || dot(&x, &x) == 0.0 {
             break;
         }
