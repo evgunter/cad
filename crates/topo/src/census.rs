@@ -11211,9 +11211,9 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
         .collect()
 }
 #[cfg(test)]
-mod fitted_slope_rows;
-#[cfg(test)]
 mod bodies_probe_b;
+#[cfg(test)]
+mod fitted_slope_rows;
 #[cfg(test)]
 mod held_tangent_touch_rows;
 #[cfg(test)]
