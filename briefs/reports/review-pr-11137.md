@@ -75,3 +75,51 @@ Two solids, a block and a thin prism, resting, flush or sunk, bare and with a re
 - `sweep` and `editor-core` suites, `revalue`'s slow rows, the doc gate, topo's slow set.
 - A torus or sphere with a small patch, and a chamfer strip, through the whole census. Those kinds were read at the region door only.
 - Any run of my own at `Interval` or `Sym`.
+
+
+# PR 11137 at 998990d4a5e, second message: mutants and clippy
+
+**The verdict stands: APPROVE-WITH-FIXES.** Six mutants stayed green (finding 9). Six slow-set rows are red at the unpatched head (finding 10), and I am building base now to see whether they were red before this PR.
+
+## Mutants
+
+18 mutants over topo's `ci` profile (6717 rows, slow set not run). The unmutated control, on the patched source, passes all 6717.
+
+**Red, so held by a row** (count of rows that fail):
+
+- No refusal for an outline against its sense, read on as shown (4) or as thin (4).
+- An undecided turn (`Ok(None)`) on a closed surface read on (2).
+- A thin outline taken as shown (3).
+- A thin outline walked (2).
+- A ring's area with its sign (8).
+- Facing ignored for the second plane (78); the cylinder pair's sense turned (13); the folded copy's sense turned (13).
+- The facing swapped in the record path (53).
+- The facing swapped at `confirm_patch`'s Presence arm (1): `vertex_on_edge_records::a_removed_member_consumes_only_where_the_touch_is_found_on_it`, whose name is about something else.
+- The facing swapped in `pair_region_verified` (1): `census::tests::the_backing_consult_holding_no_region_door_answers_false`, also by its name about something else.
+
+**Green, no row holds it:**
+
+9. **MINOR. DEMONSTRATED that the `ci` set stays green, sure. What each one could change is by reading, likely.**
+   - **`closederr`**: on a closed surface, the turn's own escalation (`Err(diag) if closed_surface`) is dropped and the outline read on as thin. This is the one I would add a row for. It is the case the PR body gives for refusing: all but a sliver, read on, could be called apart from a face inside it. The turn is read at `Band::enclosure_sign`, so I expect this arm only over boxes. The row would be at `Interval`: an outline on a sphere or torus whose area box straddles the bound.
+   - **`inband`**: `CarrierPremise::InBand(Facing::Same)` at `census.rs:9494` stated the other way round. No row notices, so nothing pins that caller's facing. It is right by reading. A wrong one should refuse a sound pair as `SenseInverted`.
+   - **`spliceall`** and **`dropall`**: the turn's decisions always kept on the record, or never. No row holds which are superseded (your claim 5), so that rule rests on reading alone.
+   - **`outlines`**: for a thin outline, the outlines' "touching" and "alike" are kept. By reading this changes the refusal from `Escalated` on the area to `TouchingBoundary`, not an answer.
+   - **`match`**: matched rotations also tried on a thin outline. By reading this is probably equivalent, since the matched area is gated on the same width.
+
+## Clippy
+
+The full listing with `--keep-going`, all targets and features, no `-D`: the unused `sphere` in finding 2 is the only warning in `topo`. Nothing stood behind it.
+
+## Slow set, partly run
+
+10. **Red at head. DEMONSTRATED, sure. Whether this PR caused it: not settled.** My first report said seven rows failed under my instrument and that its effect was not separated. I reran them on the unpatched head. One passes, so that was my patch. Six fail, all in the slow set, which the `ci` profile skips:
+    - `boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_stays_withdrawn`
+    - `boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section`
+    - `chord_join::torus_ring_rows::a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does`
+    - `chord_join::torus_ring_rows::a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does`
+    - `chord_join::torus_ring_rows::a_torus_ring_run_winds_its_island_as_the_oracle_does`
+    - `live::tests::production_reads_an_edges_curve_only_through_the_view`
+
+    The three `torus_ring_rows` fail on a count of recorded verdicts. The `live` row names `topo/src/live.rs:619`, which this PR does not touch. That suggests they are older than this PR, but I have not shown it. The base run answers it, and I will send that result when it is in.
+
+The mutants are in `mutants.py` on my branch. My checkout is reverted, and nothing is pushed beyond 331697e7304.

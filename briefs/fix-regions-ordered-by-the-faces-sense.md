@@ -21,3 +21,14 @@ The review is `briefs/reports/review-pr-11137.md`: APPROVE-WITH-FIXES, no silent
 - `revalue`'s slow rows only if the fast set of `editor-core` moves a count. **Three of them are red on main today** (`revalue_boss_union`, its `_apart_to_its_parting`, `revalue_plate_param_apart_to_its_parting`), and I am bisecting that: they are not yours.
 
 Then send me the head: I read the delta and merge.
+
+## Added 2026-12-25, from the reviewer's mutants (`reports/review-pr-11137.md`, second message)
+
+18 mutants over `topo`'s fast set; 12 go red. Of the six that stay green, two want a row:
+
+- **`closederr`**: on a closed surface the turn's own escalation is dropped and the outline is read on as thin. That is the case the PR body gives for refusing. A row at `Interval`: an outline on a sphere or a torus whose area box straddles the bound, with a face inside it that must not be called apart.
+- **`inband`**: the facing that `census.rs`'s in-band reading of the same-side pair hands over, stated the other way round. A row on a sound pair there, which goes red as `SenseInverted`.
+
+The other four (`spliceall`, `dropall`, `outlines`, `match`) change what is on the record or which refusal is said, and no answer: leave them. Say in the body that they are held by reading.
+
+The six slow rows that are red at the head are main's, all six.
