@@ -571,6 +571,40 @@ mod reach_rows {
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
     }
 
+    /// **A fold's arm is weighed as a bound**: short of the points' reach it
+    /// is the reach, and at it the cover is read, with no proof asked that
+    /// the two are one. Red where the arm is weighed as a value.
+    #[test]
+    fn a_folds_arm_is_weighed_as_a_bound() {
+        use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let (above, decisions) = with_session(budget, || {
+            let arm = |id, x: f64| {
+                let x = Sym::param_over(ParamSymbol::new(id), Interval::from_f64(x), x, x);
+                fixture_lever(x)
+            };
+            let (reach, short) = (arm(1, 2.0), arm(2, 1.0));
+            revalue::record(|| {
+                [short, reach].map(|arm| {
+                    let of = ReachBounds::below_only(reach).folded(arm);
+                    of.above(band()).is_some()
+                })
+            })
+        })
+        .0;
+        assert_eq!(above, [true; 2]);
+        let row = super::ReachRead::FoldBinds.erased();
+        let of = decisions.iter().filter(|d| d.predicate == row);
+        let read: Vec<_> = of
+            .map(|d| (d.sign == Some(Sign::Positive), d.asks))
+            .collect();
+        assert_eq!(read, [(true, Asks::HullBound), (false, Asks::HullBound)]);
+    }
+
     /// **The greater of two folds holds each of them**: two caps give the
     /// greater, and a fold with none gives none, whichever comes first. A
     /// reading that is a Zero at the shorter cap alone is refused there.

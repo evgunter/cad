@@ -951,6 +951,35 @@ mod rung_three_rows {
         );
     }
 
+    /// **No proof is asked of where an edge's own carrier meets the line
+    /// through its middle**: each side of a square's top face meets it at
+    /// zero, which proposes nothing. Red where the meeting is decided as a
+    /// value.
+    #[test]
+    fn a_meeting_is_decided_as_a_bound() {
+        use geom_core::sym::{Asks, SymBudget, revalue, with_session};
+        type S = geom_core::Sym<geom_core::Interval>;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let ((met, decisions), _) = with_session(budget, || {
+            let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
+            let prism = prism_z::<S>(&square, 0.0, 1.0, tol);
+            let normal = face_plane(&prism.body, prism.top_face).unwrap().normal;
+            revalue::record(|| across_edges(&prism.body, prism.top_face, normal, band).unwrap())
+        });
+        assert_eq!(met.len(), 4, "each side meets the one across from it");
+        let row = StandsRead::AcrossMeeting.erased();
+        let of: Vec<_> = decisions.iter().filter(|d| d.predicate == row).collect();
+        let ahead = |d: &&&revalue::Decision| d.sign == Some(geom_core::Sign::Positive);
+        assert_eq!(of.iter().filter(ahead).count(), 4);
+        assert!(of.len() > 4, "no side was read against its own carrier");
+        assert!(of.iter().all(|d| d.asks == Asks::HullBound));
+    }
+
     /// **A face whose vertex candidate certifies keeps it**: the top
     /// face's witness is its first corner triple's centroid, ahead of
     /// every candidate across its edges.

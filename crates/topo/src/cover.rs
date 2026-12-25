@@ -2593,9 +2593,9 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// **Asked as a bound first** ([`geom_core::Margin::hull_bound`]): a floor
 /// that reads zero over the whole box holds the point by its number, and at
 /// `Sym` no proof is asked that it vanishes. Only a floor that this leaves
-/// undecided is asked as a value, since a point is taken as held there: over
-/// a box the normal form's enclosure may still show the cover off the point.
-/// The first asking leaves nothing on the record where the second is made.
+/// undecided is asked as a value: a point is taken as held there, so a proof
+/// that the cover stands off it would change the answer. The first asking
+/// leaves nothing on the record where the second is made.
 ///
 /// An undecided reading decides nothing, so its escalation is not logged
 /// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.

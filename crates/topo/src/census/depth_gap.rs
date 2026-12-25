@@ -534,6 +534,35 @@ mod tests {
         .unwrap()
     }
 
+    /// **No proof is asked of a gap that clears nothing**, at a symbolic
+    /// scalar: one that is undecided over the box, and that the normal form
+    /// would show to be under the pads. Red where a gap is decided as a value.
+    #[test]
+    fn a_gap_that_clears_nothing_asks_for_no_normal_form() {
+        use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let ((cleared, walks), _) = with_session(budget, || {
+            let x = |id| {
+                let over = Interval::from_bounds(1.0, 2.0);
+                Sym::param_over(ParamSymbol::new(id), over, 1.0, 2.0)
+            };
+            let (x, y) = (x(1), x(2));
+            let (lo, hi) = (
+                (x + y).powi(2),
+                x.powi(2) + x * y * Sym::from_f64(2.0) + y.powi(2),
+            );
+            profile::start_profile();
+            let cleared = clears(gap(hi, lo, band()), band());
+            (cleared, profile::take_profile().walk_ledger())
+        });
+        assert!(!cleared);
+        assert_eq!(walks, "", "a gap asked for a normal form");
+    }
+
     fn z_axis() -> Around<f64> {
         Around::Line(geom::Line {
             origin: p(0.0, 0.0, 0.0),
