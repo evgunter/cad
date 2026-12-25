@@ -4641,7 +4641,7 @@ pub fn band_reach_for_tests<T: topo::AtRestPolicy + Bounds>(
     let chains = super::battery::minted(chains)?;
     band_reach(
         req.body,
-        (&chains, &[], &[], &[]),
+        (&chains, &[], &[], &[], &[]),
         req.size,
         BlendKind::Fillet,
         band,
