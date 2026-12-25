@@ -959,3 +959,581 @@ fn b2_closed_spline_walls_cut_apart() {
         println!("  {n:3} {k}");
     }
 }
+
+/// **A torus face that is all of a torus but one patch**, its one loop the
+/// patch's four arcs, against patches elsewhere, inside the hole and across
+/// its edge.
+mod rest_of_a_torus {
+    use super::*;
+    use geom_brep::{EdgeCurveSpec, FaceSense};
+    use geom_core::{Point3, Vec3};
+    use std::f64::consts::{PI, TAU};
+    use topo::construction::{Construct, FaceSurface, MefSite, MevSite, Rechart, Redescription};
+    use topo::{Built, Cell, Cited, Cites, Contact, ContactRecords};
+
+    const BIG: f64 = 2.0;
+    const R: f64 = 0.5;
+
+    #[derive(Clone, Copy, Debug)]
+    struct Patch {
+        u: (f64, f64),
+        v: (f64, f64),
+    }
+
+    fn torus() -> Surface<f64> {
+        Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(BIG, R, tol()),
+        }
+    }
+    fn at(u: f64, v: f64) -> Point3<f64> {
+        torus().eval(u, v)
+    }
+    fn radial(u: f64) -> Vec3<f64> {
+        Vec3::new(u.cos(), u.sin(), 0.0)
+    }
+    fn parallel(v: f64, (a, b): (f64, f64)) -> EdgeCurveSpec<f64> {
+        let c = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, R * v.sin()),
+            Vec3::unit_z() * (b - a).signum(),
+            geom_core::Size::fixture(BIG + R * v.cos()),
+            Vec3::unit_x(),
+        );
+        forward(c, a, b)
+    }
+    /// An arc from `a` to `b`, on the circle turned over where it runs back.
+    fn forward(c: geom::Curve3<f64>, a: f64, b: f64) -> EdgeCurveSpec<f64> {
+        let s = (b - a).signum();
+        EdgeCurveSpec::arc_of_circle(c, s * a, s * b).unwrap()
+    }
+    fn meridian(u: f64, (a, b): (f64, f64)) -> EdgeCurveSpec<f64> {
+        let r = radial(u);
+        let c = geom::Curve3::circle(
+            Point3::origin() + r * BIG, r.cross(Vec3::unit_z()) * (b - a).signum(),
+            geom_core::Size::fixture(R), r,
+        );
+        forward(c, a, b)
+    }
+    /// The patch and the rest, two faces of one body: `(body, patch, rest)`,
+    /// with the patch loop's halves from `(u0, v0)` counter-clockwise.
+    fn cut_torus(p: Patch) -> (Body<f64>, FaceKey, FaceKey, [topo::HalfEdgeKey; 4]) {
+        let ((u0, u1), (v0, v1)) = (p.u, p.v);
+        let mut b = Body::<f64>::new();
+        let seed = b.mvfs(at(u0, v0), FaceSense::ALONG).unwrap();
+        b.set_face_surface(
+            seed.face,
+            FaceSurface::New { surface: torus(), sense: FaceSense::ALONG },
+        ).unwrap();
+        let e1 = b.mev(MevSite::Lone { r#loop: seed.r#loop }, at(u1, v0), parallel(v0, (u0, u1)), tol()).unwrap();
+        let e2 = b.mev(MevSite::Fan { he1: e1.he_minus, he2: e1.he_minus }, at(u1, v1), meridian(u1, (v0, v1)), tol()).unwrap();
+        let e3 = b.mev(MevSite::Fan { he1: e2.he_minus, he2: e2.he_minus }, at(u0, v1), parallel(v1, (u1, u0)), tol()).unwrap();
+        let e4 = b.mef(
+            MefSite::Chords { he1: e3.he_minus, he2: e1.he_plus },
+            meridian(u0, (v1, v0)), FaceSurface::Inherit, tol(),
+        ).unwrap();
+        (b, seed.face, e4.face, [e1.he_plus, e2.he_plus, e3.he_plus, e4.he_plus])
+    }
+    fn minted(p: Patch) -> (Body<f64>, FaceKey, FaceKey) {
+        let (mut b, patch, rest, _) = cut_torus(p);
+        topo::mint_pcurves(&mut b, tol()).unwrap();
+        (b, patch, rest)
+    }
+
+    /// Where a loop runs in the chart: the area it bounds signed by its run,
+    /// `None` where it winds, and whether it walks an edge twice (a seam).
+    fn run_of(b: &Body<f64>, l: topo::LoopKey) -> (Option<f64>, bool) {
+        let first = b.half_edges().find(|(_, h)| h.parent_loop == l).unwrap().0;
+        let cycle = b.loop_cycle(first).unwrap();
+        let mut edges: Vec<_> = cycle.iter().map(|&h| b.get_half_edge(h).unwrap().edge).collect();
+        edges.sort();
+        let seam = edges.windows(2).any(|w| w[0] == w[1]);
+        let mut pts: Vec<(f64, f64)> = Vec::new();
+        for &h in &cycle {
+            let e = b.get_half_edge(h).unwrap().edge;
+            let c = b.stored_curve(e).unwrap();
+            let (t0, t1) = c.params();
+            let fwd = b.get_edge(e).unwrap().he_plus == h;
+            for k in 0..64 {
+                let s = f64::from(k) / 64.0;
+                let s = if fwd { s } else { 1.0 - s };
+                let q = c.carrier().eval(t0 + s * (t1 - t0));
+                pts.push((q.y.atan2(q.x), q.z.atan2(q.x.hypot(q.y) - BIG)));
+            }
+        }
+        let near = |a: f64, b: f64| b - ((b - a) / TAU).round() * TAU;
+        let mut walk = vec![pts[0]];
+        for &q in pts.iter().skip(1).chain([&pts[0]]) {
+            let l = *walk.last().unwrap();
+            walk.push((near(l.0, q.0), near(l.1, q.1)));
+        }
+        let (a, z) = (walk[0], *walk.last().unwrap());
+        let shuts = (a.0 - z.0).abs() + (a.1 - z.1).abs() < 1e-6;
+        let area = walk.windows(2).map(|w| w[0].0 * w[1].1 - w[1].0 * w[0].1).sum::<f64>() / 2.0;
+        (shuts.then_some(area), seam)
+    }
+    /// What a torus face's loops say of it.
+    fn shape(b: &Body<f64>, f: FaceKey) -> String {
+        let face = b.get_face(f).unwrap();
+        let along = face.sense == FaceSense::ALONG;
+        let say = |l| {
+            let (a, seam) = run_of(b, l);
+            let turn = match a {
+                None => "winds",
+                Some(a) if a.abs() < 1e-9 => "no area",
+                Some(a) if (a > 0.0) == along => "bounds its disc",
+                Some(_) => "bounds the rest",
+            };
+            format!("{turn}{}", if seam { " with a seam" } else { "" })
+        };
+        format!("outer {}, rings {:?}", say(face.outer), face.rings.iter().map(|&l| say(l)).collect::<Vec<_>>())
+    }
+
+    fn placed(rng: &mut test_utils::fuzz::Rng, wide: (f64, f64), clear: bool) -> Patch {
+        let (du, dv) = (rng.range(wide.0, wide.1), rng.range(wide.0, wide.1));
+        let mut one = |d: f64| {
+            if clear {
+                let a = rng.range(0.05, TAU - 0.05 - d);
+                (a, a + d)
+            } else {
+                let a = rng.range(-PI, PI);
+                (a, a + d)
+            }
+        };
+        Patch { u: one(du), v: one(dv) }
+    }
+    /// Do two arcs of a circle share more than their ends; is `b` inside `a`?
+    fn arcs(a: (f64, f64), b: (f64, f64)) -> (bool, bool) {
+        let (ma, mb) = ((a.0 + a.1) / 2.0, (b.0 + b.1) / 2.0);
+        let d = (mb - ma).rem_euclid(TAU);
+        let d = d.min(TAU - d);
+        let (ha, hb) = ((a.1 - a.0) / 2.0, (b.1 - b.0) / 2.0);
+        (d < ha + hb - 1e-3, d + hb < ha - 1e-3)
+    }
+    /// Where patch `q` lies against the hole `p`.
+    fn pose(p: Patch, q: Patch) -> Option<&'static str> {
+        let ((mu, iu), (mv, iv)) = (arcs(p.u, q.u), arcs(p.v, q.v));
+        let gap = |a: (f64, f64), b: (f64, f64)| {
+            let d = ((b.0 + b.1 - a.0 - a.1) / 2.0).rem_euclid(TAU);
+            d.min(TAU - d) - (a.1 - a.0 + b.1 - b.0) / 2.0
+        };
+        if gap(p.u, q.u).max(gap(p.v, q.v)) > 1e-3 {
+            Some("elsewhere")
+        } else if iu && iv {
+            Some("inside")
+        } else if mu && mv {
+            Some("across")
+        } else {
+            None
+        }
+    }
+    fn within(p: Patch, rng: &mut test_utils::fuzz::Rng) -> Patch {
+        let mut one = |(a, b): (f64, f64)| {
+            let w = b - a;
+            let x = a + w * rng.range(0.05, 0.45);
+            (x, x + w * rng.range(0.1, 0.45))
+        };
+        Patch { u: one(p.u), v: one(p.v) }
+    }
+    fn overt(p: Patch, rng: &mut test_utils::fuzz::Rng) -> Patch {
+        let (du, dv) = (p.u.1 - p.u.0, p.v.1 - p.v.0);
+        let (a, b) = (rng.range(0.2, 0.8) * du, rng.range(0.2, 0.8) * dv);
+        Patch { u: (p.u.0 + a, p.u.1 + a), v: (p.v.0 + b, p.v.1 + b) }
+    }
+
+    /// Two torus patches' faces in one body, on one record, senses opposed.
+    fn on_one(a: &(Body<f64>, FaceKey, FaceKey), b: &(Body<f64>, FaceKey, FaceKey), fa: FaceKey, fb: FaceKey)
+        -> (Body<f64>, FaceKey, FaceKey)
+    {
+        let mut both = a.0.clone();
+        topo::graft_disjoint(&mut both, &b.0).unwrap();
+        let faces: Vec<_> = both.faces().map(|(f, _)| f).collect();
+        let n = a.0.faces().count();
+        let place = |body: &Body<f64>, f: FaceKey| body.faces().position(|(k, _)| k == f).unwrap();
+        let (ga, gb) = (faces[place(&a.0, fa)], faces[n + place(&b.0, fb)]);
+        let key = both.get_face(ga).unwrap().surface;
+        let charts: Vec<_> = faces[n..].iter()
+            .filter(|&&f| matches!(both.face_surface(f), Ok(Surface::Torus { .. })))
+            .map(|&f| Rechart::shared(key, f, both.get_face(f).unwrap().sense)).collect();
+        let specs = Redescription::keeping_curves(both.carried_redescriptions(&charts).unwrap());
+        both.set_face_surfaces_describing(charts, &specs, tol()).unwrap();
+        topo::mint_pcurves(&mut both, tol()).unwrap();
+        (both, ga, gb)
+    }
+
+    #[test]
+    fn c_the_rest_against_patches() {
+        let band = Band::linear(tol()).unwrap();
+        let mut rng = test_utils::fuzz::start("rest_of_a_torus");
+        let mut t: BTreeMap<String, usize> = BTreeMap::new();
+        let mut checked = false;
+        for clear in [true, false] {
+            for case in 0..600 {
+                let p = placed(&mut rng, (0.3, 2.4), clear);
+                let q = match case % 3 {
+                    0 => placed(&mut rng, (0.2, 1.5), clear),
+                    1 => within(p, &mut rng),
+                    _ => overt(p, &mut rng),
+                };
+                let Some(pose) = pose(p, q) else { continue };
+                let (a, b) = (minted(p), minted(q));
+                if !checked {
+                    checked = true;
+                    println!("  the patch: {} | the rest: {}", shape(&a.0, a.1), shape(&a.0, a.2));
+                }
+                let split = if clear { "clear of the cut" } else { "anywhere" };
+                let mut put = |k: String| *t.entry(format!("{split:16} {k}")).or_insert(0) += 1;
+                let r = chart_region_overlap(&a.0, a.2, &b.0, b.1, band);
+                put(format!("two bodies: rest | patch {pose:9} -> {}", class(&r)));
+                let hole = chart_region_overlap(&a.0, a.1, &b.0, b.1, band);
+                put(format!("the rest reads as its hole does: {}", class(&r) == class(&hole)));
+                let r = chart_region_overlap(&b.0, b.1, &a.0, a.2, band);
+                put(format!("two bodies, swapped: patch {pose:9} | rest -> {}", class(&r)));
+                let r = chart_region_overlap(&a.0, a.1, &b.0, b.1, band);
+                put(format!("two bodies: control, hole's patch | patch {pose:9} -> {}", class(&r)));
+                let r = chart_region_overlap(&a.0, a.2, &b.0, b.2, band);
+                put(format!("two bodies: rest | rest ({pose:9}) -> {}", class(&r)));
+                if case < 150 {
+                    let (one, fa, fb) = on_one(&a, &b, a.2, b.1);
+                    let r = chart_region_overlap(&one, fa, &one, fb, band);
+                    put(format!("one body: rest | patch {pose:9} -> {}", class(&r)));
+                }
+            }
+        }
+        for (k, n) in t {
+            println!("  {n:4} {k}");
+        }
+    }
+
+    /// The donut less a notch between two meridian planes and above a third
+    /// across them, by hand: its torus face's one loop is the notch's rim.
+    fn notched(u: (f64, f64), v0: f64) -> (Body<f64>, FaceKey) {
+        let p = Patch { u, v: (v0, PI - v0) };
+        let (mut b, bottom, rest, he) = cut_torus(p);
+        let chord = |b: &mut Body<f64>, he1, he2, x, y| {
+            b.mef(MefSite::Chords { he1, he2 }, EdgeCurveSpec::line_between(x, y), FaceSurface::Inherit, tol())
+                .unwrap_or_else(|e| panic!("chord: {e:?}")).face
+        };
+        let near = chord(&mut b, he[3], he[0], at(u.0, PI - v0), at(u.0, v0));
+        let far = chord(&mut b, he[1], he[2], at(u.1, v0), at(u.1, PI - v0));
+        let tang = |u: f64| Vec3::unit_z().cross(radial(u));
+        let plane = |o, n, x| FaceSurface::New {
+            surface: Surface::Plane { frame: geom::Frame::new(o, n, x) },
+            sense: FaceSense::ALONG,
+        };
+        let z = Vec3::unit_z();
+        for (f, s) in [
+            (near, plane(at(u.0, v0), tang(u.0), radial(u.0))),
+            (far, plane(at(u.1, v0), -tang(u.1), radial(u.1))),
+            (bottom, plane(at(u.0, v0), z, Vec3::unit_x())),
+        ] {
+            b.set_face_surface_unvouched_for_tests(f, s).unwrap();
+        }
+        let edges: Vec<_> = b.edges().map(|(e, _)| e).collect();
+        for e in edges {
+            if let Err(why) = b.describe_at_rest(e, tol()) {
+                println!("  describe {e:?}: {}", format!("{why:?}").chars().take(160).collect::<String>());
+            }
+        }
+        topo::mint_pcurves(&mut b, tol()).unwrap();
+        (b, rest)
+    }
+    fn say(f: &[topo::ValidationError]) -> String {
+        f.iter().map(|f| format!("{f:?}").chars().take(230).collect::<String>()).collect::<Vec<_>>().join("\n      ")
+    }
+    fn turned(b: Body<f64>) -> B {
+        finished("piece", b, tol())
+    }
+    /// A pad on the donut: a sector of a ring's block over `q`, less the donut.
+    fn pad(donut: &B, u: (f64, f64)) -> B {
+        let (lo, hi) = (R * 0.6, R * 1.6);
+        let block = finished("wedge", common::cavity::prism(&sector_poly(u), lo, hi), tol());
+        got(subtract(&block, donut, tol())).expect("a pad")
+    }
+    fn one_face_donut() -> B {
+        use geom_core::{Arc2, Vec2};
+        use profile::{Profile, RawLoop, Segment, SketchPlane};
+        let circle = RawLoop::new([(p(BIG + R, 0.0), Segment::Arc(Arc2 {
+            centre: p(BIG, 0.0), radius: R, sweep: TAU,
+        }))]);
+        let section = Profile::new(SketchPlane::xy(), vec![circle]).validate(tol()).unwrap();
+        let axis = sweep::RevolveAxis { origin: p(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
+        let whole = sweep::revolve(&section, axis, Revolution::Full, tol()).unwrap();
+        let up = geom_core::RigidMotion::rotation_about_normalized_axis(
+            Point3::origin(), Vec3::unit_x(), PI / 2.0).unwrap();
+        turned(topo::transform_rigid(&whole.body, &up).unwrap())
+    }
+    fn tori(b: &Body<f64>) -> Vec<FaceKey> {
+        b.faces().map(|(f, _)| f)
+            .filter(|&f| matches!(b.face_surface(f), Ok(Surface::Torus { .. }))).collect()
+    }
+
+    /// The finished body, and what it is told of a pad at rest on it.
+    #[test]
+    fn c2_the_notched_donut_at_rest() {
+        let band = Band::linear(tol()).unwrap();
+        let donut = one_face_donut();
+        println!("whole: {}", tori(&donut).iter().map(|&f| shape(&donut, f)).collect::<Vec<_>>().join("; "));
+        let (b, rest) = notched((0.4, 1.3), 0.9);
+        println!("by hand: {}", shape(&b, rest));
+        match topo::finish(Built::of(b.clone()), tol()) {
+            Ok(_) => println!("  finishes"),
+            Err(e) => { println!("  refused (the torus face is {rest:?}):\n      {}", say(&e)); }
+        }
+        {
+            let mut c = b.clone();
+            c.set_face_sense(rest, FaceSense::AGAINST).unwrap();
+            match topo::finish(Built::of(c.clone()), tol()) {
+                Ok(h) => {
+                    let v = topo::test_support::measure_unvalidated(&h, tol(), topo::test_support::pinned_resolution(tol()));
+                    let whole = 2.0 * PI * PI * BIG * R * R;
+                    println!("  the torus face's sense turned AGAINST: FINISHES; the donut holds {whole}, this measures {}",
+                        format!("{v:?}").chars().take(400).collect::<String>());
+                }
+                Err(e) => println!("  the torus face's sense turned AGAINST:\n      {}", say(&e)),
+            }
+            // The sound body through the operations, which take a finished
+            // body: as cut, its torus face keeps its seams.
+        }
+        let hand = b;
+        for (what, u) in [("elsewhere", (2.0, 2.6)), ("across", (1.0, 1.7)), ("inside", (0.6, 1.1))] {
+            let pad = pad(&donut, u);
+            let hollow = tori(&pad)[0];
+            println!("pad {what}: {}", shape(&pad, hollow));
+            
+            told(&hand, rest, &pad, hollow);
+        }
+        // The same notch, cut.
+        for (name, whole) in [("one face", one_face_donut()), ("two faces", two_face_donut())] {
+            let tool = finished("notch", common::cavity::prism(&sector_poly((0.4, 1.3)), 0.9_f64.sin() * R, 2.0), tol());
+            let cut = got(subtract(&whole, &tool, tol())).unwrap();
+            let faces = tori(&cut);
+            println!("cut from {name}: {}", faces.iter().map(|&f| shape(&cut, f)).collect::<Vec<_>>().join("; "));
+            for (what, u) in [("elsewhere", (2.0, 2.6)), ("across", (1.0, 1.7)), ("inside", (0.6, 1.1))] {
+                let pad = pad(&whole, u);
+                let mut said = Vec::new();
+                for &h in &tori(&pad) {
+                    for &f in &faces {
+                        said.push(class(&glued_pair_overlap(&cut, f, &pad, h, CarrierPremise::Decided, band)));
+                    }
+                }
+                println!("  pad {what}: {said:?}");
+            }
+        }
+    }
+    fn sector_poly(u: (f64, f64)) -> Vec<Point2<f64>> {
+        let c = |r: f64, u: f64| p(r * u.cos(), r * u.sin());
+        vec![c(1.0, u.0), c(4.5, u.0), c(4.5, u.1), c(1.0, u.1)]
+    }
+    fn two_face_donut() -> B {
+        let ring = revolved(vec![(p(BIG + R, 0.0), 1.0), (p(BIG - R, 0.0), 1.0)]);
+        let up = geom_core::RigidMotion::rotation_about_normalized_axis(
+            Point3::origin(), Vec3::unit_x(), PI / 2.0).unwrap();
+        turned(topo::transform_rigid(&ring, &up).unwrap())
+    }
+    /// The at-rest census of the pair, and the finish of its true record.
+    fn told(a: &Body<f64>, fa: FaceKey, b: &B, fb: FaceKey) {
+        let (one, x, y) = on_one(&(a.clone(), fa, fa), &((**b).clone(), fb, fb), fa, fb);
+        let found = topo::validate_pseudomanifold(&one, &ContactRecords::default(), tol()).err().unwrap_or_default();
+        let both: Vec<_> = found.iter().map(|f| format!("{f:?}"))
+            .filter(|t| t.contains(&format!("{x:?}")) && t.contains(&format!("{y:?}")))
+            .map(|t| t.chars().take(200).collect::<String>()).collect();
+        let band = Band::linear(tol()).unwrap();
+        println!("  door, on one record: {}", class(&chart_region_overlap(&one, x, &one, y, band)));
+        println!("  census: {} findings, of the pair {both:?}", found.len());
+        let c = Contact::new(&one, Cell::Face(x), Cell::Face(y)).unwrap();
+        let rec = ContactRecords::from_iter(vec![Cited::new(c, Cites::decided(0))]);
+        match topo::finish(Built::of(one).recording(rec), tol()) {
+            Ok(_) => println!("  a record of the pair: finishes"),
+            Err(e) => println!("  a record of the pair: {}", say(&e)),
+        }
+    }
+
+    /// A donut whose boundary is a patch and the rest of its torus, finished:
+    /// what each check says of the two faces.
+    #[test]
+    fn c4_a_donut_in_two_faces_at_the_gate() {
+        let mut rng = test_utils::fuzz::start("rest_at_the_gate");
+        let mut t: BTreeMap<String, usize> = BTreeMap::new();
+        for case in 0..120 {
+            let p = placed(&mut rng, (0.3, 2.4), case % 2 == 0);
+            let (b, patch, rest) = minted(p);
+            for (what, body) in [("as built", b.clone()), ("the rest's sense turned back", {
+                let mut c = b.clone();
+                let s = c.get_face(rest).unwrap().sense;
+                c.set_face_sense(rest, if s == FaceSense::ALONG { FaceSense::AGAINST } else { FaceSense::ALONG }).unwrap();
+                c
+            })] {
+                let said = match topo::finish(Built::of(body), tol()) {
+                    Ok(_) => "finishes".to_owned(),
+                    Err(e) => e.iter().map(|f| {
+                        let t = format!("{f:?}");
+                        let on = if t.contains(&format!("{rest:?}")) { "rest" } else if t.contains(&format!("{patch:?}")) { "patch" } else { "-" };
+                        format!("{} on {on}", t.split([' ', '{', '(']).next().unwrap())
+                    }).collect::<Vec<_>>().join(", "),
+                };
+                *t.entry(format!("{what}: {said}")).or_insert(0) += 1;
+            }
+        }
+        for (k, n) in t {
+            println!("  {n:4} {k}");
+        }
+    }
+
+    /// The same gate over holes of six sides (an L in the chart).
+    #[test]
+    fn c5_an_l_shaped_hole_at_the_gate() {
+        let band = Band::linear(tol()).unwrap();
+        let mut rng = test_utils::fuzz::start("rest_l");
+        let mut t: BTreeMap<String, usize> = BTreeMap::new();
+        for _ in 0..60 {
+            let p = placed(&mut rng, (0.6, 2.4), true);
+            let (um, vm) = (p.u.0 + rng.range(0.3, 0.7) * (p.u.1 - p.u.0), p.v.0 + rng.range(0.3, 0.7) * (p.v.1 - p.v.0));
+            let c = [(p.u.0, p.v.0), (p.u.1, p.v.0), (p.u.1, vm), (um, vm), (um, p.v.1), (p.u.0, p.v.1)];
+            let arc = |a: (f64, f64), b: (f64, f64)| if a.1 == b.1 { parallel(a.1, (a.0, b.0)) } else { meridian(a.0, (a.1, b.1)) };
+            let mut b = Body::<f64>::new();
+            let seed = b.mvfs(at(c[0].0, c[0].1), FaceSense::ALONG).unwrap();
+            b.set_face_surface(seed.face, FaceSurface::New { surface: torus(), sense: FaceSense::ALONG }).unwrap();
+            let first = b.mev(MevSite::Lone { r#loop: seed.r#loop }, at(c[1].0, c[1].1), arc(c[0], c[1]), tol()).unwrap();
+            let mut last = first.he_minus;
+            for i in 1..5 {
+                last = b.mev(MevSite::Fan { he1: last, he2: last }, at(c[i + 1].0, c[i + 1].1), arc(c[i], c[i + 1]), tol()).unwrap().he_minus;
+            }
+            let rest = b.mef(MefSite::Chords { he1: last, he2: first.he_plus }, arc(c[5], c[0]), FaceSurface::Inherit, tol()).unwrap().face;
+            topo::mint_pcurves(&mut b, tol()).unwrap();
+            assert_eq!(shape(&b, rest), "outer bounds the rest, rings []");
+            let q = Patch { u: (p.u.1 + 0.05, p.u.1 + 0.3), v: p.v };
+            let far = minted(q);
+            *t.entry(format!("door: rest | patch beside the hole -> {}", class(&chart_region_overlap(&b, rest, &far.0, far.1, band)))).or_insert(0) += 1;
+            let said = topo::finish(Built::of(b), tol()).err().unwrap();
+            let on = said.iter().any(|f| format!("{f:?}") == format!("CurvedSenseInverted {{ face: {rest:?} }}"));
+            *t.entry(format!("gate says the rest is inverted: {on}")).or_insert(0) += 1;
+        }
+        for (k, n) in t {
+            println!("  {n:4} {k}");
+        }
+    }
+
+    /// The finished donut a cut notches, its torus face the whole chart square
+    /// with the notch a ring, against pads all round it: read by the door,
+    /// and the true record of the pair by the finish.
+    #[test]
+    fn c7_the_cut_donut_against_pads_all_round() {
+        let band = Band::linear(tol()).unwrap();
+        let hole = (0.4, 1.3);
+        for (name, whole) in [("one face", one_face_donut()), ("two faces", two_face_donut())] {
+            let tool = finished("notch", common::cavity::prism(&sector_poly(hole), 0.9_f64.sin() * R, 2.0), tol());
+            let cut = got(subtract(&whole, &tool, tol())).unwrap();
+            let mut t: BTreeMap<String, usize> = BTreeMap::new();
+            for body in [&whole, &cut] {
+                let what = if core::ptr::eq(body, &whole) { "whole" } else { "notched" };
+                for i in 0..24 {
+                    let u = (0.03 + f64::from(i) * TAU / 24.0, 0.03 + f64::from(i) * TAU / 24.0 + 0.2);
+                    let pose = if what == "whole" || u.0 > hole.1 || u.1 < hole.0 { "sharing" }
+                        else if u.0 > hole.0 && u.1 < hole.1 { "in the hole or beside" } else { "across" };
+                    let pad = pad(&whole, u);
+                    let hollow = tori(&pad);
+                    assert_eq!(hollow.len(), if name == "one face" { 1 } else { hollow.len() });
+                    let mut said: Vec<(String, FaceKey, FaceKey)> = Vec::new();
+                    for &h in &hollow {
+                        for f in tori(body) {
+                            said.push((class(&glued_pair_overlap(body, f, &pad, h, CarrierPremise::Decided, band)), f, h));
+                        }
+                    }
+                    let row: Vec<_> = said.iter().map(|(s, ..)| s.as_str()).collect();
+                    let mut told = String::new();
+                    if pose == "sharing" && row.iter().all(|r| *r == "Empty") && row.len() == 1 {
+                        let (_, f, h) = &said[0];
+                        let mut both: Body<f64> = (**body).clone();
+                        topo::graft_disjoint(&mut both, &pad).unwrap();
+                        let key = |f: FaceKey, of: &Body<f64>, past: usize| {
+                            let at = of.faces().position(|(k, _)| k == f).unwrap() + past;
+                            both.faces().nth(at).unwrap().0
+                        };
+                        let (x, y) = (key(*f, body, 0), key(*h, &pad, body.faces().count()));
+                        let c = Contact::new(&both, Cell::Face(x), Cell::Face(y)).unwrap();
+                        let rec = ContactRecords::from_iter(vec![Cited::new(c, Cites::decided(0))]);
+                        told = match topo::finish(Built::of(both).recording(rec), tol()) {
+                            Ok(_) => " | its true record: finishes".into(),
+                            Err(e) => format!(" | its true record: {}", format!("{:?}", e.iter().next()).chars().take(40).collect::<String>()),
+                        };
+                    }
+                    *t.entry(format!("{what:8} pad {pose:22} {row:?}{told}")).or_insert(0) += 1;
+                    if i % 8 == 0 {
+                        let span = |b: &Body<f64>, f: FaceKey| {
+                            let lift = b.loop_lift(b.get_face(f).unwrap().outer).unwrap();
+                            let pts: Vec<_> = (0..lift.rows().len()).map(|r| lift.joint_point(r)).collect();
+                            let ends = |g: fn(&Point2<f64>) -> f64| {
+                                let v: Vec<f64> = pts.iter().map(g).collect();
+                                (v.iter().copied().fold(f64::MAX, f64::min), v.iter().copied().fold(f64::MIN, f64::max))
+                            };
+                            format!("u {:.2?} v {:.2?}", ends(|p| p.x), ends(|p| p.y))
+                        };
+                        for &(ref s, f, h) in &said {
+                            println!("  {name} {what}: {s}: the donut's face {} | the pad's {}", span(body, f), span(&pad, h));
+                        }
+                    }
+                }
+            }
+            println!("== {name}");
+            for (k, n) in t {
+                println!("  {n:3} {k}");
+            }
+        }
+    }
+
+    /// Which torus faces the operations hand out: random boxes, sectors,
+    /// balls and donuts cut from, met with and joined to a donut.
+    #[test]
+    fn c3_what_the_operations_hand_out() {
+        let mut rng = test_utils::fuzz::start("rest_handed_out");
+        let mut t: BTreeMap<String, usize> = BTreeMap::new();
+        let from = std::time::Instant::now();
+        for whole in [one_face_donut(), two_face_donut()] {
+            let half = from.elapsed();
+            let kind: usize = std::env::var("KIND").map_or(1, |k| k.parse().unwrap());
+            for case in 0..400 {
+                if (from.elapsed() - half).as_secs() > 130 {
+                    println!("  {case} tools");
+                    break;
+                }
+                let c = (rng.range(-PI, PI), rng.range(-PI, PI));
+                let q = at(c.0, c.1);
+                let w = [rng.range(0.1, 0.6), rng.range(0.1, 0.6), rng.range(0.1, 0.6)];
+                let tool = match kind {
+                    0 => finished("b", brick::<f64>((q.x - w[0], q.x + w[0]), (q.y - w[1], q.y + w[1]), (q.z - w[2], q.z + w[2]), tol()), tol()),
+                    1 => {
+                        let u = (c.0, c.0 + 2.0 * w[0]);
+                        let z = R * rng.range(-0.8, 0.8);
+                        finished("s", common::cavity::prism(&sector_poly(u), z, z + 2.0), tol())
+                    }
+                    2 => finished("ball", sweep::test_support::ball_poled_z(w[0], q - Point3::origin(), tol()), tol()),
+                    // A far slab: one plane meets the donut in one oval.
+                    _ => {
+                        let x = BIG + R * rng.range(-0.6, 0.9);
+                        let b = brick::<f64>((x, 6.0), (-6.0, 6.0), (-6.0, 6.0), tol());
+                        let turn = geom_core::RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_z(), c.0).unwrap();
+                        finished("slab", topo::transform_rigid(&b, &turn).unwrap(), tol())
+                    }
+                };
+                let ops: &[&str] = if kind == 1 { &["less", "met with", "joined to"] } else { &["less"] };
+                for &op in ops {
+                    let r = match op {
+                        "less" => subtract(&whole, &tool, tol()),
+                        "met with" => intersect(&whole, &tool, tol()),
+                        _ => topo::union(&whole, &tool, tol()),
+                    };
+                    let Some(b) = got(r) else {
+                        *t.entry(format!("{op}: no body")).or_insert(0) += 1;
+                        continue;
+                    };
+                    for f in tori(&b) {
+                        *t.entry(format!("{op}: {}", shape(&b, f))).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        for (k, n) in t {
+            println!("  {n:4} {k}");
+        }
+    }
+}
