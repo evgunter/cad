@@ -12409,9 +12409,10 @@ mod junction_end_rows {
             "a millimetre above it"
         );
         let mid = 0.5 * (b.zero() + b.escalate());
+        let in_band = junction_end_held(r, &all, Point3::new(1.0 + mid, 0.0, 2.0), b);
         assert!(
-            junction_end_held(r, &all, Point3::new(1.0 + mid, 0.0, 2.0), b).is_err(),
-            "in band"
+            matches!(in_band, Err(JunctionEndUnsettled::OnRim(_))),
+            "in band: {in_band:?}"
         );
     }
 

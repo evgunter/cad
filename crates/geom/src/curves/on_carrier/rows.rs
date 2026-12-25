@@ -2395,7 +2395,8 @@ fn hand_reads<S: geom_core::Decide>(
 /// does**, over slanted circles from a millimetre to a hundred metres, the
 /// point set off in the circle's plane, along its axis and between: on at
 /// half a zero, undecided at five, off past the band, at `f64` and over a
-/// box of a thousandth of the zero.
+/// box of a thousandth of the zero. A line's reading answers as
+/// [`crate::Line::distance`] does.
 #[test]
 fn a_circle_reads_a_point_as_its_distance_spelled_by_hand_does() {
     use geom_core::{Interval, Real as _};
@@ -2417,6 +2418,18 @@ fn a_circle_reads_a_point_as_its_distance_spelled_by_hand_does() {
                     for projected in [false, true] {
                         assert_eq!(hand_reads((o, axis, r), q, projected), read, "{at}");
                     }
+                    let line = crate::Line {
+                        origin: q + axis * (zeros * ZERO),
+                        dir: geom_core::UnitVec3::squared(out),
+                    };
+                    let off = geom_core::Margin::of(line.distance(q));
+                    let hand = match geom_core::k_stats::decide(CarrierRead::Clear, off, band()) {
+                        Ok(geom_core::Sign::Zero) => "on",
+                        Ok(_) => "off",
+                        Err(_) => "escalated",
+                    };
+                    let read_line = name(Curve3::Line(line).on_carrier(q, 0.0, band()));
+                    assert_eq!((read_line, hand), (want, want), "a line: {at}");
                     let point = |p: Point3<f64>| Point3::new(thin(p.x), thin(p.y), thin(p.z));
                     let vector = |d: Vec3<f64>| d.map(Interval::from_f64);
                     let (bo, ba, br) = (point(o), vector(axis), Interval::from_f64(r));

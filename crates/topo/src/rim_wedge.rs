@@ -1953,6 +1953,57 @@ mod redfirst {
         same_circle(*ra, *rb, band).map(|one| one.is_some())
     }
 
+    /// Whether three points of `c`, a third of a turn apart, each lie on
+    /// `rim`: the other way to ask whether `c` is `rim`, three points
+    /// fixing a circle.
+    fn three_points_on(c: &Rim<f64>, rim: &Rim<f64>, band: Band) -> bool {
+        (0..3).all(|k| {
+            let p = c.point_at(f64::from(k) * core::f64::consts::TAU / 3.0);
+            on_rim(*rim, p, band) == Ok(true)
+        })
+    }
+
+    /// **Whether an edge's circle is the rim is the glue's own identity**
+    /// ([`circle_is_rim`]). Three sampled points on the rim say the same of
+    /// a circle that is the rim, of one half a zero off it in any one
+    /// datum, and of one past the band. They part from it within the band,
+    /// both ways: a circle the glue took for the rim, its radius and its
+    /// centre each 0.9 zeros off, has a sample 1.8 zeros off; and one whose
+    /// centre is 1.1 zeros off, which the glue does not decide, has every
+    /// sample within the zero where the offset falls between them.
+    #[test]
+    fn a_circle_is_the_rim_by_the_identity_the_glue_found_it_by() {
+        let b = band();
+        let z = b.zero();
+        let rim = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        let read = |c: Rim<f64>| {
+            let is = circle_is_rim(c.circle, rim, b);
+            (is == Ok(true), three_points_on(&c, &rim, b), is.is_err())
+        };
+        let moved = |x: f64, y: f64, h: f64| circle([x, y, h], [0.0, 0.0, 1.0], 1.0);
+        let wider = |by: f64| circle([0.0; 3], [0.0, 0.0, 1.0], 1.0 + by);
+        let tilted = |by: f64| circle([0.0; 3], [0.0, by.sin(), by.cos()], 1.0);
+        for (zeros, one) in [(0.0, true), (0.5, true), (40.0, false)] {
+            let by = zeros * z;
+            for (what, c) in [
+                ("wider", wider(by)),
+                ("narrower", wider(-by)),
+                ("moved in its plane", moved(0.6 * by, 0.8 * by, 0.0)),
+                ("moved along its axis", moved(0.0, 0.0, by)),
+                ("tilted", tilted(by)),
+            ] {
+                assert_eq!(read(c), (one, one, false), "{what} by {zeros} zeros");
+            }
+        }
+        let turned_over = circle([0.0; 3], [0.0, 0.0, -1.0], 1.0);
+        assert_eq!(read(turned_over), (true, true, false), "turned over");
+        let both = circle([0.9 * z, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0 + 0.9 * z);
+        assert_eq!(read(both), (true, false, false), "two data at 0.9 zeros");
+        let (sin, cos) = core::f64::consts::FRAC_PI_6.sin_cos();
+        let between = moved(1.1 * z * cos, 1.1 * z * sin, 0.0);
+        assert_eq!(read(between), (false, true, true), "a centre 1.1 zeros off");
+    }
+
     /// **MIN-3, the swallowed escalation.** A radius perturbed INTO the
     /// band is the sliver case: it must escalate typed naming the
     /// predicate, never read as "not this pair", which is what a
@@ -2703,6 +2754,38 @@ mod boundary_midpoint_rows {
                 Departure::Untouched,
                 &format!("alpha {alpha}"),
             );
+        }
+    }
+
+    /// **An edge's end in band of the rim refuses as the edge's own**: a
+    /// block beside the rim with a corner near it is cut at the corner
+    /// where that is on the rim and not where it is clear, and in between
+    /// the reading is of a point on the rim's circle, which asks whether the
+    /// edge meets the rim ([`RimUnread::ReaderInBand`]) and not whether the
+    /// two faces end on one.
+    #[test]
+    fn a_corner_in_band_of_the_rim_refuses_as_its_edges() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for alpha in POSES {
+            let n = Vec3::new(alpha.cos(), alpha.sin(), 0.0);
+            let t = Vec3::new(-alpha.sin(), alpha.cos(), 0.0);
+            let at = |u: f64, v: f64| Point3::origin() + n * (1.0 + v) + t * u;
+            let got = GAPS.map(|gap| {
+                let near = gap * band.zero();
+                let corners = [at(0.0, near), at(-0.5, 0.5), at(0.0, 1.0), at(0.5, 0.5)];
+                let beside = block(&corners, tol);
+                reach_as(&beside.body, beside.top_face, unit_rim(), band)
+                    .map(|reach| reach.expect("the meetings are read").cuts.is_empty())
+            });
+            assert_eq!(got[0], Ok(false), "alpha {alpha}: cut at the corner");
+            assert!(
+                matches!(got[1], Err(RimUnread::ReaderInBand(r))
+                    if r.reading().predicate == Some(geom::CarrierRead::Gap.erased())),
+                "alpha {alpha}: {:?}",
+                got[1]
+            );
+            assert_eq!(got[2], Ok(true), "alpha {alpha}: clear of the rim");
         }
     }
 
