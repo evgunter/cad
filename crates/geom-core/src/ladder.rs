@@ -2990,3 +2990,189 @@ mod question_rows {
         }
     }
 }
+
+/// Rows of the review of PR 11053.
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod review_agreeing_rows {
+    use super::{Climb, Rung, climb_agreeing};
+    use crate::k_stats::Bracket;
+    use crate::{Band, Decide, Interval, Margin, Sign};
+
+    crate::decisions! {
+        /// What these rows decide.
+        enum Asked { A, B }
+    }
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).expect("a valid band")
+    }
+
+    /// The ladder's answer, and whether its record is clear: no escalation,
+    /// and no word that a question went unanswered.
+    fn said<T: Decide>(
+        rungs: impl FnOnce() -> Result<Climb<Sign, &'static str>, ()>,
+    ) -> (Result<Option<Sign>, ()>, bool) {
+        let bracket = Bracket::open();
+        let got = rungs();
+        let log = bracket.finish();
+        let unanswered = crate::k_stats::DoorRead::Unanswered.erased();
+        let clear = log.escalations.is_empty()
+            && log.verdicts.iter().all(|v| v.predicate != unanswered);
+        let got = got.map(|climb| match climb {
+            Climb::Answered { answer, .. } => Some(answer),
+            _ => None,
+        });
+        (got, clear)
+    }
+
+    /// **A margin less a bound that shrinks with the box** (`Allowance`'s
+    /// own example): in band over the box, so its rung is passed, and decided
+    /// against the other rung at a member, whose own bound is less.
+    #[test]
+    fn review_a_rung_in_band_under_a_bound_is_not_passed_where_a_member_decides_it() {
+        fn read<T: Decide>(at: T, slack: f64) -> (Result<Option<Sign>, ()>, bool) {
+            said::<T>(|| {
+                climb_agreeing::<T, _, _, _>(
+                    [Asked::A, Asked::B],
+                    |name| {
+                        let read = match name {
+                            Asked::A => crate::k_stats::decide(
+                                name,
+                                Margin::of(T::from_f64(-1.0)),
+                                band(),
+                            ),
+                            Asked::B => {
+                                crate::k_stats::decide(name, Margin::of(at).less(slack), band())
+                            }
+                        };
+                        match read {
+                            Ok(sign) => Rung::Answers(sign),
+                            Err(_) => Rung::InBand("in band"),
+                        }
+                    },
+                    |a, b| a == b,
+                )
+                .map_err(|_| ())
+            })
+        }
+        // 13.1 nm less a bound as wide as the box: 4 nm over it, none at a member.
+        let member = read(1.31e-8, 0.0);
+        assert_eq!(member.0, Err(()), "a member's two rungs differ");
+        let over = read(Interval::from_bounds(1.309e-8, 1.311e-8), 4e-9);
+        assert!(
+            over.0 != Ok(Some(Sign::Negative)) || !over.1,
+            "the box answered past the rung its member decides: {over:?}"
+        );
+    }
+
+    /// **A limit beside a reading in band**: the rung is kept on the limit,
+    /// which shows nothing of the members, and the record's one escalation is
+    /// in band at each.
+    #[test]
+    fn review_a_rung_kept_on_a_limit_beside_a_reading_in_band_is_not_passed() {
+        let over = said::<Interval>(|| {
+            climb_agreeing::<Interval, _, _, _>(
+                [Asked::A, Asked::B],
+                |name| match name {
+                    Asked::A => Rung::Answers(Sign::Negative),
+                    Asked::B => {
+                        let at = Interval::from_bounds(4e-9, 6e-9);
+                        let _ = crate::k_stats::decide(name, Margin::of(at), band());
+                        Rung::Blocked("limit")
+                    }
+                },
+                |a, b| a == b,
+            )
+            .map_err(|_| ())
+        });
+        assert!(over.0 != Ok(Some(Sign::Negative)) || !over.1, "{over:?}");
+    }
+
+    /// **No rung answers and one is kept on no margin**: the caller may go on
+    /// to another reading (`stands::ladder_agreeing` does), so the record owes
+    /// the same word as where another rung answered.
+    #[test]
+    fn review_a_ladder_undecided_on_no_margin_alone_says_so() {
+        let over = said::<Interval>(|| {
+            climb_agreeing::<Interval, _, _, _>(
+                [Rung::Passes, Rung::Blocked("limit")],
+                |rung| rung,
+                |a: &Sign, b| a == b,
+            )
+            .map_err(|_| ())
+        });
+        assert_eq!(over.0, Ok(None));
+        assert!(!over.1, "nothing on the record says the ladder was unanswered");
+    }
+
+    /// **An undecided ladder over a box is split, and not refused**: the
+    /// driver refuses a leaf outright where its first escalation is one that no
+    /// smaller box decides (`editor_core::drive`, `log_read`), and where its
+    /// record differs with no escalation at all (`RefusalReason::Parted`).
+    /// A rung in band throughout, one across the band's edge and one decided:
+    /// at the narrower box every rung is in band throughout or agrees.
+    #[test]
+    fn review_an_open_ladder_leaves_a_record_the_driver_splits() {
+        fn left(third: Interval) -> (Option<bool>, bool) {
+            let bracket = Bracket::open();
+            let at = [
+                Interval::from_bounds(4e-9, 6e-9),
+                Interval::from_bounds(3e-8, 4e-8),
+                third,
+            ];
+            let got = climb_agreeing::<Interval, _, _, _>(
+                at,
+                |at| {
+                    Rung::asked(Asked::A, Margin::of(at), band(), |d| Some(d.sign))
+                },
+                |a, b| a == b,
+            );
+            let log = bracket.finish();
+            let first = log.escalations.first().map(|e| e.source.terminal_sliver);
+            (first, matches!(got, Ok(Climb::Answered { answer: Sign::Positive, .. })))
+        }
+        assert_eq!(left(Interval::from_bounds(1.1e-8, 1.2e-8)), (None, true));
+        assert_eq!(left(Interval::from_bounds(8e-9, 9e-9)), (None, true));
+        let (first, answered) = left(Interval::from_bounds(8e-9, 1.2e-8));
+        assert!(!answered);
+        assert_eq!(first, Some(false), "a split decides it: not a terminal sliver");
+    }
+
+    /// The same of a rung kept on no margin: a record with a word more than
+    /// the witness's and no escalation is refused as parted, never split.
+    #[test]
+    fn review_a_ladder_open_on_no_margin_leaves_a_record_the_driver_splits() {
+        let bracket = Bracket::open();
+        let _ = climb_agreeing::<Interval, _, _, _>(
+            [Rung::Blocked("limit"), Rung::Answers(1)],
+            |rung| rung,
+            |a, b| a == b,
+        );
+        let log = bracket.finish();
+        assert!(!log.escalations.is_empty(), "nothing for the driver to split on");
+    }
+
+    /// **At a point nothing turns on a box**: a reading held between two ends
+    /// (`Margin::at_most`, `Margin::upper_bound`) is an enclosure at `f64`
+    /// too, and its rung is passed there as any other in band.
+    #[test]
+    fn review_a_two_ended_reading_is_passed_at_a_point() {
+        let read = said::<f64>(|| {
+            climb_agreeing::<f64, _, _, _>(
+                [Asked::A, Asked::B],
+                |name| match name {
+                    Asked::A => Rung::Answers(Sign::Negative),
+                    Asked::B => {
+                        let left = crate::k_stats::decide(name, Margin::<f64>::at_most(5e-9), band());
+                        assert!(left.is_err());
+                        Rung::InBand("between two ends")
+                    }
+                },
+                |a, b| a == b,
+            )
+            .map_err(|_| ())
+        });
+        assert_eq!(read, (Ok(Some(Sign::Negative)), true));
+    }
+}

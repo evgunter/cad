@@ -15143,6 +15143,9 @@ fn shell_component<T: Real>(
 mod gap_rows;
 
 #[cfg(test)]
+mod review_open_rows;
+
+#[cfg(test)]
 mod ring_member_rows;
 
 #[cfg(test)]
