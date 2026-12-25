@@ -2,8 +2,9 @@
 id: an-edge-between-two-faces-of-one-spline-wall-refuses-when-an-op-re-reads-it
 kind: issue
 title: A solid with a closed spline wall refuses every subtract and union that keeps both of the wall's faces
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P0
 cost: M
 ---
