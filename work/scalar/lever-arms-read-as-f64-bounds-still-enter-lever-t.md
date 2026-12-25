@@ -2,10 +2,12 @@
 id: lever-arms-read-as-f64-bounds-still-enter-lever-t
 kind: issue
 title: Lever arms read as f64 bounds still enter Lever<T>, where a door's other callers lever at a T arm
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 10934
 ---
 
 Found building `a-bound-to-decide-against-never-becomes-a-t` (DL5.2, `crates/geom-core/README.md`: "a lever arm ... never becomes a `T`").
@@ -110,3 +112,9 @@ Not covered here: check 4's envelope
 ([projected-hull-bounds-are-operands-of-t-arithmetic](projected-hull-bounds-are-operands-of-t-arithmetic.md))
 and the volume's bracket ends
 ([volume-bracket-ends-are-t-fields-built-from-f64-bounds](volume-bracket-ends-are-t-fields-built-from-f64-bounds.md)).
+
+## Closed by PR 10934 (2026-12-25)
+
+As the table above says, site by site. The two that it left to other rows are
+on main as well: the volume's bracket ends (PR 10920) and check 4's envelope
+(PR 10923). No marker in the code names this row.
