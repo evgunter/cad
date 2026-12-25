@@ -2,8 +2,10 @@
 id: a-thorn-inside-a-voids-gap-is-called-a-crossing
 kind: issue
 title: A thorn of material that fits inside a void lune's gap reads as a crossing
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
+branch: censusread/thorn-in-the-gap
 priority: P1
 cost: M
 ---
@@ -56,3 +58,11 @@ Ask `reaches` before the remainder is read, and refuse `InBand` where a
 horn's ray lies on a pair's closed wedge. That changes what a crossing
 rests on: the true crossings among these are then refused too, unless the
 thorn is read against the two sheets one order down.
+
+## Closed
+
+The thorn is read against the two sheets one order down, not refused
+(`second_order::in_gap`; `crates/topo/src/link/README.md`, "A ring in a gap").
+One that fits the gap rests, and one with a corner decidedly past a sheet
+crosses. A needle in a sliver is read the same way. What stands beside a pair is
+still not read: `a-ring-beside-a-pair-on-its-wedge-is-not-read`.

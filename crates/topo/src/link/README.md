@@ -334,9 +334,10 @@ A needle in a sliver is the same with material and space exchanged. A corner
 in the band of a line refuses, unless another is past one.
 
 *Not read*, and refused in band: a thorn on the `W` of a sliver and a needle on
-that of a void, which would have to stand *beside* the pair; one along a mouth's
-ray, where a third sheet starts; and one whose ray is in the band of `W`'s
-plane.
+that of a void, which would have to stand *beside* the pair
+(`work/censusread/a-ring-beside-a-pair-on-its-wedge-is-not-read.md`); one along
+a mouth's ray, where a third sheet starts; and one whose ray is in the band of
+`W`'s plane.
 
 **A mouth on each sheet** (`second_order::overlap`). Each of the two
 sheets runs on past the other's edge, so neither holds the other, and `W`
