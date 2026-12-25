@@ -1,0 +1,117 @@
+//! **A lump of wedges cut by a slab is one body, whichever wedge is united
+//! first and whichever corner each profile starts at.** The slab's top is
+//! coplanar with faces of the lump, and the copy of it that the result drops
+//! is divided along the lump's edges (`topo::boolean::fate`). The wedges touch
+//! along the line `y = 2, z = 1` and share few vertices on it, so a wedge's
+//! corner can lie inside another's edge. The order of the cuts is that of the
+//! lump's edges, which how it was written settles.
+//!
+//! Red where the cut asks a vertex it minted there which side of the new piece
+//! it is on, and does not ask the chords that the vertex is for.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::a_join_builds_one_body_in_every_order::{prism, shape, tol};
+use topo::{AtRestBody, BooleanResult};
+
+/// A wedge: the triangle from the line to the points at two angles, in
+/// degrees in the `(y, z)` plane, and distances, over a range of `x`.
+type Wedge = ((f64, f64), (f64, f64), (f64, f64));
+
+/// The lump's result less the slab, or common to both.
+#[derive(Clone, Copy)]
+enum Op {
+    Less,
+    Common,
+}
+
+fn united(wedges: &[Wedge], starts_at: usize) -> AtRestBody<f64> {
+    let mut lump: Option<AtRestBody<f64>> = None;
+    for &(a, b, x) in wedges {
+        let at = |(angle, far): (f64, f64)| {
+            let angle = angle.to_radians();
+            (2.0 + far * angle.cos(), 1.0 + far * angle.sin())
+        };
+        let mut profile = [(2.0, 1.0), at(a), at(b)];
+        profile.rotate_left(starts_at);
+        let wedge = prism(&profile, x);
+        lump = Some(match lump {
+            None => wedge,
+            Some(lump) => match topo::union(&lump, &wedge, tol()) {
+                Ok(BooleanResult::Body(built)) => built.body,
+                other => panic!("the pose: the wedges unite: {other:?}"),
+            },
+        });
+    }
+    lump.unwrap()
+}
+
+/// `wedges` cut by the slab however they are written, one body each time.
+#[track_caller]
+fn one_body(op: Op, wedges: &[Wedge]) {
+    let slab = prism(
+        &[(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)],
+        (-1.0, 5.0),
+    );
+    let mut last_first = wedges.to_vec();
+    last_first.reverse();
+    let mut first = None;
+    for (order, wedges) in [("in turn", wedges), ("last first", &last_first)] {
+        for starts_at in 0..3 {
+            let lump = united(wedges, starts_at);
+            let built = match op {
+                Op::Less => topo::subtract(&lump, &slab, tol()),
+                Op::Common => topo::intersect(&lump, &slab, tol()),
+            };
+            let Ok(BooleanResult::Body(built)) = built else {
+                panic!("{order}, from corner {starts_at}: {built:?}");
+            };
+            assert_eq!(
+                topo::validate_pseudomanifold(&built.body, built.contacts(), tol()),
+                Ok(()),
+                "{order}, from corner {starts_at}"
+            );
+            let got = shape(&built);
+            let first = first.get_or_insert_with(|| shape(&built));
+            assert_eq!(&got, first, "{order}, from corner {starts_at}");
+        }
+    }
+}
+
+#[test]
+fn four_wedges_less_a_slab_are_one_body_whatever_corner_they_start_at() {
+    one_body(
+        Op::Less,
+        &[
+            ((135.0, 0.587), (225.0, 0.298), (1.75, 2.625)),
+            ((90.0, 0.518), (180.0, 0.267), (0.5, 1.875)),
+            ((270.0, 0.395), (315.0, 0.703), (0.625, 0.75)),
+            ((0.0, 0.397), (45.0, 0.815), (1.375, 2.875)),
+        ],
+    );
+}
+
+#[test]
+fn three_wedges_common_with_a_slab_are_one_body_in_either_order() {
+    one_body(
+        Op::Common,
+        &[
+            ((180.0, 0.489), (225.0, 0.814), (0.625, 1.125)),
+            ((270.0, 0.819), (0.0, 0.440), (0.75, 1.375)),
+            ((0.0, 0.393), (90.0, 0.532), (0.25, 0.875)),
+        ],
+    );
+}
+
+#[test]
+fn a_corner_inside_the_edge_of_a_wedge_cut_first_is_cut_from() {
+    one_body(
+        Op::Less,
+        &[
+            ((90.0, 0.821), (180.0, 0.431), (1.0, 1.875)),
+            ((0.0, 0.348), (45.0, 0.390), (0.75, 1.5)),
+            ((45.0, 0.398), (90.0, 0.378), (0.25, 0.875)),
+            ((270.0, 0.507), (0.0, 0.383), (1.125, 2.0)),
+        ],
+    );
+}

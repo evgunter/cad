@@ -26,13 +26,13 @@ use topo::{
     AtRestBody, Body, BooleanOp, BooleanResult, LoopKey, VertexKey, join_segments_in_order,
 };
 
-fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
 /// A body by where its cells stand, whatever their keys.
 #[derive(Debug, PartialEq)]
-struct Shape {
+pub(crate) struct Shape {
     /// Each face's outer loop and rings, each loop from its least vertex.
     faces: Vec<(Vec<String>, Vec<Vec<String>>)>,
     /// How many faces stand on each surface record.
@@ -42,7 +42,7 @@ struct Shape {
     contacts: usize,
 }
 
-fn shape(result: &topo::BooleanBody<f64>) -> Shape {
+pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
     let body = &result.body;
     let at = |v: VertexKey| {
         let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
@@ -117,7 +117,7 @@ fn one_body((op, segments): (BooleanOp, usize), a: &AtRestBody<f64>, b: &AtRestB
 }
 
 /// The prism over the `(y, z)` `profile`, counterclockwise, over `x`.
-fn prism(profile: &[(f64, f64)], x: (f64, f64)) -> AtRestBody<f64> {
+pub(crate) fn prism(profile: &[(f64, f64)], x: (f64, f64)) -> AtRestBody<f64> {
     let mut body = Body::<f64>::new();
     let at = |y, z, x| Point3::new(x, y, z);
     let faces = fixtures::FaceGeometry::Certified;

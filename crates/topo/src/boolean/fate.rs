@@ -338,7 +338,7 @@ pub(super) enum Limit {
     /// it.
     BesideNoPiece,
     /// A ring of a divided face lies on the new piece's boundary at
-    /// every vertex.
+    /// every vertex, and the edges at them say no side, or two.
     RingUnplaced,
     /// A closed kept edge's one vertex leaves and returns through two
     /// corners no rule here joins.
@@ -1239,20 +1239,71 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
         })
 }
 
+/// A chord the cut has still to draw, as [`rehome`] reads it.
+struct Owed<T: geom_core::Real> {
+    /// The vertices of the dropped face that may hold each end.
+    ends: [Vec<VertexKey>; 2],
+    /// A point inside it: the middle of the kept edge it runs along.
+    middle: Point3<T>,
+}
+
+/// A kept edge [`cut`] runs, its ends settled.
+struct Run<T: Decide> {
+    /// The edge, as the classification recorded it.
+    fe: FateEdge,
+    /// Whether one kept face lies on both its sides, so that a chord
+    /// along it would divide nothing and none is drawn.
+    across: bool,
+    /// The chord along it.
+    owed: Owed<T>,
+    /// Its kept half's start and end, in the holder's clone keys.
+    kept_ends: [VertexKey; 2],
+    /// Its departure from each, the tangent and then the secant.
+    leaving: [[Aim<T>; 2]; 2],
+    /// Its kept half, and whether that is the edge's plus half.
+    kept_he: HalfEdgeKey,
+    forward: bool,
+    /// Its curve.
+    curve: geom_brep::EdgeCurve<T>,
+}
+
+/// A point inside `curve`.
+fn middle<T: Decide>(curve: &geom_brep::EdgeCurve<T>) -> Point3<T> {
+    let (t0, t1) = curve.params();
+    curve.carrier().mid_point(t0, t1)
+}
+
 /// Moves each ring of `old` that the division's new face `new` holds
 /// into it (Mäntylä's `laringmv`): a lone vertex minted for a later cut,
 /// or a cut's dangling run; the division's own `remainder`, where it
 /// split a ring, stays. A ring is read at its first vertex `new`
 /// decides strictly inside or outside
 /// ([`crate::loop_side::side_of_a_loop_the_division_does_not_cross`]:
-/// the division is the cut that made `new`); one no vertex of which is
-/// decided refuses, as the reading's escalation where one read in band.
-/// A ring moves through `ring_move_minting`, which mints the rows `new`
+/// the division is the cut that made `new`).
+///
+/// **A ring whose every vertex lies on `new`'s boundary is read by the
+/// edges at them**, at the middle of each: its own, and the chords the cut
+/// has still to draw from it (`owed`), which a lone vertex is there for. A
+/// vertex minted at one kept corner stands so where another kept face,
+/// divided off first, has an edge through the corner: two wedges may touch
+/// along a line and share no vertex there.
+///
+/// None of them crosses the division, since each runs along an edge of the
+/// kept copy, and so does the division, and two edges of one valid body
+/// touch and never cross. So a middle that is strictly inside or outside speaks for
+/// its whole edge, and one that touches the division says nothing. Every
+/// middle is asked, and they must agree: a vertex that several kept corners share can
+/// hold chords on both sides, and then no one piece is the ring's
+/// ([`Limit::RingUnplaced`]).
+///
+/// One that nothing decides refuses, as the reading's escalation where one
+/// read in band. A ring moves through `ring_move_minting`, which mints the rows `new`
 /// owes where the ring's own rows do not stand on it.
 fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
     new: FaceKey,
+    owed: &[&Owed<T>],
     (band, tol): (Band, Tol),
 ) -> Result<(), CutError> {
     let desync = |what| BooleanError::JoinDesync { what };
@@ -1268,20 +1319,10 @@ fn rehome<T: geom_brep::ScalarLanes>(
         let vertices = body
             .loop_vertices(ring)
             .ok_or_else(|| desync("a ring does not walk"))?;
-        // The premise's residual, a vertex the cut did not identify:
-        // `chord_join::paths_rung`. A vertex on the boundary passes; a
-        // limit and a vertex in band are kept, ranked, and refuse only
-        // where no vertex places the ring.
-        let placed = side_of_a_loop_the_division_does_not_cross(vertices, |v| {
-            let Some(p) = body
-                .get_vertex(v)
-                .and_then(|v| body.get_point(v.point))
-                .copied()
-            else {
-                return Rung::Aborts(Err(desync("a ring's vertex has no point")));
-            };
-            // On the carrier `new` shares as closely as the operand's own
-            // reading, or the contact that minted it, puts it.
+        // On the carrier `new` shares as closely as the operand's own
+        // reading, or the contact that minted it, puts a vertex, and as
+        // closely as the coincidence puts the kept copy's edge.
+        let side = |p: Point3<T>| {
             let held = crate::held::Held::in_band(p);
             let at =
                 crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
@@ -1303,18 +1344,57 @@ fn rehome<T: geom_brep::ScalarLanes>(
                 // refusal states it is ([`super::ContainError::refusal`]).
                 Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
                 // On the new face's boundary, or a curved region with no
-                // verdict: the vertex says nothing.
+                // verdict: the point says nothing.
                 Ok(_) => Rung::Passes,
             }
+        };
+        // The premise's residual, a vertex the cut did not identify:
+        // `chord_join::paths_rung`. A vertex on the boundary passes; a
+        // limit and a vertex in band are kept, ranked, and refuse only
+        // where no vertex places the ring.
+        let placed = side_of_a_loop_the_division_does_not_cross(vertices.iter().copied(), |v| {
+            match body.get_vertex(v).and_then(|v| body.get_point(v.point)) {
+                Some(&p) => side(p),
+                None => Rung::Aborts(Err(desync("a ring's vertex has no point"))),
+            }
         });
-        match placed {
-            Climb::Answered { answer, .. } => {
-                if answer? {
-                    moved.push(ring);
+        let inside = match placed {
+            Climb::Answered { answer, .. } => answer?,
+            Climb::Undecided(escalated) => return Err(escalated.into()),
+            Climb::Passed => {
+                let mut middles = Vec::new();
+                if let Some(LoopBoundary::Cycle { first }) = body.get_loop(ring).map(|l| l.boundary)
+                {
+                    for he in body
+                        .loop_cycle(first)
+                        .ok_or_else(|| desync("a ring does not walk"))?
+                    {
+                        let edge = body
+                            .get_half_edge(he)
+                            .and_then(|h| body.edge(h.edge))
+                            .ok_or_else(|| desync("a ring's edge no longer resolves"))?;
+                        // A null edge has no curve, and no inside.
+                        middles.extend(edge.certified().map(middle));
+                    }
+                }
+                middles.extend(
+                    owed.iter()
+                        .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
+                        .map(|o| o.middle),
+                );
+                // any-climb: pin — a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed
+                match geom_core::ladder::climb_agreeing(middles, side, |a, b| match (a, b) {
+                    (Ok(a), Ok(b)) => a == b,
+                    _ => false,
+                }) {
+                    Ok(Climb::Answered { answer, .. }) => answer?,
+                    Ok(Climb::Undecided(escalated)) => return Err(escalated.into()),
+                    Ok(Climb::Passed) | Err(_) => return Err(Limit::RingUnplaced.into()),
                 }
             }
-            Climb::Undecided(escalated) => return Err(escalated.into()),
-            Climb::Passed => return Err(Limit::RingUnplaced.into()),
+        };
+        if inside {
+            moved.push(ring);
         }
     }
     for ring in moved {
@@ -1364,12 +1444,13 @@ fn along_spec<T: Decide>(
 /// Joins `from` to `to` in their face along the kept edge's `curve`
 /// (`forward` where `from` lies at its plus half's start), returning the half
 /// running from `from`'s vertex to `to`'s; a division it makes is
-/// recorded in `divisions`.
+/// recorded in `divisions`, and reads `owed`, the chords still to draw
+/// ([`rehome`]).
 fn chord<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (from, to): (Place, Place),
     (curve, forward): (&geom_brep::EdgeCurve<T>, bool),
-    divisions: &mut FaceDivisions,
+    (divisions, owed): (&mut FaceDivisions, &[&Owed<T>]),
     band: Band,
     tol: Tol,
 ) -> Result<HalfEdgeKey, CutError> {
@@ -1441,7 +1522,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
         )?;
         divisions.push((made.face, face))?;
         let remainder = loop_of(body, made.he_plus)?;
-        rehome(body, (face, remainder), made.face, (band, tol))?;
+        rehome(body, (face, remainder), made.face, owed, (band, tol))?;
         // The half run in the kept edge's own sense along `forward`.
         return Ok(if along == forward {
             made.he_plus
@@ -1487,7 +1568,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
             )?;
             divisions.push((made.face, face))?;
             let remainder = loop_of(body, made.he_plus)?;
-            rehome(body, (face, remainder), made.face, (band, tol))?;
+            rehome(body, (face, remainder), made.face, owed, (band, tol))?;
             [made.he_plus, made.he_minus]
         }
         (Place::Corner(h0), Place::Corner(h1)) => {
@@ -1783,11 +1864,18 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             }
         }
     }
+    // Every end is settled before any chord is drawn: a division reads
+    // the chords still owed at a ring's vertices ([`rehome`]). No end
+    // depends on the chords drawn before it. The touches are placed above.
+    // `end_at` reads the reduction's records, which the cut leaves alone,
+    // and whether a face divided from `root` holds one of the vertices they
+    // name; a chord adds an edge or divides such a face into two such, so
+    // a vertex one of them held stays held, and one none held stays out.
+    let mut runs = Vec::new();
     for (fe, across) in red.fates.edges.clone().into_iter().zip(skipped) {
-        let dropped = fe.holder.other();
         let (div_k, div_d) = match fe.holder {
-            Operand::A => (&*div_a, &mut *div_b),
-            Operand::B => (&*div_b, &mut *div_a),
+            Operand::A => (&*div_a, &*div_b),
+            Operand::B => (&*div_b, &*div_a),
         };
         let root = div_d.root(fe.face);
         if !done.insert((fe.holder, fe.edge, root)) {
@@ -1846,14 +1934,44 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let (w0, w1) = (at(x0)?, at(x1)?);
+        runs.push(Run {
+            fe,
+            across,
+            owed: Owed {
+                ends: [at(x0)?, at(x1)?],
+                middle: middle(&curve),
+            },
+            kept_ends: [x0, x1],
+            leaving: [r0, r1],
+            kept_he,
+            forward,
+            curve,
+        });
+    }
+    let mut rest = runs.as_slice();
+    while let Some((run, after)) = rest.split_first() {
+        rest = after;
+        let Run {
+            fe,
+            across,
+            forward,
+            kept_he,
+            ..
+        } = *run;
+        let ([w0, w1], [r0, r1], [x0, x1]) = (&run.owed.ends, run.leaving, run.kept_ends);
+        let dropped = fe.holder.other();
+        let div_d = match fe.holder {
+            Operand::A => &mut *div_b,
+            Operand::B => &mut *div_a,
+        };
+        let root = div_d.root(fe.face);
         let body = match dropped {
             Operand::A => &mut red.a,
             Operand::B => &mut red.b,
         };
         let (Some(p0), Some(p1)) = (
-            place((body, dropped), (&w0, &w1), root, div_d, r0, band)?,
-            place((body, dropped), (&w1, &w0), root, div_d, r1, band)?,
+            place((body, dropped), (w0, w1), root, div_d, r0, band)?,
+            place((body, dropped), (w1, w0), root, div_d, r1, band)?,
         ) else {
             return Err(BooleanError::ClassificationInvariant {
                 what: "a fate cut's end left the dropped face as it was cut",
@@ -1871,7 +1989,21 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             (_, Place::Along(b)) => (None, Some(b)),
             _ if across => continue,
             _ => {
-                let c = chord(body, (p0, p1), (&curve, forward), div_d, band, tol)?;
+                let owed: Vec<&Owed<T>> = rest
+                    .iter()
+                    .filter(|r| {
+                        !r.across && r.fe.holder == fe.holder && div_d.root(r.fe.face) == root
+                    })
+                    .map(|r| &r.owed)
+                    .collect();
+                let c = chord(
+                    body,
+                    (p0, p1),
+                    (&run.curve, forward),
+                    (div_d, &owed),
+                    band,
+                    tol,
+                )?;
                 let h = body
                     .get_half_edge(c)
                     .cloned()
@@ -2476,7 +2608,7 @@ mod held_in_band_rows {
     use crate::lineage::FaceDivisions;
 
     /// The half of `face`'s outer loop that starts at `(x, y, 1)`.
-    fn outer_from(body: &Body<f64>, face: FaceKey, (x, y): (f64, f64)) -> HalfEdgeKey {
+    pub(super) fn outer_from(body: &Body<f64>, face: FaceKey, (x, y): (f64, f64)) -> HalfEdgeKey {
         let outer = body.get_face(face).unwrap().outer;
         let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
             unreachable!("a brick's face has a cycle")
@@ -2492,7 +2624,7 @@ mod held_in_band_rows {
     }
 
     /// A lone-vertex ring of `face` at `p`.
-    fn lone_ring(body: &mut Body<f64>, face: FaceKey, p: Point3<f64>, tol: Tol) -> LoopKey {
+    pub(super) fn lone_ring(body: &mut Body<f64>, face: FaceKey, p: Point3<f64>, tol: Tol) -> LoopKey {
         let he = outer_from(body, face, (0.0, 0.0));
         let line = EdgeCurveSpec::line_between(body.half_edge_start_point(he).unwrap(), p);
         let site = MevSite::Fan { he1: he, he2: he };
@@ -2523,7 +2655,7 @@ mod held_in_band_rows {
         );
         let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
         let remainder = body.get_half_edge(he2).unwrap().parent_loop;
-        assert!(rehome(&mut body, (top, remainder), made.face, (band, tol)).is_ok());
+        assert!(rehome(&mut body, (top, remainder), made.face, &[], (band, tol)).is_ok());
         let homes = rings.map(|r| body.get_loop(r).unwrap().face);
         assert!(
             homes == [made.face, top] || homes == [top, made.face],
@@ -2537,6 +2669,126 @@ mod held_in_band_rows {
             let at = lies(&body, top, &divisions, p, band);
             assert!(matches!(at, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
         }
+    }
+}
+
+/// **A lone vertex on the edge of the piece a cut divides off goes with
+/// the chords it waits for** ([`rehome`]). The brick's top is divided
+/// along its diagonal, and the vertex stands at the middle of it.
+#[cfg(test)]
+mod owed_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_core::{Band, Point3, Tol};
+
+    use super::held_in_band_rows::{lone_ring, outer_from};
+    use super::{BooleanError, CutError, Limit, Owed, rehome};
+    use crate::euler::MefSite;
+
+    /// A chord's middle, by where it stands.
+    #[derive(Clone, Copy)]
+    enum Middle {
+        /// Beside the diagonal, on the side of `(2, 0)` or of `(0, 2)`.
+        Beside { low: bool },
+        /// On the diagonal.
+        On,
+        /// Off it by half a band past the zero band.
+        InBand,
+    }
+
+    /// Whether the vertex ends on the side of `(2, 0)`, where the chords
+    /// owed at it have these `middles`; `at_it` is whether they end there.
+    fn low(middles: &[Middle], at_it: bool) -> Result<bool, CutError> {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol);
+        let top = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                crate::face_normal::face_outward_normal(&body, f).is_some_and(|n| n.vec().z > 0.5)
+            })
+            .unwrap();
+        let ring = lone_ring(&mut body, top, Point3::new(1.0, 1.0, 1.0), tol);
+        let vertex = body.loop_vertices(ring).unwrap();
+        let (he1, he2) = (
+            outer_from(&body, top, (0.0, 0.0)),
+            outer_from(&body, top, (2.0, 2.0)),
+        );
+        let elsewhere = vec![body.get_half_edge(he1).unwrap().start];
+        let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+        let remainder = body.get_half_edge(he2).unwrap().parent_loop;
+        let owed: Vec<Owed<f64>> = middles
+            .iter()
+            .map(|&m| {
+                let (x, y) = match m {
+                    Middle::Beside { low: true } => (1.5, 0.5),
+                    Middle::Beside { low: false } => (0.5, 1.5),
+                    Middle::On => (1.5, 1.5),
+                    Middle::InBand => (1.5 + 1.5 * band.zero() * 2f64.sqrt(), 1.5),
+                };
+                Owed {
+                    ends: [
+                        elsewhere.clone(),
+                        if at_it { vertex.clone() } else { elsewhere.clone() },
+                    ],
+                    middle: Point3::new(x, y, 1.0),
+                }
+            })
+            .collect();
+        let owed: Vec<&Owed<f64>> = owed.iter().collect();
+        rehome(&mut body, (top, remainder), made.face, &owed, (band, tol))?;
+        let home = body.get_loop(ring).unwrap().face;
+        let outer = body.get_face(home).unwrap().outer;
+        Ok(body.loop_vertices(outer).unwrap().into_iter().any(|v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            (*p - Point3::new(2.0, 0.0, 1.0)).norm() < 0.1
+        }))
+    }
+
+    /// Red where only the vertex is read. A chord that runs along the
+    /// diagonal says nothing beside one that leaves it, and neither does
+    /// one whose middle reads in band, whichever is asked first.
+    #[test]
+    fn a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed() {
+        for side in [true, false] {
+            let beside = Middle::Beside { low: side };
+            for middles in [
+                vec![beside],
+                vec![Middle::On, beside],
+                vec![Middle::InBand, beside],
+                vec![beside, Middle::InBand, beside],
+            ] {
+                assert!(matches!(low(&middles, true), Ok(l) if l == side));
+            }
+        }
+    }
+
+    /// Red where the first chord that decides is taken.
+    #[test]
+    fn a_lone_vertex_whose_chords_leave_on_two_sides_is_no_one_pieces() {
+        let sides = [true, false].map(|low| Middle::Beside { low });
+        let back = [sides[1], sides[0]];
+        for middles in [&sides, &back] {
+            assert!(matches!(
+                low(middles, true),
+                Err(CutError::Limit(Limit::RingUnplaced))
+            ));
+        }
+    }
+
+    /// Red where the chords are not held to end at the vertex.
+    #[test]
+    fn a_lone_vertex_no_chord_places_refuses() {
+        let unplaced = |got| matches!(got, Err(CutError::Limit(Limit::RingUnplaced)));
+        assert!(unplaced(low(&[], true)));
+        assert!(unplaced(low(&[Middle::On], true)));
+        assert!(unplaced(low(&[Middle::Beside { low: true }], false)));
+        assert!(matches!(
+            low(&[Middle::On, Middle::InBand], true),
+            Err(CutError::Refused(BooleanError::Escalated { .. }))
+        ));
     }
 }
 

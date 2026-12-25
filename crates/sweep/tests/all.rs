@@ -1842,6 +1842,8 @@ mod a_finished_body_reads_no_cover_short_of_its_points;
 mod a_loop_round_its_wall_bounds_no_chart_region;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
+#[path = "a_lump_cut_by_a_slab_is_one_body_however_it_is_written.rs"]
+mod a_lump_cut_by_a_slab_is_one_body_however_it_is_written;
 #[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]
 mod a_notch_beside_a_tangent_ruling_reads_its_run;
 #[path = "a_partner_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
