@@ -118,6 +118,7 @@ fn crossing_pairs() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(0x9e37_79b9_u64);
     let mut r = Rng(seed);
+    #[allow(unused_assignments)]
     let (mut read, mut unread, mut over, mut wrong_way, mut worst) = (0, 0, 0, 0, 0.0_f64);
     let mut within = 0;
     let mut bins = [[0usize; 2]; 8];
@@ -134,7 +135,8 @@ fn crossing_pairs() {
         let (z1, z2) = (r.log(1e-3, 30.0), r.log(1e-3, 30.0));
         let (k1, k2) = ((r.u() * 5.0) as usize, (r.u() * 5.0) as usize);
         let s1 = surface(&mut r, q, n1, k1, z1);
-        let s2 = surface(&mut r, q, if r.u() < 0.5 { n2 } else { -n2 }, k2, z2);
+        let m2 = if r.u() < 0.5 { n2 } else { -n2 };
+        let s2 = surface(&mut r, q, m2, k2, z2);
         let s = [&s1, &s2];
         // trace the strand from q along t
         let min = if k1 == 0 && k2 == 0 { 1.0 } else { z1.min(z2) };
@@ -245,7 +247,8 @@ fn tangent_pairs() {
         let (z1, z2) = (r.log(1e-2, 30.0), r.log(1e-2, 30.0));
         let (k1, k2) = ((r.u() * 5.0) as usize, (r.u() * 5.0) as usize);
         let s1 = surface(&mut r, q, n, k1, z1);
-        let s2 = surface(&mut r, q, if r.u() < 0.7 { n } else { -n }, k2, z2);
+        let m2 = if r.u() < 0.7 { n } else { -n };
+        let s2 = surface(&mut r, q, m2, k2, z2);
         let s = [&s1, &s2];
         // the gap as heights over the tangent plane
         let u = {
