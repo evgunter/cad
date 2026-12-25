@@ -11,7 +11,7 @@ use geom_core::{Affine3, Point2, Tol, Vec3};
 use profile::ProfileLoop;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{rigid_places, stacked_at, turn_about};
-use sweep::{LoftError, LoftMatch, MatchError, SkinError, loft_body, loft_geometry};
+use sweep::{LoftError, LoftMatch, MatchError, SkinError, StrutEnd, loft_body, loft_geometry};
 use test_utils::fuzz::{self, Rng};
 
 /// Counterclockwise corners, each with the bulge of the side that leaves
@@ -391,6 +391,33 @@ fn a_big_arc_tells_two_short_sides_apart_by_its_bulge() {
     assert_eq!(refusal(40.0), "refused, undecided false");
 }
 
+/// **A long side is not turned by a short one that faces as it does**: the
+/// strut stands on a circle where the long one faces, by their lengths,
+/// and not half way to the short one's direction.
+#[test]
+fn the_longer_side_says_where_a_shared_strut_stands() {
+    let eps = tol().eps();
+    let (r, short) = (4.0, 1e-3);
+    let disc: Outline = vec![(r, 0.0, 1.0), (-r, 0.0, 1.0)];
+    // A third of a band out of parallel by the short one's length.
+    let theta = eps / 3.0 / short;
+    let (a, b) = (leaning(8.0, 0.0, 0.0), leaning(short, theta, 0.05));
+    for order in [[&a, &b, &disc], [&b, &disc, &a], [&disc, &a, &b]] {
+        let struts = walls(&order).unwrap_or_else(|e| panic!("builds, got {e}"));
+        let at = order.iter().position(|o| core::ptr::eq(*o, &disc)).unwrap();
+        // The lower half's middle is where a level side faces.
+        let off = (struts.round(0, at).points().iter())
+            .filter_map(|p| match *p {
+                StrutEnd::Within { side: 1, fraction } => Some((fraction - 0.5) * PI * r),
+                _ => None,
+            })
+            .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap();
+        // Half way between the two would be over 600 bands off.
+        assert!(off.abs() < 5.0 * eps, "{off} off, {} bands", off / eps);
+    }
+}
+
 /// **Which section comes first does not decide how many struts a straight
 /// run has** (README: a vertex goes "to the vertex there").
 #[test]
@@ -591,10 +618,15 @@ fn holes_parted_by_a_side_or_a_corner_alone_build() {
     assert!(by_a_side.is_ok(), "{by_a_side:?}");
     // Two needles tip to tip, 40 bands apart, on both sections. Square to
     // their long sides they part by a tenth of a hundredth of that, so only
-    // the way from tip to tip shows it.
+    // the way from tip to tip shows it. Their backs are cut aslant, or the
+    // way square to those would show it too.
     let needle = |tip: f64, way: f64| {
-        let back = tip + 10.0 * way;
-        let mut o = poly(&[(tip, 0.0), (back, 0.01 * way), (back, -0.01 * way)]);
+        let back = |long: f64| tip + long * way;
+        let mut o = poly(&[
+            (tip, 0.0),
+            (back(10.0), 0.01 * way),
+            (back(12.0), -0.01 * way),
+        ]);
         o.reverse();
         o
     };

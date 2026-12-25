@@ -226,7 +226,7 @@ fn whole(doc: &ProfileDoc, loft: RecipeNodeId) -> Option<BTreeSet<StableName>> {
 #[test]
 fn every_part_of_a_random_stack_has_a_name_of_its_own() {
     use core::f64::consts::FRAC_PI_2;
-    use editor_core::{ProgramArcData as A, ProgramStep as S, ProgramTarget as T};
+    use editor_core::{ProgramStep as S, ProgramTarget as T};
     let mut rng = fuzz::start("every_part_of_a_random_stack_has_a_name_of_its_own");
     let mut built = 0;
     for _ in 0..fuzz::scaled(4) {

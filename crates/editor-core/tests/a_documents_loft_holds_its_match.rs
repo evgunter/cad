@@ -1903,6 +1903,52 @@ fn an_arcs_ends_name_the_struts_there_as_drawn() {
     }
 }
 
+/// **A vertex part way along a straight side names the strut that it
+/// gives**, itself and not another of the run.
+#[test]
+fn vertices_along_a_straight_side_name_their_own_struts() {
+    use editor_core::{ProgramStep as S, ProgramTarget as T};
+    let to = |x: f64, y: f64| S::LineTo(T::Point([len(x), len(y)]));
+    // The bottom side is cut at x = -2 and x = 1.
+    let cut = LoopProgram::Chain(vec![
+        S::At([len(-4.0), len(-4.0)]),
+        to(-2.0, -4.0),
+        S::Tangent,
+        S::Line(len(3.0)),
+        S::Tangent,
+        S::Line(len(3.0)),
+        to(4.0, 4.0),
+        to(-4.0, 4.0),
+        S::LineTo(T::Start),
+    ]);
+    let (doc, a) = drawn(empty("loft-wrap-run"), "Foot", cut);
+    let (doc, b) = drawn(doc, "Head", square(4.0));
+    let (doc, loft) = insert(doc, lofted(a, b, 5.0, LoftMatch::Wrap));
+    every_part_has_a_name(&doc, loft);
+    let drawn = steps(&doc, a);
+    let mut seen = Vec::new();
+    for (name, at) in stands(&doc, loft) {
+        if name.kind != editor_core::EntityKind::Vertex {
+            continue;
+        }
+        let Some(RoleSeg::AtFacing(_, faces @ LoftFacing::Vertex(_))) = name.path.last() else {
+            continue;
+        };
+        let editor_core::ProfileEdgeRef::Piece { step, .. } = faces.piece() else {
+            panic!("a drawn piece")
+        };
+        let from = drawn.iter().position(|&s| s == step).unwrap();
+        // The head is half the foot's size.
+        let half = if at[2] < 1.0 { 1.0 } else { 0.5 };
+        seen.push((from, (at[0] / half * 1e6).round() / 1e6, half));
+    }
+    seen.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(
+        seen,
+        [(3, -2.0, 0.5), (3, -2.0, 1.0), (5, 1.0, 0.5), (5, 1.0, 1.0)]
+    );
+}
+
 /// **Listing the sections in another order renames nothing**: of two
 /// sections with parallel sides, the one made first names what both face,
 /// whichever is next to the circle.
