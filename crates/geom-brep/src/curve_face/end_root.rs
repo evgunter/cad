@@ -752,7 +752,7 @@ mod rows {
     /// start at `f64` and at `Interval`. One order, one far end and one
     /// answer on the span, the same verdicts in both lanes and nothing open.
     /// Red where a halving is recorded, or where whether the window is the
-    /// span is asked at zero and not at the band.
+    /// span is asked at zero and not at the band, or of the ends' difference.
     #[test]
     fn a_quarter_arcs_window_is_whole_by_one_record_in_both_lanes() {
         use geom_core::{Interval, k_stats::Bracket};
@@ -787,6 +787,75 @@ mod rows {
             assert!(over.escalations.is_empty(), "{:?}", over.escalations);
             assert_eq!(over.verdicts, value.verdicts, "over a box of {spread}");
         }
+        // A span short of a quarter turn is its own run, however wide its
+        // box: nothing is left, and not the difference of two enclosures.
+        let (whole, over) = read(
+            Interval::from_bounds(1.0 - 1e-6, 1.0 + 1e-6),
+            SpanEnd::Start,
+        );
+        assert!(
+            whole && over.escalations.is_empty(),
+            "{:?}",
+            over.escalations
+        );
+    }
+
+    /// **What a search refuses on is on the record**: a flare's arc leaving a
+    /// wall it touches, the two radii boxed apart, so that whether the arc
+    /// starts on the wall is known to the box's width alone. Each refusal
+    /// that hands back an undecided reading has put that reading on the
+    /// record, and each window leaves none. Red where a refusal's reading
+    /// stays off it, or where a search that goes on records what it went
+    /// without.
+    #[test]
+    fn a_search_records_what_it_refuses_on_and_nothing_else() {
+        use geom_core::{Interval, k_stats::Bracket};
+        let boxed = |x: f64, w: f64| Interval::from_bounds(x * (1.0 - w), x * (1.0 + w));
+        let (mut windows, mut spreads) = (0, 0);
+        for rho in [0.1, 0.3, 1.0, 3.0, 10.0] {
+            for turn in [0.05, 0.2, 0.8, 1.5] {
+                for width in [0.0, 1e-7, 1e-5, 1e-3] {
+                    let (r, rho) = (boxed(1.0, width), boxed(rho, width));
+                    let zero = Interval::zero();
+                    let arc = Curve3::circle(
+                        Point3::new(r + rho, zero, zero),
+                        Vec3::unit_y(),
+                        geom_core::Size::fixture(rho),
+                        -Vec3::unit_x(),
+                    );
+                    let wall = Surface::Cylinder {
+                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+                    };
+                    let log = Bracket::open();
+                    let span = (zero, Interval::from_f64(turn));
+                    let read = end_window(&arc, span, SpanEnd::Start, &wall, band());
+                    let on_record: Vec<_> =
+                        log.finish().escalations.iter().map(|e| e.source).collect();
+                    let what = format!("ρ {rho:?}, turn {turn}, width {width}");
+                    match read {
+                        Ok(_) => {
+                            windows += 1;
+                            assert!(on_record.is_empty(), "{what}: {on_record:?}");
+                        }
+                        Err(
+                            EndRootRefusal::Order(diag)
+                            | EndRootRefusal::Spread(Some(diag))
+                            | EndRootRefusal::Window(Some(diag)),
+                        ) => {
+                            spreads +=
+                                usize::from(diag.predicate == Some(EndRootRead::Spread.erased()));
+                            assert_eq!(on_record, [diag], "{what}");
+                        }
+                        Err(_) => assert!(on_record.is_empty(), "{what}: {on_record:?}"),
+                    }
+                }
+            }
+        }
+        assert!(
+            windows > 0 && spreads > 0,
+            "{windows} windows, {spreads} spreads"
+        );
     }
 
     /// **What is left of a span past its window is read against the band**:
