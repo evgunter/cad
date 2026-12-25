@@ -1178,6 +1178,37 @@ impl Minted<FaceKey> {
     }
 }
 
+/// Each edge of `body` with a `SplitEdge` record → the edge it was
+/// split from: the records as they stand, taken before a kill (a merge's
+/// or a join's) drops the killed edges' ([`record_killed_lineage`]).
+pub(crate) fn split_records<T: geom_core::Real>(
+    body: &crate::body::Body<T>,
+) -> BTreeMap<EdgeKey, EdgeKey> {
+    body.edges()
+        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
+        .collect()
+}
+
+/// Writes into `lineage` each of the `killed` edges that held a record
+/// in `split_from` ([`split_records`], taken before the kills), with the
+/// edge it was split from. An edge recorded twice names one parent: a
+/// body holds one record per edge.
+pub(crate) fn record_killed_lineage(
+    lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    split_from: &BTreeMap<EdgeKey, EdgeKey>,
+    killed: impl IntoIterator<Item = EdgeKey>,
+) {
+    for gone in killed {
+        if let Some(&from) = split_from.get(&gone) {
+            let earlier = lineage.insert(gone, from);
+            debug_assert!(
+                earlier.is_none_or(|e| e == from),
+                "{gone:?} recorded with two parents ({earlier:?}, {from:?})"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {

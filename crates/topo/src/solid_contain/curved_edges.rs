@@ -66,6 +66,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 /// approach to an edge's carrier. Each foot is never farther than the one
 /// before it, so the count is work, not soundness: a point short of the
 /// closest approach reads an upper bound on the ray's distance.
+// work-bound: unspendable — every foot is taken, and how near the closest approach the point comes turns on how many
 const FEET: usize = 8;
 
 /// What the ray reads against an edge from one crossing's point.

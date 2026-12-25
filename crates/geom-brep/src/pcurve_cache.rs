@@ -2083,11 +2083,11 @@ impl<T: Real> Pcurve<T> {
                 },
             },
             // The two channels are separate functions of `t`, so a map
-            // whose linear part is `diag(1, ±1)` — every map a cone or
-            // torus chart's rows take: the branch translations of
-            // either channel and the `v` reflection — lands exactly:
-            // the constant pair through `point`, the second channel's
-            // amplitudes through `vector`. A linear part that mixes the
+            // whose linear part is `diag(±1, ±1)` — every map a cone or
+            // torus chart's rows take: the branch translations and the
+            // reflection of either channel — lands exactly: the constant
+            // pair through `point`, the azimuth's sense and the second
+            // channel's amplitudes through `vector`. A linear part that mixes the
             // channels has no image of this form, and nothing hands one
             // to such a row.
             Pcurve::FocalSection(image) => {
@@ -2114,6 +2114,7 @@ impl<T: Real> Pcurve<T> {
                 Pcurve::FocalSection(FocalImage {
                     u0,
                     second,
+                    sense: vector(Vec2::new(image.sense, T::zero())).x,
                     ..*image
                 })
             }
