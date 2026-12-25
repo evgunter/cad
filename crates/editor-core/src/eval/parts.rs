@@ -129,8 +129,8 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// (`checks::at_rest::own_readings`).
     pub interference:
         Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::DocInterference>>>>,
-    /// What its censuses could not look at, its own first, each with the
-    /// body whose census it was.
+    /// What its at-rest check could not look at, its own first, each with
+    /// what it is of.
     pub at_rest:
         Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::CouldNotLook>>>>,
     /// **The rows its coincidence door owes an answer about**, its own

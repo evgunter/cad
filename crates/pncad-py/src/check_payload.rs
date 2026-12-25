@@ -207,8 +207,9 @@ pub struct AtRestPayload {
     pub reason: String,
     /// The validator finding's word on `no_lane`, `malformed` and
     /// `inside_arrival`, and the gather refusal's on `not_gathered`;
-    /// `None` on `cap_reached` and on `carried`, which holds no refusal of its own (a
-    /// carried row's own evidence crosses whole).
+    /// `None` on `cap_reached`, whose word is the cap's, and on
+    /// `carried`, which holds no refusal of its own (a carried row's own
+    /// evidence crosses whole).
     pub inner_variant: Option<&'static str>,
 }
 

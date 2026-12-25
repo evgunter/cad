@@ -7880,6 +7880,25 @@ fn no_check_finding_advises_a_lower_tolerance() {
     }
 }
 
+/// A shell whose wall's fit reached a cap.
+fn capped_shell() -> NodeErrorKind {
+    let face = topo::FaceKey::default();
+    NodeErrorKind::Shell(Box::new(topo::ShellError::Face {
+        face,
+        error: Box::new(topo::ReplaceFaceError::Fit {
+            face,
+            error: geom_brep::OffsetFitError::SeedOverCap {
+                capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+                    geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
+                    1,
+                    0,
+                ),
+                grid: (49, 49),
+            },
+        }),
+    }))
+}
+
 fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     use editor_core::{CheckEvidence as E, CheckFinding, CheckId};
     use payloads::*;
@@ -7931,6 +7950,21 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     };
     let pin = editor_core::ContentPin::of_bytes(b"a part");
     let at_rest = |evidence| finding(CheckId::AtRest, E::AtRest { evidence });
+    let cap_reached = |refusal: NodeErrorKind| {
+        at_rest(AtRestEvidence::Carried(Box::new(
+            editor_core::CarriedAtRestFinding {
+                route: route(),
+                pin,
+                read: read(1),
+                finding: AtRestEvidence::CapReached {
+                    node: RecipeNodeId::new(0, tagged(5)),
+                    capped: refusal.capped().expect("a cap was reached"),
+                    refusal: refusal.into(),
+                },
+                held: part_held(),
+            },
+        )))
+    };
     let inside_out = || topo::ValidationError::NegativeVolume {
         solid: topo::SolidKey::default(),
     };
@@ -8064,24 +8098,17 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 .into(),
             )),
         ),
+        ("AtRest(CapReached)", cap_reached(capped_shell())),
         (
-            "AtRest(CapReached)",
-            at_rest(AtRestEvidence::Carried(Box::new(
-                editor_core::CarriedAtRestFinding {
-                    route: route(),
-                    pin,
-                    read: read(1),
-                    finding: AtRestEvidence::CapReached {
-                        node: RecipeNodeId::new(0, tagged(5)),
-                        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
-                            geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
-                            1,
-                            1,
-                        ),
-                    },
+            "AtRest(CapReached, in a part's part)",
+            cap_reached(NodeErrorKind::Part {
+                doc_ref: doc_ref(),
+                fault: editor_core::PartFault::PartProductFailed {
                     held: part_held(),
+                    node: RecipeNodeId::new(0, tagged(7)),
+                    refusal: capped_shell().into(),
                 },
-            ))),
+            }),
         ),
         (
             "AtRest(Carried)",

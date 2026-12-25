@@ -318,87 +318,6 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
     assert_eq!(need, 2);
 }
 
-/// **What a cap kept a part from looking at is said by every document
-/// that uses it**: below the need the overlap is not found, and the at-rest
-/// check of the host says once that the part's shell reached its cap. So does
-/// a host of two instances of that host: a part's finding is the part's,
-/// however often it is placed. At the need the overlap takes its place, and
-/// nothing is said of a cap.
-///
-/// Mutants: with no finding for a refused node the hosts are silent at 1;
-/// with one for each node that has no value the `⊔` is a second; and
-/// with a finding kept once for each instance the outer host has two.
-#[test]
-fn what_a_cap_refused_beside_a_parts_product_is_said_through_every_host() {
-    let (part, product, needs_2) = overlap_beside_the_product();
-    let (inner, _, at) = host(part.clone(), product);
-    let said = |doc: &ProfileDoc, opts: &EvalOptions| {
-        let ev = run(doc, None, opts);
-        let report = editor_core::run_checks(
-            doc,
-            &ev,
-            &editor_core::ChecksConfig::default(),
-            &editor_core::Stop::default(),
-            Tol::witness(),
-        );
-        let mut overlaps = 0;
-        let mut capped = Vec::new();
-        for finding in &report.expect("the check runs").findings {
-            match &finding.evidence {
-                CheckEvidence::CarriedInterference { .. } => overlaps += 1,
-                CheckEvidence::AtRest {
-                    evidence: AtRestEvidence::Carried(row),
-                } => {
-                    let AtRestEvidence::CapReached { node, capped: cap } = row.finding else {
-                        panic!("{:?}", row.finding);
-                    };
-                    assert_eq!(cap.factor().get(), 1);
-                    capped.push((node, row.route.via.len(), finding.to_string()));
-                }
-                _ => {}
-            }
-        }
-        (overlaps, capped)
-    };
-    assert_eq!(said(&inner, &at(2)), (1, vec![]));
-    let (overlaps, capped) = said(&inner, &at(1));
-    let [(node, 0, sentence)] = &capped[..] else {
-        panic!("{capped:?}");
-    };
-    assert_eq!((overlaps, *node), (0, needs_2));
-    assert!(sentence.contains("may have more to report"), "{sentence}");
-    assert!(sentence.contains("a work factor above 1"), "{sentence}");
-
-    let tol = Tol::witness();
-    let mut store = crate::fixture::resolver::PartStore::default();
-    store.insert(crate::fixture::place(part, product).0, tol);
-    let inner = store.insert(inner, tol);
-    let resolved = crate::fixture::resolver::with_resolver(store);
-    let outer = ProfileDoc::empty_derived("needing-part-outer-host", tol);
-    // Two instances apart along `x`.
-    let outer = [0.0, 5.0].into_iter().fold(outer, |outer, x| {
-        let mut placed = editor_core::stand();
-        for (coord, by) in &mut placed.values {
-            if *coord == editor_core::Coord::slide(editor_core::TargetAxis::X) {
-                *by = len(x * scale());
-            }
-        }
-        let world = editor_core::Operand::Var(editor_core::VarId::WORLD);
-        let instance = Node::instantiate_part(inner, world, placed.bundle());
-        insert(outer, instance).0
-    });
-    let outer = crate::fixture::assemble_world_copies(outer);
-    let opts = EvalOptions {
-        resolver: resolved.resolver,
-        ..times(1)
-    };
-    let (overlaps, capped) = said(&outer, &opts);
-    assert!(
-        matches!(&capped[..], [(node, 1, _)] if (overlaps, *node) == (0, needs_2)),
-        "{capped:?}"
-    );
-}
-
 /// **A shell of a body of two solids needs the larger of their needs**,
 /// whichever solid is moved first: the shell moves each solid by a door of
 /// its own.
@@ -453,7 +372,7 @@ fn carried(doc: &ProfileDoc, ev: &Evaluation<f64>) -> (usize, Vec<Stopped>, Vec<
             CheckEvidence::AtRest {
                 evidence: AtRestEvidence::Carried(row),
             } => {
-                let AtRestEvidence::CapReached { node, capped } = row.finding else {
+                let AtRestEvidence::CapReached { node, capped, .. } = row.finding else {
                     panic!("{:?}", row.finding);
                 };
                 stopped.push(Stopped {
@@ -501,10 +420,12 @@ fn host_of(label: &str, parts: &[editor_core::DocRef]) -> ProfileDoc {
 /// **A cap's stop goes with its factor, two seams up**: a document that
 /// holds the part through another and by itself says it once at 1, as the
 /// part names it, and a run at 2 over that run reports what a fresh run at
-/// 2 does.
+/// 2 does: the overlap, and nothing of a cap.
 ///
-/// Mutants: the finding crossing with the product's read, with no words
-/// kept of the part's node, or as the document's between.
+/// Mutants: no finding for a refused node, which is silent at 1; one for
+/// each node with no value, where the `⊔` is a second; a finding kept once
+/// for each instance; and the finding crossing with the product's read,
+/// with no words kept of the part's node, or as the document's between.
 #[test]
 fn a_caps_stop_two_seams_up_goes_with_its_factor() {
     let tol = Tol::witness();
@@ -525,7 +446,12 @@ fn a_caps_stop_two_seams_up_goes_with_its_factor() {
         (overlaps, stopped),
         (0, vec![stopped_at_1(&part, needs_2, 1)])
     );
-    assert!(said[0].contains("its Shell "), "{said:?}");
+    for words in [
+        "may have more to report: its Shell ",
+        "Recourse: allow more work, with a work factor above 1",
+    ] {
+        assert!(said[0].contains(words), "{said:?}");
+    }
     let fresh = run(&outer, None, &at(2));
     let over = run(&outer, Some(&at_1), &at(2));
     let at_2 = carried(&outer, &fresh);
@@ -535,16 +461,22 @@ fn a_caps_stop_two_seams_up_goes_with_its_factor() {
 
 /// **A part refused at a cap inside a part is said at its instance**: the
 /// inner part has no product at 1, and the middle one holds it beside its
-/// own.
+/// own. The sentence names the shell whose work ran out, and its document.
 ///
-/// Mutant: a `cap_readings` that reads the caps of its own document's
-/// operations alone is silent.
+/// Mutants: a `cap_readings` that reads the caps of its own document's
+/// operations alone is silent, and a sentence that names the instance alone
+/// says that an operation with no work of its own ran out.
 #[test]
 fn a_part_refused_at_a_cap_inside_a_part_is_said_at_its_instance() {
     let tol = Tol::witness();
     let (part, needs_2, _) = two_shells();
     let mut store = crate::fixture::resolver::PartStore::default();
-    let part = store.insert(crate::fixture::place(part, needs_2).0, tol);
+    let part = crate::fixture::place(part, needs_2).0;
+    let shell = format!(
+        "is refused, because Shell {needs_2} of document {} is: ",
+        part.id()
+    );
+    let part = store.insert(part, tol);
     let middle = ProfileDoc::empty_derived("caps-middle", tol);
     let (middle, profile) = insert(middle, rectangle(-1.0, 1.0, 1.0));
     let (middle, block) = insert(
@@ -571,6 +503,7 @@ fn a_part_refused_at_a_cap_inside_a_part_is_said_at_its_instance() {
         vec![stopped_at_1(&middle, instance, 0)],
         "{said:?}"
     );
+    assert!(said[0].contains(&shell), "{said:?} does not say {shell}");
 }
 
 /// **A capped node that nothing reads is said too**, and the run that

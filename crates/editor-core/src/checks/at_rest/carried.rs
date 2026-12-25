@@ -343,10 +343,11 @@ pub(crate) struct DocInterference {
     pub(crate) finding: InterferenceFinding,
 }
 
-/// **One pair a document BELOW this one could not look at** (a touch
+/// **One thing a document BELOW this one could not look at** (a touch
 /// its census could not record, a pair it could not decide, a pair it
-/// had no lane for): the part's own could-not-look finding, carried
-/// verbatim, loud and never refusing.
+/// had no lane for, what a node refused at a cap would have shown): the
+/// part's own could-not-look finding, carried verbatim, loud and never
+/// refusing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CarriedAtRestFinding {
     /// How it reached this document.
@@ -365,7 +366,7 @@ pub struct CarriedAtRestFinding {
 }
 
 // One carried finding as an author reads it: which document, and what
-// its census found, as the part says it.
+// it could not look at, as the part says it.
 impl crate::spoken::Say for CarriedAtRestFinding {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         let part = crate::spoken::Speaker::held(&self.held);
