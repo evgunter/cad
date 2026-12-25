@@ -188,8 +188,8 @@ fn a_canceled_run_still_counts_the_requirement_it_knows() {
 /// at**, where nobody moved the camera meanwhile; and where somebody did, it
 /// stays as they left it.
 ///
-/// *Red if* the first body landed spends the fit, or a later one takes the
-/// view from the person.
+/// *Red if* the first body landed spends the fit, the view is that of the
+/// bodies that came in first, or a later one takes the view from the person.
 #[test]
 fn a_document_that_opens_part_by_part_is_all_in_view() {
     for moved in [false, true] {
@@ -215,6 +215,10 @@ fn a_document_that_opens_part_by_part_is_all_in_view() {
             assert_eq!(bench.driver.app.camera, left);
             continue;
         }
+        let opened = bench.driver.app.camera;
+        bench.driver.click("Zoom to fit", 0).expect("fitted");
+        bench.driver.settle().expect("settles");
+        assert_eq!(opened, bench.driver.app.camera, "the fit of all of it");
         let [from, to] = [0.0, 1.0].map(|at| bench.driver.in_viewport(at, at).expect("a viewport"));
         let view = egui::Rect::from_two_pos(from, to);
         let of = bench.driver.scene().bounds().expect("plates");

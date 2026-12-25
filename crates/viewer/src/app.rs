@@ -1996,20 +1996,22 @@ impl ViewerApp {
                     self.derived.opening_view = OpeningView::Fitting;
                 }
                 // **A document that opens part by part is fitted again
-                // where a part is outside the view**, until it is all there
-                // or the camera is another than the fit left.
-                match self.derived.opening_view {
-                    OpeningView::Fitted(left) if left == self.camera => {
-                        if self.pending_fit == Fit::No {
-                            self.pending_fit = Fit::WhereOutside;
-                        }
-                    }
-                    OpeningView::Fitted(_) => self.derived.opening_view = OpeningView::No,
-                    OpeningView::Fitting | OpeningView::No => {}
-                }
-                if self.session.landed_run().is_none_or(|run| {
+                // where a part is outside the view**, and once it is all
+                // there, so that it opens at one view whatever came in
+                // first; or until the camera is another than the fit left.
+                let all_there = self.session.landed_run().is_none_or(|run| {
                     !run.goes_on() && index.key().is_of(run.generation(), run.part())
-                }) {
+                });
+                if let OpeningView::Fitted(left) = self.derived.opening_view {
+                    if left != self.camera {
+                        self.derived.opening_view = OpeningView::No;
+                    } else if all_there {
+                        self.pending_fit = Fit::Owed;
+                    } else if self.pending_fit == Fit::No {
+                        self.pending_fit = Fit::WhereOutside;
+                    }
+                }
+                if all_there {
                     self.derived.opening_view = OpeningView::No;
                 }
                 // The gather's own verdict is NOT written here: it is

@@ -814,9 +814,10 @@ which of its landings), and what is kept by the run is kept by that.
 - **An answer stands while nothing that it reads has changed**, in a part
   landing as in a whole one: a requirement keeps its own by its content key
   (`session::KeptAnswer`), and only one whose reads are owed waits.
-- **A document that opens part by part is fitted again** where a part comes
-  in outside the view, until all of it has been drawn or the person moves
-  the view (`app::OpeningView`), and never after that.
+- **A document that opens part by part opens at one view**, that of all of
+  it, whatever came in first: it is fitted again where a part comes in
+  outside the view and once all of it has been drawn, unless the person
+  moves the view (`app::OpeningView`), and never after that.
 - In the browser the evaluator answers whole, so a run there has one
   landing.
 
