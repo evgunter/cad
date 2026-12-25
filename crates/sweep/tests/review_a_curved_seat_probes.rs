@@ -203,6 +203,8 @@ fn p3_tilted_coin() {
             let bore = bored_block_of_arcs(2, 4.0, 1.0, 1.0, tol());
             let coin = cylinder_of_arcs_at(3, 1.0, Point2::new(2.0, 2.0), 0.5 - h / 2.0, h, tol());
             let c = Point3::new(2.0, 2.0, 0.5);
+            // Its arcs end off the bore's.
+            let coin = moved(&coin, Z, 0.4, c, NIL);
             row(
                 &format!("coin h {h} turned {k} eps, off the bore by {:.3} eps", k * h / 2.0),
                 (k * h / 2.0 < 1.0).then_some(true),
@@ -216,6 +218,23 @@ fn p3_tilted_coin() {
             // About the foot of the wall's normals on the axis.
             let c = Point3::new(0.0, 0.0, 0.5 - 1.3);
             row(&format!("cone coin h {h} turned {k} eps"), Some(true), [sink, moved(&coin, X, k * e, c, NIL)]);
+        }
+    }
+}
+
+/// **A slow taper authored twice, with no turn and no offset**: a washer in
+/// a hole of its own cone, both from the one formula `r = 1 + s z`. The
+/// apex is `1 / s` away, so the rounding of the washer's two radii moves it
+/// by `1 / s^2` times as much, and Door 1 reads the apexes apart.
+#[test]
+fn p3b_slow_taper() {
+    for s in [0.05, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 1e-5] {
+        for h in [0.02, 0.1, 0.3] {
+            let r = |z: f64| 1.0 + s * z;
+            let sink = round_block(&[(r(0.0), 0.0, 0.0), (3.0, 0.0, 0.0), (3.0, 1.0, 0.0), (r(1.0), 1.0, 0.0)]);
+            let (a, b) = (0.37 - h / 2.0, 0.37 + h / 2.0);
+            let washer = rev(&[(0.0, a, 0.0), (r(a), a, 0.0), (r(b), b, 0.0), (0.0, b, 0.0)], None, 0.4);
+            row(&format!("washer in a taper {s} h {h}"), Some(true), [sink, washer]);
         }
     }
 }
@@ -238,14 +257,21 @@ fn p4_two_kinds() {
                 Ok(b) => {
                     let kinds: Vec<_> = b.faces().map(|(f, _)| b.face_surface(f).unwrap().kind()).collect();
                     let plug = moved(&b, X, FRAC_PI_2, O, Vec3::new(2.0, 2.0, 0.0));
-                    row(&format!("plug h {h} taper {k} eps, {kinds:?}"), Some(true), [bored_block_of_arcs(2, 4.0, 1.0, 1.0, tol()), plug]);
+                    row(&format!("plug h {h} taper {k} eps, {kinds:?}"), Some(true), [bored_block_of_arcs(2, 4.0, 1.0, 1.0, tol()), moved(&plug, Z, 0.4, Point3::new(2.0, 2.0, 0.0), NIL)]);
                 }
                 Err(e) => println!("ROW plug h {h} taper {k} eps not built: {e:?}"),
             }
             // A long cone cut to a coin of it.
             let long = rev(&[(0.0, -7.0, 0.0), (1.0 - s * 7.0, -7.0, 0.0), (1.0 + s * 7.0, 7.0, 0.0), (0.0, 7.0, 0.0)], None, 0.3);
             let slab = finished(brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-h / 2.0, h / 2.0), tol()));
-            match op(BooleanOp::Intersect, &finished(long), &slab) {
+            let long = match topo::finish(Built::of(long), tol()) {
+                Ok(b) => b,
+                Err(e) => {
+                    println!("ROW long cone {k} not finished: {}", format!("{e:?}").chars().take(160).collect::<String>());
+                    continue;
+                }
+            };
+            match op(BooleanOp::Intersect, &long, &slab) {
                 Ok(BooleanResult::Body(b)) => {
                     let b = b.body.into_body();
                     let kinds: Vec<_> = b.faces().map(|(f, _)| b.face_surface(f).unwrap().kind()).collect();
