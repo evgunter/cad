@@ -751,8 +751,9 @@ pub struct StructureFlip {
 pub enum RefusalReason {
     /// A genuine semantic sliver (the ratified PR-7 semantics): what is
     /// decided sits WHOLLY inside the ambiguity band `(ε, Kε)` and no
-    /// smaller box could decide it, as its classifier recorded ([`geom_core::Indeterminate::terminal_sliver`]). Refused,
-    /// never refined.
+    /// smaller box could decide it, as its classifier recorded
+    /// ([`geom_core::Indeterminate::terminal_sliver`]). Refused, never
+    /// refined.
     SliverTerminal {
         /// The predicate that could not be decided.
         predicate: geom_core::Predicate,

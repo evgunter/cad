@@ -2,10 +2,12 @@
 id: a-reading-at-both-ends-of-its-reach-is-spelled-in-six-places
 kind: issue
 title: A value read less its reach and plus it, which agree or straddle, is spelled by hand in six places, which differ in what a straddle is and whose finality speaks
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+branch: boxfinish/one-reader-at-both-ends
 ---
 
 A reading at a solved place answers for every candidate by reading its margin
@@ -40,3 +42,31 @@ the six ask it, or say why they are another question; and the two margin doors
 take bounds that a type tells apart, or the row says why none can.
 
 Found by PR 11007's review.
+
+## Closed
+
+`geom_core::solved::at_both_ends` is the one reader. It takes the value, the
+reach, the band, and which signs the question tells apart, and hands back the
+end that answers for every candidate, or that the two part. Its doc states the
+one rule for finality.
+
+Five of the six ask it, `decide_reaching_signed` by its parts, since that one
+also tells the two kinds of refusal apart. `topo::link::metric::settle_held`
+does not. It decides the value alone first, and asks whether a slack hides that
+answer, so a value that lies in the band is refused before any end is read.
+Here the value alone is no decision, and a reading of it would put one on the
+record that nothing rests on. Its slack is no reach either: nothing says that
+it goes to none, so nothing under it is final.
+
+`within_span` and `clear_of` read two meters, and `curve_pair::arcs_run`
+`run_of` two lengths, one from below and one from above. None is one value at
+both its ends.
+
+**One rule was wider than it is true.** With "final where the value alone lies
+in the band", a question that answers two signs alike could be ended for good
+where a smaller leaf answers it: a landing 5 nm past a leg's open end, within
+30 nm, may be on the leg or off it, and within 5 nm it is off. So the sliver
+has to part two of the question's answers.
+
+The two margin doors have [their own
+row](two-margin-doors-for-a-bound-are-told-apart-by-prose-alone.md).

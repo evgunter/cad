@@ -8,9 +8,8 @@ priority: P1
 cost: M
 ---
 
-`Margin::less` and `Margin::less_floored`
-(`crates/geom-core/src/predicate.rs`) subtract one `f64` bound from a
-reading. Where that bound is an upper one, a positive margin is an answer
+`Margin::less` (`crates/geom-core/src/predicate.rs`) subtracts one `f64`
+bound from a reading. Where that bound is an upper one, a positive margin is an answer
 and a negative one is not: the true quantity may be smaller than its
 bound. The decision answers all three signs all the same. It is the fault
 that `Margin::at_most` and its siblings no longer have for a bound by
@@ -20,12 +19,10 @@ Each caller outside tests, by reading and not by running:
 
 **The other side is asked too, so the pair is sound.** Each asks the two
 ends in turn and, where they disagree, adds a straddle by hand. They are
-`Margin::less_between` written out, and would record one verdict there.
+`Margin::less_between` written out, and would record one verdict there. The
+readings of a value at both ends of its reach have one spelling,
+`geom_core::solved::at_both_ends`, which acts on each end's shown side alone. The others:
 
-- `crates/geom-core/src/solved.rs:169`, `:174` (`decide_reaching`): less
-  the reach, then plus it.
-- `crates/topo/src/boolean/edge_join.rs:1200`, `:1204` (`past`): the same.
-- `crates/topo/src/replace_face.rs:5056` (`within_eps_along`): the same.
 - `crates/geom-brep/src/pair_section.rs:5136` (`within_span`): less
   `along`, then plus it, but only to refuse.
 - `crates/geom-brep/src/pair_section.rs:5446`, `:5452` (`clear_of`): less

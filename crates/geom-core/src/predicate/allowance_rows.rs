@@ -27,6 +27,7 @@
 use super::*;
 use crate::interval::Interval;
 use crate::real::Real;
+use crate::solved::Tells;
 use crate::sym::{Sym, SymBudget, with_session};
 use crate::test_support::RawEnds as _;
 use crate::test_support::fixture_lever;
@@ -130,9 +131,9 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
                 &format!("less, {what}"),
             );
             decides_as(
-                &verdict_of(Margin::of(at(r)).less_floored(less)),
+                &verdict_of(Margin::of(at(r)).at_reach(less, true, Tells::Sign)),
                 &verdict_of(Margin::of((at(r) - lifted(less)).max(T::zero()))),
-                &format!("less_floored, {what}"),
+                &format!("floored at its reach, {what}"),
             );
             let r = target / scale;
             decides_as(
@@ -168,9 +169,9 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
             &format!("less, {what}"),
         );
         decides_as(
-            &verdict_of(Margin::of(zero()).less_floored(b)),
+            &verdict_of(Margin::of(zero()).at_reach(b, true, Tells::Sign)),
             &verdict_of(Margin::of((zero() - lifted(b)).max(T::zero()))),
-            &format!("less_floored, {what}"),
+            &format!("floored at its reach, {what}"),
         );
         decides_as(
             &verdict_of(Margin::levered_at(zero(), fixture_lever(b))),
@@ -414,7 +415,7 @@ fn settled(c: f64) -> Sym<Interval> {
 fn over_a_box_each_term_reads_its_bound_at_its_number() {
     let ((), _) = with_session(budget(), || {
         let less = |c, b| verdict_of(Margin::of(settled(c)).less(b));
-        let floored = |c, b| verdict_of(Margin::of(settled(c)).less_floored(b));
+        let floored = |c, b| verdict_of(Margin::of(settled(c)).at_reach(b, true, Tells::Sign));
         let scaled = |c, s| verdict_of(Margin::levered_at(settled(c), fixture_lever(s)));
         let by_bound = |b, c| verdict_of(Margin::bound_levered(b, fixture_lever(settled(c))));
         let bound = |b| verdict_of(Margin::<Sym<Interval>>::between(b, b));
@@ -550,7 +551,7 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
     fn door<T: Decide>(term: u64, r: T, b: f64) -> String {
         match term {
             0 => verdict_of(Margin::of(r).less(b)),
-            1 => verdict_of(Margin::of(r).less_floored(b)),
+            1 => verdict_of(Margin::of(r).at_reach(b, true, Tells::Sign)),
             2 => verdict_of(Margin::levered_at(r, fixture_lever(b))),
             _ => verdict_of(Margin::<T>::between(b, b)),
         }
@@ -693,7 +694,7 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             "a bound that can grow: in band at zero too, and past it at a larger one",
         ),
         (
-            verdict_of(Margin::of(at(5e-9)).less_floored(2e-9)),
+            verdict_of(Margin::of(at(5e-9)).at_reach(2e-9, true, Tells::Sign)),
             true,
             "floored: in band at zero too",
         ),

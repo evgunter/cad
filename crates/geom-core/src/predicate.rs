@@ -1268,12 +1268,10 @@ enum Term {
         /// Its part that may shrink, on the bound's side.
         reach: f64,
     },
-    /// `max(reading − bound, 0)`: a lower bound on a distance, which a
-    /// bound that lowers it past zero leaves saying nothing.
-    LessFloored(f64),
     /// `reading − bound`, one of the two ends of a reading's reach
-    /// ([`crate::solved::at_both_ends`]), floored at zero as
-    /// [`Term::LessFloored`] is where the reading is a distance.
+    /// ([`crate::solved::at_both_ends`]). `max(reading − bound, 0)` where the
+    /// reading is a distance: a reach that lowers it past zero leaves it
+    /// saying nothing.
     AtReach {
         /// The reach, on the side of this end.
         bound: f64,
@@ -1330,12 +1328,11 @@ impl Allowance {
                 floored: false,
                 ..
             } => reading - lift(bound),
-            Term::LessFloored(b)
-            | Term::AtReach {
-                bound: b,
+            Term::AtReach {
+                bound,
                 floored: true,
                 ..
-            } => (reading - lift(b)).max(T::zero()),
+            } => (reading - lift(bound)).max(T::zero()),
             Term::Scale(s) => reading * lift(s),
             Term::Floor(b) => lift(b),
         }
@@ -1369,7 +1366,7 @@ impl Allowance {
         };
         // What may go to zero with the box, which a room does not.
         let b = match self.0 {
-            Term::Less(b) | Term::LessFloored(b) | Term::LessInRoom { reach: b, .. } => b,
+            Term::Less(b) | Term::LessInRoom { reach: b, .. } => b,
             Term::LessUnsettled(_) | Term::AtReach { .. } | Term::Scale(_) | Term::Floor(_) => {
                 return false;
             }
@@ -1384,8 +1381,9 @@ impl Allowance {
 }
 
 /// **The sliver of the band that a value lies wholly in by itself**, at each
-/// member of its box, by the sign of that side: `value` read at the ends `moved` of its reach:
-/// each a margin, the bound that it was moved by, and whether it was floored.
+/// member of its box, as the sign of its side. `value` was read at the ends
+/// `moved` of its reach: each a margin, the bound that it was moved by, and
+/// whether it was floored.
 ///
 /// No decision, and off every record: it says how a refusal ends, and no
 /// answer rests on it. The value's enclosure is its own number's, or a moved
@@ -2000,12 +1998,6 @@ impl<T: crate::real::Real> Margin<T> {
         self.less(-reach.get())
     }
 
-    /// [`Margin::less_reach`] of a distance, floored at zero as
-    /// [`Margin::less_floored`] floors one.
-    pub fn less_reach_floored(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
-        self.less_floored(reach.get())
-    }
-
     /// **The room a window leaves at the farthest candidate**:
     /// `self + room − reach`, `room` an `f64` length that the reach is spent
     /// out of and that a smaller box leaves as it is, so that whether a
@@ -2037,14 +2029,6 @@ impl<T: crate::real::Real> Margin<T> {
                 reach: -reach,
             },
         )
-    }
-
-    /// **A floor less an `f64` bound**: `max(self − less, 0)`, for a
-    /// lower bound on a distance charged a rounding bound. A charge that
-    /// takes it past zero leaves it saying nothing (zero), never a
-    /// negative distance.
-    pub fn less_floored(self, less: f64) -> Margin<T, Allowance> {
-        Self::with(self.reading, Term::LessFloored(less))
     }
 
     /// Door: **a magnitude at most `x`**, an `f64` length: a supremum with
