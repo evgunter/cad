@@ -94,12 +94,18 @@ use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, point_in_solid, point_in_solid_faces,
 };
-use crate::stands::{LadderRefusal, Strict, Witness, ladder};
+use crate::stands::{LadderRefusal, StandsRead, Stood, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
 /// What the ladder read off a complex: the first decisive witness's
 /// side, `In` or `Out`, or the tally of a complex none decided.
 pub(super) type Reading = crate::stands::Reading<SideCode>;
+
+impl Stood for SideCode {
+    fn record(&self) {
+        geom_core::k_stats::answered(StandsRead::FaceSide, self.plane_side());
+    }
+}
 
 impl From<LadderRefusal> for BooleanError {
     fn from(refusal: LadderRefusal) -> Self {

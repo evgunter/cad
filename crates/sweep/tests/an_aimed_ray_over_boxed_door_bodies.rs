@@ -1002,7 +1002,8 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
 ///   second reading of `solid_contain::planar_cross_dot`): no ray reads,
 ///   and the slab's side at infinity is undecided;
 /// - the aim's step reading `solid_contain::edge_clearance` with no
-///   normal (`None` for `Some(normal)` in `loop_aim`): one cap's ray is
+///   normal (`None` for `Some(normal)` in
+///   `stands::edge_aim`): one cap's ray is
 ///   set aside.
 #[test]
 fn a_boxed_slab_with_an_opaque_corner_reads_its_caps_by_their_own_rays() {

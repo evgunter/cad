@@ -20,11 +20,10 @@
 //! it read, once, and nothing of which ray read it.
 
 use geom_core::UnitVec3;
-use geom_core::{Band, Decide, Indeterminate, Point3, Vec3};
+use geom_core::{Band, Indeterminate, Point3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey};
-use crate::live::proven;
 use crate::ray_walk::AttemptRefusal;
 use crate::ray_walk::RayFault;
 use crate::solid_contain::{
@@ -405,11 +404,10 @@ type Aim<T> = (Point3<T>, Vec3<T>);
 
 /// **Where a ray aimed at `face` aims**, and the face's outward normal
 /// there. A planar face whose every edge is a line or a circle arc aims at
-/// a point stepped in from its first edge ([`loop_aim`]), which asks
-/// nothing: the ray meets the edges it passes, however near, and crosses
+/// a point stepped in from its first edge
+/// ([`crate::stands::planar_interior_point`]), which asks nothing: the ray meets the edges it passes, however near, and crosses
 /// the face by the turn of its loops ([`ray_crossings`]). Another planar
-/// face aims at a point certified strictly inside it
-/// ([`crate::stands::planar_interior_point`]), and offers none where no
+/// face aims at a point certified strictly inside it, and offers none where no
 /// candidate certifies. A cylinder or cone face aims at its region's own
 /// aim (its boundary's middle points carried onto the surface), a
 /// trimmed sphere at its region's own (its first arc's golden-section
@@ -437,10 +435,8 @@ fn aim_at<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Option<Aim<T>>, PointInSolidError> {
     if let Some(geom_brep::PlaneDesc { normal, .. }) = crate::face_normal::face_plane(body, face) {
-        if let Some(aim) = loop_aim(body, face, normal) {
-            return Ok(Some((aim, normal)));
-        }
-        return Ok(crate::stands::planar_interior_point(body, face, band)?.map(|aim| (aim, normal)));
+        let aim = crate::stands::planar_interior_point(body, face, normal, band)?;
+        return Ok(aim.map(|aim| (aim, normal)));
     }
     let f = body
         .face(face)
@@ -505,51 +501,6 @@ fn aim_at<T: geom_brep::ScalarLanes>(
         aim,
         geom_brep::OutwardNormal::from_chart(chart, f.sense()).vec(),
     )))
-}
-
-/// **Where a ray aimed at planar `face` aims**, where every edge of it is
-/// a line or a circle arc, found by evaluation alone: the point `m` of the
-/// outer loop's first edge (in walk order, so a body rebuilt with another
-/// first half-edge aims elsewhere) at the golden section of its span
-/// ([`geom_core::GOLDEN_SECTION`]), stepped into the face along
-/// `normal × τ` ([`crate::stands::inward`]) by half a lower bound on `m`'s
-/// distance from every other edge of every loop, read in the face's
-/// plane ([`crate::solid_contain::edge_clearance`], across the normal), and
-/// by at most half its own arc's radius. The step's path meets no edge,
-/// so the aim lies in the face, off its middles and its boundary; a face
-/// narrower than the rounding there steps nowhere, and its aim only
-/// steers. It asks nothing, and the ray crosses the face edge by edge or
-/// by the turn of its loops however near an edge it lands
-/// ([`ray_crossings`]). `None` for a face with another edge, or one whose
-/// outer loop has none.
-fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option<Point3<T>> {
-    let edges = body.proven_face(face).edges();
-    let outer = proven(&body.faces, face, EntityId::Face).outer;
-    let first = *edges.first()?;
-    if proven(&body.half_edges, first.half, EntityId::HalfEdge).parent_loop != outer {
-        return None;
-    }
-    let curve = |e: crate::entity::EdgeKey| body.proven_edge(e).certified();
-    let (m, tau) =
-        crate::solid_contain::along_half(body, first.half, 1.0 - geom_core::GOLDEN_SECTION)?;
-    let half = T::from_f64(0.5);
-    let mut step = match *curve(first.edge)?.carrier() {
-        geom::Curve3::Line(_) => None,
-        geom::Curve3::Circle(circle) => {
-            let radius = circle.radius();
-            Some(radius * half)
-        }
-        _ => return None,
-    };
-    for e in &edges {
-        if e.edge == first.edge || e.across == face {
-            continue;
-        }
-        let room = crate::solid_contain::edge_clearance(body, e, m, Some(normal))? * half;
-        step = Some(step.map_or(room, |s: T| s.min(room)));
-    }
-    let into = crate::stands::inward(normal, tau);
-    Some(m + into.normalize() * step.unwrap_or(T::zero()).max(T::zero()))
 }
 
 /// **Whether faces `a` and `b` meet**, so that a ray's two crossings of
