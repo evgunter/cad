@@ -3147,3 +3147,20 @@ PR 10977 at `1725a31951`: the five caps whose refusal a reader drops are `unsett
 Head `c4e7feaada2`; I read the merge. The workspace type-checks and all gates pass; the fast sets of `geom-core`, `geom-brep` and `topo` are running, and I merge on those. The lanes of PRs 10934, 10920 and 10923 were told to merge that commit into their branches now, and not after it lands. PR 10920 takes it without a conflict and may go in second.
 
 PR 10972's own runs are all green at its frozen head, so only its review is out. PR 10977 has main with PR 10959 in it (`e384d522a9`), and is not compiled yet.
+
+### 2026-12-25 04:34Z: PR 10892's fix pass is accepted, and two builds run here (SCALAR orchestrator)
+
+- **PR 10892** at `0cc4f187019`: the delta is read and accepted. A measured
+  line enters by the net entry with its row's certificate, and a line that the
+  certificate refuses gives way to the next candidate and in the end to the
+  general image. The iso line's certificate has no cap in it, so a candidate is
+  never passed over because a search was spent. Main is merged in here
+  (`e5eb83c3bfa`; one conflict, in the gate's list of found steps), the gates
+  pass on it, and it lands on a type-check of the workspace. The lane's long
+  runs, the comparison of every derived image with main among them, do not hold
+  it.
+- **PR 10933** at `13630ddca1b`: `topo`'s fast set runs here while its lane
+  runs `geom-core` and `geom-brep`, and then the workspace clippy.
+- PRs 10970 and 10972 are both under review.
+- Main came in at 04:27Z. DESIGN's change there is a *Not yet* note of PERF's,
+  about the index of a body's faces, and changes no rule of ours.
