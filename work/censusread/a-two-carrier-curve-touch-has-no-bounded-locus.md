@@ -5,6 +5,8 @@ title: A face-face record on two carriers is confirmed at one point of its tange
 status: closed
 opened: 2026-10-11
 closed: 2026-12-25
+branch: censusread/touch-ends
+pr: 11102
 cost: M
 priority: P1
 ---
