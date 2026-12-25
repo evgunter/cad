@@ -2946,6 +2946,8 @@ failure-output = "immediate-final"
 # A moving chart's cells read against a search over its members (hosted,
 # alone, scaled to the median runner):
 #    6.35 s  geom-brep patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members
+# A box and its members read at either cut of a rational wall's arm (a cloud box, opt 1, alone):
+#    4.7 s  geom-brep edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_arm
 # Prisms 10 to 15 ε thin under every Boolean (a cloud box, beside others):
 #    8.0 s   sweep::all a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut
 # The twisted loft's re-attach threshold, measured per sign by bisecting
@@ -4259,6 +4261,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing)) |
   (binary_id(geom-brep) & test(=curve_pair::placed_rows::a_touch_of_the_others_plane_is_held_to_its_spread)) |
   (binary_id(geom-brep) & test(=patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members)) |
+  (binary_id(geom-brep) & test(=edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_arm)) |
   (binary_id(geom-brep) & (test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side)) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side)) |
