@@ -2064,6 +2064,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             crate::CurvedSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
         ),
         ("Unlifted", crate::CurvedSideWhy::Unlifted),
+        ("BothPoles", crate::CurvedSideWhy::BothPoles),
         (
             "Chain",
             crate::CurvedSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),

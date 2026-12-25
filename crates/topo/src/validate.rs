@@ -8540,9 +8540,11 @@ enum NoSide {
     /// The surface is a torus, closed both ways with no singular point: its
     /// loops bound a region on each side. The cover census reads its bits.
     ClosedBothWays,
-    /// The one loop passes both singular points of a sphere or of a spindle
-    /// sheet (a lune, a hemisphere split at its poles), so neither side of
-    /// it holds one. A sphere's seam region is asked first, and the census
+    /// The one loop passes each of the two singular points of a sphere or of
+    /// a spindle sheet once (a lune, a hemisphere split at its poles): it is
+    /// one closed curve through both, and neither side of it holds one. A
+    /// loop that passes one of them again bounds more than two regions, and
+    /// encodes a side. A sphere's seam region is asked first, and the census
     /// reads the faces of it together.
     BothPoles,
 }
@@ -8560,16 +8562,17 @@ impl NoSide {
             (Surface::Torus { .. }, _) => Some(Self::ClosedBothWays),
             (Surface::Sphere { .. } | Surface::Spindle { .. }, []) => Some(Self::Whole),
             (Surface::Sphere { .. } | Surface::Spindle { .. }, [one]) => {
-                let on_it = |point| {
-                    one.iter().any(|edge| {
+                let once = |point| {
+                    let at = one.iter().filter(|edge| {
                         let corner = edge.traversal_start();
                         geom_brep::chart_singularity::vertex_at_singular_point(corner, point, band)
                             == Ok(true)
-                    })
+                    });
+                    at.count() == 1
                 };
                 geom_brep::chart_singularity::singular_points(surface)
                     .into_iter()
-                    .all(|(_, point)| on_it(point))
+                    .all(|(_, point)| once(point))
                     .then_some(Self::BothPoles)
             }
             _ => None,

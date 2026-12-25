@@ -1258,6 +1258,9 @@ pub enum CurvedSideWhy {
     /// A loop's stored rows do not lift ([`Lift::read`]): an edge has no
     /// image stored on the face, or a joint of a loop no element.
     Unlifted,
+    /// The one loop passes both singular points of a sphere or of a spindle
+    /// sheet, and one of them more than once ([`one_outline`]).
+    BothPoles,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
     /// [`TrimChart::chain_wound`]): the chart is decided closed in a channel
     /// it states no period for, or another (`Periods`); the outer loop lifts
@@ -1282,7 +1285,7 @@ impl CurvedSideWhy {
             Self::NotFound(gap) => End::NotYet(RefusedArm::Undecided(gap)),
             Self::NoOneRegion => End::Defect,
             Self::RanOut(_) => End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE),
-            Self::Unlifted | Self::Chain(_) => End::Text(
+            Self::Unlifted | Self::BothPoles | Self::Chain(_) => End::Text(
                 geom_core::NOT_YET_ENDING.into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ),
@@ -1315,6 +1318,12 @@ impl CurvedSideWhy {
                     f,
                     "{SIDE} cannot be read: an edge or a corner of it has no image stored on \
                      the face{}",
+                    ended()
+                ),
+                Self::BothPoles => write!(
+                    f,
+                    "{SIDE} cannot be read: its boundary passes both poles of its surface, one \
+                     of them more than once{}",
                     ended()
                 ),
                 Self::Chain(gap) => {
@@ -1406,16 +1415,45 @@ pub(crate) fn chart_side<T: Decide>(
         let sheet = TrimChart::revolved(surface, band).ok_or(ChartSideUnread::NoChart)?;
         let on = surface.value_view();
         let chain = |lift: &Lift<T>| sheet.drawn(body, lift);
-        return face_side(view, &sheet, side::revolved::Revolved(&on), chain, band);
+        let on = || side::revolved::Revolved(&on);
+        let both = passes_both_poles(view, surface, band);
+        return face_side(view, &sheet, on, chain, both, band);
     };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
     let on = chart.value_view();
     let chain = |lift: &Lift<T>| sheet.chain_wound(body, lift);
-    face_side(view, &sheet, side::Net::of(&on), chain, band)
+    face_side(view, &sheet, || side::Net::of(&on), chain, false, band)
+}
+
+/// Whether the loops of the face `view`, taken together, pass both singular
+/// points of its surface, a sphere's or a spindle sheet's: a vertex of one
+/// lies on each. One in the band of it counts as on it.
+fn passes_both_poles<T: Decide>(
+    view: crate::FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> bool {
+    use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
+    let points = singular_points(surface);
+    let Ok(area) = view.area_loops() else {
+        return false;
+    };
+    let body = view.body();
+    let corners: Vec<_> = area
+        .cycles()
+        .flat_map(|(lp, _)| lp.cycle_loop().cycle())
+        .filter_map(|he| body.half_edge_start_point(he))
+        .collect();
+    let met = |point| {
+        let mut on = corners.iter();
+        on.any(|&corner| vertex_at_singular_point(corner, point, band) != Ok(false))
+    };
+    points.len() > 1 && points.into_iter().all(|(_, point)| met(point))
 }
 
 /// [`chart_side`]'s reading of the face `view` on `sheet`, whose chart is
-/// `on` and whose loops' chains `chain` reads.
+/// `on` and whose loops' chains `chain` reads. Where they pass `both` poles
+/// ([`passes_both_poles`]), they are held to [`one_outline`].
 ///
 /// # Errors
 ///
@@ -1423,8 +1461,9 @@ pub(crate) fn chart_side<T: Decide>(
 fn face_side<T: Decide, C: side::Chart<T::Value>>(
     view: crate::FaceView<'_, T>,
     sheet: &TrimChart<T>,
-    on: C,
+    on: impl Fn() -> C,
     chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
+    both: bool,
     band: Band,
 ) -> Result<Sign, ChartSideUnread> {
     let body = view.body();
@@ -1446,7 +1485,56 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
             rows,
         })
         .collect();
-    loops_side(sheet, on, &loops, strip, band).map_err(ChartSideUnread::Refused)
+    if both && loops.len() == 1 {
+        return Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
+    }
+    let side = loops_side(sheet, on(), &loops, strip, band).map_err(ChartSideUnread::Refused)?;
+    if both {
+        let alone = |k: usize| loops_side(sheet, on(), &loops[k..=k], None, band);
+        one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+    }
+    Ok(side)
+}
+
+/// **The loops of a face that pass both poles have one outline**, their side
+/// read as `side`.
+///
+/// A loop turns at a pole by the face's own bit ([`Lift::read`]): the other
+/// bit's turn is one period more at one pole and one less at the other. So
+/// loops that pass both close under either bit, on two different regions of
+/// the chart, and the winding alone agrees with each. The wrong one is in two
+/// pieces, each wound as a region is: a lune with a hole becomes the lune
+/// beside it and the disc in the hole, and a band between two rims, each
+/// through a pole, becomes two discs. So what is asked is how many outlines
+/// there are.
+///
+/// Without a `strip` one loop, read `alone`, runs as the outline and every
+/// other against it. With one, the two loops that wind it, one each way
+/// (`decks`), are the outline, and every other runs against it.
+///
+/// # Errors
+///
+/// [`CurvedSideWhy::NoOneRegion`] where there is another number; and `alone`'s,
+/// of a loop whose own way round is not read.
+fn one_outline(
+    decks: &[Deck],
+    strip: Option<Channel>,
+    side: Sign,
+    alone: impl Fn(usize) -> Result<Sign, CurvedSideWhy>,
+) -> Result<(), CurvedSideWhy> {
+    let winds = |deck: &Deck| deck.u != 0 || deck.v != 0;
+    let mut outlines = 0;
+    for (k, deck) in decks.iter().enumerate() {
+        if winds(deck) || alone(k)? == side {
+            outlines += 1;
+        }
+    }
+    let of_one = if strip.is_some() { 2 } else { 1 };
+    if outlines == of_one {
+        Ok(())
+    } else {
+        Err(CurvedSideWhy::NoOneRegion)
+    }
 }
 
 /// The side that `loops` on `sheet`, whose chart is `on`, bound, winding the

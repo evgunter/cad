@@ -49,18 +49,24 @@ fn turned(what: &str, body: &Body<f64>) -> (FaceKey, Result<(), Vec<ValidationEr
     (face, topo::validate_geometric(&body, tol))
 }
 
-/// Both halves of the unit ball about `z`, cut by the plane through `at`
-/// whose normal leans `lean` from `z` toward `x`.
+/// The half space past the plane through `at` whose normal leans `lean` from
+/// `z` toward `x`, as far as a ball reaches.
+fn half_space(at: Vec3<f64>, lean: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let level = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0), tol);
+    let leant = RigidMotion::rotation(UnitVec3::exact_y(), lean).unwrap();
+    let leant = topo::transform_rigid(&level, &leant).unwrap();
+    let there = RigidMotion::translation(at).unwrap();
+    let there = topo::transform_rigid(&leant, &there).unwrap();
+    finished("the half space", there, tol)
+}
+
+/// Both halves of the unit ball about `z`, cut by that plane.
 fn halves(at: Vec3<f64>, lean: f64) -> [Body<f64>; 2] {
     let tol = Tol::witness();
     let z = Vec3::new(0.0, 0.0, 1.0);
     let ball = finished("the ball", ball_poled(1.0, Vec3::zero(), z, tol), tol);
-    let half_space = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0), tol);
-    let leant = RigidMotion::rotation(UnitVec3::exact_y(), lean).unwrap();
-    let half_space = topo::transform_rigid(&half_space, &leant).unwrap();
-    let there = RigidMotion::translation(at).unwrap();
-    let half_space = topo::transform_rigid(&half_space, &there).unwrap();
-    let half_space = finished("the half space", half_space, tol);
+    let half_space = half_space(at, lean);
     let half = |out: BooleanResult<f64>| match out {
         BooleanResult::Body(out) => Body::clone(&out.body),
         BooleanResult::Empty => panic!("a half is empty"),
@@ -94,6 +100,42 @@ fn each_half_of_a_ball_is_read_through_one_pole_or_none() {
             assert!(found.contains(&named), "{what}: {found:?}");
         }
     }
+}
+
+/// **A loop through both poles encodes a side where it bounds more than
+/// itself**: a half ball with a hole or a peg in its round face, and a ball
+/// less a cap at each pole, whose one loop passes each pole twice, are sound
+/// as built and named when turned.
+///
+/// *Breaks if* such a face passes as one whose loop encodes no side.
+#[test]
+fn a_loop_through_both_poles_with_more_to_bound_is_named_when_turned() {
+    let tol = Tol::witness();
+    let named = |what: &str, body: &Body<f64>| {
+        let (face, found) = turned(what, body);
+        let found = found.expect_err(what);
+        let named = ValidationError::CurvedSenseInverted { face };
+        assert!(found.contains(&named), "{what}: {found:?}");
+    };
+    let body = |out: BooleanResult<f64>| match out {
+        BooleanResult::Body(out) => out.body,
+        BooleanResult::Empty => panic!("a body is empty"),
+    };
+    let peg = brick::<f64>((0.3, 2.0), (-0.11, 0.1), (-0.12, 0.13), tol);
+    let peg = finished("the peg", peg, tol);
+    let [half, _] = halves(Vec3::zero(), core::f64::consts::FRAC_PI_2);
+    let half = finished("the half ball", half, tol);
+    let holed = body(topo::subtract(&half, &peg, tol).unwrap());
+    named("the half ball with a hole", &holed);
+    let pegged = body(topo::union(&half, &peg, tol).unwrap());
+    named("the half ball with a peg", &pegged);
+
+    let pole = Vec3::new(0.0, 0.0, 1.0);
+    let [_, less_one] = halves(pole, 0.6);
+    let less_one = finished("the ball less a cap", less_one, tol);
+    let other = half_space(-pole, core::f64::consts::PI - 0.5);
+    let less_both = body(topo::subtract(&less_one, &other, tol).unwrap());
+    named("the ball less both caps", &less_both);
 }
 
 /// **A loop through both poles encodes no side, and check 7 reads the

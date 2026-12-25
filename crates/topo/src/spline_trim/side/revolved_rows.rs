@@ -114,7 +114,7 @@ impl On {
                     pair: SurfacePair::new(on, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -265,4 +265,235 @@ fn a_drums_wall_is_read_at_both_scalars() {
     }
     wall::<f64>();
     wall::<geom_core::Interval>();
+}
+
+// ---- Loops that pass both poles ----
+
+/// The unit ball, a lemon's sheet and an apple's, about `z`.
+fn with_two_poles() -> [Surface<f64>; 3] {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let sheet = |major| Surface::Spindle {
+        frame,
+        sheet: geom::SpindleSheet::fixture(major, 1.0, Tol::witness()),
+    };
+    [On::Sphere.surface(), sheet(-0.5), sheet(0.4)]
+}
+
+/// The latitude of `on`'s upper pole.
+fn pole_of(on: &Surface<f64>) -> f64 {
+    match on {
+        Surface::Spindle { sheet, .. } => {
+            let (major, minor) = sheet.radii();
+            geom::sheet_apex(major, minor).v
+        }
+        _ => core::f64::consts::FRAC_PI_2,
+    }
+}
+
+/// The arc of `circle` over `span`, stated in the chart `key`.
+fn arc(circle: Curve3<f64>, span: (f64, f64), key: crate::SurfaceKey) -> EdgeCurveSpec<f64> {
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), span.0, span.1)
+        .unwrap()
+        .at_rest_in_chart(key, false)
+}
+
+/// `on`'s meridian at the azimuth `u` from the latitude `from` to `to`.
+fn meridian(
+    on: &Surface<f64>,
+    key: crate::SurfaceKey,
+    u: f64,
+    v: (f64, f64),
+) -> EdgeCurveSpec<f64> {
+    let major = match on {
+        Surface::Spindle { sheet, .. } => sheet.radii().0,
+        _ => 0.0,
+    };
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    let up = if v.1 > v.0 { 1.0 } else { -1.0 };
+    let normal = out.cross(Vec3::unit_z() * up);
+    let centre = Point3::origin() + out * major;
+    let circle = Curve3::circle(centre, normal, Size::fixture(1.0), out);
+    arc(circle, (up * v.0, up * v.1), key)
+}
+
+/// `on`'s parallel at the latitude `v` from the azimuth `u.0` to `u.1`.
+fn parallel(
+    on: &Surface<f64>,
+    key: crate::SurfaceKey,
+    v: f64,
+    u: (f64, f64),
+) -> EdgeCurveSpec<f64> {
+    let at = on.eval(0.0, v);
+    let way = if u.1 > u.0 { 1.0 } else { -1.0 };
+    let centre = Point3::new(0.0, 0.0, at.z);
+    let normal = Vec3::unit_z() * way;
+    let circle = Curve3::circle(centre, normal, Size::fixture(at.x), Vec3::unit_x());
+    arc(circle, (way * u.0, way * u.1), key)
+}
+
+/// `on` in three faces: the lune over the azimuths 0 to 2 with a hole in it,
+/// first, the rest of the sheet, and what fills the hole. The hole is 0.4 of
+/// azimuth by `high` of latitude, and its loop runs against the lune's, or
+/// with it where it is `alike`.
+fn holed_lune(on: &Surface<f64>, high: f64, alike: bool) -> Body<f64> {
+    let tol = Tol::witness();
+    let pole = pole_of(on);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(on.eval(0.0, pole), FaceSense::ALONG).unwrap();
+    let sense = FaceSense::ALONG;
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let shared = || FaceSurface::Shared { key, sense };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let down = meridian(on, key, 0.0, (pole, -pole));
+    let down = body.mev(lone, on.eval(0.0, -pole), down, tol).unwrap();
+    let ends = MefSite::Chords {
+        he1: down.he_minus,
+        he2: down.he_plus,
+    };
+    let up = meridian(on, key, 2.0, (-pole, pole));
+    body.mef(ends, up, shared(), tol).unwrap();
+    // The hole's corners as its loop passes them, the face on its left.
+    let (u, v) = ((1.0, 1.4), (0.1, 0.1 + high));
+    let mut corners = [(u.0, v.1), (u.1, v.1), (u.1, v.0), (u.0, v.0)];
+    if alike {
+        corners.swap(1, 3);
+    }
+    let side = |a: (f64, f64), b: (f64, f64)| {
+        if a.0 == b.0 {
+            meridian(on, key, a.0, (a.1, b.1))
+        } else {
+            parallel(on, key, a.1, (a.0, b.0))
+        }
+    };
+    let at = |(u, v): (f64, f64)| on.eval(u, v);
+    let from = MevSite::Fan {
+        he1: down.he_plus,
+        he2: down.he_plus,
+    };
+    let bridge = meridian(on, key, 1.0, (pole, corners[0].1));
+    let bridge = body.mev(from, at(corners[0]), bridge, tol).unwrap();
+    let ring = body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring;
+    let mut site = MevSite::Lone { r#loop: ring };
+    let mut run = Vec::new();
+    for pair in corners.windows(2) {
+        let edge = side(pair[0], pair[1]);
+        let made = body.mev(site, at(pair[1]), edge, tol).unwrap();
+        site = MevSite::Fan {
+            he1: made.he_minus,
+            he2: made.he_minus,
+        };
+        run.push(made);
+    }
+    let ends = MefSite::Chords {
+        he1: run[2].he_minus,
+        he2: run[0].he_plus,
+    };
+    let last = side(corners[3], corners[0]);
+    body.mef(ends, last, shared(), tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
+/// The unit ball in three faces: two caps, each the side of one circle
+/// through its own pole, and first the band between the two circles, which
+/// no edge joins.
+fn band_between_two_caps() -> Body<f64> {
+    let tol = Tol::witness();
+    let on = On::Sphere.surface();
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(Point3::new(0.0, 0.0, 1.0), FaceSense::ALONG);
+    let seed = seed.unwrap();
+    let sense = FaceSense::ALONG;
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let half = core::f64::consts::FRAC_PI_2;
+    let bridge = meridian(&on, key, core::f64::consts::PI, (half, -half));
+    let south = Point3::new(0.0, 0.0, -1.0);
+    let bridge = body.mev(lone, south, bridge, tol).unwrap();
+    let ring = body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring;
+    for (r#loop, up) in [(seed.r#loop, 1.0), (ring, -1.0)] {
+        // The cap's middle leans to `x`, and the band is on the circle's left.
+        let middle = Vec3::new(0.4_f64.sin(), 0.0, up * 0.4_f64.cos());
+        let centre = Point3::origin() + middle * 0.4_f64.cos();
+        let out = (Point3::new(0.0, 0.0, up) - centre).normalize();
+        let circle = Curve3::circle(centre, -middle, Size::fixture(0.4_f64.sin()), out);
+        let circle = arc(circle, (0.0, core::f64::consts::TAU), key);
+        let site = MefSite::Lone { r#loop };
+        let shared = FaceSurface::Shared { key, sense };
+        body.mef(site, circle, shared, tol).unwrap();
+    }
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
+/// What the reader says of `body`'s first face, as built and turned.
+fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
+    let first = faces(body)[0];
+    let turned = body.flipped_face_sense_for_tests(first, Tol::witness());
+    [read(body)[0], read(&turned.unwrap())[0]]
+}
+
+const TWO_REGIONS: Result<Sign, ChartSideUnread> =
+    Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion));
+
+/// **Loops that pass both poles are read under the right bit alone**: a lune
+/// with a hole, on a sphere, a lemon and an apple, the hole wide and 4ε
+/// high; and a band between two circles, each through one pole. Under the
+/// wrong bit each is two regions, and with the hole's loop turned it is none
+/// under either.
+///
+/// *Breaks if* the reader takes the winding round one point for the face's
+/// side where the turn at each pole follows the face's own bit.
+#[test]
+fn loops_through_both_poles_are_read_under_one_bit() {
+    let thin = 4.0 * Tol::witness().get().eps;
+    for on in &with_two_poles() {
+        for high in [0.3, thin] {
+            let said = first_both_ways(&holed_lune(on, high, false));
+            assert_eq!(said, [Ok(Sign::Positive), TWO_REGIONS], "{on:?}, {high:e}");
+            let said = first_both_ways(&holed_lune(on, high, true));
+            assert_eq!(said, [TWO_REGIONS; 2], "{on:?}, {high:e}, alike");
+        }
+    }
+    let said = first_both_ways(&band_between_two_caps());
+    assert_eq!(said, [Ok(Sign::Positive), TWO_REGIONS], "the band");
+}
+
+/// **Check 6 holds the bit of a lune with a hole**, on each sheet, however
+/// low the hole: as built it says nothing of the lune, and turned it names
+/// it.
+///
+/// *Breaks if* the lune passes as a loop that encodes no side, or its turned
+/// bit passes.
+#[test]
+fn check_6_holds_a_lune_with_a_hole() {
+    let thin = 4.0 * Tol::witness().get().eps;
+    for on in &with_two_poles() {
+        for high in [0.3, thin] {
+            let body = holed_lune(on, high, false);
+            let lune = faces(&body)[0];
+            let named = |body: &Body<f64>| {
+                check_6(body).into_iter().any(|e| match e {
+                    ValidationError::CurvedSenseInverted { face }
+                    | ValidationError::CurvedSideUnread { face, .. } => face == lune,
+                    _ => false,
+                })
+            };
+            assert!(!named(&body), "{on:?}, {high:e}: {:?}", check_6(&body));
+            let turned = body.flipped_face_sense_for_tests(lune, Tol::witness());
+            assert!(named(&turned.unwrap()), "{on:?}, {high:e}: turned");
+        }
+    }
 }
