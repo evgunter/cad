@@ -4008,6 +4008,21 @@ impl<P> Doc<P> {
         })
     }
 
+    /// **[`Self::slots`] of `node`, each with the variable it reads**: a
+    /// reader of all of them asks this, and not [`Self::slot`] of each,
+    /// which walks the node again.
+    pub fn slot_reads(&self, node: RecipeNodeId) -> Vec<(SlotId, VarId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.nodes.get(&node).map_or_else(Vec::new, |held| {
+            self.slot_rows(held)
+                .into_iter()
+                .map(|(slot, &var)| (slot, var))
+                .collect()
+        })
+    }
+
     /// [`Self::slots`] of `node`, each with the variable it reads.
     pub(crate) fn slot_rows<'d>(&'d self, node: &'d Node<P>) -> Vec<(SlotId, &'d VarId)>
     where

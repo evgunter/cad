@@ -135,6 +135,7 @@ fn document(d: &Drawn, at: f64) -> (ProfileDoc, RecipeNodeId) {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(*h),
+                slide: editor_core::straight(),
             },
         );
         doc = next;

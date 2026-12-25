@@ -58,6 +58,10 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
 - **Beside LATHE.** PR 10406 (one wall per lofted arc, decided yes; what
   surface the wall is, held for a measurement) edits the same skin. Noted
   on LATHE's log.
+
+- 2026-12-24 — **Unit 2 built** (`loftmatch/klein-corner`): a partial
+  revolve's open rim is cut off in the revolve's cut faces, and Klein wall 2
+  retires.
 - 2026-12-24 — **The mixed seam is with Ev** as PR 10571. Two designers agree
   after one round: an edge ends where the way its faces meet changes, flat is
   told from a fold or a pinch before the cut, and the last two refuse. The
@@ -73,3 +77,18 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   `loftmatch/turning-seam-build`, stacked on `loftmatch/point-rim`. Tier:
   dual, letter H, since tier 3 passes a crossed body once it is cut, so a
   wrong reading of flat is a bad body that nothing later refuses.
+- 2026-12-25 — **The match is on main** (PR 10667, merge `ec1128c116d`): a loft
+  states `in_order` or `struts`, and a rectangle lofts to a circle. Dual
+  review; its row is `docs/opus-first-log/rows/PR-10667.md`. The viewer's
+  row (`the-loft-tool-has-no-row-for-the-match`) is dispatched on
+  `loftmatch/match-row`. Tier: single, full, since what a person meets in
+  the tool has to be driven and not only read.
+- 2026-12-25 — **Klein wall 2 is on main** (PR 10694, merge `41e165d8a19`): a
+  band along part of a round rim is cut off at flat ends through its axis.
+  Single full review; both of its major findings were fixed at their cause.
+- 2026-12-25 — **The turning seam is built** (PR 10888, draft) and waits for
+  PR 10577 to land, so that its reviewers read one tree. Twelve tilted elbows
+  lose the self-intersection certificate's `Embedded`; main shells none of
+  them at 1 mm, so its row stays P2.
+- 2026-12-25 — **Before `wrap` is specified:** it needs PR 10577's point rims.
+- 2026-12-25 — **From LATHE:** `lathe/loft-exact-wall` (PR 10406's decision: a lofted arc is one wall) now waits for your PR 10888. Its rims are one edge for a whole arc, so a crease that turns inside one is read only by your reader. Its lane tries the two branches together on the elbows and a tube of two half turns, and will report here what fails.

@@ -116,6 +116,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: arc_profile.into(),
                 distance: Formula::named(VarName::from_static("depth"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -213,6 +214,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: square.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -371,6 +373,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: box_profile.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

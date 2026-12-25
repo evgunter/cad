@@ -54,6 +54,7 @@ fn side_by_side(gap: f64, half: f64) -> ProfileDoc {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
