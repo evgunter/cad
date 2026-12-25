@@ -31,9 +31,20 @@ enum Of {
     Blocks,
     Touching,
     Cylinders,
+    /// Two cylinders through one another, whose gate mints a name for each
+    /// place at which it cuts their crossing.
+    Crossing,
 }
 
-const EACH: [Of; 3] = [Of::Blocks, Of::Touching, Of::Cylinders];
+const EACH: [Of; 4] = [Of::Blocks, Of::Touching, Of::Cylinders, Of::Crossing];
+
+/// Two unit cylinders, the second `by` along from the first.
+fn cylinders(doc: ProfileDoc, by: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, a) = unit::cylinder(doc, [0.0, 0.0]);
+    let (doc, b) = unit::cylinder(doc, [0.0, 0.0]);
+    let (doc, b) = fixture::slid(doc, a, b, [by, 0.0, 0.0]);
+    (doc, a, b)
+}
 
 fn assembled(of: Of) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("review-10874", Tol::witness());
@@ -48,12 +59,8 @@ fn assembled(of: Of) -> (ProfileDoc, RecipeNodeId) {
             let (doc, b) = block_on(doc, a, (0.5, 1.5), (0.5, 1.5), 1.0, 1.0);
             (doc, a, b)
         }
-        Of::Cylinders => {
-            let (doc, a) = unit::cylinder(doc, [0.0, 0.0]);
-            let (doc, b) = unit::cylinder(doc, [0.0, 0.0]);
-            let (doc, b) = fixture::slid(doc, a, b, [3.0, 0.0, 0.0]);
-            (doc, a, b)
-        }
+        Of::Cylinders => cylinders(doc, 3.0),
+        Of::Crossing => cylinders(doc, 0.5),
     };
     insert(
         doc,
@@ -169,7 +176,33 @@ fn a_mirrored_unions_readers_cylinders() {
     mirror_of(Of::Cylinders);
 }
 
-/// The same with no mirror, over members whose gather mints.
+#[test]
+fn a_mirrored_unions_readers_crossing() {
+    mirror_of(Of::Crossing);
+}
+
+/// Two readers of a cut of the union that its tool misses: the cut holds
+/// the union's pieces, and a counting of its own over them.
+#[test]
+fn a_cuts_readers_each_kind() {
+    for of in EACH {
+        let (doc, door) = assembled(of);
+        let (doc, tool) = unit::cylinder(doc, [0.0, 0.0]);
+        let (doc, tool) = fixture::slid(doc, door, tool, [0.0, 10.0, 0.0]);
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: Operand::output(door, 0).into(),
+                tool: editor_core::BodyRead::plain(Operand::Node(tool)).into(),
+            },
+        );
+        let (doc, readers) = two_readers(doc, cut);
+        let parted = parted(&doc, readers);
+        assert!(parted.is_empty(), "{of:?}: {parted:#?}");
+    }
+}
+
+/// The same with no mirror.
 #[test]
 fn a_unions_readers_each_kind() {
     for of in EACH {
@@ -270,12 +303,8 @@ fn driven_doc(of: Of, mirror: bool) -> ProfileDoc {
             let (doc, b) = block_on(doc, a, (0.0, 2.0), (0.0, 2.0), 3.0, 1.0);
             (doc, a, b)
         }
-        Of::Cylinders => {
-            let (doc, a) = unit::cylinder(doc, [0.0, 0.0]);
-            let (doc, b) = unit::cylinder(doc, [0.0, 0.0]);
-            let (doc, b) = fixture::slid(doc, a, b, [3.0, 0.0, 0.0]);
-            (doc, a, b)
-        }
+        Of::Cylinders => cylinders(doc, 3.0),
+        Of::Crossing => cylinders(doc, 0.5),
     };
     let (doc, door) = insert(
         doc,

@@ -1505,9 +1505,6 @@ impl<T: AtRestPolicy> Replay<T> {
                 // Unset where no evaluator closes a node over this leaf: a
                 // caller of the kernel's doors, who registers nothing.
                 geom_core::sym::reads(gated.door.get());
-                if gated.door.get().is_none() && geom_core::sym::session_installed() {
-                    eprintln!("ZZNODOOR");
-                }
                 gate(assembled).map(|censused| LeafCensus {
                     body: Arc::new(censused.body),
                     rows: censused.rows,

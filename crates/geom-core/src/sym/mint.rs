@@ -174,11 +174,7 @@ impl MintScope {
     /// reader leaves does not say who made the result.
     pub fn kept<R>(self, work: impl FnOnce() -> R) -> (R, Arc<NodeRecord>) {
         let _named = self.enter();
-        let zz = OPEN.get();
         let (out, record) = super::node_scope([], Leaves::Nothing, work);
-        if SESSIONS.get().1 != 0 && (OPEN.get().1 != zz.1 || record.registrations() > 0) {
-            eprintln!("ZZMINT {} {}", OPEN.get().1 - zz.1, record.registrations());
-        }
         (out, Arc::new(record))
     }
 
