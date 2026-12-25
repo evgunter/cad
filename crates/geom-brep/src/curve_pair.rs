@@ -861,7 +861,7 @@ impl<T: geom_core::Real> From<Point3<T>> for Seat<T> {
 
 impl<T: Decide> Seat<T> {
     /// How far the farthest of its points lies from the meeting `m`.
-    fn from_meeting(&self, m: Point3<T>) -> T {
+    fn distance_to(&self, m: Point3<T>) -> T {
         let own = (m - self.point).norm();
         self.other.map_or(own, |q| own.max((m - q).norm()))
     }
@@ -879,7 +879,7 @@ fn ring<T: Decide>(
     let seat = seat.into();
     let mut open: Option<OpenDistance> = None;
     for (at, m) in found.into_iter().enumerate() {
-        let distance = geom_core::Margin::of(seat.from_meeting(m));
+        let distance = geom_core::Margin::of(seat.distance_to(m));
         match (far_edge(MeetRead::Same, distance, band), &mut open) {
             (FarEdge::Past(_), _) => {}
             (FarEdge::Open(more), Some(open)) => open.records.extend(more.records),
@@ -1363,7 +1363,7 @@ impl<T: Decide> Found<T> {
     /// crossing lies: past an end that the pair is held at, it is no pair of the
     /// spans.
     fn answers_for(&self, at: usize, seat: Seat<T>, strays: T, band: Band) -> FarEdge {
-        let own = seat.from_meeting(self.points[at].point);
+        let own = seat.distance_to(self.points[at].point);
         let distance = if one_member::<T>() {
             own
         } else {
