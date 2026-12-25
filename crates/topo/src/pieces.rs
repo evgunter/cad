@@ -31,7 +31,7 @@
 //! - A dual over `f64` or over `Interval`: the side its rays read on the
 //!   value channel, and where none reads, the sign of its volume read at
 //!   its base on the body copied out
-//!   ([`AtRestPolicy::roles_at_base`](crate::props::AtRestPolicy::roles_at_base)):
+//!   ([`props::roles_at_base`](crate::props::roles_at_base)):
 //!   the base's role, or its refusal of the walk or of the copy; it states
 //!   nothing about the tangent.
 //!
