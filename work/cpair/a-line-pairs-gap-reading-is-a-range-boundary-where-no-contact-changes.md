@@ -2,10 +2,12 @@
 id: a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes
 kind: issue
 title: profile::seg reads segment_gap before any side, so every line pair whose projections start or stop overlapping is a decision flip that bounds a certified range, though the pair's contacts are none on both sides
-status: open
+status: closed
 opened: 2026-10-28
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 11024
 ---
 
 

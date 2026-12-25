@@ -2,10 +2,12 @@
 id: an-l-whose-inner-wall-moves-leaves-two-segments-gap-open
 kind: issue
 title: A sketch of an L whose inner wall is a variable leaves the gap between two of its segments open over a box of a millimetre
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 11024
 ---
 
 Row 7 of `a-loft-certifies-as-it-stands-and-nothing-cut-from-it-or-joined-to-it-does`, which has the harness. It is the sketch's own
