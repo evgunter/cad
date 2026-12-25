@@ -483,7 +483,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         on_section(
             curve
                 .section_side_as(section, y, reach.map(Reach::of), D::COMPONENT, band)
-                .map_err(reached)?,
+                .map_err(in_band)?,
         )
     };
     // A point decided past the leg's end, or at an open one, before its
