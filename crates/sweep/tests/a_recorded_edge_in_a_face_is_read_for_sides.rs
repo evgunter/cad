@@ -1,4 +1,7 @@
-//! probe
+//! **A recorded edge in another solid's face licenses the coincidence and
+//! not the side** (`crates/topo/README.md`, C2): with the overlap and its two
+//! ends recorded, the census and the gate each say where the two materials
+//! overlap, or refuse the sides as undecided.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol, Vec3};
@@ -126,75 +129,78 @@ fn records_of(body: &Body<f64>, found: &[ValidationError]) -> ContactRecords {
     topo::test_support::records(body, pairs)
 }
 
-fn show(what: &str, body: &Body<f64>) {
-    let say = |found: Vec<ValidationError>| {
-        let kind = |e: &ValidationError| format!("{e:?}").chars().take(260).collect();
-        found.iter().map(kind).collect::<Vec<String>>()
-    };
-    let bare = topo::validate_pseudomanifold(body, &ContactRecords::default(), tol())
+/// What the census and the gate say of `body` once each edge that lies in a
+/// face of the other solid, and each end of it, is recorded.
+fn read(what: &str, body: Body<f64>) -> [(&'static str, Vec<ValidationError>); 2] {
+    let bare = topo::validate_pseudomanifold(&body, &ContactRecords::default(), tol())
         .err()
         .unwrap_or_default();
-    let records = records_of(body, &bare);
-    let n = records.rows().len();
-    let rest = bare
-        .into_iter()
-        .filter(|e| !matches!(e, ValidationError::UnrecordedContact { .. }))
-        .collect();
-    let census = topo::validate_pseudomanifold(body, &records, tol()).map_err(say);
-    let gate = topo::finish(topo::Built::of(body.clone()).recording(records), tol());
-    println!(
-        "== {what}: {n} records\n  bare {:?}\n  census {census:?}\n  gate {:?}",
-        say(rest),
-        gate.map(|b| b.bar())
-            .map_err(|e| say(e.as_slice().to_vec())),
-    );
+    let records = records_of(&body, &bare);
+    assert_eq!(records.rows().len(), 3, "{what}: an overlap and its ends");
+    let census = topo::validate_pseudomanifold(&body, &records, tol());
+    let gate = topo::finish(topo::Built::of(body).recording(records), tol());
+    [
+        ("census", census.err().unwrap_or_default()),
+        (
+            "gate",
+            gate.err()
+                .map_or_else(Vec::new, |found| found.as_slice().to_vec()),
+        ),
+    ]
 }
 
+fn overlaps(found: &[ValidationError]) -> bool {
+    let named = |e: &ValidationError| {
+        matches!(
+            e,
+            ValidationError::TouchInterference {
+                a: Cell::Edge(_),
+                b: Cell::Face(_),
+                ..
+            }
+        )
+    };
+    found.iter().any(named)
+}
+
+fn undecided(found: &[ValidationError]) -> bool {
+    let named =
+        |e: &ValidationError| matches!(e, ValidationError::FaceThroughEdgeWedgeUndecided { .. });
+    found.iter().any(named)
+}
+
+/// The dips are past the band, so either refusal is right: an overlap where
+/// the reading gets that far, and undecided where it does not.
 #[test]
-fn probe() {
+fn a_wall_dipping_beside_its_recorded_edge_does_not_pass() {
     for (i, (a, b)) in dips().iter().enumerate() {
         for (z, h) in [(-0.5, 2.0), (0.25, 0.5)] {
+            let what = format!("dip {i}, block from {z}");
             let body = two(&prism(b, z, h), &prism(a, 0.0, 1.0));
-            show(&format!("dip {i}, block from {z}"), &body);
-            let f = |b: Body<f64>| topo::finish(topo::Built::of(b), tol()).unwrap();
-            let (x, y) = (f(prism(b, z, h)), f(prism(a, 0.0, 1.0)));
-            let ops = [
-                ("x u y", topo::union(&x, &y, tol())),
-                ("x - y", topo::subtract(&x, &y, tol())),
-                ("y - x", topo::subtract(&y, &x, tol())),
-            ];
-            for (what, r) in ops {
-                let said = match r {
-                    Ok(topo::BooleanResult::Body(r)) => format!(
-                        "{} solids, records {:?}",
-                        r.body.solids().count(),
-                        r.contacts().kinds().collect::<Vec<_>>()
-                    ),
-                    Ok(topo::BooleanResult::Empty) => "empty".into(),
-                    Err(e) => format!("{e:?}").chars().take(300).collect(),
-                };
-                println!("  op {what}: {said}");
+            for (door, found) in read(&what, body) {
+                assert!(
+                    overlaps(&found) || undecided(&found),
+                    "{what}, at the {door}: {found:?}"
+                );
             }
-            let mut j = topo::Assembled::<f64>::new();
-            j.graft_finished(&x, None, tol()).unwrap();
-            j.graft_finished(&y, None, tol()).unwrap();
-            let j = topo::finish_assembled(j, tol()).unwrap();
-            println!(
-                "  joined: {:?}, {} findings, records {:?}",
-                j.body.bar(),
-                j.findings.len(),
-                j.body.records().rows().len()
-            );
         }
     }
-    for turn in [
-        0.0,
-        1e-2,
-        0.3,
-        core::f64::consts::FRAC_PI_2,
-        core::f64::consts::PI,
-    ] {
-        show(&format!("rod turned {turn}"), &rod_and_block(turn));
+}
+
+/// The gate finishes the rod at rest. The census cannot place either solid by
+/// its corners there, which all lie on the other, and says nothing of the
+/// recorded edge.
+#[test]
+fn a_rod_sunk_by_its_recorded_seam_is_named() {
+    let [(_, census), (_, gate)] = read("at rest", rod_and_block(0.0));
+    assert!(gate.is_empty(), "at rest, at the gate: {gate:?}");
+    assert!(
+        !overlaps(&census) && !undecided(&census),
+        "at rest, at the census: {census:?}"
+    );
+    for turn in [0.3, core::f64::consts::FRAC_PI_2, core::f64::consts::PI] {
+        for (door, found) in read("sunk", rod_and_block(turn)) {
+            assert!(overlaps(&found), "turned {turn}, at the {door}: {found:?}");
+        }
     }
-    panic!("probe output above");
 }

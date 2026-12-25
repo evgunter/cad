@@ -150,7 +150,10 @@ enum Lie {
     Pierced,
 }
 
-fn rows() -> Vec<(&'static str, Lie, usize, [V; 4], [V; 4])> {
+/// What a pose is called, how it lies, its records, and its two tetrahedra.
+type Row = (&'static str, Lie, usize, [V; 4], [V; 4]);
+
+fn rows() -> Vec<Row> {
     let oct = corner([0.0; 3], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]);
     let vin = corner([0.0; 3], [3.0, 0.4, 0.4], [0.4, 3.0, 0.4], [0.4, 0.4, 3.0]);
     let vout = corner(

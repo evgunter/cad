@@ -162,6 +162,54 @@ fn two_faces_touching_at_a_point_are_read_over_boxes() {
     point_touches::<Interval>();
 }
 
+/// **An edge touching a round face inside both**, the edge of a square prism
+/// stood on its corner against a ball: two solids, and two voids of one,
+/// whose link is read with both faces of the edge and the ball's.
+#[test]
+fn an_edge_touching_a_face_inside_both_rests() {
+    let corner = |x: f64| {
+        prism(
+            &[(x, 0.0), (x + 1.0, -1.0), (x + 2.0, 0.0), (x + 1.0, 1.0)],
+            (-1.0, 1.0),
+        )
+    };
+    let b = ball::<f64>(1.0, 0.0);
+    let host = block::<f64>((-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0));
+    let rests = [
+        ("two solids", two(&b, &corner(1.0))),
+        (
+            "two voids",
+            hollow(&finished(hollow(&host, &b)), &corner(1.0)),
+        ),
+    ];
+    for (what, body) in rests {
+        let near = |v| {
+            let p = topo::readback::vertex_point(&body, v).unwrap();
+            (p.x - 1.0).abs() + p.y.abs() < 1e-9
+        };
+        let (edge, _) = body
+            .edges()
+            .find(|&(e, _)| {
+                body.edge_vertices(e)
+                    .is_some_and(|(a, b)| near(a) && near(b))
+            })
+            .unwrap();
+        let round = body
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Sphere { .. })));
+        // The ball's face that holds the point takes the record, and it alone.
+        let read: Vec<_> = round
+            .map(|f| {
+                let pair = [(Cell::Edge(edge), Cell::Face(f))];
+                read(&body, topo::test_support::records(&body, pair))
+            })
+            .collect();
+        let held = |doors: &&[(_, Vec<_>); 2]| doors.iter().all(|(_, found)| found.is_empty());
+        assert_eq!(read.iter().filter(held).count(), 1, "{what}: {read:?}");
+    }
+}
+
 fn prism(outline: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z.0));
     let outline = ProfileLoop::polygon(outline.iter().map(|&(x, y)| Point2::new(x, y)));
