@@ -206,3 +206,31 @@ claim is taken on its word, but for the one shared arm above).
 `RF=<name>` (`verdict`, `ringlong`, `bendsign`, `chordback`, `roster`, `lever`,
 `footsign`, `noreach`, `siteseg`, `depcode`, `depflip`, `touchin`, `oldtangent`),
 and `AUDIT=1` prints every distance of `foot` that overstates, with its caller.
+
+## Addendum: the live head's body, `84056a79`
+
+Read after the verdict, which stands.
+
+- **MINOR 6. "No body of ours can hold an edge between a round and an elliptic
+  wall" is false**, in the PR body and in the docs of
+  `a_box_across_a_leaned_post_and_the_round_base_under_it_holds_its_volumes`
+  (`crates/step-import/tests/an_elliptic_wall_is_read_where_a_round_one_is.rs`).
+  sure. The tree builds one: `an_oval_builds_where_its_two_radii_take_two_forms`
+  (`crates/sweep/tests/a_leaning_arcs_wall_across_the_choice_of_form.rs`), four
+  tangent arcs of radii 2 and 0.5 at a lean of about half of eps, whose walls are
+  round and elliptic by turns. So no test takes such a body through a Boolean.
+  `crates/sweep/examples/review_10976_mixed.rs` does, 7 boxes in 4 operations at
+  three eps: what builds (a level slab, a half, over a joint, through a joint,
+  flush with a cap) holds the addition laws, and the rest refuses typed
+  (`Escalated`, `InteriorLoopGuard`). No wrong body. With the lean at a tenth of
+  eps, all walls round, all 7 build. That check has no closed form and no
+  membership, so it is weaker than the campaign's.
+- **MINOR 1 is worse near upright**: a lens of radii 0.05 and 1 leaned by 2 eps,
+  one wall round and one elliptic, refuses all 7 boxes, and at 0.2 eps, both round,
+  builds all 7.
+- The callers of `Unread`: the lane's table is right, line by line.
+- The ring lane's image: its section agrees with my own reading, `SameCircle` and
+  `LeadPoint` included, which hand on to a reading that has to decide.
+- `plane_misses`: right as said.
+- `a_box_across_a_leaned_post_and_the_round_base...` puts round and elliptic walls
+  in one body apart from each other, which is what it can show. Read, not run.
