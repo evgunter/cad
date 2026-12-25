@@ -98,7 +98,7 @@ const PINNED: &[(&str, u64)] = &[
     ("nested_islands_105", 0x753eb68c54b511f9),
     ("nested_islands_106_depth1", 0x134afc16cd4e4470),
     ("nested_islands_106_depth2", 0x8045c177547fb96d),
-    ("declared_tangency", 0xa19096f1ed518f94),
+    ("declared_tangency", 0x059116ff7c2e948f),
     ("kitchen_sink", 0xe44bb23ebaf99170),
     ("cut_cylinder", 0x8dc6053829ce4871),
     ("measured_web", 0x14828a029cde516e),
@@ -111,7 +111,7 @@ const PINNED: &[(&str, u64)] = &[
     ("face_sketch", 0xa9ade54f2a2a8f71),
     ("part_select", 0xcaa5c5b3f8414b24),
     ("symmetric_plate", 0x69244a8e3567c564),
-    ("loft_prism", 0xfa174829a70971f4),
+    ("loft_prism", 0xe6d924ba47fd26ea),
     ("die_composed", 0x35da681ba89fda9f),
     ("die_composed_tour", 0xf1247db321c8c8a3),
     ("plate_param", 0xad9a497398890926),
@@ -125,7 +125,7 @@ const PINNED: &[(&str, u64)] = &[
     ("axis_projection", 0x43276bfc3a4edc05),
     ("blocks_on_one_floor", 0x27d0c68437a65fca),
     ("revolves_on_one_axis", 0x7bcc1a3b2e716643),
-    ("path_sweeps", 0xb7f497b1d9c942bc),
+    ("path_sweeps", 0x8152cfa462abfe1c),
 ];
 
 #[test]

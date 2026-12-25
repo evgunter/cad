@@ -87,7 +87,7 @@ pub use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
 pub use role::{
-    CapEnd, EntityKind, FaceName, MemberAt, MeridianEnd, NameRef, NotAFaceName, PieceRole,
+    CapEnd, EntityKind, FaceName, LoftRim, MemberAt, MeridianEnd, NameRef, NotAFaceName, PieceRole,
     PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
     SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };

@@ -154,11 +154,8 @@ fn measure<T: Scalar>(body: &AtRestBody<T>) -> ((f64, f64), (f64, f64)) {
     let p = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("certified props");
     let e = p.enclosure;
-    let half = |x: T| 0.5 * (x.hi() - x.lo());
-    (
-        (mid(e.volume), half(e.volume) + e.volume_pad),
-        (mid(e.surface_area), half(e.surface_area) + e.area_pad),
-    )
+    let read = |x: Interval| (mid(x), 0.5 * (x.hi() - x.lo()));
+    (read(e.volume_bracket()), read(e.area_bracket()))
 }
 
 /// The poses a row runs in: as built, moved off the grid, and turned

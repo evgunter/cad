@@ -4970,3 +4970,34 @@ shows only under some orders).
 - **A question asked at every frame is counted, not timed.** The button compared
   the whole profile in each frame. The row counts the comparisons over the app's
   own frames: none at rest, one for a run.
+
+**2026-12-25 03:38Z. The coincidence check proves again only what an edit changed** (PR
+10773, two full reviews, a reading of the fixes and a third review of the last
+cure).
+
+- **Four holes were one class: a fact found by searching the document.** A proof
+  runs on a cut that holds what its row reads. An index that no yield reads, the
+  profile that a line of another profile is drawn along, a binder that yields
+  nothing, and a mate elsewhere onto an identity copy were each found by a search
+  and named by no read. The PR's table goes through every such question.
+- **An omission is wrong the same way every time, so the kept answer against a
+  fresh one cannot see it.** What sees it is a door that cuts nothing, held
+  against the cut one over random documents.
+- **A cut compares what is written, so what main added was covered without
+  being thought of.** Extrudes came to lean while this was in review. An
+  extrude's two slides are variables that it reads, so an edit to one makes its
+  row another question. The compiler named the rest, as every kind and field is
+  spelled out (`Node::beside`, `to_edit`).
+
+**2026-12-25 04:55Z. An open costs what the document holds** (PR 10879, one full review,
+its fixes read by the orchestrator).
+
+- **Four squares, and one shape: a read of the whole asked once for each
+  part.** Each alone looked cheap. Time the stages at three sizes, cure the
+  largest and time again, since each one hid the next.
+- **The growth is held by counts and not by a clock.** A row counts what an
+  evaluation derives of the whole document at two sizes and asks for one number.
+  A type that offers no pass over the document needs no count.
+- **"In step" is a claim about the shapes that were timed.** The review timed one
+  family of thousands, which nobody had, and it was still a square. The title's
+  claim was narrowed and the rest has a row.

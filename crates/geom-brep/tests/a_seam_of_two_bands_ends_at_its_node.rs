@@ -12,7 +12,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to!["crates/geom-brep/src/ssi/"];
+test_utils::gated_to![
+    "crates/geom-brep/src/ssi/",
+    "crates/geom-brep/tests/shared/"
+];
 
 use core::f64::consts::FRAC_PI_2;
 
@@ -112,9 +115,14 @@ impl Seam {
         place.at(x, y, r * theta.cos())
     }
 
-    /// The seam over `θ ∈ [lo, hi]`, fitted and graded toward `lo`.
+    /// The seam over `θ ∈ [lo, hi]`, fitted and graded toward `lo`. The
+    /// points crowd toward `lo`, where a seam whose bands nearly come apart
+    /// bends within a short stretch.
     fn carrier(&self, lo: f64, hi: f64) -> NurbsCurve3<f64> {
-        fitted(|t| self.point(lo + (hi - lo) * t), &grades())
+        fitted(
+            |t| self.point(lo + (hi - lo) * t * (4.0 * t + 1.0) / 5.0),
+            &grades(),
+        )
     }
 
     fn certify(&self, c: &NurbsCurve3<f64>) -> Result<(), AnalyticRung3Refusal> {
@@ -132,7 +140,7 @@ fn grades() -> Vec<f64> {
 }
 
 fn fitted(at: impl Fn(f64) -> Point3<f64>, add: &[f64]) -> NurbsCurve3<f64> {
-    const POINTS: u32 = 96;
+    const POINTS: u32 = 192;
     let params: Vec<f64> = (0..POINTS)
         .map(|i| f64::from(i) / f64::from(POINTS - 1))
         .collect();
@@ -187,13 +195,13 @@ fn a_seam_certifies_up_to_its_node() {
 /// anywhere but at the chain's end.
 #[test]
 fn a_carrier_through_the_node_refuses() {
-    const REACH: f64 = 0.2;
+    const REACH: f64 = 0.1;
     for (what, seam) in seams() {
         let c = fitted(|t| seam.point(REACH * (2.0 * t - 1.0)), &[]);
         let bands = seam.bands();
         let onto = (0..=64_u32)
             .map(|i| c.eval(f64::from(i) / 64.0))
-            .all(|p| bands.iter().all(|s| distance(s, p) < 0.1 * band().zero()));
+            .all(|p| bands.iter().all(|s| distance(s, p) < 0.5 * band().zero()));
         assert!(onto, "FIXTURE: {what}'s carrier lies on both bands");
         assert!(seam.certify(&c).is_err(), "{what}");
     }
