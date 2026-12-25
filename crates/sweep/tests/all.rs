@@ -534,6 +534,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
+mod edges_that_run_together_keep_their_sheets_apart;
 #[path = "finishing_a_finished_body_again.rs"]
 mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]

@@ -123,8 +123,8 @@ fn undecided(found: &[ValidationError]) -> bool {
         matches!(
             e,
             ValidationError::CensusUndecidable {
-                a: Cell::Solid(_),
-                b: Cell::Solid(_),
+                a: topo::EntityId::Solid(_),
+                b: topo::EntityId::Solid(_),
                 ..
             }
         )

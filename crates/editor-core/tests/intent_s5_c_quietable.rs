@@ -958,6 +958,29 @@ fn a_seam_lying_in_a_face_leaves_the_fit_quietable() {
     }
 }
 
+/// **A rod sunk in a block by its seam alone is an overlap a `Gap`
+/// quiets**: a rod of 0.2 lying along `y` over the whole block and out past
+/// both its sides, its axis 0.1 over the top, and turned so that its seam
+/// lies in the top, or off it. Red if the seam's touch reads no side: then
+/// nothing decides that the two overlap.
+///
+/// *Not yet* for a rod that ends over the block
+/// (`work/censusread/an-unread-seam-end-hides-the-overlap-its-seam-decides.md`).
+#[test]
+fn a_rod_whose_seam_alone_meets_the_top_is_quietable() {
+    let at = |turn: f64| {
+        let doc = ProfileDoc::empty_derived("s5c-q-seam-alone", Tol::witness());
+        let (doc, block) = prism(doc, vec![outline(1.0)], 1.0);
+        let (doc, rod) = spun(doc, &[(0.0, -1.5), (0.2, -1.5), (0.2, 1.5), (0.0, 1.5)]);
+        let (doc, _) = place(doc, block);
+        let turn = std::f64::consts::FRAC_PI_6 + turn;
+        in_world(doc, rod, &about_y(turn, [0.0, 0.0, 1.1])).0
+    };
+    let pair = carried("seam in the top", &at(0.0));
+    assert!(pair.is_some(), "quietable, its seam in the top");
+    assert_eq!(pair, carried("seam off the top", &at(1.0)));
+}
+
 /// How the arm of [`press_with_arm`] meets the plate's corner edge.
 #[derive(Clone, Copy, Debug)]
 enum Arm {

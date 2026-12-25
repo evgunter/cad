@@ -367,7 +367,7 @@ fn every_other_creation_of_the_menu_is_withheld_where_the_door_refuses_it() {
         ("mirror free by the held copy's face", false),
         ("mirror held by the held copy's face", true),
         ("pattern Instances free", true),
-        ("pattern Fused family", false),
+        ("pattern Fused family", true),
         ("part family", true),
         ("part free", false),
     ] {
