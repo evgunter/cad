@@ -7,10 +7,16 @@ use core::f64::consts::{PI, TAU};
 
 use geom::{Curve3, StoresFoot};
 use geom_core::sym::{ParamSymbol, with_session_retry};
-use geom_core::{Band, Interval, Point3, Sign, Size, Sym, SymBudget, SymRetry, SymRules, Vec3};
+use geom_core::{
+    Band, Bounds as _, Interval, Margin, Point3, Real as _, Sign, Size, Sym, SymBudget, SymRetry,
+    SymRules, Vec3,
+};
 use test_utils::fuzz;
 
-use super::{Meetings, PairWindowRead, Span, meet};
+use super::{
+    EdgePairPose, Hit, MeetFault, MeetRefusal, Meetings, PairWindowRead, Span, SpanEnd, SpanRead,
+    meet,
+};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -50,24 +56,21 @@ fn read<T: StoresFoot>(
     )
 }
 
-/// **Two lanes that part leave an escalation to refine on.** Two arcs of one
-/// rim share a vertex, the rim's radius over `0.5 ± w` m. The vertex's own
-/// reading is an identity and decides at every width, but the foot's chord to
-/// the end is none: at `f64` it reads zero, and over the box its place is
-/// undecided from about 7 µm. The box answers and logs as `f64` does, or
-/// leaves an escalation, which bisects the leaf where a silent parting would
-/// refuse it. Red where a foot's place is a step on the log with its
-/// escalation superseded.
+/// **A shared vertex reads alike in both lanes over the rim's radius.** Two
+/// arcs of one rim share a vertex, the radius over `0.5 ± w` m. The vertex's
+/// own reading is an identity, and so is what the arcs' widths leave of a
+/// turn, so the box answers and logs as `f64` does at every width, with
+/// nothing left open. Red where a run is looked for at a foot, whose chord to
+/// the end is no identity.
 #[test]
-fn a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence() {
+fn a_shared_vertex_reads_alike_over_a_box_on_the_radius() {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
     };
-    let mut silent = Vec::new();
     let (a, b) = ((-1.0, 1.0), (-2.0, -1.0));
     let point = read::<f64>(0.5, a, b);
-    let (mut alike, mut left) = (0, 0);
+    assert!(!point.2, "{point:?}");
     for i in 0..48 {
         let w = 1e-7 * 10f64.powf(0.1 * f64::from(i));
         let (lo, hi) = (0.5 - w, 0.5 + w);
@@ -76,30 +79,20 @@ fn a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence() {
             read::<Sym<Interval>>(Sym::param_over(ParamSymbol::new(1), r, lo, hi), a, b)
         };
         let over = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), over).0;
-        let same = (&over.0, &over.1) == (&point.0, &point.1);
-        alike += usize::from(same && !over.2);
-        left += usize::from(over.2);
-        if !same && !over.2 {
-            silent.push(format!("{w:e} m each way"));
-        }
+        assert_eq!(over, point, "{w:e} m each way");
     }
-    assert!(
-        alike > 0 && left > 0,
-        "{alike} alike, {left} left undecided"
-    );
-    assert!(silent.is_empty(), "parted in silence: {silent:#?}");
 }
 
 /// **Two arcs of one circle are a run where they overlap and none where they
 /// do not**: half and whole turns, arcs past half a turn, two shared
 /// stretches, an end opposite the other's middle, either sense and either
 /// naming, by the arcs' own overlap. Poses with two ends in the band's gap of
-/// each other, or an overlap too short to be read inside, are left out. Red
-/// where no witness is taken from a foot.
+/// each other, or an overlap in the band's gap, are left out. Red where the
+/// second's middle is not named round the turn.
 #[test]
 fn two_arcs_of_one_circle_are_a_run_where_they_overlap() {
     let mut rng = fuzz::start("two_arcs_of_one_circle_are_a_run_where_they_overlap");
-    let edge = 2.3 * band().escalate();
+    let edge = 1.05 * band().escalate();
     let (mut runs, mut none) = (0, 0);
     for draw in 0..fuzz::scaled(140) {
         let r = rng.log_uniform(0.3, 10.0);
@@ -147,6 +140,433 @@ fn two_arcs_of_one_circle_are_a_run_where_they_overlap() {
         *(if want { &mut runs } else { &mut none }) += 1;
     }
     assert!(runs > 0 && none > 0, "{runs} runs and {none} without");
+}
+
+type Boxed = Sym<Interval>;
+
+/// What `f` answers with its parameter over `at ± w`, with the forms kept.
+fn over<A>(at: f64, w: f64, mut f: impl FnMut(Boxed) -> A) -> A {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (lo, hi) = (at - w, at + w);
+    let run = || {
+        let s = Interval::from_bounds(lo, hi);
+        f(Sym::param_over(ParamSymbol::new(1), s, lo, hi))
+    };
+    with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), run).0
+}
+
+/// The verdicts of a reading in its order, and the questions it left open.
+type Log = (
+    Vec<(geom_core::Predicate, geom_core::Sign)>,
+    Vec<Option<geom_core::Predicate>>,
+);
+
+/// What `meet` answers of one pair.
+type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
+
+/// `meet` of `a` and `b` in both orders, each with its log.
+fn both_ways<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>, band: Band) -> [(Met<T>, Log); 2] {
+    [(a, b), (b, a)].map(|(p, q)| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let met = meet(p, q, band);
+        let log = bracket.finish();
+        let signs = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+        let open = log.escalations.iter().map(|e| e.source.predicate);
+        (met, (signs.collect(), open.collect()))
+    })
+}
+
+fn bands() -> [Band; 3] {
+    [1e-6, 1e-9, 1.37e-12].map(|z| Band::new(z, 10.0 * z).unwrap())
+}
+
+/// Two arcs of one circle or one ellipse, the second slid by the parameter.
+type Slid = ((f64, f64), (f64, f64));
+
+/// The ellipse `1.5` by `r`, or the circle of radius `r`.
+fn conic<T: StoresFoot>(r: f64, thin: bool) -> Curve3<T> {
+    let k = T::from_f64;
+    if thin {
+        let (axis, u) = (
+            Vec3::new(k(0.0), k(0.0), k(1.0)),
+            Vec3::new(k(1.0), k(0.0), k(0.0)),
+        );
+        let frame = geom::Frame::new(Point3::new(k(0.0), k(0.25), k(0.0)), axis, u);
+        let sizes = (Size::fixture(k(1.5)), Size::fixture(k(r)));
+        Curve3::Ellipse(geom::Ellipse::new(frame, sizes.0, sizes.1))
+    } else {
+        rim(k(r), 0.0, false)
+    }
+}
+
+/// **A run is read off no point that can fall on an end.** Two arcs of one
+/// conic at their nominal places and slid over `± √ε / 30`: a half turn and a
+/// half turn a quarter on, where each one's middle is the other's end; the
+/// same a hair further; an arc that starts at the other's middle; one centred
+/// in the other; and two that share both a run and a turn's other side. Each
+/// is a run in both orders, with the decisions `f64` takes in its order. On a
+/// circle nothing is left open, and on an ellipse an end's gap from it alone.
+/// Red where a run is shown by a span's middle.
+#[test]
+fn two_arcs_in_a_symmetric_pose_leave_nothing_open_over_a_box() {
+    let poses: [Slid; 5] = [
+        ((0.0, PI), (0.5 * PI, 1.5 * PI)),
+        ((0.0, PI), (0.5 * PI + 1e-4, 1.5 * PI + 1e-4)),
+        ((0.0, 1.0), (0.5, 0.9)),
+        ((0.0, 1.0), (0.25, 0.75)),
+        ((0.0, 5.0), (3.0, 8.0)),
+    ];
+    fn read<T: StoresFoot>(
+        slide: T,
+        thin: bool,
+        (a, b): Slid,
+        band: Band,
+    ) -> [(Option<bool>, Log); 2] {
+        let c = conic::<T>(0.5, thin);
+        let k = T::from_f64;
+        let a = Span::new(&c, (k(a.0), k(a.1)));
+        let b = Span::new(&c, (k(b.0) + slide, k(b.1) + slide));
+        both_ways(&a, &b, band).map(|(met, log)| (met.ok().map(|m| m.shares_a_run()), log))
+    }
+    for band in bands() {
+        for thin in [false, true] {
+            // An ellipse's forms are long, so it is read once.
+            let read_of = match (thin, band.zero() == 1e-9) {
+                (false, _) => &poses[..],
+                (true, true) => &poses[..1],
+                (true, false) => &[],
+            };
+            for &pose in read_of {
+                let at_f64 = read(0.0, thin, pose, band);
+                let boxed = over(0.0, band.zero().sqrt() / 30.0, |s| {
+                    read(s, thin, pose, band)
+                });
+                for (point, over) in at_f64.iter().zip(&boxed) {
+                    assert_eq!(over.0, Some(true), "{pose:?}, thin {thin}: {over:?}");
+                    let ends_gap = Some(SpanRead::On.erased());
+                    let left = over.1.1.iter().all(|open| thin && *open == ends_gap);
+                    assert!(left, "{pose:?}, thin {thin}: {over:?}");
+                    if over.1.1.is_empty() {
+                        assert_eq!(over, point, "{pose:?}, thin {thin}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **Arcs that together pass a turn have two runs, and the point named is in
+/// one of them at every member**: two arcs opposite each other, slid over a
+/// box either side of it, where which end's run is the longer turns with the
+/// member. The point the box names is inside both arcs at each. Red where it
+/// is the hull of the two runs' middles.
+#[test]
+fn a_run_named_over_a_box_is_inside_both_arcs_at_every_member() {
+    // An ellipse's forms are long, so it is read once.
+    let poses = [
+        (false, PI + 0.2, 1e-3),
+        (false, PI + 0.2, 0.03),
+        (false, 4.0, 1e-2),
+        (true, PI + 0.2, 0.03),
+    ];
+    for (thin, wide, w) in poses {
+        for way in 0..2 {
+            let (from, to) = over(0.0, w, |s| {
+                let c = conic::<Boxed>(0.5, thin);
+                let k = Boxed::from_f64;
+                let a = Span::new(&c, (k(0.0), k(wide)));
+                let b = Span::new(&c, (s + k(PI), s + k(PI + wide)));
+                let [(one, _), (two, _)] = both_ways(&a, &b, band());
+                let met = [one, two][way].clone().unwrap();
+                let inside = met.points.iter().find(|m| m.inside_both()).unwrap();
+                let Hit::On { t, .. } = (if way == 0 { inside.on_a } else { inside.on_b }) else {
+                    unreachable!("inside both")
+                };
+                let ends = t.ends().unwrap();
+                (ends.lo(), ends.hi())
+            });
+            let within = |lo: f64, hi: f64| lo < from && to < hi;
+            // The second arc less a turn, or as it stands, at its worst.
+            let runs = [(0.0, PI + wide - TAU - w), (PI + w, wide)];
+            assert!(
+                runs.iter().any(|&(lo, hi)| within(lo, hi)),
+                "{wide} ± {w}: {from}..{to} in none of {runs:?}"
+            );
+        }
+    }
+}
+
+/// **A run that no one place is in at every member refuses, and is not passed
+/// over**: two arcs opposite each other whose ends overlap by `0.01` at the
+/// nominal, slid by more than that, so each of the two runs is gone at some
+/// member while the other is there. The refusal is the length's, and it is on
+/// the log, so that a drive splits the box there: each quarter of it, narrower than the overlap,
+/// answers. Red where the length is read at the nearer copy alone.
+#[test]
+fn a_run_in_no_one_place_refuses_by_its_length() {
+    let quarter = |at: f64| (at, 0.0045, true);
+    for (at, w, run) in [
+        (0.0, 0.018, false),
+        quarter(-0.0135),
+        quarter(-0.0045),
+        quarter(0.0045),
+        quarter(0.0135),
+    ] {
+        over(at, w, |s| {
+            let c = conic::<Boxed>(0.5, false);
+            let k = Boxed::from_f64;
+            let a = Span::new(&c, (k(0.0), k(PI + 0.01)));
+            let b = Span::new(&c, (s + k(PI), s + k(TAU + 0.01)));
+            for (met, log) in both_ways(&a, &b, band()) {
+                match met {
+                    Ok(met) => assert!(run && met.shares_a_run(), "± {w}: {met:?}"),
+                    Err(refusal) => {
+                        let MeetFault::Escalated(open) = refusal.fault else {
+                            panic!("± {w}: {refusal:?}")
+                        };
+                        let own = EdgePairPose::Overlap.erased();
+                        assert!(!run && open.predicate == Some(own), "± {w}: {open:?}");
+                        assert!(refusal.shared.is_some(), "one curve all the same");
+                        assert!(
+                            log.1.contains(&Some(EdgePairPose::ArcsRun.erased())),
+                            "{log:?}"
+                        );
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// **Arcs that meet at a joint share no run, at any width of the box**: two
+/// quarters end to end, two halves that close the turn, and an arc whose
+/// other end stops short of closing it, the circle turned over `± w` and the
+/// joints one vertex of both. The length is decided at each, whatever the
+/// ends' own readings leave. Red where the length at a joint is read by an
+/// angle, whose remainder over the box is second order.
+#[test]
+fn arcs_that_meet_at_a_joint_share_no_run_at_any_width() {
+    let poses: [(Slid, usize); 3] = [
+        (((0.0, 0.5 * PI), (0.5 * PI, PI)), 1),
+        (((0.0, PI), (PI, TAU)), 2),
+        (((0.0, 2.0), (2.0, 6.0)), 1),
+    ];
+    let mut answered = 0;
+    for ((a, b), points) in poses {
+        for w in [1e-6, 1e-4, 1e-2] {
+            over(0.3, w, |turned| {
+                let k = Boxed::from_f64;
+                let (sin, cos) = turned.sin_cos();
+                let c = Curve3::circle(
+                    Point3::new(k(0.0), k(0.25), k(0.0)),
+                    Vec3::new(k(0.0), k(0.0), k(1.0)),
+                    Size::fixture(k(0.5)),
+                    Vec3::new(cos, sin, k(0.0)),
+                );
+                let at = |(lo, hi): (f64, f64)| Span::new(&c, (k(lo), k(hi)));
+                let (first, mut second) = (at(a), at(b));
+                second = second.joined(SpanEnd::Start, c.eval(k(a.1)), band());
+                if points == 2 {
+                    second = second.joined(SpanEnd::Stop, c.eval(k(a.0)), band());
+                }
+                for (met, log) in both_ways(&first, &second, band()) {
+                    let own = [EdgePairPose::ArcsRun, EdgePairPose::Overlap]
+                        .map(|open| Some(open.erased()));
+                    let open = log.1.iter().any(|open| own.contains(open));
+                    assert!(!open, "{a:?}, {b:?} ± {w}: {log:?}");
+                    if log.1.is_empty() {
+                        let met = met.unwrap_or_else(|r| panic!("{a:?}, {b:?} ± {w}: {r:?}"));
+                        assert!(!met.shares_a_run(), "{a:?}, {b:?} ± {w}");
+                        assert_eq!(met.points.len(), points, "{a:?}, {b:?} ± {w}");
+                        answered += 1;
+                    }
+                }
+            });
+        }
+    }
+    assert!(answered > 0, "none answered");
+}
+
+/// **What an overlap's length answers**: a second arc whose end stands `off`
+/// bands from the first's, at one end or at both. Overlapping by no more than
+/// the zero, or apart, it is no run; past the escalation it is one; in the
+/// gap it refuses. On a circle and on an ellipse, run either way, in both
+/// orders. Red where a length in the gap is read as none.
+#[test]
+fn an_overlap_is_a_run_past_the_escalation_and_none_within_the_zero() {
+    for band in bands() {
+        let z = band.zero();
+        for thin in [false, true] {
+            let c = conic::<f64>(0.5, thin);
+            // The speed at the end that both poses move.
+            let speed = c.ders1(2.0).1.norm();
+            for (off, want) in [
+                (-30.0, Some(false)),
+                (-3.0, None),
+                (-0.5, Some(false)),
+                (0.0, Some(false)),
+                (0.5, Some(false)),
+                (3.0, None),
+                (30.0, Some(true)),
+            ] {
+                let far = [5.0, TAU];
+                for stop in far {
+                    let (a, b) = ((0.0, 2.0), (2.0 - off * z / speed, stop));
+                    let (a, b) = (Span::new(&c, a), Span::new(&c, b));
+                    for (met, _) in both_ways(&a, &b, band) {
+                        assert_eq!(
+                            met.as_ref().ok().map(Meetings::shares_a_run),
+                            want,
+                            "{off} of {z:e}, to {stop}, thin {thin}: {met:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **An arc no longer than the escalation is one meeting on another's
+/// inside, in either order**, and a longer one is a run: on a circle of
+/// radius `5.28` whose arc stops `6 ε` short of closing, a short arc that
+/// starts `13.9 ε` before the stop. Red where a point halfway to a foot is
+/// read past the short arc, which refused one of the two orders, and where a
+/// length in the gap refuses.
+#[test]
+fn a_short_arc_inside_another_is_one_meeting_in_either_order() {
+    let (z, r) = (band().zero(), 5.28);
+    let c = rim(r, 0.0, false);
+    let stop = TAU - 6.0 * z / r;
+    let a = Span::new(&c, (0.0, stop));
+    for (long, run) in [(0.4, false), (3.0, false), (6.8, false), (12.5, true)] {
+        let from = stop - (13.9 + long) * z / r;
+        let b = Span::new(&c, (from, from + long * z / r));
+        for (met, _) in both_ways(&a, &b, band()) {
+            let met = met.unwrap_or_else(|r| panic!("{long}: {r:?}"));
+            assert_eq!(met.shares_a_run(), run, "{long}: {met:?}");
+            assert!(run || met.points.len() == 1, "{long}: {met:?}");
+        }
+    }
+}
+
+/// **A length on an ellipse is metered where it lies**: on the ellipse `1.5`
+/// by `0.5` a short arc inside a long one, about the slow vertex and about the
+/// fast one, is one meeting short of the escalation and a run past it. Red
+/// where either length is metered at the whole curve's least or greatest
+/// speed.
+#[test]
+fn a_short_arc_on_an_ellipse_is_metered_where_it_lies() {
+    let c = conic::<f64>(0.5, true);
+    let z = band().zero();
+    for (at, speed) in [(0.0, 0.5), (0.5 * PI, 1.5)] {
+        let long = Span::new(&c, (at - 1.0, at + 1.0));
+        for (length, run) in [(6.0, false), (9.0, false), (11.0, true), (20.0, true)] {
+            let h = 0.5 * length * z / speed;
+            let short = Span::new(&c, (at - h, at + h));
+            for (met, _) in both_ways(&long, &short, band()) {
+                let met = met.unwrap_or_else(|r| panic!("{length} at {at}: {r:?}"));
+                assert_eq!(met.shares_a_run(), run, "{length} at {at}: {met:?}");
+            }
+        }
+    }
+}
+
+/// **No run is claimed off one copy alone**: two arcs that stop `0.005` short
+/// of a turn between them, one slid so that it stands opposite the other at
+/// some members and up to `0.013` past at the rest, where the next copy of it
+/// overlaps. The refusal is the length's. Red where the length from above is
+/// the named copy's.
+#[test]
+fn a_run_on_the_next_copy_is_not_read_as_none() {
+    over(0.0055, 0.01, |s| {
+        let c = conic::<Boxed>(0.5, false);
+        let k = Boxed::from_f64;
+        let a = Span::new(&c, (k(0.0), k(PI - 0.005)));
+        let b = Span::new(&c, (s + k(PI), s + k(TAU)));
+        for (met, _) in both_ways(&a, &b, band()) {
+            let Err(MeetRefusal {
+                fault: MeetFault::Escalated(open),
+                ..
+            }) = met
+            else {
+                panic!("{met:?}")
+            };
+            assert_eq!(open.predicate, Some(EdgePairPose::Overlap.erased()));
+        }
+    });
+}
+
+/// **The one meeting of a short overlap holds all of it**: an arc `6.8 ε`
+/// long, near either end of a longer one and in its middle, in both orders.
+/// The meeting is one, and every point the two share is short of the band's
+/// escalation from it, at `f64` and at every member of a box on the short
+/// arc's place. Red where the meeting stands at a point outside the overlap.
+#[test]
+fn the_one_meeting_of_a_short_overlap_reaches_all_of_it() {
+    fn check<T: StoresFoot>(slide: T, from: f64, stop: f64) {
+        let (z, r) = (band().zero(), 5.28);
+        let long = 6.8 * z / r;
+        let k = T::from_f64;
+        let c = rim(k(r), 0.0, false);
+        let a = Span::new(&c, (k(0.0), k(stop)));
+        let b = Span::new(&c, (slide + k(from), slide + k(from + long)));
+        for (met, _) in both_ways(&a, &b, band()) {
+            let met = met.unwrap_or_else(|r| panic!("from {from}: {r:?}"));
+            assert!(!met.shares_a_run(), "from {from}: {met:?}");
+            let [one] = met.points[..] else {
+                panic!("from {from}: {met:?}")
+            };
+            for i in 0..=8 {
+                let q = c.eval(slide + k(from + long * f64::from(i) / 8.0));
+                let room = k(band().escalate()) - (one.point - q).norm();
+                let held = geom_core::k_stats::prove(EdgePairPose::Overlap, Margin::of(room));
+                assert_eq!(held, Ok(Sign::Positive), "from {from}, {i} of 8");
+            }
+        }
+    }
+    let (z, r) = (band().zero(), 5.28);
+    let stop = TAU - 6.0 * z / r;
+    let off = 13.9 * z / r;
+    // How far the arc may slide: near an end, a hundredth of the zero.
+    for (from, w) in [
+        (off, 0.01 * z),
+        (2.0, 1e-7),
+        (stop - off - 6.8 * z / r, 0.01 * z),
+    ] {
+        check::<f64>(0.0, from, stop);
+        over(0.0, w, |s| check(s, from, stop));
+    }
+}
+
+/// **The speeds that meter a length hold all along it**, on a band wide
+/// enough that they change along the run: a short arc across the ellipse's
+/// flat side, fastest in its middle, is past the escalation and is not read as
+/// no run; one across its tip, slowest in its middle, is short of it and is
+/// not read as a run. Each length is measured beside, by its chords. Red where
+/// the speeds are read at the run's ends.
+#[test]
+fn a_length_on_an_ellipse_is_bounded_all_along_it() {
+    let band = Band::new(0.1, 1.0).unwrap();
+    let c = conic::<f64>(0.5, true);
+    for (at, h, past) in [(0.5 * PI, 0.3425, true), (0.0, 0.6, false)] {
+        let point = |i: u32| c.eval(at - h + 2.0 * h * f64::from(i) / 1000.0);
+        let length: f64 = (0..1000).map(|i| (point(i + 1) - point(i)).norm()).sum();
+        let ends = 2.0 * h * c.ders1(at + h).1.norm();
+        assert_eq!(
+            (length > 1.0, ends > 1.0),
+            (past, !past),
+            "{length}, {ends}"
+        );
+        let long = Span::new(&c, (at - 1.5, at + 1.5));
+        let short = Span::new(&c, (at - h, at + h));
+        for (met, _) in both_ways(&long, &short, band) {
+            let run = met.as_ref().ok().map(Meetings::shares_a_run);
+            assert_ne!(run, Some(!past), "{length} long at {at}: {met:?}");
+        }
+    }
 }
 
 /// **Two arcs that cross each other's plane leave nothing open.** Half a

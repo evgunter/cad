@@ -3033,7 +3033,7 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::unlogged_but_escalations("F67", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
-  `a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence`.
+  `an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none`.
 
 - **F68** (added by SECTARMS' cut beside a loft's knot)
   `contact_row_span_kept` — `geom-brep/src/contact.rs` `kept`: whether a
