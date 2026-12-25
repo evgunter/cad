@@ -10,8 +10,9 @@
 //! predicate's margin and lever arm are documented at its definition.
 //!
 //! The pair-contact classification ([`pair_contacts`]) is the closed-form
-//! simplicity core: line/line, line/arc, arc/arc, all exact. Its outcome
-//! vocabulary: a **crossing** (transversal interior contact), a
+//! simplicity core: line/line, line/arc, arc/arc, all exact. Each is read
+//! behind a [`Screen`], the readings that may show it clear at once. Its
+//! outcome vocabulary: a **crossing** (transversal interior contact), a
 //! **touch** (isolated contact at a segment endpoint, found by reading
 //! the endpoint against the other segment), a **shared vertex** (an
 //! adjacent line pair's stored common vertex, a contact by
@@ -28,7 +29,7 @@
 //! `work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
 
 use crate::gate::{Escalation, Gate, check_unlogged};
-use geom_core::k_stats::{Wanting, decide, decide_reported, one_sided, straddle};
+use geom_core::k_stats::{Wanting, decide, decide_reported, straddle};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::{OnOneLine, on_one_line_2d};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRate, TurnRows};
@@ -2515,20 +2516,16 @@ impl Screen {
 /// however far apart they lie across the axis, and one that slides past
 /// the other's end turns the gap's sign while the two stay clear.
 fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Screen {
-    let mut unshown = Wanting::default();
-    let mut apart = |a: &Seg<T>, b: &Seg<T>| {
+    let apart = |a: &Seg<T>, b: &Seg<T>| {
         let (along, noise) = on_one_line_charged(a, b);
-        let read = one_sided(
+        shows(
             Gate::SegmentGap,
-            Margin::of(along.apart() - noise),
+            along.apart() - noise,
+            Sign::Positive,
             band,
-            "not shown apart, the pair's sides are read, which hold either way",
-        );
-        unshown.note(&read);
-        read.shows_positive()
+        )
     };
-    let clear = apart(s1, s2) || apart(s2, s1);
-    Screen { clear, unshown }
+    Screen::of(|| apart(s1, s2) || apart(s2, s1))
 }
 
 /// Whether two straight segments that share a stored vertex, an end of
@@ -2624,12 +2621,14 @@ fn collinear_overlap<T: Decide>(
     })
 }
 
-/// Line/line contacts, read as check 9 reads two straight edges
-/// (`topo::validate`'s `lines_meet`), in the same order on the same
-/// predicates. Check 9 reads points the session box bounds and decides
-/// its gap plainly; this crate bounds none, so its gap and its collinear
-/// arm are read past their rounding ([`on_one_line_charged`]), where
-/// check 9 reads them as they stand.
+/// Line/line contacts, read in the order in which check 9 reads two
+/// straight edges (`topo::validate`'s `lines_meet`). The two part in two
+/// places. Check 9 reads points the session box bounds and takes its gap
+/// and its overlap as they stand; this crate bounds none, so it reads both
+/// past their rounding ([`on_one_line_charged`]). And here the gap is a
+/// [`Screen`], and one segment's sides answer past the other's undecided
+/// one, where check 9 leaves both on the record
+/// (`work/boxfinish/check-9-leaves-its-gap-on-the-record-where-the-sides-answer.md`).
 ///
 /// - First the **`Gate::SegmentGap`** predicate ([`gaps_apart`]): the gap
 ///   between the two spans' projections on either one's axis, past its
@@ -2909,16 +2908,10 @@ fn arc_clear_of_carrier<T: Decide>(
         })
 }
 
-/// Whether a margin shows `sign`: a screen's one-sided test ([`Screen`]).
+/// Whether a margin shows `sign`: one reading of a [`Screen`], which holds
+/// it off the record and keeps it where it is undecided.
 fn shows<T: Decide>(gate: Gate, margin: T, sign: Sign, band: Band) -> bool {
-    one_sided(
-        gate,
-        Margin::of(margin),
-        band,
-        "not shown, the screen's next reading is taken, or the pair's own",
-    )
-    .shows()
-        == Some(sign)
+    decide(gate, Margin::of(margin), band) == Ok(sign)
 }
 
 /// **Whether an arc's span definitely excludes the carrier point `q`**

@@ -151,6 +151,9 @@
 //! | `Gate::CarrierCirclesChord` | the radical foot's mean depth inside both circles, or zero outside them | direct |
 //! | `Gate::ArcApexIdentity` | apex distance | direct |
 //! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
+//! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line, plus its rounding | direct |
+//! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end, past its rounding | direct |
+//! | `Gate::CircleExtremePastArc` | chordal defect from the apex, at the point of an arc's circle nearest or farthest from another carrier, plus its rounding | ×1/cos(θ/4) near full arcs |
 //! | `Gate::SegmentsMeet` / `Gate::SegmentsMeetHow` | none: the pair's question, and how it meets where it does | — |
 //! | `Gate::CollinearOverlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
@@ -3439,6 +3442,123 @@ mod pair_question_rows {
             Meeting::Overlap,
         ];
         assert_eq!(geom_core::test_support::first_parting(&all), None);
+    }
+
+    fn seg<T: Decide>(a: (T, T), b: (T, T), kind: Segment<T>, band: Band) -> Seg<T> {
+        let p = |(x, y)| Point2::new(x, y);
+        let built = seg::build_seg(p(a), p(b), kind, seg::Consistency::ByConstruction, band);
+        built.ok().unwrap()
+    }
+
+    /// The pair of a lone segment each, and what it leaves.
+    fn judged<T: Decide>(
+        a: Seg<T>,
+        b: Seg<T>,
+        band: Band,
+    ) -> (Result<(), ProfileError>, geom_core::k_stats::Recorded) {
+        let bracket = Bracket::open();
+        let got = judge_pair(&[vec![a], vec![b]], (0, 0), (1, 0), band);
+        (got, bracket.finish())
+    }
+
+    /// **A pair one segment's sides settle leaves nothing of the other's.**
+    /// `(1, 1)–(2, 2 + s)` stands 1 m above `(0, 0)–(2, 0)`, and its line
+    /// passes the other's start within the box.
+    ///
+    /// Red with an undecided side on the record before the sides answer.
+    #[test]
+    fn a_pair_one_segment_settles_leaves_nothing_of_the_others_sides() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let k = Interval::from_f64;
+        let floor = seg((k(0.0), k(0.0)), (k(2.0), k(0.0)), Segment::Line, band);
+        let end = k(2.0) + Interval::from_bounds(-1e-3, 1e-3);
+        let above = seg((k(1.0), k(1.0)), (k(2.0), end), Segment::Line, band);
+        let (got, left) = judged(floor, above, band);
+        assert!(
+            got.is_ok() && left.escalations.is_empty(),
+            "{got:?} {left:?}"
+        );
+    }
+
+    /// **A pair answered past an undecided side keeps it.** `(0, 0)–(1, 0)`
+    /// into `(1, 0)–(2, 5ε)` meet at their corner alone, whichever way the
+    /// joint turns, and the turn is in band.
+    ///
+    /// Red with the sides' readings dropped.
+    #[test]
+    fn a_corner_that_answers_past_a_side_in_band_leaves_the_side() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let points = [(0.0, 0.0), (1.0, 0.0), (2.0, 5.0 * band.zero()), (1.0, 1.0)];
+        let line = |i: usize| seg(points[i], points[(i + 1) % 4], Segment::Line, band);
+        let bracket = Bracket::open();
+        let got = judge_pair(&[(0..4).map(line).collect()], (0, 0), (0, 1), band);
+        let left = bracket.finish();
+        assert!(
+            got.is_ok() && left.escalations.len() == 1,
+            "{got:?} {left:?}"
+        );
+    }
+
+    /// **A refusal is final only where the screen was too.** Two lines 5ε
+    /// apart, which no box parts by their sides, the second starting `s`
+    /// past the first's end, `s` within `±100ε`: on the part of the box where
+    /// they stand apart the gap shows it.
+    ///
+    /// Red with the screen's undecided reading dropped, on the record and in
+    /// the refusal's own reading.
+    #[test]
+    fn a_refusal_a_split_may_settle_is_not_final() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let read = |lo: f64, hi: f64| {
+            let k = Interval::from_f64;
+            let y = k(5.0 * eps);
+            let start = k(1.0) + Interval::from_bounds(lo * eps, hi * eps);
+            let first = seg((k(0.0), k(0.0)), (k(1.0), k(0.0)), Segment::Line, band);
+            let next = seg((start, y), (k(2.0), y), Segment::Line, band);
+            judged(first, next, band)
+        };
+        let (whole, left) = read(-100.0, 100.0);
+        let Err(ProfileError::Escalated { source, .. }) = whole else {
+            panic!("the whole box: {whole:?}");
+        };
+        assert!(
+            !source.terminal_sliver && !left.escalations[0].source.terminal_sliver,
+            "{source:?} {left:?}"
+        );
+        let (part, left) = read(50.0, 100.0);
+        assert!(
+            part.is_ok() && left.escalations.is_empty(),
+            "{part:?} {left:?}"
+        );
+    }
+
+    /// **A line that crosses an arc of a far centre is no clear pair**: the
+    /// radius is 8·10⁵ m, whose rounding is ten times the least band, and the
+    /// line crosses 50 nm from the arc's end, off its circle there by less
+    /// than that rounding.
+    ///
+    /// Red at the least ε with the certificates' readings uncharged.
+    #[test]
+    fn a_crossing_near_a_far_centred_arcs_end_is_not_clear() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let arc = Segment::Arc(Arc2 {
+            centre: Point2::new(-27_625.440_045_011_88, -802_446.866_719_368_1),
+            radius: 802_305.097_236_096_4,
+            sweep: -3.681_756_046_720_016e-8,
+        });
+        let a = (311.558_219_035_909_13, -628.312_943_629_804_1);
+        let b = (311.587_740_039_049_1, -628.313_972_202_362_5);
+        let line = (
+            (314.811_776_585_433_7, -628.424_482_325_178_4),
+            (289.664_572_977_628_2, -627.562_384_070_599_8),
+        );
+        let (got, _) = judged(
+            seg(a, b, arc, band),
+            seg(line.0, line.1, Segment::Line, band),
+            band,
+        );
+        assert!(got.is_err(), "{got:?}");
     }
 
     /// `(2, 1)–(x, 1)` and `(x, 2)–(0, 2)`, an L's shelf and its top: they

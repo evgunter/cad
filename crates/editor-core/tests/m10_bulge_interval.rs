@@ -232,8 +232,8 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// takes the mated direction back through the target body's motion, so
 /// the chart decides one direction fewer (`topo::PoseQueryRead::UnitNorm` 0/5 -> 0/4).
 /// Nothing else moved. `profile::Gate::SegmentGap` is the tab profile's own
-/// validation, over its line pairs that share no vertex (a pair that
-/// shares one is not read; `profile::seg`'s `line_line`).
+/// validation, the screen of its line pairs that share no vertex
+/// (`profile::seg`'s `line_line`): counted here, and on no record.
 ///
 /// **Every mint reads incidence first** (D3): as on the boss,
 /// `geom_brep::ChartIncidence::Cylinder` 16/4 and `geom_brep::ChartIncidence::Line`

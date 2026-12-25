@@ -22,11 +22,11 @@ test_utils::gated_to![
 ];
 
 use geom_core::k_stats::{Bracket, Recorded};
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Tol};
+use geom_core::{Arc2, Band, Bounds as _, Decide, Interval, Point2, Tol};
 use test_utils::fuzz;
 
 use crate::Segment;
-use crate::seg::{Consistency, Seg, build_seg};
+use crate::seg::{Consistency, Seg, SegKind, build_seg};
 use crate::validate::judge_pair;
 
 /// A corner: where it stands at the nominal, how fast it moves with the
@@ -90,7 +90,12 @@ fn a_box_answers_a_pair_as_every_member_does() {
     let (mut answered, mut clear) = (0, 0);
     for _ in 0..fuzz::scaled(2_000) {
         let mut corners: Vec<Corner> = Vec::new();
-        let loop_of = 3 + rng.below(3);
+        // A loop of two shares both its corners, and one of its two is an arc.
+        let loop_of = if rng.below(2) == 0 {
+            2
+        } else {
+            3 + rng.below(3)
+        };
         for i in 0..loop_of + 2 {
             let mut at = (rng.range(-2.0, 2.0), rng.range(-2.0, 2.0));
             let off = [0.0, 0.3, 1.0, 5.0, 10.0, 40.0][rng.below(6)]
@@ -116,8 +121,13 @@ fn a_box_answers_a_pair_as_every_member_does() {
                 }
             }
             let moves = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.6, -0.8)];
-            let turn = if rng.below(3) == 0 {
-                rng.range(0.1, 5.8) * if rng.below(2) == 0 { 1.0 } else { -1.0 }
+            let turn = if rng.below(3) == 0 || (i == 0 && loop_of == 2) {
+                [
+                    rng.range(0.1, 5.8),
+                    core::f64::consts::TAU - rng.log_uniform(1e-5, 1.0),
+                    rng.log_uniform(1e-3, 1.0),
+                ][rng.below(3)]
+                    * if rng.below(2) == 0 { 1.0 } else { -1.0 }
             } else {
                 0.0
             };
@@ -140,6 +150,16 @@ fn a_box_answers_a_pair_as_every_member_does() {
         let Some(over) = both(outline, beside, Interval::from_bounds(-half, half), band) else {
             continue;
         };
+        // An arc of a centre far outside the session box can read a crossing
+        // clear at `f64`, before any screen
+        // (`work/profile/a-near-full-arc-of-a-far-centre-reads-a-crossing-clear-one-way-round.md`).
+        let far = |s: &Seg<Interval>| match &s.kind {
+            SegKind::Arc(g) => g.arc.radius.hi() > 3_000.0,
+            SegKind::Line | SegKind::Ellipse(_) => false,
+        };
+        if over.iter().flatten().any(far) {
+            continue;
+        }
         let members: Vec<(f64, Vec<Vec<Seg<f64>>>)> = (-4..=4)
             .map(|k| half * f64::from(k) / 4.0)
             .filter_map(|s| Some((s, both(outline, beside, s, band)?)))
