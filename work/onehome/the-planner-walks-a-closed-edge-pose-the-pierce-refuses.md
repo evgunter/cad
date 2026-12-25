@@ -46,3 +46,19 @@ checked. None does today: a section along a closed piercing edge puts
 the whole edge on the pierced face. With that row the pierce's refusal
 (`boolean/vtxfac.rs`, which states the gap in a comment) can be lifted
 or argued, and the planner given the same answer.
+
+## The pierce's pose is reached (2026-12-25)
+
+A ball combined with a part cut from it reaches the pierce's refusal. The
+ball has radius 1, its centre at the origin and its poles on `y`. A brick
+whose face is `x = c` cuts it into a near part (the ball less the brick)
+and a far part (their intersection). At `c` = −0.4 and −0.999 the rim is one
+closed edge with one vertex, inside the whole ball's face, and these refuse
+`CurvedBooleanUnsupported { kind: Sphere }` at the strut, at ε 1e-6, 1e-9
+and 1.37e-12: the ball less its near part, the ball met with its far part,
+and the ball less its far part. At `c` = 0, 0.3 and 0.9 the rim meets the
+ball's wrap edge, and all three build.
+
+The oracle that does not read the tip is the volume: the far part is the
+cap `π h² (3 − h) / 3` with `h = 1 − c`. No row pins the refusal yet. The
+planner's side is still not reached.
