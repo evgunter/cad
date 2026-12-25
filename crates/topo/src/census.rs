@@ -12034,6 +12034,39 @@ mod blocked_rows {
         assert_eq!(Undecided::CurvedTouch.what(), CURVED.what(), "one sentence");
     }
 
+    /// **A pair that answers for a touch answers for its record alone**
+    /// ([`Declared::answer`](super::Declared::answer)): an unrecorded touch is
+    /// left to the touch analysis, and a decided side stands. Red where a lane
+    /// run under a confirmed pair drops either.
+    #[test]
+    fn a_pair_answers_for_the_record_and_no_side() {
+        use super::{CensusContact, ValidationError};
+        use crate::entity::EdgeKey;
+        let (a, b) = (EdgeKey::default(), EdgeKey::default());
+        let record = ValidationError::UnrecordedContact {
+            contact: CensusContact::EdgeEdgeCross { a, b, side: None },
+            witness: String::new(),
+            margin: None,
+        };
+        let side = ValidationError::TouchInterference {
+            a: crate::Cell::Edge(a),
+            b: crate::Cell::Edge(b),
+            witness: String::new(),
+        };
+        let geo = super::snapshot(&crate::Body::<f64>::new());
+        let declared = super::Declared::index(&geo, &crate::ContactRecords::default());
+        let mut stands = Vec::new();
+        declared.answer(vec![record, side.clone()], &mut stands);
+        assert_eq!(stands, [side]);
+        assert!(
+            declared
+                .vouched
+                .borrow()
+                .iter()
+                .eq([&TouchSite::EdgeCross(a, b)])
+        );
+    }
+
     /// **What each backing lets stand** ([`site_scan`]): a fault aborts
     /// whatever stands behind the site; a reading that waits counts but
     /// beside a finding in band, which refuses already; and a curved germ
