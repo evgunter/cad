@@ -3020,31 +3020,38 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             let verdict = read_candidate(WALK_PAIRS, [i, j], || {
                 // The overlap is a world-axis one; a pair apart along a
                 // direction that turns with the operands has no section.
-                if crate::separating::apart(
-                    (a, crate::separating::Item::Face(fa.face)),
-                    (b, crate::separating::Item::Face(fb.face)),
-                    axes.of(a, b, band),
-                    pad,
-                    band,
-                ) {
-                    return (CandidateRead::Clear, Ok(None));
-                }
-                let verdict = pair_verdict(
-                    (a, fa),
-                    (b, fb),
-                    sections,
-                    coincident,
-                    band,
-                    evented(fa.face, fb.face),
-                    charts,
-                );
-                let read = match &verdict {
-                    Ok(Ok(_)) => CandidateRead::Clear,
-                    Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
-                    // The certificate stopped short of an answer.
-                    Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+                let apart = || {
+                    crate::separating::apart(
+                        (a, crate::separating::Item::Face(fa.face)),
+                        (b, crate::separating::Item::Face(fb.face)),
+                        axes.of(a, b, band),
+                        pad,
+                        band,
+                    )
                 };
-                (read, verdict.map(Some))
+                let Some(screen) = crate::separating::screened(apart) else {
+                    return (CandidateRead::Clear, Ok(None));
+                };
+                let certify = || {
+                    let verdict = pair_verdict(
+                        (a, fa),
+                        (b, fb),
+                        sections,
+                        coincident,
+                        band,
+                        evented(fa.face, fb.face),
+                        charts,
+                    );
+                    let read = match &verdict {
+                        Ok(Ok(_)) => CandidateRead::Clear,
+                        // A loop that the two faces share.
+                        Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
+                        // The certificate stopped short of an answer.
+                        Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+                    };
+                    (read, verdict.map(Some))
+                };
+                screen.read(certify, |(read, _)| read.answered())
             })?;
             let Some(verdict) = verdict else { continue };
             let refused = verdict.is_err();

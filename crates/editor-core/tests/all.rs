@@ -59,6 +59,8 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_bell_on_a_rod_interval.rs"]
+mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]

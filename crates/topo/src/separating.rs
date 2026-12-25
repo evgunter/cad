@@ -34,8 +34,8 @@
 
 use geom::cover::{Cover, CoverSpan};
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Unanswered, answered, check_unlogged, read_in_turn, unlogged,
-    unlogged_but_escalations,
+    AttemptEnd, Ended, Unanswered, Wanting, answered, check_unlogged, read_in_turn, undecided_in,
+    unlogged, unlogged_but_escalations,
 };
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
@@ -272,6 +272,42 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     parted(x, y, axes, pad, band) == Some(true)
 }
 
+/// **The separating test in front of a pair's own reading**, off the record:
+/// `None` where `test` shows the pair apart, which clears it with no more
+/// read. Otherwise the pair is read whole ([`Screen::read`]).
+pub(crate) fn screened(test: impl FnOnce() -> bool) -> Option<Screen> {
+    let why = "the pair is read whole, and its answer is the record's";
+    let (apart, unread) = Wanting::reading(why, test);
+    (!apart).then_some(Screen(unread))
+}
+
+/// What a separating test that did not show a pair apart left undecided
+/// ([`screened`]).
+#[must_use = "a pair not shown apart is read whole, and may rest on the test"]
+pub(crate) struct Screen(Wanting);
+
+impl Screen {
+    /// **What the pair holds, by the reading `read` behind the test.** Where
+    /// `answers` says that the reading answered for the pair and it left
+    /// nothing undecided, the record holds that answer and nothing of the
+    /// test. The answer is one of two, and either is every member's:
+    ///
+    /// - the pair is clear, which a member that the test clears says too;
+    /// - the two items share a point, so the test clears no member.
+    ///
+    /// Anywhere else a member that the test clears would not have come to
+    /// this reading, so what the test left undecided stands beside it.
+    /// `answers` says `false` of a pair that it reads clear and holds for a
+    /// later question: a member that the test clears holds nothing.
+    pub(crate) fn read<R>(self, read: impl FnOnce() -> R, answers: impl FnOnce(&R) -> bool) -> R {
+        let (out, open) = undecided_in(read);
+        if open.is_some() || !answers(&out) {
+            let _ = self.0.rests();
+        }
+        out
+    }
+}
+
 /// **Whether `x`'s item and `y`'s item are apart**: their reaches,
 /// each widened by `pad`, separate along the axis between their anchors
 /// or along one of `axes` ([`face_axes`]). An item's cover holds in every
@@ -472,6 +508,7 @@ pub(crate) fn mean<T: Real>(points: impl IntoIterator<Item = Point3<T>>) -> Opti
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom::Surface;
+    use geom_core::k_stats::{Bracket, CandidateRead, SearchSite, read_candidate};
     use geom_core::sym::with_session;
     use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol};
 
@@ -516,6 +553,160 @@ mod tests {
         let symbol = ParamSymbol::new(test_utils::symbol_id("driven"));
         let over = Interval::from_bounds(lo, hi);
         with_session(budget, || read(Sym::param_over(symbol, over, lo, hi))).0
+    }
+
+    /// The search the pairs below are candidates of.
+    const SEARCH: SearchSite = SearchSite::new("screened_pair", "the test's one pair");
+
+    /// What a pair's reading behind the test comes to, and whether it is
+    /// taken as the pair's answer.
+    #[derive(Clone, Copy)]
+    enum Behind {
+        Clear,
+        SharesAPoint,
+        Unread,
+        /// Clear, and holding the pair for a later question.
+        ClearAndHeld,
+        /// Clear, over a reading left open.
+        ClearOverAnOpenOne,
+    }
+
+    /// The names a record holds: its verdicts', and what it leaves open.
+    type Names = (Vec<String>, Vec<String>);
+
+    fn unit_brick<T: crate::props::AtRestPolicy>(tol: Tol) -> Body<T> {
+        brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol)
+    }
+
+    /// The unit brick's face whose outward normal is `side` along `x`: the same
+    /// key at every scalar.
+    fn brick_face(side: f64) -> FaceKey {
+        let tol = Tol::witness();
+        let (body, band) = (unit_brick::<f64>(tol), Band::linear(tol).unwrap());
+        let normal = |f| planar_axis(&body, f, band).unwrap().get().x;
+        let found = body.faces().map(|(f, _)| f).find(|&f| normal(f) == side);
+        found.unwrap()
+    }
+
+    /// Two unit bricks, the second moved along `x` to stand `gap` clear of the
+    /// first past both pads, as a search's one candidate: what its record
+    /// holds.
+    fn candidate<T: crate::props::AtRestPolicy>(gap: T, behind: Behind) -> Names {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let pad = crate::boxes::sweep_pad(band);
+        let brick = unit_brick::<T>(tol);
+        let by = gap + T::from_f64(1.0 + 2.0 * pad);
+        let by = RigidMotion::translation(Vec3::new(by, T::zero(), T::zero())).unwrap();
+        let other = crate::transform::transform_rigid(&brick, &by).unwrap();
+        let (x, y) = (brick_face(1.0), brick_face(-1.0));
+        let bracket = Bracket::open();
+        read_candidate(SEARCH, [0, 0], || {
+            let test = || {
+                apart(
+                    (&brick, Item::Face(x)),
+                    (&other, Item::Face(y)),
+                    &[],
+                    pad,
+                    band,
+                )
+            };
+            let Some(screen) = screened(test) else {
+                return (CandidateRead::Clear, ());
+            };
+            let read = || {
+                if matches!(behind, Behind::ClearOverAnOpenOne) {
+                    let in_band = Margin::of(3.0 * band.zero());
+                    let _ = decide(SeparatingRead::Normal, in_band, band);
+                }
+                match behind {
+                    Behind::SharesAPoint => CandidateRead::Stands,
+                    Behind::Unread => CandidateRead::Unread,
+                    _ => CandidateRead::Clear,
+                }
+            };
+            let answers =
+                |read: &CandidateRead| read.answered() && !matches!(behind, Behind::ClearAndHeld);
+            (screen.read(read, answers), ())
+        });
+        let record = bracket.finish();
+        (
+            record
+                .verdicts
+                .iter()
+                .map(|v| v.predicate.to_string())
+                .collect(),
+            record
+                .escalations
+                .iter()
+                .map(|e| e.predicate().to_string())
+                .collect(),
+        )
+    }
+
+    /// `candidate` over the box of `gap` from `lo` to `hi`, as a leaf reads it.
+    fn over(lo: f64, hi: f64, behind: Behind) -> Names {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let symbol = ParamSymbol::new(test_utils::symbol_id("gap"));
+        let gap = Interval::from_bounds(lo, hi);
+        with_session(budget, || {
+            candidate(Sym::param_over(symbol, gap, lo, hi), behind)
+        })
+        .0
+    }
+
+    /// **A gap whose sign turns inside the box leaves nothing where the pair is
+    /// read clear**: the member that the test parts, the one that it does not
+    /// and the box hold one record, and it is empty. Red where the test's own
+    /// reading stays on the record, decided or not.
+    #[test]
+    fn a_pair_read_clear_holds_its_members_record() {
+        let nothing = (Vec::new(), Vec::new());
+        for gap in [1e-3, -1e-3, 0.0] {
+            assert_eq!(candidate(gap, Behind::Clear), nothing, "a member at {gap}");
+        }
+        assert_eq!(over(-1e-3, 1e-3, Behind::Clear), nothing, "the box");
+    }
+
+    /// **A pair that shares a point holds nothing of the test**, over a box
+    /// whose width leaves the gap undecided. Red where the test's reading stays.
+    #[test]
+    fn a_pair_that_shares_a_point_holds_nothing_of_the_test() {
+        let nothing = (Vec::new(), Vec::new());
+        assert_eq!(candidate(-1e-3, Behind::SharesAPoint), nothing, "a member");
+        assert_eq!(over(-1e-3, 1e-3, Behind::SharesAPoint), nothing, "the box");
+    }
+
+    /// **A pair with no answer rests on the test**: where the reading behind it
+    /// does not answer, holds the pair for later, or leaves something open
+    /// itself, a member that the test parts goes another way, so the gap that
+    /// turns inside the box is left open. A member's gap is decided and leaves
+    /// nothing. Red where the test is dropped whatever the reading came to.
+    #[test]
+    fn a_pair_with_no_answer_leaves_the_turning_gap_open() {
+        let apart = "topo::SeparatingRead::Apart".to_owned();
+        for behind in [
+            Behind::Unread,
+            Behind::ClearAndHeld,
+            Behind::ClearOverAnOpenOne,
+        ] {
+            let (_, open) = over(-1e-3, 1e-3, behind);
+            assert!(open.contains(&apart), "the box: {open:?}");
+            let (_, open) = candidate(-1e-3, behind);
+            assert!(!open.contains(&apart), "a member: {open:?}");
+        }
+    }
+
+    /// **A pair shown apart is read no further.** Red where the reading behind
+    /// the test runs for it.
+    #[test]
+    fn a_pair_shown_apart_is_read_no_further() {
+        assert!(screened(|| true).is_none());
+        let open = candidate(1e-3, Behind::ClearOverAnOpenOne).1;
+        assert_eq!(open, Vec::<String>::new());
     }
 
     /// **The axis set is the same at every scalar over a nominal box**:
