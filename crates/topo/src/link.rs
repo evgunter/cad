@@ -119,13 +119,17 @@ use crate::live::UncheckedLoop;
 /// reads. The door admits those, and no other lever or product of other
 /// quantities.
 ///
+/// A curvature charge is the one other thing decided here
+/// ([`Charge`](metric::Charge)): a length whose lever may be an `f64`
+/// bound, so it is held as one and is no `Distance`.
+///
 /// What the type cannot hold: that `n` is a unit normal. Every caller
 /// passes a normalized direction or a face's outward normal, and a
 /// normal scaled by a length would be a lever spelled as a plane; the
 /// source row states that blind spot.
 pub(crate) mod metric {
     use super::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
-    use geom_core::Decided;
+    use geom_core::{Decided, Held};
 
     /// A point's signed distance from a plane, in metres.
     #[derive(Clone, Copy, Debug)]
@@ -213,9 +217,6 @@ pub(crate) mod metric {
                 Departure::Parted(bend) => geom_brep::parting(bend, n, arm).value(),
                 Departure::Jet(dir, bend) => {
                     geom_brep::rise(dir, n, arm).value() + geom_brep::parting(bend, n, arm).value()
-                }
-                Departure::Charge { slope, lever } => {
-                    crate::bound_side::sagitta_charge(slope, lever, arm.length())
                 }
             })
         }
@@ -354,12 +355,29 @@ pub(crate) mod metric {
         /// for a bound whose first order the band decided and a slack hid
         /// or the curvature charge refused.
         Jet(Vec3<T>, Vec3<T>),
-        /// Its tangent ray's least separation from a curved face within
-        /// the reach `arm`, the ray leaving at `slope` (a sine) past a
-        /// bend of radius `lever`: the curvature charge
-        /// ([`crate::bound_side::sagitta_charge`]), which the plane's
-        /// normal does not enter.
-        Charge { slope: T, lever: T },
+    }
+
+    /// **A bound's tangent ray's least separation from a curved face**, in
+    /// metres: the curvature charge ([`crate::bound_side::sagitta_charge`]),
+    /// a [`Distance`] whose lever may be an `f64` bound.
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct Charge<T: Real>(Held<T>);
+
+    impl<T: Decide> Charge<T> {
+        /// The least separation within the reach `arm` of a ray leaving at
+        /// `slope` (a sine) past a bend of radius `lever`. The plane's
+        /// normal does not enter it.
+        pub(crate) fn of(
+            slope: T,
+            lever: crate::bound_side::ChargeLever<T>,
+            arm: geom_core::Lever<T>,
+        ) -> Charge<T> {
+            Charge(crate::bound_side::sagitta_charge(
+                slope,
+                lever,
+                arm.length(),
+            ))
+        }
     }
 
     impl<T: Decide> Distance<T> {
@@ -630,14 +648,34 @@ pub(crate) mod metric {
         d: Distance<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
-        let got = decided_as(name, d.0, r.band).map_err(Refusal::InBand)?;
-        let Some(slack) = r.slack else {
+        settle_held(name, Held::read(d.0), r)
+    }
+
+    /// [`settle_reported`] of a curvature charge.
+    pub(crate) fn settle_charge<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        d: Charge<T>,
+        r: Reading<T>,
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        settle_held(name, d.0, r)
+    }
+
+    /// The length `d` decided by the band and moved by the slack: the one
+    /// body of [`settle_reported`] and [`settle_charge`], whose arguments
+    /// say what the length is.
+    fn settle_held<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        d: Held<T>,
+        r: Reading<T>,
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
+        let Some(slack) = r.slack.map(Held::read) else {
             return Ok(got);
         };
         let (moved, away) = match got.sign {
             Sign::Zero => return Ok(got),
-            Sign::Positive => (d.0 - slack, d.0 + slack),
-            Sign::Negative => (d.0 + slack, d.0 - slack),
+            Sign::Positive => (d - slack, d + slack),
+            Sign::Negative => (d + slack, d - slack),
         };
         match decided_as(name, moved, r.band) {
             Ok(m) if m.sign == got.sign => Ok(got),
@@ -767,7 +805,7 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        crate::validate::decide_nonzero(name, margin(d.0), band)
+        crate::validate::decide_nonzero(name, margin(Held::read(d.0)), band)
             .map_err(N::erase)
             .err()
     }
@@ -779,7 +817,9 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        decided_as(name, d.0, band).map_err(N::erase).err()
+        decided_as(name, Held::read(d.0), band)
+            .map_err(N::erase)
+            .err()
     }
 
     fn read_as<N: geom_core::decision::Names, T: Decide>(
@@ -787,20 +827,20 @@ pub(crate) mod metric {
         v: T,
         band: Band,
     ) -> Option<Sign> {
-        decided_as(name, v, band).ok().map(|d| d.sign)
+        decided_as(name, Held::read(v), band).ok().map(|d| d.sign)
     }
 
     fn decided_as<N: geom_core::decision::Names, T: Decide>(
         name: N,
-        v: T,
+        v: Held<T>,
         band: Band,
     ) -> Result<Decided, N::Escalation> {
         crate::validate::decide_reported(name, margin(v), band)
     }
 
     /// A distance as the margin the gates read: the door's one.
-    fn margin<T: Decide>(v: T) -> Margin<T> {
-        Margin::of(v)
+    fn margin<T: Decide>(v: Held<T>) -> Margin<T::Value, geom_core::HeldTerms> {
+        Margin::held(v)
     }
 }
 
@@ -2005,7 +2045,7 @@ fn wedge_distance<T: Decide>(
 /// over a unit direction, it is `Ray::ahead`'s decision, and it calls
 /// it, through [`metric::ray_ahead`], so that every verdict sign of the
 /// touch analysis still comes through the module's one door
-/// ([`metric`], whose single `Margin::of` a row pins).
+/// ([`metric`], whose single `Margin::held` a row pins).
 fn ahead<T: Decide>(p: Point3<T>, r: Point3<T>, x: Point3<T>, rd: Reading<T>) -> Option<Sign> {
     ahead_settle(p, r, x, rd).ok()
 }
@@ -7377,7 +7417,7 @@ mod tests {
     /// which places an own edge's far point for a partner's nappe), and
     /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
-    ///   metric` (one `Margin::of`);
+    ///   metric` (one `Margin::held`);
     /// - no reading of two normals is called (`gradient_alignment(`,
     ///   `normals_alignment(`), and no pairing (`.pairing(`) is asked
     ///   anywhere it reads: two coplanar sectors' pairing is their facing
@@ -7394,7 +7434,8 @@ mod tests {
     ///   of its constructors (the door's doc lists them), and no
     ///   `Distance(`, and those are the module's only functions returning
     ///   a `Distance`. So a product or a lever has no way to become one,
-    ///   not even through an eighth constructor.
+    ///   not even through an eighth constructor. A `Charge` is built in
+    ///   its `of` alone;
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
@@ -7707,12 +7748,12 @@ mod tests {
         assert_eq!(
             count("Margin::", &metric),
             1,
-            "the metric door's one `Margin::of`"
+            "the metric door's one `Margin::held`"
         );
         assert_eq!(
-            count("Margin::of(", &metric),
+            count("Margin::held(", &metric),
             1,
-            "the metric door's one `Margin::of`"
+            "the metric door's one `Margin::held`"
         );
         let door = &module[metric.clone()];
         assert!(
@@ -7763,6 +7804,16 @@ mod tests {
         assert!(
             !builds.is_empty() && builds.iter().all(|i| doors.iter().any(|r| r.contains(i))),
             "a `Distance` built outside its named constructors: {builds:?}"
+        );
+        assert_eq!(
+            [
+                module.matches("Charge(").count(),
+                door.matches("Charge(crate::bound_side::sagitta_charge(")
+                    .count(),
+            ],
+            // The struct's own declaration spells `Charge<T: Real>(`.
+            [1, 1],
+            "a `Charge` is the sagitta charge"
         );
         // No constructor of a cone of directions takes a free vector or a
         // free weight beside its named object: the directions come as
