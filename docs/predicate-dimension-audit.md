@@ -2881,7 +2881,9 @@ Flagged, NOT fixed here (dispositions):
   two readings `relation_step` logs (`V_hi + δ` and `V_lo − δ` against the
   bound), and these say only whether to refine again. Read as could not,
   they end the walk in `MassPropsError::Undetermined`, a refusal the log's
-  own two readings show undecided. Logged, they put two more questions a
+  own two readings show undecided. `Claim::holds_at` asks the same way
+  whether that refusal's told tolerance or range would hold, typed back.
+  Logged, they put two more questions a
   round under a name that asked one. **Carried as
   `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`

@@ -726,7 +726,7 @@ fn the_overrun_carves_at_the_certified_scalar() {
             topo::test_support::pinned_resolution(tol()),
         )
         .expect("props");
-        let removed = v0.enclosure.held_volume() - p.enclosure.held_volume();
+        let removed = v0.enclosure.volume_bracket() - p.enclosure.volume_bracket();
         assert!(
             removed.lo() <= want && want <= removed.hi(),
             "{what}: ΔV {removed:?} brackets {want}"

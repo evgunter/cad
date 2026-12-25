@@ -311,7 +311,7 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let held = p.enclosure.held_volume();
+    let held = p.enclosure.volume_bracket();
     let (lo, hi) = (held.lo(), held.hi());
     (0.5 * (lo + hi), 0.5 * (hi - lo))
 }

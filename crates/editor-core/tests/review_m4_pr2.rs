@@ -859,7 +859,7 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .held_volume(),
+        .volume_bracket(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     };
     assert!(

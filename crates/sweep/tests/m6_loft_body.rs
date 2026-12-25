@@ -277,7 +277,7 @@ mod certified {
             topo::test_support::pinned_resolution(Tol::witness()),
         )
         .expect("mass properties");
-        let held = m.enclosure.held_volume();
+        let held = m.enclosure.volume_bracket();
         let (lo, hi) = (
             geom_core::interval::certified_lo(held),
             geom_core::interval::certified_hi(held),

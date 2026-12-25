@@ -161,7 +161,7 @@ fn the_l_bars_inside_edge_carves_at_the_certified_scalar() {
             topo::test_support::pinned_resolution(tol),
         )
         .expect("interval props");
-        p.enclosure.held_volume()
+        p.enclosure.volume_bracket()
     };
     let v0 = volume(&body);
     for verb in [Verb::Chamfer, Verb::Fillet] {

@@ -498,12 +498,12 @@ mod certified {
         )
         .expect("mass properties");
         encloses(
-            m.enclosure.held_volume(),
+            m.enclosure.volume_bracket(),
             2.0 * PI * PI * R * (OUTER * OUTER - INNER * INNER),
             "volume",
         );
         encloses(
-            m.enclosure.held_area(),
+            m.enclosure.area_bracket(),
             4.0 * PI * PI * R * (OUTER + INNER),
             "area",
         );
@@ -544,7 +544,7 @@ mod certified {
         )
         .expect("mass properties");
         encloses(
-            m.enclosure.held_volume(),
+            m.enclosure.volume_bracket(),
             (T1 - T0) * R * PI * (OUTER * OUTER - INNER * INNER),
             "volume",
         );

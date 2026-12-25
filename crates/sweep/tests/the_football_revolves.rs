@@ -1333,8 +1333,8 @@ fn finishes_at<T: Scalar>(
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .enclosure;
     for (name, want, held) in [
-        ("volume", volume, got.held_volume()),
-        ("area", area, got.held_area()),
+        ("volume", volume, got.volume_bracket()),
+        ("area", area, got.area_bracket()),
     ] {
         let slack = 1e-10 * want;
         assert!(

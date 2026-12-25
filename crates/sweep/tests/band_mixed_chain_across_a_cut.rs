@@ -155,7 +155,7 @@ fn measure<T: Scalar>(body: &AtRestBody<T>) -> ((f64, f64), (f64, f64)) {
         .expect("certified props");
     let e = p.enclosure;
     let read = |x: Interval| (mid(x), 0.5 * (x.hi() - x.lo()));
-    (read(e.held_volume()), read(e.held_area()))
+    (read(e.volume_bracket()), read(e.area_bracket()))
 }
 
 /// The poses a row runs in: as built, moved off the grid, and turned

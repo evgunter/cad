@@ -319,7 +319,7 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
         )
         .expect("interval props"),
     );
-    let removed = p0.enclosure.held_volume() - p1.enclosure.held_volume();
+    let removed = p0.enclosure.volume_bracket() - p1.enclosure.volume_bracket();
     let truth = Verb::Fillet.section() * 2.0;
     assert!(
         removed.lo() <= truth && truth <= removed.hi(),

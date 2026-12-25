@@ -189,7 +189,7 @@ fn the_boss_union_document_row_interval_bit_replay() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .held_volume();
+        .volume_bracket();
         let expect = 7.2 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
         assert!(
             geom_core::test_support::RawEnds::lo(vol) <= expect

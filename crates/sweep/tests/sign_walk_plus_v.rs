@@ -311,6 +311,7 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                 panic!("{label}: within the kernel's constant tier 3 admits the strip: {errors:?}")
             });
             let e = cert.enclosure();
+            let e_volume = e.volume.expect("a certified volume");
             let measured = cert
                 .measure(crate::common::unit_resolution(unit))
                 .unwrap_or_else(|refusal| {
@@ -326,11 +327,11 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                  measured: {measured:?}"
             );
             assert!(
-                e.volume.expect("a certified volume").lo() > 0.0,
+                e_volume.lo() > 0.0,
                 "{label}: tier 3 admitted a body whose number is open and whose volume \
                  enclosure [{}, {}] does not exclude zero — an undecided sign is not a pass",
-                e.volume.expect("a certified volume").lo(),
-                e.volume.expect("a certified volume").hi()
+                e_volume.lo(),
+                e_volume.hi()
             );
             admitted += 1;
         }
@@ -364,19 +365,19 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
         // THE LEVEL: the certificate is a BRACKET. A definite sign is
         // the claim; there is no volume field to misread as one.
         let enclosure = gated.enclosure();
+        let enclosure_volume = enclosure.volume.expect("a certified volume");
         assert!(
-            enclosure.volume.expect("a certified volume").lo()
-                <= enclosure.volume.expect("a certified volume").hi(),
+            enclosure_volume.lo() <= enclosure_volume.hi(),
             "LEVEL {label}: a bracket runs low to high, got [{}, {}]",
-            enclosure.volume.expect("a certified volume").lo(),
-            enclosure.volume.expect("a certified volume").hi()
+            enclosure_volume.lo(),
+            enclosure_volume.hi()
         );
         assert!(
-            enclosure.volume.expect("a certified volume").lo() > 0.0,
+            enclosure_volume.lo() > 0.0,
             "LEVEL {label}: tier 3 admitted it, so its volume enclosure excludes zero from \
              above: [{}, {}]",
-            enclosure.volume.expect("a certified volume").lo(),
-            enclosure.volume.expect("a certified volume").hi()
+            enclosure_volume.lo(),
+            enclosure_volume.hi()
         );
 
         // The continuation, and the measurement door beside it.
@@ -476,12 +477,12 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
                 // round its sign became certain, contains the value
                 // the reporting door eventually computed.
                 assert!(
-                    enclosure.volume.expect("a certified volume").lo() <= m.enclosure.volume
-                        && m.enclosure.volume <= enclosure.volume.expect("a certified volume").hi(),
+                    enclosure_volume.lo() <= m.enclosure.volume
+                        && m.enclosure.volume <= enclosure_volume.hi(),
                     "AGREEMENT {label}: the sign-level bracket [{}, {}] must contain the \
                      reported volume {}",
-                    enclosure.volume.expect("a certified volume").lo(),
-                    enclosure.volume.expect("a certified volume").hi(),
+                    enclosure_volume.lo(),
+                    enclosure_volume.hi(),
                     m.enclosure.volume
                 );
                 assert!(
@@ -735,11 +736,8 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         let measured =
             measured.unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
         let e = measured.enclosure.enclosure();
-        (
-            measured.stop,
-            e.volume.expect("a certified volume").hi() - e.volume.expect("a certified volume").lo(),
-            asked,
-        )
+        let e_volume = e.volume.expect("a certified volume");
+        (measured.stop, e_volume.hi() - e_volume.lo(), asked)
     };
     let (stop, round_zero, asked_once) = ask(10.0 * v, 0.0);
     assert_eq!(

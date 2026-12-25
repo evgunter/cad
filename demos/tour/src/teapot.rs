@@ -2594,6 +2594,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let spout_certificate = pncad::topo::validate_geometric_certificate(&spout, tol)
         .unwrap_or_else(|e| panic!("the spout's tier 3 refused: {e:?}"));
     let spout_gated = spout_certificate.enclosure();
+    let spout_gated_volume = spout_gated.volume.expect("a certified volume");
     let spout_measured = spout_certificate
         .measure(crate::printed())
         .unwrap_or_else(|refusal| panic!("the spout's mass properties: {refusal}"));
@@ -2637,24 +2638,25 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         }
         stop @ (pncad::topo::Stop::Floor | pncad::topo::Stop::Wall) => {
             let b = spout_measured.enclosure.enclosure();
+            let b_volume = b.volume.expect("a certified volume");
             // Each face keeps the narrower of the enclosures it held,
             // so the bracket is the gate's or a narrower one, and never
             // wider.
             assert!(
-                b.volume.expect("a certified volume").hi() - b.volume.expect("a certified volume").lo() <= spout_gated.volume.expect("a certified volume").hi() - spout_gated.volume.expect("a certified volume").lo(),
+                b_volume.hi() - b_volume.lo() <= spout_gated_volume.hi() - spout_gated_volume.lo(),
                 "the spout's bracket [{}, {}] is wider than the gate's [{}, {}]",
-                b.volume.expect("a certified volume").lo(),
-                b.volume.expect("a certified volume").hi(),
-                spout_gated.volume.expect("a certified volume").lo(),
-                spout_gated.volume.expect("a certified volume").hi(),
+                b_volume.lo(),
+                b_volume.hi(),
+                spout_gated_volume.lo(),
+                spout_gated_volume.hi(),
             );
-            let half = 0.5 * (b.volume.expect("a certified volume").hi() - b.volume.expect("a certified volume").lo());
+            let half = 0.5 * (b_volume.hi() - b_volume.lo());
             assert!(
-                b.volume.expect("a certified volume").lo() <= v_skin - v_err && v_skin + v_err <= b.volume.expect("a certified volume").hi(),
+                b_volume.lo() <= v_skin - v_err && v_skin + v_err <= b_volume.hi(),
                 "the skin's own V = {v_skin} (± {v_err:e}) lies OUTSIDE the canal's certified \
                  bracket [{}, {}]",
-                b.volume.expect("a certified volume").lo(),
-                b.volume.expect("a certified volume").hi()
+                b_volume.lo(),
+                b_volume.hi()
             );
             format!(
                 "the measurement stopped at its {stop:?} short of the printed precision, so \
@@ -2666,9 +2668,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  V = {v_skin:.9}. The straightened frustum's V = {v_spout:.9} sits {v_fit:.1e} \
                  of itself off the skin's, which is the loft FIT, inside the cubic's \
                  {fit_scale:.1e}",
-                b.volume.expect("a certified volume").lo(),
-                b.volume.expect("a certified volume").hi(),
-                b.volume.expect("a certified volume").lo() / half,
+                b_volume.lo(),
+                b_volume.hi(),
+                b_volume.lo() / half,
             )
         }
         stop => unreachable!("a resolution decides nothing: {stop:?}"),

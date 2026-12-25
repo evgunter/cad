@@ -404,16 +404,16 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
             let slack = 1e-10 * want;
             println!(
                 "[measured] the interval elbow: volume [{}, {}] ± {}, oracle {want}",
-                props.enclosure.held_volume().lo(),
-                props.enclosure.held_volume().hi(),
+                props.enclosure.volume_bracket().lo(),
+                props.enclosure.volume_bracket().hi(),
                 props.enclosure.volume_pad
             );
             assert!(
-                props.enclosure.held_volume().lo() - slack <= want
-                    && want <= props.enclosure.held_volume().hi() + slack,
+                props.enclosure.volume_bracket().lo() - slack <= want
+                    && want <= props.enclosure.volume_bracket().hi() + slack,
                 "the interval elbow's volume [{}, {}] ± {} misses the oracle {want}",
-                props.enclosure.held_volume().lo(),
-                props.enclosure.held_volume().hi(),
+                props.enclosure.volume_bracket().lo(),
+                props.enclosure.volume_bracket().hi(),
                 props.enclosure.volume_pad
             );
         }

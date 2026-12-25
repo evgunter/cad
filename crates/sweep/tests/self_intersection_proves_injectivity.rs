@@ -6566,24 +6566,11 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
                 topo::test_support::pinned_resolution(tol()),
             )
             .expect("interval props");
-            let (lo, hi) = (
-                m.enclosure
-                    .enclosure()
-                    .volume
-                    .expect("a certified volume")
-                    .lo(),
-                m.enclosure
-                    .enclosure()
-                    .volume
-                    .expect("a certified volume")
-                    .hi(),
-            );
+            let bracket = m.enclosure.volume_bracket();
+            let (lo, hi) = (bracket.lo(), bracket.hi());
             assert!(
-                lo <= want
-                    && want <= hi
-                    && m.enclosure.closed.volume.hi() - m.enclosure.closed.volume.lo()
-                        <= 1e-9 * want.abs().max(1.0),
-                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it"
+                lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
+                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, no wider than 1e-9 of it"
             );
         }
         other => panic!(

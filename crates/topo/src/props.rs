@@ -97,8 +97,7 @@ pub struct Mass<T> {
 ///
 /// **The rule for a reader:** at a scalar that rounds, a decision on a
 /// closed sum re-derives it (`certify_role`: the body's interval
-/// re-derivation), or decides on an enclosure of it. It never takes a
-/// zero pad as exactness. At a scalar whose sums are enclosures the value
+/// re-derivation), or decides on an enclosure of it. At a scalar whose sums are enclosures the value
 /// is itself an enclosure, and is read as one ([`Round::certify`]).
 #[derive(Clone, Copy, Debug)]
 pub struct MassProperties<T: Real> {
@@ -108,7 +107,9 @@ pub struct MassProperties<T: Real> {
     /// orientation corruption (the tier-3 +V invariant).
     pub closed: Mass<T>,
     /// The quadrature faces' certified enclosures summed; `None` where
-    /// every face took a closed form.
+    /// every face took a closed form. Always `None` at a dual, which has no
+    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a face that needs one
+    /// refuses there, and no volume leaves it out.
     pub quadrature: Option<Mass<Interval>>,
     /// The signed volume as a number to report (m³): each face's value,
     /// or its enclosure's midpoint, summed in the walk's order. `NaN`
@@ -128,8 +129,11 @@ pub struct MassProperties<T: Real> {
 
 impl<T: AtRestPolicy> MassProperties<T> {
     /// The volume's bracket: the closed sum's own reading and the
-    /// quadrature's enclosure, added outward.
-    pub(crate) fn volume_bracket(&self) -> Interval {
+    /// quadrature's enclosure, added outward. What a reader wanting two
+    /// ends asks: [`Self::volume`] with its pad leaves out the closed
+    /// sum's own width.
+    #[must_use]
+    pub fn volume_bracket(&self) -> Interval {
         beside(
             T::reported(self.closed.volume),
             self.quadrature.map(|q| q.volume),
@@ -137,26 +141,12 @@ impl<T: AtRestPolicy> MassProperties<T> {
     }
 
     /// The area's bracket, as [`Self::volume_bracket`].
-    pub(crate) fn area_bracket(&self) -> Interval {
+    #[must_use]
+    pub fn area_bracket(&self) -> Interval {
         beside(
             T::reported(self.closed.surface_area),
             self.quadrature.map(|q| q.surface_area),
         )
-    }
-
-    /// The volume's bracket as a test reads it at any scalar: closed forms
-    /// and quadrature, whichever the faces took.
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn held_volume(&self) -> Interval {
-        self.volume_bracket()
-    }
-
-    /// The area's bracket, as [`Self::held_volume`].
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn held_area(&self) -> Interval {
-        self.area_bracket()
     }
 
     /// This certificate's volume BRACKET, and the surface area beside it
@@ -1139,13 +1129,10 @@ const TOLD_WITHIN: f64 = 1.0 / 8.0;
 #[derive(Debug)]
 struct ClaimRound {
     step: settle::Step,
-    /// What a refusal is told off: the volume and the area as they were
-    /// enclosed, and the change at that area.
-    volume: Interval,
+    /// What it was read off, and what a refusal is told off.
+    read: ClaimReading<Interval>,
+    /// The area that the reading's change was read at.
     area: Interval,
-    change: f64,
-    /// The change at the area's lower end ([`BoundaryChange::at`]).
-    least_change: f64,
 }
 
 impl ClaimRound {
@@ -1153,13 +1140,14 @@ impl ClaimRound {
     fn width(&self) -> f64 {
         // from_f64: concrete — an f64 bound, as its point
         let at = Interval::from_f64;
-        let volume = at(certified_hi(self.volume)) - at(certified_lo(self.volume));
-        certified_hi(volume + (at(self.change) - at(self.least_change)))
+        let (lo, hi) = self.read.volume();
+        let change = at(self.read.change) - at(self.read.least_change);
+        certified_hi((at(hi) - at(lo)) + change)
     }
 
     /// Narrow enough to tell a refusal off ([`TOLD_WITHIN`]).
     fn tells(&self) -> bool {
-        self.width() <= TOLD_WITHIN * self.change
+        self.width() <= TOLD_WITHIN * self.read.change
     }
 }
 
@@ -1275,17 +1263,16 @@ fn claim_walk<T: AtRestPolicy>(
         let area = props.area_bracket();
         let (change, least_change) = change.at(area)?;
         let past = past_the_closed_sum(props.quadrature.map(|q| q.volume));
-        Some(ClaimRound {
-            step: claim.step(ClaimReading {
-                lo: ClaimEnd::new(props.closed.volume, past.0),
-                hi: ClaimEnd::new(props.closed.volume, past.1),
-                change,
-                least_change,
-            }),
-            volume: props.volume_bracket(),
-            area,
+        let read = ClaimReading {
+            lo: ClaimEnd::new(props.closed.volume, past.0),
+            hi: ClaimEnd::new(props.closed.volume, past.1),
             change,
             least_change,
+        };
+        Some(ClaimRound {
+            step: claim.step(read),
+            read: read.read_by(|x| lane.lift(x)),
+            area,
         })
     };
     let rederived = |round: &Round<'_, '_, T>| {
@@ -1294,19 +1281,20 @@ fn claim_walk<T: AtRestPolicy>(
         Ok(change
             .at(area)
             .filter(|_| volume.is_certified())
-            .map(|(change, least_change)| ClaimRound {
-                step: certified.step(ClaimReading {
+            .map(|(change, least_change)| {
+                let read = ClaimReading {
                     // from_f64: concrete — an f64 bound, as its point
                     lo: ClaimEnd::new(Interval::from_f64(certified_lo(volume)), 0.0),
                     // from_f64: concrete — an f64 bound, as its point
                     hi: ClaimEnd::new(Interval::from_f64(certified_hi(volume)), 0.0),
                     change,
                     least_change,
-                }),
-                volume,
-                area,
-                change,
-                least_change,
+                };
+                ClaimRound {
+                    step: certified.step(read),
+                    read,
+                    area,
+                }
             }))
     };
     let rounds_here = matches!(volume_sign::<T>(), VolumeSignRead::Rederived(_));
@@ -1376,11 +1364,11 @@ fn undetermined(
     band: Band,
     change_at: impl Fn(f64) -> Option<f64>,
 ) -> MassPropsError {
-    let volume = (certified_lo(at.volume), certified_hi(at.volume));
+    let volume = at.read.volume();
     let finer = claim.clearance(volume).and_then(|clear| {
         // from_f64: concrete — an f64 bound, as its point
         let point = Interval::from_f64;
-        let (mut finer, mut change) = (eps, at.change);
+        let (mut finer, mut change) = (eps, at.read.change);
         for _ in 0..2 {
             finer = certified_lo(point(finer) * point(clear) / point(change));
             if !(finer < eps && finer > geom_core::tolerance::eps_min(band.k())) {
@@ -1395,8 +1383,8 @@ fn undetermined(
     });
     MassPropsError::Undetermined {
         volume,
-        change: at.change,
-        holds_at: claim.holds_at(volume, at.change),
+        change: at.read.change,
+        holds_at: claim.holds_at(at.read),
         eps: finer,
     }
 }
@@ -2127,8 +2115,8 @@ fn certified_of(read: RoleRead, limit: Option<SignLimit>) -> Certified {
 ///
 /// What certifies the round's sign is the scalar's
 /// ([`volume_sign`]). Where the scalar's sums are
-/// enclosures, [`Self::reading`] is the certified value and
-/// [`Self::certify`] reads its sign through the scalar's own sign read.
+/// enclosures, the walk's sums ([`MassProperties::reading`]) are the
+/// certified value and [`Self::certify`] reads its sign off them.
 /// Where they round (at `f64` a closed-form face's flux and the fold
 /// round with no pad to say so), [`Self::certify`] reads the role off the
 /// re-derivation, which encloses the divergence sum of the stored
@@ -7708,6 +7696,8 @@ impl<T: Real> FaceRun<T> {
                     flux: c.flux,
                     area: c.area,
                 }),
+                // Never today: a region's faces all take the quadrature
+                // ([`quadrature_regions`]), and only a lane carries one.
                 quadrature: self.about.carry().map(|carry| (carry, Interval::zero())),
             },
             FaceFlux::Quadrature { flux, area } => FaceTerms {
@@ -10192,7 +10182,9 @@ pub trait AtRestPolicy:
     fn quad_lane() -> Option<Self::QuadLane>;
 
     /// **`x` as a report reads it**: the interval holding it, and at a
-    /// dual the one holding its base value. No decision reads it.
+    /// dual the one holding its base value. No volume's sign is decided on
+    /// it. A claim's allowance is: it charges what a move changes, read off
+    /// the area's bracket ([`MassProperties::area_bracket`]).
     #[doc(hidden)]
     fn reported(x: Self) -> Interval {
         let Some(lane) = Self::quad_lane() else {
@@ -12422,7 +12414,7 @@ mod face_list_door_tests {
     /// bitwise the whole-body read** — check 7 certifies one solid at a
     /// time and [`SignCertificate::assembled`] re-orders those parts
     /// into arena order, so the continuation has to land on
-    /// [`crate::mass_properties`]'s own bits in all four fields. The
+    /// [`crate::mass_properties`]'s own bits in every reported number. The
     /// corpus's `pair` and `trio` are the two- and three-solid
     /// subjects, where the re-ordering does work; the single-solid rows
     /// are the same claim where the part IS the arena.

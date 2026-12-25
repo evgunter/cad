@@ -393,7 +393,7 @@ mod certified {
                 None => 2.0 * PI * PI * major * ring,
             };
             let what = format!("R={major} ro={outer} w={wall} win={window:?}");
-            let held = m.enclosure.held_volume();
+            let held = m.enclosure.volume_bracket();
             let (lo, hi) = (
                 geom_core::interval::certified_lo(held),
                 geom_core::interval::certified_hi(held),

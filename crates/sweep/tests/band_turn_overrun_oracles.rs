@@ -898,14 +898,14 @@ fn the_bracket_corners_carve_at_the_certified_scalar() {
                 .expect("mass properties")
                 .met()
                 .expect("mass properties")
-                .held_volume();
+                .volume_bracket();
         let after = topo::mass_properties(
             &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
         .expect("mass properties");
-        let removed = before - after.enclosure.held_volume();
+        let removed = before - after.enclosure.volume_bracket();
         assert!(
             removed.lo() <= want && want <= removed.hi(),
             "lean {s}: ΔV {removed:?} misses the clip oracle's {want}"

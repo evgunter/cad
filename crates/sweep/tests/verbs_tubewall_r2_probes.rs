@@ -821,10 +821,18 @@ mod certified {
                 topo::test_support::pinned_resolution(Tol::witness()),
             )
             .expect("props");
-            encloses(m.enclosure.held_volume(), theta * major * area_sec, &what);
-            encloses(m.enclosure.held_volume(), theta * major * area_sec, &what);
             encloses(
-                m.enclosure.held_area(),
+                m.enclosure.volume_bracket(),
+                theta * major * area_sec,
+                &what,
+            );
+            encloses(
+                m.enclosure.volume_bracket(),
+                theta * major * area_sec,
+                &what,
+            );
+            encloses(
+                m.enclosure.area_bracket(),
                 theta * major * 2.0 * PI * (minor + inner) + caps,
                 &what,
             );

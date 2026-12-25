@@ -55,7 +55,7 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
         .expect("interval props")
         .met()
         .expect("the pinned resolution is met")
-        .held_volume();
+        .volume_bracket();
     let chamfer = (D * D / 2.0, 2.0 / 3.0 * D.powi(3));
     let fillet = (
         (1.0 - PI / 4.0) * D * D,
@@ -96,7 +96,7 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
                 p.enclosure.volume_pad, 0.0,
                 "{what}: a closed-form inventory"
             );
-            let removed = v0 - p.enclosure.held_volume();
+            let removed = v0 - p.enclosure.volume_bracket();
             let truth = section * length - corner * corners as f64;
             assert!(
                 removed.lo() <= truth + 1e-15 && truth - 1e-15 <= removed.hi(),
@@ -195,7 +195,7 @@ fn a_feature_across_a_requested_edges_line_is_clear_at_the_certified_scalar() {
                 .expect("interval props")
                 .met()
                 .expect("the pinned resolution is met")
-                .held_volume();
+                .volume_bracket();
             for (round, section) in [(false, D * D / 2.0), (true, (1.0 - PI / 4.0) * D * D)] {
                 let out = if round {
                     fillet_edges(&body, &[tip], iv(D), tol)
@@ -217,7 +217,7 @@ fn a_feature_across_a_requested_edges_line_is_clear_at_the_certified_scalar() {
                     .expect("interval props")
                     .met()
                     .expect("interval props")
-                    .held_volume();
+                    .volume_bracket();
                 let truth = if convex { section } else { -section };
                 assert!(
                     removed.lo() <= truth + 1e-15 && truth - 1e-15 <= removed.hi(),
@@ -335,7 +335,7 @@ fn a_fillet_foot_on_atan2s_cut_at_an_oblique_end_carves_at_the_certified_scalar(
                     topo::test_support::pinned_resolution(tol),
                 )
                 .expect("interval props");
-                let removed = iv0.enclosure.held_volume() - p.enclosure.held_volume();
+                let removed = iv0.enclosure.volume_bracket() - p.enclosure.volume_bracket();
                 assert!(
                     removed.lo() <= want && want <= removed.hi(),
                     "{what}: ΔV {removed:?} brackets the f64 body's {want}"

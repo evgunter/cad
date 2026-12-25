@@ -58,10 +58,14 @@ fn check(body: &Body<Interval>, what: &str, volume: f64, area: f64) {
     .expect("interval mass properties must compute");
     assert_encloses(
         &format!("{what} volume"),
-        props.enclosure.held_volume(),
+        props.enclosure.volume_bracket(),
         volume,
     );
-    assert_encloses(&format!("{what} area"), props.enclosure.held_area(), area);
+    assert_encloses(
+        &format!("{what} area"),
+        props.enclosure.area_bracket(),
+        area,
+    );
 }
 
 /// Frustum shell (see the f64 review suite for the derivations).

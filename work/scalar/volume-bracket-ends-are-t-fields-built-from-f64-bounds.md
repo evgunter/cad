@@ -35,5 +35,17 @@ decision, the sum against both ends of the enclosure, and a report's ends are
 `Option<Ends>`: none where the enclosure is refused. PRs 10110 and 10159 removed
 what stood in the way above: no reader needs the ends at `T`.
 
-Waits on the door that takes two ends of one quantity
-([the row](an-upper-bound-past-the-band-is-told-as-a-definite-refusal.md)).
+## Built, 2026-12-25
+
+PR 10920 builds it as weighed. `MassProperties` holds `closed`, the closed-form
+faces' sum at `T`, beside `quadrature`, the other faces' enclosure or none, and
+four `f64` numbers to report. No bound or midpoint enters `T`. The sign is one
+decision over both ends (`Margin::less_between`), a claim charges the
+enclosure's end to its margin's allowance, and a report's ends are
+`Option<Ends>`. A reader wanting two ends asks `volume_bracket`.
+
+The two kinds of face are summed apart, each outward, where main added
+midpoints and half-widths apart. So the enclosure is a few ulps of the faces'
+flux terms wider or narrower than it was: of 169 folds measured at `Interval`,
+131 were narrower, 21 equal and 17 wider, by at most `1.3e-15` m³. No body lost
+a sign. One would only where its volume is about `1e-16` of its own flux terms.

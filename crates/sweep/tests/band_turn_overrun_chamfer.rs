@@ -418,14 +418,14 @@ fn the_overrun_carves_at_the_certified_scalar() {
             .expect("props")
             .met()
             .expect("the pinned resolution is met")
-            .held_volume();
+            .volume_bracket();
         let p = topo::mass_properties(
             &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
         .expect("props");
-        let removed = v0 - p.enclosure.held_volume();
+        let removed = v0 - p.enclosure.volume_bracket();
         assert!(
             removed.lo() <= want && want <= removed.hi(),
             "{what}: ΔV {removed:?} brackets {want}"

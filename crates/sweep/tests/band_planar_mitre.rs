@@ -436,7 +436,7 @@ fn the_mitre_carves_at_the_certified_scalar() {
         .expect("interval props")
         .met()
         .expect("the pinned resolution is met")
-        .held_volume();
+        .volume_bracket();
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let bracket = Bracket::open();
         let out = match verb {
@@ -467,7 +467,7 @@ fn the_mitre_carves_at_the_certified_scalar() {
         assert_naming_totality(&body, &out, &edges, "two adjacent top edges at Interval");
         let p = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let removed = v0 - p.enclosure.held_volume();
+        let removed = v0 - p.enclosure.volume_bracket();
         let truth = verb.section() * 3.5 - overlap(verb);
         assert!(
             removed.lo() <= truth && truth <= removed.hi(),
