@@ -3095,8 +3095,9 @@ fn a_boss_flush_with_a_holes_rim_cites_its_sides_there() {
                     w(&["r:x=14.00", "r:x=18.00", "r:y=5.00", "r:y=7.00"]),
                 ],
             ),
+            // The boss is the body's, whose names pass on, and `p` the tool's.
             (
-                "p:z=2.00+boss:z=2.00",
+                "boss:z=2.00+p:z=2.00",
                 vec![w(&[
                     "boss:x=12.00",
                     "boss:x=8.00",
