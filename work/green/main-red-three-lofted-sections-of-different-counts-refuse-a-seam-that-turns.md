@@ -30,3 +30,9 @@ old one named samples, so the edge may now be read at more places than before.
 That is an inference: the commit that turned the test red was not looked for.
 It is still red at `179116d2c9`, where the first order to refuse is `circle`,
 `rect`, `path`.
+
+**The test is gone** (PR 10667): a loft's refusal of sections that differ in
+vertex count asks for a match and advises no redrawing, so nothing is left
+for the test to follow. The refusal at rest that it met is unchanged, and
+`the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
+holds it. What turned the test red on main was not looked for.

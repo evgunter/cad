@@ -63,6 +63,7 @@ pub fn document() -> CorpusDoc {
     let fillet_body = r.insert(Node::Extrude {
         profile: fillet_p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
 
     // (b) Tangency BY HAND: the #100 bracket. The quarter arc leaving
@@ -97,6 +98,7 @@ pub fn document() -> CorpusDoc {
     let tangent_body = r.insert(Node::Extrude {
         profile: tangent_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     r.place_part(fillet_body);
     // Placed on a parallel plane 4 up, so the two bodies never

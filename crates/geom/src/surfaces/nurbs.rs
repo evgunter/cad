@@ -69,6 +69,7 @@ use crate::net;
 /// single piece's loss on a wide arc by `geom`'s
 /// `surfaces/stretch_floor.rs::the_piece_schedule_reaches_a_wide_arc`;
 /// the four-piece numbers are this measurement's alone.
+// work-bound: unspendable — every piece is read, and the bounds turn on how many: more can read less
 const STRETCH_PIECE_SPLITS: usize = 2;
 
 /// The least of `read` over the pieces, poison when the statement
