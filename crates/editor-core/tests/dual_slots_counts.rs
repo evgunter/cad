@@ -411,14 +411,15 @@ fn a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does() 
     assert_eq!(nominal.len(), 8);
     let ps = params(&doc);
     let many = run::<Dual64x4>(&doc, Seeding::of([ps[0], ps[1]]).unwrap(), None);
-    for (slot, (name, at)) in [(&tilt, 0.0), (&width, 2.0)].into_iter().enumerate() {
+    // The tilt's slopes; the width moves no direction, and rides along as
+    // a second slot.
+    let h = 1e-5;
+    let [ahead, behind] = [h, -h].map(|by| {
+        let (var, value) = (tilt.clone().into(), FreeValue::Continuous(by));
+        vertices(&step(doc.clone(), DocEdit::SetVarValue { var, value }).0)
+    });
+    for (slot, name) in [&tilt, &width].into_iter().enumerate() {
         let one = run::<Dual64>(&doc, Seeding::of([ps[slot]]).unwrap(), None);
-        let moved = |by: f64| {
-            let (var, value) = (name.clone().into(), FreeValue::Continuous(at + by));
-            vertices(&step(doc.clone(), DocEdit::SetVarValue { var, value }).0)
-        };
-        let h = 1e-5;
-        let (ahead, behind) = (moved(h), moved(-h));
         for (i, (v, at)) in nominal.iter().enumerate() {
             let one = editor_core::vertex_position(&one, copy, v).unwrap();
             let many = editor_core::vertex_position(&many, copy, v).unwrap();
@@ -433,6 +434,9 @@ fn a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does() 
                     one[c].deriv.to_bits(),
                     "{says}: slot {slot} is the one-slot build's"
                 );
+                if slot != 0 {
+                    continue;
+                }
                 let slope = (ahead[i].1[c] - behind[i].1[c]) / (2.0 * h);
                 assert!(
                     (one[c].deriv - slope).abs() < 1e-8,

@@ -109,13 +109,22 @@ pub trait SolveScalar: Decide {
         false
     }
 
-    /// **`exact`, for this scalar, whose value was read to be that**
-    /// (where [`Self::exactly_zero`] answered): a tightening of the value
-    /// alone. A dual takes the reading's value and keeps its own tangent,
-    /// which no reading of the value says anything of.
-    fn read_exactly(self, exact: Self) -> Self {
-        exact
-    }
+    /// **Values read to be `exact`, moving as `read` moves**: a
+    /// tightening of the value alone, for a reading whose value
+    /// [`Self::exactly_zero`] or [`Self::zero_everywhere`] settled. A
+    /// scalar with no tangent is `exact`, and `read` is not run; a dual
+    /// takes `exact`'s value and `read`'s tangent, of which no reading of
+    /// a value says anything. A scalar wrapping one with a tangent and no
+    /// door to it alone is `read`, untightened. Each scalar states its
+    /// own: a default of `exact` would drop a tangent unseen.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
+    /// Whether this scalar carries a tangent, itself or in what it wraps
+    /// ([`Self::read_exactly`]).
+    fn holds_a_tangent() -> bool;
 
     /// **Whether this scalar is zero at every point it stands for**: an
     /// `f64` (or `Probe`) of either sign's zero, an interval `[0, 0]`, a
@@ -139,12 +148,16 @@ pub trait SolveScalar: Decide {
 /// near the negative `x` axis reads one formula on both sides of it and
 /// its enclosure stays narrow.
 ///
-/// **The spin is read only through its sine and cosine** (`turn_to`, the
-/// one reader at these scalars), which the two formulas enclose alike, so
-/// the cut side is a renaming between names of one angle: decided at
-/// `Band::least` outside the log, as `Azimuth::near`'s is (F31). This is
-/// the invariant's one home; the predicate audit's F31 entry and the
-/// trait's header point here.
+/// **The spin is read only through its sine and cosine**, which the two
+/// formulas enclose alike, **and, where it is exactly zero, for how it
+/// moves** (`turned_origin`, which carries the copy's origin back at that
+/// rate): the two names of an angle differ by a whole turn, a constant,
+/// so they move alike. The value chart's turns (`turn_to`,
+/// `turned_origin`) are the readers at these scalars. So the cut side is a
+/// renaming between names of one angle: decided at `Band::least` outside
+/// the log, as `Azimuth::near`'s is (F31). This is the invariant's one
+/// home; the predicate audit's F31 entry and the trait's header point
+/// here.
 ///
 /// A point direction reads its angle however small its length, as
 /// `Azimuth::near` reads one: an exact zero one names every angle alike and
@@ -155,14 +168,16 @@ pub trait SolveScalar: Decide {
 /// `[−1, τ − 1]`, which holds a copy of every angle, never the zero a
 /// chart reads at its pole; no decision is asked of it. An exact zero `y`
 /// over a positive `x` reads the exact zero, where the backend's `atan2`
-/// gives subnormal dust, so `turn_to` undoes it as nothing.
+/// gives subnormal dust, so the spin leaves no turn to undo; it moves as
+/// `y/x` does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
 )]
 pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
     if y.exactly_zero() && x.structure_positive() {
-        return T::zero();
+        let [zero] = T::read_exactly([T::zero()], || [y / x]);
+        return zero;
     }
     let azimuth = geom::Azimuth::of(y, x);
     if !geom_core::structure_nonzero(azimuth.length()) {
@@ -188,6 +203,14 @@ impl SolveScalar for f64 {
         self
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
+    }
+
     /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
         // atan2: user — an angle the user states or reads
@@ -205,6 +228,14 @@ impl SolveScalar for geom_core::Probe {
 
     fn upper(self) -> f64 {
         self.0
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -446,12 +477,17 @@ pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_cor
     let Some(axis) = on_an_axis(d.get()) else {
         return d;
     };
-    let (d, k) = (d.get(), axis.get());
-    geom_core::UnitVec3::checked(geom_core::linalg::Vec3::new(
-        d.x.read_exactly(k.x),
-        d.y.read_exactly(k.y),
-        d.z.read_exactly(k.z),
-    ))
+    geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
+}
+
+/// [`SolveScalar::read_exactly`] of a vector's three coordinates.
+pub(crate) fn read_exactly<T: SolveScalar>(
+    exact: geom_core::linalg::Vec3<T>,
+    read: impl FnOnce() -> geom_core::linalg::Vec3<T>,
+) -> geom_core::linalg::Vec3<T> {
+    let flat = |v: geom_core::linalg::Vec3<T>| [v.x, v.y, v.z];
+    let [x, y, z] = T::read_exactly(flat(exact), || flat(read()));
+    geom_core::linalg::Vec3::new(x, y, z)
 }
 
 /// **The axis a direction two of whose coordinates are exactly zero

@@ -167,21 +167,19 @@ pub fn slides_across(dirs: &[Vec3<f64>]) -> SlideAxes {
 /// **A direction across the unit `n`**, the reference a spin about `n`
 /// is measured from: a target axis with its part along `n` taken off.
 /// Where `n` lies along axis `j` that is the next axis `(j + 1) mod 3`,
-/// whose part along `n` is zero, so the result is the axis exactly,
+/// whose part along `n` is zero, so it is read as the axis exactly,
 /// tilting as `n` does. Otherwise it is the axis least along `n`, and the
 /// reader normalizes the result in its own band.
 #[must_use]
 pub fn across<T: SolveScalar>(n: Vec3<T>) -> Vec3<T> {
     let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
-    let from = aligned(n).map_or_else(
-        || {
-            let q = [n.x.quoted().abs(), n.y.quoted().abs(), n.z.quoted().abs()];
-            (0..3).fold(0, |b, i| if q[i] < q[b] { i } else { b })
-        },
-        |j| (j + 1) % 3,
-    );
-    let e = axes[from];
-    e - n * n.dot(e)
+    let off = |e: Vec3<T>| e - n * n.dot(e);
+    if let Some(j) = aligned(n) {
+        let e = axes[(j + 1) % 3];
+        return super::solve::read_exactly(e, || off(e));
+    }
+    let q = [n.x.quoted().abs(), n.y.quoted().abs(), n.z.quoted().abs()];
+    off(axes[(0..3).fold(0, |b, i| if q[i] < q[b] { i } else { b })])
 }
 
 #[cfg(test)]
