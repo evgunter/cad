@@ -1848,6 +1848,8 @@ mod a_slid_extrude_is_its_prism;
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
 mod a_wrap_is_held_to_a_minkowski_oracle;
+#[path = "a_wrapped_loft_over_random_outlines.rs"]
+mod a_wrapped_loft_over_random_outlines;
 #[path = "band_mixed_chain_across_a_cut.rs"]
 mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]

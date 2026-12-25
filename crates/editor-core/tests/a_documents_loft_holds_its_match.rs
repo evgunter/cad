@@ -1711,3 +1711,365 @@ fn a_wrap_that_cannot_be_built_refuses_in_the_authors_words() {
     let (_, words) = said(&doc, loft);
     assert!(words.contains("meet or cross"), "{words}");
 }
+
+/// Each part's name with the mean of its vertices, a face's or an edge's.
+fn stands(doc: &ProfileDoc, loft: RecipeNodeId) -> Vec<(StableName, [f64; 3])> {
+    let ev = run(doc, &EvalOptions::default());
+    let table = ev
+        .table_at(loft)
+        .unwrap_or_else(|| panic!("the loft evaluates: {:?}", ev.node_error(loft)));
+    let body = body(&ev, loft);
+    let points: std::collections::BTreeMap<_, _> = body.vertex_points().collect();
+    let mut out = Vec::new();
+    for (name, entry) in table.iter() {
+        let Entry::Unique(EntityRef { key, .. }) = entry else {
+            panic!("{name:?} is no one part's: {entry:?}")
+        };
+        let at: Vec<_> = match key {
+            EntityKey::Face(f) => body
+                .loop_vertices(body.get_face(*f).unwrap().outer)
+                .unwrap(),
+            EntityKey::Edge(e) => body.edge_vertices(*e).map(|(a, b)| vec![a, b]).unwrap(),
+            EntityKey::Vertex(v) => vec![*v],
+            EntityKey::Body => continue,
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let n = at.len() as f64;
+        let mean = at.iter().fold([0.0; 3], |sum, v| {
+            let p = points[v];
+            [sum[0] + p.x / n, sum[1] + p.y / n, sum[2] + p.z / n]
+        });
+        out.push((name.clone(), mean));
+    }
+    out
+}
+
+/// A `w` × `h` rectangle about the origin turned by `by`.
+fn leant(w: f64, h: f64, by: f64) -> LoopProgram<Formula> {
+    let (s, c) = by.sin_cos();
+    let (w, h) = (w / 2.0, h / 2.0);
+    LoopProgram::polygon(
+        [(-w, -h), (w, -h), (w, h), (-w, h)].map(|(x, y)| (c * x - s * y, s * x + c * y)),
+    )
+    .unwrap()
+}
+
+fn three([a, b, c]: [RecipeNodeId; 3], zs: [f64; 2], matching: Match) -> editor_core::AuthoredNode {
+    Node::Loft {
+        first: a.into(),
+        first_id: None,
+        then: vec![up(b, zs[0]), up(c, zs[1])],
+        matching,
+        v_degree: Formula::count(1),
+    }
+}
+
+/// **A name never moves to another wall**: a hair's turn of the middle of
+/// three sections takes its sides' directions past the foot's, and every
+/// name that the two bodies share is of parts that stand beside each other.
+#[test]
+fn a_name_stands_where_it_stood_as_a_direction_passes_another() {
+    let (doc, a) = drawn(empty("loft-wrap-turns"), "Foot", leant(9.0, 6.0, 0.0));
+    let (doc, b) = drawn(doc, "Waist", leant(7.0, 5.0, -0.02));
+    let (doc, c) = drawn(doc, "Head", split_circle(5, 0.1));
+    let keep: Vec<_> = steps(&doc, b).into_iter().map(Some).collect();
+    let (doc, loft) = insert(doc, three([b, a, c], [5.0, 10.0], LoftMatch::Wrap));
+    no_name_jumps(
+        &doc,
+        loft,
+        &redrawn(&doc, b, leant(7.0, 5.0, 0.02), keep).doc,
+    );
+}
+
+/// The same of two sections, a rectangle that turns past a vertex of a
+/// circle: what jumps, if any does, is the circle's rim.
+#[test]
+fn a_rims_name_stands_where_it_stood_as_a_side_passes_a_joint() {
+    let (doc, b) = drawn(empty("loft-wrap-joint"), "Foot", leant(7.0, 5.0, 0.08));
+    let (doc, c) = drawn(doc, "Head", split_circle(5, 0.1));
+    let keep: Vec<_> = steps(&doc, b).into_iter().map(Some).collect();
+    let (doc, loft) = insert(doc, lofted(b, c, 5.0, LoftMatch::Wrap));
+    no_name_jumps(
+        &doc,
+        loft,
+        &redrawn(&doc, b, leant(7.0, 5.0, 0.12), keep).doc,
+    );
+}
+
+/// Every name that `loft` has before and after an edit that moves no corner
+/// and no point of a strut by 0.2 is of parts within that of each other.
+fn no_name_jumps(before: &ProfileDoc, loft: RecipeNodeId, after: &ProfileDoc) {
+    let was = stands(before, loft);
+    let mut jumps = Vec::new();
+    for (name, p) in stands(after, loft) {
+        if let Some((_, q)) = was.iter().find(|(n, _)| *n == name) {
+            let d = (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt();
+            if d > 0.2 {
+                jumps.push(format!("{d:.3} {name:?}"));
+            }
+        }
+    }
+    assert!(jumps.is_empty(), "{}", jumps.join("\n"));
+}
+
+/// **A strut at an arc's end is named by the arc as it is drawn**, and which
+/// way the loop is drawn moves no name: a circle of three arcs under one of
+/// two, no vertex of either facing as one of the other's.
+#[test]
+fn an_arcs_ends_name_the_struts_there_as_drawn() {
+    let (doc, a) = drawn(empty("loft-wrap-arcs"), "Foot", split_circle(3, 0.2));
+    let (doc, b) = drawn(doc, "Head", split_circle(2, 0.9));
+    let (doc, loft) = insert(doc, lofted(a, b, 4.0, LoftMatch::Wrap));
+    let held = every_part_has_a_name(&doc, loft);
+    let faces: BTreeSet<_> = held.iter().filter_map(faces_as).cloned().collect();
+    // A vertex between two arcs is where one starts, drawn or walked.
+    assert_eq!(faces.len(), 5, "{faces:#?}");
+    for at in &faces {
+        assert!(matches!(at, LoftFacing::ArcStart(_)), "{at:?}");
+    }
+    // Each name is of the strut at that arc's own start.
+    for (name, at) in stands(&doc, loft) {
+        if name.kind != editor_core::EntityKind::Vertex {
+            continue;
+        }
+        let Some(RoleSeg::AtFacing(_, LoftFacing::ArcStart(e))) = name.path.last() else {
+            continue;
+        };
+        let editor_core::ProfileEdgeRef::Piece { step, role, .. } = e else {
+            panic!("a drawn piece")
+        };
+        let PieceRole::Piece(k) = role else {
+            panic!("a circle's piece")
+        };
+        let from = if *step == steps(&doc, a)[0] {
+            0.2 + std::f64::consts::TAU * f64::from(*k) / 3.0
+        } else {
+            0.9 + std::f64::consts::PI * f64::from(*k)
+        };
+        let off = (at[0] - 2.0 * from.cos()).hypot(at[1] - 2.0 * from.sin());
+        assert!(
+            off < 1e-9,
+            "{name:?} stands {off} from where its arc starts"
+        );
+    }
+}
+
+/// **Listing the sections in another order renames nothing**: of two
+/// sections with parallel sides, the one made first names what both face,
+/// whichever is next to the circle.
+#[test]
+fn a_wrapped_loft_listed_in_another_order_keeps_its_facings() {
+    let (doc, c) = drawn(empty("loft-wrap-order"), "Head", split_circle(3, 0.1));
+    let (doc, a) = drawn(doc, "Foot", leant(9.0, 6.0, 0.0));
+    let (doc, b) = drawn(doc, "Waist", leant(7.0, 5.0, 0.0));
+    let (doc, loft) = insert(doc, three([c, a, b], [5.0, 10.0], LoftMatch::Wrap));
+    let ids = section_ids(&doc, loft);
+    let before = every_part_has_a_name(&doc, loft);
+    let section = |k: usize, of, z| LoftSection {
+        id: Some(ids[k]),
+        ..up(of, z)
+    };
+    let turned = doc
+        .apply(
+            &DocEdit::SetLoftSections {
+                node: loft,
+                first: c.into(),
+                first_id: Some(ids[0]),
+                then: vec![section(2, b, 5.0), section(1, a, 10.0)],
+                matching: LoftMatch::Wrap,
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .doc;
+    let after = every_part_has_a_name(&turned, loft);
+    let sided = |names: &BTreeSet<StableName>| -> BTreeSet<_> {
+        (names.iter().flat_map(|n| n.path.iter()))
+            .filter_map(|seg| match seg {
+                RoleSeg::PastFacing(s, at @ LoftFacing::Side(_))
+                | RoleSeg::AtFacing(s, at @ LoftFacing::Side(_)) => Some((*s, at.clone())),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(sided(&before), sided(&after));
+    assert_eq!(sided(&before).len(), 4);
+    assert!(sided(&before).iter().all(|(s, _)| *s == ids[1]));
+}
+
+/// **A square, a square and a circle stand in a document**: across the
+/// lower slab two struts are one edge, and part in the upper one.
+#[test]
+fn struts_that_part_in_the_second_slab_are_named() {
+    let (doc, a) = drawn(empty("loft-wrap-part-late"), "Foot", leant(9.0, 6.0, 0.0));
+    let (doc, b) = drawn(doc, "Waist", leant(7.0, 5.0, 0.0));
+    let (doc, c) = drawn(doc, "Head", LoopProgram::circle(0.0, 0.0, 2.0).unwrap());
+    let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
+    every_part_has_a_name(&doc, loft);
+}
+
+/// **Two circles under a square stand in a document**: a side of the square
+/// faces one point of each circle, so its two struts are one edge between
+/// the circles and part above them.
+#[test]
+fn two_circles_under_a_square_are_named() {
+    let (doc, a) = drawn(
+        empty("loft-wrap-spout"),
+        "Foot",
+        LoopProgram::circle(0.0, 0.0, 3.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Waist", LoopProgram::circle(0.0, 0.0, 2.0).unwrap());
+    let (doc, c) = drawn(doc, "Head", leant(9.0, 6.0, 0.0));
+    let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
+    every_part_has_a_name(&doc, loft);
+}
+
+/// The same under a list of struts, each through a vertex of each section.
+#[test]
+fn listed_struts_that_part_in_the_second_slab_are_named() {
+    let (doc, a) = drawn(empty("loft-list-part-late"), "Foot", split_circle(4, 0.0));
+    let (doc, b) = drawn(doc, "Waist", split_circle(4, 0.0));
+    let (doc, c) = drawn(doc, "Head", split_circle(5, 0.0));
+    let [p, q, r] = [a, b, c].map(|id| steps(&doc, id)[0]);
+    let list = [(0, 0), (1, 1), (2, 2), (2, 3), (3, 4)];
+    let ends = list
+        .map(|(k, j)| [vertex(p, k), vertex(q, k), vertex(r, j)])
+        .to_vec();
+    let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], struts(ends)));
+    every_part_has_a_name(&doc, loft);
+}
+
+/// Parts a person would draw, each printed with what it gives.
+#[test]
+#[ignore = "prints, asserts nothing: cargo test -p editor-core --test all what_a_person_draws -- --ignored --nocapture"]
+fn what_a_person_draws() {
+    use editor_core::Operand;
+    let tell = |what: &str, doc: &ProfileDoc, node: RecipeNodeId| {
+        let ev = run(doc, &EvalOptions::default());
+        match ev.node_error(node) {
+            Some(e) => println!("{what}: REFUSED {}", e.spoken(doc, &ev)),
+            None => {
+                let b = body(&ev, node);
+                let done = topo::test_support::finished("a part", b.clone(), Tol::witness());
+                let mesh = mesh::tessellate(&done, 5e-2, Tol::witness())
+                    .map(|m| mesh::validate::check_mesh(&m).is_ok());
+                println!(
+                    "{what}: {} faces, volume {:?}, mesh {:?}",
+                    b.faces().count(),
+                    volume(&ev, node),
+                    mesh.map_err(|e| e.to_string())
+                );
+            }
+        }
+    };
+    let circle = |x: f64, y: f64, r: f64| LoopProgram::circle(x, y, r).unwrap();
+    let rect = |w: f64, h: f64| LoopProgram::rectangle(0.0, 0.0, w, h).unwrap();
+    let after = |what: &str, doc: &ProfileDoc, loft: RecipeNodeId| {
+        let rims: Vec<_> = names(doc, loft)
+            .into_iter()
+            .filter(|n| {
+                n.kind == editor_core::EntityKind::Edge
+                    && matches!(n.path[0], RoleSeg::RimEdge(editor_core::CapEnd::Start, _))
+            })
+            .collect();
+        let caps: Vec<_> = names(doc, loft)
+            .into_iter()
+            .filter(|n| {
+                n.kind == editor_core::EntityKind::Face && matches!(n.path[0], RoleSeg::Cap(_))
+            })
+            .collect();
+        let (filleted, f) = insert(
+            doc.clone(),
+            Node::Fillet {
+                radius: len(0.2),
+                selection: Operand::select(Operand::output(loft, 0), rims),
+            },
+        );
+        tell(&format!("  {what}, its foot filleted"), &filleted, f);
+        let (shelled, s) = insert(
+            doc.clone(),
+            Node::Shell {
+                thickness: len(0.1),
+                open: Operand::select(Operand::output(loft, 0), caps),
+            },
+        );
+        tell(&format!("  {what}, shelled"), &shelled, s);
+    };
+    // A funnel, a hood off to one side, and a bottle's shoulder.
+    for (what, foot, head) in [
+        (
+            "funnel, square to round",
+            rect(10.0, 10.0),
+            circle(0.0, 0.0, 2.0),
+        ),
+        ("hood", rect(20.0, 10.0), circle(6.0, 3.0, 2.0)),
+        ("shoulder", rounded(8.0, 6.0, 1.0), circle(0.0, 0.0, 1.5)),
+        ("frustum", rect(10.0, 10.0), rect(6.0, 6.0)),
+    ] {
+        let (doc, a) = drawn(empty("loft-wrap-parts"), "Foot", foot);
+        let (doc, b) = drawn(doc, "Head", head);
+        let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
+        tell(what, &doc, loft);
+        after(what, &doc, loft);
+    }
+    // A boss with two holes, and one whose holes change places at degree 2.
+    let holed = |x: f64, y: f64| {
+        vec![
+            circle(0.0, 0.0, 10.0),
+            circle(-x, 0.0, 1.5),
+            circle(y, 0.0, 1.5),
+        ]
+    };
+    let (doc, a) = profile(empty("loft-wrap-boss"), holed(5.0, 5.0));
+    let (doc, b) = profile(
+        doc,
+        vec![
+            circle(0.0, 0.0, 8.0),
+            circle(-4.0, 0.0, 1.0),
+            circle(4.0, 0.0, 1.0),
+        ],
+    );
+    let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
+    tell("boss", &doc, loft);
+    let (doc, a) = profile(empty("loft-wrap-swap"), holed(5.0, 5.0));
+    let (doc, b) = profile(doc, holed(0.0, 5.0));
+    let (doc, c) = profile(doc, holed(-5.0, -5.0));
+    for degree in [1, 2] {
+        let mut node = three([a, b, c], [6.0, 12.0], LoftMatch::Wrap);
+        if let Node::Loft { v_degree, .. } = &mut node {
+            *v_degree = Formula::count(degree);
+        }
+        let (doc, loft) = insert(doc.clone(), node);
+        tell(
+            &format!("holes that change places, v-degree {degree}"),
+            &doc,
+            loft,
+        );
+    }
+    // Three circles, the middle one off the others' axis, by both matches.
+    for off in [0.0, 1.0, 3.0] {
+        let (doc, a) = drawn(empty("loft-wrap-bent"), "Foot", circle(0.0, 0.0, 4.0));
+        let (doc, b) = drawn(doc, "Waist", circle(off, 0.0, 2.0));
+        let (doc, c) = drawn(doc, "Head", circle(0.0, 0.0, 3.0));
+        for (what, matching) in [("in order", LoftMatch::InOrder), ("wrap", LoftMatch::Wrap)] {
+            let (doc, loft) = insert(doc.clone(), three([a, b, c], [6.0, 12.0], matching));
+            tell(&format!("three circles, {off} off, {what}"), &doc, loft);
+        }
+    }
+    // A bottle: a rounded rectangle, one of its size, and a round neck.
+    let (doc, a) = drawn(empty("loft-wrap-bottle"), "Foot", rounded(8.0, 6.0, 1.0));
+    let (doc, b) = drawn(doc, "Waist", rounded(8.0, 6.0, 1.0));
+    let (doc, c) = drawn(doc, "Neck", circle(0.0, 0.0, 1.5));
+    let (doc, loft) = insert(doc, three([a, b, c], [6.0, 9.0], LoftMatch::Wrap));
+    tell("bottle", &doc, loft);
+    let (doc, a) = drawn(empty("loft-wrap-deg"), "Foot", rect(10.0, 10.0));
+    let (doc, b) = drawn(doc, "Waist", circle(0.0, 0.0, 2.0));
+    let (doc, c) = drawn(doc, "Head", circle(0.0, 0.0, 3.0));
+    let mut node = three([a, b, c], [6.0, 12.0], LoftMatch::Wrap);
+    if let Node::Loft { v_degree, .. } = &mut node {
+        *v_degree = Formula::count(2);
+    }
+    let (doc, loft) = insert(doc, node);
+    tell("a square under two circles, v-degree 2", &doc, loft);
+}
