@@ -2,10 +2,11 @@
 id: a-drafts-refusal-names-a-wall-though-another-may-have-turned-over-the-point
 kind: issue
 title: A draft's refusal names a wall though another may have turned over the point
-status: open
+status: closed
 opened: 2026-12-25
 priority: P3
 cost: E
+closed: 2026-12-25
 ---
 
 `topo/src/draft.rs` refuses a draft that moves a wall past a feature of the
