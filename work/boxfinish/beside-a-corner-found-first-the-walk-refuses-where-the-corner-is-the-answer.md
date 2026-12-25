@@ -23,13 +23,12 @@ and reads it. That pair is the found meeting again, or nothing beside it, and th
 - At `f64` a pair that leaves the meeting at a slight angle is cut until the budget is spent, or stops at a
   gap in the band.
 
-## Measured on main at `2154c9bc09`
+## Measured on main
 
-- `answered_rows` asked of main's walk: five of its seven rows refuse. Four are corners and joints over a
-  box of up to `± 0.1`, and one is a straight spline crossing a line at `Interval`.
-- At `019939a496`, 45,000 readings of drawn pairs that meet at a corner, cross, or part from a common end:
-  5,073 that main refuses are answered with a found meeting answering for its stretch. None that main
-  answers is lost, no list of meetings differs, and none is wrong by a search on distance alone.
+- `answered_rows` asked of main's walk at `2154c9bc09`: five of the rows on whole pairs refuse. Four are corners
+  and joints over a box of up to `± 0.1`, and one is a straight spline crossing a line at `Interval`.
+- At `c499183292`, 112,000 readings of drawn pairs (the review's draws, `review/walk-answers`), ε 1e-9: 8,888 that
+  main refuses are answered. None that main answers is lost.
 
 ## Cured
 
@@ -37,7 +36,11 @@ A meeting already found answers for its own stretch (`curve_pair::walk`'s docs, 
 for its stretch"): where its window over two pieces is proved, every pair of them within the band is
 joined to it within the band, so the pieces are settled and nothing beside it is polished.
 
+Only a meeting at a span's end or proved to stand at its root answers. A witness is polished to its root first
+(`walk`, "A meeting stands at its root"): the first form of this let one answer from where it was found, and
+handed out a crossing up to `8.4e-4` m from its place (the review of PR 11002).
+
 ## What is left
 
-Of 60 shapes of a corner whose side is `0.5` m long, all answer at `Sym<Interval>` over `± 0.01`, and 53
-over `± 0.05`. The other seven refuse there, which nothing was traced for. No document is known to need them.
+- `a-bent-corner-refuses-over-a-box-a-tenth-of-its-side`.
+- `a-stop-refused-before-the-crossing-beside-it-is-found-stays-refused`.

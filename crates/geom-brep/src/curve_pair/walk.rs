@@ -2360,6 +2360,62 @@ mod tests {
         assert!(met.points.len() == 1, "one meeting, the joint: {met:?}");
     }
 
+    /// **Which meetings may answer for their stretch** ([`Answers::of`]): the
+    /// crossing at its root does, and an end; the same crossing named at a
+    /// witness 90 zeros along from it does not, nor one named off its root by
+    /// ten. Red where a meeting answers from where it was found.
+    #[test]
+    fn only_an_end_or_a_meeting_at_its_root_answers() {
+        use crate::curve_pair::{Hit, SpanEnd};
+        use geom_core::spline::{KnotVector, Knots};
+        let (band, slope) = (Band::new(1e-9, 1e-8).unwrap(), 1e-2);
+        let root = 0.9e-9 / slope;
+        let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+        let net = [-0.2, 0.02, 0.31].map(|x| Point3::new(x, slope * (x - root), 0.0));
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let net = geom::NurbsCurve3::new(Knots::from(knots), net.to_vec(), vec![1.0; 3]);
+        let spline = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+        let (a, b) = (
+            Span::new(&line, (-0.3, 0.4)),
+            Span::new(&spline, (0.0, 1.0)),
+        );
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        let found = super::meet(&a, &b, band).unwrap().points[0];
+        let (Hit::On { margin, .. }, Hit::On { t, .. }) = (found.on_a, found.on_b) else {
+            panic!("inside both: {found:?}")
+        };
+        let speed = spline.ders1(t).1.norm();
+        let named = |off: f64| crate::curve_pair::Meeting {
+            on_a: Hit::On {
+                t: root + off,
+                margin,
+            },
+            on_b: Hit::On {
+                t: t + off / speed,
+                margin,
+            },
+            ..found
+        };
+        let answers = |m: &crate::curve_pair::Meeting<f64>| {
+            super::Answers::of((&a, &ra), (&b, &rb), m, band).is_some()
+        };
+        assert!(answers(&named(0.0)), "at its root");
+        assert!(!answers(&named(-root)), "at a witness");
+        assert!(!answers(&named(1e-8)), "ten zeros off");
+        let apart = crate::curve_pair::Meeting {
+            on_a: Hit::On { t: -0.2, margin },
+            on_b: Hit::End(SpanEnd::Start),
+            ..found
+        };
+        assert!(!answers(&apart), "an end two millimetres off the line");
+        let cut = Span::new(&line, (0.0, 0.25));
+        let end = super::meet(&cut, &b, band).unwrap().points[0];
+        assert!(matches!(end.on_a, Hit::End(SpanEnd::Start)), "{end:?}");
+        let rc = Read::of(&cut);
+        let owns = super::Answers::of((&cut, &rc), (&b, &rb), &end, band);
+        assert!(owns.is_some(), "an end as far from the root as the witness");
+    }
+
     /// **A stop decides its polished pair no angle**: the lowest point of
     /// `y = x²` against a line half the band's zero under it, read through
     /// the stop's own composition ([`read_polished`]), is one meeting whose

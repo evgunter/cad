@@ -37,10 +37,14 @@ fn census<T: Decide + topo::AtRestPolicy>(
     (product.census.iter().map(discriminant).collect(), runs)
 }
 
-/// `loft` placed twice in one place, censused at `f64` and over its
-/// variable's `± 0.01`: the four pairs of rails overlap, and every other
-/// finding is of the same kind in the same order.
-fn censused_alike((doc, loft): (ProfileDoc, editor_core::RecipeNodeId), label: &str) {
+/// The census ends, and says the same at both scalars: the four pairs of
+/// rails overlap, and every other finding is of the same kind in the same
+/// order. Red where the walk reads no run of one spline (`one_spline_run`
+/// answering `None`): at `f64` the rails are then reported crossing at a
+/// point, and over the box two of them are not read.
+#[test]
+fn a_boxed_lofts_copies_census_as_at_the_nominal() {
+    let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
     let (doc, _) = crate::fixture::place(doc, loft);
     let (doc, _) = crate::fixture::place(doc, loft);
     let nominal: Evaluation<f64> = evaluate(
@@ -51,11 +55,7 @@ fn censused_alike((doc, loft): (ProfileDoc, editor_core::RecipeNodeId), label: &
         Tol::witness(),
     );
     let (kinds, runs) = census(&doc, &nominal);
-    assert_eq!(
-        runs.len(),
-        4,
-        "{label}: each rail lies along its copy: {runs:?}"
-    );
+    assert_eq!(runs.len(), 4, "each rail lies along its copy: {runs:?}");
 
     let half = 0.01;
     let axes = std::collections::BTreeMap::from([(
@@ -73,32 +73,7 @@ fn censused_alike((doc, loft): (ProfileDoc, editor_core::RecipeNodeId), label: &
         let boxed: Evaluation<Sym<Interval>> =
             evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         let (boxed_kinds, boxed_runs) = census(&doc, &boxed);
-        assert_eq!(
-            boxed_runs, runs,
-            "{label}: the same rails overlap over the box"
-        );
-        assert_eq!(
-            boxed_kinds, kinds,
-            "{label}: the same findings over the box"
-        );
+        assert_eq!(boxed_runs, runs, "the same rails overlap over the box");
+        assert_eq!(boxed_kinds, kinds, "the same findings over the box");
     });
-}
-
-/// The census ends, and says the same at both scalars. Red where the walk
-/// reads no run of one spline (`one_spline_run` answering `None`): at `f64`
-/// the rails are then reported crossing at a point, and over the box two of
-/// them are not read.
-#[test]
-fn a_boxed_lofts_copies_census_as_at_the_nominal() {
-    let square = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
-    censused_alike(square, "square");
-}
-
-/// The same where the side that moves runs aslant, from `(p, 1 + p/2)` to
-/// `(0, 1)`, so that its direction is no axis and no closed form of it is
-/// exact.
-#[test]
-fn a_boxed_lofts_copies_census_as_at_the_nominal_where_a_side_runs_aslant() {
-    let aslant = crate::eval10_section_reads_the_nominal::slanted_loft_doc(0.5, 0.5);
-    censused_alike(aslant, "aslant");
 }

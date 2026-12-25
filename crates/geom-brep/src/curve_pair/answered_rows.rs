@@ -419,6 +419,28 @@ fn an_end_answers_for_the_crossing_joined_to_it_as_the_closed_form_does() {
     }
 }
 
+/// **A witness beside an end finds that end's meeting, and no second one**: a
+/// line starts beside the middle of the spline that it crosses further on, so
+/// the middle is within the zero of the line too. Red where the witness is
+/// polished to the crossing without asking the end, which lists both and
+/// refuses.
+#[test]
+fn a_witness_beside_an_end_is_that_ends_meeting() {
+    for slope in [1e-2, 1e-3] {
+        let root = 0.9 * ZERO / slope;
+        for middle in [0.0, 0.3 * root, 0.5 * root] {
+            let xs = [-0.2, 2.0 * middle - 0.055, 0.31];
+            let label = format!("slope {slope:e}, middle at {middle:e}");
+            for met in answers(&[along_x(0.0, 0.25), straight(slope, root, xs)], &label) {
+                assert!(
+                    matches!(met.as_deref(), Some([(0.0, _, false)])),
+                    "{label}: the line's start alone: {met:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **Two ends named to meet where their curves are apart answer for nothing
 /// past them.** Each carrier's own end stands off the corner it is named at, on
 /// either side of it, and the two cross further on: apart by more than the
