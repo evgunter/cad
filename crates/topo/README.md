@@ -1141,10 +1141,10 @@ there stays, and its run with it.
 
 *Not yet:*
 
-- **A cap on a torus** whose outline is one closed curve with no vertex
-  keeps the cuts that its authors wrote, though it does not wind. The
-  Boolean cannot section such a cap round its middle, and a second cut
-  starts from the edges that stay
+- **A wall on a torus** keeps the cuts that its authors wrote, though it
+  does not wind. Nearly any face there can hold a section that crosses no
+  edge, a small oval on the ring's outside. The Boolean has no way into one
+  but the edges that stay
   (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
 - **Two members' walls that meet along a full rim** stay two faces, though
   no author wrote the rim as a cut
