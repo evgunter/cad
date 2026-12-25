@@ -86,6 +86,12 @@ start), `ray_walk.rs:554` and `:576` and `solid_contain.rs:2982` are sound by
 the same arguments. A place not shown past the cluster is read, which can only
 set the ray aside. That reading is not among what the ray then rests on.
 
+`region.rs`'s `decided_clear`, with `Places::passes` and `one_side_along`, drops
+an undecided reading in the same way, and reads as sound: past an edge not
+shown clear its crossing is read, and past a path not shown to pass a placed
+point another path is, and each states the same side. A face that no path
+answers refuses without them, so with no cue to split.
+
 **`first_road`** (`curve_pair/pose.rs`) is a one-sided door of its own: it keeps
 a yes, and drops an undecided reading whole. Of its other callers `held_off`,
 `spans_apart`, `past`, `one_stretch`, `an_end_answers`, `way_out` and
@@ -103,8 +109,13 @@ and a no offers one, which has to come to the meeting already found.
 - **`is_whole`**: two segments end to end, leaning by about ε. The box and its
   middle say `shared: None`, a member `Some(Same)`; the meeting at the end is
   the same. `curve_face.rs:765` hands it on as `WithEdge::one_curve`, which
-  `topo/src/boolean/overlap.rs:816, 824, 841` reads. **Not followed to a body.**
-- **`walk_kept`**: the point is 10 to 11 ε off, and is clear. No answer is wrong.
+  `topo/src/boolean/overlap.rs:816, 824, 841` reads. **Followed: no body was found to differ**, and `first_road` has its own
+  row, `a-second-one-sided-door-in-the-pair-poses-drops-the-reading-that-tells-one-line-from-two`.
+- **`walk_kept`**: the point is 10 to 11 ε off, and is clear. No answer is wrong:
+  the member that refuses has the weaker reading, and could halve as the box does.
+  PR 10499's review rows draw this walk too, and pass over it: their spans do
+  not move, so no piece's reach straddles ε. Its `line_patch` row does not count
+  a member that refuses.
 
 ## The door, proposed
 
@@ -137,3 +148,11 @@ corpus and the pinned drives have to be counted before and after.
 **What it does not do**: it cannot check that a `prunes` is true. The harness
 can (`test_support::members`), so each `prunes` whose reason is not a proof
 should have a draw beside it, at boxes that straddle the test.
+
+**Beside the ladders lane's note** (a frame remembers that a one-sided test in it
+was undecided, and a ladder over a box does not answer past such a rung). The
+four unsafe sites, `passes`, `is_whole`, `walk_kept`'s reach and `EndOff`, are
+each **a single road**: the answer comes from the frame that holds the test, and
+no ladder passes it. The note reaches none of them. No ladder is found unsafe
+here, and that lane met no rung that held one in 2,440. So the type at the call
+is the cure, and the smaller one; the note would guard ladders to come.
