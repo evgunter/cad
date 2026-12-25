@@ -984,12 +984,14 @@ pub(crate) fn key_words<T: Decide>(
         }
         let role = node.seat_role(seat);
         // A plain read's and a plain selection's key is upstream's and
-        // the names'; a pose's reads, a role and a member read say more.
-        let member = doc
-            .selection(var)
-            .is_some_and(|select| doc.selected_body(select).is_indexed())
-            || doc.through_sources(var).is_indexed();
-        if role.is_none() && !member && doc.var(var).and_then(|held| held.def().pose()).is_none() {
+        // the names'; a pose's reads, a role, a member read and a read
+        // of a picked piece say more.
+        let body = match doc.selection(var) {
+            Some(select) => doc.selected_body(select),
+            None => doc.through_sources(var),
+        };
+        let part = body.is_indexed() || doc.pick(body.read).is_some();
+        if role.is_none() && !part && doc.var(var).and_then(|held| held.def().pose()).is_none() {
             continue;
         }
         // The read's ports are the node's upstream for this read, each
@@ -1102,10 +1104,11 @@ fn walk<T: Decide>(
                 })?;
                 out.push(PoseWord::Count(value as u64));
             }
-            // A selection in a pick is in that piece: its path keys it.
-            if let Some(pick) = doc.pick(body.read) {
-                out.push(PoseWord::Count(pick.of.len() as u64));
-                out.extend(pick.of.iter().map(|step| PoseWord::Count(step.0.digest())));
+            // A selection in a pick is in that piece: its whole path keys
+            // it, an inner pick's steps among them.
+            if let Some((_, path)) = doc.pick_path(body.read) {
+                out.push(PoseWord::Count(path.len() as u64));
+                out.extend(path.iter().map(|step| PoseWord::Count(step.0.digest())));
             }
             out.push(PoseWord::Count(select.names.len() as u64));
             out.extend(select.names.iter().cloned().map(PoseWord::Name));
@@ -1143,6 +1146,19 @@ fn walk<T: Decide>(
                     env.turns.get(&scalar).copied(),
                 ));
             }
+        }
+        // A picked piece is that piece: its whole path keys it, after a
+        // count of no index values, which a member read never has.
+        Some(VarDef::Source(_) | VarDef::Pick(_))
+            if doc.pick(doc.through_sources(var).read).is_some() =>
+        {
+            let path = doc
+                .pick_path(doc.through_sources(var).read)
+                .map_or_else(Vec::new, |(_, path)| path);
+            out.push(PoseWord::Tag(w::SOURCE));
+            out.push(PoseWord::Count(0));
+            out.push(PoseWord::Count(path.len() as u64));
+            out.extend(path.iter().map(|step| PoseWord::Count(step.0.digest())));
         }
         // A source of a member is that member: its index values key it.
         Some(VarDef::Source(_)) if doc.through_sources(var).is_indexed() => {
