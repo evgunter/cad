@@ -17,3 +17,6 @@ Found by the review of PR 10530 in the app. A family `P` is split member by memb
 - The split takes each member's place in every list, as a cut does (`lists_keep_their_entries::each_member_cut_takes_the_familys_place`).
 - The two readers that the review named, `world::copy_source` and `nodes::spelled_body`, read a half by its member.
 - Two more read one so now: a group no longer lists a half that a feature took (`product_group::halves_of_a_family_with_one_taken_join_as_what_is_drawn`), and a picked half's face resolves in the panel, which the app showed and no row did.
+- A boolean seat reads a half picked on one member as that member's, `split.above[i]`, where nothing shows the split whole, as it does any family's member (`combine_ops::a_pick_on_a_members_half_reads_that_half_of_that_member`).
+
+**Left**: a fillet, a chamfer or a shell of a picked half is refused, as it is for a split of one body (`a-blend-or-a-shell-of-one-half-of-a-split-is-refused`).
