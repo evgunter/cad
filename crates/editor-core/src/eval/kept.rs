@@ -20,12 +20,20 @@
 //! what the oldest committed run used. Two things never go, however large:
 //! what the newest run used, and what the last committed run that finished
 //! before it used, which is where an undo goes.
+//!
+//! **A trial is beside the document's runs, and none of them**
+//! ([`RunOf::Trial`]). It takes what they made and they take what it made.
+//! But it is never the newest, so it moves nothing that never goes; and it
+//! has a place of its own among a node's versions, so that no run of the
+//! document waits for one. What it alone made goes after the previews until
+//! a run that began after it has ended, so that a press finds it, and before
+//! anything else from then on.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// How many versions of one node are worked out at once: the newest, and one
-/// that it replaced.
+/// How many versions of one node are worked out at once for the document's
+/// runs: the newest, and one that it replaced. A trial's may be one more.
 const AT_ONCE: usize = 2;
 
 /// **Whether a run is of a state that a person can go back to**: what a
@@ -36,6 +44,8 @@ pub enum RunOf {
     Committed,
     /// One on the way to another, as in a drag.
     Preview,
+    /// None of the document's yet: an act tried before it is pressed.
+    Trial,
 }
 
 /// **What a run that waits leaves behind**: called when the node it waits
@@ -65,13 +75,18 @@ struct Version<K, V> {
 }
 
 /// Which runs used a result.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Uses {
-    /// The last that did.
-    last: u64,
+    /// The document's last run that did, `None` where trials alone have.
+    last: Option<u64>,
     /// The last committed one.
     committed: Option<u64>,
+    /// The last trial that did.
+    trial: Option<Trial>,
 }
+
+/// A trial: the newest run there was as it began, and its own number.
+type Trial = (u64, u64);
 
 /// A result being worked out, by its key, and who will use it: the run
 /// whose step makes it, and those that wait for it.
@@ -95,6 +110,10 @@ struct Store<N, K, V> {
     /// the last that finished.
     before: Option<u64>,
     finished: Option<u64>,
+    /// The last run of the document that ended, finished or not.
+    ended: u64,
+    /// How many trials there were.
+    trials: u64,
 }
 
 /// **The results of one document's nodes** (module docs): a handle, whose
@@ -116,8 +135,9 @@ impl<N, K, V> Clone for Kept<N, K, V> {
 /// **One run over the store**, which is trimmed as the run ends.
 pub(crate) struct Run<N: Ord + Clone, K: Eq, V> {
     kept: Kept<N, K, V>,
-    at: u64,
     state: RunOf,
+    /// What it alone used.
+    uses: Uses,
 }
 
 /// What a run is told of a result it asks for.
@@ -160,6 +180,8 @@ impl<N: Ord + Clone, K: Eq, V> Kept<N, K, V> {
                 newest: 0,
                 before: None,
                 finished: None,
+                ended: 0,
+                trials: 0,
             })),
             weigh,
         }
@@ -170,15 +192,25 @@ impl<N: Ord + Clone, K: Eq, V> Kept<N, K, V> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Begins a run, which is from now on the newest.
+    /// Begins a run, which is from now on the newest, but for a trial, which
+    /// is beside that one.
     pub(crate) fn run(&self, state: RunOf) -> Run<N, K, V> {
         let mut store = self.lock();
-        store.newest += 1;
-        store.before = store.finished;
+        if state == RunOf::Trial {
+            store.trials += 1;
+        } else {
+            store.newest += 1;
+            store.before = store.finished;
+        }
+        let uses = Uses {
+            last: (state != RunOf::Trial).then_some(store.newest),
+            committed: (state == RunOf::Committed).then_some(store.newest),
+            trial: (state == RunOf::Trial).then_some((store.newest, store.trials)),
+        };
         Run {
             kept: self.clone(),
-            at: store.newest,
             state,
+            uses,
         }
     }
 
@@ -208,18 +240,17 @@ impl<N: Ord, K, V> Store<N, K, V> {
         if size <= self.most {
             return;
         }
-        let (newest, before) = (self.newest, self.before);
-        // What a preview alone used sorts before what a committed run did.
-        let mut going: Vec<(Option<u64>, u64, &[(usize, usize)])> = (self.nodes.values())
+        let (newest, before, ended) = (self.newest, self.before, self.ended);
+        let mut going: Vec<(Goes, &[(usize, usize)])> = (self.nodes.values())
             .flat_map(|node| &node.held)
-            .filter(|v| !v.stays(newest, before))
-            .map(|v| (v.uses.committed, v.uses.last, &*v.holds))
+            .filter(|v| !v.uses.stay(newest, before))
+            .map(|v| (v.uses.go(ended), &*v.holds))
             .collect();
         going.sort_unstable();
         // Whole runs go: what one run used is used together.
         let mut past = None;
-        for (committed, used, holds) in going {
-            if size <= self.most && past != Some((committed, used)) {
+        for (goes, holds) in going {
+            if size <= self.most && past != Some(goes) {
                 break;
             }
             for (at, _) in holds {
@@ -230,12 +261,12 @@ impl<N: Ord, K, V> Store<N, K, V> {
                     }
                 }
             }
-            past = Some((committed, used));
+            past = Some(goes);
         }
         let Some(past) = past else { return };
         for node in self.nodes.values_mut() {
             node.held
-                .retain(|v| v.stays(newest, before) || (v.uses.committed, v.uses.last) > past);
+                .retain(|v| v.uses.stay(newest, before) || v.uses.go(ended) > past);
         }
         self.nodes
             .retain(|_, node| !node.held.is_empty() || !node.working.is_empty());
@@ -251,39 +282,61 @@ impl<K: Eq, V> Node<K, V> {
         }
     }
 
-    /// The result under `key` that `serves`, used by the run `at`.
-    fn serve(
-        &mut self,
-        key: &K,
-        serves: impl Fn(&V) -> bool,
-        (at, state): (u64, RunOf),
-    ) -> Option<Arc<V>> {
+    /// Whether a run of `state` may start one more version beside those being
+    /// worked out. What a run of the document waits for counts as its own,
+    /// whoever began it.
+    fn has_room(&self, state: RunOf) -> bool {
+        let documents = (self.working.iter())
+            .filter(|work| work.uses.last.is_some())
+            .count();
+        match state {
+            RunOf::Committed | RunOf::Preview => documents < AT_ONCE,
+            RunOf::Trial => documents == self.working.len() && documents <= AT_ONCE,
+        }
+    }
+
+    /// The result under `key` that `serves`, used by `run`.
+    fn serve(&mut self, key: &K, serves: impl Fn(&V) -> bool, run: Uses) -> Option<Arc<V>> {
         let version = (self.held.iter_mut())
             .find(|version| *version.key == *key && serves(&version.value))?;
-        version.uses.by(at, state);
+        version.uses.by(run);
         Some(Arc::clone(&version.value))
     }
 }
 
-impl<K, V> Version<K, V> {
-    /// Whether it never goes.
-    fn stays(&self, newest: u64, before: Option<u64>) -> bool {
-        self.uses.last == newest || (before.is_some() && self.uses.committed >= before)
-    }
+/// When a result goes, the least first, and with the run it is written with.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Goes {
+    /// What trials alone used, where a run that began after them has ended:
+    /// the act was not pressed, or was, and this is what the press left.
+    TrialGoneBy(Trial),
+    /// What previews used, at the last that did.
+    Preview(u64),
+    /// What trials alone used, that the next run may yet ask for.
+    Trial(Trial),
+    /// What a committed run used, at the last one, and the last run at all.
+    Committed(u64, u64),
 }
 
 impl Uses {
-    fn of(at: u64, state: RunOf) -> Self {
-        Self {
-            last: at,
-            committed: (state == RunOf::Committed).then_some(at),
-        }
+    fn by(&mut self, run: Self) {
+        self.last = self.last.max(run.last);
+        self.committed = self.committed.max(run.committed);
+        self.trial = self.trial.max(run.trial);
     }
 
-    fn by(&mut self, at: u64, state: RunOf) {
-        self.last = self.last.max(at);
-        if state == RunOf::Committed {
-            self.committed = self.committed.max(Some(at));
+    /// Whether what they used never goes.
+    fn stay(self, newest: u64, before: Option<u64>) -> bool {
+        self.last == Some(newest) || (before.is_some() && self.committed >= before)
+    }
+
+    fn go(self, ended: u64) -> Goes {
+        match (self.committed, self.last, self.trial) {
+            (Some(committed), last, _) => Goes::Committed(committed, last.unwrap_or(committed)),
+            (None, Some(last), _) => Goes::Preview(last),
+            (None, None, Some(trial)) if trial.0 >= ended => Goes::Trial(trial),
+            (None, None, Some(trial)) => Goes::TrialGoneBy(trial),
+            (None, None, None) => unreachable!("some run made it"),
         }
     }
 }
@@ -303,22 +356,22 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
     ) -> Asked<N, K, V> {
         let mut store = self.kept.lock();
         let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
-        if let Some(value) = slot.serve(&key, serves, (self.at, self.state)) {
+        if let Some(value) = slot.serve(&key, serves, self.uses) {
             return Asked::Held(value);
         }
         if let Some(work) = slot.working.iter_mut().find(|work| *work.key == key) {
-            work.uses.by(self.at, self.state);
+            work.uses.by(self.uses);
             slot.waiting.push(Arc::clone(wake));
             return Asked::Wait(Working::OnIt);
         }
-        if slot.working.len() >= AT_ONCE {
+        if !slot.has_room(self.state) {
             slot.waiting.push(Arc::clone(wake));
             return Asked::Wait(Working::OnOthers);
         }
         let key = Arc::new(key);
         slot.working.push(AtWork {
             key: Arc::clone(&key),
-            uses: Uses::of(self.at, self.state),
+            uses: self.uses,
         });
         Asked::Start(Claim {
             kept: self.kept.clone(),
@@ -334,7 +387,7 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
     pub(crate) fn or_hold(&self, node: &N, key: K, made: impl FnOnce() -> V) -> Arc<V> {
         let mut store = self.kept.lock();
         let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
-        if let Some(value) = slot.serve(&key, |_| true, (self.at, self.state)) {
+        if let Some(value) = slot.serve(&key, |_| true, self.uses) {
             return value;
         }
         let value = Arc::new(made());
@@ -342,7 +395,7 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
             key: Arc::new(key),
             holds: (self.kept.weigh)(&value),
             value: Arc::clone(&value),
-            uses: Uses::of(self.at, self.state),
+            uses: self.uses,
         });
         value
     }
@@ -351,7 +404,7 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
     pub(crate) fn finish(self) {
         let mut store = self.kept.lock();
         if self.state == RunOf::Committed {
-            store.finished = store.finished.max(Some(self.at));
+            store.finished = store.finished.max(self.uses.last);
         }
         // The run's own drop trims.
     }
@@ -359,7 +412,9 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
 
 impl<N: Ord + Clone, K: Eq, V> Drop for Run<N, K, V> {
     fn drop(&mut self) {
-        self.kept.lock().trim();
+        let mut store = self.kept.lock();
+        store.ended = store.ended.max(self.uses.last.unwrap_or(0));
+        store.trim();
     }
 }
 
@@ -605,6 +660,117 @@ mod tests {
         claim.publish(Arc::new(100));
         drop(older);
         assert!(!makes(&newest, "cut", 1, 100));
+    }
+
+    /// **What a trial made serves the press, and until then moves nothing
+    /// that never goes**: a full store keeps the trial's beside the state
+    /// shown, the state before, and none of the drag's previews. The press
+    /// makes nothing again, and an undo after a trial makes nothing. Red if a
+    /// trial is the newest run, or if what it made goes as it ends.
+    #[test]
+    fn what_a_trial_made_serves_the_press() {
+        for pressed in [true, false] {
+            let kept = holding(9);
+            assert!(whole(&kept, RunOf::Committed, 0, 3));
+            for key in 1..10 {
+                assert!(whole(&kept, RunOf::Preview, key, 3));
+            }
+            assert!(whole(&kept, RunOf::Committed, 10, 3));
+            assert!(whole(&kept, RunOf::Trial, 11, 3), "nothing made it yet");
+            assert!(!whole(&kept, RunOf::Trial, 10, 3), "the shown state's");
+            if pressed {
+                assert!(!whole(&kept, RunOf::Committed, 11, 3), "pressed");
+                assert!(!whole(&kept, RunOf::Committed, 10, 3), "undone");
+            } else {
+                assert!(!whole(&kept, RunOf::Committed, 0, 3), "undone");
+            }
+        }
+    }
+
+    /// **What a trial made is there until the press has ended**, though
+    /// another trial, which the press gave up, ends as the press begins and
+    /// the store is full. Red if a trial's results go first as soon as a run
+    /// begins after it.
+    #[test]
+    fn a_press_finds_its_trial_whatever_ends_meanwhile() {
+        let kept = holding(9);
+        for key in 0..5 {
+            assert!(whole(&kept, RunOf::Preview, key, 3));
+        }
+        assert!(whole(&kept, RunOf::Trial, 11, 3));
+        let given_up = kept.run(RunOf::Trial);
+        assert!(makes(&given_up, "cut", 12, 3));
+        let press = kept.run(RunOf::Committed);
+        drop(given_up);
+        assert!(!makes(&press, "cut", 11, 3));
+        press.finish();
+        assert!(!whole(&kept, RunOf::Committed, 11, 3));
+    }
+
+    /// **What an act not pressed left goes first**, once a run has begun
+    /// after the trial, though a preview be older. Within the bound it stays.
+    #[test]
+    fn what_a_trial_left_goes_first() {
+        let kept = holding(9);
+        assert!(whole(&kept, RunOf::Preview, 0, 3));
+        assert!(whole(&kept, RunOf::Trial, 1, 3));
+        assert!(whole(&kept, RunOf::Preview, 2, 3));
+        assert_eq!(kept.held(), 9);
+        assert!(whole(&kept, RunOf::Preview, 3, 3));
+        assert!(!whole(&kept, RunOf::Trial, 0, 3), "the older preview's");
+        assert!(whole(&kept, RunOf::Trial, 1, 3), "the trial's went");
+    }
+
+    /// **Trials beside one state stay within the bound**, the one tried
+    /// first going first and alone.
+    #[test]
+    fn a_trials_results_are_bounded() {
+        let kept = holding(9);
+        assert!(whole(&kept, RunOf::Committed, 0, 3));
+        for key in 1..5 {
+            assert!(whole(&kept, RunOf::Trial, key, 3));
+            assert!(kept.held() <= 9);
+        }
+        for key in [0, 3, 4] {
+            assert!(!whole(&kept, RunOf::Trial, key, 3), "{key}");
+        }
+        assert!(whole(&kept, RunOf::Trial, 1, 3));
+    }
+
+    /// **A trial takes no place that a run of the document needs**: with one
+    /// at work on the node, two versions of the document's still start, and a
+    /// second trial waits. Red if a trial's counts among the document's.
+    #[test]
+    fn a_trial_holds_up_no_run_of_the_document() {
+        let kept = holding(100);
+        let trial = kept.run(RunOf::Trial);
+        let mut claims = vec![trial.ask(&"cut", 0, |_| true, &nobody())];
+        for key in 1..3 {
+            let run = kept.run(RunOf::Preview);
+            claims.push(run.ask(&"cut", key, |_| true, &nobody()));
+        }
+        assert!(claims.iter().all(|asked| matches!(asked, Asked::Start(_))));
+        for (state, key) in [(RunOf::Trial, 3), (RunOf::Preview, 3)] {
+            let asked = kept.run(state).ask(&"cut", key, |_| true, &nobody());
+            assert!(matches!(asked, Asked::Wait(Working::OnOthers)));
+        }
+    }
+
+    /// **A press while its own trial is at work waits for that one**, and is
+    /// handed what it made, past the bound too. Red if it starts a second.
+    #[test]
+    fn a_press_waits_for_its_own_trial() {
+        let kept = holding(1);
+        let trial = kept.run(RunOf::Trial);
+        let Asked::Start(claim) = trial.ask(&"cut", 0, |_| true, &nobody()) else {
+            panic!("nothing holds it")
+        };
+        let press = kept.run(RunOf::Committed);
+        let asked = press.ask(&"cut", 0, |_| true, &nobody());
+        assert!(matches!(asked, Asked::Wait(Working::OnIt)));
+        claim.publish(Arc::new(100));
+        drop(trial);
+        assert!(!makes(&press, "cut", 0, 100));
     }
 
     /// What two results share is counted once, and goes with the later of
