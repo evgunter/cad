@@ -394,6 +394,36 @@ fn a_cut_by_overlapping_pieces_builds_at_interval() {
     );
 }
 
+/// **Copies of a body whose solids overlap are not apart where a solid of
+/// one lies inside a solid of the other alone**: two overlapping blocks and
+/// a small one far off, and the copy that puts the small one in the second
+/// block, clear of every face. Red where the point asked of the copy is
+/// asked of both blocks' faces at once.
+#[test]
+fn a_copy_buried_in_one_of_two_overlapping_solids_is_not_apart() {
+    for flipped in [false, true] {
+        let mut blocks = [
+            [(0.0, 10.0), (0.0, 10.0), (0.0, 10.0)],
+            [(5.0, 15.0), (1.0, 9.0), (1.0, 9.0)],
+        ];
+        if flipped {
+            blocks.reverse();
+        }
+        // Inside each block alone, and inside neither.
+        for (x, buried) in [(12.0, true), (2.0, true), (17.0, false)] {
+            let small = [(100.0 + x, 101.0 + x), (4.0, 5.0), (4.0, 5.0)];
+            let body = bricks(&[blocks[0], blocks[1], small]);
+            let separation = topo::Separation::of(&body, Tol::witness()).unwrap();
+            let at = |x: f64| {
+                geom_core::RigidMotion::translation(geom_core::Vec3::new(x, 0.0, 0.0)).unwrap()
+            };
+            let apart = separation.apart(&[at(0.0), at(-100.0)]);
+            let want = if buried { vec![] } else { vec![(0, 1)] };
+            assert_eq!(apart, want, "x = {x}, flipped {flipped}");
+        }
+    }
+}
+
 /// How the bricks of a scene are drawn.
 #[derive(Clone, Copy, Debug)]
 enum Draw {

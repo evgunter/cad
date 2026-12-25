@@ -51,3 +51,18 @@ ground TALLY's
 `the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean`
 needs before the editor's distribution can retire: retired today, the
 `⊔` cut would refuse like this.
+
+## After `bypiece/boolean-per-solid` (2026-12-25)
+
+- The side − the slab through `x`'s piece alone **builds** (4.65, three
+  solids): its section was placed by a point asked of both pieces at once.
+- A `∩` that holds material inside two overlapping pieces refuses
+  `SolidsOverlap`. It returned that material once, where the rule holds it
+  once with each piece.
+- Still refusing: a tool through both pieces (`JoinDesync`, `Join`), and any
+  cut or union that leaves two crossing outers (`Pieces(Overlapping)`), a
+  tool that reaches neither piece among them.
+
+One run cannot answer for two overlapping pieces: a wall of `t` inside both
+is in the result twice, once with each, and a run keeps each cell of `t`
+once. So the target's side needs a run per operand solid.

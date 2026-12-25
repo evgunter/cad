@@ -480,6 +480,67 @@ fn a_cut_of_the_crossed_bars_is_right_by_piece_and_reports_the_overlap_twice() {
     }
 }
 
+/// **A cut by the `⊔` cuts by the bars' material** (DESIGN
+/// `[coincidence.booleans]`; `crates/topo/README.md`,
+/// `[topo.cut-material]`): a tool of the document reaches the kernel
+/// whole. A block inside one bar alone is cut away whole, and a post
+/// through both bars' tops keeps what stands over the higher one. Red where
+/// a point of the target is asked of both bars' faces at once (a block
+/// inside one bar comes back whole), and where the kernel cuts each bar out
+/// as it stands.
+#[test]
+fn a_cut_by_the_crossed_bars_cuts_by_their_material() {
+    for (what, spans, solids, volume) in [
+        ("in y past x", ((-0.3, 0.3), (1.0, 1.5), 0.5, 0.5), 0, 0.0),
+        (
+            "in y before x",
+            ((-0.3, 0.3), (-1.5, -1.0), 0.5, 0.5),
+            0,
+            0.0,
+        ),
+        ("in x past y", ((1.0, 1.5), (-0.3, 0.3), 0.4, 0.5), 0, 0.0),
+        (
+            "in x before y",
+            ((-1.5, -1.0), (-0.3, 0.3), 0.4, 0.5),
+            0,
+            0.0,
+        ),
+        ("in both", ((-0.3, 0.3), (-0.3, 0.3), 0.4, 0.5), 0, 0.0),
+        // From z 0.5 to 2.5, `y`'s top at 1.25.
+        (
+            "through both tops",
+            ((-0.3, 0.3), (-0.3, 0.3), 0.5, 2.0),
+            1,
+            0.45,
+        ),
+    ] {
+        let (doc, x, _, asm) = crossed("cut-by-crossed-bars");
+        let (doc, t) = block_in(doc, x, spans);
+        let (doc, cut) = boolean(doc, '−', t.into(), asm);
+        let left = crate::blocks::run(&doc);
+        assert_eq!(refusal(&left, cut), None, "{what}: it builds");
+        let left = framed(&left, cut, 0).body();
+        assert_eq!(left.solids().count(), solids, "{what}: the solids left");
+        let held: f64 = solid_volumes(left).iter().sum();
+        assert!((held - volume).abs() < 1e-9, "{what}: {held} is left");
+        assert_eq!(at_interval(&doc, cut, 0), Ok(solids), "{what}, at Interval");
+    }
+}
+
+/// **A cut that leaves the crossing of the bars' skins refuses its
+/// names**: the block `t` about both bars' tops keeps four vertices where
+/// an edge of one bar pierces a side of the other. The kernel builds the
+/// cut (`crates/topo/tests/a_boolean_of_overlapping_solids.rs`), and a
+/// vertex where cells of one operand alone cross has no name yet
+/// (`work/bypiece/a-vertex-where-a-cuts-tool-pieces-cross-has-no-name.md`).
+#[test]
+fn a_cut_leaving_the_crossing_of_the_bars_skins_refuses_its_names() {
+    let (doc, x, _, asm) = crossed("cut-by-crossed-bars");
+    let (doc, t) = block_in(doc, x, T);
+    let (doc, cut) = boolean(doc, '−', t.into(), asm);
+    assert_refused("t − ⊔", &doc, cut, "OneOperandSeam");
+}
+
 /// **A union of the `⊔` with a tool through both bars refuses on a join
 /// desync, and one that reaches one bar builds.** The rule refuses a
 /// `∪` whose added material fuses both overlapping pieces, on the
@@ -644,13 +705,13 @@ fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
 }
 
 /// **A whole-body Boolean of a split side holding both crossed bars
-/// refuses**: the side below x = 0.25 holds one piece of each bar, an
-/// ordinary two-solid body with no `⊔` to distribute over, so the
-/// kernel's Boolean takes it whole. Against `t` every verb refuses
-/// `JoinDesync`; against a tool through `x`'s piece alone it refuses
-/// `SectionLoopMixed`; through `y`'s alone it builds. The tool through
-/// `x` builds against a split side of `x` alone, or of a `⊔` whose bars
-/// are apart. The rule builds the cut and the meet piece by piece (the
+/// refuses where the tool reaches both**: the side below x = 0.25 holds
+/// one piece of each bar, an ordinary two-solid body with no `⊔` to
+/// distribute over, so the kernel's Boolean takes it whole. Against `t`
+/// every verb refuses `JoinDesync`; a cut by a tool through one piece alone
+/// builds piece by piece, as it does against a split side of `x` alone, or
+/// of a `⊔` whose bars are apart. Red where a section of `x`'s face is
+/// placed by a point asked of both pieces at once (`SectionLoopMixed`). The rule builds the cut and the meet piece by piece (the
 /// `∪` is pin 4's). Moves under
 /// `work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`.
 #[test]
@@ -674,7 +735,10 @@ fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
     let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
     let (doc, t) = block_in(doc, x, through_x);
     let (doc, b) = boolean(doc, '−', a, t);
-    assert_refused("side − a tool through x", &doc, b, "SectionLoopMixed");
+    // x's 2.25 less 0.6, in two, and y's 0.75 × 4 whole.
+    let what = "side − a tool through x";
+    let built = assert_built(what, &doc, b, 0, 3, 2.25 - 0.6 + 3.0);
+    assert_volumes(what, &built, &[0.2, 1.45, 3.0]);
 
     let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
     let (doc, t) = block_in(doc, x, ((-1.0, 1.0), (1.2, 1.8), -1.0, 3.0));

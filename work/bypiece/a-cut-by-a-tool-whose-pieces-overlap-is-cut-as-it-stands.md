@@ -2,8 +2,9 @@
 id: a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands
 kind: issue
 title: A cut whose tool is an assembly of overlapping pieces is cut as the tool stands, leaving one solid whose cavity walls cross: silent today, a refusal once the gate asks each solid's embedding
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -40,3 +41,16 @@ the kernel's limit, not the model's.
   door is a signed count, not parity (`solid_contain`'s module doc), so
   a point inside both pieces should read In; the seamed path classifies
   by sections and was not read.
+
+## Closed (2026-12-25, `bypiece/boolean-per-solid`)
+
+**Confirmed by a run, and not only a refusal.** On main a cut by two
+crossing bricks builds one solid of volume 2.405 where 5.752 is right, or
+refuses in the join. The tool's overlapping solids are now united first, as
+its resting ones are (`crates/topo/README.md`, `[topo.cut-material]`): two
+solids with no face record between them are certified apart or judged by
+their own union.
+
+A document's cut whose result keeps a vertex where the pieces' skins cross
+still refuses, in its names:
+`a-vertex-where-a-cuts-tool-pieces-cross-has-no-name`.
