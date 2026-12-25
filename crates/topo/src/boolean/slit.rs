@@ -1798,6 +1798,9 @@ fn pole_beyond<T: Decide>(
     in_band.map_or(Ok(false), Err)
 }
 
+/// An edge and every face it lies in ([`riders`]).
+type Rider<T> = (EdgeKey, Vec<LiesIn<T>>);
+
 /// A face an edge lies in ([`riders`]).
 #[derive(Clone, Copy)]
 struct LiesIn<T> {
@@ -1842,7 +1845,7 @@ fn riders<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     contacts: &ContactRecords,
     band: Band,
-) -> Result<Vec<(EdgeKey, Vec<LiesIn<T>>)>, BooleanError> {
+) -> Result<Vec<Rider<T>>, BooleanError> {
     let vf: BTreeSet<(VertexKey, FaceKey)> = contacts.vertex_face().collect();
     let ve: BTreeSet<(VertexKey, EdgeKey)> = contacts.vertex_edge().collect();
     let ef: BTreeSet<(EdgeKey, FaceKey)> = contacts.edge_face().collect();

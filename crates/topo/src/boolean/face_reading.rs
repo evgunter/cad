@@ -615,18 +615,19 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         else {
             return Ok(OnTheTrim::Apart);
         };
+        let mut found = beside.places();
+        let unread = beside.unread_past_misses()?;
+        let mut searched = Places::none();
+        if unread.is_some() {
+            beside.search(&mut searched);
+        }
         // A member left open beside the end is the end's to decide.
         let open = |why| {
             let in_gap = beside.in_gap(from.at());
             in_gap.map_or_else(|| boundary_why(why), |diag| TrimWhy::End(end, diag))
         };
-        let mut found = beside.places();
-        let unread = beside.unread_past_misses()?;
-        if unread.is_some() {
-            let mut searched = Places::none();
-            beside.search(&mut searched);
-            found.add(searched, band);
-        }
+        let closest = searched.in_gap;
+        found.add(searched, band);
         let from_end = |s: T| (s - from.at()).abs();
         let nearest = found.places.iter().position(|a| {
             let nearer = |b: &OnMember<T, Option<super::reduce::Placed>>| {
@@ -660,7 +661,14 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             return Ok(OnTheTrim::Unread(why));
         }
         let Some(place) = nearest else {
-            return Ok(unread.map_or(OnTheTrim::Apart, |why| OnTheTrim::Unread(open(why))));
+            // With no place, a member in the gap where the span comes closest to
+            // it is that point's to name.
+            return Ok(unread.map_or(OnTheTrim::Apart, |why| {
+                OnTheTrim::Unread(match open(why) {
+                    end @ TrimWhy::End(..) => end,
+                    member => closest.map_or(member, TrimWhy::InBand),
+                })
+            }));
         };
         let place = beside.placed(place)?;
         match beside.unread_to(&place)? {
@@ -846,6 +854,9 @@ struct Places<T: Real> {
     /// Where the span meets the boundary and is not shown to stay on the
     /// surface to there, each with why.
     left_out: Vec<(T, Option<Indeterminate>)>,
+    /// The first closest point of a search that stands in the band's gap of
+    /// the boundary, by its reading.
+    in_gap: Option<Indeterminate>,
 }
 
 impl<T: Decide> Places<T> {
@@ -853,6 +864,7 @@ impl<T: Decide> Places<T> {
         Self {
             places: Vec::new(),
             left_out: Vec::new(),
+            in_gap: None,
         }
     }
 
@@ -1184,8 +1196,16 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
             if self.span.place_param(t, band).ok() != Some(inside) {
                 continue;
             }
-            let Ok(Some(placed)) = self.on_member(p) else {
-                continue;
+            let placed = match self.on_member(p) {
+                Ok(Some(placed)) => placed,
+                Ok(None) => continue,
+                Err(refused) => {
+                    if self.until(t) != Between::Leaves {
+                        let diag = refused.escalated().map(|(_, diag)| diag);
+                        found.in_gap = found.in_gap.or(diag);
+                    }
+                    continue;
+                }
             };
             // On the boundary, but by another point than the pair's.
             if gap_clears((p - edge.carrier().eval(u)).norm(), T::zero(), band) {
