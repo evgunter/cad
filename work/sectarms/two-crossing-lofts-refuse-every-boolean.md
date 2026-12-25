@@ -36,4 +36,42 @@ Joining two curved parts is everyday authoring, so the row is P0.
   its own (`ClassCarrier::Fitted`,
   `crates/geom-brep/src/pair_section/spline_implicit/cells.rs`).
 
-The stops behind this one are being traced.
+## The stops behind it
+
+Traced on main `51bf6355a1` at 1e-9, 1e-6 and 1.37e-12, stepping past each
+in a scratch build that is not on any branch.
+
+1. **No carried section** (above).
+2. **The guard refuses a held pair.** The section table is keyed by the
+   surfaces, and the rows and corners two walls share are known per face
+   pair, so `ops::pair_verdict` (`crates/topo/src/boolean/ops.rs`) refuses
+   `ClassificationInvariant` when the table holds a spline pair.
+3. **A held side is read as wide as its wall.** `ssi::enclose`'s `inside`
+   (`crates/geom-brep/src/ssi/enclose.rs`) leaves a window of zero width
+   uncut, so a side's derivative is hulled over the whole span, no root on
+   it isolates, and a clean crossing refuses `PairTangency::Boundary`. Seen
+   on the tilted barrel pair and the prism pair, at every ε. The guard's
+   own reading meets it on main.
+4. **A crossing on a side of each wall at once refuses**
+   `PairTangency::Boundary`: no face of the product isolates it. Two equal
+   sketch planes put the walls' bottom rims in one plane, so two lofts drawn
+   on one plane refuse (three poses of three, at 1e-9; what is behind the
+   refusal is not traced), and so does a pipe drilled square through a pipe
+   with their seams in line (at every ε).
+5. **A tube box cut through its own edge.** Two charts that run at one rate
+   along the section get boxes with equal pads, so the section leaves each
+   box through the edge of two of its faces, and the at-rest certificate
+   refuses `TubeNotOneArc`. Seen on the shifted barrel pair at 1.37e-12
+   only.
+
+At 1e-6 three of those poses refuse in the crossing stage, before any
+section is asked: the tilted cylinder pair (`CurvedSectorSideUnsupported`,
+margin 2.8e-7), a shallow graze-through (`PierceCurvature`, 6.0e-6) and a
+rod near a barrel's rim (`VertexOnFace`, 7.5e-6). The last two are in the
+band.
+
+With 1 to 3 stepped past, 20 crossing poses build under union, intersect and
+subtract at 1e-9, the six reported ones among them. Eleven intersections
+agree with a sampled volume to within its spread (at most 3e-4 of the
+volume), and at every ε the results add up to the operands within their
+stated pads. No row pins any of this yet.
