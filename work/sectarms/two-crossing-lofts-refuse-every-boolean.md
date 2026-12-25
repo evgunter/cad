@@ -40,17 +40,19 @@ Joining two curved parts is everyday authoring, so the row is P0.
 Traced on main `51bf6355a1` at 1e-9, 1e-6 and 1.37e-12, stepping past each
 in a scratch build that is not on any branch.
 
-1. **No carried section** (above).
-2. **The guard refuses a held pair.** The section table is keyed by the
-   surfaces, and the rows and corners two walls share are known per face
-   pair, so `ops::pair_verdict` (`crates/topo/src/boolean/ops.rs`) refuses
-   `ClassificationInvariant` when the table holds a spline pair.
+1. **No carried section** (above). *Lifted* 2026-12-25: the pair is
+   carried on its cells.
+2. **The guard refuses a held pair.** *Lifted* 2026-12-25: the rows and
+   corners two walls share are facts of the walls, so the section table
+   (`crates/topo/src/boolean/section_table.rs`, `hold_splines`) gathers
+   them over every face pair on the two and keeps its key, the surfaces.
+   The guard and the join read the one section.
 3. **A held side is read as wide as its wall.** `ssi::enclose`'s `inside`
    (`crates/geom-brep/src/ssi/enclose.rs`) leaves a window of zero width
    uncut, so a side's derivative is hulled over the whole span, no root on
    it isolates, and a clean crossing refuses `PairTangency::Boundary`. Seen
    on the tilted barrel pair and the prism pair, at every ε. The guard's
-   own reading meets it on main.
+   own reading meets it on main. *Lifted* 2026-12-25 (PR 10921).
 4. **A crossing on a side of each wall at once refuses**
    `PairTangency::Boundary`: no face of the product isolates it. Two equal
    sketch planes put the walls' bottom rims in one plane, so two lofts drawn

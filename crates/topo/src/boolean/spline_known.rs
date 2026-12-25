@@ -656,6 +656,48 @@ mod known_row_rows {
         assert_eq!((ab.rows.len(), ba.rows.len()), (1, 1), "the rim at z = 1");
     }
 
+    /// **A wall's faces hand in one row for the run they share**: two faces
+    /// on the ring over `[0, 1]`, one below the other, against a face on the
+    /// ring above. The rim at `z = 1` is the upper face's edge and the
+    /// other wall's, and it is one row whichever face pair is asked first,
+    /// and asked again. Red where a run handed in by one face pair is handed
+    /// in again by the next.
+    #[test]
+    fn two_faces_on_one_wall_hand_in_the_run_they_share_once() {
+        let faces = [(0.0, 0.5), (0.5, 1.0)].map(|face| sheet_over(face, (0.0, 1.0)));
+        let (b, g, sg) = sheet_over((1.0, 2.0), (1.0, 2.0));
+        for order in [[0, 1], [1, 0], [1, 1]] {
+            let mut known = super::Known::default();
+            for k in order {
+                let (a, f, sf) = &faces[k];
+                super::share(&mut known, (a, *f, sf), (&b, g, &sg), &[], band()).expect("shared");
+            }
+            assert_eq!(known.pair().rows.len(), 1, "faces {order:?}");
+        }
+    }
+
+    /// **The section table keeps the refusal of a row it could not hand
+    /// in**, for the guard to return, and hands in the rest. Red where the
+    /// row is left out with no word.
+    #[test]
+    fn the_table_keeps_the_refusal_of_a_row_that_does_not_certify() {
+        use crate::boolean::section_table::SectionTable;
+        for (push, refused) in [(0.0, false), (in_band_push(), true)] {
+            let (a, f, sf) = sheet(0.0);
+            let (b, g, sg) = sheet(push);
+            let key = |body: &Body<f64>, face| body.get_face(face).unwrap().surface;
+            let mut reader = SectionTable::reader(None, None, band());
+            reader.hold_splines((&a, f, key(&a, f), &sf), (&b, g, key(&b, g), &sg), &[]);
+            let table = reader.finish();
+            let kept = table.uncertified((&a, f), (&b, g));
+            assert_eq!(
+                matches!(kept, Some(BooleanError::KnownRowUncertified { .. })),
+                refused,
+                "pushed {push:e}: {kept:?}"
+            );
+        }
+    }
+
     /// The refusal's standing is its payload's: a certificate that read
     /// the rim in band ranks by its margin, which a tighter tolerance may
     /// decide, not a limit no tolerance moves.
