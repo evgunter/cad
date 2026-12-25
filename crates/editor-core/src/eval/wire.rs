@@ -63,6 +63,9 @@ pub(crate) struct OpOut<T: topo::AtRestPolicy + Decide> {
     pub coincidences: Arc<[crate::coincide::NamedCoincidence]>,
     /// A placement's solved motion (`NodeValue::motion`).
     pub motion: Option<RigidMotion<T>>,
+    /// The least work factor at which the op would have answered
+    /// (`NodeValue::need`).
+    pub need: geom_core::WorkNeed,
 }
 
 impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
@@ -74,6 +77,7 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
             carry: super::Carry::default(),
             coincidences: Arc::new([]),
             motion: None,
+            need: geom_core::WorkNeed::ONE,
         }
     }
 
@@ -175,6 +179,11 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
     ) -> Result<Self, NodeErrorKind> {
         let named = crate::coincide::name_rows(rows, inputs).map_err(NodeErrorKind::Naming)?;
         Ok(self.with_coincidences(named))
+    }
+
+    /// This output, whose op needed `need` of its caps.
+    fn needing(self, need: geom_core::WorkNeed) -> Self {
+        Self { need, ..self }
     }
 
     /// This output carrying `carry` from its source ([`super::Carry::copied`]).
@@ -1437,6 +1446,7 @@ where
         &crate::coincide::CitedInput::Part(*doc_ref),
         tol,
     )
+    .map(|copy| copy.needing(part.need))
 }
 
 /// **A placement's copy of one body** (D10 `[placement.placement]`):
@@ -3060,7 +3070,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = built
         .run_shell(&body, tol, allowance, door)
         .map_err(verb_refused)?;
-    let body = out.body;
+    let (body, need) = (out.body, out.need);
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
@@ -3070,6 +3080,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         )),
         table,
     )
+    .needing(need)
     .holding(
         super::Citing::Own,
         vec![crate::coincide::CitedInput::Read(target_read)],

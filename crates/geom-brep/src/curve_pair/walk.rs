@@ -117,7 +117,7 @@ use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, proved, straddle,
+    Answer, Answered, AttemptEnd, Pick, Says, decide, decide_reported, proved, steer, straddle,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
@@ -447,9 +447,9 @@ fn surely<N: geom_core::decision::Names, T: Decide>(
 /// the ring of another already found**, which takes it unread
 /// (`Found::read_with`), and there this bound is what holds the place near
 /// the pieces it was polished from
-/// (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+/// (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 ///
-/// A heuristic's choice ([`geom_core::k_stats::choose`], ledger row F35),
+/// A choice of the search ([`geom_core::k_stats::steer`], ledger row F35),
 /// not a `<`, because an enclosure that straddles it is neither taken nor
 /// dropped by a `<`. **At a tie the step is dropped**, which moves the
 /// place no further. A point both steps are dropped at is left where it
@@ -457,7 +457,7 @@ fn surely<N: geom_core::decision::Names, T: Decide>(
 /// premise is proved, so an unproved premise escalates the Off rather than
 /// losing a meeting.
 fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
-    match choose(
+    match steer(
         PairWalkRead::PolishStep,
         Margin::of(slack * T::from_f64(16.0) - moved),
         "F35",
@@ -823,10 +823,10 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
         return (u, read);
     }
     let (t0, t1) = span.params();
-    // A choice between two sound places, the ends' parameters: either
-    // anchors a window the pair's own readings decide, and the ring and
+    // Which end anchors the window (ledger row F46). The pair's own
+    // readings decide what holds about it, at every member, and the ring and
     // the window refuse what a far anchor leaves undecided.
-    let nearer_first = choose(
+    let nearer_first = steer(
         PairWalkRead::NearerEnd,
         Margin::of((u - t1).abs() - (u - t0).abs()),
         "F46",
@@ -854,7 +854,7 @@ fn read_polished<T: geom::StoresFoot>(
     found: &mut Found<T>,
     (ra, pa): (&Read<'_, '_, T>, Piece<T>),
     (rb, pb): (&Read<'_, '_, T>, Piece<T>),
-    (s, t): (T, T),
+    [s, t]: [T; 2],
     band: Band,
 ) {
     let ((s, on_a), (t, on_b)) = (at_end(ra.span, s, band), at_end(rb.span, t, band));
@@ -897,7 +897,7 @@ mod stop_log {
             .unwrap_or_default()
     }
 
-    pub(super) fn record<T: Decide>(pa: Piece<T>, pb: Piece<T>, (s, t): (T, T)) {
+    pub(super) fn record<T: Decide>(pa: Piece<T>, pb: Piece<T>, [s, t]: [T; 2]) {
         // The rows run at `f64`, whose value its `Debug` spells; another
         // scalar logs its enclosure's middle, or NaN.
         let mid = |x: T| {
@@ -1680,13 +1680,14 @@ fn walked<T: geom::StoresFoot>(
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-                let polished = super::polish::pair_held(
-                    |s| ra.curve().ders1(s),
-                    |t| rb.curve().ders1(t),
+                let slack = slack.without_tangent();
+                let polished = super::tangent::closest_pair(
+                    (a, b),
                     (ma, mb),
                     |m| step_taken(m, slack),
                     (hold(a), hold(b)),
                 );
+                let polished = super::tangent::placed(polished);
                 #[cfg(test)]
                 stop_log::record(pa, pb, polished);
                 read_polished(&mut found, (&ra, pa), (&rb, pb), polished, band);
@@ -2059,7 +2060,7 @@ mod tests {
             &mut found,
             (&ra, Piece::whole(a.params())),
             (&rb, Piece::whole(b.params())),
-            (c(0.5), c(0.0)),
+            [c(0.5), c(0.0)],
             band,
         );
         let [m] = found.points.as_slice() else {
@@ -2118,7 +2119,7 @@ mod tests {
             &mut found,
             (&ra, Piece::whole(span.params())),
             (&rb, Piece::whole(other.params())),
-            (0.75, 0.0),
+            [0.75, 0.0],
             band,
         );
         assert!(

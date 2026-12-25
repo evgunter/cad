@@ -2621,6 +2621,9 @@ class Node:
         a literal in the node's `shell_thickness` slot, moved by
         `DocEdit.set_param`; a designation that has come to denote the
         wrong face is repaired by `DocEdit.rebind`.
+
+        A wall that has no exact offset is fitted, and `evaluate`'s
+        `work_factor=` multiplies the two caps of that fit.
         """
 
     @staticmethod
@@ -6271,9 +6274,13 @@ class StructureNormalization:
     it: `coaxial`, `tangent` or `axis_normal`; `face` the surface
     record's entity id), `vertex_built`'s, how far the build moved a
     vertex from its printed point, whose `face` is then the
-    `VERTEX_POINT`'s entity id, and `carrier_built`'s, how far the printed
-    carrier stands off the one the build constructed, whose `face` is the
-    `EDGE_CURVE`'s), each `None` on the other arms —
+    `VERTEX_POINT`'s entity id, and `carrier_built`'s, how far apart the
+    printed carrier and the built edge stand, whose `face` is the
+    `EDGE_CURVE`'s: a bound on how far the printed one stands off the
+    built, or a distance the built edge is proved to run off the printed,
+    whichever is more, so it says no direction; the bound may overstate
+    by up to the file's uncertainty, or the run's tolerance where that is
+    more), each `None` on the other arms —
     present on every row, so a read never raises and a caller never has
     to branch on `kind` first. On `placement_re_minted`, `face` is the
     transformation's entity id, the row naming no face."""
@@ -7161,6 +7168,28 @@ class Evaluation:
         part count 1; a part that instantiates a part counts here too.
         Zero without a resolver: nothing crosses. Zero, too, when every
         instance was a memo hit: a reused node never asks."""
+    def needed_work_factor(self, node: Optional[NodeId] = None) -> int:
+        """The least `evaluate(work_factor=)` at which every answer this
+        run holds would have been given, 1 for almost every document.
+        The document records no factor, so this is what to open it at
+        again.
+
+        It is of answers alone: a node that refused adds nothing, and
+        `EvaluationError.capped` says whether a larger factor may answer
+        it. So it depends on the run's own factor, since a larger one may
+        answer more, and on a `prior`, whose answers this run keeps
+        whatever factor they were made at.
+
+        With `node` it is that node's own, and none of what the node
+        reads. While the node has a value it depends on neither. An
+        instance's is what its part's whole run needed, since the
+        instance holds that run's findings too, so it depends on what the
+        part's run answered. A node with no value raises
+        `EvaluationError`, as `value` does.
+
+        Below the need some answer is refused, and that refusal may name
+        no factor: its `capped` is `None` where the search had stopped
+        narrowing in its last round."""
     @property
     def canceled(self) -> bool:
         """Whether this run was CANCELED. The kernel's other stop,
@@ -7298,10 +7327,11 @@ def evaluate(
     has a value, not which. So `prior` may be a run at any factor. What
     it answered is kept, and what it refused is asked again under this
     run's factor. The document does not record the factor, so a saved
-    document that needed 4 needs it stated again. A whole number out of
+    document that needed 4 needs it stated again:
+    `Evaluation.needed_work_factor` says what a run needed. An operation
+    that the factor reaches says so (`Node.shell`). A whole number out of
     range, `0` and `-1` among them, raises `ValueError`, and anything
-    that is no whole number raises `TypeError`, `True` included. Today the caps it reaches are the two of the offset
-    surface's fit, which `shell` runs on a wall that has no exact offset.
+    that is no whole number raises `TypeError`, `True` included.
 
     THE GIL IS RELEASED for the kernel run, which is what makes the
     token reachable rather than decorative: the flag is set by another
