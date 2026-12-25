@@ -284,7 +284,13 @@ impl Verb {
 
     /// [`Self::moves`] along the sides that `run` admits, the others left
     /// standing.
-    fn moves_along(self, o: &Outline, run: &impl Fn(usize) -> bool, size: f64, way: f64) -> f64 {
+    pub(super) fn moves_along(
+        self,
+        o: &Outline,
+        run: &impl Fn(usize) -> bool,
+        size: f64,
+        way: f64,
+    ) -> f64 {
         let whole = area(o, run, 0.0);
         let gap = |g: f64| (whole - area(o, run, way * g)).abs();
         // Both substitutions crowd toward the full offset, where a rim whose

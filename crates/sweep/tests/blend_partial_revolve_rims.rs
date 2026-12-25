@@ -830,10 +830,13 @@ fn a_tongues_round_tip_in_a_hole_blends() {
 }
 
 /// **A sound body is never called unsound**: every edge of a pie-shaped
-/// plate, and the three edges at one end of its arc, are requests the
-/// blend does not build, and the refusal is of the request.
+/// plate, and the three edges at one end of its arc, take a fillet
+/// (`band_round_patch` holds what it leaves), and are requests that a
+/// chamfer does not build
+/// (`work/band/chamfer-over-an-upright-edge-of-a-round-wall-has-no-strip.md`),
+/// where the refusal is of the request.
 #[test]
-fn a_pies_every_edge_refuses_the_request_and_not_the_body() {
+fn a_pies_every_edge_fillets_and_its_chamfer_refuses_the_request() {
     let body = sector((0.0, 1.0), (0.0, FRAC_PI_2), 0.0, 0.5);
     let (at, _) = body.edge_vertices(arcs(&body, 0.5, 1.0)[0]).unwrap();
     let every = topo::query::all_edges(&body);
@@ -847,9 +850,10 @@ fn a_pies_every_edge_refuses_the_request_and_not_the_body() {
         .collect();
     assert_eq!(fan.len(), 3, "the arc's end is a corner of three edges");
     for (what, edges) in [("every edge", every), ("one corner", fan)] {
-        let got = blend(Verb::Fillet, &body, &edges, 0.05).map(|_| ());
+        blend(Verb::Fillet, &body, &edges, 0.05).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let got = blend(Verb::Chamfer, &body, &edges, 0.05).map(|_| ());
         assert!(
-            matches!(got, Err(BlendError::UnsupportedChain { .. })),
+            matches!(got, Err(BlendError::ChamferArmUnsupported { .. })),
             "{what}: got {got:?}"
         );
     }

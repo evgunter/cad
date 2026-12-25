@@ -282,6 +282,35 @@ fn a_teardrops_top_and_tip_run_from_the_tip_to_the_tip() {
     assert!((v - truth).abs() <= w + 1e-10, "bevel: {v}, not {truth}");
 }
 
+/// **One corner of a pie, and nothing else**: the arc, one straight side of
+/// the top and the upright between them, each cut off flat at its far end.
+/// What the ball leaves at the corner beside the two rims is half of what it
+/// leaves at a half disc's two, whose corners are the same.
+#[test]
+fn one_corners_three_edges_are_cut_off_at_their_far_ends() {
+    let r = 0.1;
+    let left = |o: &Outline| inset(o, &|_| true, 0.0).0;
+    let half = outline("half disc");
+    let corner = 0.5 * (left(&half) - Fillet.moves(&half, r, 1.0) - rounded(&half, 1.0, r, 1));
+    let o = outline("pie slice");
+    let (body, _) = whole(&o, 1.0);
+    let body = at_rest(&body, tol());
+    // Its first side runs from the tip to the corner, and its second is the
+    // arc.
+    let at = Point3::new(1.0, 0.0, 1.0);
+    let mut edges = topo::query::all_edges(&body);
+    edges.retain(|&e| {
+        let (s, t) = body.edge_vertices(e).unwrap();
+        [s, t].iter().any(|&v| point(&body, v).distance(at) < 1e-9)
+    });
+    assert_eq!(edges.len(), 3, "FIXTURE: a corner");
+    let truth = left(&o) - Fillet.moves_along(&o, &|i| i < 2, r, 1.0) - corner;
+    for _ in 0..2 {
+        edges.reverse();
+        holds::<f64>("a pie's corner", &body, &edges, (r, 1), truth);
+    }
+}
+
 /// The upright edges that stand where `keep` admits.
 fn uprights(body: &Body<f64>, keep: impl Fn(Point3<f64>) -> bool) -> Vec<EdgeKey> {
     let mut found = edges_where(body, keep);
