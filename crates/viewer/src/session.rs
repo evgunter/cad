@@ -55,6 +55,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
@@ -607,6 +608,10 @@ pub struct DocSession {
     /// here, at rest, and the next request cancels it
     /// ([`DocSession::request_eval`]).
     door: Box<dyn DoorService>,
+    /// **The door's answers, kept from landing to landing**, with all each
+    /// was read off ([`pncad::document::coincide::KeptProofs`]): handed to
+    /// the check seam and to the door's, which share the one store.
+    kept_proofs: KeptProofs,
     /// **The certify seam**: a landing that holds a clearance
     /// requirement has it answered here, at rest, at the certifying
     /// scalar, and the next request cancels it
@@ -1171,6 +1176,18 @@ impl<'a> Current<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
+    /// [`crate::sketch::bends_at_corner`] of this run.
+    pub(crate) fn bends_at(self, corner: (RecipeNodeId, usize)) -> Vec<crate::sketch::CornerBend> {
+        crate::sketch::bends_at_corner(
+            self.doc(),
+            &self.run.evaluation,
+            corner,
+            self.session.notation(),
+            self.session.tol(),
+        )
+        .unwrap_or_default()
+    }
+
     /// The run's standing ([`DocSession::run_standing`]).
     pub fn run_standing(self) -> &'a crate::world::RunStanding {
         &self.run.standing
@@ -1688,6 +1705,7 @@ impl DocSession {
             eval,
             checker: Box::new(InlineChecker::new()),
             door: Box::new(InlineProver::new()),
+            kept_proofs: KeptProofs::default(),
             certifier: Box::new(InlineCertifier::new()),
             ranger: Box::new(InlineRanger::new()),
             range_runs: 0,
@@ -3280,6 +3298,7 @@ impl DocSession {
             generation: run.generation,
             doc: Arc::clone(&run.doc),
             job,
+            kept: self.kept_proofs.clone(),
         });
     }
 
@@ -3341,6 +3360,7 @@ impl DocSession {
             doc: Arc::clone(&doc),
             evaluation: Arc::clone(&evaluation),
             tol: self.tol,
+            kept: self.kept_proofs.clone(),
         });
         // **A clearance is certified at rest**: at `f64` it reads the
         // third state, so the landing owes the certifying scalar's
@@ -5408,6 +5428,9 @@ impl DocSession {
         // document's search stepping.
         self.ranger.stop();
         self.derived = Derived::none();
+        // No undo goes back to the outgoing document. A worker that still
+        // proves it holds the old store, which goes with it.
+        self.kept_proofs = KeptProofs::default();
         self.display.clear();
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).
@@ -5640,6 +5663,7 @@ impl DocSession {
         let node = Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: pncad::document::straight(),
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -5785,7 +5809,7 @@ impl DocSession {
         // of the halves is written: what the slot reads, and what the
         // placements would be re-pointed onto
         // ([`SessionOp::RepointPlacements`]).
-        let whole = takeover.plan.slot.is_some()
+        let whole = takeover.plan.slot_is_the_result()
             || !crate::world::placements_of_read(doc, &target).is_empty();
         Ok(taking_over(takeover, move |run| {
             let split = run.insert(Node::Split {
@@ -6320,7 +6344,7 @@ impl DocSession {
             match output {
                 // Several bodies, the family itself.
                 PatternOutputChoice::Instances => Ok(Wrote {
-                    listed: Results::One(vec![pncad::document::Spell::All(
+                    listed: Results::One(vec![pncad::document::Spell::all(
                         pncad::document::BodyRead::plain(Operand::Node(row)),
                     )]),
                     ..Wrote::one(row)
@@ -8807,7 +8831,7 @@ impl Takeover {
     /// **Re-point every reader to what the action `wrote`** (A10), in the
     /// action that authored it: each `⊔` lists it as the plan says, each
     /// body it became an entry of its own, and the product slot reads
-    /// what is listed, or the `whole` where there is one; and, for the
+    /// what is listed, or the `whole` where that is all it reads; and, for the
     /// accepted re-point alone, each placement of the body copies
     /// `replacement` in its place through the kernel's takeover
     /// (`Recording::take_over`), asked about the `intact` reads beside the
@@ -8830,12 +8854,13 @@ impl Takeover {
             listed,
             intact,
         } = wrote;
+        let alone = self.plan.slot_is_the_result();
         for rewrite in self.plan.lists {
             let members = crate::lists::written(rewrite.pieces, &listed);
             crate::lists::set_list(run, rewrite.list, members)?;
         }
         if let Some(pieces) = self.plan.slot {
-            let listed = match whole {
+            let listed = match whole.filter(|_| alone) {
                 Some(whole) => Results::One(vec![crate::lists::listing(run.doc(), whole.into())]),
                 None => listed,
             };
@@ -10135,7 +10160,8 @@ pub enum Backing {
 ///
 /// The `_` arms, one reason each: `tol` is `Tol(())`, a ZST with
 /// no content to print; `eval`, `checker`, `door`, `certifier` and `ranger` are `dyn`
-/// services and implement no `Debug`; and `display` is not derived from
+/// services and implement no `Debug`; `kept_proofs` is every row's cut of
+/// the document; and `display` is not derived from
 /// the document, is as large as the document's hidden and moved sets, and has its own [`DocSession::display`] door to be
 /// dumped through.
 ///
@@ -10154,6 +10180,7 @@ impl core::fmt::Debug for DocSession {
             eval: _,
             checker: _,
             door: _,
+            kept_proofs: _,
             certifier: _,
             ranger: _,
             range_runs,
@@ -10915,6 +10942,7 @@ mod tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(height),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
