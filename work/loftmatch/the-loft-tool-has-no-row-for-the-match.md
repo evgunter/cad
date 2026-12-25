@@ -2,10 +2,12 @@
 id: the-loft-tool-has-no-row-for-the-match
 kind: issue
 title: the viewer's Loft tool has nowhere to state or show which point of one section joins which of the next
-status: open
+status: review
 opened: 2026-12-22
 priority: P1
 cost: M
+branch: loftmatch/match-row
+pr: 11021
 ---
 
 

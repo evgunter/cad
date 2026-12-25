@@ -26,12 +26,18 @@ The second and third have a rim that is one point. Both build
 match `struts` with two ends at one point.
 
 `wrap` is built for convex outlines in parallel planes
-(`crates/sweep/README.md`, "What `wrap` decides").
+(`crates/sweep/README.md`, "What `wrap` decides"). The Loft tool's
+match row offers it, and fills it in where it builds and "In order" does
+not (`crates/viewer/README.md`, "A loft says how its sections match").
 
 ## Owed
 
 - Sections in planes that are not parallel refuse (`NotParallel`). The
   rule's statement already covers them.
+- The struts of a wrapped loft that matches and is refused for its body (its
+  sections in one plane, say) are in no picture: `Lofted::struts` goes with
+  the body that was not built, so the tool has nothing to draw. The struts of
+  "In order" are drawn there.
 
 ## What the walls refuse with three or more sections
 
