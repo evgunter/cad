@@ -287,6 +287,31 @@ A cylinder is the same all along its ruling. A cone's sections scale
 about its apex, which `F` holds. So the reading holds where the apex is
 off the edge, and the dip then at most doubles, to `z/(2K)`.
 
+*How far out `q` stands is a bound of its own for each verdict*
+(`ChordReach`), since `F` may be a face that ends short of `q`, of the
+same solid or of another.
+
+- *At rest*, `ℓ` is half the lesser of the arc's own clearance and `ρ`.
+  The argument above puts the arc on the empty side of `F`'s whole
+  *plane*, to within the band, so where `F` ends does not matter.
+- *A crossing* needs `q` over `F` itself. The arc falls away as the
+  square of the distance, and its chord as the distance, so a chord drawn
+  in to `F`'s end stands far deeper there than the arc does. A post `2r`
+  wide under the crown of a wide bore would read as in the bore's wall,
+  where the two overlap by `r²/2ρ`, inside the band. So `ℓ` is also at most
+  half the radius about `p` that `F` fills. If `q` is then decidedly
+  behind `F`, it is a point of the one boundary inside the other's
+  material. If instead both the tangent and `q` read zero, the sheet lies on
+  `F` as far as it was read, and there is a crossing only where the two
+  face the same way. The two materials then share what is behind both, and
+  that has thickness, since every other sheet of the edge is held out of
+  the lens.
+- *A crossing that the arc comes back from* has its `q` past the dip, on
+  `F`'s other side. So it is looked for once more, with `q` no farther
+  than where the arc runs level with `F`. There the dip is deepest.
+
+A crossing found only at the first of these is in the band.
+
 ## Causes of a refusal
 
 `TouchUnread` names them all, and its item docs list the shapes. These

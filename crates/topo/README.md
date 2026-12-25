@@ -170,8 +170,16 @@ Everything else is excluded: it refuses `CensusUndecidable`. This
 so some valid shells of several solids are refused
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 A touch inside a sphere's or a cylinder's face has a reading, but no
-body reaches it, because the pair refuses first (same row). Elsewhere
-the touch is refused as unread (`TouchUnread::Curved`).
+body reaches it, because the pair refuses first (same row). **A straight
+edge in a planar face of the other solid is read, though a wall of it is a
+cylinder or cone**: the wall is read as its chord (`src/link/README.md`).
+So a rod that is sunk in a block is found to overlap it where its seam
+lies in the block's top, as where it does not. A rest there is the
+edge's alone, and the wall and the plane still refuse as a pair, since
+they may meet again farther on. Elsewhere the touch is refused as unread
+(`TouchUnread::Curved`). *Not yet*: such an edge along or across an edge
+of the other solid
+(`work/censusread/two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side.md`).
 
 **A record licenses a coincidence, and never a side.** It says that two
 cells touch. It does not say that the materials keep apart, and it

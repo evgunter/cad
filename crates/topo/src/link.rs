@@ -3759,6 +3759,22 @@ pub(crate) struct Ruled<T: Real> {
     pub(crate) clear: T,
 }
 
+/// **How far out a ruled face's arc is read** ([`FaceSector::chord`]),
+/// which is what the reading is good for (`src/link/README.md`, the chord
+/// reading).
+#[derive(Clone, Copy)]
+pub(crate) enum ChordReach<T: Real> {
+    /// The face's own lever, whatever the plane's face covers: where a
+    /// rest is read. A crossing read here may lie past that face.
+    Own,
+    /// No farther than half this, a radius about `p` that the plane's face
+    /// fills: a crossing read here is one of the two faces.
+    Over(T),
+    /// As [`Self::Over`], and no farther than where the arc runs level with
+    /// the plane, its deepest: a crossing that the arc comes back from.
+    Level(T),
+}
+
 /// **A ruled face's chord** ([`FaceSector::chord`]): the sector that
 /// stands in for the face, and the lens between the face and the chord,
 /// as the unit directions square to the edge that bound it (the face's
@@ -3781,9 +3797,9 @@ impl<T: Decide> FaceSector<T> {
     /// The face's parallel circle through `p` leaves it along the face's
     /// tangent `h`, square to the edge, and reaches the face's real point
     /// `q` at the lever `ℓ`, half the lesser of the face's clearance and
-    /// the circle's radius. `q` and the tangent point `p + h·ℓ` are read
-    /// against the plane: both decided alike, or the tangent Zero and `q`
-    /// decided, put the arc on `q`'s side (to within `z/(2K)` of the
+    /// the circle's radius, held in by `reach`. `q` and the tangent point
+    /// `p + h·ℓ` are read against the plane: both decided alike, or the
+    /// tangent Zero and `q` decided, put the arc on `q`'s side (to within `z/(2K)` of the
     /// plane, `z` the band's zero), and the face is read as the
     /// half-plane from the edge through `q`, oriented as the face. Its
     /// ball is the distance from `p` to the carrier's ruling through `q`,
@@ -3792,21 +3808,23 @@ impl<T: Decide> FaceSector<T> {
     /// the cap moves where a crossing is confirmed by a hundredth of the
     /// lever on a cylinder and by the cone's shortfall on a cone; it is
     /// kept as the honest radius, not for a verdict it changes.
-    /// The argument is `crates/topo/README.md`'s (tier 3′, the chord
-    /// reading); it needs every other sheet of the edge outside the lens
-    /// between the arc and the chord, which [`chords_clear`] reads before
+    /// The argument is `src/link/README.md`'s (the chord reading); it needs
+    /// every other sheet of the edge outside the lens between the arc and
+    /// the chord, which [`chords_clear`] reads before
     /// it hands the stand-in out, and a cone's apex outside the edge.
     ///
     /// A face on another carrier, an edge off the carrier's ruling
     /// through `p`, or a cone's apex decidedly inside the edge, is
     /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc decided
     /// to cross the plane short of `q`, [`TouchUnread::InBand`]; the arc
-    /// lying in the plane to `q`, [`TouchUnread::Degenerate`]; a lever
-    /// that is not a positive number, [`TouchUnread::ChordScale`].
+    /// lying in the plane to `q`, [`TouchUnread::Degenerate`] at
+    /// [`ChordReach::Own`] (a crossing takes it for a sheet on the plane); a
+    /// lever that is not a positive number, [`TouchUnread::ChordScale`].
     pub(crate) fn chord(
         face: &Ruled<T>,
         p: Point3<T>,
         plane: Vec3<T>,
+        reach: ChordReach<T>,
         band: Band,
     ) -> Result<RuledChord<T>, TouchUnread> {
         use Sign::{Negative, Positive, Zero};
@@ -3826,7 +3844,18 @@ impl<T: Decide> FaceSector<T> {
         let (along, m0) = (face.along, face.outward);
         let radial = p - centre;
         let rho = radial.norm();
-        let lever = face.clear.min(rho) * T::from_f64(0.5);
+        let own = face.clear.min(rho) * T::from_f64(0.5);
+        let lever = match reach {
+            ChordReach::Own => own,
+            ChordReach::Over(filled) => own.min(filled * T::from_f64(0.5)),
+            ChordReach::Level(filled) => {
+                // The circle runs level with the plane at its two points
+                // farthest off it.
+                let across = (plane - axis.get() * axis.get().dot(plane)).normalize() * rho;
+                let level = (radial - across).norm().min((radial + across).norm());
+                own.min(filled * T::from_f64(0.5)).min(level)
+            }
+        };
         if !geom_core::is_finite_length(lever) || geom_core::is_zero_length(lever, lever) {
             return Err(TouchUnread::ChordScale);
         }
@@ -3874,7 +3903,11 @@ impl<T: Decide> FaceSector<T> {
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
             (Some(Zero), Some(Positive | Negative)) => {}
-            (Some(Zero), Some(Zero)) => return Err(TouchUnread::Degenerate),
+            (Some(Zero), Some(Zero)) => {
+                if matches!(reach, ChordReach::Own) {
+                    return Err(TouchUnread::Degenerate);
+                }
+            }
             _ => return Err(TouchUnread::InBand),
         }
         let u = unit(off(q - p, along));
@@ -4004,6 +4037,11 @@ pub(crate) fn clearance<T: Decide>(
 }
 
 impl<T: Decide> Link<T> {
+    /// The radius about the link's point that its faces' wedges fill.
+    pub(crate) fn filled(&self) -> T {
+        self.ball.ball
+    }
+
     /// **The link at vertex `v` of `body`**: every face around the
     /// vertex, a sector at each place its loops pass through `v`.
     ///

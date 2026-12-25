@@ -359,7 +359,7 @@ use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
 use crate::link::{
-    CurvedUnread, FaceSector, Germ, Hold, Link, Planar, TouchUnread, TouchVerdict, rest,
+    ChordReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, TouchUnread, TouchVerdict, rest,
 };
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
@@ -6071,8 +6071,9 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
 /// at its own scale. How two planes part near tangency over the sheets'
 /// own runs is open (`work/lever/unsourced-levers-await-a-source.md`).
 /// A ruled wall is read by its tangent, levered at the edge's length,
-/// which says nothing of where its arc bends back; arm 2 refuses it
-/// (`crates/topo/README.md`, C2's exclusion step).
+/// which says nothing of where its arc bends back: the touch analysis
+/// reads it by its chord against a planar face, and two coincident edges
+/// refuse (`crates/topo/README.md`, C2's exclusion step).
 fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -6127,6 +6128,14 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
 /// ([`rest::judge`]), a face of the edge that is a cylinder or cone the
 /// edge is a ruling of standing in as its chord across the edge
 /// ([`Link::chord_on_edge`]).
+///
+/// A chord read at the ruled face's own lever answers for a rest alone:
+/// the arc keeps off the face's plane, however little of that plane the
+/// face covers. A crossing is taken only from a chord no longer than the
+/// face runs from `p` ([`ChordReach::Over`], [`ChordReach::Level`]), since
+/// past the face's end the arc may be deep under its plane where over the
+/// face it stands within the band (`src/link/README.md`, the chord
+/// reading).
 fn touch_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -6141,9 +6150,22 @@ fn touch_reading<T: geom_brep::ScalarLanes>(
     ) {
         (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
         (Err(why), Ok(b)) if why.curved_unread() => {
-            match Link::chord_on_edge(body, geo, edge, face, p, band) {
+            let read = |reach| match Link::chord_on_edge(body, geo, edge, face, p, reach, band) {
                 Ok(a) => rest::judge(&a, &b, band),
                 Err(v) => v.into(),
+            };
+            let own = read(ChordReach::Own);
+            if matches!(own, TouchVerdict::Rest(_)) {
+                return own;
+            }
+            let filled = b.filled();
+            let crosses = [ChordReach::Over(filled), ChordReach::Level(filled)]
+                .into_iter()
+                .any(|reach| read(reach) == TouchVerdict::Crossing);
+            match own {
+                _ if crosses => TouchVerdict::Crossing,
+                TouchVerdict::Crossing => TouchVerdict::Unread(TouchUnread::InBand),
+                unread => unread,
             }
         }
         (Err(v), _) | (_, Err(v)) => v.into(),
@@ -6588,6 +6610,40 @@ mod edge_in_face_agreement {
             corner("over the corner", (3.6, 1.6), (4.4, 1.6), Rest),
             corner("into the corner", (3.5, 0.5), (3.8, 1.5), Crossing),
             corner("across the side", (3.6, 0.5), (4.6, 0.9), Crossing),
+        ]);
+    }
+
+    /// **A drum's seam resting on a slab reads a rest, and one sunk in it
+    /// a crossing** ([`touch_reading`]): a drum of radius 1 along `z` with
+    /// its one seam on `(1, 0)`, and a prism along `z` whose side holds the
+    /// seam, tangent to the wall outside it, turned across it, and tangent
+    /// inside it; and so for a side `0.04` wide, which the wall's own lever
+    /// runs past. Red if the seam refuses as a ruled wall.
+    #[test]
+    fn a_drums_seam_resting_on_a_slab_reads_a_rest() {
+        use Reads::{Crossing, Rest};
+        let tol = Tol::witness();
+        let seat = |turn: f64, half: f64| {
+            let (sin, cos) = turn.sin_cos();
+            // The side runs along `run`; the slab's material is along `into`.
+            let (run, into) = ((-sin, cos), (cos, sin));
+            let at = |t: f64, d: f64| (1.0 + run.0 * t + into.0 * d, run.1 * t + into.1 * d);
+            let section = [at(-half, 0.0), at(-half, 0.5), at(half, 0.5), at(half, 0.0)];
+            let mut body =
+                crate::test_support_fixtures::prism_z::<f64>(&section, -0.5, 2.0, tol).body;
+            let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+            crate::instance::graft_disjoint(&mut body, &drum).unwrap();
+            body
+        };
+        let row =
+            |what, turn, half, reads| (what, seat(turn, half), edge_in_face as Pick, reads, reads);
+        let pi = core::f64::consts::PI;
+        check_rows(vec![
+            row("resting", 0.0, 1.0, Rest),
+            row("resting on a narrow side", 0.0, 0.02, Rest),
+            row("half sunk", pi / 2.0, 1.0, Crossing),
+            row("sunk", pi, 1.0, Crossing),
+            row("inside a narrow side", pi, 0.02, Crossing),
         ]);
     }
 
@@ -12043,8 +12099,9 @@ impl TouchSite {
     /// analysis at the point or points the site meets at
     /// ([`TouchSides::of_points`]): two edges crossing, a line touch with
     /// a sheet shorter than the edge, and a line touch with a curved
-    /// face, which it refuses. With it, the point it was read at, where
-    /// one read.
+    /// face, where an edge lying in a planar face is read by its chord
+    /// ([`touch_reading`]) and two edges refuse. With it, the point it was
+    /// read at, where one read.
     fn verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -12059,8 +12116,9 @@ impl TouchSite {
     }
 
     /// **The touch analysis's reading of the site's unit**
-    /// ([`rest::meet`] over [`Self::links`]), as [`Self::verdict_at`]
-    /// takes it where the wedge reading does not.
+    /// ([`rest::meet`] over [`Self::links`], and [`touch_reading`] at the
+    /// middle of every cell of an edge in a face), as
+    /// [`Self::verdict_at`] takes it where the wedge reading does not.
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -12068,6 +12126,20 @@ impl TouchSite {
         ties: &Ties,
         band: Band,
     ) -> (TouchSides, Option<Point3<T>>) {
+        if let Self::EdgeInFace(e, f) = self {
+            return match self.cells_in_face(body, geo, band) {
+                Err(why) => (TouchSides::Unread(why), None),
+                Ok(cells) => TouchSides::of_points(
+                    cells
+                        .iter()
+                        .map(|c| {
+                            let read = touch_reading(body, geo, e, f, c.mid, band);
+                            (read.into(), Some(c.mid))
+                        })
+                        .collect(),
+                ),
+            };
+        }
         let pairs = match self.links(body, geo, ties, band) {
             Ok(pairs) => pairs,
             Err(v) => return (v.into(), None),
@@ -12114,7 +12186,7 @@ impl TouchSite {
             }
             Self::EdgeInFace(e, f) => {
                 let (edge, fg) = (geo.line_edge(e)?, planar_face(geo, f)?);
-                let cells = match ef_cells_or_refusal(body, edge, fg, geo, band) {
+                let cells = match self.cells_in_face(body, geo, band) {
                     Ok(cells) => cells,
                     Err(why) => return Some((TouchSides::Unread(why), None)),
                 };
@@ -12156,9 +12228,29 @@ impl TouchSite {
         self.verdict_at(body, geo, ties, band).0
     }
 
+    /// Every cell of the overlap of an edge lying in a planar face
+    /// ([`ef_cells_or_refusal`]); [`CurvedUnread::Unreadable`] for a curved
+    /// edge, a face that is not planar, or another site.
+    fn cells_in_face<T: geom_brep::ScalarLanes>(
+        self,
+        body: &Body<T>,
+        geo: &Geo<T>,
+        band: Band,
+    ) -> Result<Vec<Cell<T>>, TouchUnread> {
+        let Self::EdgeInFace(e, f) = self else {
+            return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+        };
+        let (edge, face) = geo
+            .line_edge(e)
+            .zip(planar_face(geo, f))
+            .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?;
+        ef_cells_or_refusal(body, edge, face, geo, band)
+    }
+
     /// The two links the site compares at each point it reads, each as
     /// built or as the verdict its build refused with; `Err` where no
-    /// touch point reads.
+    /// touch point reads, or for an edge in a face, which
+    /// [`touch_reading`] reads.
     fn links<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -12178,29 +12270,20 @@ impl TouchSite {
         };
         let on_edge =
             |e: EdgeKey, p: Point3<T>| Link::touch_on_edge(body, geo, e, p, band).map(Germ::Link);
-        let in_face =
-            |f: FaceKey, p: Point3<T>| Link::touch_in_face(body, geo, f, p, band).map(Germ::Link);
         Ok(match self {
             Self::EdgeEdge(a, b) => {
                 let (ea, eb) = (edge(a)?, edge(b)?);
                 let m = span_mid(ea, ee_overlap_span(ea, eb));
                 vec![(on_edge(a, m), on_edge(b, m))]
             }
-            Self::EdgeInFace(e, f) => {
-                let fg = planar_face(geo, f).ok_or(TouchVerdict::Unread(TouchUnread::Curved(
-                    CurvedUnread::Unreadable,
-                )))?;
-                ef_cells_or_refusal(body, edge(e)?, fg, geo, band)
-                    .map_err(TouchVerdict::Unread)?
-                    .iter()
-                    .map(|c| (on_edge(e, c.mid), in_face(f, c.mid)))
-                    .collect()
-            }
             Self::EdgeCross(a, b) => {
                 let q = ee_cross_point(edge(a)?, edge(b)?);
                 vec![(on_edge(a, q), on_edge(b, q))]
             }
-            Self::VertexVertex(..) | Self::VertexOnEdge(..) | Self::VertexOnFace(..) => {
+            Self::EdgeInFace(..)
+            | Self::VertexVertex(..)
+            | Self::VertexOnEdge(..)
+            | Self::VertexOnFace(..) => {
                 return Err(TouchVerdict::Unread(TouchUnread::Corrupt));
             }
         })
@@ -13121,8 +13204,8 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
 
     /// **The link at a point `p` inside a line edge with a face that is a
     /// cylinder or cone the edge is a ruling of**, against the planar
-    /// face `floor` the edge lies in: each such face as its chord
-    /// ([`FaceSector::chord`]), a planar face as [`Link::touch_on_edge`]
+    /// face `floor` the edge lies in: each such face as its chord, read out
+    /// to `reach` ([`FaceSector::chord`]), a planar face as [`Link::touch_on_edge`]
     /// reads it, and no face of the edge inside a chord's lens
     /// ([`crate::link::chords_clear`]).
     fn chord_on_edge(
@@ -13131,6 +13214,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         e: EdgeKey,
         floor: FaceKey,
         p: Point3<T>,
+        reach: ChordReach<T>,
         band: Band,
     ) -> Result<Self, TouchUnread> {
         use crate::link::Ruled;
@@ -13194,7 +13278,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
                 ends: [edge.p0, edge.p1],
                 clear,
             };
-            chords.push(FaceSector::chord(&ruled, p, plane, band)?);
+            chords.push(FaceSector::chord(&ruled, p, plane, reach, band)?);
         }
         let mut sectors = crate::link::chords_clear(p, chords, &into, band)?;
         for f in planar {
