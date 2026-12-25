@@ -3935,7 +3935,7 @@ mod spline_cap_rows {
                 ctrl[3],
                 EdgeCurveSpec {
                     description: EdgeDescriptionSpec::iso(sheet, 0.0, 0.0, 1.0, 0.0, 1.0),
-                    carrier: spline.clone(),
+                    carrier: geom_brep::StatedCurve::new(spline.clone()),
                     param_start: 0.0,
                     param_end: 1.0,
                 },

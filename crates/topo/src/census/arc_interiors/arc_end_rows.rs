@@ -466,7 +466,7 @@ fn jointed<T: geom::StoresFoot + crate::props::AtRestPolicy>(
             wrap: false,
             declared: None,
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start,
         param_end,
     });

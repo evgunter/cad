@@ -1257,7 +1257,12 @@ mod tests {
             .mev(
                 MevSite::Fan { he1: he, he2: he },
                 strut_tip(),
-                geom_brep::EdgeCurveSpec::arc_of_circle(meridian, t0, t1).unwrap(),
+                geom_brep::EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(meridian),
+                    t0,
+                    t1,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap();
@@ -1486,7 +1491,8 @@ mod tests {
                     r#loop: seed.r#loop,
                 },
                 Point3::new(-r1, 0.0, z1),
-                EdgeCurveSpec::arc_of_circle(upper.clone(), 0.0, pi).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(upper.clone()), 0.0, pi)
+                    .unwrap(),
                 tol,
             )
             .unwrap();
@@ -1496,7 +1502,7 @@ mod tests {
                     he1: half.he_minus,
                     he2: half.he_plus,
                 },
-                EdgeCurveSpec::arc_of_circle(upper, pi, tau).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(upper), pi, tau).unwrap(),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -1536,7 +1542,12 @@ mod tests {
             .mev(
                 fan,
                 Point3::new(side * r2, 0.0, z2),
-                EdgeCurveSpec::arc_of_circle(lower.clone(), t_far, t_near).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(lower.clone()),
+                    t_far,
+                    t_near,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap();
@@ -1547,7 +1558,7 @@ mod tests {
                     he1: across.he_minus,
                     he2: across.he_plus,
                 },
-                EdgeCurveSpec::arc_of_circle(lower, t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(lower), t0, t1).unwrap(),
                 FaceSurface::Inherit,
                 tol,
             )
