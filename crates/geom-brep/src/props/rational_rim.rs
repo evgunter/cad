@@ -30,13 +30,17 @@
 //! carrier interval through geom-core's certified decomposition
 //! ([`geom_core::spline::SplineCoeffs::bernstein_spans`], the edge's ends
 //! as extra breaks): `B`'s three channels and `w`, each span a Bernstein
-//! row, turned once into a power form about the span's centre. A round
-//! carries each form to each piece by a Taylor shift and a scale
+//! row, turned once into the form its degree is read in ([`SpanForms`]).
+//! Up to [`POWER_DEGREE_MAX`] that is a power form about the span's
+//! centre. A round carries it to each piece by a Taylor shift and a scale
 //! ([`piece_form`]), in `v = (t − p)/(q − p) − ½`, so Horner's argument is
 //! never more than half a piece wide and its coefficients are the piece's
 //! own: what a whole span's power series, read over the piece's interval,
-//! loses to dependency on a high degree or a wide weight spread. Nothing
-//! is rebuilt
+//! loses to dependency on a high degree or a wide weight spread. The
+//! shift's work is the degree's square per piece. Past that degree the
+//! span keeps the Bernstein rows of its Taylor coefficients, and a piece
+//! reads each at its middle by one sum over the row ([`span_jets`]): its
+//! work is the degree's own, and so is its rounding. Nothing is rebuilt
 //! as one call's schedule doubles the pieces; a sign walk that re-enters
 //! the cap per round window rebuilds the edge per window, as it does a
 //! spiric's.
@@ -45,12 +49,14 @@
 //! interval, whose ends are knots or the edge's own parameters, exact
 //! `f64` values: the rule's endpoint-bracket pad is never paid.
 
+use std::sync::Arc;
+
 use geom::NurbsCurve3;
 use geom_core::Point3;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
-use geom_core::spline::pieces::binomial;
+use geom_core::spline::pieces::{binomial_at, binomials};
 
 use super::PropsError;
 use super::bracket::pt;
@@ -58,18 +64,172 @@ use super::quad::RVec3;
 use super::taylor::{Jet, ORDER};
 
 /// One Bézier span `[a, b]` of a rational rim, inside the edge's carrier
-/// interval: `B`'s three channels and `w`, each as its power form about
-/// the span's centre ([`centred_power`] of its Bernstein row).
+/// interval: `B`'s three channels and `w`, as its degree is read
+/// ([`SpanForms`]).
 #[derive(Clone, Debug)]
 pub struct RationalSpanQ {
     a: f64,
     b: f64,
-    forms: [Vec<Interval>; 4],
+    forms: SpanForms<4>,
     /// The reduced radial `G` the span's azimuth reads in place of `B`'s
-    /// first two channels, in the same form, on a span a projected image's
-    /// end on its chart's singular set reads
+    /// first two channels, as its own degree is read, on a span a projected
+    /// image's end on its chart's singular set reads
     /// ([`RationalEdgeQ::with_radials`]).
-    radial: Option<[Vec<Interval>; 2]>,
+    radial: Option<SpanForms<2>>,
+}
+
+/// The greatest degree a span is read at as power forms. A power form's
+/// terms cancel, so its rounding grows about threefold per degree and no
+/// piece count removes it: at this degree it leaves a unit quarter arc's
+/// area `2·10⁻¹¹` wide, at 16 `6·10⁻⁹` and at 29 `9·10⁻³`.
+const POWER_DEGREE_MAX: usize = 11;
+
+/// The degree each cut piece of a [`SpanForms::Bernstein`] span is as
+/// narrow as ([`RationalEdgeQ::cut`]).
+const CUT_DEGREE: usize = 7;
+
+/// How `N` of a span's channels are held: its four, `B`'s three and `w`, or
+/// its reduced radial's two.
+#[derive(Clone, Debug)]
+enum SpanForms<const N: usize> {
+    /// Each as its power form about the span's centre ([`centred_power`]
+    /// of its Bernstein row), carried to a piece by [`piece_form`]: the
+    /// cheapest reading of a low degree.
+    Power([Vec<Interval>; N]),
+    /// Each as the Bernstein rows of its Taylor coefficients on the span
+    /// ([`TaylorRows`]), read anywhere in it by a sum of basis values,
+    /// whose rounding grows with the degree and not with a power of it.
+    /// The interval is the one the rows are over: the span's own, or the
+    /// wider one it was cut from ([`SpanForms::part`]).
+    Bernstein((f64, f64), Arc<[TaylorRows; N]>),
+}
+
+impl<const N: usize> SpanForms<N> {
+    /// The channels' Bernstein rows on the span `over`, as their degree is
+    /// read.
+    fn of(over: (f64, f64), rows: [&[Interval]; N]) -> Self {
+        if rows[0].len() <= POWER_DEGREE_MAX + 1 {
+            Self::Power(rows.map(centred_power))
+        } else {
+            Self::Bernstein(over, Arc::new(rows.map(taylor_rows)))
+        }
+    }
+
+    /// The channels over the part `[p, q]` of the span `[a, b]` they are
+    /// held over: power forms carried to it, and Bernstein rows as they
+    /// are, which are read anywhere in their own interval.
+    fn part(&self, span: (f64, f64), (p, q): (f64, f64)) -> Self {
+        match (self, channels_form(self, span, (p, q))) {
+            (_, ChannelsForm::Power(form)) => Self::Power(form.value),
+            (held, ChannelsForm::Span(..)) => held.clone(),
+        }
+    }
+
+    /// How far the vector of the first two channels moves from its value at
+    /// the middle of the span `[a, b]`, over it, and that value's length,
+    /// each number read at its midpoint. Of a power form `Σ dₖ·vᵏ`,
+    /// `|v| ≤ ½`, it is at most `Σ_{k≥1} |dₖ|·2⁻ᵏ`; of Bernstein rows the
+    /// same sum of the Taylor coefficients at the middle, the last of them
+    /// as large as its hull.
+    fn moves(&self, (a, b): (f64, f64)) -> (f64, f64) {
+        // The planar size of each order's coefficient, and half the span in
+        // the variable they are in.
+        let (sizes, half): (Vec<f64>, f64) = match self {
+            Self::Power(forms) => {
+                let size = |k: usize| {
+                    let mid = |c: usize| super::bracket::mid(forms[c][k]);
+                    libm::hypot(mid(0), mid(1))
+                };
+                ((0..forms[0].len()).map(size).collect(), 0.5)
+            }
+            Self::Bernstein((c, d), rows) => {
+                let at = row_powers(pt((geom::bracket_mid((a, b)) - c) / (d - c)), &rows[0]);
+                let size = |k: usize| {
+                    let [x, y] = [&rows[0], &rows[1]].map(|row| {
+                        if k == ORDER {
+                            row.hulls[k].mag()
+                        } else {
+                            super::bracket::mid(row.at(k, &at))
+                        }
+                    });
+                    libm::hypot(x, y)
+                };
+                ((0..=ORDER).map(size).collect(), 0.5 * (b - a) / (d - c))
+            }
+        };
+        let (moved, _) = sizes[1..].iter().fold((0.0, half), |(sum, scale), size| {
+            (sum + size * scale, scale * half)
+        });
+        (moved, sizes[0])
+    }
+}
+
+/// A polynomial's Taylor coefficients of order `0..=ORDER` as functions of
+/// where they are taken: each its Bernstein row on the span, held for
+/// [`span_jets`].
+#[derive(Clone, Debug)]
+struct TaylorRows {
+    /// Order `k`'s row `c`, each entry times its basis binomial
+    /// `C(p − k, i)`; empty past the polynomial's degree, where the
+    /// coefficient is zero.
+    terms: [Vec<Interval>; ORDER + 1],
+    /// Order `k`'s hull, which holds that coefficient everywhere on the
+    /// span.
+    hulls: [Interval; ORDER + 1],
+}
+
+impl TaylorRows {
+    /// Order `k`'s coefficient at the `s` whose [`row_powers`] are given:
+    /// its row's sum `Σ cᵢ·sⁱ·(1 − s)ⁿ⁻ⁱ`.
+    fn at(&self, k: usize, (up, down): &(Vec<Interval>, Vec<Interval>)) -> Interval {
+        let row = &self.terms[k];
+        row.iter()
+            .enumerate()
+            .fold(Interval::zero(), |sum, (i, &c)| {
+                sum + c * up[i] * down[row.len() - 1 - i]
+            })
+    }
+}
+
+/// The powers of `s` and of `1 − s` that a row's sums at `s` read
+/// ([`TaylorRows::at`]).
+fn row_powers(s: Interval, row: &TaylorRows) -> (Vec<Interval>, Vec<Interval>) {
+    let p = row.terms[0].len() - 1;
+    (powers(s, p), powers(Interval::one() - s, p))
+}
+
+/// [`TaylorRows`] of a Bernstein row of degree `p` on `[0, 1]`: order `k`
+/// is `f⁽ᵏ⁾/k!`, of row `C(p, k)·Δᵏb`, a degree-`p − k` row.
+fn taylor_rows(row: &[Interval]) -> TaylorRows {
+    let p = row.len() - 1;
+    let mut difference = row.to_vec();
+    let mut hulls = [Interval::zero(); ORDER + 1];
+    let terms = core::array::from_fn(|k| {
+        if k > p {
+            return Vec::new();
+        }
+        if k > 0 {
+            difference = difference.windows(2).map(|w| w[1] - w[0]).collect();
+        }
+        let scale: Interval = binomial_at(p, k);
+        let coefficients = difference.iter().map(|&x| x * scale);
+        hulls[k] = coefficients
+            .clone()
+            .reduce(Interval::hull)
+            .unwrap_or_else(Interval::zero);
+        coefficients
+            .zip(binomials::<Interval>(p - k))
+            .map(|(c, n)| c * n)
+            .collect()
+    });
+    TaylorRows { terms, hulls }
+}
+
+/// `x⁰ ..= xⁿ`.
+fn powers(x: Interval, n: usize) -> Vec<Interval> {
+    core::iter::successors(Some(Interval::one()), |&y| Some(y * x))
+        .take(n + 1)
+        .collect()
 }
 
 /// A rational rim edge for the cap's rule: its spans over the edge's
@@ -98,7 +258,9 @@ impl RationalEdgeQ {
         radial: impl Fn((f64, f64)) -> Option<[Vec<Interval>; 2]>,
     ) -> Self {
         for span in &mut self.spans {
-            span.radial = radial((span.a, span.b)).map(|rows| rows.map(|r| centred_power(&r)));
+            let over = (span.a, span.b);
+            span.radial =
+                radial(over).map(|rows| SpanForms::of(over, rows.each_ref().map(|r| &r[..])));
         }
         self
     }
@@ -132,15 +294,11 @@ impl RationalEdgeQ {
                     spans.push(s);
                     continue;
                 }
-                let part = |p: f64, q: f64| {
-                    let f = piece_form(&s, p, q);
-                    let [x, y, z] = f.numer;
-                    RationalSpanQ {
-                        a: p,
-                        b: q,
-                        forms: [x, y, z, f.weight],
-                        radial: f.radial.map(|[g, _]| g),
-                    }
+                let part = |p: f64, q: f64| RationalSpanQ {
+                    a: p,
+                    b: q,
+                    forms: s.forms.part((s.a, s.b), (p, q)),
+                    radial: s.radial.as_ref().map(|g| g.part((s.a, s.b), (p, q))),
                 };
                 let (near, far) = (part(s.a, mid), part(mid, s.b));
                 rest.push((far, depth + 1));
@@ -151,6 +309,21 @@ impl RationalEdgeQ {
         self
     }
 
+    /// How many equal pieces each piece asked for is read as. One through
+    /// [`POWER_DEGREE_MAX`]. Past it a piece's width comes from the span's
+    /// own hull of the fifth coefficient ([`span_jets`]), which a high
+    /// degree makes large, as about `(degree·h)⁵` of the row's unevenness
+    /// on a piece `h` of the span wide: the cut keeps `degree·h` at what
+    /// degree [`CUT_DEGREE`] has, so a round starts as narrow at a high
+    /// degree as at a low one.
+    fn cut(&self) -> usize {
+        if self.degree <= POWER_DEGREE_MAX {
+            1
+        } else {
+            self.degree.div_ceil(CUT_DEGREE)
+        }
+    }
+
     /// The carrier's degree, which a piece's cost grows with.
     #[must_use]
     pub fn degree(&self) -> usize {
@@ -159,6 +332,9 @@ impl RationalEdgeQ {
 }
 
 /// How many times [`RationalEdgeQ::graded_off_the_axis`] halves a span.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a part this deep is read as it stands, by the round's pieces.
 const AXIS_HALVINGS: u32 = 40;
 
 /// The share of its distance from the axis a span moves by for its edge to
@@ -175,34 +351,30 @@ const HALVED_TO: f64 = 0.125;
 
 /// Whether the vector a span's azimuth is the direction of, its reduced
 /// radial or else its planar numerator, moves over the span by more than
-/// `share` of its length at the span's centre: with `B = Σ dₖ·vᵏ` and
-/// `|v| ≤ ½`, whether `Σ_{k≥1} |dₖ|·2⁻ᵏ` is past `share·|d₀|`, each read at
-/// its midpoint.
+/// `share` of its length at the span's middle ([`SpanForms::moves`]).
 fn moves_past(span: &RationalSpanQ, share: f64) -> bool {
-    let [x, y] = match &span.radial {
-        Some([x, y]) => [x, y],
-        None => [&span.forms[0], &span.forms[1]],
+    let over = (span.a, span.b);
+    let (moved, length) = match &span.radial {
+        Some(g) => g.moves(over),
+        None => span.forms.moves(over),
     };
-    let size = |k: usize| libm::hypot(super::bracket::mid(x[k]), super::bracket::mid(y[k]));
-    let (moved, _) = (1..x.len()).fold((0.0, 0.5), |(sum, scale), k| {
-        (sum + size(k) * scale, scale * 0.5)
-    });
-    moved > share * size(0)
+    moved > share * length
 }
 
 /// A Bernstein row on `[0, 1]` as the power form about `½`:
 /// `Σ dⱼ vʲ` with `v = u − ½`, in interval arithmetic. First the power
 /// form about `0`, `cₖ = C(p, k)·Σᵢ (−1)^(k−i)·C(k, i)·bᵢ`, then the shift
-/// `dⱼ = Σ_{k≥j} C(k, j)·2^(j−k)·cₖ`, every factor exact.
+/// `dⱼ = Σ_{k≥j} C(k, j)·2^(j−k)·cₖ`, every factor exact or
+/// the enclosure of its integer ([`binomial_at`]).
 fn centred_power(row: &[Interval]) -> Vec<Interval> {
     let p = row.len() - 1;
     let c: Vec<Interval> = (0..=p)
         .map(|k| {
             let sum = (0..=k).fold(Interval::zero(), |acc, i| {
                 let sign = if (k - i) % 2 == 0 { 1.0 } else { -1.0 };
-                acc + row[i] * pt(sign * binomial(k, i))
+                acc + row[i] * (pt(sign) * binomial_at(k, i))
             });
-            sum * pt(binomial(p, k))
+            sum * binomial_at(p, k)
         })
         .collect();
     (0..=p)
@@ -210,7 +382,7 @@ fn centred_power(row: &[Interval]) -> Vec<Interval> {
             (j..=p).fold(Interval::zero(), |acc, k| {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
                 let half = 0.5f64.powi((k - j) as i32);
-                acc + c[k] * pt(binomial(k, j) * half)
+                acc + c[k] * (binomial_at::<Interval>(k, j) * pt(half))
             })
         })
         .collect()
@@ -328,7 +500,7 @@ pub fn rational_edge_q_split(
         spans.push(RationalSpanQ {
             a,
             b,
-            forms: rows.map(centred_power),
+            forms: SpanForms::of((a, b), rows),
             radial: None,
         });
     }
@@ -339,45 +511,72 @@ pub fn rational_edge_q_split(
     })
 }
 
-/// What one piece `[p, q]` of a span reads: `B` and `dB/dv` and `w` as
-/// power forms about the piece's centre, in `v = (t − p)/(q − p) − ½`,
-/// `G` and `dG/dv` where the span holds one, and `1/(q − p)`.
-struct PieceForm {
-    p: f64,
-    inv_len: Interval,
-    numer: [Vec<Interval>; 3],
-    slope: [Vec<Interval>; 3],
-    weight: Vec<Interval>,
-    weight_slope: Vec<Interval>,
-    radial: Option<[[Vec<Interval>; 2]; 2]>,
+/// What one piece `[p, q]` of a span reads: its four channels, and its
+/// reduced radial's two where it holds one.
+struct PieceForm<'e> {
+    forms: ChannelsForm<'e, 4>,
+    radial: Option<ChannelsForm<'e, 2>>,
 }
 
-/// A span's centred forms carried to the piece `[p, q]`: in the span's
-/// own `s = (t − a)/(b − a)`, the piece is `s = ½ + δ + h·v` with
-/// `δ = (s₀ + s₁)/2 − ½` and `h = s₁ − s₀`, so each form `Σ dₖ (s − ½)ᵏ`
-/// becomes `Σ eⱼ vʲ`, `eⱼ = hʲ·Σ_{k≥j} C(k, j)·δ^(k−j)·dₖ` (the Taylor
-/// shift by `δ`, then the scale by `h`). `δ` and `h` are enclosed, so
-/// each `eⱼ` encloses the exact one.
-fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
-    let (a, len) = (pt(span.a), pt(span.b) - pt(span.a));
+/// What one piece reads of `N` channels.
+enum ChannelsForm<'e, const N: usize> {
+    /// The span's power forms carried to the piece.
+    Power(PiecePower<N>),
+    /// The channels' own Bernstein rows, which a piece reads where it lies:
+    /// the start `c` of the interval `[c, d]` they are over, `1/(d − c)` and
+    /// the rows.
+    Span(Interval, Interval, &'e [TaylorRows; N]),
+}
+
+/// Channels and their `d/dv` as power forms about the piece's centre, in
+/// `v = (t − p)/(q − p) − ½`, and `1/(q − p)`.
+struct PiecePower<const N: usize> {
+    p: f64,
+    inv_len: Interval,
+    value: [Vec<Interval>; N],
+    slope: [Vec<Interval>; N],
+}
+
+/// The piece `[p, q]` of a span ([`channels_form`]).
+fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm<'_> {
+    let over = (span.a, span.b);
+    PieceForm {
+        forms: channels_form(&span.forms, over, (p, q)),
+        radial: (span.radial.as_ref()).map(|g| channels_form(g, over, (p, q))),
+    }
+}
+
+/// Channels held over the span `[a, b]`, on the piece `[p, q]`. Centred
+/// forms are carried to it: in the span's own `s = (t − a)/(b − a)`, the
+/// piece is `s = ½ + δ + h·v` with `δ = (s₀ + s₁)/2 − ½` and `h = s₁ − s₀`,
+/// so each form `Σ dₖ (s − ½)ᵏ` becomes `Σ eⱼ vʲ`,
+/// `eⱼ = hʲ·Σ_{k≥j} C(k, j)·δ^(k−j)·dₖ` (the Taylor shift by `δ`, then the
+/// scale by `h`). `δ` and `h` are enclosed, so each `eⱼ` encloses the exact
+/// one.
+fn channels_form<const N: usize>(
+    held: &SpanForms<N>,
+    (a, b): (f64, f64),
+    (p, q): (f64, f64),
+) -> ChannelsForm<'_, N> {
+    let forms = match held {
+        SpanForms::Power(forms) => forms,
+        SpanForms::Bernstein((c, d), rows) => {
+            return ChannelsForm::Span(pt(*c), Interval::one() / (pt(*d) - pt(*c)), rows);
+        }
+    };
+    let (a, len) = (pt(a), pt(b) - pt(a));
     let (s0, s1) = ((pt(p) - a) / len, (pt(q) - a) / len);
     let delta = geom::mid_param(s0, s1) - pt(0.5);
     let h = s1 - s0;
-    // `δᵏ`, shared by the four channels, each as long as the degree's.
-    let n = span.forms[3].len();
-    let mut powers = Vec::with_capacity(n);
-    let mut x = Interval::one();
-    for _ in 0..n {
-        powers.push(x);
-        x = x * delta;
-    }
-    let local = |d: &[Interval]| -> Vec<Interval> {
-        let n = d.len();
+    // `δᵏ`, shared by the channels, each as long as the degree's.
+    let n = forms[0].len();
+    let powers = powers(delta, n - 1);
+    let local = |d: &Vec<Interval>| -> Vec<Interval> {
         let mut scale = Interval::one();
         (0..n)
             .map(|j| {
                 let e = (j..n).fold(Interval::zero(), |acc, k| {
-                    acc + d[k] * powers[k - j] * pt(binomial(k, j))
+                    acc + d[k] * powers[k - j] * binomial_at(k, j)
                 });
                 let out = e * scale;
                 scale = scale * h;
@@ -385,51 +584,91 @@ fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
             })
             .collect()
     };
-    let numer: [Vec<Interval>; 3] = core::array::from_fn(|c| local(&span.forms[c]));
-    let weight = local(&span.forms[3]);
-    let radial = span.radial.as_ref().map(|g| {
-        let g: [Vec<Interval>; 2] = core::array::from_fn(|c| local(&g[c]));
-        let slope = core::array::from_fn(|c| slope_form(&g[c]));
-        [g, slope]
-    });
-    PieceForm {
+    let value = forms.each_ref().map(local);
+    ChannelsForm::Power(PiecePower {
         p,
         inv_len: Interval::one() / (pt(q) - pt(p)),
-        slope: core::array::from_fn(|c| slope_form(&numer[c])),
-        numer,
-        weight_slope: slope_form(&weight),
-        weight,
-        radial,
+        slope: value.each_ref().map(|form| slope_form(form)),
+        value,
+    })
+}
+
+/// The jets of `B`, `dB/dt`, `w` and `dw/dt` on a piece, and of the vector
+/// its azimuth is the direction of, at the enclosure `t` of the rule's node
+/// or of the whole piece, carried to `K` coefficients.
+fn piece_jets<const K: usize>(f: &PieceForm<'_>, t: Interval) -> RationalJets<K> {
+    let [x, y, z, w] = channel_jets(&f.forms, t);
+    let [gx, gy] = match &f.radial {
+        Some(g) => channel_jets(g, t),
+        None => [x, y],
+    };
+    RationalJets {
+        b: [x.0, y.0, z.0],
+        db: [x.1, y.1, z.1],
+        w: w.0,
+        dw: w.1,
+        radial: [[gx.0, gy.0], [gx.1, gy.1]],
     }
 }
 
-/// The jets of `B`, `dB/dt`, `w` and `dw/dt` on a piece, at the
-/// enclosure `t` of the rule's node or of the whole piece, carried to
-/// `K` coefficients.
-fn piece_jets<const K: usize>(f: &PieceForm, t: Interval) -> RationalJets<K> {
+/// Each channel's jet and its derivative's on a piece, in `t`.
+fn channel_jets<const N: usize, const K: usize>(
+    f: &ChannelsForm<'_, N>,
+    t: Interval,
+) -> [(Jet<K>, Jet<K>); N] {
+    let f = match f {
+        ChannelsForm::Power(f) => f,
+        ChannelsForm::Span(a, inv_len, rows) => return span_jets(rows, (*a, *inv_len), t),
+    };
     // `v = (t − p)/(q − p) − ½`, enclosed: the centre the forms are
     // about, whatever `f64` the rule's node rounds to.
     let v = [(t - pt(f.p)) * f.inv_len - pt(0.5), f.inv_len];
-    let b: [Jet<K>; 3] = core::array::from_fn(|c| horner(&f.numer[c], v));
     // `dB/dt = dB/dv · dv/dt`.
-    let db: [Jet<K>; 3] = core::array::from_fn(|c| horner(&f.slope[c], v).scale(f.inv_len));
-    let radial = match &f.radial {
-        Some([g, slope]) => [
-            [horner(&g[0], v), horner(&g[1], v)],
-            [
-                horner(&slope[0], v).scale(f.inv_len),
-                horner(&slope[1], v).scale(f.inv_len),
-            ],
-        ],
-        None => [[b[0], b[1]], [db[0], db[1]]],
-    };
-    RationalJets {
-        radial,
-        b,
-        db,
-        w: horner(&f.weight, v),
-        dw: horner(&f.weight_slope, v).scale(f.inv_len),
-    }
+    core::array::from_fn(|c| {
+        (
+            horner(&f.value[c], v),
+            horner(&f.slope[c], v).scale(f.inv_len),
+        )
+    })
+}
+
+/// [`channel_jets`] off the channels' own rows ([`SpanForms::Bernstein`]),
+/// `a` the start of the interval they are over and `inv_len` its
+/// `1/(b − a)`, in its own `s = (t − a)/(b − a)`. At the middle of `t` each
+/// coefficient is its row's sum ([`TaylorRows::at`]). Over the whole of `t`
+/// each is in its row's hull, and each but the last is its value at the
+/// middle plus its slope times the reach:
+/// `(f⁽ᵏ⁾/k!)′ = (k + 1)·f⁽ᵏ⁺¹⁾/(k + 1)!`, by the mean value theorem. In `t`
+/// the coefficient of order `k` is over `(b − a)ᵏ`, and the derivative's is
+/// `k + 1` times the next one up.
+fn span_jets<const N: usize, const K: usize>(
+    rows: &[TaylorRows; N],
+    (a, inv_len): (Interval, Interval),
+    t: Interval,
+) -> [(Jet<K>, Jet<K>); N] {
+    const { assert!(K <= ORDER) }
+    let s = (t - a) * inv_len;
+    let mid = pt(super::bracket::mid(s));
+    let reach = s - mid;
+    let at_mid = row_powers(mid, &rows[0]);
+    rows.each_ref().map(|channel| {
+        let mut at = channel.hulls;
+        for k in (0..ORDER).rev() {
+            #[allow(clippy::cast_precision_loss)]
+            let slope = at[k + 1] * pt((k + 1) as f64);
+            at[k] = at[k].meet_sound(channel.at(k, &at_mid) + slope * reach);
+        }
+        let mut scale = Interval::one();
+        for x in &mut at {
+            *x = *x * scale;
+            scale = scale * inv_len;
+        }
+        (
+            Jet(core::array::from_fn(|k| at[k])),
+            #[allow(clippy::cast_precision_loss)]
+            Jet(core::array::from_fn(|k| at[k + 1] * pt((k + 1) as f64))),
+        )
+    })
 }
 
 /// A rational carrier's homogeneous point on a piece as jets: the
@@ -459,7 +698,7 @@ pub(super) fn rational_integrals_each<const N: usize>(
         e.spans
             .iter()
             .enumerate()
-            .map(|(i, s)| (s.a, s.b, s, pieces(i))),
+            .map(|(i, s)| (s.a, s.b, s, pieces(i) * e.cut())),
         |s, p, q| piece_form(s, p, q),
         |f, t| g(&piece_jets(f, t)),
     )
@@ -479,7 +718,7 @@ pub(super) fn rational_primitive_each<const N: usize>(
         e.spans
             .iter()
             .enumerate()
-            .map(|(i, s)| (s.a, s.b, s, pieces(i))),
+            .map(|(i, s)| (s.a, s.b, s, pieces(i) * e.cut())),
         start,
         |s, p, q| piece_form(s, p, q),
         |f, t| g(&piece_jets(f, t)),
@@ -519,7 +758,7 @@ pub(super) fn rational_rate_bound<const K: usize>(
 ) -> f64 {
     super::taylor::rate_bound_over(
         e.spans.iter().map(|s| (s.a, s.b, s)),
-        pieces,
+        pieces * e.cut(),
         |s, p, q| piece_form(s, p, q),
         |f, t| bound(&piece_jets(f, t)),
     )
@@ -914,6 +1153,156 @@ mod tests {
         let r = Point3::new(iv(r[0]), iv(r[1]), iv(r[2]));
         let e = rational_edge_q(c, iv(t0), iv(t1), true, r).unwrap();
         rational_vector_area_split(&e, pieces).0
+    }
+
+    /// The unit quarter circle's homogeneous rows raised to degree `p` by
+    /// `factor`, a positive polynomial's row, which moves no point: `x·w`,
+    /// `y·w`, `0`, `w`.
+    fn raised_quarter(factor: &[f64]) -> [Vec<f64>; 4] {
+        let s = core::f64::consts::FRAC_1_SQRT_2;
+        [[1.0, s, 0.0], [0.0, s, 1.0], [0.0; 3], [1.0, s, 1.0]]
+            .map(|row| geom_core::spline::derivative::row_product(&row, factor).unwrap())
+    }
+
+    /// **A rim's reading holds its closed form at every degree, and one
+    /// round's width does not grow with it.** The quarter circle about its
+    /// start encloses the segment `(π/2 − 1)/2`; raised by a constant it is
+    /// the one polynomial at every degree, so 64 pieces read it at the
+    /// degree-2 arc's width, through the last degree held as power forms
+    /// and past it. Raised by an uneven factor the row's high differences
+    /// are large: it starts a round at 16 pieces within ten times what
+    /// degree 11 does, and still holds the value.
+    #[test]
+    fn a_high_degree_rims_reading_is_as_tight_as_a_low_ones() {
+        let exact = 0.5 * (core::f64::consts::FRAC_PI_2 - 1.0);
+        let read = |factor: &[f64], pieces: usize| {
+            let [x, y, z, w] = raised_quarter(factor);
+            let about = |row: &[f64], start: f64| -> Vec<Interval> {
+                row.iter()
+                    .zip(&w)
+                    .map(|(&c, &w)| iv(c) - iv(w) * iv(start))
+                    .collect()
+            };
+            let rows = [
+                about(&x, 1.0),
+                about(&y, 0.0),
+                about(&z, 0.0),
+                about(&w, 0.0),
+            ];
+            let degree = factor.len() + 1;
+            let e = RationalEdgeQ {
+                spans: vec![RationalSpanQ {
+                    a: 0.0,
+                    b: 1.0,
+                    forms: SpanForms::of((0.0, 1.0), rows.each_ref().map(|row| &row[..])),
+                    radial: None,
+                }],
+                degree,
+                forward: true,
+            };
+            let area = rational_vector_area_split(&e, pieces).0[2];
+            // The rows are `f64` products, each within a few ulps of the
+            // raised net's own.
+            assert!(
+                area.lo() <= exact + 1e-14 && exact - 1e-14 <= area.hi(),
+                "degree {degree}: {area:?} misses {exact}"
+            );
+            area.width()
+        };
+        let low = read(&[1.0], 64);
+        for degree in [POWER_DEGREE_MAX, POWER_DEGREE_MAX + 1, 29, 57, 200] {
+            let width = read(&vec![1.0; degree - 1], 64);
+            assert!(width <= 1.5 * low, "degree {degree}: {width:e}, {low:e}");
+        }
+        let uneven = |degree: usize| {
+            let factor: Vec<f64> = (0..degree - 1).map(|i| [1.0, 1.25, 0.875][i % 3]).collect();
+            read(&factor, 16)
+        };
+        let low = uneven(POWER_DEGREE_MAX);
+        for degree in [POWER_DEGREE_MAX + 1, 14, 21, 29, 57] {
+            let width = uneven(degree);
+            assert!(width <= 10.0 * low, "degree {degree}: {width:e}, {low:e}");
+        }
+    }
+
+    /// **A span's jets enclose the exact ones over the whole of `t`**
+    /// ([`span_jets`]): a rough row of degree 13 and of 20 on a span two
+    /// long, its Taylor coefficients and its derivative's at five places
+    /// in each `t`, against exact rationals. Narrow and wide `t` both: at a
+    /// narrow one the mean-value step is what bounds a coefficient, at a
+    /// wide one its hull is. Red where the step's `k + 1` is left out.
+    #[test]
+    fn a_spans_jets_enclose_the_exact_ones() {
+        use crate::exact_q::Q;
+        use num_bigint::BigInt;
+        let choose = |n: usize, k: usize| {
+            (0..k).fold(BigInt::from(1), |c, j| {
+                c * BigInt::from(n - j) / BigInt::from(j + 1)
+            })
+        };
+        for p in [13_usize, 20] {
+            // The row in eighths.
+            let row: Vec<i32> = (0..=p)
+                .map(|i| i32::try_from((i * 7 + 3) % 11).unwrap())
+                .collect();
+            let held: Vec<Interval> = row.iter().map(|&x| iv(f64::from(x) / 8.0)).collect();
+            let rows = [&held, &held, &held, &held].map(|r| taylor_rows(r));
+            // Order `k`'s coefficient at `s = m/1024`, over `2ᵏ`.
+            let exact = |k: usize, m: i32| {
+                let mut c: Vec<BigInt> = row.iter().map(|&x| BigInt::from(x)).collect();
+                for _ in 0..k {
+                    c = c.windows(2).map(|w| &w[1] - &w[0]).collect();
+                }
+                let n = p - k;
+                let power = |x: i32, e: usize| BigInt::from(x).pow(u32::try_from(e).unwrap());
+                let sum: BigInt = c
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| c * choose(n, i) * power(m, i) * power(1024 - m, n - i))
+                    .sum();
+                Q::whole(sum * choose(p, k)).div(&Q::whole(power(1024, n) * power(2, k + 3)))
+            };
+            // `t = 2s`, so its ends in 512ths are `m`'s.
+            for (lo, hi) in [(384, 384), (384, 388), (128, 192), (0, 1024)] {
+                let at = |m: i32| f64::from(m) / 512.0;
+                let t = Interval::from_bounds(at(lo), at(hi));
+                let [.., (w, dw)] = span_jets::<4, ORDER>(&rows, (iv(0.0), iv(0.5)), t);
+                for step in 0..=4 {
+                    let m = lo + (hi - lo) / 4 * step;
+                    let holds = |x: Interval, want: &Q, what: &str| {
+                        assert!(
+                            Q::of(x.lo()).le(want) && want.le(&Q::of(x.hi())),
+                            "degree {p}, t in {t:?}, at {}: {what} {x:?}",
+                            at(m)
+                        );
+                    };
+                    for k in 0..ORDER {
+                        holds(w.0[k], &exact(k, m), "the row's");
+                        let next = exact(k + 1, m).mul(&Q::whole((k + 1).into()));
+                        holds(dw.0[k], &next, "the derivative's");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The power form encloses the exact one past the binomials an
+    /// `f64` holds.** A Bernstein row of ones is the constant one, whose
+    /// power form is `1, 0, 0, …`: every coefficient holds its value at
+    /// degrees either side of 56, and at 130, past what a `u128` holds.
+    #[test]
+    fn the_power_form_of_one_holds_at_every_degree() {
+        for p in [7, 56, 57, 58, 130] {
+            let power = centred_power(&vec![Interval::one(); p + 1]);
+            assert_eq!(power.len(), p + 1);
+            for (k, c) in power.iter().enumerate() {
+                let want = if k == 0 { 1.0 } else { 0.0 };
+                assert!(
+                    c.is_certified() && c.lo() <= want && want <= c.hi(),
+                    "degree {p}, coefficient {k}: {c:?}"
+                );
+            }
+        }
     }
 
     /// **A rim of degree past 3, or of weights spread over decades, holds

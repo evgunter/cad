@@ -193,6 +193,15 @@ fn unit(r: &mut Rng) -> Vec3<f64> {
     }
 }
 
+/// The unit direction square to the unit `n` in `w`'s plane with it. The
+/// component along `n` is taken off twice: a `w` near `n` loses its digits
+/// in the first, and what that leaves along `n` is as large as the loss.
+fn square_to(w: Vec3<f64>, n: Vec3<f64>) -> Vec3<f64> {
+    let once = split(w, n).0;
+    let twice = split(once / once.norm(), n).0;
+    twice / twice.norm()
+}
+
 fn centre(r: &mut Rng, far: Vec3<f64>) -> Point3<f64> {
     p(r.range(-2.0, 2.0), r.range(-2.0, 2.0), r.range(-2.0, 2.0)) + far
 }
@@ -248,8 +257,7 @@ fn draw(r: &mut Rng, i: usize) -> (Around<f64>, Piece<f64>, Vec<Point3<f64>>, f6
             r.range(0.0, 0.5)
         },
     );
-    let e1 = split(unit(r), n).0;
-    let e1 = e1 / e1.norm();
+    let e1 = square_to(unit(r), n);
     let e2 = n.cross(e1);
     let samples = (0..128)
         .map(|k| {
@@ -597,4 +605,49 @@ fn no_sampled_depth_lies_past_its_bounds() {
         "[fuzz] the worst samples stood {over:e} past the upper and {under:e} past the lower, \
          and {sampled:e} past an Interval bound, relative to their draws' scale"
     );
+}
+
+/// **A ring drawn off a direction near its normal is sampled on itself.**
+/// The draw of seed `0xe4c28e4d0bedc812`, whose direction stands under a
+/// degree off the normal: squared once, it is 2.6e-14 off square, and the
+/// samples read 2.9e-14 past a bound that holds the ring. Every sample
+/// stands within its rounding of the bound.
+#[test]
+fn a_ring_drawn_near_its_normal_is_sampled_on_itself() {
+    let n = Vec3::new(-0.3345530331521403, 0.6914640631134632, 0.6402747202813209);
+    let w = Vec3::new(-0.3235631121308084, 0.6911019887701012, 0.6462855047006987);
+    let e1 = square_to(w, n);
+    assert!(n.dot(e1).abs() < 1e-15, "{:e} off square", n.dot(e1));
+    let e2 = n.cross(e1);
+    let (center, major) = (
+        p(-0.4826996787368664, -0.6432980948199438, -1.975241806637067),
+        1.7339642614467476,
+    );
+    let ring = Piece::Tube {
+        center,
+        normal: n,
+        u_ref: e1,
+        major,
+        minor: 0.0,
+        circle: true,
+    };
+    let depth = Around::Circle(Core {
+        axis: geom::Line {
+            origin: p(
+                -0.8105437251735559,
+                0.03429963693812477,
+                -1.3478068880222667,
+            ),
+            dir: geom_core::UnitVec3::squared(n),
+        },
+        radius: 1.2066974825082928,
+    });
+    let idepth = lift_depth(depth);
+    let (_, bound) = cover_of(lift_piece(ring)).range_about(&idepth);
+    for k in 0..256 {
+        let th = f64::from(k) * core::f64::consts::TAU / 256.0;
+        let x = center + (e1 * th.cos() + e2 * th.sin()) * major;
+        let past = exact(idepth, ip(x)).lo() - bound.hi();
+        assert!(past <= SAMPLE_REL, "{x:?} is {past:e} past {bound:?}");
+    }
 }
