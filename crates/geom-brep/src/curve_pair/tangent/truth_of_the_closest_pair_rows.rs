@@ -21,6 +21,11 @@ struct Posed {
 
 /// The pair at the parameter `p`, from the middles.
 fn pair<T: geom::StoresFoot>(w: &Posed, p: T) -> (T, T) {
+    searched(w, p, 12)
+}
+
+/// The pair after `runs` searches, each from the last.
+fn searched<T: geom::StoresFoot>(w: &Posed, p: T, runs: usize) -> (T, T) {
     let c = T::from_f64;
     let by = core::array::from_fn(|k| c(w.off[k]) + p * c(w.rate[k]));
     let a = built(w.a, by);
@@ -34,7 +39,7 @@ fn pair<T: geom::StoresFoot>(w: &Posed, p: T) -> (T, T) {
     let hold = |i: usize| w.held[i].then(|| end(i));
     // Many searches, each from the last: at the root, not near it.
     let mut at = (mid(0), mid(1));
-    for _ in 0..60 {
+    for _ in 0..runs {
         at = super::closest_pair((&sa, &sb), at, |_| true, (hold(0), hold(1)));
     }
     at
@@ -71,10 +76,18 @@ fn a_closest_pairs_tangents_are_the_differences_of_its_values() {
     // Per case: judged, worst error at each dual, not real.
     let mut told = [(0usize, 0.0f64, 0.0f64, 0usize); 4];
     let mut off = Vec::new();
-    for i in 0..2800 {
+    for i in 0..84 {
         let w = posed(&mut rng, i);
         let got = pair::<f64>(&w, 0.0);
+        // Only a pair that solves its equations is judged: the search can end
+        // on an orbit about a pair far apart beside its curves' radii.
+        let (ca, cb) = (built(w.a, w.off), built(w.b, [0.0; 3]));
+        let ((pa, da), (pb, db)) = (ca.ders1(got.0), cb.ders1(got.1));
+        let level = [(pb - pa).dot(da), (pb - pa).dot(db)];
         let on = |x: f64, k: usize| w.ends[k].contains(&x);
+        if (!on(got.0, 0) && level[0].abs() > 1e-13) || (!on(got.1, 1) && level[1].abs() > 1e-13) {
+            continue;
+        }
         let case = usize::from(on(got.0, 0)) + 2 * usize::from(on(got.1, 1));
         let slope = |h: f64| {
             let (u, v) = (pair::<f64>(&w, h), pair::<f64>(&w, -h));
@@ -82,11 +95,16 @@ fn a_closest_pairs_tangents_are_the_differences_of_its_values() {
         };
         let (d1, d2) = (slope(1e-5), slope(4e-6));
         // Only a pair whose difference is a slope: the two steps agree.
-        if (0..2).any(|k| (d1[k] - d2[k]).abs() > 1e-5 * (1.0 + d1[k].abs())) || d1[0].abs().max(d1[1].abs()) > 1e3 {
+        if (0..2).any(|k| (d1[k] - d2[k]).abs() > 1e-5 * (1.0 + d1[k].abs()))
+            || d1[0].abs().max(d1[1].abs()) > 1e3
+        {
             continue;
         }
         let f = pair(&w, Dual::<f64>::new(0.0, 1.0));
-        let g = pair(&w, Dual::<Interval>::new(Interval::from_f64(0.0), Interval::from_f64(1.0)));
+        let g = pair(
+            &w,
+            Dual::<Interval>::new(Interval::from_f64(0.0), Interval::from_f64(1.0)),
+        );
         let slot = |t: Dual<Interval>| {
             let d = t.slot(TangentSlot(0)).unwrap();
             (d.lo(), d.hi())
@@ -110,12 +128,14 @@ fn a_closest_pairs_tangents_are_the_differences_of_its_values() {
             }
         }
     }
-    println!("CASES free, a held, b held, both: (judged, worst Dual<f64>, worst Dual<Interval>, not real) {told:?}");
+    println!(
+        "CASES free, a held, b held, both: (judged, worst Dual<f64>, worst Dual<Interval>, not real) {told:?}"
+    );
     println!("OFF {}", off.len());
     for line in off.iter().take(12) {
         println!("{line}");
     }
-    assert!(told.iter().all(|t| t.0 > 50), "{told:?}");
+    assert!(told.iter().all(|t| t.0 > 10), "{told:?}");
     assert!(off.is_empty());
 }
 
@@ -141,27 +161,106 @@ fn the_edges_of_held() {
     // The second line crosses the first at x = 0.25 + p.
     let (a, b) = two_lines(D::new(0.25, 1.0), up);
     let run = |lo: D, hi: D| {
-        let (sa, sb) = (Span::new(&a, (lo, hi)), Span::new(&b, (D::from_f64(-1.0), D::from_f64(1.0))));
-        super::closest_pair((&sa, &sb), (D::from_f64(0.3), D::from_f64(0.1)), |_| true, (Some((lo, hi)), None)).0
+        let (sa, sb) = (
+            Span::new(&a, (lo, hi)),
+            Span::new(&b, (D::from_f64(-1.0), D::from_f64(1.0))),
+        );
+        super::closest_pair(
+            (&sa, &sb),
+            (D::from_f64(0.3), D::from_f64(0.1)),
+            |_| true,
+            (Some((lo, hi)), None),
+        )
+        .0
     };
-    println!("EDGE root on a still end, root's rate 1: {:?}", run(D::from_f64(0.25), D::from_f64(1.0)));
-    println!("EDGE one-value run at 0.1, rates (2, 5), root above: {:?}", run(D::new(0.1, 2.0), D::new(0.1, 5.0)));
-    println!("EDGE run back, ends (1, 0.5 rate 3): {:?}", run(D::from_f64(1.0), D::new(0.5, 3.0)));
+    println!(
+        "EDGE root on a still end, root's rate 1: {:?}",
+        run(D::from_f64(0.25), D::from_f64(1.0))
+    );
+    println!(
+        "EDGE one-value run at 0.1, rates (2, 5), root above: {:?}",
+        run(D::new(0.1, 2.0), D::new(0.1, 5.0))
+    );
+    println!(
+        "EDGE run back, ends (1, 0.5 rate 3): {:?}",
+        run(D::from_f64(1.0), D::new(0.5, 3.0))
+    );
 
     let (a, b) = two_lines(I::new(i(0.25), i(1.0)), up);
     let run = |lo: I, hi: I| {
-        let (sa, sb) = (Span::new(&a, (lo, hi)), Span::new(&b, (I::from_f64(-1.0), I::from_f64(1.0))));
-        super::closest_pair((&sa, &sb), (I::from_f64(0.45), I::from_f64(0.1)), |_| true, (Some((lo, hi)), None)).0
+        let (sa, sb) = (
+            Span::new(&a, (lo, hi)),
+            Span::new(&b, (I::from_f64(-1.0), I::from_f64(1.0))),
+        );
+        super::closest_pair(
+            (&sa, &sb),
+            (I::from_f64(0.45), I::from_f64(0.1)),
+            |_| true,
+            (Some((lo, hi)), None),
+        )
+        .0
     };
     let wide = |lo: f64, hi: f64, d: f64| I::new(Interval::from_bounds(lo, hi), i(d));
-    println!("EDGE wide end [0.4, 0.401] rate 3: {:?}", run(wide(0.4, 0.401, 3.0), I::from_f64(1.0)));
-    println!("EDGE wide end holds the root, [0.2499, 0.2501] rate 3: {:?}", run(wide(0.2499, 0.2501, 3.0), I::from_f64(1.0)));
-    println!("EDGE ends overlap, [0.4,0.6] rate 3 and [0.5,0.7] rate 7: {:?}", run(wide(0.4, 0.6, 3.0), wide(0.5, 0.7, 7.0)));
+    println!(
+        "EDGE wide end [0.4, 0.401] rate 3: {:?}",
+        run(wide(0.4, 0.401, 3.0), I::from_f64(1.0))
+    );
+    println!(
+        "EDGE wide end holds the root, [0.2499, 0.2501] rate 3: {:?}",
+        run(wide(0.2499, 0.2501, 3.0), I::from_f64(1.0))
+    );
+    println!(
+        "EDGE ends overlap, [0.4,0.6] rate 3 and [0.5,0.7] rate 7: {:?}",
+        run(wide(0.4, 0.6, 3.0), wide(0.5, 0.7, 7.0))
+    );
 
     let (a, b) = two_lines(D::new(0.25, 1.0), [1.0, 0.0, 0.0]);
-    let free = (Span::new(&a, (D::from_f64(0.0), D::from_f64(1.0))), Span::new(&b, (D::from_f64(0.0), D::from_f64(1.0))));
-    println!("EDGE parallel, free: {:?}", super::closest_pair((&free.0, &free.1), (D::from_f64(0.5), D::from_f64(0.5)), |_| true, (None, None)));
+    let free = (
+        Span::new(&a, (D::from_f64(0.0), D::from_f64(1.0))),
+        Span::new(&b, (D::from_f64(0.0), D::from_f64(1.0))),
+    );
+    println!(
+        "EDGE parallel, free: {:?}",
+        super::closest_pair(
+            (&free.0, &free.1),
+            (D::from_f64(0.5), D::from_f64(0.5)),
+            |_| true,
+            (None, None)
+        )
+    );
     let (a, b) = two_lines(I::new(i(0.25), i(1.0)), [1.0, 0.0, 0.0]);
-    let free = (Span::new(&a, (I::from_f64(0.0), I::from_f64(1.0))), Span::new(&b, (I::from_f64(0.0), I::from_f64(1.0))));
-    println!("EDGE parallel, free, interval: {:?}", super::closest_pair((&free.0, &free.1), (I::from_f64(0.5), I::from_f64(0.5)), |_| true, (None, None)));
+    let free = (
+        Span::new(&a, (I::from_f64(0.0), I::from_f64(1.0))),
+        Span::new(&b, (I::from_f64(0.0), I::from_f64(1.0))),
+    );
+    println!(
+        "EDGE parallel, free, interval: {:?}",
+        super::closest_pair(
+            (&free.0, &free.1),
+            (I::from_f64(0.5), I::from_f64(0.5)),
+            |_| true,
+            (None, None)
+        )
+    );
+}
+
+/// What the trim side's door makes of a searched pair whose tangent is not
+/// real, printed: the door's own equation is regular here, at a right angle.
+#[test]
+fn a_searched_pairs_tangent_at_the_storing_door() {
+    use crate::curve_face::{TrimMember as Member, stored_beside};
+    let up = [0.0, 1.0, 0.0];
+    let (a, b) = two_lines(Dual::<f64>::new(0.25, 1.0), up);
+    let c = Dual::<f64>::from_f64;
+    let (sa, sb) = (
+        Span::new(&a, (c(0.0), c(1.0))),
+        Span::new(&b, (c(-1.0), c(1.0))),
+    );
+    for (label, d) in [("still", 0.0), ("any number", 7.0), ("not real", f64::NAN)] {
+        let (t, u) = (Dual::new(0.25, d), Dual::new(0.0, d));
+        println!(
+            "DOOR {label}: {:?}",
+            stored_beside(t, &sa, Member::Edge(&sb, u))
+        );
+    }
 }

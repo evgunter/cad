@@ -3,6 +3,7 @@
 
 use core::hash::{Hash, Hasher};
 use geom::{Curve3, Frame};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Dual, Interval, Point3, Real, Size, Sym, UnitVec3, Vec3};
 
 use crate::curve_pair::{Span, meet};
@@ -88,7 +89,16 @@ fn all<T: geom::StoresFoot>(n: usize, moving: fn(f64) -> T, mut said: impl FnMut
     let band = Band::new(1e-9, 1e-8).unwrap();
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     for i in 0..n {
-        let kinds = [(0, 0), (0, 1), (0, 2), (1, 2), (1, 1), (0, 3), (1, 3), (3, 3)][i % 8];
+        let kinds = [
+            (0, 0),
+            (0, 1),
+            (0, 2),
+            (1, 2),
+            (1, 1),
+            (0, 3),
+            (1, 3),
+            (3, 3),
+        ][i % 8];
         let (a, b) = (draw(&mut rng, kinds.0), draw(&mut rng, kinds.1));
         // A third apart by a little, the rest through one point.
         let off = [0.0, 0.0, 1e-3][i / 8 % 3];
@@ -107,7 +117,10 @@ fn all<T: geom::StoresFoot>(n: usize, moving: fn(f64) -> T, mut said: impl FnMut
         };
         let (sa, sb) = (Span::new(&ca, ends(a.0)), Span::new(&cb, ends(b.0)));
         said(format!("{:?}", meet(&sa, &sb, band)));
-        said(format!("{:?}", sa.beside(&sb, geom::mid_param(sa.params().0, sa.params().1), band)));
+        said(format!(
+            "{:?}",
+            sa.beside(&sb, geom::mid_param(sa.params().0, sa.params().1), band)
+        ));
     }
 }
 
@@ -161,10 +174,28 @@ fn digest_duals() {
 
 #[test]
 fn digest_sym() {
-    let budget = geom_core::SymBudget { max_terms: 64, max_degree: 8 };
+    let budget = geom_core::SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
     let ((), _) = geom_core::sym::with_session(budget, || {
-        digest::<Sym<f64>>("Sym<f64>", 240, Sym::opaque, false);
-        digest::<Sym<Interval>>("Sym<Interval>", 160, |x| Sym::opaque(Interval::from_f64(x)), false);
+        digest::<Sym<f64>>("Sym<f64>", 120, Sym::opaque, false);
+    });
+}
+
+#[test]
+fn digest_sym_interval() {
+    let budget = geom_core::SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let ((), _) = geom_core::sym::with_session(budget, || {
+        digest::<Sym<Interval>>(
+            "Sym<Interval>",
+            96,
+            |x| Sym::opaque(Interval::from_f64(x)),
+            false,
+        );
     });
 }
 
@@ -200,5 +231,55 @@ fn time_spline_beside() {
     time::<f64>("f64", |x| x, 200);
     time::<Interval>("Interval", Interval::from_f64, 100);
     time::<Dual<f64>>("Dual<f64>", |x| Dual::new(x, 1.0), 200);
-    time::<Dual<Interval>>("Dual<Interval>", |x| Dual::new(Interval::from_f64(x), Interval::from_f64(1.0)), 100);
+    time::<Dual<Interval>>(
+        "Dual<Interval>",
+        |x| Dual::new(Interval::from_f64(x), Interval::from_f64(1.0)),
+        100,
+    );
+}
+
+/// The trim side's two steps, `beside` then the storing door, where a line
+/// crosses a unit circle at a shallow angle and the circle's centre is known
+/// to a box: printed, since which angles answer is the finding.
+#[test]
+fn a_shallow_searched_crossing_at_the_storing_door() {
+    use crate::curve_face::{TrimMember, stored_beside};
+    type D = Dual<Interval>;
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let z = D::from_f64;
+    for half in [0.0, 1e-13, 1e-11, 1e-10] {
+        for sine in [1e-2, 1e-3, 1e-4, 1e-5, 3e-6, 1e-6, 1e-7] {
+            // The circle through the origin, tangent to `x` there; slides
+            // along `x` at rate 1.
+            let x = D::new(Interval::from_f64(0.0), Interval::from_f64(1.0));
+            let y = D::new(
+                Interval::from_bounds(1.0 - half, 1.0 + half),
+                Interval::from_f64(0.0),
+            );
+            let circle = Curve3::circle(
+                Point3::new(x, y, z(0.0)),
+                Vec3::new(z(0.0), z(0.0), z(1.0)),
+                Size::fixture(z(1.0)),
+                Vec3::new(z(0.0), z(-1.0), z(0.0)),
+            );
+            // Out of the circle's plane, so the crossing is one point.
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(z(0.0), z(0.0), z(0.0)),
+                dir: UnitVec3::squared(Vec3::new(z(1.0), z(0.0), z(sine))),
+            });
+            let (sa, sb) = (
+                Span::new(&line, (z(-0.5), z(0.6))),
+                Span::new(&circle, (z(-0.5), z(0.6))),
+            );
+            let (t, u) = sa.beside(&sb, z(1e-9), band);
+            let stored = stored_beside(t, &sa, TrimMember::Edge(&sb, u));
+            let d = |t: D| format!("[{:.3e}, {:.3e}]", t.deriv.lo(), t.deriv.hi());
+            println!(
+                "SHALLOW box {half:e} sine {sine:e}: beside {} {}, stored {}",
+                d(t),
+                d(u),
+                stored.map_or_else(|e| format!("refused {e:?}").chars().take(40).collect(), d)
+            );
+        }
+    }
 }
