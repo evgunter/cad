@@ -527,7 +527,7 @@ impl SplineImplicitPose<f64> {
     /// its anchor, may name, as they stand in the world: the partner as this
     /// pose states it, or a plane at the pivot it is read at
     /// ([`Self::pivot`]) where its proof could not name the stated one
-    /// ([`LocusCertificate::naming`]); and the wall's net.
+    /// ([`crate::locus_certificate::LocusCertificate::naming`]); and the wall's net.
     fn searched_pairs(&self, posed: &Self) -> Vec<[Surface<f64>; 2]> {
         let net = Surface::Nurbs(std::sync::Arc::new(self.net.clone()));
         let at_the_pivot = match &self.partner {
@@ -1299,7 +1299,7 @@ impl Whole {
 /// - each branch carried as the reading fitted it, on its cells
 ///   ([`cells`]), an arc to a node carried on to it;
 /// - each carried proof names the plane as `pose` states it, where it can
-///   ([`LocusCertificate::naming`]);
+///   ([`crate::locus_certificate::LocusCertificate::naming`]);
 /// - each `Side` region's certified row an open arc along its side,
 ///   carried as a branch is ([`Whole`]); a region whose row
 ///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
