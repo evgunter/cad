@@ -436,8 +436,6 @@ geom_core::decisions! {
         SpanGap,
         /// Some run of an edge a record places in a face is in it.
         HeldRun,
-        /// The same, of the whole edge or of its stretch at the plane.
-        HeldOver,
         /// Such an edge is beneath the face's plane.
         RunBeneath,
         /// An edge meets a face's plane too steeply to lie on it for a length.
@@ -15511,81 +15509,23 @@ fn on_plane<T: Decide>(
     })
 }
 
-/// Whether a face holds a run of an edge ([`run_in_plane_face`]): where it
-/// does, the answer carries the run.
+/// That a face holds a run of an edge ([`run_in_plane_face`]), which carries
+/// the run.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum HeldRun {
-    Run,
-    None,
-}
+struct HeldRun;
 
 impl Answer for HeldRun {
     fn says(self) -> Says {
-        match self {
-            Self::Run => Sign::Positive.says(),
-            Self::None => Sign::Negative.says(),
-        }
+        Sign::Positive.says()
     }
 
     fn carries(self) -> bool {
-        self == Self::Run
+        true
     }
 }
 
 /// **A run of line edge `e` inside planar face `f`, of `on`, the one run of it
 /// on `f`'s plane** ([`on_plane`]), one question of the reader door
-/// (`CensusRead::HeldOver`), read with the face's boundary against the whole
-/// edge, and else against the stretch `near` of it alone ([`run_between`]).
-/// The whole edge says best how it runs beside a side. But the boundary has
-/// nothing to say of it past `near`, so a side left unread there refuses only
-/// where it is unread over the stretch too.
-///
-/// # Errors
-///
-/// What the whole edge's reading refused with, where neither answers.
-fn run_in_plane_face<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    (e, on, near): (&EdgeGeo<T>, (T, T), (T, T)),
-    f: &FaceGeo<T>,
-    geo: &Geo<T>,
-    band: Band,
-    errors: &PairFindings,
-) -> Result<Option<(T, T)>, PairFindings> {
-    let point = |s| e.p0 + e.dir.get() * s;
-    let stretch = EdgeGeo {
-        p0: point(near.0),
-        p1: point(near.1),
-        points: [None; 2],
-        len: near.1 - near.0,
-        ..*e
-    };
-    // Each with the length along `e` that it starts at.
-    let over = [(e, T::zero()), (&stretch, near.0)];
-    let read = k_stats::read_in_turn_with(CensusRead::HeldOver, over, |(part, from), _| {
-        let less = |(a, b): (T, T)| (a - from, b - from);
-        let run = run_between(body, (part, less(on), less(near)), f, geo, band, errors);
-        Ok::<_, core::convert::Infallible>(match run {
-            Ok(Some((a, b))) => Ok(k_stats::Answered::with(HeldRun::Run, (a + from, b + from))),
-            Ok(None) => Ok(k_stats::Answered::bare(HeldRun::None)),
-            Err(refused) => Err(Ended {
-                ending: AttemptEnd::Unread,
-                report: refused,
-            }),
-        })
-    });
-    match read {
-        Ok(Ok(held)) => Ok(held.value),
-        Ok(Err(unanswered)) => {
-            // reader_door: refusal — neither answered: the whole edge's refusal is handed on
-            let first = unanswered.into_attempts().into_iter().next();
-            Err(first.map_or_else(|| errors.again(), |(_, refused)| refused))
-        }
-        Err(never) => match never {},
-    }
-}
-
-/// **The run of `on` that planar face `f` holds, by its boundary's cuts of line
-/// edge `e`** ([`run_in_plane_face`]), one question of the reader door
 /// (`CensusRead::HeldRun`): what of `on` lies in each cell the face's boundary
 /// cuts the edge into ([`ef_cuts`]), where it has a length and the face holds
 /// it ([`cell_held`]). `None` where every cell is decided to have none.
@@ -15596,17 +15536,16 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
 /// into the face's material over the face ([`dives_in`]) crosses the face, and
 /// has none.
 ///
-/// **What the face holds is read over `near` alone**, to where the edge is
-/// decided off the plane. The boundary is on the plane, so it cuts the edge
-/// where the edge is on the plane, is in band of it where the edge is, and
-/// nowhere past that: a cell reaching on would pass under a side with no cut to
-/// show it.
+/// **The edge is read over `near` alone**, to where it is decided off the
+/// plane. The boundary is on the plane, so it cuts the edge where the edge is
+/// on the plane, is in band of it where the edge is, and nowhere past that: a
+/// cell reaching on would pass under a side with no cut to show it.
 ///
 /// # Errors
 ///
 /// What the readings refused with, where they found no run, or left open
 /// whether the edge goes in.
-fn run_between<T: geom_brep::ScalarLanes>(
+fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (e, on, near): (&EdgeGeo<T>, (T, T), (T, T)),
     f: &FaceGeo<T>,
@@ -15614,23 +15553,30 @@ fn run_between<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &PairFindings,
 ) -> Result<Option<(T, T)>, PairFindings> {
+    let point = |s| e.p0 + e.dir.get() * s;
+    // On the lengths of `e`, less `near.0`.
+    let part = EdgeGeo {
+        p0: point(near.0),
+        p1: point(near.1),
+        points: [None; 2],
+        len: near.1 - near.0,
+        ..*e
+    };
     let mut refused = errors.again();
-    let Some(mut cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
+    let Some(cuts) = ef_cuts(body, &part, f, geo, band, &mut refused).0 else {
         return Err(refused);
     };
-    for cut in &mut cuts {
-        cut.s = cut.s.max(near.0).min(near.1);
-    }
-    if dives_in(body, e, f, &cuts, band, errors)? {
+    if dives_in(body, &part, f, &cuts, band, errors)? {
         return Ok(None);
     }
+    let on = (on.0 - near.0, on.1 - near.0);
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
         let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
         let held = || {
             let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band)
                 .map_err(|cause| in_band(errors, cause.erased()))?;
             if length == Sign::Positive {
-                cell_held(body, e, f, [pair[0], pair[1]], run, band, errors)
+                cell_held(body, &part, f, [pair[0], pair[1]], run, band, errors)
             } else {
                 Ok(false)
             }
@@ -15642,7 +15588,10 @@ fn run_between<T: geom_brep::ScalarLanes>(
             })
         };
         Ok::<_, core::convert::Infallible>(match held() {
-            Ok(true) => Ok(k_stats::Answered::with(HeldRun::Run, run)),
+            Ok(true) => {
+                let run = (run.0 + near.0, run.1 + near.0);
+                Ok(k_stats::Answered::with(HeldRun, run))
+            }
             Ok(false) => none(errors.again()),
             Err(unread) => none(unread),
         })
