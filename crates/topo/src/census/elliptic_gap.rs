@@ -55,13 +55,24 @@ const TURN: Cap = Cap::new(
     512,
 );
 
+/// The most times a slab is halved. A pair that meets has a slab that no
+/// halving parts, and is left at the first one this deep, so what it costs is
+/// this many slabs and their neighbours, and not all of them.
+const HALVINGS: Cap = Cap::new(
+    &Counted {
+        name: "halvings_across_an_elliptic_wall",
+        unit: "halvings of a slab of two cylinder faces",
+    },
+    10,
+);
+
 /// The most slabs one pair is cut into along one axis.
 const SLABS: Cap = Cap::new(
     &Counted {
         name: "slabs_across_an_elliptic_wall",
         unit: "slabs of two cylinder faces along one's axis",
     },
-    64,
+    256,
 );
 
 /// What a gap is read with: the band, both faces' pads, and the undecided
@@ -307,38 +318,38 @@ fn in_slabs<T: Decide>(
         return false;
     }
     let allowed = Allowed::fixed(SLABS).limit();
-    let mut level = vec![run];
+    let deep = Allowed::fixed(HALVINGS).limit();
+    let mut open = vec![(run, 0)];
     let mut read = 0;
-    while !level.is_empty() {
-        read += level.len();
+    while let Some(((lo, hi), halved)) = open.pop() {
+        read += 1;
         if read > allowed {
             return false;
         }
-        let mut next = Vec::new();
-        for (lo, hi) in level {
-            let ends = |w: &Wall<T>| w.section(line, lo).zip(w.section(line, hi));
-            let (ex, ey) = (ends(x.0), ends(y.0));
-            let reach = |ends: &Option<(Rim<T>, Rim<T>)>, cover: &Cover<T>, from, e| {
-                let whole = cover.support_from(from, e);
-                ends.as_ref().map_or(whole, |(a, b)| {
-                    a.support(from, e).max(b.support(from, e)).min(whole)
-                })
-            };
-            let of_x = |from, e| reach(&ex, x.1, from, e);
-            let of_y = |from, e| reach(&ey, y.1, from, e);
-            let far = |w: &Wall<T>, cover: &Cover<T>| {
-                cover.farthest_about(&Around::Line(w.frame.axis_line()))
-            };
-            let apart = x.0.holds(&of_y, reader)
-                || y.0.holds(&of_x, reader)
-                || x.0.misses(&of_y, far(x.0, y.1), reader)
-                || y.0.misses(&of_x, far(y.0, x.1), reader);
-            if !apart {
-                let mid = geom::mid_param(lo, hi);
-                next.extend([(lo, mid), (mid, hi)]);
+        let ends = |w: &Wall<T>| w.section(line, lo).zip(w.section(line, hi));
+        let (ex, ey) = (ends(x.0), ends(y.0));
+        let reach = |ends: &Option<(Rim<T>, Rim<T>)>, cover: &Cover<T>, from, e| {
+            let whole = cover.support_from(from, e);
+            ends.as_ref().map_or(whole, |(a, b)| {
+                a.support(from, e).max(b.support(from, e)).min(whole)
+            })
+        };
+        let of_x = |from, e| reach(&ex, x.1, from, e);
+        let of_y = |from, e| reach(&ey, y.1, from, e);
+        let far = |w: &Wall<T>, cover: &Cover<T>| {
+            cover.farthest_about(&Around::Line(w.frame.axis_line()))
+        };
+        let apart = x.0.holds(&of_y, reader)
+            || y.0.holds(&of_x, reader)
+            || x.0.misses(&of_y, far(x.0, y.1), reader)
+            || y.0.misses(&of_x, far(y.0, x.1), reader);
+        if !apart {
+            if halved == deep {
+                return false;
             }
+            let mid = geom::mid_param(lo, hi);
+            open.extend([((mid, hi), halved + 1), ((lo, mid), halved + 1)]);
         }
-        level = next;
     }
     true
 }
