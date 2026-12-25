@@ -671,10 +671,10 @@
 //! into its own span and not a turn away from it. **A whole turn holds
 //! nothing either** ([`Span::search_run`]): its seam is where its two ends
 //! meet, and the crossing can stand across it from the start. The start is
-//! as good as the plane's height places it, the height's rounding over the
-//! sine of the planes' angle, so beside the seam it can land on the wrong
-//! side, and a polish held there would end at the seam, off the crossing
-//! by the way to it. The pair found is named on each span's own turn
+//! where one conic meets the other's plane, off the crossing by the way the
+//! two pass each other over the sine of the planes' angle, so beside the
+//! seam it can land on the wrong side, and a polish held there would end at
+//! the seam, off the crossing. The pair found is named on each span's own turn
 //! ([`Span::found_at`]). The window is the
 //! region about the crossing on the spans. A pair of it within the
 //! band's escalation `e` has its first point within `ℓ` of the crossing

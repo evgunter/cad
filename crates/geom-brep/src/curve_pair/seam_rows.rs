@@ -37,9 +37,10 @@ fn places(met: &Meetings<f64>, spans: [&Span<'_, f64>; 2]) -> Vec<Point3<f64>> {
 
 /// **Two rims that cross beside one's seam meet twice wherever the seam
 /// stands**: two circles of one size, their planes a microradian apart,
-/// the first moved along its own zero direction by picometres. The height of one over the other's plane places
-/// the crossing to about 2e-7 m, and the seam is 2.3e-7 m from it, so the
-/// start lands now on one side of it and now on the other. Found by the
+/// the first moved along its own zero direction by picometres. They pass 5e-14 m from each other, so each meets
+/// the other's plane about 2e-7 m off the crossing, where the search starts,
+/// and the seam is 2.3e-7 m off it: the start lands now on one side of the
+/// seam and now on the other. Found by the
 /// review of PR 11110. Red where a polish is held to a whole turn's ends:
 /// 49 of the 61 are refused on `MeetRead::Window`.
 #[test]
@@ -95,60 +96,70 @@ fn about(rng: &mut fuzz::Rng, n: Vec3<f64>) -> (Vec3<f64>, Vec3<f64>) {
     (u, n.cross(u))
 }
 
-/// **Where the seam stands changes no meeting.** A whole circle and a whole
-/// circle or a line through one point of it, their planes from a tenth of a
-/// microradian apart, the crossing at a definite angle: read with the
-/// first's seam from ten nanometres to ten microns either side of the
-/// crossing, and a quarter turn off it. Where the far seam answers, the near
-/// one answers, with as many meetings at the same points, in either order.
-/// Red where a polish is held to a whole turn's ends.
+/// **Where the seam stands changes no meeting.** A whole circle, and a whole
+/// circle or a line that pass within a tenth of the zero of each other, their planes from a hundredth
+/// of a microradian apart, the crossing at a definite angle. The two are read
+/// with the first's seam far from the crossing, and then with it from thirty
+/// nanometres to ten microns off the second, either side of where that
+/// reading met. The near seam answers with as many meetings, at the same
+/// points, in either order. Red where a polish is held to a whole turn's ends.
 #[test]
 fn where_a_whole_turns_seam_stands_changes_no_meeting() {
     let mut rng = fuzz::start("where_a_whole_turns_seam_stands_changes_no_meeting");
     for _ in 0..fuzz::scaled(300) {
-        let n = {
-            let raw = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 0.3);
-            raw.normalize()
-        };
-        let (u, across) = about(&mut rng, n);
+        let n = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 0.3).normalize();
+        let (out, across) = about(&mut rng, n);
         let p = Point3::new(rng.range(-3.0, 3.0), rng.range(-3.0, 3.0), 0.7);
         let (ra, rb) = (rng.log_uniform(0.1, 10.0), rng.log_uniform(0.1, 10.0));
-        let (lean, tilt) = (rng.range(0.1, 3.0), rng.log_uniform(1e-7, 1e-2));
-        let out = u * lean.cos() + across * lean.sin();
+        let (lean, tilt) = (rng.range(0.1, 3.0), rng.log_uniform(1e-8, 1e-3));
         let (axis, _) = about(&mut rng, n);
         let nb = (n + axis * tilt).normalize();
-        let ub = (out - nb * out.dot(nb)).normalize();
-        let a = circle(p - u * ra, n, u, ra);
+        let ub = out * lean.cos() + across * lean.sin();
+        let ub = (ub - nb * ub.dot(nb)).normalize();
+        // They pass each other by far less than the zero, and the first meets
+        // the other's plane off the crossing by that over the planes' angle.
+        let miss = nb * rng.log_uniform(1e-15, 1e-10);
+        // The first's zero direction stands off the crossing.
+        let (zero, _) = about(&mut rng, n);
+        let a = circle(p - out * ra, n, zero, ra);
         let line = rng.below(3) == 0;
-        let b = if line {
-            Curve3::line(p, UnitVec3::checked(ub))
+        let (b, over) = if line {
+            let along = nb.cross(ub).normalize();
+            (
+                Curve3::line(p + miss, UnitVec3::checked(along)),
+                (-1.0, 1.0),
+            )
         } else {
-            circle(p - ub * rb, nb, ub, rb)
+            let from = rng.range(-3.0, 3.0);
+            (circle(p - ub * rb + miss, nb, ub, rb), (from, from + TAU))
         };
-        let from = rng.range(-3.0, 3.0);
-        let on_b = Span::new(
-            &b,
-            if line {
-                (-1.0, 1.0)
-            } else {
-                (from, from + TAU)
-            },
-        );
-        let off = rng.log_uniform(1e-8, 1e-5) / ra * [1.0, -1.0][rng.below(2)];
-        let [near, far] = [off, off + TAU / 4.0].map(|t| Span::new(&a, (t, t + TAU)));
-        for flip in [false, true] {
-            let read = |x: &Span<'_, f64>| {
-                let [x, y] = if flip { [&on_b, x] } else { [x, &on_b] };
-                meet(x, y, band()).map(|met| places(&met, [x, y]))
-            };
-            let Ok(want) = read(&far) else { continue };
-            let got = read(&near).unwrap_or_else(|e| {
+        let on_b = Span::new(&b, over);
+        let at = out.dot(n.cross(zero)).atan2(out.dot(zero));
+        let from = |t: f64| Span::new(&a, (t, t + TAU));
+        // A pair the band refuses, or that meets elsewhere, places no seam.
+        let Ok(far) = meet(&from(at + TAU / 4.0), &on_b, band()) else {
+            continue;
+        };
+        let met = far.points.iter().find(|m| (m.point - p).norm() < 1e-3);
+        let Some(Hit::On { t, .. }) = met.map(|m| m.on_a) else {
+            continue;
+        };
+        // The seam is an end of the span, so it stands clear of the second.
+        let clear = rng.log_uniform(3.0 * band().escalate(), 1e-5);
+        let off = clear / (ra * lean.sin()) * [1.0, -1.0][rng.below(2)];
+        let near = from(t + off);
+        for [x, y] in [[&near, &on_b], [&on_b, &near]] {
+            let got = meet(x, y, band()).unwrap_or_else(|e| {
                 panic!("seam {off:e} off: {e:?}; {a:?} {b:?}; {}", fuzz::replay())
             });
-            let same = |p: &Point3<f64>| want.iter().any(|q| (*p - *q).norm() < band().escalate());
+            let got = places(&got, [x, y]);
+            let same = |p: &Point3<f64>| {
+                let near = |m: &super::Meeting<f64>| (*p - m.point).norm() < band().escalate();
+                far.points.iter().any(near)
+            };
             assert!(
-                got.len() == want.len() && got.iter().all(same),
-                "seam {off:e} off: {got:?} and {want:?}; {}",
+                got.len() == far.points.len() && got.iter().all(same),
+                "seam {off:e} off: {got:?} and {far:?}; {}",
                 fuzz::replay()
             );
         }
