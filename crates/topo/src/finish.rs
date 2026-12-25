@@ -2431,7 +2431,8 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
-                    | Region::SeamBranch
+                    | Region::SeamBranch { .. }
+                    | Region::LoopWinds { .. }
                     | Region::PeriodFold
                     | Region::CarrierTilt
                     | Region::TouchingBoundary
@@ -3547,7 +3548,7 @@ pub(crate) mod standing_tests {
         ),
         (
             "ShortLoop",
-            "a collapsed loop beside a periodic wrap not built",
+            "a collapsed loop beside a sphere's lune from pole to pole, a reading not built",
         ),
         (
             "MergeUndecidedAtRest/Pcurve",
