@@ -239,7 +239,9 @@ fn a_wall_that_runs_on_from_a_curved_face_touches_it() {
 #[test]
 fn a_tube_that_leans_off_its_neck_turns_a_quarter_turn_from_its_lean() {
     let neck = cylinder([0.0; 3], [0.0, 0.0, 1.0], 1.0);
-    for lean in [0.3, 1e-2, 1e-4] {
+    // The least lean is `1e5·ε`: its sine is within the band over `1e-5` of
+    // the arc beside the turn.
+    for lean in [0.3, 1e-2, 1e5 * band().zero()] {
         let (angle, arcs) = (PI, 4);
         let mut wall = Rim::of(angle, arcs, [0.0; 3]);
         // The step is one vector in space, `(lean, 0, 1)`; the fixture
