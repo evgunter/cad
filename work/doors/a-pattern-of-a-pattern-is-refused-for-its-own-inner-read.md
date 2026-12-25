@@ -2,10 +2,12 @@
 id: a-pattern-of-a-pattern-is-refused-for-its-own-inner-read
 kind: issue
 title: Patterning a pattern is refused: the new row reads the family at one index where the binder now has two
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 10938
 ---
 
 Found by the unit `doors/lists-keep-their-entries` through the session's ops, with nothing in the product and nothing reading the family.
