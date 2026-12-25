@@ -682,7 +682,7 @@ fn a_pair_the_band_cannot_part_is_one_window() {
         placed.meetings,
         placed.refused.iter().map(|r| r.0).collect::<Vec<_>>()
     );
-    let (window, _) = placed.refused[0];
+    let (window, ..) = placed.refused[0];
     assert!(window.0 <= 0.5 && window.1 >= 0.5 + 1e-12, "{window:?}");
 }
 

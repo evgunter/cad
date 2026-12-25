@@ -89,3 +89,7 @@ Getters under `crates/pncad-py/src/py/` restate their map's words in the doc com
 ## Where it stands (2026-12-24, tracker clean-up)
 
 `EvaluationError.reason` still lists five words, and `eval_reason_tag` also mints `node_not_evaluated` and the family word of `NodeStanding::Members`. The rows merged above are the same defect at the other classes. The useful end state is a check in `surface_census.rs`, which already reads the stub, that each class's listed words are its map's.
+
+## `ValidationError` carries seven more attributes than the merged sections name (2026-12-25)
+
+A measurement that refuses sets these beside `reason`, by `measurement_err` (`crates/pncad-py/src/py/value.rs:509`): always `measure_refusal`; on `undecided` also `volume` and `stop`; on `undetermined` also `volume`, `change`, `eps`, and one of `tolerance` (a bound) or `range` (`Settle.contains`). `MassMeasurement.met` sets `measure_refusal` and `stop`. The stub's `ValidationError` declares none of them, so `except ValidationError as e: e.measure_refusal` is an error to a type checker, and reading `e.tolerance` on a `contains` refusal is an `AttributeError`. The runtime docstring (`src/py/mod.rs`) names all but `stop`.

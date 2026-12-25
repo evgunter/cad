@@ -56,11 +56,15 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::{Body, FaceKey};
 use geom_brep::PairSide;
-use geom_core::ladder::{Answering, IdentityLadder, Rung, climb, read_identity};
+use geom_core::ladder::{
+    Answering, IdentityLadder, Refusal, Rung, climb, climb_any, read_identity,
+};
 
 geom_core::decisions! {
     /// How two rims on one circle cover each other.
     pub enum RimWedgeRead {
+        /// The two faces end on one circle, asked of every pair of theirs.
+        RimExists,
         /// The two radii are one.
         Radius,
         /// The two centres are one.
@@ -280,11 +284,15 @@ pub(crate) fn shared_rim<T: Decide>(
     fb: FaceKey,
     band: Band,
 ) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Escalation<RimWedgeRead>> {
-    rims(a, fa, b, fb, Answering::First, band)
+    // Which pair answers is the rim, so a pair kept ahead stays live.
+    climb(Answering::First, rim_pairs(a, fa, b, fb), |(ra, rb)| {
+        Rung::of_asked(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
+    })
+    .into_reading()
 }
 
-/// Whether `fa` and `fb` end on a common circle: [`shared_rim`]'s ladder
-/// asked only whether a rim exists ([`Answering::Any`]).
+/// Whether `fa` and `fb` end on a common circle: [`shared_rim`]'s pairs,
+/// asked only whether some pair is one ([`climb_any`]).
 ///
 /// # Errors
 ///
@@ -297,28 +305,27 @@ pub(crate) fn rim_exists<T: Decide>(
     band: Band,
 ) -> Result<bool, Escalation<RimWedgeRead>> {
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    rims(a, fa, b, fb, Answering::Any, band).map(|rim| rim.is_some())
+    climb_any(
+        RimWedgeRead::RimExists,
+        rim_pairs(a, fa, b, fb),
+        |(ra, rb)| same_circle(ra, rb, band).map(|one| one.is_some()),
+        |cause| Ok(Refusal::Margin(cause.erased())),
+    )
 }
 
-/// The rim ladder under the caller's `answering` ([`shared_rim`]'s docs).
-fn rims<T: Decide>(
+/// Every circle of `fa`'s boundary with every one of `fb`'s, `fa`'s
+/// outermost.
+fn rim_pairs<T: Decide>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-    answering: Answering,
-    band: Band,
-) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Escalation<RimWedgeRead>> {
-    // A pair decided one answers whatever another pair read: the ladder
-    // whose answer is a pair decided one.
+) -> Vec<(Rim<T>, Rim<T>)> {
     let bs = face_boundary_circles(b, fb);
-    let pairs = face_boundary_circles(a, fa)
+    face_boundary_circles(a, fa)
         .into_iter()
-        .flat_map(|ra| bs.iter().map(move |&rb| (ra, rb)));
-    climb(answering, pairs, |(ra, rb)| {
-        Rung::of_asked(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
-    })
-    .into_reading()
+        .flat_map(|ra| bs.iter().map(move |&rb| (ra, rb)))
+        .collect()
 }
 
 /// Whether two circles are one, on their own data at `band`: the
@@ -633,6 +640,7 @@ fn touch_of<T: geom_brep::ScalarLanes>(
         }
         read.extend(Piece::of(covers));
     }
+    held.whole = held.pieces.len() == places.stops.len();
     if let Some(departure) = of_pieces(read)? {
         return Ok((departure, held));
     }
@@ -788,6 +796,8 @@ pub(crate) struct Touch<T: Real> {
     /// read.
     round: Option<RimStart<T>>,
     pieces: Vec<(Stretch<T>, geom_core::Sign)>,
+    /// Whether the stretches are the rim, all the way round.
+    whole: bool,
 }
 
 /// One stretch of a touch along a rim.
@@ -827,6 +837,7 @@ impl<T: Real> Touch<T> {
                 .iter()
                 .map(|&(lo, hi, sign)| (Stretch::Between(stop(lo), stop(hi)), sign))
                 .collect(),
+            whole: false,
         }
     }
 
@@ -841,6 +852,7 @@ impl<T: Real> Touch<T> {
         Self {
             round: Some(RimStart::from(rim, zero)),
             pieces: vec![(stretch, sign)],
+            whole: matches!(stretch, Stretch::Whole),
         }
     }
 }
@@ -850,6 +862,7 @@ impl<T: Real> Default for Touch<T> {
         Self {
             round: None,
             pieces: Vec::new(),
+            whole: false,
         }
     }
 }
@@ -870,6 +883,30 @@ pub(crate) enum OnTouch {
     },
     /// On two stretches ridden opposite ways, where they meet.
     Opposed,
+}
+
+impl<T: Real> Touch<T> {
+    /// **Whether the rim parts the two faces**, of carriers of these `kinds`:
+    /// they have the rim in common and nothing else, so an edge of either meets
+    /// the other face where it meets the rim, or nowhere, however near the
+    /// other's *carrier* it runs beside it.
+    ///
+    /// Both faces end on the rim all the way round, so it runs through the
+    /// inside of neither. On a sphere and on a cylinder the rim's plane cuts
+    /// the carrier in two along the rim alone, so each face lies whole on one
+    /// side of that plane. They leave the rim on opposite sides, so they lie on
+    /// opposite sides of the plane, and the rim is all they can share. That
+    /// asks nothing of where the two carriers meet: with radii a little apart
+    /// within the band they cross beside the rim, and the faces part all the
+    /// same.
+    ///
+    /// Not so on a torus, whose circle need not cut it in two: a face may come
+    /// round to the plane again from its far side. Nor on part of a rim: where
+    /// one face holds no edge on it, the other may run on past it.
+    pub(crate) fn parts(&self, kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
+        use geom::SurfaceKind::{Cylinder, Sphere};
+        self.whole && matches!(kinds, (Sphere, Cylinder) | (Cylinder, Sphere))
+    }
 }
 
 impl<T: Decide> Touch<T> {
@@ -1596,6 +1633,7 @@ pub(crate) fn rim_edges_convex<T: crate::props::AtRestPolicy>(
 
 /// The rim's schedule: the certification schedule's sample count, as
 /// phases round the closed circle (checked non-zero when compiled).
+// work-bound: unspendable — every station is read, and where a mixed rim is seen turns on how many
 const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_brep::CERT_SAMPLES)
 {
     Some(n) => n,
@@ -2963,6 +3001,7 @@ mod first_cut_rows {
             let touch = Touch {
                 round: Some(RimStart::from(rim, rim.point_at(T::zero()))),
                 pieces: vec![(stretch, geom_core::Sign::Positive)],
+                whole,
             };
             touch.holds(rim.point_at(T::from_f64(angle)), band).unwrap()
         }

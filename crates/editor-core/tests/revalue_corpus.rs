@@ -147,8 +147,8 @@ struct Tally {
     drifted: usize,
     /// Those whose DAG reached an opaque value.
     opaque: usize,
-    /// Those the `p0` build's numeric channel left indeterminate over a real
-    /// margin: where a session that discharges as it decides could prove
+    /// Those of a decision that the `p0` build's numeric channel left
+    /// indeterminate over a real margin ([`Decision::answered`]): where a session that discharges as it decides could prove
     /// `Zero` ([`session`]).
     escalated: usize,
     /// Predicates whose re-valued margin is not the `p1` build's.
@@ -650,7 +650,7 @@ fn tally<'a>(
         found.compared += 1;
         // A NaN margin is a domain violation, which no session
         // discharges.
-        if a.sign.is_none() && !a.value.is_some_and(f64::is_nan) {
+        if !a.answered && !a.value.is_some_and(f64::is_nan) {
             found.escalated += 1;
         }
         *found.seen.entry(a.predicate).or_default() += 1;
