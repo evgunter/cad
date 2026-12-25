@@ -34,7 +34,7 @@
 //! An uncut complex meets the other operand's boundary only where it
 //! lies ON it (a seam, a declared flush face, a vertex at rest on a
 //! face), so the crate's witness ladder ([`crate::stands`]) reads its
-//! side, each witness probed with [`point_in_solid`] against the other
+//! side, each witness probed with [`crate::point_in_solid`] against the other
 //! operand.
 //!
 //! The ladder consults no record of contacts, at any dimension. A
