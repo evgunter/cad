@@ -3556,52 +3556,72 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
     );
 }
 
-/// **A rod's wall that two tools part along a ruling each is named, in either
-/// order.** `a` and `b` reach the wall from inside, at `(0, 3)` and `(0, -3)`,
-/// along a line and no more. The first cut leaves the wall's two halves one
-/// face, so the second reads its tool's edge in a face made of two of the
-/// rod's: a meeting of the three member cells.
+/// **A rod's wall that tools part along a ruling each is named alike in every
+/// order, and each tool's edge is said to lie in the half that it lies in.** The
+/// tools reach the wall from inside, along a line and no more. The first cut
+/// leaves the wall's two halves one face, and the rows of a later one are about
+/// its edge and the half, as the tool's own judgement against the rod says.
 #[test]
-fn a_rods_wall_parted_along_two_rulings_is_named_in_either_order() {
-    let wedge = |tip: f64| {
-        let at = vec![(0.0, 3.0 * tip), (-tip, tip), (tip, tip)];
-        Mem::Prism(vec![at], -1.0, 6.0)
+fn a_tools_edge_on_a_rods_wall_is_in_the_half_that_holds_it() {
+    let wedge = |degrees: f64| {
+        let (y, x) = degrees.to_radians().sin_cos();
+        let at = |u: f64, v: f64| (3.0 * x + u * x - v * y, 3.0 * y + u * y + v * x);
+        let tri = vec![at(0.0, 0.0), at(-1.0, 0.5), at(-1.0, -0.5)];
+        Mem::Prism(vec![tri], -1.0, 6.0)
     };
-    let at = labelled(
-        "a_rod_parted_along_two_rulings",
-        vec![
-            ("p", Mem::Rod(3.0, 4.0)),
-            ("a", wedge(1.0)),
-            ("b", wedge(-1.0)),
-        ],
-    );
-    let slants = w(&["a:slant", "b:slant"]);
-    assert_right(
-        "two rulings",
-        &cut_by_order(&at),
-        &[("p:curved+p:curved", vec![slants; 2])],
-    );
-    let (doc, ids, _) = at;
-    for tools in [[1, 2], [2, 1]] {
-        let tool = tools.map(|i| ids[i].into()).to_vec();
-        let (doc, node) = insert(
-            doc.clone(),
-            Node::Subtract {
-                from: ids[0].into(),
-                tool: editor_core::Bodies::spelled(tool),
-            },
+    // The halves part at 0 and 180 degrees.
+    for degrees in [&[90.0, 270.0][..], &[60.0, 120.0], &[30.0, 100.0, 250.0]] {
+        let mut members = vec![("p", Mem::Rod(3.0, 4.0))];
+        members.extend(
+            ["a", "b", "c"]
+                .into_iter()
+                .zip(degrees.iter().map(|&d| wedge(d))),
         );
-        let ev = run(&doc);
-        let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
-        let meets = rows.iter().filter(|row| {
-            row.site == topo::DecisionSite::LineOnCurvedFace && row.relation == topo::Relation::Meet
-        });
-        let cells: Vec<usize> = meets.map(|row| row.cells.len()).collect();
-        assert_eq!(
-            cells,
-            [3],
-            "{tools:?}: the edge and the wall's two halves: {rows:?}"
+        let at = labelled("a_rod_parted_along_rulings", members);
+        let read = cut_by_order(&at);
+        let first = read[0].1.as_ref().unwrap();
+        let walls = first.iter().filter(|(of, _)| of.starts_with("p:curved"));
+        let pieces: usize = walls.map(|(_, pieces)| pieces.len()).sum();
+        assert_eq!(pieces, degrees.len(), "{first:?}");
+        assert!(
+            read.iter().all(|(_, got)| got.as_ref().ok() == Some(first)),
+            "{read:?}"
         );
+        for tools in permutations(&(1..at.1.len()).collect::<Vec<_>>()) {
+            let (doc, ids, _) = &at;
+            let tool = tools.iter().map(|&i| ids[i].into()).collect();
+            let (doc, node) = insert(
+                doc.clone(),
+                Node::Subtract {
+                    from: ids[0].into(),
+                    tool: editor_core::Bodies::spelled(tool),
+                },
+            );
+            let ev = run(&doc);
+            let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
+            let lies = rows
+                .iter()
+                .filter(|row| row.site == topo::DecisionSite::LineOnCurvedFace);
+            for row in lies {
+                assert_eq!(
+                    row.relation,
+                    topo::Relation::OnCarrier,
+                    "{tools:?}: {row:?}"
+                );
+            }
+            let halves = rows.iter().filter(|row| {
+                let of_rod = |cell: &&NamedCell| {
+                    matches!(cell, NamedCell::Entity { input, .. }
+                    if doc.defined_by(*input).map(|(node, _)| node) == Some(ids[0]))
+                };
+                row.cells.iter().filter(of_rod).count() > 1
+            });
+            assert_eq!(
+                halves.count(),
+                0,
+                "{tools:?}: a row that names both halves: {rows:?}"
+            );
+        }
     }
 }
 
