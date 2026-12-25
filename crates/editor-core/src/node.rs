@@ -315,7 +315,7 @@ pub enum StepArg {
     /// That point's y.
     PointY,
     /// A leg target's x (`line_to`, `arc_to`'s modes with an endpoint,
-    /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
+    /// `ellipse_to`, `arc_onto` — the `Point` target
     /// form).
     TargetX,
     /// That target's y.
@@ -4303,6 +4303,149 @@ fn edges_of(
     )
 }
 
+/// **What a node holds beside its reads and its expressions**
+/// ([`Node::own_exprs`]), as [`Node::beside`] says it.
+struct Beside<'a, P, S: Slot> {
+    /// A profile's or a path's program.
+    program: Option<&'a P>,
+    /// A placement's bundle.
+    constraints: &'a [crate::mate::Constraint<S>],
+    /// A loft's sections, by their ids.
+    sections: Vec<SectionId>,
+    /// The struts of a loft's match, by their ids. Where each ends is read
+    /// off the node's own equality, a fraction being an expression.
+    struts: Vec<StrutId>,
+}
+
+impl<P, S: Slot> Node<P, S> {
+    /// What the node holds beside its reads and its expressions. Every kind and
+    /// every field is named, so that one added compiles only once it is
+    /// said here whether it is such a thing.
+    fn beside(&self) -> Beside<'_, P, S> {
+        let nothing = Beside {
+            program: None,
+            constraints: &[],
+            sections: Vec::new(),
+            struts: Vec::new(),
+        };
+        match self {
+            Node::Profile(program) | Node::Path(program) => Beside {
+                program: Some(program),
+                ..nothing
+            },
+            Node::Place {
+                source: _,
+                target: _,
+                constraints,
+            }
+            | Node::Datum {
+                target: _,
+                constraints,
+            }
+            | Node::InstantiatePart {
+                doc_ref: _,
+                interface: _,
+                target: _,
+                constraints,
+            } => Beside {
+                constraints,
+                ..nothing
+            },
+            Node::Loft {
+                first: _,
+                first_id: _,
+                then: _,
+                matching: _,
+                v_degree: _,
+            } => Beside {
+                sections: (self.loft_section_ids().into_iter().flatten().flatten()).collect(),
+                struts: (self.loft_strut_ids().into_iter().flatten().flatten()).collect(),
+                ..nothing
+            },
+            Node::Extrude {
+                profile: _,
+                distance: _,
+                slide: _,
+            }
+            | Node::Revolve {
+                profile: _,
+                axis: _,
+                angle: _,
+            }
+            | Node::Tube {
+                major_radius: _,
+                window: _,
+                minor_radius: _,
+            }
+            | Node::HollowTube {
+                major_radius: _,
+                window: _,
+                minor_radius: _,
+                wall: _,
+            }
+            | Node::Sweep {
+                profile: _,
+                path: _,
+                heading: _,
+            }
+            | Node::Fillet {
+                radius: _,
+                selection: _,
+            }
+            | Node::Chamfer {
+                distance: _,
+                selection: _,
+            }
+            | Node::Shell {
+                thickness: _,
+                open: _,
+            }
+            | Node::Draft {
+                walls: _,
+                neutral: _,
+                pull: _,
+                angle: _,
+            }
+            | Node::Split { target: _, tool: _ }
+            | Node::Mirror { body: _, plane: _ }
+            | Node::Union { members: _ }
+            | Node::Intersect { members: _ }
+            | Node::Assemble { members: _ }
+            | Node::Subtract { from: _, tool: _ }
+            | Node::World
+            | Node::Space
+            | Node::Measure { primitive: _ }
+            | Node::Assertion(_) => nothing,
+        }
+    }
+}
+
+impl<P: crate::program::ProfilePayload> Node<P> {
+    /// **Every id minted for something the node holds**: its constraints',
+    /// its sections', its struts' and its program's steps'.
+    pub(crate) fn mints(&self) -> Vec<crate::mint::Minted> {
+        use crate::mint::Minted;
+        let Beside {
+            program,
+            constraints,
+            sections,
+            struts,
+        } = self.beside();
+        (constraints.iter().map(|c| Minted::Constraint(c.id)))
+            .chain(sections.into_iter().map(Minted::Section))
+            .chain(struts.into_iter().map(Minted::Strut))
+            .chain(
+                (program
+                    .and_then(P::step_ids)
+                    .into_iter()
+                    .flatten()
+                    .flatten())
+                .map(|&step| Minted::Step(step)),
+            )
+            .collect()
+    }
+}
+
 impl<P, S> Node<P, S>
 where
     P: PartialEq + crate::program::SlotPayload<S>,
@@ -4318,32 +4461,23 @@ where
         if self != other {
             return false;
         }
-        // The expressions no slot addresses ([`payload_expr`]) are
-        // invisible to the slot walk below, so they are compared here:
-        // otherwise a `0.0` and a `-0.0` in an assertion's value would
-        // be one node to every D7 comparator.
-        match (payload_expr(self), payload_expr(other)) {
-            (Some(a), Some(b)) if !a.bit_eq(b) => return false,
-            (Some(_), Some(_)) | (None, None) => {}
-            _ => return false,
-        }
-        // A constraint's own scalars are float payload no slot
-        // addresses, and the `PartialEq` above compares them by value:
-        // they compare here, by bits.
-        if let (Some(a), Some(b)) = (self.bundle(), other.bundle())
-            && (a.len() != b.len() || !a.iter().zip(b).all(|(x, y)| x.bit_eq(y)))
-        {
-            return false;
-        }
-        // Equal payloads have identical slot sets; compare each
-        // slot's literal bits (slots() order is deterministic).
-        self.own_slots()
-            .into_iter()
-            .all(|slot| match (self.expr(slot), other.expr(slot)) {
-                (Some(a), Some(b)) => a.bit_eq(b),
-                (None, None) => true,
-                _ => false,
-            })
+        // That compares floats by their value, so what holds one is compared
+        // again by its bits: otherwise a `0.0` and a `-0.0` would be one
+        // node to every D7 comparator.
+        let Beside {
+            // By its own equality, above.
+            program: _,
+            constraints,
+            // Ids.
+            sections: _,
+            struts: _,
+        } = self.beside();
+        let theirs = other.beside().constraints;
+        // Equal nodes hold as many expressions, in one order.
+        let exprs = (self.own_exprs().into_iter()).zip(other.own_exprs());
+        constraints.len() == theirs.len()
+            && (constraints.iter().zip(theirs)).all(|(a, b)| a.bit_eq(b))
+            && exprs.into_iter().all(|(a, b)| a.bit_eq(b))
     }
 }
 
@@ -4402,6 +4536,154 @@ fn map_constraints<S: Slot, S2: Slot, E>(
         .iter()
         .map(|c| c.try_map(&mut *read, f))
         .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod bits {
+    use crate::test_support::len;
+    use crate::{
+        BodyRead, Coord, LoopProgram, Node, Operand, Placed, ProfileDoc, ProfileProgram,
+        RecipeNodeId, TargetAxis,
+    };
+    use geom_core::Tol;
+
+    /// **Every expression of a node's own, turned to the other zero alone,
+    /// makes another node of it**, for kinds of node that hold one each
+    /// way, and no two of a node's have one address.
+    #[test]
+    fn each_number_of_each_kind_of_node_is_compared_by_its_bits() {
+        use crate::{
+            AssertionRelation, AuthoredNode, Axis3, Claim, LoftSection, ProgramStep, ProgramTarget,
+            StationMove, TubeWindow, VarId,
+        };
+        let zero = || len(0.0);
+        let read = || Operand::Var(VarId::WORLD);
+        let section = |station| LoftSection {
+            profile: read(),
+            station,
+            id: None,
+        };
+        let slide = || StationMove::Slide {
+            along: Axis3::Z,
+            by: zero(),
+        };
+        let strut = crate::LoftStrut {
+            ends: vec![crate::LoftStrutEnd::Along {
+                piece: crate::DrawnPiece {
+                    step: crate::StepId::new(0, 1),
+                    role: crate::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+                fraction: zero(),
+            }],
+            id: None,
+        };
+        let program = || ProfileProgram {
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Line(zero()),
+                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
+                    ProgramStep::Turn(zero()),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ]),
+                LoopProgram::Circle {
+                    centre: [zero(), zero()],
+                    radius: zero(),
+                },
+            ],
+            ids: Vec::new(),
+            on: None,
+        };
+        let doc = ProfileDoc::empty_derived("r-delta-bits", Tol::witness());
+        let values = || {
+            let by = vec![
+                (Coord::slide(TargetAxis::X), zero()),
+                (Coord::slide(TargetAxis::Y), zero()),
+                (Coord::SPIN, zero()),
+            ];
+            Placed::of(&doc, Vec::new(), by).bundle()
+        };
+        let clearance = |bounds| {
+            Node::Assertion(Claim::Clearance {
+                a: read(),
+                b: read(),
+                bounds,
+            })
+        };
+        let value = |value: f64| {
+            Node::Assertion(Claim::Value {
+                value: len(value),
+                bound: zero(),
+                relation: AssertionRelation::AtMost,
+            })
+        };
+        let nodes: Vec<(&str, usize, AuthoredNode)> = vec![
+            ("profile", 9, Node::Profile(program())),
+            ("path", 9, Node::Path(program())),
+            (
+                "tube",
+                5,
+                Node::HollowTube {
+                    major_radius: zero(),
+                    minor_radius: zero(),
+                    window: TubeWindow::Arc {
+                        t0: zero(),
+                        t1: zero(),
+                    },
+                    wall: zero(),
+                },
+            ),
+            (
+                "loft",
+                5,
+                Node::Loft {
+                    first: read(),
+                    first_id: None,
+                    then: vec![section(vec![slide(), slide()]), section(vec![slide()])],
+                    matching: crate::LoftMatch::Struts(vec![strut]),
+                    v_degree: zero(),
+                },
+            ),
+            (
+                "indexed place",
+                // Its two indices, then a value for each of six freedoms.
+                8,
+                Node::place(
+                    BodyRead::indexed(RecipeNodeId::WORLD, vec![zero(), zero()]),
+                    read(),
+                    values(),
+                ),
+            ),
+            ("datum", 6, Node::datum(read(), values())),
+            ("value", 1, value(0.0)),
+            (
+                "band",
+                2,
+                clearance(crate::ClearanceBounds::Within {
+                    lo: zero(),
+                    hi: zero(),
+                }),
+            ),
+        ];
+        for (kind, count, node) in &nodes {
+            let slots = node.own_slots();
+            let unlike: std::collections::BTreeSet<_> =
+                slots.iter().map(|slot| format!("{slot:?}")).collect();
+            assert_eq!((slots.len(), unlike.len()), (*count, *count), "{kind}");
+            assert!(node.bit_eq(&node.clone()), "{kind}");
+            for slot in slots {
+                let mut other = node.clone();
+                *other.expr_mut(slot).expect("its own slot") = len(-0.0);
+                assert!(!node.bit_eq(&other), "{kind}: {slot:?}");
+                assert!(!other.bit_eq(node), "{kind}: {slot:?}, turned about");
+            }
+        }
+        // What is claimed about has no slot.
+        assert_eq!(value(0.0), value(-0.0), "the premise, by value");
+        assert!(!value(0.0).bit_eq(&value(-0.0)));
+    }
 }
 
 #[cfg(test)]

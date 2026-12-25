@@ -3352,7 +3352,7 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{Open, Start, circle, p2, polygon};
+    use pncad::prelude::{End, Open, Start, circle, p2, polygon};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");
@@ -3376,7 +3376,7 @@ fn path_error_tags_are_stable() {
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .tangent()
-        .tangent_arc_to(Start, Tol::witness())
+        .arc_to(End { p: Start }, Tol::witness())
         .expect_err("no arc spans a chord behind the departure");
     assert_eq!(path_error_tag(&degenerate), "degenerate_arc_chord");
 
@@ -3446,6 +3446,18 @@ fn the_prose_rule_separates_a_display_from_a_debug_dump() {
         "not a document id: \"nope\" — an id is 32 hex digits"
     ));
     assert!(reads_as_prose("Tessellate refused"));
+    // A call spelled with a braced argument is prose; a struct that
+    // hides its fields is not.
+    assert!(reads_as_prose(
+        "declare it: .tangent().arc_to(End { p }) for an arc"
+    ));
+    assert!(reads_as_prose(
+        "trim it by fillet_arc(r, Center { c, winding, p: Start })"
+    ));
+    // The rule's limit: a call whose first field has a value is what
+    // `Debug` writes, so no recourse may spell one.
+    assert!(!reads_as_prose("close it by .arc_to(End { p: Start })"));
+    assert!(!reads_as_prose("Session { .. }"));
 }
 
 /// A blend escalation reads as prose for every decision.
@@ -3917,12 +3929,6 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
             "a tier-3′ census finding must read as prose: it is raised \
              through `typed_err`, whose assertion is live in every \
              profile. Message: {message}"
-        );
-        assert!(
-            !message.contains(" { "),
-            "the struct-brace fingerprint is exactly what \
-             `reads_as_prose` rejects, and a payload that regained a \
-             `Debug` rendering is how it comes back: {message}"
         );
     }
 
@@ -5898,6 +5904,14 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         ],
     },
     MintingItem {
+        owner: "has_debug_fields",
+        literals: 4,
+        held_by: &[Holder::Test {
+            name: "the_prose_rule_separates_a_display_from_a_debug_dump",
+            holds: "the predicate over both fingerprints",
+        }],
+    },
+    MintingItem {
         owner: "is_bare_camel_token",
         literals: 1,
         held_by: &[Holder::Test {
@@ -5925,7 +5939,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "reads_as_prose",
-        literals: 1,
+        literals: 0,
         held_by: &[Holder::Test {
             name: "the_prose_rule_separates_a_display_from_a_debug_dump",
             holds: "the predicate over both fingerprints",

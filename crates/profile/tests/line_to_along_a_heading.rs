@@ -472,7 +472,12 @@ fn no_continuation_differs_from_its_declared_leg() {
             target: Target::Point(point(r)),
             b: r.range(-0.9, 0.9),
         })],
-        3 => vec![Step::Tangent, Step::TangentArcTo(Target::Point(point(r)))],
+        3 => vec![
+            Step::Tangent,
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(point(r)),
+            }),
+        ],
         _ => vec![
             Step::Angle(r.range(-3.0, 3.0)),
             Step::Line(r.range(0.1, 2.0)),

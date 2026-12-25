@@ -9,8 +9,8 @@
 
 use geom_core::{Point2, Real, Tol};
 use profile::{
-    ConstructedLoop, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Start, Step, Target,
-    lift_checked, test_support::bulge_loop,
+    ArcData, ConstructedLoop, End, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Start, Step,
+    Target, lift_checked, test_support::bulge_loop,
 };
 
 /// The stadium: two straight sides and two semicircular ends, every
@@ -23,13 +23,23 @@ fn stadium_constructed() -> ConstructedLoop<f64> {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .expect("the stadium closes")
         .loop_
 }
@@ -134,7 +144,9 @@ fn the_all_tangent_stadium_lifts_at_the_constructed_seam() {
             assert!(
                 matches!(
                     program.last(),
-                    Some(Step::TangentArcTo(Target::StartArriving))
+                    Some(Step::ArcTo(ArcData::End {
+                        target: Target::StartArriving
+                    }))
                 ),
                 "{program:?}"
             );

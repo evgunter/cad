@@ -16,9 +16,10 @@ earlier leg carries the later ones along. An arc that a person picks from
 the verb menu does not, in two cases. Both were found in that PR's review,
 by bending a pipe as somebody new to it.
 
-**`tangent arc to` ends at an absolute point.** It holds a target and
-nothing else (`verb TangentArcTo(Target<T>)`,
-`crates/profile/src/path/program.rs:1506`). When an earlier leg is
+**`arc` in the mode `end` ends at an absolute point.** It holds a target
+and nothing else (`ArcData::End { target }`,
+`crates/profile/src/path/program.rs`; until PR 10860 this was the verb
+`tangent arc to`). When an earlier leg is
 lengthened or turned, the arc still ends where it did, so its radius and
 its sweep change. A longer first leg folds the bend back through most of a
 circle, and the sweep builds with nothing said.
@@ -32,8 +33,8 @@ a person through three refusals.
 and sweep. The menu does not say that this pair is the one that follows
 the leg before it.
 
-**The question** is what the menu writes for each: the pair, a form of
-`tangent arc to` by radius and sweep, or the step as it is with the
+**The question** is what the menu writes for each: the pair with the mode
+`sweep`, which holds a radius and an angle, or the step as it is with the
 difference said beside it.
 
 **Done when** an arc picked from a path's menu after a leg goes on

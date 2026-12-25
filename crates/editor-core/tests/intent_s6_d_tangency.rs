@@ -325,21 +325,17 @@ fn a_heading_typed_along_the_tangent_is_unproven() {
 /// construction too.
 #[test]
 fn a_tangent_arc_leaving_the_trace_proves() {
-    let far = || ProgramTarget::Point(len2([1.0, 1.0]));
-    for arc in [
-        ProgramStep::TangentArcTo(far()),
-        ProgramStep::ArcTo(ProgramArcData::End { target: far() }),
-    ] {
-        let steps = boss_steps()
-            .into_iter()
-            .map(|s| match s {
-                ProgramStep::LineTo(ProgramTarget::AtX(_)) => arc.clone(),
-                s => s,
-            })
-            .collect();
-        let proof = on_the_cylinder(off_the_wall, steps);
-        assert!(proven(&proof), "{arc:?}: {proof:?}");
-    }
+    let steps = boss_steps()
+        .into_iter()
+        .map(|s| match s {
+            ProgramStep::LineTo(ProgramTarget::AtX(_)) => ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([1.0, 1.0])),
+            }),
+            s => s,
+        })
+        .collect();
+    let proof = on_the_cylinder(off_the_wall, steps);
+    assert!(proven(&proof), "{proof:?}");
 }
 
 /// **The leg's own step**: a leg after the trace's tangent aimed at a

@@ -18,7 +18,7 @@ use pncad::document::{
     StepArg, TargetAxis,
 };
 use pncad::geom_core::{Point2, Tol};
-use pncad::profile::{Step, Target};
+use pncad::profile::{ArcData, Step, Target};
 use viewer::props::SlotValue;
 use viewer::seats::{Seat, SeatError};
 use viewer::session::{DocSession, Refusal, Selection, SessionOp};
@@ -40,7 +40,9 @@ fn bend(last: f64) -> Vec<Step<f64>> {
         start(),
         line_to(0.03, 0.0),
         Step::Tangent,
-        Step::TangentArcTo(Target::Point(Point2::new(0.06, 0.03))),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(0.06, 0.03)),
+        }),
         Step::ContinueTo(Target::Point(Point2::new(0.06, 0.03 + last))),
     ]
 }
@@ -383,7 +385,9 @@ fn a_sweep_the_path_cannot_carry_refuses_in_the_kernels_words() {
         start(),
         line_to(0.03, 0.0),
         Step::Cusp,
-        Step::TangentArcTo(Target::Point(Point2::new(0.0, 0.02))),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(0.0, 0.02)),
+        }),
     ];
     let path = drawn_path(&mut session, &cusp);
     let sweep = swept(&mut session, profile, path);
@@ -414,7 +418,9 @@ fn a_bend_too_tight_for_the_section_names_its_radius_and_the_reach() {
             start(),
             line_to(0.03, 0.0),
             Step::Tangent,
-            Step::TangentArcTo(Target::Point(Point2::new(0.034, left * 0.004))),
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(Point2::new(0.034, left * 0.004)),
+            }),
         ];
         let path = drawn_path(&mut session, &tight);
         let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
@@ -694,8 +700,8 @@ mod driven {
         }
         click(&mut d, "continue smoothly");
         click(&mut d, "Add step");
-        click(&mut d, "arc");
-        click(&mut d, "tangent arc to");
+        click(&mut d, "sweep");
+        click(&mut d, "end");
         nth(&mut d, "point", 1);
         assert!(!live(&mut d, "Start (close)"), "{}", d.dump());
         d.key(egui::Key::Escape, egui::Modifiers::NONE)
@@ -790,7 +796,7 @@ mod driven {
 
     /// **A path bent by presses alone, every number the one it opens
     /// with, sweeps** a rectangle and a circle: a leg, on smoothly, the arc
-    /// that `Add step` writes there or the tangent arc its menu has, and a
+    /// that `Add step` writes there or the one known by its end, and a
     /// leg out of it. The bend is a quarter turn at twice the first leg.
     ///
     /// Red where a default bend is tighter than a default section reaches,
@@ -798,20 +804,20 @@ mod driven {
     #[test]
     fn a_path_bent_by_presses_alone_is_swept() {
         for shape in ["Add rectangle loop", "Add circle loop"] {
-            for tangent_arc in [false, true] {
+            for by_its_end in [false, true] {
                 let mut d = empty("bent-by-presses");
                 new_path(&mut d, 2);
                 click(&mut d, "line of length");
                 click(&mut d, "continue smoothly");
                 click(&mut d, "Add step");
-                if tangent_arc {
-                    click(&mut d, "arc");
-                    click(&mut d, "tangent arc to");
+                if by_its_end {
+                    click(&mut d, "sweep");
+                    click(&mut d, "end");
                 }
                 click(&mut d, "Add step");
                 assert!(d.shows("3 leg(s), drawn in the viewport"), "{}", d.dump());
                 let sweep = swept_by_presses(&mut d, shape);
-                built(&d, sweep, &format!("{shape}, tangent arc {tangent_arc}"));
+                built(&d, sweep, &format!("{shape}, by its end {by_its_end}"));
                 let [(radius, turn)] = arcs(&d)[..] else {
                     panic!("one bend: {}", d.dump())
                 };

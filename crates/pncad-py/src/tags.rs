@@ -1838,6 +1838,8 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
         SkinError::Match(refusal) => match_error_tag(refusal),
+        SkinError::StrutsShareASlab { .. } => "struts_share_a_slab",
+        SkinError::CornerRimDegree { .. } => "corner_rim_degree",
         SkinError::PlacementCount { .. } => "placement_count",
         SkinError::NotCompatible { .. } => "not_compatible",
         SkinError::Section { source, .. } | SkinError::Profile(source) => {
@@ -1873,7 +1875,8 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::NoSuchEnd { .. } => "no_such_strut_end",
         MatchError::EndNotWithin { .. } => "strut_end_not_within",
         MatchError::EndUndecided { .. } => "strut_end_undecided",
-        MatchError::EndsShared { .. } => "strut_ends_shared",
+        MatchError::StrutTwice { .. } => "strut_twice",
+        MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
     }
@@ -1945,6 +1948,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::StackingEscalated { .. } => "stacking_escalated",
         LoftError::NotFinished { .. } => "not_finished",
         LoftError::PinnedCorner { .. } => "pinned_corner",
+        LoftError::CornerRimFlat { .. } => "corner_rim_flat",
         LoftError::CornerEscalated { .. } => "corner_escalated",
         LoftError::JointEscalated { .. } => "joint_escalated",
         LoftError::SectionsTouch { .. } => "sections_touch",
