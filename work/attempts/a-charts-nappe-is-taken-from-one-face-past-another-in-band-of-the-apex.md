@@ -2,9 +2,11 @@
 id: a-charts-nappe-is-taken-from-one-face-past-another-in-band-of-the-apex
 kind: issue
 title: A cone chart's nappe is taken from one face past another whose corner is in the band of the apex, so a chart on both sides of it is answered
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
+pr: 10913
 ---
 
 `topo::group_nappe` answers which side of its apex a cone chart's faces lie
