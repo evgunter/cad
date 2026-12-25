@@ -93,6 +93,11 @@ corners 0.2 rad or more off tangent, at 1e-6, a knot at 0.85 of the last
 leaves 11 refused, 0.75 leaves 24, 0.5 leaves 30 and 0.9 leaves 20. No share
 cures it, and none moves the largest size's strip.
 
-**What would cure it**: a pad whose share follows the angle that the node's
-own reading finds between its two arcs, or a one-point reading of the two
-gradients for a torus, which drops the spread's first order.
+**The cure is in the certificate.** Beside a node it would have to take a
+box's pad from the angle that the node's own reading finds between its two
+arcs, where it takes a fixed share of the distance today; or read a torus's
+gradient against the partner's about one point, which drops the spread's
+first order. At a coarse ε the margin that lands in the band is a length, the
+sine times the box's own reach, so the first box past the node's cube has to
+stand far enough out for it: the cube's width would have to follow the angle
+as well. Nothing in the carve can do either.
