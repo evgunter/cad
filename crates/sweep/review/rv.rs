@@ -1,7 +1,7 @@
 //! Review probes: a ruled edge in another solid's face, against an oracle.
 #![allow(clippy::all, clippy::pedantic, missing_docs, dead_code)]
 use core::f64::consts::PI;
-use geom_core::{Band, CertifiedBounds, Decide, Interval, Point2, Point3, RigidMotion, Tol, Vec3};
+use geom_core::{Band, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::Revolution;
 use sweep::test_support::{corners, extruded, prism_on, revolved_about_y_at, sketch_from_axes};

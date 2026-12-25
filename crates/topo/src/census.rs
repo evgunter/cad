@@ -31612,6 +31612,15 @@ pub fn review_touches<T: geom_brep::ScalarLanes>(
             if body.solid_of_face(f.key) == body.solid_of_face(e.f_plus) {
                 continue;
             }
+            // The pass's own question ahead of the cells: the edge lies on the
+            // face's plane.
+            let lies = [e.p0, e.p1].iter().all(|q| {
+                let off = Margin::of((*q - f.origin).dot(f.normal));
+                decide(CensusRead::WallSide, off, band) == Ok(Sign::Zero)
+            });
+            if !lies {
+                continue;
+            }
             let Ok(cells) = ef_cells_or_refusal(body, e, f, &geo, band) else {
                 continue;
             };
