@@ -257,7 +257,15 @@ fn r1_survey() {
             Leaf { th, k, len: len.min(full(k)).max(15.0 * e) }
         };
         let mut shape = |rng: &mut Rng| {
-            let base = |rng: &mut Rng| match rng.of(6) { 0..=2 => 0.0, 3 | 4 => PI, _ => 2.0 * PI * rng.f() };
+            // `R1_SIXTHS`: sides at sixths of a turn, so that some touch while a
+            // third stands sixty or a hundred and twenty degrees from them.
+            let sixths = std::env::var("R1_SIXTHS").is_ok();
+            let base = |rng: &mut Rng| match rng.of(6) {
+                n if sixths => [0.0, 0.0, 1.0, -1.0, 2.0, 3.0][n] * PI / 3.0,
+                0..=2 => 0.0,
+                3 | 4 => PI,
+                _ => 2.0 * PI * rng.f(),
+            };
             let b = base(rng);
             if rng.f() < 0.3 {
                 Shape::Edge(leaf(rng, b))
