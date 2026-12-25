@@ -549,7 +549,8 @@ fn stacked_collars_cut_across_their_joint_name_their_rim() {
 }
 
 /// The faces of `table`, each as the face of `stack` it is a piece of, and
-/// how many it has that are no piece of one.
+/// how many it has that are no piece of one, a face merged of several
+/// among them.
 fn stacks_faces(table: &NameTable, stack: RecipeNodeId) -> (Vec<StableName>, usize) {
     fn within(name: &StableName, stack: RecipeNodeId) -> Option<&StableName> {
         match name.path.first() {
@@ -613,13 +614,15 @@ fn a_slotted_stack_is_split_on_a_slant() {
     let at = axes_at([0.0, 0.0, 2.2], [1.0, 0.0, -1.0], [0.0, 1.0, 0.0]);
     let (doc, split) = split_at(doc, slotted, &at);
     let ev = run(&doc, split);
-    for half in editor_core::SplitHalf::ALL {
+    // Above, the top and three walls of the slot; below, the foot, the
+    // slot's floor and the same three walls. Each half has the collars' one
+    // wall too, which is `Merged` and so no piece of one face, and the cut.
+    for (half, whole) in [
+        (editor_core::SplitHalf::Above, 4),
+        (editor_core::SplitHalf::Below, 5),
+    ] {
         let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), slotted);
-        assert!(
-            kept.len() >= 5,
-            "{half:?} keeps walls of the slot: {kept:?}"
-        );
-        assert!(fresh >= 1, "{half:?} has the cut");
+        assert_eq!((kept.len(), fresh), (whole, 2), "{half:?}: {kept:?}");
     }
 }
 
