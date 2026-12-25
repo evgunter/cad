@@ -550,6 +550,22 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         stands_of(&self.nodes)
     }
 
+    /// **The least work factor at which every answer this evaluation
+    /// holds would have been given** ([`EvalOptions::allowance`]): the
+    /// largest need of a node with a value ([`Stand::need`] is one
+    /// node's, and Python's `needed_work_factor` reads both), and 1 for
+    /// almost every document. The document records
+    /// no factor, so one that needs more than 1 is refused at the default
+    /// wherever it is opened next.
+    ///
+    /// It is of the answers alone, whatever factor each was made at. A
+    /// refused node adds nothing: it may answer at a larger factor, and
+    /// its refusal names the cap it reached ([`NodeErrorKind::capped`]).
+    #[must_use]
+    pub fn work_need(&self) -> geom_core::WorkNeed {
+        need_of(&self.nodes)
+    }
+
     /// The standing of the first node of the document that this run was not
     /// asked for, for a door that answers for a whole document.
     pub(crate) fn partial(&self) -> Option<NodeStanding> {
@@ -1400,6 +1416,17 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// The least work factor at which it would have been answered
+    /// ([`NodeValue::need`]; a family's, what its members needed
+    /// together). The whole run's is [`Evaluation::work_need`].
+    #[must_use]
+    pub fn need(self) -> geom_core::WorkNeed {
+        match self {
+            Self::Value(v) => v.need,
+            Self::Family(f) => f.members.members.iter().map(|(_, v)| v.need).collect(),
+        }
+    }
+
     /// Its coincidences ([`NodeValue::coincidences`]).
     #[must_use]
     pub fn coincidences(self) -> &'v Arc<[crate::coincide::NamedCoincidence]> {
@@ -1478,6 +1505,14 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// placement's. A carried
     /// pose reads it ([`crate::pose::PoseDef::Carried`]).
     pub motion: Option<geom_core::RigidMotion<T>>,
+    /// **The least work factor at which the node's op would have
+    /// answered** ([`geom_core::WorkNeed`]): the op's own, and none of
+    /// what it reads. An instance's is what its part's run needed, whose
+    /// findings it holds as well as its product. A function of what the op
+    /// answered and not of the factor the run was given, so it rides the
+    /// value: one taken from a prior or a store brings the need it was
+    /// made with. No key reads it. **Not persisted.**
+    pub need: geom_core::WorkNeed,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1582,6 +1617,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             escalations: Arc::new(Vec::new()),
             marks: Arc::default(),
             motion: None,
+            need: out.need,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
@@ -1613,6 +1649,7 @@ impl NodeValue<f64> {
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
             motion: None,
+            need: geom_core::WorkNeed::ONE,
             family: None,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
@@ -4134,7 +4171,8 @@ impl NodeErrorKind {
                     refusal,
                 })
             }),
-            // The one operation whose questions read an allowance.
+            // The operation that an allowance reaches
+            // (`verbs::VerbOut::need`).
             Self::Shell(refusal) => Holds::Own(refusal.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())
@@ -4870,7 +4908,8 @@ pub struct EvalOptions {
     /// (`geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP` and
     /// `OFFSET_FIT_WORK`). A node that reached a cap says so
     /// ([`NodeErrorKind::capped`]), and a run at a larger factor may
-    /// answer it.
+    /// answer it. What the answers needed of it is
+    /// [`Evaluation::work_need`].
     ///
     /// It decides whether a node has a value, never which, so it enters
     /// no key and the document records none: a run at one factor reads a
@@ -5343,6 +5382,14 @@ impl crate::mate::SolveScalar for geom_core::Interval {
         self.exactly_zero()
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
+    }
+
     fn solve_atan2(y: Self, x: Self) -> Self {
         crate::mate::solve::box_atan2(y, x)
     }
@@ -5370,24 +5417,36 @@ where
         T::spins_by_frames()
     }
 
-    /// As the value channel's: a coordinate exactly zero over the lane's
-    /// whole box is constant there, so its tangent is zero too.
+    /// As the value channel's. A point box is one value of the parameter,
+    /// so a coordinate exactly zero over it may still move with it: what
+    /// tightens a reading keeps the tangent ([`Self::read_exactly`]).
+    ///
+    /// [`Self::read_exactly`]: crate::mate::SolveScalar::read_exactly
     fn exactly_zero(self) -> bool {
         self.value.exactly_zero()
     }
 
-    /// The value and every slot's derivative zero everywhere: a value
-    /// zero only at the seed's point is no zero of the function.
-    ///
-    /// Its readers (`mate::turn::aligned`, `across`, `Chart::charted`'s
-    /// identity shortcut) SELECT a construction with it, so a dual build
-    /// selects by its tangent, against DL5.3, and a K-slot build's slot
-    /// `i` is not the one-slot build seeded on parameter `i` through them:
-    /// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let read = read();
+        let value = T::read_exactly(exact.map(|x| x.value), || read.map(|x| x.value));
+        core::array::from_fn(|i| Self {
+            value: value[i],
+            deriv: read[i].deriv,
+        })
+    }
+
+    fn holds_a_tangent() -> bool {
+        true
+    }
+
+    /// As the value channel's: its readers select a construction with it,
+    /// which a dual does on its value alone (DL5.3), and each construction
+    /// carries the tangent.
     fn zero_everywhere(self) -> bool {
-        let mut zero = self.value.zero_everywhere();
-        self.deriv.each(|d| zero &= d.zero_everywhere());
-        zero
+        self.value.zero_everywhere()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -5457,6 +5516,20 @@ where
     /// variable the face's normal does.
     fn spins_by_frames() -> bool {
         true
+    }
+
+    /// Over a scalar with a tangent, the reading as it is: its node
+    /// writes what its value is, and `exact`'s would write a constant for
+    /// one that moves.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        if T::holds_a_tangent() { read() } else { exact }
+    }
+
+    fn holds_a_tangent() -> bool {
+        T::holds_a_tangent()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -6461,9 +6534,22 @@ pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(
     /// Its nodes those asked for and what they read; its order the
     /// document's.
     Evaluation<T>,
+    /// What the runs before it left that it was not asked for
+    /// ([`Self::remembering`]).
+    Option<Arc<underway::Unreached<T>>>,
 );
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
+    /// **This run, which as a memo holds what `before` does beside its
+    /// own**: the next run may ask for nodes this one was not asked for
+    /// and an earlier one was. No reader sees them.
+    pub(crate) fn remembering(mut self, before: &dyn PriorRun<T>) -> Self {
+        self.1 = (before.left())
+            .unreached_by(&self.0.nodes, &self.0.parts)
+            .map(Arc::new);
+        self
+    }
+
     /// [`Evaluation::stand`].
     ///
     /// # Errors
@@ -6611,7 +6697,7 @@ where
         prior: Prior::run(left.as_ref()),
         ..Request::default()
     };
-    evaluate_at_descent(doc, request, cancel, opts, tol).map(ReadEvaluation)
+    evaluate_at_descent(doc, request, cancel, opts, tol).map(|ev| ReadEvaluation(ev, None))
 }
 
 /// **Whether an `f64` lane over the nominal takes the first pass's
@@ -7278,6 +7364,15 @@ fn stands_of<T: topo::AtRestPolicy + Decide>(
             }),
         )
     })
+}
+
+/// What the answers among `nodes` needed together
+/// ([`Evaluation::work_need`]).
+fn need_of<T: topo::AtRestPolicy + Decide>(nodes: &results::Settled<T>) -> geom_core::WorkNeed {
+    stands_of(nodes)
+        .filter_map(|(_, stand)| stand.ok())
+        .map(Stand::need)
+        .collect()
 }
 
 /// The results a run settled, whole or stopped.
@@ -8691,6 +8786,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     motion: out.motion,
+                    need: out.need,
                     family: None,
                     verdicts: Arc::new(recorded.verdicts),
                     escalations,
@@ -10847,7 +10943,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
 /// Feeds one role segment: its word from [`seg_content_tag`], then the
 /// payload its variant carries.
 fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
-    use crate::names::{CapEnd, MeridianEnd, Qualifier, RoleSeg};
+    use crate::names::{CapEnd, LoftRim, MeridianEnd, Qualifier, RoleSeg};
     let cap = |c: CapEnd| match c {
         CapEnd::End => 1u8,
         CapEnd::Start => 2,
@@ -10977,9 +11073,22 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::LoftWall(es) => {
             h.write_u64(es.len() as u64);
-            for (s, e) in es {
+            for (s, rim) in es {
                 h.write_id(s.0);
-                pe(h, e);
+                match rim {
+                    LoftRim::Side(e) => {
+                        h.write_tag(0);
+                        pe(h, e);
+                    }
+                    LoftRim::Corner(v) => {
+                        h.write_tag(1);
+                        pv(h, v);
+                    }
+                    LoftRim::Within(e) => {
+                        h.write_tag(2);
+                        pe(h, e);
+                    }
+                }
             }
         }
         RoleSeg::LoftSeam(vs) => {
@@ -11909,12 +12018,23 @@ pub mod testing {
             box_: &crate::analysis::ParamBox,
             tol: geom_core::Tol,
         ) -> crate::Evaluation<T> {
+            self.serve_at(doc, box_, &crate::EvalOptions::default(), tol)
+        }
+
+        /// [`Self::serve`] at the options `opts`.
+        pub fn serve_at(
+            &self,
+            doc: &crate::Doc<crate::ProfileProgram>,
+            box_: &crate::analysis::ParamBox,
+            opts: &crate::EvalOptions,
+            tol: geom_core::Tol,
+        ) -> crate::Evaluation<T> {
             super::evaluate_served(
                 doc,
                 &self.0,
                 &std::sync::Arc::new(box_.clone()),
                 &crate::CancelToken::new(),
-                &crate::EvalOptions::default(),
+                opts,
                 tol,
             )
             .unwrap_or_else(|run| crate::test_support::stopped(&run))
