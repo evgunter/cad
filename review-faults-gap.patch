@@ -1,0 +1,926 @@
+diff --git a/crates/geom-brep/src/curve_face/conic_elliptic.rs b/crates/geom-brep/src/curve_face/conic_elliptic.rs
+index 2c06722c..5cdbac8d 100644
+--- a/crates/geom-brep/src/curve_face/conic_elliptic.rs
++++ b/crates/geom-brep/src/curve_face/conic_elliptic.rs
+@@ -107,7 +107,7 @@ impl<T: Decide> Form<T> {
+         // One of the two is the least size of `2G` on a side, and the other
+         // is under zero.
+         let off = lo.max(-hi);
+-        let reach = elliptic_reach(off.max(T::zero()), slope.max(T::zero()), self.least);
++        let reach = if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "gfloor")) { off.max(T::zero()) } else { elliptic_reach(off.max(T::zero()), slope.max(T::zero()), self.least) };
+         off.select_le_zero(off.min(T::zero()), reach)
+     }
+ }
+@@ -138,7 +138,7 @@ pub fn rides<T: ScalarLanes>(
+         let read = one_sided(EdgeFacePose::Clearance, Margin::of(dist), band, WHY);
+         matches!(read.shows(), Some(Sign::Positive | Sign::Negative))
+     });
+-    if off {
++    if off || std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "ridesoff")) {
+         return Ok(None);
+     }
+     super::pose::within(span, wall, band)
+@@ -206,7 +206,7 @@ fn clear<T: Decide>(
+         let mut next = Vec::new();
+         for (a, b) in level {
+             let shown = test(form.floor((a, b)));
+-            if shown.shows_positive() {
++            if shown.shows_positive() || std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "midclear")) && !matches!(test(form.at(geom::mid_param(a, b))).shows(), Some(Sign::Zero) | None) {
+                 continue;
+             }
+             wanting.note(&shown);
+diff --git a/crates/geom-brep/src/elliptic_wall.rs b/crates/geom-brep/src/elliptic_wall.rs
+index 0a6fabab..626945e4 100644
+--- a/crates/geom-brep/src/elliptic_wall.rs
++++ b/crates/geom-brep/src/elliptic_wall.rs
+@@ -223,7 +223,7 @@ pub(crate) fn nearest<T: Decide>(
+         // the nearest and its normal may face away from the point: the side is
+         // the wall form's and the length its floor.
+         let past = dx.powi(2) + dy.powi(2) - found_within(section).powi(2);
+-        past.select_le_zero(dx * n + dy * m, signed(floor))
++        if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "oldside")) { dx * n + dy * m } else if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "leastmost")) { signed(far.max(floor)) } else { past.select_le_zero(dx * n + dy * m, signed(floor)) }
+     } else {
+         signed(floor)
+     };
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93..bc4889cc 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,11 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "review_rows"
++path = "tests/review_rows.rs"
++
++[[test]]
++name = "review_gap_rows"
++path = "tests/review_gap_rows.rs"
+diff --git a/crates/sweep/examples/review_10976_b.rs b/crates/sweep/examples/review_10976_b.rs
+index ba8429c5..ee4d40ae 100644
+--- a/crates/sweep/examples/review_10976_b.rs
++++ b/crates/sweep/examples/review_10976_b.rs
+@@ -55,7 +55,7 @@ fn inside2(segs: &[Seg], p: [f64; 2]) -> bool {
+     for s in segs { c.clear(); s.cross(n, d, &mut c); for &u in &c { let q = s.at(u); if (q[0] - p[0]) * t[0] + (q[1] - p[1]) * t[1] > 0.0 { odd = !odd; } } }
+     odd
+ }
+-#[derive(Clone)]
++#[derive(Clone, Debug)]
+ struct Prism { segs: Vec<Seg>, v: [f64; 3] }
+ impl Prism {
+     fn pull(&self, p: Point3<f64>) -> [f64; 2] { let k = p.z / self.v[2]; [p.x - k * self.v[0], p.y - k * self.v[1]] }
+@@ -169,12 +169,19 @@ fn ends(h: &mut Vec<HalfSpace>, p: Point3<f64>, v: Vec3<f64>, rng: &mut Rng) {
+ }
+ 
+ /// A solid as a predicate, how near a point is to its walls, and its corners.
+-#[derive(Clone)]
+-enum Solid { Pr(Prism, geom_core::RigidMotion<f64>), Pl(Vec<HalfSpace>), Op(usize, Box<Solid>, Box<Solid>) }
++#[derive(Clone, Debug)]
++enum Solid { Ball(Point3<f64>, f64), Cone(Point3<f64>, f64, f64, f64), Ring(Point3<f64>, f64, f64), Rod(Point3<f64>, Vec3<f64>, f64, f64), Moved(Box<Solid>, geom_core::RigidMotion<f64>), Pr(Prism, geom_core::RigidMotion<f64>), Pl(Vec<HalfSpace>), Op(usize, Box<Solid>, Box<Solid>) }
++/// How far inside a radius-and-height profile `p` is: negative outside, a bound in size near the walls.
++fn deep(s: &Solid, p: Point3<f64>) -> f64 { match s {
++    Solid::Ball(c, r) => r - (p - *c).norm(),
++    Solid::Cone(c, r0, r1, h) => { let d = p - *c; let rho = d.x.hypot(d.y); let k = (r0 - r1) / h; (d.z).min(h - d.z).min((r0 - k * d.z - rho) / (1.0 + k * k).sqrt()) }
++    Solid::Ring(c, big, r) => { let d = p - *c; r - (d.x.hypot(d.y) - big).hypot(d.z) }
++    Solid::Rod(c, w, r, l) => { let d = p - *c; let z = d.dot(*w); z.min(l - z).min(r - (d - *w * z).norm()) }
++    _ => unreachable!() } }
+ impl Solid {
+-    fn inside(&self, p: Point3<f64>) -> bool { match self { Self::Pr(q, m) => q.inside(m.inverse().unwrap().transform_point(p)), Self::Pl(h) => hin(h, p), Self::Op(o, a, b) => { let (x, y) = (a.inside(p), b.inside(p)); [x || y, x && y, x && !y, y && !x][*o] } } }
++    fn inside(&self, p: Point3<f64>) -> bool { match self { Self::Ball(..) | Self::Cone(..) | Self::Ring(..) | Self::Rod(..) => deep(self, p) > 0.0, Self::Moved(s, m) => s.inside(m.inverse().unwrap().transform_point(p)), Self::Pr(q, m) => q.inside(m.inverse().unwrap().transform_point(p)), Self::Pl(h) => hin(h, p), Self::Op(o, a, b) => { let (x, y) = (a.inside(p), b.inside(p)); [x || y, x && y, x && !y, y && !x][*o] } } }
+     /// A floor on the distance to a wall, the prism's sketch gap shrunk by its lean.
+-    fn gap(&self, p: Point3<f64>) -> f64 { match self { Self::Pr(q, m) => { let v = q.v; q.gap(m.inverse().unwrap().transform_point(p)) * v[2].abs() / (v[0].hypot(v[1]).hypot(v[2])) }, Self::Pl(h) => hgap(h, p), Self::Op(_, a, b) => a.gap(p).min(b.gap(p)) } }
++    fn gap(&self, p: Point3<f64>) -> f64 { match self { Self::Ball(..) | Self::Cone(..) | Self::Ring(..) | Self::Rod(..) => deep(self, p).abs(), Self::Moved(s, m) => s.gap(m.inverse().unwrap().transform_point(p)), Self::Pr(q, m) => { let v = q.v; q.gap(m.inverse().unwrap().transform_point(p)) * v[2].abs() / (v[0].hypot(v[1]).hypot(v[2])) }, Self::Pl(h) => hgap(h, p), Self::Op(_, a, b) => a.gap(p).min(b.gap(p)) } }
+ }
+ /// Finds a point of the mesh's box that the body and the predicate read apart.
+ fn members(body: &AtRestBody<f64>, s: &Solid, tol: Tol, rng: &mut Rng) -> Result<(usize, Option<String>), String> {
+@@ -207,7 +214,8 @@ fn main() {
+     let mut note = |k: String, w: String| { let e = tally.entry(k).or_insert((0, w)); e.0 += 1; };
+     let all = shapes(); let mut pose = 0u64; let mut points = 0;
+     let still = geom_core::RigidMotion::<f64>::identity();
+-    while std::time::Instant::now() < until {
++    let count = std::env::var("COUNT").map_or(u64::MAX, |c| c.parse().unwrap());
++    while std::time::Instant::now() < until && pose < count {
+         pose += 1; let id = seed * 1_000_000 + pose; let rng = &mut Rng::new(id);
+         let (name, loops) = &all[rng.n(all.len())];
+         let lean: f64 = rng.r(5.0, 75.0); let z = rng.r(0.5, 2.5); let m = lean.to_radians().tan() * z; let az = rng.r(0.0, 6.2831); let v = [m * az.cos(), m * az.sin(), z];
+@@ -252,7 +260,7 @@ fn main() {
+                     _ => (vec![circle(0.0, 0.0, r)], 0.0, th) };
+                 let tm = if kind == "disc on its side" { let out = Vec3::new(phi.cos(), phi.sin(), 0.0); let mid = 0.5; let o = Vec3::new(mid * v[0], mid * v[1], mid * z) + out * (1.0 + r + 0.5 + gap); let u = geom_core::UnitVec3::new(out, geom_core::test_support::StandIn::Reading, geom_core::Band::linear(tol).unwrap()).unwrap(); geom_core::RigidMotion::rotation_then_translation(u, rng.r(1.2, 1.6), o).unwrap() } else { geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, lo)).unwrap() };
+                 let tv = [0.0, 0.0, hi - lo]; let Some(t) = along(&tl, tv, tm, tol) else { note("tool unbuilt".into(), format!("{id}")); continue }; let sb = Solid::Pr(Prism { segs: segs(&tl), v: tv }, tm); let bucket = if gap > 1e-2 { "clear" } else if gap > 100.0 * eps { "near" } else if gap.abs() <= 100.0 * eps { "touching" } else { "crossing" };
+-                let what = format!("#{id} {name} lean {lean:.1} v={v:?} {kind} gap {gap:e} r {r} at {h0}+{th}"); let (Some(mp), Some(mt)) = (mass(&post, tol), mass(&t, tol)) else { continue }; let mut vol = [None; 4];
++                let what = format!("#{id} {name} lean {lean:.1} v={v:?} {kind} gap {gap:e} r {r} at {h0}+{th} tool {tl:?} from {lo} to {hi}"); let (Some(mp), Some(mt)) = (mass(&post, tol), mass(&t, tol)) else { continue }; let mut vol = [None; 4];
+                 let boxed = std::env::var("BOXED").is_ok().then(|| { let l: Vec<_> = tl.iter().map(|lp| bulge_loop(lp.iter().map(|&(x, y, b)| (Point2::new(<Interval as geom_core::Real>::from_f64(x), <Interval as geom_core::Real>::from_f64(y)), <Interval as geom_core::Real>::from_f64(b))).collect())).collect(); (kind != "disc on its side").then(|| catch_unwind(AssertUnwindSafe(|| { let i = <Interval as geom_core::Real>::from_f64; let p = Profile::new(SketchPlane::xy_at(Point3::new(i(0.0), i(0.0), i(lo))), l).validate(tol).unwrap(); let t = topo::take::<Interval>(&std::sync::Arc::new(sweep::extrude(&p, sweep::Extrusion::Vector(Vec3::new(i(0.0), i(0.0), i(hi - lo))), tol).unwrap().body), tol).unwrap(); let [w, _] = twins::<Interval>(&profile_of(loops, tol), v, tol); (w, t) })).ok()).flatten() }).flatten();
+                 for op in 0..4 { let w = || format!("{what} {}", OPS[op]); let got = catch_unwind(AssertUnwindSafe(|| combine(op, &post, &t, tol)));
+                     let tag = match &got { Err(_) => "PANIC", Ok(Err(_)) => "refuses", _ => "builds" }; note(format!("[{bucket}] {kind}: {tag}"), String::new());
+@@ -265,6 +273,61 @@ fn main() {
+                 let s = 1e-7 * (1.0 + mp.0 + mt.0) + 100.0 * eps * (mp.1 + mt.1); for (n, i, j, w) in [("union", 0, 1, mp.0 + mt.0), ("post", 2, 1, mp.0), ("tool", 3, 1, mt.0)] { if let (Some(x), Some(y)) = (vol[i], vol[j]) { if (x + y - w).abs() > s { note(format!("LAW {n}"), format!("{what} off by {:e}", x + y - w)); } } }
+                 if vol[1] == Some(0.0) && sample_shared(&sa, &sb, &corners_of(&post), rng) { note("WRONG: they share points and the meet is empty".into(), what.clone()); }
+             }
++            "turned" => {
++                // A ball, a cone, a ring, a rod standing or lying about a leaned wall or in a leaned bore, at any clearance either side of none.
++                let circle = |r: f64| -> L { vec![(r, 0.0, 1.0), (-r, 0.0, 1.0)] }; let slab: L = vec![(-4.0, -4.0, 0.0), (4.0, -4.0, 0.0), (4.0, 4.0, 0.0), (-4.0, 4.0, 0.0)];
++                let bore = rng.n(2) == 0; let loops = if bore { vec![slab, circle(1.0)] } else { vec![circle(1.0)] }; let lean: f64 = rng.r(3.0, 70.0); let m = lean.to_radians().tan() * z; let v = [m * az.cos(), m * az.sin(), z]; let vv = Vec3::new(v[0], v[1], v[2]);
++                let Some(post) = along(&loops, v, still, tol) else { note("post unbuilt".into(), format!("{id}")); continue }; let sa = Solid::Pr(Prism { segs: segs(&loops), v }, still);
++                let kind = { let ks = ["ball", "cone", "ring", "rod standing", "rod lying", "rod along"]; let k = rng.n(6); std::env::var("KIND").map_or(ks[k], |x| ks[x.parse::<usize>().unwrap()]) }; let h = rng.r(0.0, 1.0); let phi = rng.r(0.0, 6.2831); let out = Vec3::new(phi.cos(), phi.sin(), 0.0); let r = rng.r(0.1, 0.45);
++                let at = Point3::origin() + vv * h + out * (1.0 + [r, -r][rng.n(2)] + [0.0, 0.3 * eps, 30.0 * eps, -30.0 * eps, 1e-4, -1e-4, 0.02, -0.02, 0.2, -0.2, rng.r(-1.0, 1.0), rng.r(-1.0, 1.0)][rng.n(12)]);
++                let fin = |b: topo::Body<f64>| catch_unwind(AssertUnwindSafe(|| topo::test_support::finished("t", b, tol))).ok();
++                let turned = |l: Vec<(f64, f64, f64)>| { let b = sweep::test_support::revolved_about_y(l.into_iter().map(|(x, y, b)| (Point2::new(x, y), b)).collect(), sweep::Revolution::Full, tol); let x = geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)); let up = geom_core::RigidMotion::rotation_then_translation(x, std::f64::consts::FRAC_PI_2, at - Point3::origin()).unwrap(); fin(topo::transform_rigid(&b, &up).unwrap()) };
++                let rod = |w: Vec3<f64>, c: Point3<f64>, l: f64, rng: &mut Rng| { let _ = rng; let u = w.cross(if w.x.abs() < 0.8 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) }).normalize(); let w3 = geom_core::UnitVec3::squared(w); let f = geom_core::RigidMotion::from_aim_and_reference(c, w3, u, geom_core::test_support::StandIn::Reading, geom_core::Band::linear(tol).unwrap()).ok()?; along(&[vec![(r, 0.0, 1.0), (-r, 0.0, 1.0)]], [0.0, 0.0, l], f, tol) };
++                let l = rng.r(0.05, 3.0);
++                let built = catch_unwind(AssertUnwindSafe(|| match kind {
++                    "ball" => (fin(sweep::test_support::ball_poled_z(r, at - Point3::origin(), tol)), Solid::Ball(at, r)),
++                    "cone" => { let r1 = r * rng.r(0.2, 0.9); let hh = rng.r(0.1, 1.5); (turned(vec![(0.0, 0.0, 0.0), (r, 0.0, 0.0), (r1, hh, 0.0), (0.0, hh, 0.0)]), Solid::Cone(at, r, r1, hh)) }
++                    "ring" => { let big = r + rng.r(0.05, 1.8); (turned(vec![(big + r * 0.9, 0.0, 1.0), (big - r * 0.9, 0.0, 1.0)]), Solid::Ring(at, big, 0.9 * r)) }
++                    "rod standing" => { let w = Vec3::new(0.0, 0.0, 1.0); let c = at - w * (l * rng.u()); (rod(w, c, l, rng), Solid::Rod(c, w, r, l)) }
++                    "rod lying" => { let a = [phi, phi + 1.5707963267948966, az, rng.r(0.0, 6.28)][rng.n(4)]; let w = Vec3::new(a.cos(), a.sin(), 0.0); let c = at - w * (l * rng.u()); (rod(w, c, l, rng), Solid::Rod(c, w, r, l)) }
++                    _ => { let w = vv.normalize(); let c = at - w * (l * rng.u()); (rod(w, c, l, rng), Solid::Rod(c, w, r, l)) } }));
++                let Ok((Some(t), sb)) = built else { note(format!("tool unbuilt {kind}"), format!("{id}")); continue };
++                let mv = if rng.n(2) == 0 || std::env::var("MOVED").is_ok() { let o = rng.dir(); Some(motion(rng, o, tol)) } else { None };
++                let (post, t, sa, sb) = match mv { None => (post, t, sa, sb), Some(m) => { let go = |b: &AtRestBody<f64>| fin(topo::transform_rigid(b, &m).unwrap()); let (Some(p), Some(q)) = (go(&post), go(&t)) else { note("moved unbuilt".into(), format!("{id}")); continue }; (p, q, Solid::Moved(Box::new(sa), m), Solid::Moved(Box::new(sb), m)) } };
++                let what = format!("#{id} {} lean {lean:.1} v={v:?} {kind} r {r} at {at:?} moved {} {sb:?}", if bore { "bore" } else { "post" }, mv.is_some()); let (Some(mp), Some(mt)) = (mass(&post, tol), mass(&t, tol)) else { note(format!("no mass {kind}"), what); continue }; let mut vol = [None; 4];
++                for op in 0..4 { let w = || format!("{what} {}", OPS[op]); let got = catch_unwind(AssertUnwindSafe(|| combine(op, &post, &t, tol))); let tag = match &got { Err(_) => "PANIC", Ok(Err(_)) => "refuses", _ => "builds" }; note(format!("[{kind}] {tag}"), String::new());
++                    match got { Err(_) => note("PANIC".into(), w()), Ok(Err(e)) => note(format!("refuses {}", key(&format!("{e:?}")).chars().take(60).collect::<String>()), format!("{} {}", w(), short(&format!("{e:?}"), 300))), Ok(Ok(BooleanResult::Empty)) => vol[op] = Some(0.0),
++                        Ok(Ok(BooleanResult::Body(b))) => { vol[op] = mass(&b.body, tol).map(|m| m.0); match members(&b.body, &Solid::Op(op, Box::new(sa.clone()), Box::new(sb.clone())), tol, rng) { Ok((n, None)) => { points += n; note(format!("right {}", OPS[op]), String::new()) } Ok((_, Some(b))) => note("WRONG MEMBERSHIP".into(), format!("{} {b}", w())), Err(e) => note(format!("unread {e}"), w()) } } } }
++                let s = 1e-7 * (1.0 + mp.0 + mt.0) + 100.0 * eps * (mp.1 + mt.1); for (n, i, j, w) in [("union", 0, 1, mp.0 + mt.0), ("post", 2, 1, mp.0), ("tool", 3, 1, mt.0)] { if let (Some(x), Some(y)) = (vol[i], vol[j]) { if (x + y - w).abs() > s { note(format!("LAW {n}"), format!("{what} off by {:e}", x + y - w)); } } }
++                if vol.iter().any(Option::is_some) && matches!(kind, "ball" | "ring") { let own = |p: Point3<f64>| sa.inside(p); let _ = own; }
++                if vol[1] == Some(0.0) && sample_shared(&sa, &sb, &corners_of(&t), rng) { note("WRONG: they share points and the meet is empty".into(), what.clone()); }
++            }
++            "hunt" => {
++                // A rod lying square to the lean, let into the wall a little, the pair turned by many rigid motions.
++                let circle = |r: f64| -> L { vec![(r, 0.0, 1.0), (-r, 0.0, 1.0)] }; let m = rng.r(0.2, 1.2) * z; let v = [m * az.cos(), m * az.sin(), z]; let loops = vec![circle(1.0)]; let Some(post) = along(&loops, v, still, tol) else { continue };
++                let thin = false; let r = if thin { rng.r(0.3, 3.0) } else { rng.r(0.1, 0.8) }; let l = if thin { (rng.r(0.003f64.ln(), 0.3f64.ln())).exp() } else { rng.r(1.0, 3.0) }; let lean = m / z; let ax = Vec3::new(v[0], v[1], v[2]).normalize(); let u = Vec3::new(-az.sin(), az.cos(), 0.0); let v2 = ax.cross(u); let b = 1.0 / (1.0 + lean * lean).sqrt();
++                // The contact's normal at a middle of a piece of the turn, from the section's axes; the rod level and square to it.
++                let th = std::f64::consts::FRAC_PI_4 * [1.0, 3.0, 5.0, 7.0, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5][rng.n(12)]; let (cc, ss) = (th.cos(), th.sin()); let hh = (cc * cc + b * b * ss * ss).sqrt(); let n = u * cc + v2 * ss;
++                let depth = rng.r(0.005, 0.08); let at = Point3::origin() + Vec3::new(v[0], v[1], v[2]) * rng.r(0.3, 0.7) + u * (cc / hh) + v2 * (b * b * ss / hh) + n * (r - depth); let w = Vec3::new(0.0, 0.0, 1.0).cross(n).normalize(); let c = at - w * (0.5 * l);
++                let f = geom_core::RigidMotion::from_aim_and_reference(c, geom_core::UnitVec3::squared(w), Vec3::new(0.0, 0.0, 1.0), geom_core::test_support::StandIn::Reading, geom_core::Band::linear(tol).unwrap()).unwrap(); let Some(t) = along(&[circle(r)], [0.0, 0.0, l], f, tol) else { continue };
++                let (sa, sb) = (Solid::Pr(Prism { segs: segs(&loops), v }, still), Solid::Rod(c, w, r, l));
++                for _ in 0..40 { pose += 1; let mv = motion(rng, Vec3::new(0.0, 0.0, 0.0), tol); if !topo::review_bodies_apart(&topo::transform_rigid(&post, &mv).unwrap(), &topo::transform_rigid(&t, &mv).unwrap(), geom_core::Band::linear(tol).unwrap()) { continue; } let go = |b: &AtRestBody<f64>| topo::test_support::finished("t", topo::transform_rigid(b, &mv).unwrap(), tol); let (p, q) = (go(&post), go(&t));
++                    let got = catch_unwind(AssertUnwindSafe(|| topo::intersect(&p, &q, tol)));
++                    match got { Ok(Err(e)) => note(format!("refuses {}", key(&format!("{e:?}")).chars().take(40).collect::<String>()), String::new()), Err(_) => note("PANIC".into(), format!("{id}")),
++                        Ok(Ok(_)) => { let (na, nb) = (Solid::Moved(Box::new(sa.clone()), mv), Solid::Moved(Box::new(sb.clone()), mv)); let (mp, mt) = (mass(&p, tol).unwrap(), mass(&q, tol).unwrap());
++                            for op in 0..4 { let what = format!("#{id} v={v:?} rod r {r} length {l} from {c:?} along {w:?} let in {depth} motion {mv:?} {} (post {} rod {})", OPS[op], mp.0, mt.0); match catch_unwind(AssertUnwindSafe(|| combine(op, &p, &q, tol))) { Err(_) => note(format!("LET IN then PANIC {}", OPS[op]), what), Ok(Err(e)) => note(format!("LET IN then refuses {} {}", OPS[op], key(&format!("{e:?}"))), what), Ok(Ok(BooleanResult::Empty)) => note(format!("LET IN: EMPTY {}", OPS[op]), format!("{what} shares {}", sample_shared(&na, &nb, &corners_of(&q), rng))),
++                                Ok(Ok(BooleanResult::Body(b))) => { let vol = mass(&b.body, tol).map(|m| m.0); match members(&b.body, &Solid::Op(op, Box::new(na.clone()), Box::new(nb.clone())), tol, rng) { Ok((_, None)) => note(format!("LET IN right {}", OPS[op]), format!("{what} vol {vol:?}")), Ok((_, Some(b))) => note(format!("LET IN: WRONG BODY {}", OPS[op]), format!("{what} vol {vol:?} {b}")), Err(e) => note(format!("unread {e}"), what) } } } } } } }
++            }
++            "mainround" => {
++                // Main's own proof: a level rod let into an upright post, and a rod into a post at any angle, turned by many rigid motions.
++                let circle = |r: f64| -> L { vec![(r, 0.0, 1.0), (-r, 0.0, 1.0)] }; let loops = vec![circle(1.0)]; let Some(post) = along(&loops, [0.0, 0.0, z], still, tol) else { continue };
++                let r = rng.r(0.1, 1.5); let thin = rng.n(3) == 0; let l = if thin { rng.r(0.005f64.ln(), 0.5f64.ln()).exp() } else { rng.r(1.0, 3.0) }; let th = [std::f64::consts::FRAC_PI_4 * rng.n(8) as f64, rng.r(0.0, 6.28)][rng.n(2)]; let n = Vec3::new(th.cos(), th.sin(), 0.0);
++                let depth = [0.0, rng.r(0.0, 0.1), rng.r(0.0, 0.5f64.min(r))][rng.n(3)]; let across = Vec3::new(-th.sin(), th.cos(), 0.0); let w = [across, across, Vec3::new(0.0, 0.0, 1.0), (across + Vec3::new(0.0, 0.0, 1.0) * rng.r(-1.0, 1.0)).normalize(), (across + n * 1e-9).normalize()][rng.n(5)];
++                let at = Point3::origin() + n * (1.0 + r - depth) + Vec3::new(0.0, 0.0, z * rng.r(0.3, 0.7)); let c = at - w * (0.5 * l);
++                let f = geom_core::RigidMotion::from_aim_and_reference(c, geom_core::UnitVec3::squared(w), n, geom_core::test_support::StandIn::Reading, geom_core::Band::linear(tol).unwrap()).unwrap(); let Some(t) = along(&[circle(r)], [0.0, 0.0, l], f, tol) else { continue };
++                for _ in 0..100 { pose += 1; let far = [0.0, 0.0, 3.0, 100.0][rng.n(4)]; let o = rng.dir() * far; let mv = motion(rng, o, tol); let got = topo::review_curved_apart(&topo::transform_rigid(&post, &mv).unwrap(), &topo::transform_rigid(&t, &mv).unwrap(), geom_core::Band::linear(tol).unwrap());
++                    if got { note("APART THOUGH THEY MEET".into(), format!("#{id} post height {z} rod r {r} length {l} along {w:?} at {at:?} let in {depth} motion {mv:?}")); } else { note("left".into(), String::new()); } }
++            }
+             "chain" => {
+                 let (mut body, mut solid, mut trail) = (post, sa, format!("#{id} {name} v={v:?}"));
+                 for _ in 0..4 { let kind = rng.n(10); let h = tool(kind, &pr, &body, rng, eps); let Ok(t) = catch_unwind(AssertUnwindSafe(|| body_of_planes(&h, [(-130.0, 130.0); 3], tol))) else { continue }; let op = [0, 1, 2, 2, 0][rng.n(5)]; trail += &format!(" | {} {}", OPS[op], KINDS[kind]);
+@@ -288,7 +351,7 @@ fn main() {
+         }
+     }
+     println!("== {mode} seed {seed} eps {eps:e}: {pose} poses, {points} points"); let mut t: Vec<_> = tally.into_iter().collect(); t.sort_by_key(|x| std::cmp::Reverse(x.1.0));
+-    for (k, (n, w)) in t { println!("{n:6} {k}\n         {}", short(&w, 800)); }
++    for (k, (n, w)) in t { println!("{n:6} {k}\n         {}", short(&w, 2500)); }
+ }
+ fn corners_of(b: &AtRestBody<f64>) -> Vec<Point3<f64>> { b.vertex_points().map(|x| x.1).collect() }
+ /// Whether random points about the post show a place well inside both.
+diff --git a/crates/sweep/examples/review_10976_gap.rs b/crates/sweep/examples/review_10976_gap.rs
+new file mode 100644
+index 00000000..123a0682
+--- /dev/null
++++ b/crates/sweep/examples/review_10976_gap.rs
+@@ -0,0 +1,143 @@
++//! Delta review of PR 10976: pairs of cylinder faces that share a point by
++//! construction are never parted by `elliptic_gap`'s proof.
++//! Needs the door `topo::review_apart` that `review-faults-gap.patch` adds.
++//! `review_10976_gap <seed> <count> [f64|box|wide]`
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, missing_docs)]
++use geom::cover::{Cover, CoverSpan, ParamWindow};
++use geom::{Frame, SectionAxes, Surface};
++use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
++use std::collections::BTreeMap;
++use std::f64::consts::{PI, TAU};
++struct Rng(u64);
++impl Rng {
++    fn new(s: u64) -> Self { let mut r = Rng(s.wrapping_mul(0x9E3779B97F4A7C15) | 1); for _ in 0..8 { r.u(); } r }
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn l(&mut self, a: f64, b: f64) -> f64 { self.r(a.ln(), b.ln()).exp() }
++    fn n(&mut self, k: usize) -> usize { (self.u() * k as f64) as usize % k }
++    fn s(&mut self) -> f64 { if self.u() < 0.5 { -1.0 } else { 1.0 } }
++    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1.0, 1.0), self.r(-1.0, 1.0), self.r(-1.0, 1.0)); let n = v.norm(); if n > 0.1 && n < 1.0 { return v * (1.0 / n); } } }
++    fn square(&mut self, n: Vec3<f64>) -> Vec3<f64> { loop { let d = self.dir(); let w = d - n * n.dot(d); if w.norm() > 0.1 { return w.normalize(); } } }
++}
++/// A wall `a` by `b` on (`u`, `v`, `w`) cut by two planes square to `m`.
++#[derive(Clone, Copy, Debug)]
++struct Face { o: Point3<f64>, u: Vec3<f64>, v: Vec3<f64>, w: Vec3<f64>, a: f64, b: f64, m: Vec3<f64>, run: (f64, f64), window: Option<(f64, f64)> }
++impl Face {
++    fn foot(&self, t: f64) -> Vec3<f64> { self.u * (self.a * t.cos()) + self.v * (self.b * t.sin()) }
++    fn up(&self, f: Vec3<f64>, h: f64) -> Vec3<f64> { f + self.w * ((h - self.m.dot(f)) / self.m.dot(self.w)) }
++    fn normal(&self, t: f64) -> Vec3<f64> { (self.u * (t.cos() / self.a) + self.v * (t.sin() / self.b)).normalize() }
++    fn rim<T: Decide>(&self, h: f64) -> (Cover<T>, geom::Line<T>) {
++        let flat = |x: Vec3<f64>| x - self.w * (self.m.dot(x) / self.m.dot(self.w));
++        let (p, q) = (flat(self.u * self.a), flat(self.v * self.b));
++        let t = 0.5 * (2.0 * p.dot(q)).atan2(p.dot(p) - q.dot(q));
++        let (major, minor) = (p * t.cos() + q * t.sin(), q * t.cos() - p * t.sin());
++        let c = self.o + self.w * (h / self.m.dot(self.w));
++        let at = Frame::new(c.map(T::from_f64), major.cross(minor).normalize().map(T::from_f64), major.normalize().map(T::from_f64));
++        let span = self.window.map_or(CoverSpan::Whole, |(l, r)| CoverSpan::Window(ParamWindow::new(T::from_f64(l - t), T::from_f64(r - t))));
++        (Cover::arc(&at, (T::from_f64(major.norm()), T::from_f64(minor.norm())), span).unwrap(), at.axis_line())
++    }
++    fn read<T: Decide>(&self) -> (Surface<T>, Cover<T>, Option<geom::Line<T>>) {
++        let frame = Frame::new(self.o.map(T::from_f64), self.w.map(T::from_f64), self.u.map(T::from_f64));
++        let section = SectionAxes::fixture_at(self.a, self.b, Tol::witness());
++        let s = if self.a == self.b { Surface::Cylinder { frame, radius: section.greatest_radius() } } else { Surface::EllipticCylinder { frame, section } };
++        let ((lo, line), (hi, _)) = (self.rim::<T>(self.run.0), self.rim::<T>(self.run.1));
++        (s, lo.hull(hi).convex(), Some(line))
++    }
++}
++/// Whether a ruling of `x` crosses `y`'s wall well between both faces' rims (whole walls only).
++fn crosses(x: &Face, y: &Face) -> bool {
++    (0..720).any(|i| { let f = x.foot(TAU * i as f64 / 720.0); let (p, q) = (x.o + x.up(f, x.run.0), x.o + x.up(f, x.run.1)); let d = q - p; let e = p - y.o;
++        let g = |v: Vec3<f64>| (v.dot(y.u) / y.a, v.dot(y.v) / y.b); let ((px, py), (dx, dy)) = (g(e), g(d)); let (a, b, c) = (dx * dx + dy * dy, px * dx + py * dy, px * px + py * py - 1.0); let disc = b * b - a * c; if disc <= 0.0 { return false; }
++        [(-b - disc.sqrt()) / a, (-b + disc.sqrt()) / a].into_iter().any(|t| { let h = (p + d * t - y.o).dot(y.m); let w = 0.02 * (y.run.1 - y.run.0); t > 0.02 && t < 0.98 && h > y.run.0 + w && h < y.run.1 - w }) })
++}
++fn part<T: Decide>(x: &Face, y: &Face, flip: bool) -> bool {
++    let band = Band::linear(Tol::witness()).unwrap();
++    let ((sx, cx, lx), (sy, cy, ly)) = (x.read::<T>(), y.read::<T>());
++    if flip { topo::review_apart((&sy, cy, ly), (&sx, cx, lx), band) } else { topo::review_apart((&sx, cx, lx), (&sy, cy, ly), band) }
++}
++/// The pose of a leaned post and a rod lying square to the lean, let in by `depth`, turned rigidly.
++fn body_pose(rng: &mut Rng) -> (Face, Face, String) {
++    let half = std::env::var("BODY").unwrap() == "half";
++    let z = rng.r(0.5, 2.5); let az = rng.r(0.0, TAU); let k = rng.r(0.2, 1.2); let e = Vec3::new(az.cos(), az.sin(), 0.0);
++    let axis = (e * k + Vec3::new(0.0, 0.0, 1.0)).normalize(); let side = rng.s();
++    let n = Vec3::new(e.x * side, e.y * side, -k * side).normalize();
++    let (r, l, depth) = (rng.r(0.1, 0.5), rng.r(0.5, 3.0), std::env::var("DEPTH").map_or(rng.r(0.01, 0.15), |d| d.parse().unwrap()));
++    let up = Vec3::new(0.0, 0.0, 1.0); let o = Point3::origin(); let _ = n; let u = Vec3::new(-az.sin(), az.cos(), 0.0); let v = axis.cross(u); let b = 1.0 / (1.0 + k * k).sqrt();
++    let th = PI / 8.0 * [2.0, 6.0, 10.0, 14.0, 1.0, 3.0, 5.0, 7.0][rng.n(8)]; let hh = (th.cos().powi(2) + (b * th.sin()).powi(2)).sqrt(); let n = u * th.cos() + v * th.sin();
++    let w = up.cross(n).normalize();
++    let c = o + (e * k + up) * (z * rng.r(0.35, 0.65)) + u * (th.cos() / hh) + v * (b * b * th.sin() / hh) + n * (r - depth) - w * (0.5 * l);
++    let win = |rng: &mut Rng| half.then(|| [(0.0, PI), (PI, TAU)][rng.n(2)]);
++    // The section: along `w` the radius, across it the radius shortened by the lean.
++    let mut x = Face { o, u, v, w: axis, a: 1.0, b: 1.0 / (1.0 + k * k).sqrt(), m: up, run: (0.0, z), window: None };
++    let mut y = Face { o: c, u: up, v: w.cross(up), w, a: r, b: r, m: w, run: (0.0, l), window: None };
++    if half { x.window = Some(if th < PI { (0.0, PI) } else { (PI, TAU) }); y.window = Some(if n.dot(w.cross(up)) < 0.0 { (0.0, PI) } else { (PI, TAU) }); } else { let _ = win; }
++    let (d, t) = (rng.dir(), rng.r(-1.5, 1.5)); let turn = |v: Vec3<f64>| v * t.cos() + d.cross(v) * t.sin() + d * (d.dot(v) * (1.0 - t.cos()));
++    for f in [&mut x, &mut y] { f.o = o + turn(f.o - o); f.u = turn(f.u); f.v = turn(f.v); f.w = turn(f.w); f.m = turn(f.m); }
++    (x, y, format!("depth {depth} r {r} lean {k} az {az} side {side}"))
++}
++fn main() {
++    let a: Vec<String> = std::env::args().collect();
++    let (seed, count) = (a[1].parse::<u64>().unwrap(), a[2].parse::<usize>().unwrap());
++    let boxed = a.get(3).is_some_and(|x| x == "box");
++    let eps = Tol::witness().eps();
++    let (mut n, mut bad): (BTreeMap<String, [usize; 2]>, usize) = (BTreeMap::new(), 0);
++    let clock = std::time::Instant::now();
++    let mut done = 0; let mut tested = 0; let mut plain = 0; let stop = std::env::var("SECS").map_or(40.0, |s| s.parse::<f64>().unwrap());
++    for i in 0..count { if clock.elapsed().as_secs_f64() > stop { break; } done += 1;
++        let id = seed * 1_000_000 + i as u64; let mut rng = Rng::new(id);
++        if std::env::var("BODY").is_ok() { let (x, y, what) = body_pose(&mut rng); let along = [y.w.dot(x.m), x.w.dot(y.m)]; let bin = |v: f64| if v == 0.0 { "zero".to_string() } else { format!("1e{}", v.abs().log10().floor()) };
++            tested += 1; let got = if boxed { part::<Interval>(&x, &y, false) } else { part::<f64>(&x, &y, false) }; let e = n.entry(format!("alongs {} {}", bin(along[0]), bin(along[1]))).or_default(); e[0] += 1; if got { e[1] += 1; bad += 1; if crosses(&x, &y) || crosses(&y, &x) { plain += 1; } if bad < 6 { println!("PARTED {id} {what} alongs {along:?} crosses {}", crosses(&x, &y) || crosses(&y, &x)); } } continue; }
++        let mut scale = [1.0, 1.0, 1.0, 1e-6, 1e-3, 1e3, 1e6][rng.n(7)]; if let Ok(s) = std::env::var("SCALE") { scale = s.parse().unwrap(); }
++        let semi = |rng: &mut Rng, round: bool| { let a = scale * rng.l(0.2, 5.0); let k = [rng.r(0.05, 1.0), 1.0 - rng.l(1e-7, 1e-1), 0.7][rng.n(3)]; let b = if round { a } else { a * k }; if rng.n(2) == 0 { (a, b) } else { (b, a) } };
++        let window = |rng: &mut Rng| { if std::env::var("WIN").is_err() && rng.n(3) > 0 { return None; } let l = rng.r(-PI, PI); Some((l, l + [PI, PI / 2.0, rng.r(0.05, 6.2)][rng.n(3)])) };
++        // The rim normal of `w`'s wall: leaned near nothing, near flat, or between.
++        let normal = |rng: &mut Rng, w: Vec3<f64>| { let mut t = [0.0, rng.l(1e-9, 1e-2), rng.r(0.0, 1.4), PI / 2.0 - rng.l(1e-3, 0.2)][rng.n(4)]; if std::env::var("MILD").is_ok() { t = [0.0, rng.r(0.0, 1.0)][rng.n(2)]; } let s = rng.square(w); w * t.cos() + s * t.sin() };
++        let world = rng.n(3) == 0;
++        let (w, u) = if world { (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)) } else { let w = rng.dir(); (w, rng.square(w)) };
++        let (ax, bx) = semi(&mut rng, false);
++        let m = normal(&mut rng, w);
++        let o = Point3::origin() + if rng.n(2) == 0 { Vec3::new(0.0, 0.0, 0.0) } else { rng.dir() * (3.0 * scale) };
++        let lo = scale * rng.r(-3.0, 1.0);
++        let mut x = Face { o, u, v: w.cross(u), w, a: ax, b: bx, m, run: (lo, lo + scale * rng.l(1e-3, 5.0)), window: window(&mut rng) };
++        let pick = |rng: &mut Rng, f: &Face| {
++            let t = match f.window { None => [rng.r(0.0, TAU), PI / 2.0 * rng.n(4) as f64, PI / 4.0 * rng.n(8) as f64][rng.n(3)], Some((l, r)) => [l, r, rng.r(l, r), rng.r(l, r)][rng.n(4)] };
++            let s = [0.0, 1.0, 0.5, rng.r(0.0, 1.0), rng.r(0.0, 1.0), rng.n(1025) as f64 / 1024.0][rng.n(6)];
++            (t, f.run.0 + s * (f.run.1 - f.run.0)) };
++        let (tx, hx) = pick(&mut rng, &x);
++        let (p, nx) = (x.o + x.up(x.foot(tx), hx), x.normal(tx));
++        // The partner, first on the world's axes, then turned so that its axis is as drawn.
++        let round = rng.n(3) != 0; let (ay, by) = semi(&mut rng, round);
++        let mut lay = rng.n(8); if let Ok(l) = std::env::var("LAY") { lay = l.parse().unwrap(); }
++        let across = |rng: &mut Rng| { let k = x.m.cross(nx); if k.norm() < 1e-3 { rng.square(x.m) } else { k.normalize() } };
++        let wy = match lay {
++            0 => x.w, // the axes parallel
++            1 => { let d = rng.dir(); (x.w + d * rng.l(1e-12, 1e-2)).normalize() }
++            2 | 3 => { let d = rng.square(x.m); d }
++            4 => { let (d, e) = (rng.square(x.m), rng.dir()); (d + e * rng.l(1e-17, 1e-5)).normalize() }
++            5 => across(&mut rng), // along the rims' plane and square to the normal
++            6 => { let s = rng.square(nx); s }
++            _ => rng.dir(),
++        };
++        let uy = rng.square(wy);
++        let mut y = Face { o, u: uy, v: wy.cross(uy), w: wy, a: ay, b: by, m: wy, run: (0.0, 0.0), window: window(&mut rng) };
++        y.m = if y.w.dot(x.m).abs() > 0.05 && rng.n(2) == 0 { x.m * y.w.dot(x.m).signum() } else { normal(&mut rng, y.w) };
++        let lo = scale * rng.r(-3.0, 1.0); y.run = (lo, lo + scale * rng.l(1e-3, 5.0));
++        let (ty, hy) = pick(&mut rng, &y);
++        // Where the two normals can be laid along one another, they are.
++        let laid = nx.dot(y.w).abs() < 1e-9 && rng.n(4) > 0;
++        if laid { let k = y.normal(ty); let want = nx * rng.s(); let (c, s) = (k.dot(want), y.w.dot(k.cross(want))); let turn = |v: Vec3<f64>| v * c + y.w.cross(v) * s; let (u2, m0) = (turn(y.u), y.m); let level = m0.cross(x.m).norm() < 1e-14; y.u = (u2 - y.w * y.w.dot(u2)).normalize(); y.v = y.w.cross(y.u); if !level { y.m = (turn(m0 - y.w * y.w.dot(m0)) + y.w * y.w.dot(m0)).normalize(); } }
++        let q = y.o + y.up(y.foot(ty), hy);
++        let shift = [0.0, 0.0, 0.3, -0.3, 3.0, -3.0, 15.0, -15.0][rng.n(8)] * eps;
++        y.o = y.o + (p - q) + nx * shift;
++        if let Ok(k) = std::env::var("DEEP") { // the partner pushed off or in, and kept where a ruling plainly crosses
++            y.o = y.o + nx * (rng.r(-1.0, 1.0) * scale * k.parse::<f64>().unwrap()); y.window = None; x.window = None; if !(crosses(&x, &y) || crosses(&y, &x)) { continue; } tested += 1; }
++        let flip = rng.n(2) == 0;
++        let got = if boxed { part::<Interval>(&x, &y, flip) } else { part::<f64>(&x, &y, flip) };
++        let e = n.entry(format!("scale {scale:e} lay {lay} laid {laid}")).or_default(); e[0] += 1;
++        if got { e[1] += 1; bad += 1; if bad <= std::env::var("SHOW").map_or(12, |s| s.parse().unwrap()) { println!("PARTED {id} scale {scale:e} lay {lay} laid {laid} shift {:e} rim·axis x,y {:e} {:e} y.axis·x.rim {:e} x.axis·y.rim {:e}\n  {x:?}\n  {y:?}", shift / eps, x.m.dot(x.w), y.m.dot(y.w), y.w.dot(x.m), x.w.dot(y.m)); } }
++    }
++    if tested > 0 { println!("{tested} of them plainly cross"); }
++    if plain > 0 { println!("{plain} PARTED THOUGH THEY PLAINLY CROSS"); }
++    println!("{done} pairs that share a point, {bad} parted, {:.1} ms each", clock.elapsed().as_secs_f64() * 1e3 / done as f64);
++    for (k, v) in n { if v[1] > 0 || std::env::var("ALL").is_ok() { println!("  {k}: {} of {}", v[1], v[0]); } }
++}
+diff --git a/crates/sweep/tests/review_gap_rows.rs b/crates/sweep/tests/review_gap_rows.rs
+new file mode 100644
+index 00000000..41f467fc
+--- /dev/null
++++ b/crates/sweep/tests/review_gap_rows.rs
+@@ -0,0 +1,354 @@
++//! **What [`elliptic_gap`] parts is apart, and what is apart by more than
++//! [`CLEAR`] it parts**, over random pairs of an elliptic wall and a round or
++//! elliptic one, each leaned any way up to 60° and cut by two level planes.
++//!
++//! The oracle reads the two faces alone. A pair meets where a ruling of one
++//! crosses the other's wall between its ends, a quadratic's root, or where at a
++//! height that both reach the one's section stands on both sides of the
++//! other's wall: a pair that shares a sliver of height crosses between the
++//! rulings. A pair that does not meet is as far apart as the nearest two of the rulings drawn on
++//! each, an upper bound on the distance that is over it by no more than the
++//! rulings' spacing leaves.
++
++#![allow(dead_code, unused, clippy::all)]
++
++
++
++use core::f64::consts::TAU;
++
++use geom::cover::{Around, Cover, CoverSpan};
++use geom::{Frame, SectionAxes, Surface};
++use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
++use test_utils::fuzz::Rng;
++
++type Read<T> = (geom::cover::Cover<T>, Option<geom::Line<T>>);
++fn apart_from_a_wall<T: Decide>(a: (&Surface<T>, &Read<T>), b: (&Surface<T>, &Read<T>), band: Band) -> bool { topo::review_apart((a.0, a.1.0.clone(), a.1.1), (b.0, b.1.0.clone(), b.1.1), band) }
++
++/// The least distance between two faces that is always proved, on walls of
++/// radius 0.2 to 2.
++const CLEAR: f64 = 0.02;
++
++/// The rulings drawn on a wall.
++const RULINGS: u32 = 96;
++
++/// A wall whose section square to its axis is `semi.0` by `semi.1`, its axis
++/// through `at` in `z = 0` and moved by `lean` for each unit it rises, from
++/// one height to another.
++#[derive(Clone, Copy, Debug)]
++struct Face {
++    at: (f64, f64),
++    lean: (f64, f64),
++    semi: (f64, f64),
++    run: (f64, f64),
++}
++
++impl Face {
++    /// `round` for a round wall.
++    fn draw(r: &mut Rng, round: bool) -> Self {
++        let at = (r.range(-2.0, 2.0), r.range(-2.0, 2.0));
++        let (turn, steep) = (r.range(0.0, TAU), r.range(0.0, 1.7));
++        let a = r.log_uniform(0.2, 2.0);
++        let b = if round { a } else { a * r.range(0.3, 0.99) };
++        let lo = r.range(-1.5, 1.0);
++        Self {
++            at,
++            lean: (steep * turn.cos(), steep * turn.sin()),
++            semi: (a, b),
++            run: (lo, lo + r.log_uniform(0.2, 3.0)),
++        }
++    }
++
++    fn axes(&self) -> [Vec3<f64>; 3] {
++        let axis = Vec3::new(self.lean.0, self.lean.1, 1.0).normalize();
++        let x = Vec3::new(1.0, 0.0, 0.0);
++        let u = (x - axis * axis.x).normalize();
++        [u, axis.cross(u), axis]
++    }
++
++    fn origin(&self) -> Point3<f64> {
++        Point3::new(self.at.0, self.at.1, 0.0)
++    }
++
++    /// Where the ruling through `foot` meets the height `z`.
++    fn up(&self, foot: Vec3<f64>, z: f64) -> Point3<f64> {
++        let axis = self.axes()[2];
++        self.origin() + foot + axis * ((z - foot.z) / axis.z)
++    }
++
++    fn rulings(&self) -> Vec<[Point3<f64>; 2]> {
++        let [u, v, _] = self.axes();
++        (0..RULINGS)
++            .map(|i| {
++                let t = TAU * f64::from(i) / f64::from(RULINGS);
++                let foot = u * (self.semi.0 * t.cos()) + v * (self.semi.1 * t.sin());
++                [self.run.0, self.run.1].map(|z| self.up(foot, z))
++            })
++            .collect()
++    }
++
++    /// Whether the segment crosses this face.
++    fn crossed(&self, [p, q]: [Point3<f64>; 2]) -> bool {
++        let [u, v, _] = self.axes();
++        let flat = |w: Vec3<f64>| (w.dot(u) / self.semi.0, w.dot(v) / self.semi.1);
++        let ((px, py), (dx, dy)) = (flat(p - self.origin()), flat(q - p));
++        let (a, b) = (dx * dx + dy * dy, px * dx + py * dy);
++        let root = (b * b - a * (px * px + py * py - 1.0)).sqrt();
++        [(-b - root) / a, (-b + root) / a].into_iter().any(|t| {
++            let z = p.z + (q.z - p.z) * t;
++            (0.0..=1.0).contains(&t) && self.run.0 <= z && z <= self.run.1
++        })
++    }
++
++    /// Whether this face's section at `z` stands on both sides of `other`'s
++    /// wall.
++    fn astride(&self, other: &Self, z: f64) -> bool {
++        let [u, v, _] = self.axes();
++        let [p, q, _] = other.axes();
++        let sides = (0..8 * RULINGS).map(|i| {
++            let t = TAU * f64::from(i) / f64::from(8 * RULINGS);
++            let foot = u * (self.semi.0 * t.cos()) + v * (self.semi.1 * t.sin());
++            let off = self.up(foot, z) - other.origin();
++            (off.dot(p) / other.semi.0).hypot(off.dot(q) / other.semi.1) > 1.0
++        });
++        let out = sides.filter(|&out| out).count();
++        0 < out && out < 8 * RULINGS as usize
++    }
++
++    /// The rim at `z` as its centre, and its principal halves by their
++    /// directions and lengths.
++    fn rim(&self, z: f64) -> (Point3<f64>, Vec3<f64>, (f64, f64)) {
++        let [u, v, _] = self.axes();
++        let flat = |w: Vec3<f64>| self.up(w, z) - self.up(Vec3::new(0.0, 0.0, 0.0), z);
++        let (p, q) = (flat(u * self.semi.0), flat(v * self.semi.1));
++        let t = 0.5 * (2.0 * p.dot(q)).atan2(p.dot(p) - q.dot(q));
++        let (major, minor) = (p * t.cos() + q * t.sin(), q * t.cos() - p * t.sin());
++        let centre = self.up(Vec3::new(0.0, 0.0, 0.0), z);
++        (centre, major, (major.norm(), minor.norm()))
++    }
++
++    /// The face as the gap reads it: its carrier, and the hull of its rims,
++    /// and their axis.
++    fn read<T: Decide>(&self) -> (Surface<T>, Read<T>) {
++        let point = |p: Point3<f64>| p.map(T::from_f64);
++        let vector = |w: Vec3<f64>| w.map(T::from_f64);
++        let [u, _, axis] = self.axes();
++        let frame = Frame::new(point(self.origin()), vector(axis), vector(u));
++        let section = SectionAxes::fixture_at(self.semi.0, self.semi.1, Tol::witness());
++        let surface = if self.semi.0 == self.semi.1 {
++            Surface::Cylinder {
++                frame,
++                radius: section.greatest_radius(),
++            }
++        } else {
++            Surface::EllipticCylinder { frame, section }
++        };
++        let rim = |z| {
++            let (centre, major, (a, b)) = self.rim(z);
++            let up = Vec3::new(0.0, 0.0, 1.0);
++            let at = Frame::new(point(centre), vector(up), vector(major.normalize()));
++            Cover::arc(&at, (T::from_f64(a), T::from_f64(b)), CoverSpan::Whole).unwrap()
++        };
++        let start = point(self.up(Vec3::new(0.0, 0.0, 0.0), self.run.0));
++        let up = Frame::new(
++            start,
++            vector(Vec3::new(0.0, 0.0, 1.0)),
++            vector(Vec3::new(1.0, 0.0, 0.0)),
++        );
++        let read = (rim(self.run.0).hull(rim(self.run.1)).convex(), Some(up.axis_line()));
++        (surface, read)
++    }
++}
++
++/// The least distance between two segments.
++fn between([p, q]: [Point3<f64>; 2], [r, s]: [Point3<f64>; 2]) -> f64 {
++    let (d, e, w) = (q - p, s - r, p - r);
++    let (a, b, c) = (d.dot(d), d.dot(e), e.dot(e));
++    let (f, g) = (d.dot(w), e.dot(w));
++    let square = a * c - b * b;
++    let mut x = if square > 1e-14 * a * c {
++        ((b * g - c * f) / square).clamp(0.0, 1.0)
++    } else {
++        0.0
++    };
++    let y = ((b * x + g) / c).clamp(0.0, 1.0);
++    x = ((b * y - f) / a).clamp(0.0, 1.0);
++    let far = |x: f64, y: f64| (p + d * x - (r + e * y)).norm();
++    let ends = [(0.0, g / c), (1.0, (b + g) / c)].map(|(x, y)| far(x, y.clamp(0.0, 1.0)));
++    ends.into_iter().fold(far(x, y), f64::min)
++}
++
++/// What the oracle says of a pair: `None` where they meet, and otherwise how
++/// far apart.
++fn oracle(x: &Face, y: &Face) -> Option<f64> {
++    let (of_x, of_y) = (x.rulings(), y.rulings());
++    let shared = (x.run.0.max(y.run.0), x.run.1.min(y.run.1));
++    let meet = of_x.iter().any(|&l| y.crossed(l))
++        || of_y.iter().any(|&l| x.crossed(l))
++        || (0..=8).any(|i| x.astride(y, shared.0 + (shared.1 - shared.0) * f64::from(i) / 8.0));
++    let gaps = of_x
++        .iter()
++        .flat_map(|&l| of_y.iter().map(move |&m| between(l, m)));
++    (!meet).then(|| gaps.fold(f64::INFINITY, f64::min))
++}
++
++fn parted<T: Decide>(x: &Face, y: &Face) -> bool {
++    let band = Band::linear(Tol::witness()).unwrap();
++    let ((sx, cx), (sy, cy)) = (x.read::<T>(), y.read::<T>());
++    let is = |a, b| apart_from_a_wall(a, b, band);
++    let read = is((&sx, &cx), (&sy, &cy));
++    assert_eq!(
++        read,
++        is((&sy, &cy), (&sx, &cx)),
++        "{x:?} {y:?}: turned round"
++    );
++    read
++}
++
++/// Draws `n` pairs and holds each to the oracle at `T`.
++fn hold<T: Decide>(label: &str, n: usize) {
++    let mut r = test_utils::fuzz::start(label);
++    let (mut met, mut clear, mut left) = (0, 0, Vec::new());
++    for i in 0..n {
++        let x = Face::draw(&mut r, false);
++        // A level plane parts a pair that shares no height, and the caps'
++        // normals prove it before this reader is asked.
++        let y = loop {
++            let y = Face::draw(&mut r, i % 3 != 0);
++            if x.run.0 < y.run.1 && y.run.0 < x.run.1 {
++                break y;
++            }
++        };
++        let apart = parted::<T>(&x, &y);
++        match oracle(&x, &y) {
++            None => {
++                met += 1;
++                assert!(!apart, "{x:?} {y:?} meet; {}", test_utils::fuzz::replay());
++            }
++            Some(gap) if gap > CLEAR => {
++                clear += 1;
++                if !apart {
++                    left.push((gap, x, y));
++                }
++            }
++            Some(_) => {}
++        }
++    }
++    left.sort_by(|a, b| b.0.total_cmp(&a.0));
++    assert!(
++        left.is_empty(),
++        "{} of {clear} clear pairs left, {met} met, the farthest apart: {:#?}; {}",
++        left.len(),
++        &left[..left.len().min(4)],
++        test_utils::fuzz::replay()
++    );
++    assert!(met * 10 > n && clear * 10 > n, "{met} met, {clear} clear");
++}
++
++#[test]
++fn a_pair_about_an_elliptic_wall_is_parted_as_it_stands() {
++    hold::<f64>("elliptic gap", test_utils::fuzz::scaled(300));
++}
++
++#[test]
++fn a_pair_about_an_elliptic_wall_is_parted_as_it_stands_at_the_enclosure_scalar() {
++    hold::<Interval>("elliptic gap, boxed", test_utils::fuzz::scaled(60));
++}
++
++/// A wall of semi-axes 1 and 0.8 leaned by `(0.7, −0.4)`, and what stands in
++/// it or off it by `gap`: a sleeve on its own axis, and a round pin along that
++/// axis that is nearest it at the end of one semi-axis.
++fn beside(gap: f64) -> (Face, [(&'static str, Face); 3]) {
++    let wall = Face {
++        at: (0.0, 0.0),
++        lean: (0.7, -0.4),
++        semi: (1.0, 0.8),
++        run: (0.0, 2.0),
++    };
++    let moved = |far: f64, r: f64| {
++        // Along the wall's `u`, down its axis to `z = 0`.
++        let foot = wall.up(wall.axes()[0] * far, 0.0);
++        Face {
++            at: (foot.x, foot.y),
++            semi: (r, r),
++            ..wall
++        }
++    };
++    let sleeve = Face {
++        semi: (1.0 - gap, 0.8 - gap),
++        ..wall
++    };
++    let cases = [
++        ("a sleeve", sleeve),
++        ("a pin inside", moved(1.0 - 0.3 - gap, 0.3)),
++        ("a pin beside", moved(1.0 + 0.3 + gap, 0.3)),
++    ];
++    (wall, cases)
++}
++
++/// **A touch is never parted, and a small gap is**: all round a sleeve down
++/// to 1e-4 of the wall's radius past the pads, beside a pin that stands off it
++/// down to 1e-5, and beside one inside it down to a few hundred bands.
++///
++/// Mutants, each red: the pads left out of a gap; the turn's cap at 64.
++#[test]
++fn a_touch_is_left_and_a_small_gap_is_parted() {
++    let zero = Tol::witness().eps();
++    // The third is past the band's escalation, and inside the two pads.
++    for gap in [0.0, zero, 15.0 * zero, -zero, -1e-3] {
++        let (wall, cases) = beside(gap);
++        // A sleeve wider than the wall by more than the band goes round it.
++        let on = usize::from(gap < -zero);
++        for (what, other) in cases.into_iter().skip(on) {
++            assert!(!parted::<f64>(&wall, &other), "{what} at {gap:e}");
++            assert!(
++                !parted::<Interval>(&wall, &other),
++                "{what} at {gap:e}, boxed"
++            );
++        }
++    }
++    for gap in [1e-4, 1e-3, 0.1] {
++        let (wall, cases) = beside(gap + 30.0 * zero);
++        for (what, other) in cases {
++            assert!(parted::<f64>(&wall, &other), "{what} at {gap:e}");
++            assert!(
++                parted::<Interval>(&wall, &other),
++                "{what} at {gap:e}, boxed"
++            );
++        }
++    }
++    for (gap, at) in [(300.0 * zero, 1), (1e-5, 2)] {
++        let (wall, cases) = beside(gap.max(300.0 * zero));
++        let (what, other) = cases[at];
++        assert!(parted::<f64>(&wall, &other), "{what} at {gap:e}");
++    }
++}
++
++/// **A pin that pokes out of the wall on one side only is never inside it**,
++/// whichever side that is: by a thousandth of the wall's radius, at sixteen
++/// places round it.
++///
++/// Mutant, red: any one piece of the turn left unread.
++#[test]
++fn a_pin_that_pokes_out_on_one_side_is_not_inside() {
++    let (wall, _) = beside(0.0);
++    let [u, v, _] = wall.axes();
++    for i in 0..16 {
++        let t = TAU * (f64::from(i) + 0.5) / 16.0;
++        let (c, s) = (t.cos(), t.sin());
++        let out = Vec3::new(c / wall.semi.0, s / wall.semi.1, 0.0).normalize();
++        let r = 0.2;
++        for (gap, inside) in [(-1e-3, false), (1e-3, true)] {
++            let (x, y) = (
++                wall.semi.0 * c - out.x * (r + gap),
++                wall.semi.1 * s - out.y * (r + gap),
++            );
++            let foot = wall.up(u * x + v * y, 0.0);
++            let pin = Face {
++                at: (foot.x, foot.y),
++                semi: (r, r),
++                ..wall
++            };
++            assert_eq!(parted::<f64>(&wall, &pin), inside, "{t} by {gap}");
++        }
++    }
++}
+diff --git a/crates/sweep/tests/review_rows.rs b/crates/sweep/tests/review_rows.rs
+new file mode 100644
+index 00000000..653bc2e7
+--- /dev/null
++++ b/crates/sweep/tests/review_rows.rs
+@@ -0,0 +1,7 @@
++#![allow(dead_code, unused, clippy::all)]
++mod common { pub mod cap_rims; }
++mod a_round_wall_clear_of_a_leaned_one_combines;
++mod a_round_edge_clear_of_a_leaned_wall_combines;
++mod a_box_and_a_leaned_wall_combine_as_their_twins;
++mod a_plane_splits_a_leaned_wall;
++mod an_arc_extrudes_along_any_lean;
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 8af71c0c..8a4262b8 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -2904,14 +2904,15 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
+             // Two kinds with no arm have no section to read, and the operand
+             // gate let the pair in on this proof that the two are apart
+             // ([`super::reduce::gate_operand_pairs`]).
++            let blind = std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "pairs"));
+             if !super::reduce::boolean_arm_exists(fa.surface.kind(), fb.surface.kind())
+-                && crate::census::faces_apart(
++                && (blind || crate::census::faces_apart(
+                     (a, fa.face),
+                     (b, fb.face),
+                     axes.of(a, b, band),
+                     pad,
+                     band,
+-                )
++                ))
+             {
+                 continue;
+             }
+@@ -8227,7 +8228,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                     // from it pose no escape through it, as through a
+                     // plane. The walk skips a pair of kinds with no arm
+                     // where the shared proof parts it.
+-                    geom::Surface::EllipticCylinder { .. } if faces()?.is_empty() => {}
++                    geom::Surface::EllipticCylinder { .. } if !std::env::var("RF").is_ok_and(|x| x == "scanno") && (std::env::var("RF").is_ok_and(|x| x.split(',').any(|x| x == "scanyes")) || faces()?.is_empty()) => {}
+                     // Neither the scan nor the section pass has a section
+                     // for the rest: an approximated face (the pair-scoped
+                     // operand gate refuses it by kind before this scan
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 05499853..701c3f70 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -711,7 +711,7 @@ pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) ->
+     use geom::SurfaceKind as K;
+     match kind {
+         K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => false,
+-        K::EllipticCylinder => other != K::Plane,
++        K::EllipticCylinder => other != K::Plane && !std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "gate")),
+         K::Spheroid | K::Spindle | K::Approx => true,
+     }
+ }
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index ba796131..e7f5638b 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -2383,6 +2383,7 @@ fn conic_on_elliptic<T: geom_brep::ScalarLanes>(
+ ) -> Result<Placed, BooleanError> {
+     let span = geom_brep::curve_pair::Span::new(carrier, params);
+     match geom_brep::curve_face::conic_elliptic::rides(&span, wall, band) {
++        Ok(Some(_)) if std::env::var("RF").is_ok_and(|x| x.split(",").any(|x| x == "rideoff")) => Ok(Placed::Off),
+         Ok(Some(margin)) => Ok(Placed::On(margin)),
+         Ok(None) => Ok(Placed::Off),
+         Err(refused) => unposed(refused, Coincide::EdgeOnCurvedFace),
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 1bd1a32d..de5f027b 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -5962,6 +5962,7 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
+     (span, p): ((T, T), Point3<T>),
+     band: Band,
+ ) -> ComesBack {
++    if std::env::var("RF").is_ok_and(|x| x == "backgate") { return ComesBack::No; }
+     let surface = |f| body.proven_face(f).expect_described();
+     let two = T::from_f64(2.0);
+     let few: T = band.escalate_width().times(geom_core::lit!(2.0)).at();
+@@ -11293,6 +11294,7 @@ pub(crate) use face_pair::faces_apart;
+ #[cfg(test)]
+ mod depth_gap_fuzz;
+ mod elliptic_gap;
++pub use elliptic_gap::{review_apart, review_bodies_apart, review_curved_apart};
+ #[cfg(test)]
+ mod elliptic_gap_fuzz;
+ mod in_plane;
+diff --git a/crates/topo/src/census/elliptic_gap.rs b/crates/topo/src/census/elliptic_gap.rs
+index eb01e988..b84e4e5f 100644
+--- a/crates/topo/src/census/elliptic_gap.rs
++++ b/crates/topo/src/census/elliptic_gap.rs
+@@ -75,6 +75,11 @@ const SLABS: Cap = Cap::new(
+     256,
+ );
+ 
++fn rf(k: &str) -> bool {
++    static F: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    F.get_or_init(|| std::env::var("RF").unwrap_or_default()).split(',').any(|x| x == k)
++}
++
+ /// What a gap is read with: the band, both faces' pads, and the undecided
+ /// readings that a pair left unparted rests on.
+ struct Reader<T> {
+@@ -87,7 +92,7 @@ impl<T: Decide> Reader<T> {
+     fn new(band: Band) -> Self {
+         Self {
+             band,
+-            pads: sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>(),
++            pads: if rf("nopads") { T::zero() } else { sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>() },
+             wanting: Wanting::default(),
+         }
+     }
+@@ -186,6 +191,8 @@ impl<T: Decide> Wall<T> {
+         let most = Allowed::fixed(TURN).limit();
+         let mut level: Vec<_> = Turned::quarters()
+             .into_iter()
++            .skip(usize::from(rf("qturn")))
++            .take(if rf("qlast") { 3 } else { 4 })
+             .map(|(n, m)| (at(n), at(m)))
+             .collect();
+         let mut read = 0;
+@@ -206,7 +213,7 @@ impl<T: Decide> Wall<T> {
+                 }
+                 let p = (a.powi(2) * mid.0.0 / h, b.powi(2) * mid.0.1 / h);
+                 let over = |(n, reach): (Turned<T>, T)| p.0 * n.0 + p.1 * n.1 - reach;
+-                if !reader.clears(over(first).min(over(last))) {
++                if !reader.clears(if rf("midonly") { h - mid.1 } else if rf("oneover") { over(first) } else { over(first).min(over(last)) }) {
+                     next.extend([(first, mid), (mid, last)]);
+                 }
+             }
+@@ -239,7 +246,7 @@ impl<T: Decide> Wall<T> {
+             for (first, last) in level {
+                 let mid = first.midway(last);
+                 let dir = mid.dir(&self.frame);
+-                let gap = -other(self.frame.origin(), -dir) - self.reach(mid);
++                let gap = -other(self.frame.origin(), -dir) - if rf("minreach") { self.semi.0.min(self.semi.1) } else { self.reach(mid) };
+                 if reader.clears(gap) {
+                     return true;
+                 }
+@@ -313,7 +320,7 @@ fn in_slabs<T: Decide>(
+     if reader.clears((yl - xh).max(xl - yh)) {
+         return true;
+     }
+-    let run = (xl.max(yl) - reader.pads, xh.min(yh) + reader.pads);
++    let run = if rf("shortrun") { let w = (xh.min(yh) - xl.max(yl)) * T::from_f64(0.02); (xl.max(yl) + w, xh.min(yh) - w) } else { (xl.max(yl) - reader.pads, xh.min(yh) + reader.pads) };
+     if !(is_finite_length(run.0.abs()) && is_finite_length(run.1.abs())) {
+         return false;
+     }
+@@ -326,8 +333,15 @@ fn in_slabs<T: Decide>(
+         if read > allowed {
+             return false;
+         }
+-        let ends = |w: &Wall<T>| w.section(line, lo).zip(w.section(line, hi));
+-        let (ex, ey) = (ends(x.0), ends(y.0));
++        let ends = |(w, cover): OnWall<'_, T>| {
++            let near = |rim: &Rim<T>| {
++                if !rf("fix") { return true; }
++                let far = cover.farthest_about(&Around::Point(line.0)) * T::from_f64(100.0);
++                [(rim.centre - line.0).norm(), rim.half.0.norm(), rim.half.1.norm()].into_iter().all(|size| matches!((far - size).select_le_zero(T::zero(), T::one()), one if reader_positive(one)))
++            };
++            w.section(line, lo).filter(near).zip(w.section(line, if rf("oneend") { lo } else { hi }).filter(near))
++        };
++        let (ex, ey) = (ends(x), ends(y));
+         let reach = |ends: &Option<(Rim<T>, Rim<T>)>, cover: &Cover<T>, from, e| {
+             let whole = cover.support_from(from, e);
+             ends.as_ref().map_or(whole, |(a, b)| {
+@@ -345,10 +359,12 @@ fn in_slabs<T: Decide>(
+             || y.0.misses(&of_x, far(y.0, x.1), reader);
+         if !apart {
+             if halved == deep {
++                if rf("deepok") { continue; }
+                 return false;
+             }
+             let mid = geom::mid_param(lo, hi);
+-            open.extend([((mid, hi), halved + 1), ((lo, mid), halved + 1)]);
++            open.push(((lo, mid), halved + 1));
++            if !rf("dropslab") { open.push(((mid, hi), halved + 1)); }
+         }
+     }
+     true
+@@ -365,6 +381,7 @@ pub(super) fn apart_from_a_wall<T: Decide>(
+     (b, rb): (&Surface<T>, &Read<T>),
+     band: Band,
+ ) -> bool {
++    if rf("noproof") { return false; }
+     let mut reader = Reader::new(band);
+     let elliptic = |s: &Surface<T>| s.kind() == geom::SurfaceKind::EllipticCylinder;
+     let walls = (Wall::of(a), Wall::of(b));
+@@ -397,3 +414,26 @@ pub(super) fn apart_from_a_wall<T: Decide>(
+     let _ = reader.wanting.rests();
+     false
+ }
++
++/// The review's door on the proof.
++pub fn review_apart<T: Decide>(a: (&Surface<T>, Cover<T>, Option<geom::Line<T>>), b: (&Surface<T>, Cover<T>, Option<geom::Line<T>>), band: Band) -> bool {
++    let read = |cover, line: Option<geom::Line<T>>| Read { cover, segments: Vec::new(), depths: line.into_iter().map(|l| super::depth_gap::Proposed { depth: Around::Line(l), source: super::depth_gap::Source::Arc(l.origin, l.origin) }).collect() };
++    let (ra, rb) = (read(a.1, a.2), read(b.1, b.2));
++    apart_from_a_wall((a.0, &ra), (b.0, &rb), band)
++}
++
++/// Whether the gate's proof parts every elliptic wall of `a` from every curved face of `b`.
++pub fn review_bodies_apart<T: geom_brep::ScalarLanes>(a: &crate::body::Body<T>, b: &crate::body::Body<T>, band: Band) -> bool {
++    let pad = crate::boxes::sweep_pad(band);
++    let curved = |x: &crate::body::Body<T>, k: Option<geom::SurfaceKind>| -> Vec<crate::entity::FaceKey> { x.face_views().filter(|f| { let s = f.expect_described().kind(); k.map_or(s != geom::SurfaceKind::Plane, |k| s == k) }).map(|f| f.key()).collect() };
++    curved(a, Some(geom::SurfaceKind::EllipticCylinder)).into_iter().all(|f| curved(b, None).into_iter().all(|g| super::faces_apart((a, f), (b, g), &[], pad, band)))
++}
++
++fn reader_positive<T: Decide>(v: T) -> bool { one_sided(EllipticGapRead::NoneHere, Margin::of(v), Band::linear(geom_core::Tol::witness()).unwrap(), "review").shows_positive() }
++
++/// Whether the shared proof parts every curved face of `a` from every curved face of `b`.
++pub fn review_curved_apart<T: geom_brep::ScalarLanes>(a: &crate::body::Body<T>, b: &crate::body::Body<T>, band: Band) -> bool {
++    let pad = crate::boxes::sweep_pad(band);
++    let curved = |x: &crate::body::Body<T>| -> Vec<crate::entity::FaceKey> { x.face_views().filter(|f| f.expect_described().kind() != geom::SurfaceKind::Plane).map(|f| f.key()).collect() };
++    curved(a).into_iter().all(|f| curved(b).into_iter().all(|g| super::faces_apart((a, f), (b, g), &[], pad, band)))
++}
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 0258dc10..22b03348 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -1840,6 +1840,8 @@ pub use census::{
+     record_at_rest, with_flush_findings,
+ };
+ #[cfg(feature = "sweep-testing")]
++pub use census::{review_apart, review_bodies_apart, review_curved_apart};
++#[cfg(feature = "sweep-testing")]
+ pub use census::{census_traces, census_traces_planted};
+ pub use contact::{
+     CONTACT_RECOURSE, ContactFinding, ContactPair, ContactReach, ContactRefusal, ContactVerdict,

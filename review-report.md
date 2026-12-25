@@ -343,3 +343,133 @@ finding of the gate absent. The body is right, and it is that one reading alone.
 The existing suites, `topo`'s unit rows (`rideoff` is `a_line_and_a_conic_...`'s to
 hold), demos, Python, the viewer, `Dual` and `Sym`, the base. The PR's gate has not
 run on this head: it is a draft.
+
+---
+
+# Second delta review, `8c2cbf04b..4287c8db0`: the at-rest gate's gap proof
+
+**Verdict: REQUEST-CHANGES.** One MAJOR: a silent wrong body.
+
+## Findings
+
+**MAJOR 1. Two walls that plainly cross are read "apart", and all four Booleans answer
+wrong.** `crates/topo/src/census/elliptic_gap.rs`, `Wall::section` and `in_slabs`' `reach`.
+Where the partner's axis lies in the slabs' planes, `along = m·axis` is 0 on paper and
+about 1e-17 after a rigid motion. `is_finite_length` lets it by, the section is about 1e16
+long, and `Rim::support` subtracts numbers of that size: its rounding is of order 1, where
+an upper bound is wanted. `reach` takes the lesser of it and the cover's sound support, so
+`misses` finds a gap. An exact 0 gives an infinity and falls back to the cover, so a pose on
+the world's axes is safe.
+
+- Solids (`review_10976_b hunt 31 60`, `32 60`): a level rod let 0.005 to 0.08 into a leaned
+  post where the wall's normal is at 45 or 22.5 degrees to the section's axes, turned at
+  random: 292 of about 10,400 let in. No edge meets the other body, so nothing later
+  refuses: the meet is empty, the union's volume is the plain sum, the mesh's winding number
+  is 2 where the two overlap.
+- The proof alone (`BODY=half`, `BODY=whole`): 391 of 17,513 pairs parted.
+- Contacts at 0 or 90 degrees: none in about 64,000 solid poses, for `misses` samples the
+  middles of its pieces. One thin wheel passed the gate, and the edge reader refused it.
+- Row, red here: `review_a_rod_let_into_a_leaned_post_is_never_clear` in
+  `a_round_wall_clear_of_a_leaned_one_combines.rs`; a touch alone is let in at 12 turns of 60.
+- A fix tried (`RF=fix`): no section where its centre or a half is longer than 100 times the
+  cover's farthest point from the slabs' origin. The row passes, none of 4,784 plainly crossing
+  pairs is parted, the lane's four fuzz rows pass, and clear poses build as often as before.
+
+**MINOR 2. The fuzz cannot meet MAJOR 1.** `elliptic_gap_fuzz.rs`, `Face`: every rim is level
+on the world's z, every lean is under 60 degrees, no pose is turned, and both faces propose
+the same line, so the second pass of `in_slabs` never reads anything new. sure.
+
+**MINOR 3. The stated debt is wrong in one of its three.** `leastmost` and `gfloor` change
+nothing behind the gate (110 poses of `round`, 350 of `turned`, the same tallies). `midclear`
+now does: an obround of half-length 1.5 and end radius 0.5 leaned by (-2.498723618257258,
+2.086874206735246, 1.6195980981713953) with a disc about (-0.9903753600546263,
+0.8271378149959698) of radius 0.2226970593179508, from 0.3320457477264984 to
+0.9518177719524047 up: all four build, and with the fault all four refuse with
+`ClassificationInvariant`. That row can be written now. sure.
+
+**NOTE 4.** `Wall::section` is a second spelling of the section that
+`geom_brep::elliptic_wall::plane_elliptic_section` holds, without the decision that the
+other makes first: whether the plane runs along the wall. That is MAJOR 1's gap (Q1). sure.
+
+**NOTE 5.** If the ball's arm in `sphere_extent_scan` is let by without its question
+(`scanyes`), no row goes red, for the gate refuses first. The question does work: with the
+gate open too, 105 poses give 37 wrong bodies. sure.
+
+**NOTE 6.** Where the two faces' rims are parallel, `apart_from_a_wall` cuts the same slabs
+twice, so a pair not cleared costs double. `far` is read again in every slab and does not
+depend on it. likely.
+
+## 1. The proof, derived before theirs was read
+
+Outside: one direction in which the region starts past the wall's reach parts two convex
+hulls. Inside: over a wedge from n0 to n1 the region's support is at most the same
+combination of its two end supports, and the wall's at least that of any one of its own
+points; so one wall point that beats the region at both ends holds the wedge. This needs the
+wedges to close the turn and the same point at both ends. Slabs: a point of both faces is in
+one slab, and a ruling's stretch in a slab runs between the two sections. Theirs is this
+proof, and it is right over the reals. What it lacks is a bound on the rounding of a section.
+
+`review_10976_gap` places two faces (whole or part turns, leans from 0 to within 0.001 of
+flat, near-round to 20 to 1, sizes 1e-6 to 1e6) so that they share a point, within 15 eps,
+at rims, seams and slab ends. With the fix: 8,405 pairs at `f64` and 631 at `Interval`, one
+parted. Part-turn walls alone, an obround's end among them: 10,110 pairs, none. The one is of
+size 1e6. There, 26,490 pairs more: 32 parted; the twelve of them that I looked at (and by
+the counts the rest) are leaned to within 0.1 radians of flat, most to 0.002, so their frame
+stands 5e8 to 4e9 off, and `f64` places the shared point no nearer than about 1e-7, past the
+pads. I take that for my probe's limit and not the proof's: with leans under 1 radian, 7,762
+of these pairs, none.
+
+## 2. Booleans against the exact oracle
+
+| head | poses | results held | wrong |
+|---|---|---|---|
+| as it is: ball, cone, ring, rods, half of them turned | 2,928 | 1,489 | 0 |
+| as it is: `hunt` | about 10,400 | 292 let in | all of them |
+| with the fix: `round` at 1e-9, 1e-6, 1.37e-12 | 939 | 1,596 | 0 |
+| with the fix: `round`, `Interval` beside it | 77 | 118, and 120 boxed | 0 |
+| with the fix: `turned` at 1e-9, 1e-6 | 1,358 | 804 | 0 |
+
+Of the results with a rim 5 cm clear or more, 784 of 920 build: 85 %, where the lane says 86.
+
+## 3. The other kinds
+
+The cone and the torus go through the same proof at the gate and again in `walk_pairs`. With
+the gate open, 301 cone poses and 417 ring poses give no wrong body: later readers refuse.
+
+## 4. Faults (`review-faults-gap.patch`)
+
+| fault | the lane's unit rows | its Boolean rows |
+|---|---|---|
+| the first, or the last, quarter unread (`qturn`, `qlast`) | red | green |
+| pads left out (`nopads`) | `a_touch_is_left_...` | green |
+| a piece by its middle, or by one end (`midonly`, `oneover`) | red | green |
+| the wall's reach as its shorter semi-axis (`minreach`) | red | green |
+| the run cut 2 % short, one section for two, half the slabs unread, the deepest slab let by (`shortrun`, `oneend`, `dropslab`, `deepok`) | red | green |
+| no proof at all (`noproof`) | not run | all three red |
+| the ball's arm always refusing (`scanno`) | not run | the ball's row |
+| the ball's arm always passing (`scanyes`) | not run | green (NOTE 5) |
+
+## 5. Cost, at opt-level 1
+
+Cleared 0.1 ms, not cleared 8 ms at `f64`; 0.5 ms and 110 ms at `Interval`. The ratio is
+the lane's. I did not take its dev numbers or the plates of 36 bores again.
+
+## 6. Main's own proof on two round walls
+
+`faces_parted` on an upright post and a rod that touches it or is let into it, across, along
+or aslant, turned by random motions: 309,900 poses at 1e-9 and 1.37e-12, none parted. The
+divisions there: `nearest_offset` and `segment_nearest` clamp theirs to the segment, and
+`face_nearest`'s far pierce point only says that the least is on the boundary, which holds.
+
+## Style
+
+Exercised: Q1 (NOTE 4; the loop over pieces of the turn is written out twice, in `holds` and
+`misses`, likely; the two pads are also spelt in `depth_gap::gap`, likely), Q2, Q3 (MINOR 2),
+Q4 (nothing). `reach` names a method, a closure in `in_slabs` and one in
+`apart_from_a_wall`, three different things. unsure.
+
+## Not run
+
+The existing suites, `topo`'s own test binary (its four fuzz rows ran in a copy, through a
+door that the patch adds), the lane's faults of the slabs, inside or outside alone and of the
+turn's cap at 64, `Dual` and `Sym`, `08d4dfeb3` (tracker text only).

@@ -185,3 +185,50 @@ fn a_round_wall_clear_of_a_leaned_one_combines_at_the_enclosure_scalar() {
         }
     }
 }
+
+/// Review row, red at 4287c8db0: **a level rod let into a leaned post is never
+/// clear of it, however the pair is turned.** The rod's axis lies in the planes
+/// of the post's rims, so on paper a slab's plane runs along the rod's wall;
+/// turned, it runs along it to a rounding, and the section there is 1e16 long.
+#[test]
+fn review_a_rod_let_into_a_leaned_post_is_never_clear() {
+    let turned = |body: &AtRestBody<f64>, by: &RigidMotion<f64>| {
+        finished("turned", topo::transform_rigid(body, by).unwrap(), tol())
+    };
+    let post = solid::<f64>(&[disc(0.0, 0.0, 1.0)], 0.0, [0.7, 0.0, 2.0]);
+    let (r, long) = (0.4, 2.0);
+    let rod = solid::<f64>(&[disc(0.0, 0.0, r)], -0.5 * long, [0.0, 0.0, long]);
+    // The post's section square to its axis, by its two semi-axes, and the
+    // contact where the wall's normal is at 45° to both.
+    let axis = Vec3::new(0.7, 0.0, 2.0).normalize();
+    let (u, w) = (
+        Vec3::new(0.0, 1.0, 0.0),
+        axis.cross(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    let short = axis.z;
+    let normal = (u + w).normalize();
+    let h = (1.0 + short * short).sqrt();
+    let contact = u * (1.0 / h) + w * (short * short / h) + Vec3::new(0.35, 0.0, 1.0);
+    let level = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0).cross(normal));
+    for depth in [0.0, 0.03] {
+        let middle = Vec3::new(0.0, 0.0, 0.0) + contact + normal * (r - depth);
+        let turn = level.get().y.atan2(level.get().x);
+        let z = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0));
+        let y = UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0));
+        let laid = turned(&rod, &RigidMotion::rotation(y, FRAC_PI_2).unwrap());
+        let laid = turned(&laid, &RigidMotion::rotation(z, turn).unwrap());
+        let laid = turned(&laid, &RigidMotion::translation(middle).unwrap());
+        let mut lost = Vec::new();
+        for i in 1..=60 {
+            let about = UnitVec3::squared(Vec3::new(0.3, -0.5, 0.8));
+            let by = RigidMotion::rotation(about, 0.05 * f64::from(i)).unwrap();
+            if let Ok(met) = combine(1, &turned(&post, &by), &turned(&laid, &by)) {
+                lost.push((i, held("the meet", met).volume));
+            }
+        }
+        assert!(
+            lost.is_empty(),
+            "let in {depth}: answered at the turns {lost:?}"
+        );
+    }
+}
