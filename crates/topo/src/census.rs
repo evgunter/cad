@@ -30045,6 +30045,149 @@ mod parallel_reading_rows {
     }
 }
 
+/// **Whether two straight edges meet, and whether they share a run, over a
+/// box and at its members** ([`ee_meeting`], [`parallel_overlap`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod two_edges_asked_once_rows {
+    use geom_core::k_stats::Recorded;
+    use geom_core::{Band, Decide, Interval, Point3, Sign, k_stats};
+    use test_utils::fuzz;
+
+    use super::{CensusRead, Meeting, ee_meeting, parallel_overlap, segment};
+
+    type Said = Vec<(geom_core::Predicate, Sign)>;
+    /// Two segments, each coordinate `c + k·p` for a variable `p`.
+    type Pair = [[[(f64, f64); 3]; 2]; 2];
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// What the two questions say of the pair, `None` where one refuses,
+    /// and each one's record: its verdicts, and how many are left open.
+    fn read<T: Decide>(pair: &Pair, p: T) -> [(Option<&'static str>, Said, usize); 2] {
+        let f = T::from_f64;
+        let at = |c: [(f64, f64); 3]| {
+            let [x, y, z] = c.map(|(c, k)| f(c) + f(k) * p);
+            Point3::new(x, y, z)
+        };
+        let [a, b] = pair.map(|[from, to]| segment((at(from), at(to))));
+        let left = |log: Recorded| {
+            let said = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            (said, log.escalations.len())
+        };
+        let ((met, run), logs) = {
+            let (met, meets) = k_stats::detached(|| {
+                ee_meeting(&a, &b, band(), &mut Vec::new()).map(|met| match met {
+                    None => "nowhere",
+                    Some(Meeting::Cross(..)) => "crossing",
+                    Some(Meeting::Overlap(..)) => "along",
+                })
+            });
+            let (run, runs) = k_stats::detached(|| {
+                parallel_overlap(&a, &b, band(), &mut Vec::new())
+                    .map(|run| run.map_or("nowhere", |_| "along"))
+            });
+            ((met, run), [meets, runs])
+        };
+        let [meets, runs] = logs.map(|log| left(log.recorded().clone()));
+        [(met, meets.0, meets.1), (run, runs.0, runs.1)]
+    }
+
+    /// The pair over `at ± half`: what each question says there, asserted
+    /// said by each member alike and with nothing left open where it is
+    /// `nowhere`.
+    fn over(pair: &Pair, (at, half): (f64, f64), label: &str) -> [Option<&'static str>; 2] {
+        let boxed = read(pair, Interval::from_bounds(at - half, at + half));
+        for p in [at - half, at, at + half] {
+            for (over, member) in boxed.iter().zip(&read(pair, p)) {
+                if over.0.is_some() {
+                    assert_eq!(
+                        (&over.0, &over.1),
+                        (&member.0, &member.1),
+                        "{label}, at {p:?}"
+                    );
+                }
+            }
+        }
+        for (said, verdicts, open) in &boxed {
+            if *said == Some("nowhere") {
+                assert_eq!((verdicts.len(), *open), (1, 0), "{label}: {verdicts:?}");
+            }
+        }
+        boxed.map(|(said, ..)| said)
+    }
+
+    const fn still(c: [f64; 3]) -> [(f64, f64); 3] {
+        [(c[0], 0.0), (c[1], 0.0), (c[2], 0.0)]
+    }
+
+    /// **Two sides of a loft's sections, one a metre over the other, meet
+    /// nowhere, whichever way the upper one's moving corner leaves them
+    /// lined up.** At the nominal alone the upper side is parallel to the
+    /// lower, or its end is over the lower's, and beside it that end is in the
+    /// band of the lower's end. The gap between them answers all the same, and
+    /// nothing is left open. Red where the parallel screen's reading, or the
+    /// crossing's place along either side, stays on the record.
+    #[test]
+    fn sides_a_metre_apart_meet_nowhere_whatever_lines_up() {
+        let corner = [(1.0, 1.0), (1.0, 1.0), (1.0, 0.0)];
+        let wide = [(1.0, 1.0), (0.0, 0.0), (1.0, 0.0)];
+        let lower = [
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+            [[1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+            [[1.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+            [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]],
+        ];
+        let upper = [
+            [still([1.0, 0.0, 1.0]), corner],
+            [corner, still([0.0, 1.0, 1.0])],
+            [still([0.0, 0.0, 1.0]), wide],
+        ];
+        for (i, low) in lower.into_iter().enumerate() {
+            for (j, up) in upper.into_iter().enumerate() {
+                for at in [(0.0, 6.25e-5), (-2e-9, 3e-10), (0.0, 1e-2)] {
+                    let label = format!("side {i} under {j}, {at:?}");
+                    let pair = [low.map(still), up];
+                    for pair in [pair, [pair[1], pair[0]]] {
+                        assert_eq!(over(&pair, at, &label), [Some("nowhere"); 2], "{label}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Over a box each question is answered as at its members**: pairs
+    /// drawn crossing, beside each other, on one line and apart, with one
+    /// coordinate moving.
+    #[test]
+    fn two_drawn_edges_are_read_over_a_box_as_at_its_members() {
+        let mut rng = fuzz::start("census::two_edges_asked_once_rows");
+        for k in 0..fuzz::scaled(2000) {
+            let mut point =
+                || [0.0; 3].map(|_| (f64::from(u8::try_from(rng.below(5)).unwrap()) / 4.0, 0.0));
+            let mut pair = [[point(), point()], [point(), point()]];
+            let flat = rng.below(2) == 0;
+            for c in pair.as_flattened_mut() {
+                if flat {
+                    c[2].0 = 0.0;
+                }
+            }
+            pair[rng.below(2)][rng.below(2)][rng.below(3)].1 = 1.0;
+            if pair.iter().any(|[a, b]| a.map(|c| c.0) == b.map(|c| c.0)) {
+                continue;
+            }
+            let half = 10f64.powf(rng.range(-11.0, -2.0));
+            over(
+                &pair,
+                (0.0, half),
+                &format!("draw {k}: {pair:?} over ±{half:e}"),
+            );
+        }
+    }
+}
+
 /// **Two corners at band-coincident vertices are read with the gap
 /// between them** (`FaceContainment::OnVertex`'s corners, each side
 /// built by [`crate::validate::WedgeSide::of`] at its own vertex).
