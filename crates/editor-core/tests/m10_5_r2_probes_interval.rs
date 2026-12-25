@@ -120,6 +120,7 @@ fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 

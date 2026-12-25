@@ -2953,7 +2953,7 @@ mod tests {
     /// reading (`PatchSpans::cell_norm_inf`, the coefficient vectors'
     /// distance from the origin along its nearest point's direction) now
     /// reads `7.95e-7` — within 1.3x of `|d|` — and carries it at
-    /// `1.2308e-5`; the witness adds nothing at the sup cell and
+    /// `1.2296e-5`; the witness adds nothing at the sup cell and
     /// tightens other cells by up to 3%.
     ///
     /// The row measures the two readings on ONE composite, so the
@@ -2998,7 +2998,7 @@ mod tests {
             "the sup cell {:?} is one of a tie: {tie:?}",
             (su, sv)
         );
-        assert!(near(sup, 1.23077e-5), "sup cell bound is {sup:e}");
+        assert!(near(sup, 1.22960e-5), "sup cell bound is {sup:e}");
         assert!(
             near(cert.hull_sup, sup),
             "the certificate carries another cell's bound"
@@ -3009,7 +3009,7 @@ mod tests {
             "the floor on ‖E‖ reads {e_lo:e} where ‖E‖ ≈ {d:e}"
         );
         assert!(near(e_lo, 7.9487e-7), "floor is {e_lo:e}");
-        assert!(near(dist, 5.3065e-6) && near(tau, 1.9948e-6) && near(t3, 5.0064e-6));
+        assert!(near(dist, 5.3065e-6) && near(tau, 1.9929e-6) && near(t3, 4.9966e-6));
 
         // The same cell read through the hull alone: it is the reading
         // that carries the cell.
@@ -3046,9 +3046,10 @@ mod tests {
         // under the convex insertion form (3.7544e-7 before) and again
         // when the regularity floor became the area quotient's inf
         // (3.74718e-7 before): `τ` divides by that floor; and again when
-        // the floor on `‖E‖` became the hull's (3.45243e-7 before).
-        assert!(near(sup5, 3.44931e-7), "cap-grid sup is {sup5:e}");
-        assert!(near(e_lo5, 8.44432e-7) && near(dist5, 1.21229e-7) && near(t35, 3.88740e-8));
+        // the floor on `‖E‖` became the hull's (3.45243e-7 before), and
+        // when the regularity floor did (3.44931e-7 before).
+        assert!(near(sup5, 3.44675e-7), "cap-grid sup is {sup5:e}");
+        assert!(near(e_lo5, 8.44432e-7) && near(dist5, 1.21229e-7) && near(t35, 3.87981e-8));
         assert!(
             tau5 > dist5 && tau5 > t35,
             "τ = {tau5:e} no longer carries the cap grid's sup"

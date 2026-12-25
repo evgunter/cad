@@ -20,6 +20,7 @@ from pncad import (
     EvaluationError,
     Formula,
     Frame,
+    LoftMatch,
     Node,
     Open,
     ReachedCap,
@@ -55,7 +56,7 @@ def lofted(half, turn):
     first = doc.insert(Node.profile(square(half)))
     second = doc.insert(Node.profile(square(half, turn)))
     up = [StationMove.slide("z", Formula.length_in(half, m))]
-    return doc, doc.insert(Node.loft(first, [(second, up)], Formula.count(1)))
+    return doc, doc.insert(Node.loft(first, [(second, up)], LoftMatch.in_order(), Formula.count(1)))
 
 
 def shelled(half, turn, thickness):
@@ -74,7 +75,8 @@ def bowed():
     def up(height):
         return [StationMove.slide("z", Formula.length_in(height, m))]
 
-    loft = doc.insert(Node.loft(first, [(middle, up(0.25)), (last, up(0.5))], Formula.count(2)))
+    sections = [(middle, up(0.25)), (last, up(0.5))]
+    loft = doc.insert(Node.loft(first, sections, LoftMatch.in_order(), Formula.count(2)))
     cutter, block = (
         doc.insert(
             Node.extrude(

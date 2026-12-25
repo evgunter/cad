@@ -21,7 +21,7 @@ the arrival builders, `Start`, `circle`,
 `Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`, `End`); an ellipse's arc is
 `ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
@@ -713,7 +713,7 @@ class PathError(PncadError):
     since a carrier pair derives up to two and most refusals list only
     one of them — nearest the bracketing anchors first, with `reason`
     one of `behind_incoming_ray`, `behind_arrival_anchor`,
-    `offset_carriers_disjoint`, `no_corner_side_candidate`,
+    `point_off_trimmed_run`, `offset_carriers_disjoint`, `no_corner_side_candidate`,
     `anchor_outside_trimmed_extent`, `encloses_leg_carrier`,
     `coincides_with_leg_carrier` or `near_half_turn`. It is
     `None` on every refusal that names no corner."""
@@ -1607,12 +1607,18 @@ class ArcLen:
 
     def __init__(self, r: Length, side: ArcSide, len: Length) -> None: ...
 
+class End(Generic[_T]):
+    """`End(p)` — the arc leaving along the bound direction and ending
+    at `p`: radius, side and extent are DERIVED."""
+
+    def __init__(self, p: _T) -> None: ...
+
 _Pt: TypeAlias = tuple[Length, Length]
-# The endpoint-full modes at an interior target, at `Start`, and the
+# The self-aiming modes at an interior target, at `Start`, and the
 # incoming-side set (a fused verb's incoming ends at its own anchor, so
 # `Start` is not one of them).
 _PointLeg: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt]
-# A DIRECTED-POINT tip's fused-incoming set: the endpoint-full trio
+# A DIRECTED-POINT tip's fused-incoming set: the self-aiming trio
 # plus `Radius` — arc extension (carrier derived from the tip's own
 # position and tangent; the incoming side's anchor is the tip).
 _LegEndIncoming: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt] | Radius
@@ -1630,6 +1636,9 @@ _ArrivalClose: TypeAlias = (
     Center[StartToken] | Center[ArrivesTangentToken] | Via[ArrivesTangentToken]
 )
 _Tangent: TypeAlias = Sweep | ArcLen
+# A DIRECTED tip's fused-incoming set: `End` runs on past its point, and
+# `Radius` is the circle tangent to the bound direction at the tip.
+_DirectedIncoming: TypeAlias = _Tangent | End[_Pt] | Radius
 
 class Open:
     """The entry: nothing bound. A token, not a value you construct."""
@@ -1910,27 +1919,32 @@ class PathDirected:
     def fillet_arc(
         self, radius: Length, spec: Via[StartToken]
     ) -> PathViaArrivalStart: ...
-    def arc_to(self, spec: _Tangent) -> PathDirectedPoint: ...
-    def arc_fillet(self, spec: _Tangent, radius: Length) -> PathOpen: ...
+    @overload
+    def arc_to(self, spec: _Tangent | End[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def arc_to(
+        self, spec: End[StartToken] | End[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
+    def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Center[_Pt]
+        self, spec: _DirectedIncoming, radius: Length, spec2: Center[_Pt]
     ) -> PathDirectedPoint: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: _ArrivalClose
+        self, spec: _DirectedIncoming, radius: Length, spec2: _ArrivalClose
     ) -> ClosedLoop: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Radius
+        self, spec: _DirectedIncoming, radius: Length, spec2: Radius
     ) -> PathRadiusArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Via[_Pt]
+        self, spec: _DirectedIncoming, radius: Length, spec2: Via[_Pt]
     ) -> PathViaArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Via[StartToken]
+        self, spec: _DirectedIncoming, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
     @overload
     def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
@@ -1951,7 +1965,9 @@ def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedL
     among its arguments it is drawn when the document evaluates it, at
     the values its variables hold then, so a radius that reads a
     parameter follows every edit of it; `Node.profile` checks each
-    argument against its slot."""
+    argument against its slot. It is drawn as two half turns
+    counterclockwise: `Role.piece(0)` from `(r, 0)` off the centre over
+    the top to `(-r, 0)`, and `Role.piece(1)` back under it."""
 def circle_split(
     centre: tuple[_LengthArg, _LengthArg],
     radius: _LengthArg,
@@ -1959,8 +1975,10 @@ def circle_split(
     phase: _AngleArg,
 ) -> ClosedLoop:
     """The circle as `n` arcs of equal sweep, the first vertex at
-    `phase` from x. Its arguments are read as `circle`'s are; `n` is
-    structural, a plain integer."""
+    `phase` from x: `Role.piece(0)` starts there and runs
+    counterclockwise, and each piece after it starts where the last
+    ended. Its arguments are read as `circle`'s are; `n` is structural, a
+    plain integer."""
 def ellipse(
     centre: tuple[_LengthArg, _LengthArg],
     along: tuple[_ScalarArg, _ScalarArg],
@@ -2070,6 +2088,13 @@ class StepId:
 class SectionId:
     """A minted loft section id: what a loft's wall, seam and ring
     names spell. NOT a position."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class StrutId:
+    """The minted id of a strut of a loft's match: what the names of the
+    parts at a strut that ends within a side spell. NOT a position."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -2216,6 +2241,43 @@ class StationMove:
     def by(self) -> Formula: ...
     def __eq__(self, other: object) -> bool: ...
     def __repr__(self) -> str: ...
+
+class LoftStrutEnd:
+    """Where a strut of a loft's match ends on one section: at the start
+    of a piece its profile draws, or part way along one by arc length.
+    The fraction is the loft's `strut_fraction` slot."""
+
+    @staticmethod
+    def vertex(piece: Piece) -> LoftStrutEnd:
+        """At the vertex, or the station, where `piece` starts."""
+    @staticmethod
+    def along(piece: Piece, fraction: _ScalarArg) -> LoftStrutEnd:
+        """A `fraction` of the way along `piece` from its start as drawn,
+        strictly between 0 and 1."""
+    @property
+    def piece(self) -> Piece: ...
+    @property
+    def fraction(self) -> Formula | None: ...
+    def __eq__(self, other: object) -> bool: ...
+
+class LoftMatch:
+    """Which points of a loft's sections join, as a rule. A loft always
+    has one, and none is assumed."""
+
+    @staticmethod
+    def in_order() -> LoftMatch:
+        """Each vertex to the vertex of the same place in every section's
+        loop, in the order drawn."""
+    @staticmethod
+    def struts(
+        struts: Sequence[tuple[Sequence[LoftStrutEnd], StrutId | None]],
+    ) -> LoftMatch:
+        """The author's own list: each strut is one `LoftStrutEnd` for
+        each section, first to last, with the `StrutId` of the old strut
+        it keeps (`Doc.strut_ids`), or `None` for one it adds. Every
+        vertex of every section lies on one, or the loft refuses at
+        `evaluate`, naming the vertex."""
+    def __eq__(self, other: object) -> bool: ...
 
 class Frame:
     """An ABSOLUTE placement: a linear part and a translation.
@@ -2428,14 +2490,27 @@ class Node:
         arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
         `place` naming the leg or corner."""
     @staticmethod
-    def extrude(profile: _Operand, distance: _LengthArg) -> Node:
-        """Extrude a profile along its own z by a signed depth.
+    def extrude(
+        profile: _Operand,
+        distance: _LengthArg,
+        slide: tuple[_LengthArg, _LengthArg] | None = None,
+    ) -> Node:
+        """Extrude a profile by a signed depth, straight or leaning.
 
         `distance` mints a LITERAL in the node's `distance` slot, a
         signed depth. The body lies in the profile's coordinates,
         between its xy and `distance` along z: a `+` depth is a boss up
         z, a `-` depth a pocket's tool down it. A depth that is zero,
         or that the band cannot sign, is refused at `evaluate`.
+
+        `slide` is how far the far end stands sideways of the profile
+        along the profile's x and along its y, the node's `slide_x` and
+        `slide_y` slots; left out, the extrude is straight. The depth
+        stays the distance between the two end planes. A lean by an
+        angle is a formula, `depth * tan(lean)`. A leaning extrude
+        takes a profile of straight segments only: one holding an arc is
+        refused at `evaluate`.
+
         `DocEdit.set_param(node, "distance", expr)` moves the depth,
         and makes it a named, editable number: a literal is a new
         document per value, a parameter reference is one
@@ -2494,6 +2569,7 @@ class Node:
     def loft(
         first: _Operand,
         then: Sequence[tuple[_Operand, Sequence[StationMove]]],
+        matching: LoftMatch,
         v_degree: _CountArg,
     ) -> Node:
         """A skinned solid through two or more sections: `first`'s
@@ -2501,12 +2577,13 @@ class Node:
         `StationMove`s that carry the first section's plane to its own
         (slides along and spins about the first section's own axes, in
         the order written). Order is data. The loft lies in its first
-        section's coordinates. `v_degree` is a count
-        (`Formula.count`), and sets the faces too: at 1 through three
-        sections or more the loft is one wall per profile segment per
-        slab between two consecutive sections, each interior section a
-        ring of edges; at 2 or more one wall per segment spans every
-        section. `DocEdit.set_members` re-points the sections'
+        section's coordinates. `matching` says which points of the
+        sections join, one wall lying between each strut and the next.
+        `v_degree` is a count (`Formula.count`), and sets the faces too:
+        at 1 through three sections or more the loft is one wall per
+        strut per slab between two consecutive sections, each interior
+        section a ring of edges; at 2 or more one wall per strut spans
+        every section. `DocEdit.set_members` re-points the sections'
         profiles, one per section (else `loft_section_count`), and
         `DocEdit.set_loft_sections` writes them whole with their
         stations."""
@@ -2518,9 +2595,11 @@ class Node:
         set FREEZES at authoring time. `distance` is the SETBACK along
         each support, not a radius. An empty selection refuses at the
         insert (`EditError` `selection_shape`, `name_count`); an
-        unresolvable name, or an edge whose supports are neither both
-        planes nor a whole rim of a cylinder on a plane square to its
-        axis, refuses typed at `evaluate`. `distance` mints a literal in the node's
+        unresolvable name refuses typed at `evaluate`, and so does an
+        edge that is neither between two planes nor where a cylinder
+        meets a plane square to its axis: a whole rim, an arc of one
+        between flat faces through its axis, or the arcs of a rounded
+        outline. `distance` mints a literal in the node's
         `chamfer_distance` slot, moved by `DocEdit.set_param`; the
         selection is repaired by `DocEdit.rebind`.
         """
@@ -4168,18 +4247,20 @@ class DocEdit:
         node: NodeId,
         first: tuple[_Operand, SectionId | None],
         then: Sequence[tuple[_Operand, Sequence[StationMove], SectionId | None]],
+        matching: LoftMatch,
     ) -> DocEdit:
         """Write a `Node.loft`'s sections whole, each with its station:
         `first` as `(profile, keep)`, then each later section as
         `(profile, station, keep)`, `Node.loft`'s own shape with each
         section's `keep` last. The edit that adds, drops or reorders a
-        loft's sections; the degree is kept.
+        loft's sections, and that writes its match; the degree is kept.
 
         It admits a loft exactly where `Doc.insert` would, through the
         same kernel checks: `slot_var_kind` for a section that is not a
         profile, `slot_dimension_mismatch` for a station move of the
         wrong dimension, `loft_shape` (`fault`: `too_few_sections`,
-        `empty_station`). A station or degree its values make degenerate
+        `empty_station`, `strut_ends`, `strut_piece`,
+        `strut_undrawn`). A station or degree its values make degenerate
         is admitted and refused at evaluation. A node that is not a
         loft refuses `set_loft_sections_on_non_loft`.
 
@@ -4189,7 +4270,9 @@ class DocEdit:
         seams and rings are named by their sections' ids, so a kept
         section's names survive the edit. Refuses `section_ids_refused`
         (`inner_variant`: `not_this_lofts`, `repeated`) for a `keep`
-        this loft does not hold, or one kept twice."""
+        this loft does not hold, or one kept twice. A strut of
+        `matching` keeps its id the same way, refusing
+        `strut_ids_refused`."""
 
     @staticmethod
     def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
@@ -4566,6 +4649,11 @@ class Doc:
     def section_ids(self, loft: NodeId) -> list[SectionId]:
         """The minted id of every section of the loft at `loft`, first
         to last: what `DocEdit.set_loft_sections` keeps a section by.
+        Raises `ValueError` for a node that is not a loft."""
+
+    def strut_ids(self, loft: NodeId) -> list[StrutId]:
+        """The minted id of every strut the match of the loft at `loft`
+        lists, in the list's order; empty for `LoftMatch.in_order()`.
         Raises `ValueError` for a node that is not a loft."""
 
     def step_ids(self, profile: NodeId) -> list[list[StepId]]:
@@ -5638,6 +5726,8 @@ class SegTag:
     LoftSeam: Final[SegTag]
     LoftSectionEdge: Final[SegTag]
     LoftSectionVertex: Final[SegTag]
+    PastStrut: Final[SegTag]
+    AtStrut: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
     Leg: Final[SegTag]
@@ -7775,6 +7865,13 @@ class Maintenance:
     evaluation until `DocEdit.set_param(node, "axis_line", ...)` writes
     another line.
 
+    A `stranded_strut` names, on `node`, a loft whose match ends a strut
+    on a piece the edit took: it dropped the piece's step, deleted its
+    profile, or kept the step and left it drawing no such piece. There is
+    one for each strut end. The end is never pointed at another piece, and
+    the node refuses `loft_strut` at evaluation until
+    `DocEdit.set_loft_sections` writes the match again.
+
     A `stranded_space` names, on `node`, a node an edit left reading
     two spaces — a re-target of a placement that moved a body it reads
     into another space. The edit is legal, and the node refuses
@@ -7803,7 +7900,7 @@ class Maintenance:
 
     @property
     def variant(self) -> str:
-        """`strand`, `stranded_read`, `stranded_axis`,
+        """`strand`, `stranded_read`, `stranded_axis`, `stranded_strut`,
         `stranded_selection`, `stranded_space`, `product_outside_world`, `stranded_appearance`,
         `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
         `yield_removed` or `bound_dropped`."""
@@ -7883,6 +7980,11 @@ class CarriedInterference:
     The finding is the part's: its copies are variables of `of`, which
     this document does not hold, so their `Var` handles carry no kind."""
 
+    @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
     @property
     def finding(self) -> InterferenceFinding: ...
     @property
@@ -8001,6 +8103,11 @@ class CarriedAtRestFinding:
     the route it arrived by: `AtRestEvidence.carried`, loud and never
     refusing. Each part row is reported once."""
 
+    @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
     @property
     def finding(self) -> AtRestEvidence:
         """The part's own evidence, said as the part holds its nodes."""
@@ -8168,6 +8275,9 @@ class SplitOutcome:
     @property
     def section_map(self) -> dict[SectionId, SectionId]:
         """Each carried loft section's id -> the id the other document minted for it."""
+    @property
+    def strut_map(self) -> dict[StrutId, StrutId]:
+        """The same for each strut of a carried loft's match."""
 
 def split(
     doc: Doc, cut: list[NodeId], part_id: str, *, resolver: Optional[Workspace] = None
@@ -8225,6 +8335,9 @@ class InlineOutcome:
     @property
     def section_map(self) -> dict[SectionId, SectionId]:
         """Each carried loft section's id -> the id the other document minted for it."""
+    @property
+    def strut_map(self) -> dict[StrutId, StrutId]:
+        """The same for each strut of a carried loft's match."""
     @property
     def placement(self) -> NodeId:
         """The placement standing where the instance stood: the part's
@@ -8577,10 +8690,11 @@ class CheckFinding:
     builds, attributed as `(body, member)` — the earliest operation
     that leaves a body in more pieces than the document states — a node
     of the document (`node` alone) — the node that decided an unproven
-    coincidence — two copies the at-rest census found touching with no
-    mate between them (`copies`), or the body a census at rest was
-    taken over (`census`: a `⊔`'s output, or the body the product slot
-    reads), which every `AtRest` finding is about, or a named variable
+    coincidence, or the instance a part's finding came through — two
+    copies the at-rest census found touching with no mate between them
+    (`copies`), or the body a census at rest was taken over (`census`: a
+    `⊔`'s output, or the body the product slot reads), which each
+    `AtRest` finding of this document's own is about, or a named variable
     nothing uses (`var`). Whichever it is not answers `None`.
 
     A REPORT about geometry, not a verdict on the program: holding one
@@ -8606,8 +8720,8 @@ class CheckFinding:
     @property
     def node(self) -> NodeId | None:
         """The node the finding is about: the operation whose body is in
-        pieces, or the one that decided a coincidence. `None` for any
-        other subject."""
+        pieces, the one that decided a coincidence, or the instance a
+        part's finding came through. `None` for any other subject."""
     @property
     def census(self) -> Var | None:
         """The body a census at rest was taken over, by the read it is

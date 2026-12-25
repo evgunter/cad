@@ -37,16 +37,9 @@ fn rod() -> AtRestBody<f64> {
     let p = profile::Profile::new(profile::SketchPlane::xy(), vec![lp.into()])
         .validate(t())
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
-        t(),
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(2.0, ExtrudeSide::Along), t())
+        .unwrap()
+        .body;
     finished("the rod", rod, t())
 }
 

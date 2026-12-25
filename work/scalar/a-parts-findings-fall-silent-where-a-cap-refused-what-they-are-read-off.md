@@ -38,7 +38,8 @@ answer, never which.
 - `crates/editor-core/src/product.rs` `assemble_gathers` passes over a node
   with no value (`evaluation.stand(id).ok()?`).
 - `door_rows` and `gap_assertions` (`crates/editor-core/src/checks/at_rest.rs`)
-  read the same run.
+  read the same run, and `carried_findings` (`checks/at_rest/carried.rs`) reads
+  each node that has a value.
 
 ## A larger factor finds it: the prior does not hide it
 
@@ -56,10 +57,12 @@ content key, though, and different findings under it.
 - **Whether `gap_assertions` can lose a quieting the same way.** By reading,
   an assertion that did not evaluate is no candidate, so an overlap that it
   quiets at 2 would be reported at 1. Not run.
-- **A question, and no part of this row:** a refusal of the *model's* beside
-  the product is passed over by the same line, so by reading it is silent too.
-  It is a function of the document and moves with no factor. Should the
-  instance say it?
+- **Not part of this row:** a refusal of the *model's* beside the product is
+  silent in the same way, measured in
+  `work/atrest/a-host-says-nothing-of-what-a-part-refuses-outside-its-product.md`,
+  which asks what a host should say of it. That one is a function of the
+  document and moves with no factor. Whoever builds either reads both, since
+  one finding could carry them.
 
 `an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried`
 has the document.
