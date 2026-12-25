@@ -1544,7 +1544,7 @@ pub struct Witnessed<'a> {
 /// findings over the landed product and every `⊔` beside it, counted
 /// (`CheckId::AtRest` in the landing's checks report). Nothing at rest
 /// refuses, so the badge says what the check found: overlaps between
-/// copies, loud and quiet, and the findings the census could not look at.
+/// copies, loud and quiet, and the findings the check could not look at.
 ///
 /// Taken wherever the product gathered and the checks ran, whatever
 /// the document instantiates: the census is each `⊔`'s, and a `⊔` of
@@ -1558,7 +1558,7 @@ pub struct AtRestBadge {
     pub loud: usize,
     /// The interference findings an assertion quiets.
     pub quiet: usize,
-    /// The findings the census could not look at, which nothing quiets.
+    /// The findings the check could not look at, which nothing quiets.
     pub could_not_look: usize,
 }
 
