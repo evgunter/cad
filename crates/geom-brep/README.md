@@ -424,7 +424,10 @@ arcs meet.
     face.
   - Two spline walls are read with what their faces share handed in from
     the topology: each edge that runs along a side of both, or the stretch
-    of it that does, and each corner.
+    of it that does, and each corner. These are facts of the walls, so
+    they are gathered over every pair of faces on the two, and the guard
+    and the join read the one section. What is handed in is still listed
+    in it.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where

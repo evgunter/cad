@@ -22,18 +22,16 @@ Joining two curved parts is everyday authoring, so the row is P0.
 
 ## Where it stops
 
-- The glue door reads no pair of two spline walls: `pair_section::builds`
-  answers false for it (`crates/geom-brep/src/pair_section.rs`), so the
-  section table holds none (`glue::section_door`,
-  `crates/topo/src/boolean/glue.rs`).
-- A germ inside a face of each solid then falls to the straight-chord test
-  (`join::face_pair_straight`, `crates/topo/src/boolean/join.rs`), which has
-  no arm for the pair and refuses.
-- The pair's whole reading certifies every branch, and carries each on its
-  cells since 2026-12-25 (`ClassCarrier::Fitted`,
-  `crates/geom-brep/src/pair_section/cells.rs`, the code a spline wall's
-  section against an implicit partner is carried by). The interior-loop
-  guard is still its only reader.
+On main, a pair of two spline walls was held by no section table
+(`pair_section::builds` answered false for it), so a germ inside a face of
+each solid fell to the straight-chord test (`join::face_pair_straight`,
+`crates/topo/src/boolean/join.rs`), which has no arm for the pair.
+
+*Lifted* for a crossing that no edge or corner of the two walls meets
+at once: the pair is carried on its cells, the table holds it with what the
+walls share handed in, and the join reads it
+(`crates/sweep/tests/two_crossing_lofts_build.rs`). Stops 4 and 5 below are
+what is left.
 
 ## The stops behind it
 
@@ -101,8 +99,13 @@ margin 2.8e-7), a shallow graze-through (`PierceCurvature`, 6.0e-6) and a
 rod near a barrel's rim (`VertexOnFace`, 7.5e-6). The last two are in the
 band.
 
-With 1 to 3 stepped past, 20 crossing poses build under union, intersect and
+With 1 to 3 lifted, 20 crossing poses build under union, intersect and
 subtract at 1e-9, the six reported ones among them. Eleven intersections
 agree with a sampled volume to within its spread (at most 3e-4 of the
-volume), and at every ε the results add up to the operands within their
-stated pads. No row pins any of this yet.
+volume). `two_crossing_lofts_build.rs` pins eight poses against closed forms
+and quadratures.
+
+Two walls that share a side or a corner **and** cross elsewhere still refuse
+at the join: a component handed in has no carrier
+(`NoCarrier::RowRegion`), and `PairSection::carry` refuses the whole section
+where one has none. By reading, not run.
