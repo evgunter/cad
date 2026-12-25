@@ -477,3 +477,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **The gap row is held by PR 10525** (its lane's measure over BOXFINISH's 53 star plates): main at da1eed6f35 leaves 30 open for a gap that is asked of an edge and then dropped by its span, and with the gap asked last all 53 certify; at 10525's head none is open for it. So no code of its own: the row is parked on 10525, which gains a row for an edge passed beyond its end, and closes when the 53 certify. *Not taken:* the reorder alone on main now, which rewrites the same lines and gives 10525 one more conflict.
 - **The cell size of a moving loft wall** goes from the loft lane to the curved-edge lane (`attempts/loft-wall-cell`, P1), so that it does not wait on 10525.
+
+2026-12-25, 11:26Z
+
+- **PR 10503 merged** (a2fb414147): the Boolean's pair walk leaves no route on the record. Its last hosted run, on its merge with main, had main's reds alone; its row is `docs/opus-first-log/rows/PR-10503.md`. PR 10525 takes main now and is next.
