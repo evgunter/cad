@@ -245,7 +245,8 @@ pub use edge_wedge::{
     edge_wedge_over_as, rim_routing_wedge,
 };
 pub use elliptic_wall::{
-    PlaneEllipticSection, RoundWall, bend_radius_about, plane_elliptic_section, round_section,
+    PlaneEllipticSection, RoundWall, bend_radius_about, oblique_section, plane_elliptic_section,
+    round_section,
 };
 pub use enters::EntersRead;
 pub use enters::{

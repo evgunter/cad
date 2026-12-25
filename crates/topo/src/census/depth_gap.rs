@@ -279,9 +279,14 @@ pub(super) fn greatest<T: Decide>(bounds: impl Iterator<Item = Option<T>>) -> Op
     acc
 }
 
+/// The two faces' pads, which a gap between them is less by.
+pub(super) fn pads<T: Decide>(band: Band) -> T {
+    sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
+}
+
 /// `lo − hi`, less both faces' pads.
 fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
-    lo - hi - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
+    lo - hi - pads::<T>(band)
 }
 
 /// Whether a gap is definitely positive.

@@ -259,6 +259,30 @@ pub(crate) fn distance_range<T: Real>(
     Some(wall.distances(x.sum(&y).shifted(-T::one()).range_over_turn()))
 }
 
+/// **What a plane that leaves the axis cuts from a cylinder's wall** of the
+/// semi-axes `(a, b)`: the centre, and the wall's two semi-axes carried along
+/// its rulings into the plane, a conjugate pair, so that the point at the
+/// chart angle `u` is `centre + A·cos u + B·sin u`. The plane is square to `n`,
+/// and `gap` the signed distance along it from the plane to the axis point `o`.
+///
+/// **The caller has first decided that the axis leaves the plane.** Every
+/// number here is a quotient by `n·axis`. Where the plane runs along the wall
+/// that is nothing, or a rounding of nothing, and so is what it gives.
+pub fn oblique_section<T: Real>(
+    frame: &Frame<T>,
+    (a, b): (T, T),
+    n: Vec3<T>,
+    (o, gap): (Point3<T>, T),
+) -> (Point3<T>, [Vec3<T>; 2]) {
+    let (e_u, e_v, axis) = (frame.u_ref(), frame.v_ref(), frame.axis_unit().get());
+    let (p, r) = (a * e_u.dot(n), b * e_v.dot(n));
+    let c = axis.dot(n);
+    (
+        o - axis * (gap / c),
+        [e_u * a - axis * (p / c), e_v * b - axis * (r / c)],
+    )
+}
+
 /// **What a plane cuts from an elliptic cylinder**.
 #[derive(Clone, Debug)]
 pub enum PlaneEllipticSection<T: Real> {
@@ -399,11 +423,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
     }
     let c = axis.get().dot(n);
     let o = pivot.o;
-    let centre = o - axis.get() * (pivot.gap_signed / c);
-    let (semi_a, semi_b) = (
-        e_u * a - axis.get() * (p / c),
-        e_v * b - axis.get() * (r / c),
-    );
+    let (centre, [semi_a, semi_b]) = oblique_section(&frame, (a, b), n, (o, pivot.gap_signed));
     let two = T::from_f64(2.0);
     let (aa, bb) = (semi_a.norm_squared(), semi_b.norm_squared());
     let (apart, skew) = (aa - bb, two * semi_a.dot(semi_b));

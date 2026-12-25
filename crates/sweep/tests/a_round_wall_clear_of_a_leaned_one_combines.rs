@@ -351,3 +351,70 @@ fn a_round_wall_clear_of_a_leaned_one_combines_at_the_enclosure_scalar() {
         }
     }
 }
+
+/// **A level rod that touches a leaned post, or is let into it, is never clear
+/// of it, however the pair is turned.** The rod's axis lies in the planes
+/// of the post's rims, so on paper a slab's plane runs along the rod's wall;
+/// turned, it runs along it to a rounding, and the section there is 1e16 long.
+///
+/// Mutant: a section's charge left out with its length unread.
+#[test]
+fn a_rod_let_into_a_leaned_post_is_never_clear() {
+    let turned = |body: &AtRestBody<f64>, by: &RigidMotion<f64>| {
+        finished("turned", topo::transform_rigid(body, by).unwrap(), tol())
+    };
+    let post = solid::<f64>(&[disc(0.0, 0.0, 1.0)], 0.0, [0.7, 0.0, 2.0]);
+    let (r, long) = (0.4, 2.0);
+    let rod = solid::<f64>(&[disc(0.0, 0.0, r)], -0.5 * long, [0.0, 0.0, long]);
+    // The post's section square to its axis, by its two semi-axes, and the
+    // contact where the wall's normal is at 45° to both.
+    let axis = Vec3::new(0.7, 0.0, 2.0).normalize();
+    let (u, w) = (
+        Vec3::new(0.0, 1.0, 0.0),
+        axis.cross(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    let short = axis.z;
+    let normal = (u + w).normalize();
+    let h = (1.0 + short * short).sqrt();
+    let contact = u * (1.0 / h) + w * (short * short / h) + Vec3::new(0.35, 0.0, 1.0);
+    let level = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0).cross(normal));
+    for depth in [0.0, 0.03] {
+        let middle = Vec3::new(0.0, 0.0, 0.0) + contact + normal * (r - depth);
+        let turn = level.get().y.atan2(level.get().x);
+        let z = UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0));
+        let y = UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0));
+        let laid = turned(&rod, &RigidMotion::rotation(y, FRAC_PI_2).unwrap());
+        let laid = turned(&laid, &RigidMotion::rotation(z, turn).unwrap());
+        let laid = turned(&laid, &RigidMotion::translation(middle).unwrap());
+        let mut lost = Vec::new();
+        for i in 1..=60 {
+            let about = UnitVec3::squared(Vec3::new(0.3, -0.5, 0.8));
+            let by = RigidMotion::rotation(about, 0.05 * f64::from(i)).unwrap();
+            if let Ok(met) = combine(1, &turned(&post, &by), &turned(&laid, &by)) {
+                lost.push((i, held("the meet", met).volume));
+            }
+        }
+        assert!(
+            lost.is_empty(),
+            "let in {depth}: answered at the turns {lost:?}"
+        );
+    }
+}
+
+/// **A disc that crosses an obround's flat side, its round edge near the end
+/// arc's wall**, where a piece of that edge is told clear of the wall by its
+/// whole length and not by its middle.
+///
+/// Mutant: a piece cleared by its middle (`conic_elliptic::clear`), which
+/// blames the kernel in all four.
+#[test]
+fn a_disc_in_an_obrounds_side_is_read_piece_by_piece() {
+    let v = [-2.498723618257258, 2.086874206735246, 1.6195980981713953];
+    let post = solid::<f64>(&[obround()], 0.0, v);
+    let (lo, hi) = (0.3320457477264984, 0.9518177719524047);
+    let at = disc(-0.9903753600546263, 0.8271378149959698, 0.2226970593179508);
+    let tool = solid::<f64>(&[at], lo, [0.0, 0.0, hi - lo]);
+    let what = "the disc in the side";
+    let got = four(what, &post, &tool);
+    adds_up(what, &got, volume(what, &post), volume(what, &tool));
+}

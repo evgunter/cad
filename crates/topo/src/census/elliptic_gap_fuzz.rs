@@ -1,6 +1,8 @@
 //! **What [`elliptic_gap`] parts is apart, and what is apart by more than
 //! [`CLEAR`] it parts**, over random pairs of an elliptic wall and a round or
-//! elliptic one, each leaned any way up to 60° and cut by two level planes.
+//! elliptic one, each leaned any way up to 60° and cut by two parallel planes,
+//! the two faces' planes tilted off each other in half the draws, and every
+//! pair turned by a rigid motion of its own.
 //!
 //! The oracle reads the two faces alone. A pair meets where a ruling of one
 //! crosses the other's wall between its ends, a quadratic's root, or where at a
@@ -79,6 +81,24 @@ impl Pose {
         let v = p - self.at;
         let [x, y, z] = self.axes.map(|a| v.dot(a));
         Point3::new(x, y, z)
+    }
+
+    /// Turned by up to a radian about a drawn axis through the origin, or by
+    /// next to nothing.
+    fn tilt(r: &mut Rng) -> Self {
+        let about = Self::draw(r).axes[2];
+        let by = if r.unit() < 0.3 {
+            r.log_uniform(1e-16, 1e-3)
+        } else {
+            r.range(0.0, 1.0)
+        };
+        let turned = |v: Vec3<f64>| {
+            v * by.cos() + about.cross(v) * by.sin() + about * (about.dot(v) * (1.0 - by.cos()))
+        };
+        Self {
+            axes: Self::STILL.axes.map(turned),
+            ..Self::STILL
+        }
     }
 
     /// This motion, then `next`.
@@ -346,8 +366,7 @@ fn parts<T: Decide>(label: &str, n: usize, both: bool) -> (usize, Vec<(f64, Face
         if x.run.0 >= y.run.1 || y.run.0 >= x.run.1 {
             continue;
         }
-        let by = Pose::draw(&mut r);
-        let (x, y) = (x.moved(by), y.moved(by));
+        let (x, y) = turned(&mut r, i, x, y);
         let apart = parted::<T>(&x, &y);
         match oracle(&x, &y) {
             None => {
@@ -392,6 +411,19 @@ fn a_part_of_a_turn_is_parted_as_it_stands() {
     assert!(left.len() * 50 < clear, "{} of {clear} left", left.len());
 }
 
+/// The pair moved by one motion, and in every other draw the second tilted off
+/// the first before it, so that their rims are not parallel and each proposes
+/// slabs of its own.
+fn turned(r: &mut Rng, i: usize, x: Face, y: Face) -> (Face, Face) {
+    let y = if i % 2 == 0 {
+        y
+    } else {
+        y.moved(Pose::tilt(r))
+    };
+    let by = Pose::draw(r);
+    (x.moved(by), y.moved(by))
+}
+
 /// Draws `n` pairs and holds each to the oracle at `T`.
 fn hold<T: Decide>(label: &str, n: usize) {
     let mut r = test_utils::fuzz::start(label);
@@ -406,8 +438,7 @@ fn hold<T: Decide>(label: &str, n: usize) {
                 break y;
             }
         };
-        let by = Pose::draw(&mut r);
-        let (x, y) = (x.moved(by), y.moved(by));
+        let (x, y) = turned(&mut r, i, x, y);
         let apart = parted::<T>(&x, &y);
         match oracle(&x, &y) {
             None => {
