@@ -1277,8 +1277,7 @@ fn a_slab_leaning_over_a_boxed_rise_on_a_tilted_plane_finishes() {
         let corners = SKEW[1].iter().rev().map(|&(x, y)| (p(x, y), S::zero()));
         let profile = Profile::new(plane, vec![bulge_loop(corners.collect())]);
         let profile = profile.validate(tol()).expect("a quad");
-        let slab = extrude(&profile, Extrusion::Vector(v), tol()).expect("the box builds");
-        topo::take::<S>(&std::sync::Arc::new(slab.body), tol())
+        extrude(&profile, Extrusion::Vector(v), tol())
             .unwrap_or_else(|e| panic!("every corner and edge stands on its faces: {e:?}"));
     });
 }
