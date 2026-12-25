@@ -970,10 +970,8 @@ tier 3 kept takes the bundle, never the bare body.
   reading the operand), and material it added that overlaps another
   piece is a new interference finding, never a refusal
   ([operations.operators]). Nor does anything a `⊔` finds between its
-  operands refuse ([assertions]). *Not yet:* a split and a shell read
-  what they made. A blend's made cells are read by nothing
-  (`work/bypiece/an-ops-made-cells-are-read-once-against-the-other-pieces.md`),
-  and a Boolean over a `⊔` decides its pieces' overlaps again
+  operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
+  decides its pieces' overlaps again
   (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`).
   A made cell within reach of a curved face of another piece is said
   undecided
