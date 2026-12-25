@@ -5,7 +5,7 @@ title: Twelve unions that built refuse JoinedRestUnread, the pair's chart region
 status: open
 opened: 2026-12-25
 priority: P1
-cost: S
+cost: E
 ---
 
 Main at `5cced93e659` refuses 12 union orders of plain solids that main at
@@ -17,7 +17,7 @@ PR 11174, whose head answers the same.
 
 **To repeat:** `analysis/splice/joined-run-battery/review2/rv9_random.rs`
 on the branch `splice/review2-11174-extra-record-row`, with `RV_SEED=1
-RV_N=40 RV_THEN=1 RV_ONLY=15,28`, at ε 1e-9. 2 scenes of the 40 are
+RV_N=40 RV_ONLY=15,28`, at ε 1e-9. 2 scenes of the 40 are
 touched. The faces that each refusal names:
 
 - Scene 15, a block, a ramp, a prism and a bar, lean -19.0811 degrees. The
