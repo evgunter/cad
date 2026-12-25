@@ -2093,14 +2093,17 @@ impl Answer for Screen {
     }
 }
 
-/// Whether `reading` less the charge `less`, never negative, stands past the
-/// band's far edge.
+/// **Whether `reading` less the charge `less` stands past the band's far
+/// edge. A no needs no charge**: `less` is never negative, so where the bare
+/// reading is short of the edge the charged one is too, at every member. The
+/// bare one is asked where the charged one is open.
 ///
-/// **Where the difference leaves it open, the bare reading may answer no**: it
-/// is no smaller, so where it is short of the edge the difference is too, at
-/// every member. An edge that slides along itself reads its touch as wide as
-/// it slides, where the touch is zero at every member; bare, it decides on its
-/// expression, and less the charge it decides on its width.
+/// An edge that slides along itself reads its touch as wide as it slides,
+/// where the touch is zero at every member. Bare, that decides on its
+/// expression, and charged on its width.
+///
+/// Both readings are one question's, whose answer alone the caller records, so
+/// a member that needed one and its box that needed both leave one record.
 fn past_less<T: Decide>(
     row: EdgePairPose,
     reading: T,
@@ -2319,8 +2322,9 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         (read == Ok(Sign::Positive), record)
     };
     let (read, record) = geom_core::k_stats::detached(|| {
-        // An overlap is claimed past its ends' rounding, and none by the
-        // bare length, for the reason that [`past_less`] gives.
+        // A no needs no charge ([`past_less`]), so the bare length is asked
+        // first, and an overlap is claimed on the charged one. The record keeps
+        // the one that answered: its order is the same at every member.
         let (mut positive, mut record) = past(laid.at.extent());
         if positive {
             (positive, record) = past(laid.at.extent() - laid.noise);

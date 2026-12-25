@@ -235,7 +235,9 @@ fn either_order_gives_one_answer() {
 }
 
 /// **An answer over a box is every drawn member's**: drawn pairs whose ends
-/// are boxes, up to 500 m out.
+/// are boxes, up to 500 m out. Whether they overlap is one of the answers
+/// where the box records it. A question that asks a bare reading and a charged
+/// one records what it answers, and neither of the two.
 #[test]
 fn an_answer_over_a_box_is_every_members() {
     let mut rng = fuzz::start("two_projections_members");
@@ -243,7 +245,12 @@ fn an_answer_over_a_box_is_every_members() {
         let pair = drawn(&mut rng);
         let out = [0.0, rng.range(-500.0, 500.0)][rng.below(2)];
         let boxed = boxed(&mut rng, pair, [out, -out, out * 0.5]);
-        let (over, open) = answers(boxed);
+        let overlap = |record: &[(Predicate, Sign)]| {
+            let asked = EdgePairPose::Overlap.erased();
+            let mut signs = record.iter().filter(|v| v.0 == asked).map(|v| v.1);
+            (signs.next(), signs.next())
+        };
+        let ((over, open), overlaps) = (answers(boxed), overlap(&record(boxed).0));
         if open > 0 {
             continue;
         }
@@ -253,13 +260,11 @@ fn an_answer_over_a_box_is_every_members() {
             };
             let ((a0, a1), (b0, b1)) = boxed;
             let member = ((within(a0), within(a1)), (within(b0), within(b1)));
-            let (one, _) = answers(member);
-            assert_eq!(
-                one,
-                over,
-                "{boxed:?}, member {member:?}, {}",
-                fuzz::replay()
-            );
+            let why = || format!("{boxed:?}, member {member:?}, {}", fuzz::replay());
+            assert_eq!(answers(member).0, over, "{}", why());
+            if overlaps.0.is_some() {
+                assert_eq!(overlap(&record(member).0), overlaps, "{}", why());
+            }
         }
     }
 }
