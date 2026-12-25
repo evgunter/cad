@@ -2885,3 +2885,7 @@ Ruled for `a-search-hands-out-what-it-found`: the search runs on `T::Value`, and
 APPROVE-WITH-FIXES, no answer found to move: a pinned refusal string in a slow `sweep` row, two places where a cap is still called a floor, and wording. Fix brief `briefs/fix-a-stop-says-which-it-was-topo.md`; reviewer archived. Main at `10a73c176ad`: `sweep`, `verbs`, `mesh`, `step-import`, `editor-core` fast 7,716 of 7,716.
 
 The review found two slow reds outside its PR. `pncad`'s `the_topo_layer_is_whole_but_for_its_construction_tier` is ours, from PR 10435: two public types of `topo` were called `LoopWinding`; the older one becomes `ChartWinding`. `mesh`'s two `d9_mesh_goldens` rows read 21 of 46 digests otherwise since some merge after PR 9031's (17:51Z on 12-24); being bisected here, since five of that window's merges are ours.
+
+## 2026-12-25 00:32Z: PR 10901 merged; PR 10899 in review
+
+**PR 10901** (merged 00:31Z at `5a586bb6c42`) mends `pncad`'s guard: the walk's type is `topo::ChartWinding`, and the guard asks no shadow over a module that is private to `topo`. PR 10797's last runs are in and no red is its own; its lane is on `Link::lowest_on`, by the one door `StoresFoot::found`. Unit 7 of the reached cap opened as **PR 10899**, frozen at `6790c4bcc`: an evaluation reports the least work factor that its answers needed; single full review.
