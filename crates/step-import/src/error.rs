@@ -237,6 +237,8 @@ pub enum BuiltEntity {
     Edge,
     /// A `VERTEX_POINT`.
     Vertex,
+    /// An `ADVANCED_FACE`.
+    Face,
 }
 
 impl core::fmt::Display for BuiltEntity {
@@ -244,6 +246,7 @@ impl core::fmt::Display for BuiltEntity {
         f.write_str(match self {
             Self::Edge => "edge",
             Self::Vertex => "vertex",
+            Self::Face => "face",
         })
     }
 }
@@ -622,7 +625,7 @@ pub enum StepImportError {
     BuildSpent {
         /// Which kind of entity `id` is.
         entity: BuiltEntity,
-        /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
+        /// The entity's instance.
         id: u64,
         /// What was being read.
         what: String,

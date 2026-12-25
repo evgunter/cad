@@ -262,6 +262,8 @@ gates! {
     PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse's two semi-axes differ";
     /// Each semi-axis an ellipse leg's stretch gives it, against zero.
     PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis is positive";
+    /// Whether a point lies inside a loop: the question the containment rays are tried in turn for ([`geom_core::k_stats::read_in_turn_with`]), a yes `Positive`; it has no margin of its own, and an escalation under it carries the first undecided ray's.
+    PointInLoop => Lever(COINCIDENCE_RECOURSE), "whether a point lies inside a loop";
     /// How far along a containment ray a crossing falls.
     RayAdvance => Sized(COINCIDENCE_RECOURSE), "whether a crossing lies ahead on a containment ray";
     /// Which side of a containment ray a point falls on.
