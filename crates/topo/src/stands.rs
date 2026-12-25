@@ -59,7 +59,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{self, CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
