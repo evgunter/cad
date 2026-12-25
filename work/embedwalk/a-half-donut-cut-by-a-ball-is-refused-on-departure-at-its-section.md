@@ -17,7 +17,8 @@ of the donut, one of the ball, and a cap. The donut's face and the ball's meet
 along one spline, which leaves the cap's line `u = 0` and comes back to it.
 
 `clearance::embedded` on all three faces, budget `1 << 16` pairs, one box,
-`topo` at opt 1, held values not derived a second time:
+`topo` at opt 1, held values not derived a second time, on main `96c18da9ffd` with
+`clearance::past_line` as mended by the change that files this row:
 
 | ε | The half donut turned about `y` by | Verdict | Splits |
 |---|---|---|---|
