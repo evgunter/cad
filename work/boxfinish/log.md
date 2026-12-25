@@ -6535,3 +6535,35 @@ refuses carries what was left undecided on the way to it, and a reader that refu
 rests on that. Nothing wrong found by reading. Two questions went to the lane and the reviewer:
 whether a box can place one touch where a member has two roots, now that the walk's readings no longer
 part them, and what the closed-box row lets through when a member refuses alone. Single FULL.
+
+### 2026-12-25 06:24Z — Merged: 10971, 10922, 11023; the deletion takes its last merge of main
+
+- **PR 10971** (9b3929cc23f): an edge at the junction of a rod and a half ball is read against the
+  rim the two walls share. The union leaves nothing open at `f64`; what the box leaves open is in the
+  rays, and is that lane's next unit.
+- **PR 10922** (17fb73750d8): a block that stands clear of a cube certifies whole, though the heights
+  of its ends lie in the gap. Hosted on the merged tree, topo and editor-core fast: 10,341 of 10,341.
+- **PR 11023** (4e34dc8ad8d), read by me alone: which way two arcs of one circle run is their axes'
+  dot, and not a quotient of the radius by itself. The deletion then has main's leaves again on every
+  width driven, at 1.5 to 2 times its time.
+
+All that the deletion waited for is in, so its lane takes the last merge of main, re-pins the counts
+and hands me the head. Ours still open that may move a count do not hold it: whichever lands second
+re-pins.
+
+### 2026-12-25 06:24Z — PR 11011: a window that an answer steps over is what the answer rests on
+
+A demonstrated MAJOR that my own read had passed. Leaving a touch, `departure` stepped over the window
+at the touch and dropped its readings, since the side past the window is the same whichever way it
+goes. A member that tells the window's two roots apart leaves INSIDE it, to the other side. The cure:
+the window goes only where it shows that nothing in it passes the band's zero to the other side; else
+it rests. By hand it holds for the bell, and not for the poses that broke it.
+
+**Class: "the same whichever way it went" is asked of every place where a member may stop, and not
+only of the place where the box stopped.** The proof covered the stretch past the window, and the
+members stopped before it.
+
+### 2026-12-25 06:24Z — PR 11017 (a run between two parameters) read and in review
+
+Reading it I asked of each site whether its run is the shorter way round by meaning. Two were not: a
+corner on a shell's seam, and an offset's moved end, both of which are names within a span. Single FULL.
