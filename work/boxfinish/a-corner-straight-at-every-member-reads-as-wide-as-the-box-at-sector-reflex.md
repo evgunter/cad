@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-24
 closed: 2026-12-25
 priority: P2
+pr: 11227
 ---
 
 Found by the certification draws (`probe/leaf-draws` on

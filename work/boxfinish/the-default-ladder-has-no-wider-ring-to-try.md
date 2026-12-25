@@ -7,6 +7,7 @@ opened: 2026-12-25
 closed: 2026-12-25
 priority: P1
 cost: M
+pr: 11227
 branch: boxfinish/the-default-ladder-has-no-wider-ring-to-try
 ---
 
