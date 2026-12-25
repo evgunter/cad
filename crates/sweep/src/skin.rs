@@ -121,6 +121,7 @@ use profile::{
 /// control points ([`one_weight`] answers `None`), which is another
 /// surface between the sections, until the fit that is to stand there is
 /// built (`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).
+// work-bound: unspendable — no loop: a degree, past which a wall is written another way
 pub(crate) const EXACT_WALL_DEGREE: usize = 7;
 
 /// Which of an arc's sweep decisions [`SegmentError::ArcSweepUndecided`]
