@@ -78,6 +78,8 @@ mod a_blend_reads_the_wedge_through_the_one_fold;
 mod a_block_an_epsilon_off_an_oblique_cut;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
+#[path = "a_bore_opening_into_a_valley_is_read_over_the_ruling_beside_the_sector.rs"]
+mod a_bore_opening_into_a_valley_is_read_over_the_ruling_beside_the_sector;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
@@ -128,6 +130,8 @@ mod a_curve_off_its_face_at_a_build_is_the_kernels;
 mod a_curved_keel_in_the_plane;
 #[path = "a_curved_keel_on_the_floor_builds_its_slit_form.rs"]
 mod a_curved_keel_on_the_floor_builds_its_slit_form;
+#[path = "a_cut_along_a_coves_edge_is_read_across_the_cove.rs"]
+mod a_cut_along_a_coves_edge_is_read_across_the_cove;
 #[path = "a_cut_by_a_curved_seat_refuses_its_material.rs"]
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
@@ -300,6 +304,8 @@ mod a_rod_unions_with_what_ends_on_its_rim;
 mod a_ruling_lying_on_a_wall;
 #[path = "a_ruling_through_a_box_corner_edge.rs"]
 mod a_ruling_through_a_box_corner_edge;
+#[path = "a_ruling_with_no_edge_along_it_is_read_over_its_own_length.rs"]
+mod a_ruling_with_no_edge_along_it_is_read_over_its_own_length;
 #[path = "a_seam_region_carrying_both_poles.rs"]
 mod a_seam_region_carrying_both_poles;
 #[path = "a_seam_region_covering_the_sphere_twice.rs"]
@@ -378,6 +384,8 @@ mod a_vertex_piercing_a_lens_wall;
 mod a_wall_against_itself_at_its_collapsed_side;
 #[path = "a_wall_beside_a_pinched_cap.rs"]
 mod a_wall_beside_a_pinched_cap;
+#[path = "a_wall_ending_in_a_point_has_no_ruling_to_leave.rs"]
+mod a_wall_ending_in_a_point_has_no_ruling_to_leave;
 #[path = "a_wall_ending_in_band_past_the_vertex_is_known_there.rs"]
 mod a_wall_ending_in_band_past_the_vertex_is_known_there;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]

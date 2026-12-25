@@ -3,8 +3,9 @@
 //! on the bar's end so that a vertex stands on the cove's rim 5e-7 rad from
 //! the wall's end. The cut turns 1e-3 rad about the ruling there: on the
 //! short side of the vertex the wall ends 0.5·ε off the plane, and on the
-//! other it bows back across it. The refusal names what is in band, and
-//! not a face with no point known on it (`[topo.split-face]`,
+//! other it bows back across it. So points are known on the wall there and
+//! none stands on the side its material would thin out on, and the refusal
+//! says that, not that no point is known (`[topo.split-face]`,
 //! `crates/topo/README.md`).
 //!
 //! Asked at 1e-9 alone, where the vertex stands clear of the wall's end
@@ -70,6 +71,9 @@ fn a_wall_ending_in_band_past_the_vertex_is_known_there() {
         let plane = topo::test_support::split_plane(p, normal, tol);
         let got = topo::split(&body.body, &plane, tol).expect_err("the vertex is in band");
         let got = format!("{got:?}");
-        assert!(!got.contains("KnifeEdgeUnread"), "normal {s}: {got:.400}");
+        assert!(
+            got.contains("KnifeEdgeSideUnread"),
+            "normal {s}: {got:.400}"
+        );
     }
 }

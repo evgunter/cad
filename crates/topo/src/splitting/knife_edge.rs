@@ -494,9 +494,11 @@ impl<'a, T: geom_brep::ScalarLanes> Wedge<'a, T> {
     /// ([`crate::wedge_reach::WedgeReach::run_from_edge`]) counts the run
     /// along it too.
     ///
-    /// Each such point shows the part to run at least as far as itself, so
-    /// a corner over any one of them is a corner. They are read in turn,
-    /// the farthest first, and one in band ends nothing.
+    /// Each such point is one the part reaches, and a corner over the run
+    /// to any one of them is a corner, as it is on tier 3's run. Neither
+    /// asks that the wall is whole between: one notched or ended on the way
+    /// is read over the run to what lies past the gap. They are read in
+    /// turn, the farthest first, and one in band ends nothing.
     ///
     /// # Errors
     ///

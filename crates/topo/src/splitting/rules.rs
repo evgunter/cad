@@ -915,6 +915,37 @@ mod tests {
         }
     }
 
+    /// **A bound read across refuses in whichever sector of the face it
+    /// is.** The cube's corner with two of its sectors named one face, as a
+    /// face that meets a vertex twice has them: the entry stands beside the
+    /// first, and the bound read across is the one the first does not have.
+    #[test]
+    fn a_face_across_its_edge_in_another_of_its_sectors_refuses() {
+        let (body, mut star) = corner_star();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let faces = corner_faces(&body, &star, &corner_plane((1.0, 0.0, 0.0)), band);
+        let beside = (0..3)
+            .find(|&k| star.sectors[k].at.tangent().x == 0.0)
+            .expect("the corner has a face square to the plane");
+        let other = (beside + 2) % 3;
+        star.sectors[other].face = star.sectors[beside].face;
+        let go = |read: [PlaneSide; 3]| neighbours_side(&star, &[beside], (&faces, &read), A);
+        assert_eq!(go([A; 3]).ok(), Some(A), "no bound across");
+        let mut read = [A; 3];
+        read[other] = B;
+        let got = go(read);
+        assert!(
+            matches!(
+                got,
+                Err(SplitReduceError::SliverSector {
+                    reading: SectorReading::FaceAcrossItsEdge,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
+
     /// **Every face beside an entry is asked, and not the first alone.** The
     /// cube's corner against the plane that leans off its face `x = 0` into
     /// the cube along `y`: of the two faces square to `x = 0`, `y = 0` is on
