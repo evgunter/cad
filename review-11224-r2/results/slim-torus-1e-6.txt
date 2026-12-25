@@ -1,0 +1,120 @@
+head.4.3.1	1	U	Barrel Torus(0.8956005729214768, 0.018248294727885424) slim	1.39	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.4.3.1	2	U	Barrel Torus(0.9994012460801398, 0.024341256363149915) slim	2.31	OK f=8 e=18 v=12 spans=33/134 unmarked=0/18
+head.4.3.1	3	U	Barrel Torus(0.5033904696571356, 0.010137433575077839) slim	2.21	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.4.3.1	4	U	Barrel Torus(0.6409278811784054, 0.015910196786845188) slim	1.98	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.4.3.1	5	U	Barrel Torus(0.8765033037841106, 0.012163632953180318) slim	4.46	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.4.3.11	11	U	Barrel Torus(0.9664226189244465, 0.006263373819171595) slim	5.27	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.015460659746257816, hi: 4.257743130459511, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), te
+head.4.3.11	12	U	Barrel Torus(1.0552198891416866, 0.013007265585805497) slim	0.58	ERR SplineCrossingUnsettled { operand: B, edge: EdgeKey(4v1), face: FaceKey(4v1), face_of: A, why: Floor }
+head.4.3.11	13	U	Barrel Torus(0.6865213611977938, 0.01125822231729186) slim	2.29	OK f=8 e=18 v=12 spans=73/232 unmarked=0/18
+head.4.3.11	14	U	Barrel Torus(0.4967036920865593, 0.00886072095129875) slim	2.21	OK f=8 e=18 v=12 spans=39/118 unmarked=0/18
+head.4.3.11	15	U	Barrel Torus(0.7118842354202591, 0.01848573510111873) slim	2.54	OK f=8 e=18 v=12 spans=48/164 unmarked=0/18
+head.4.3.16	16	U	Barrel Torus(0.7912033921318726, 0.03302638305788496) slim	2.34	OK f=8 e=18 v=12 spans=44/170 unmarked=0/18
+head.4.3.16	17	U	Barrel Torus(0.711234718657777, 0.009643521757020334) slim	4.40	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -2.2621338141047533, hi: 12.041176964608574, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+head.4.3.16	18	U	Barrel Torus(0.8381631473820135, 0.014971263774651194) slim	3.22	OK f=8 e=18 v=12 spans=70/282 unmarked=0/18
+head.4.3.16	19	U	Barrel Torus(1.3128659793084392, 0.0372654785304345) slim	6.22	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.000257625546964876, hi: 0.4337868719950845, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), t
+head.4.3.16	20	U	Barrel Torus(0.5956533115675984, 0.002811755953757167) slim	5.06	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.4.3.6	6	U	Barrel Torus(0.9375936564857738, 0.015196242598656371) slim	4.65	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.4.3.6	7	U	Barrel Torus(1.0078288654942265, 0.002540936979701263) slim	2.42	OK f=8 e=18 v=12 spans=34/120 unmarked=0/18
+head.4.3.6	8	U	Barrel Torus(1.3549054328795964, 0.01959581574988353) slim	2.80	ERR GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.4.3.6	9	U	Barrel Torus(1.0069745086052508, 0.0260301489786311) slim	4.46	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.15695871016464183, hi: 4.992366843783885, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+head.4.3.6	10	U	Barrel Torus(0.5613791522100748, 0.02367190521773184) slim	0.64	ERR FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certi
+head.5.3.1	1	U	Twist Torus(0.8956005729214768, 0.017301918717193148) slim	6.83	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.26500586080907945, hi: 5.996313558030087, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+head.5.3.1	2	U	Twist Torus(0.9994012460801398, 0.019097912492152074) slim	1.29	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.5.3.1	3	U	Twist Torus(0.5033904696571356, 0.012283653997870908) slim	1.42	OK f=8 e=18 v=12 spans=64/208 unmarked=0/18
+head.5.3.1	4	U	Twist Torus(0.6409278811784054, 0.014590323085992417) slim	2.73	OK f=8 e=18 v=12 spans=66/236 unmarked=0/18
+head.5.3.1	5	U	Twist Torus(0.8765033037841106, 0.004581659334323336) slim	0.56	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Refused(Unaccounted { cause: "ssi: exhaustiveness inconclusive on the chart lane — a cell 4.76837158203125e-7 chart unit
+head.5.3.11	11	U	Twist Torus(0.9664226189244465, 0.014891496255861104) slim	3.46	OK f=8 e=18 v=12 spans=69/202 unmarked=0/18
+head.5.3.11	12	U	Twist Torus(1.0552198891416866, 0.021197804976783835) slim	3.93	ERR GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.5.3.11	13	U	Twist Torus(0.6865213611977938, 0.0058797061087104445) slim	4.43	OK f=10 e=24 v=16 spans=84/462 unmarked=0/24
+head.5.3.11	14	U	Twist Torus(0.4967036920865593, 0.005987400853751722) slim	4.82	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.5.3.11	15	U	Twist Torus(0.7118842354202591, 0.018714229024077243) slim	1.05	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.5.3.16	16	U	Twist Torus(0.7912033921318726, 0.018480315134337795) slim	7.39	ERR Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v1), kind: Nurbs }))
+head.5.3.16	17	U	Twist Torus(0.711234718657777, 0.008387111367839322) slim	8.71	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.15890167184598583, hi: 5.038081657661589, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+head.5.3.16	18	U	Twist Torus(0.8381631473820135, 0.005601712427702705) slim	2.54	OK f=8 e=18 v=12 spans=36/140 unmarked=0/18
+head.5.3.16	19	U	Twist Torus(1.3128659793084392, 0.02051057766684337) slim	1.97	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.12302675834113926, hi: 7.655615169473737, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+head.5.3.16	20	U	Twist Torus(0.5956533115675984, 0.012323828168728646) slim	5.59	OK f=10 e=24 v=16 spans=60/446 unmarked=0/24
+head.5.3.6	6	U	Twist Torus(0.9375936564857738, 0.022037468067522065) slim	2.03	OK f=8 e=22 v=14 spans=36/146 unmarked=0/22
+head.5.3.6	7	U	Twist Torus(1.0078288654942265, 0.008663960809165143) slim	3.75	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.5.3.6	8	U	Twist Torus(1.3549054328795964, 0.026242437704662603) slim	4.80	OK f=9 e=30 v=20 spans=97/729 unmarked=0/30
+head.5.3.6	9	U	Twist Torus(1.0069745086052508, 0.017806223762598914) slim	1.73	OK f=8 e=18 v=12 spans=59/154 unmarked=0/18
+head.5.3.6	10	U	Twist Torus(0.5613791522100748, 0.025153410515768755) slim	4.40	OK f=12 e=30 v=20 spans=77/768 unmarked=0/30
+head.6.3.1	1	U	LoftCyl Torus(0.8956005729214768, 0.017301918717193148) slim	10.14	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.13747536668834465, hi: 5.0257201274360135, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), te
+head.6.3.1	2	U	LoftCyl Torus(0.9994012460801398, 0.019097912492152074) slim	2.03	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.1	3	U	LoftCyl Torus(0.5033904696571356, 0.012283653997870908) slim	3.55	OK f=8 e=18 v=12 spans=64/256 unmarked=0/18
+head.6.3.1	4	U	LoftCyl Torus(0.6409278811784054, 0.014590323085992417) slim	1.38	ERR GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.1	5	U	LoftCyl Torus(0.8765033037841106, 0.004581659334323336) slim	4.59	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.26090960523055007, hi: 5.308045889909387, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+head.6.3.11	11	U	LoftCyl Torus(0.9664226189244465, 0.014891496255861104) slim	1.14	ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.11	12	U	LoftCyl Torus(1.0552198891416866, 0.021197804976783835) slim	0.68	ERR SplineCrossingUnsettled { operand: B, edge: EdgeKey(3v1), face: FaceKey(6v1), face_of: A, why: Floor }
+head.6.3.11	13	U	LoftCyl Torus(0.6865213611977938, 0.0058797061087104445) slim	2.69	ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.11	14	U	LoftCyl Torus(0.4967036920865593, 0.005987400853751722) slim	2.07	OK f=8 e=18 v=12 spans=32/100 unmarked=0/18
+head.6.3.11	15	U	LoftCyl Torus(0.7118842354202591, 0.018714229024077243) slim	10.11	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.16	16	U	LoftCyl Torus(0.7912033921318726, 0.018480315134337795) slim	1.03	ERR SplineCrossingUnsettled { operand: B, edge: EdgeKey(4v1), face: FaceKey(4v1), face_of: A, why: Floor }
+head.6.3.16	17	U	LoftCyl Torus(0.711234718657777, 0.008387111367839322) slim	2.12	OK f=8 e=18 v=12 spans=41/140 unmarked=0/18
+head.6.3.16	18	U	LoftCyl Torus(0.8381631473820135, 0.005601712427702705) slim	2.07	ERR GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.16	19	U	LoftCyl Torus(1.3128659793084392, 0.02051057766684337) slim	4.50	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.21752084865436205, hi: 8.09430493158314, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), term
+head.6.3.16	20	U	LoftCyl Torus(0.5956533115675984, 0.012323828168728646) slim	3.01	OK f=8 e=18 v=12 spans=56/222 unmarked=0/18
+head.6.3.6	6	U	LoftCyl Torus(0.9375936564857738, 0.022037468067522065) slim	1.36	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.6	7	U	LoftCyl Torus(1.0078288654942265, 0.008663960809165143) slim	1.77	ERR GermSectionUnbuilt { a_face: FaceKey(6v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+head.6.3.6	8	U	LoftCyl Torus(1.3549054328795964, 0.026242437704662603) slim	2.81	OK f=8 e=18 v=12 spans=48/188 unmarked=0/18
+head.6.3.6	9	U	LoftCyl Torus(1.0069745086052508, 0.017806223762598914) slim	4.67	OK f=8 e=18 v=12 spans=68/172 unmarked=0/18
+head.6.3.6	10	U	LoftCyl Torus(0.5613791522100748, 0.025153410515768755) slim	4.52	ERR Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(7.501952076386377e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicat
+main.4.3.1	1	U	Barrel Torus(0.8956005729214768, 0.018248294727885424) slim	2.18	OK f=8 e=18 v=12 spans=91/366 unmarked=0/18
+main.4.3.1	2	U	Barrel Torus(0.9994012460801398, 0.024341256363149915) slim	1.23	OK f=8 e=18 v=12 spans=97/386 unmarked=0/18
+main.4.3.1	3	U	Barrel Torus(0.5033904696571356, 0.010137433575077839) slim	1.39	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.4.3.1	4	U	Barrel Torus(0.6409278811784054, 0.015910196786845188) slim	1.46	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.4.3.1	5	U	Barrel Torus(0.8765033037841106, 0.012163632953180318) slim	3.68	OK f=8 e=18 v=12 spans=99/364 unmarked=0/18
+main.4.3.11	11	U	Barrel Torus(0.9664226189244465, 0.006263373819171595) slim	2.44	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.03288314489643181, hi: 9.218445888180131, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+main.4.3.11	12	U	Barrel Torus(1.0552198891416866, 0.013007265585805497) slim	0.60	ERR SplineCrossingUnsettled { operand: B, edge: EdgeKey(4v1), face: FaceKey(4v1), face_of: A, why: Floor }
+main.4.3.11	13	U	Barrel Torus(0.6865213611977938, 0.01125822231729186) slim	1.77	OK f=8 e=18 v=12 spans=81/326 unmarked=0/18
+main.4.3.11	14	U	Barrel Torus(0.4967036920865593, 0.00886072095129875) slim	1.25	OK f=8 e=18 v=12 spans=77/304 unmarked=0/18
+main.4.3.11	15	U	Barrel Torus(0.7118842354202591, 0.01848573510111873) slim	1.61	OK f=8 e=18 v=12 spans=90/360 unmarked=0/18
+main.4.3.16	16	U	Barrel Torus(0.7912033921318726, 0.03302638305788496) slim	1.60	OK f=8 e=18 v=12 spans=105/418 unmarked=0/18
+main.4.3.16	17	U	Barrel Torus(0.711234718657777, 0.009643521757020334) slim	1.78	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.05995736990263828, hi: 8.578787098526654, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+main.4.3.16	18	U	Barrel Torus(0.8381631473820135, 0.014971263774651194) slim	2.14	OK f=8 e=18 v=12 spans=91/364 unmarked=0/18
+main.4.3.16	19	U	Barrel Torus(1.3128659793084392, 0.0372654785304345) slim	3.11	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.07455361233125495, hi: 1.4911560127814534, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), te
+main.4.3.16	20	U	Barrel Torus(0.5956533115675984, 0.002811755953757167) slim	2.32	OK f=8 e=18 v=12 spans=63/242 unmarked=0/18
+main.4.3.6	6	U	Barrel Torus(0.9375936564857738, 0.015196242598656371) slim	1.38	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.4.3.6	7	U	Barrel Torus(1.0078288654942265, 0.002540936979701263) slim	0.95	OK f=8 e=18 v=12 spans=57/226 unmarked=0/18
+main.4.3.6	8	U	Barrel Torus(1.3549054328795964, 0.01959581574988353) slim	2.08	OK f=8 e=18 v=12 spans=94/378 unmarked=0/18
+main.4.3.6	9	U	Barrel Torus(1.0069745086052508, 0.0260301489786311) slim	3.58	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.0757359303759532, hi: 7.279861039046828, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), term
+main.4.3.6	10	U	Barrel Torus(0.5613791522100748, 0.02367190521773184) slim	0.48	ERR FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certi
+main.5.3.1	1	U	Twist Torus(0.8956005729214768, 0.017301918717193148) slim	2.51	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.6522870325056915, hi: 8.436324907193045, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), term
+main.5.3.1	2	U	Twist Torus(0.9994012460801398, 0.019097912492152074) slim	1.01	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.5.3.1	3	U	Twist Torus(0.5033904696571356, 0.012283653997870908) slim	1.44	OK f=8 e=18 v=12 spans=84/338 unmarked=0/18
+main.5.3.1	4	U	Twist Torus(0.6409278811784054, 0.014590323085992417) slim	1.08	OK f=8 e=18 v=12 spans=88/346 unmarked=0/18
+main.5.3.1	5	U	Twist Torus(0.8765033037841106, 0.004581659334323336) slim	0.54	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Refused(Unaccounted { cause: "ssi: exhaustiveness inconclusive on the chart lane — a cell 4.76837158203125e-7 chart unit
+main.5.3.11	11	U	Twist Torus(0.9664226189244465, 0.014891496255861104) slim	0.68	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.5.3.11	12	U	Twist Torus(1.0552198891416866, 0.021197804976783835) slim	2.66	ERR CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: B, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(1v1), other_kind: Plane }
+main.5.3.11	13	U	Twist Torus(0.6865213611977938, 0.0058797061087104445) slim	2.84	OK f=10 e=24 v=16 spans=90/628 unmarked=0/24
+main.5.3.11	14	U	Twist Torus(0.4967036920865593, 0.005987400853751722) slim	1.92	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.5.3.11	15	U	Twist Torus(0.7118842354202591, 0.018714229024077243) slim	1.06	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.5.3.16	16	U	Twist Torus(0.7912033921318726, 0.018480315134337795) slim	1.99	ERR Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v1), kind: Nurbs }))
+main.5.3.16	17	U	Twist Torus(0.711234718657777, 0.008387111367839322) slim	4.03	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.10142943618300304, hi: 8.65146171016688, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), term
+main.5.3.16	18	U	Twist Torus(0.8381631473820135, 0.005601712427702705) slim	2.00	OK f=8 e=18 v=12 spans=66/266 unmarked=0/18
+main.5.3.16	19	U	Twist Torus(1.3128659793084392, 0.02051057766684337) slim	1.13	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.2845300700503441, hi: 18.918902651186585, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+main.5.3.16	20	U	Twist Torus(0.5956533115675984, 0.012323828168728646) slim	3.54	OK f=10 e=24 v=16 spans=84/676 unmarked=0/24
+main.5.3.6	6	U	Twist Torus(0.9375936564857738, 0.022037468067522065) slim	1.08	OK f=8 e=22 v=14 spans=95/326 unmarked=0/22
+main.5.3.6	7	U	Twist Torus(1.0078288654942265, 0.008663960809165143) slim	1.46	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.5.3.6	8	U	Twist Torus(1.3549054328795964, 0.026242437704662603) slim	2.55	OK f=9 e=30 v=20 spans=115/1137 unmarked=0/30
+main.5.3.6	9	U	Twist Torus(1.0069745086052508, 0.017806223762598914) slim	1.17	OK f=8 e=18 v=12 spans=92/362 unmarked=0/18
+main.5.3.6	10	U	Twist Torus(0.5613791522100748, 0.025153410515768755) slim	2.49	OK f=12 e=30 v=20 spans=101/1198 unmarked=0/30
+main.6.3.1	1	U	LoftCyl Torus(0.8956005729214768, 0.017301918717193148) slim	5.69	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.1539775418790703, hi: 13.437777125793128, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+main.6.3.1	2	U	LoftCyl Torus(0.9994012460801398, 0.019097912492152074) slim	1.29	OK f=8 e=18 v=12 spans=91/364 unmarked=0/18
+main.6.3.1	3	U	LoftCyl Torus(0.5033904696571356, 0.012283653997870908) slim	2.38	OK f=8 e=18 v=12 spans=84/340 unmarked=0/18
+main.6.3.1	4	U	LoftCyl Torus(0.6409278811784054, 0.014590323085992417) slim	1.77	OK f=8 e=18 v=12 spans=83/336 unmarked=0/18
+main.6.3.1	5	U	LoftCyl Torus(0.8765033037841106, 0.004581659334323336) slim	2.17	ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.02498955049394805, hi: 8.15659532714843, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), term
+main.6.3.11	11	U	LoftCyl Torus(0.9664226189244465, 0.014891496255861104) slim	0.77	ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.6.3.11	12	U	LoftCyl Torus(1.0552198891416866, 0.021197804976783835) slim	0.61	ERR SplineCrossingUnsettled { operand: B, edge: EdgeKey(3v1), face: FaceKey(6v1), face_of: A, why: Floor }
+main.6.3.11	13	U	LoftCyl Torus(0.6865213611977938, 0.0058797061087104445) slim	2.89	ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.6.3.11	14	U	LoftCyl Torus(0.4967036920865593, 0.005987400853751722) slim	1.17	OK f=8 e=18 v=12 spans=66/268 unmarked=0/18
+main.6.3.11	15	U	LoftCyl Torus(0.7118842354202591, 0.018714229024077243) slim	4.29	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.6.3.16	16	U	LoftCyl Torus(0.7912033921318726, 0.018480315134337795) slim	1.13	ERR SplineCrossingUnsettled { operand: B, edge: EdgeKey(4v1), face: FaceKey(4v1), face_of: A, why: Floor }
+main.6.3.16	17	U	LoftCyl Torus(0.711234718657777, 0.008387111367839322) slim	1.33	OK f=8 e=18 v=12 spans=75/300 unmarked=0/18
+main.6.3.16	18	U	LoftCyl Torus(0.8381631473820135, 0.005601712427702705) slim	0.94	ERR GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.6.3.16	19	U	LoftCyl Torus(1.3128659793084392, 0.02051057766684337) slim	1.89	ERR GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.6.3.16	20	U	LoftCyl Torus(0.5956533115675984, 0.012323828168728646) slim	2.20	OK f=8 e=18 v=12 spans=84/340 unmarked=0/18
+main.6.3.6	6	U	LoftCyl Torus(0.9375936564857738, 0.022037468067522065) slim	0.73	ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.6.3.6	7	U	LoftCyl Torus(1.0078288654942265, 0.008663960809165143) slim	1.62	ERR GermSectionUnbuilt { a_face: FaceKey(6v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+main.6.3.6	8	U	LoftCyl Torus(1.3549054328795964, 0.026242437704662603) slim	1.31	OK f=8 e=18 v=12 spans=100/396 unmarked=0/18
+main.6.3.6	9	U	LoftCyl Torus(1.0069745086052508, 0.017806223762598914) slim	1.64	OK f=8 e=18 v=12 spans=93/364 unmarked=0/18
+main.6.3.6	10	U	LoftCyl Torus(0.5613791522100748, 0.025153410515768755) slim	3.89	ERR Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(7.501952076386377e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicat

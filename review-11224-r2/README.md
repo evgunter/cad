@@ -14,3 +14,7 @@ The loss: `CAD_TOLERANCE_EPS=1e-9 JIT=0.3 pose spin 30 45 1 U` builds on main
 and refuses `CellBudget` here. On sections alone:
 `CAD_TOLERANCE_EPS=1e-9 mini ct 24 1 near`.
 Wall-clock ratios in `compare-*` were taken on a loaded machine.
+
+The slim-torus loss: `CAD_TOLERANCE_EPS=1e-6 pose 60 U` (also at 1e-7, 3e-7,
+3e-6 and 1e-8) builds on main and refuses `Winds(Unseparated)` here; the class is
+`pose fam <4|5|6> 3 3 <first> <n> U`, in `results/slim-torus-1e-6.txt`.
