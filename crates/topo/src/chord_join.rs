@@ -6647,8 +6647,11 @@ impl ChordJoiner {
 /// tube comes through, every point of that loop stands on the run, and no
 /// path from any point of the ring says anything. The other way about, the
 /// piece walled off being the small one, the old face keeps the poles and
-/// the seam, and a path has where to go. The path is asked first, for its
-/// price. The two must agree
+/// the seam, and a path has where to go. The path is asked first, and
+/// alone where `newf` is a spline; elsewhere this one answers what the path
+/// answers, and is owed the whole question
+/// (`work/boxfinish/a-ring-on-a-round-face-has-two-readers-and-needs-one`).
+/// The two must agree
 /// (`sphere_island_rows::a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says`
 /// asks both).
 ///
