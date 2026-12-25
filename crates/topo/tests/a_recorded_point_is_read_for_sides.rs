@@ -51,12 +51,17 @@ fn records_of(body: &Body<f64>, found: &[ValidationError]) -> ContactRecords {
             };
             Some(match *contact {
                 CensusContact::VertexVertex { a, b } => (Cell::Vertex(a), Cell::Vertex(b)),
-                CensusContact::VertexOnFace { vertex, face } => (Cell::Vertex(vertex), Cell::Face(face)),
-                CensusContact::VertexOnEdge { vertex, edge } => (Cell::Vertex(vertex), Cell::Edge(edge)),
-                CensusContact::EdgeFaceOverlap { edge, face } => (Cell::Edge(edge), Cell::Face(face)),
-                CensusContact::EdgeEdgeOverlap { a, b } | CensusContact::EdgeEdgeCross { a, b, .. } => {
-                    (Cell::Edge(a), Cell::Edge(b))
+                CensusContact::VertexOnFace { vertex, face } => {
+                    (Cell::Vertex(vertex), Cell::Face(face))
                 }
+                CensusContact::VertexOnEdge { vertex, edge } => {
+                    (Cell::Vertex(vertex), Cell::Edge(edge))
+                }
+                CensusContact::EdgeFaceOverlap { edge, face } => {
+                    (Cell::Edge(edge), Cell::Face(face))
+                }
+                CensusContact::EdgeEdgeOverlap { a, b }
+                | CensusContact::EdgeEdgeCross { a, b, .. } => (Cell::Edge(a), Cell::Edge(b)),
                 _ => return None,
             })
         }),
@@ -69,16 +74,44 @@ fn show(what: &str, body: &Body<f64>) {
         .err()
         .unwrap_or_default();
     let records = records_of(body, &first);
-    let kinds: Vec<String> = records.rows().iter().map(|r| format!("{:?}", r.record.cells())).collect();
+    let kinds: Vec<String> = records
+        .rows()
+        .iter()
+        .map(|r| format!("{:?}", r.record.cells()))
+        .collect();
     let census = body.validate_pseudomanifold(&records, tol());
-    let gate = topo::finish(topo::Built::of(Body::clone(body)).recording(records), tol()).map(|d| d.bar());
-    println!("== {what}\n  found {} recorded {kinds:?}\n  census {census:?}\n  gate {gate:?}", first.len());
+    let gate =
+        topo::finish(topo::Built::of(Body::clone(body)).recording(records), tol()).map(|d| d.bar());
+    println!(
+        "== {what}\n  found {} recorded {kinds:?}\n  census {census:?}\n  gate {gate:?}",
+        first.len()
+    );
 }
 
-const S1: [V; 4] = [[1.0, 1.0, 1.0], [1.0, -1.0, -1.0], [-1.0, 1.0, -1.0], [-1.0, -1.0, 1.0]];
-const S2: [V; 4] = [[-1.0, -1.0, -1.0], [-1.0, 1.0, 1.0], [1.0, -1.0, 1.0], [1.0, 1.0, -1.0]];
-const P: [V; 4] = [[0.0, 0.0, 0.0], [4.0, 1.0, 1.0], [4.0, -1.0, -1.0], [-10.0, 5.0, -1.0]];
-const Q: [V; 4] = [[2.0, 0.0, 0.0], [-2.0, 2.0, 0.0], [-2.0, -2.0, 0.0], [8.0, 1.0, 2.0]];
+const S1: [V; 4] = [
+    [1.0, 1.0, 1.0],
+    [1.0, -1.0, -1.0],
+    [-1.0, 1.0, -1.0],
+    [-1.0, -1.0, 1.0],
+];
+const S2: [V; 4] = [
+    [-1.0, -1.0, -1.0],
+    [-1.0, 1.0, 1.0],
+    [1.0, -1.0, 1.0],
+    [1.0, 1.0, -1.0],
+];
+const P: [V; 4] = [
+    [0.0, 0.0, 0.0],
+    [4.0, 1.0, 1.0],
+    [4.0, -1.0, -1.0],
+    [-10.0, 5.0, -1.0],
+];
+const Q: [V; 4] = [
+    [2.0, 0.0, 0.0],
+    [-2.0, 2.0, 0.0],
+    [-2.0, -2.0, 0.0],
+    [8.0, 1.0, 2.0],
+];
 
 /// A corner at the origin's tetrahedron.
 fn corner(o: V, a: V, b: V, c: V) -> [V; 4] {
@@ -91,13 +124,43 @@ fn probe() {
     let pose = Pose::rest();
     let oct = corner([0.0; 3], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 2.0]);
     let vin = corner([0.0; 3], [3.0, 0.4, 0.4], [0.4, 3.0, 0.4], [0.4, 0.4, 3.0]);
-    let vout = corner([0.0; 3], [-3.0, -0.4, -0.4], [-0.4, -3.0, -0.4], [-0.4, -0.4, -3.0]);
-    let e_in = corner([1.0, 0.0, 0.0], [0.3, 3.0, 0.4], [-0.3, 0.4, 3.0], [0.1, 3.0, 3.0]);
-    let e_out = corner([1.0, 0.0, 0.0], [0.3, -3.0, -0.4], [-0.3, -0.4, -3.0], [0.1, -3.0, -3.0]);
-    let f_in = corner([0.4, 0.4, 0.0], [0.3, 0.0, 3.0], [-0.3, 0.3, 3.0], [-0.1, -0.3, 3.0]);
-    let f_out = corner([0.4, 0.4, 0.0], [0.3, 0.0, -3.0], [-0.3, 0.3, -3.0], [-0.1, -0.3, -3.0]);
+    let vout = corner(
+        [0.0; 3],
+        [-3.0, -0.4, -0.4],
+        [-0.4, -3.0, -0.4],
+        [-0.4, -0.4, -3.0],
+    );
+    let e_in = corner(
+        [1.0, 0.0, 0.0],
+        [0.3, 3.0, 0.4],
+        [-0.3, 0.4, 3.0],
+        [0.1, 3.0, 3.0],
+    );
+    let e_out = corner(
+        [1.0, 0.0, 0.0],
+        [0.3, -3.0, -0.4],
+        [-0.3, -0.4, -3.0],
+        [0.1, -3.0, -3.0],
+    );
+    let f_in = corner(
+        [0.4, 0.4, 0.0],
+        [0.3, 0.0, 3.0],
+        [-0.3, 0.3, 3.0],
+        [-0.1, -0.3, 3.0],
+    );
+    let f_out = corner(
+        [0.4, 0.4, 0.0],
+        [0.3, 0.0, -3.0],
+        [-0.3, 0.3, -3.0],
+        [-0.1, -0.3, -3.0],
+    );
     // Two edges crossing at one point: over the octant tet's edge along x at y=z=0.
-    let x_out: [V; 4] = [[1.0, -1.0, 1.0], [1.0, 1.0, -1.0], [0.8, -2.0, -2.0], [1.2, -2.0, -2.0]];
+    let x_out: [V; 4] = [
+        [1.0, -1.0, 1.0],
+        [1.0, 1.0, -1.0],
+        [0.8, -2.0, -2.0],
+        [1.2, -2.0, -2.0],
+    ];
     let rows: Vec<(&str, [V; 4], [V; 4])> = vec![
         ("stella", S1, S2),
         ("vf crossing tets", P, Q),
@@ -112,6 +175,10 @@ fn probe() {
     for (what, a, b) in rows {
         let (a, b) = (tet(a, &pose), tet(b, &pose));
         show(&format!("{what}, two solids"), &two(&a, &b));
-        show(&format!("{what}, one solid's voids"), &voids(&block(20.0, &pose), &[&a, &b]));
+        show(
+            &format!("{what}, one solid's voids"),
+            &voids(&block(20.0, &pose), &[&a, &b]),
+        );
     }
+    panic!("probe output above");
 }

@@ -64,8 +64,6 @@ mod dual_copies;
 mod fixture;
 mod probe_support;
 
-#[path = "a_recorded_point_is_read_for_sides.rs"]
-mod a_recorded_point_is_read_for_sides;
 #[path = "a_band_cut_at_its_hole_alone.rs"]
 mod a_band_cut_at_its_hole_alone;
 #[path = "a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs"]
@@ -108,6 +106,8 @@ mod a_glued_class_is_read_whole;
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
+#[path = "a_recorded_point_is_read_for_sides.rs"]
+mod a_recorded_point_is_read_for_sides;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
 #[path = "a_rotation_squares_a_line_direction_how_often.rs"]
