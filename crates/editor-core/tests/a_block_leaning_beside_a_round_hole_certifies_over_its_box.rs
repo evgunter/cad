@@ -27,8 +27,13 @@ use editor_core::{
 };
 use geom_core::Tol;
 
+/// The block's outline. The corner at `(0.25, 0.25)` is 0.05 off the hole's
+/// wall, within the wall's own bounding box, and the plane of each side
+/// stands clear of the hole's cylinder.
+const CORNERS: [(f64, f64); 3] = [(0.25, 0.25), (0.7, 0.04), (0.04, 0.7)];
+
 /// The plate `[-1, 1]²`, `0.4` high, with a hole of radius `0.3` about its
-/// middle, and the block over `[0.32, 0.7] × [0.1, 0.6]` from `0.1` to `0.3`
+/// middle, and the block over [`CORNERS`] from `0.1` to `0.3`
 /// inside it, its top slid along `x` by `0 ± half`: their union, or the plate
 /// less the block.
 fn beside_a_hole(half: f64, union: bool) -> ProfileDoc {
@@ -46,11 +51,11 @@ fn beside_a_hole(half: f64, union: bool) -> ProfileDoc {
             }),
         },
     );
-    let square = |(x0, x1): (f64, f64), (y0, y1): (f64, f64)| {
-        LoopProgram::polygon_expr(
-            [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| [len(x), len(y)]),
-        )
+    let square = |half: f64| {
+        let corners = [(-half, -half), (half, -half), (half, half), (-half, half)];
+        LoopProgram::polygon_expr(corners.map(|(x, y)| [len(x), len(y)]))
     };
+    let corners = CORNERS.map(|(x, y)| [len(x), len(y)]);
     let prism = |doc, loops, height, slide| {
         let (doc, profile) = insert(
             doc,
@@ -73,10 +78,10 @@ fn beside_a_hole(half: f64, union: bool) -> ProfileDoc {
         centre: [len(0.0), len(0.0)],
         radius: len(0.3),
     };
-    let outline = vec![square((-1.0, 1.0), (-1.0, 1.0)), hole];
+    let outline = vec![square(1.0), hole];
     let (doc, plate) = prism(doc, outline, 0.4, editor_core::straight());
     let lean = [Formula::named(name(), Dimension::Length), len(0.0)];
-    let (doc, block) = prism(doc, vec![square((0.32, 0.7), (0.1, 0.6))], 0.2, lean);
+    let (doc, block) = prism(doc, vec![LoopProgram::polygon_expr(corners)], 0.2, lean);
     let (doc, block) = slid(doc, plate, block, [0.0, 0.0, 0.1]);
     let node = if union {
         Node::Union {
