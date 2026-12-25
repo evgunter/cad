@@ -160,6 +160,8 @@ mod a_face_reads_its_chart_image;
 mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
+mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
@@ -534,6 +536,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
+mod edges_that_run_together_keep_their_sheets_apart;
 #[path = "finishing_a_finished_body_again.rs"]
 mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]

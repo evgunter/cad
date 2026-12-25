@@ -236,6 +236,11 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
             "a rise past rounding is the rounds'"
         );
     }
+    // A rim with a corner a rounding off the chart is read between the corners
+    // that the polygon holds to it.
+    for (v, off) in [(1.0f64, 1.0f64.next_up()), (0.0, -1e-17)] {
+        assert_eq!(read(v, off).left, 0, "{off}");
+    }
     // A side on which `u` stands still, tilted by an ulp: nothing, to within
     // its `du` times the column's integral, on weights of any kind.
     for (u, w) in [(0.4f64, 0.7), (1.0, 0.8)] {

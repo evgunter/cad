@@ -5583,15 +5583,12 @@ fn volume_refusal(
 }
 
 /// **A role read that decided no role, as the probe's refusal**, `first`
-/// the selection's first face: an end's escalation; a zero volume where
-/// the reading that decides it reads zero at both ends
-/// ([`crate::props::RoleUnread::reads_zero`]); and otherwise an unmeasured
-/// volume, since a bracket with an end off zero says nothing of zero.
+/// the selection's first face: its escalation, or a zero volume
+/// ([`crate::props::RoleUnread::reads_zero`]).
 fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInSolidError {
     match unread.escalation() {
         Some(diag) => PointInSolidError::Escalated { face: first, diag },
-        None if unread.reads_zero() => PointInSolidError::ZeroVolumeBody,
-        None => PointInSolidError::VolumeUncertified,
+        None => PointInSolidError::ZeroVolumeBody,
     }
 }
 
@@ -5834,9 +5831,6 @@ mod volume_refusal_rows {
                     matches!(got, PointInSolidError::Escalated { face, .. } if face == first),
                     "{what}: {got:?}"
                 ),
-                Read::Unmeasured => {
-                    assert_eq!(got, PointInSolidError::VolumeUncertified, "{what}");
-                }
             }
         }
     }
