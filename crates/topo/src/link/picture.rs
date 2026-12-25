@@ -328,7 +328,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let bounds = [s.wedges.first().map(|w| w.0), s.wedges.last().map(|w| w.1)];
         let own =
             |b: Self| b.edge().is_some() && b.edge().map(|e| e.edge) == self.edge().map(|e| e.edge);
-        if !s.closed && bounds.into_iter().flatten().any(own) {
+        if !super::mutant(4) && !s.closed && bounds.into_iter().flatten().any(own) {
             return Ok(Sign::Zero);
         }
         let rd = self.against_plane(p, s, rd);
@@ -350,7 +350,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         x: Self,
         rd: ConeReading<T>,
     ) -> Result<Sign, Unsettled<T>> {
-        if self.same_edge(x) {
+        if self.same_edge(x) && !super::mutant(14) {
             return Ok(Sign::Zero);
         }
         let rd = rd.over(self.apart(x));
@@ -405,7 +405,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// The far point's, with its drift added.
     fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
-        let drift = self.drift(n, geom_brep::LeverSide::Below);
+        let drift = self.drift(n, geom_brep::LeverSide::Below).filter(|_| !super::mutant(16));
         self.offset(p, n).abs() + slack + drift.unwrap_or(T::zero())
     }
 
@@ -423,7 +423,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let beta = ua.cross(r).dot(m) / d;
         // The cut lies along the cutting ray, and is known as well as it is.
         Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
-            .map(|cut| cut.as_astray_as(self))
+            .map(|cut| if super::mutant(17) { cut } else { cut.as_astray_as(self) })
     }
 
     /// The probe on the chord between the two ends' far points from
@@ -460,7 +460,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
             }
             let far = |d: Self| d.sum() / d.spread(below);
             let along = (far(self) - far(w)).norm() * off / (ox.abs() + oy.abs() - off);
-            Some(met.loosened(along))
+            Some(if super::mutant(9) { met } else { met.loosened(along) })
         } else {
             None
         }
@@ -532,7 +532,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
                     (Some(a), Some(b)) => Some(a.max(b)),
                     (a, b) => a.or(b),
                 };
-                (Distance::of_chord(self, w, side), rd.drifted(drift))
+                (Distance::of_chord(self, w, side), rd.drifted(drift.filter(|_| !super::mutant(15))))
             },
         )?;
         match d.sign {

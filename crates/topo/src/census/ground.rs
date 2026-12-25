@@ -217,7 +217,8 @@ fn along_faces<T: Decide>(
             continue;
         };
         let lean = (a + b) * here;
-        let turn = lean * T::from_f64(2.0) / sin;
+        let turn = if crate::link::mutant(1) { lean * T::from_f64(2.0) } else { lean * T::from_f64(2.0) / sin };
+        let lean = if crate::link::mutant(19) { T::zero() } else { lean };
         return Some(Grounded {
             dir,
             error: Error::Across { turn, lean },
@@ -284,7 +285,7 @@ fn along_tangency<T: Decide>(
         // What the gap can read past its form anywhere on the way to `q`.
         let holds = if let [Some(x), Some(y)] = turning {
             let third = (x.powi(2) + y.powi(2)) * stretch.powi(3) * half;
-            let past = here + strays + tilt * stretch * two + third;
+            let past = if crate::link::mutant(20) { T::zero() } else { here + strays + tilt * stretch * two + third };
             structure_ascends(past * two, bulge * run.powi(2) * half)
                 && structure_ascends(a.abs() * two, bulge)
                 && structure_ascends(stretch, run * two)
@@ -293,6 +294,7 @@ fn along_tangency<T: Decide>(
         };
         if holds {
             read = Some((along, across, (a, b, c), bulge));
+            if crate::link::mutant(8) { break; }
         } else if read.is_some() {
             // The shortest stretch that says, and so the edge's own way out.
             break;
@@ -328,7 +330,7 @@ fn along_tangency<T: Decide>(
     Some(Grounded {
         dir: UnitVec3::squared(along - across * (a / reach)),
         error: Error::Within {
-            area: here * two / slope,
+            area: if crate::link::mutant(11) { T::zero() } else { here * two / slope },
             length: tilt * two / slope,
         },
     })

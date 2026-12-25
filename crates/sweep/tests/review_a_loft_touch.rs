@@ -31,7 +31,7 @@ fn two_pockets_meet_at_a_corner() {
         let a = loft((0.0, 0.0), [0.5, 1.0, 1.5], sway);
         if let Some(one) = say(&format!("block less a lofted pocket, sway {sway}"), topo::subtract(&block, &a, tol())) {
             for (what, x, top) in [("corner to corner", (-1.0, 0.0), 0.5)] {
-                let b = finished("b", brick(x, x, (-0.5, top), tol()), tol());
+                let b = finished("b", brick::<f64>(x, x, (-0.5, top), tol()), tol());
                 say(&format!("less a brick, {what}, sway {sway}"), topo::subtract(&one.body, &b, tol()));
             }
         }

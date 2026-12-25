@@ -98,7 +98,7 @@ fn second<T: Decide>(
 /// known only within an error is a spline edge's, whose bend is no
 /// evidence (module docs).
 fn known<T: Decide>(dirs: impl IntoIterator<Item = Dir<T>>) -> Result<(), TouchUnread> {
-    if dirs.into_iter().any(|d| d.is_astray()) {
+    if !super::mutant(10) && dirs.into_iter().any(|d| d.is_astray()) {
         return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
     }
     Ok(())
@@ -1239,7 +1239,7 @@ fn kind<T: Decide>(
                     .charged(Distance::departure(Departure::Rise(u), t.outward, l)),
                 None => Reading::plain(rd.band),
             };
-            rd.drifted(off(l.length()))
+            rd.drifted(off(l.length()).filter(|_| !super::mutant(5)))
         })
     };
     let half = |l: T| l.powi(2) * T::from_f64(0.5);
@@ -1247,6 +1247,7 @@ fn kind<T: Decide>(
     // reads.
     let parts = |q: Dir<T>, l: T| {
         let off = |n| q.drift_over(n, l).unwrap_or(T::zero());
+        if super::mutant(22) { return T::zero(); }
         off(s.outward) + off(t.outward)
     };
     // The most the gap bends along any unit, so a form of two units, one
@@ -1271,7 +1272,7 @@ fn kind<T: Decide>(
                 straight &= matches!(close, Close::Lying | Close::Pinch { straight: true });
                 // The one edge of the two sheets, whose direction is where
                 // this gap is zero.
-                if q.runs_in_a_tangency() {
+                if q.runs_in_a_tangency() && !super::mutant(6) {
                     continue;
                 }
                 match gap(b, None, &off).ok() {
@@ -1314,6 +1315,7 @@ fn kind<T: Decide>(
         };
         let apart = ends.map(|(q, _)| parts(q, l));
         let bent = (turns + polar.abs()) * both / (T::one() + u0.dot(u1));
+        if super::mutant(21) { return None; }
         Some(bent * half(l) + apart[0] + apart[1])
     };
     let sigma = match (gap(polar, Some(mid), &off), sigma) {

@@ -287,7 +287,7 @@ impl<T: Decide> Dir<T> {
             Error::Within { area, length } => (made_unit, (area / far + length) / far, zero, true),
         };
         Self {
-            v: (self.v - m * m.dot(self.v)).normalize(),
+            v: if super::mutant(23) { self.v } else { (self.v - m * m.dot(self.v)).normalize() },
             stray: Some(Stray {
                 plane: m,
                 turn,
@@ -693,6 +693,7 @@ impl<T: Decide> Dir<T> {
                 (Some(r), Some(x)) => Some((r + x) * both),
                 (r, x) => r.or(x).map(|e| e * both),
             };
+            let drift = drift.filter(|_| !super::mutant(18));
             (Distance::of_dirs(self, across, x, side), rd.drifted(drift))
         })
         .map(|d| d.sign)

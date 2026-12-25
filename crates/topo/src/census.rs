@@ -3557,7 +3557,7 @@ fn turned_band<T: Decide>(
     error: Option<T>,
     length: geom_brep::EdgeReach<T>,
 ) -> Option<Band> {
-    let Some(e) = error else {
+    let Some(e) = error.filter(|_| !crate::link::mutant(7)) else {
         return Some(band);
     };
     let far = length.outside_the_arm().above().length();
@@ -8684,7 +8684,7 @@ fn curved_edge_at<T: Decide>(
         let surface = body.face(face).and_then(|f| f.surface().ok());
         surface.is_some_and(|s| s.spline_chart().is_some())
     };
-    let own = if splined(f_plus) || splined(f_minus) {
+    let own = if crate::link::mutant(13) || splined(f_plus) || splined(f_minus) {
         None
     } else {
         ground::spline_direction_inside(body, edge, q, t, band)
@@ -13025,6 +13025,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     let own = departure(body, half.start, he, band)?;
                     match own.error {
                         None => Ok(own.dir),
+                        Some(_) if crate::link::mutant(12) => Ok(own.dir),
                         Some(_) => Err(TouchUnread::Curved(CurvedUnread::NoTangentPlane)),
                     }
                 };

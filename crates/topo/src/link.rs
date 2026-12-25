@@ -683,6 +683,7 @@ pub(crate) mod metric {
         d: Held<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
+        let r = if super::mutant(2) { Reading { drift: None, ..r } } else { r };
         let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
         // The two may shrink with the box, so they go in as bounds: a
         // distance that they move into the band was decided, and a smaller
@@ -697,7 +698,7 @@ pub(crate) mod metric {
         };
         let (moved, away) = match got.sign {
             Sign::Zero => {
-                let Some(drift) = r.drift.map(Held::bound_read) else {
+                let Some(drift) = r.drift.filter(|_| !super::mutant(3)).map(Held::bound_read) else {
                     return Ok(got);
                 };
                 let read = |v: Held<T>| decided_as(name, v, r.band);
@@ -1303,6 +1304,11 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
+/// Review probe: which mutant this run reads as (`REVIEW_MUT`).
+pub(crate) fn mutant(n: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("REVIEW_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
+}
 mod dir;
 pub(crate) use dir::{Dir, EdgeWay, Error, Way};
 
