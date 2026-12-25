@@ -224,13 +224,10 @@ fn probe_at_the_apex(e: &BooleanError) -> bool {
     matches!(e, BooleanError::Pieces(topo::PieceSortError::Probe { source, .. }) if at_the_apex(source))
 }
 
-/// `d = 3·10⁻³`; at ε `1e-6` the join escalates a minted edge's tube.
+/// `d = 3·10⁻³`, which builds at every ε.
 #[test]
 fn a_cone_less_a_ball_three_millimetres_from_its_apex() {
-    cut_answers(
-        3e-3,
-        &at_the_row(|e| matches!(e, BooleanError::Join(_)), None),
-    );
+    cut_answers(3e-3, &Want::Builds);
 }
 
 /// `d = 10⁻³`; at ε `1e-6` the severed tip lies in the apex shell.

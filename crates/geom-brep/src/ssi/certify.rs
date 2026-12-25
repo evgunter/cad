@@ -2128,9 +2128,10 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
 
     /// **The first cover with each link cut into as many equal parts as
     /// bring it within [`NARROW_LINK`] of the carrier**, each in the hull
-    /// of its own piece of the span, less a node end's, which is its cube's: what the narrow rung is read over,
-    /// since the pad read off that rung is as wide as its boxes are long,
-    /// however long the spans the carrier is stored on. A link whose parts
+    /// of its own piece of the span, less a node end's, which is its cube's:
+    /// what the narrow rung is read over, since the pad read off that rung
+    /// is as wide as its boxes are long, however long the spans the carrier
+    /// is stored on. A link whose parts
     /// do not read stays whole.
     fn shortened(mut self, nodes: CubeHalves) -> Self {
         let whole = self.links.iter().map(|l| l.raw).reduce(Box3::hull);
@@ -2139,11 +2140,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         self.links = (self.links.iter().enumerate())
             .flat_map(|(i, link)| {
                 let cube = (i == 0 && nodes[0].is_some()) || (i == last && nodes[1].is_some());
-                // The span's own hull: the first cover's takes in the
-                // control points of the spans beside it.
-                let width = (self.spans.get(link.base))
-                    .and_then(|rows| rows.part(link.span))
-                    .map_or(f64::NAN, Box3::width);
+                let width = link.raw.width();
                 // A NaN width or share reads no part.
                 let parts = (1..=NARROW_PARTS)
                     .find(|n| width <= longest * f64::from(*n))
@@ -6782,17 +6779,54 @@ mod tests {
         assert!(net[0].iter().all(|x| x.is_certified()));
     }
 
+    /// **A link's box is its own span's, and not its neighbours'.** A
+    /// quarter of the unit circle on eight even quintic spans, cut to the
+    /// certificate's grid: a box reaches past the arc its link holds by its
+    /// polygon's sag alone. Red against the hull of the window's six control points,
+    /// two of which stand a span away on either side: it is over twice as
+    /// long.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_link_is_as_long_as_its_own_span() {
+        use geom::NurbsCurve3;
+        use geom_core::spline::KnotVector;
+
+        let ends = |t: f64| core::iter::repeat_n(t, 5);
+        let knots: Vec<f64> = ends(0.0)
+            .chain((0..=8).map(|i| f64::from(i) / 8.0))
+            .chain(ends(1.0))
+            .collect();
+        let sites = crate::carrier_image::greville(&knots, 5);
+        let points: Vec<_> = (sites.iter())
+            .map(|t| {
+                let (s, c) = libm::sincos(t * core::f64::consts::FRAC_PI_2);
+                geom_core::Point3::new(c, s, 0.0)
+            })
+            .collect();
+        let kv = KnotVector::clamped(knots, 5).unwrap();
+        let on = geom::Collocation::on(&sites, kv).unwrap();
+        let curve = NurbsCurve3::<f64>::interpolate_on(&points, &on).unwrap();
+        let cover = super::CoverBase::of(&curve);
+        assert!(cover.links.len() >= 8, "{}", cover.links.len());
+        for link in &cover.links {
+            let arc = (link.span.1 - link.span.0) * core::f64::consts::FRAC_PI_2;
+            let width = link.raw.width();
+            assert!(width < 1.1 * arc, "{:?}: {width} on {arc}", link.span);
+        }
+    }
+
     /// **The tube's box chain encloses the described carrier, at `f64`
     /// and at `Interval`.** The rational cubic of
     /// `refined_net_encloses_the_exact_refined_net`: each box of
-    /// [`super::CoverBase::of`] contains the exact refined control points of
-    /// its span (Boehm's insertion in exact rationals), so by the convex
-    /// hull property it contains the carrier's own arc over the span.
+    /// [`super::CoverBase::of`] contains the exact Bézier points of its span
+    /// (Boehm's insertion in exact rationals, every knot to full
+    /// multiplicity), so by the convex hull property it contains the
+    /// carrier's own arc over the span.
     /// A chain read off the `f64` insertion plan (`refine_knots`) misses
     /// some extremal point by its rounding.
     #[test]
     #[allow(clippy::unwrap_used)]
-    fn the_box_chain_encloses_the_exact_refined_net_at_every_scalar() {
+    fn the_box_chain_encloses_each_spans_exact_bezier_points_at_every_scalar() {
         use geom::NurbsCurve3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
@@ -6827,7 +6861,13 @@ mod tests {
                 [x, y, z, w]
             })
             .collect();
-        let breaks = super::cert_grid(&kv);
+        // Each of the grid's knots three times, and the carrier's own twice more.
+        let mut breaks: Vec<f64> = super::cert_grid(&kv)
+            .iter()
+            .flat_map(|&t| [t; 3])
+            .chain([0.3, 0.3, 0.7, 0.7])
+            .collect();
+        breaks.sort_by(f64::total_cmp);
         let (exact, fine) = refine_u(&exact, (ctl.len(), 1), (&knots, 3), &breaks);
         let spans: Vec<usize> = (3..fine.len() - 4)
             .filter(|&i| fine[i] < fine[i + 1])

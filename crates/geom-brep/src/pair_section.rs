@@ -3578,7 +3578,7 @@ fn march_over_the_ball(
                 geom::mid_param(params.0, params.1),
             )?;
             let winding = if closed {
-                let read = |s| winds::winding(s, carrier, params, &tube.narrow);
+                let read = |s| winds::winding(s, carrier, params, &tube.narrow, &[]);
                 [read(a), read(b)]
                     .into_iter()
                     .collect::<Result<Vec<_>, _>>()
