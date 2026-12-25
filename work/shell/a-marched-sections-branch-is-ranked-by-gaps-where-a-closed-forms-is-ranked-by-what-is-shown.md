@@ -2,10 +2,11 @@
 id: a-marched-sections-branch-is-ranked-by-gaps-where-a-closed-forms-is-ranked-by-what-is-shown
 kind: issue
 title: A marched section's branch is picked by comparing gaps at feet, where a closed form's is ranked by what is shown
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: shell/marched-branch-shown
 ---
 
 The offset door picks which loop of a section a moved edge follows, and

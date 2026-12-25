@@ -316,4 +316,5 @@ A crossing found only at the first of these is in the band.
 
 `TouchUnread` names them all, and its item docs list the shapes. These
 readings mostly give `InBand`, `Degenerate`, or one of `CurvedUnread`'s
-four: `NoTangentPlane`, `NoSectorArm`, `Unplaced` and `Unreadable`.
+`NoTangentPlane`, `NoSectorArm`, `Unplaced` and `Unreadable`. Its fifth,
+`SheetsNotShownApart`, is the census's (`census/run_sheets.rs`).

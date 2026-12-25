@@ -131,6 +131,11 @@ impl Chain {
         Ok(Self(self.0.clone().toward(dx, dy)))
     }
 
+    /// The departure along the previous piece's end tangent.
+    fn tangent(&self) -> Self {
+        Self(self.0.clone().tangent())
+    }
+
     /// A straight leg of `length` along the heading.
     fn line(&self, py: Python<'_>, length: SlotArg) -> PyResult<Self> {
         let length = at(py, d::StepArg::Length, &length)?;
