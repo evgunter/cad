@@ -4,8 +4,11 @@
 //! A section of a lofted wall is stored whole, and its edges are chords of
 //! it, so a moved plane can meet the section at places no edge runs through.
 //! Each pose here has such a place, and most have it nearer the old corner
-//! than the place the corner goes to. A moved body is held to the volume of
-//! the same body cut at the moved plane in the first place.
+//! than the place the corner goes to. A moved body is held to the same body cut
+//! at the moved plane in the first place: its volume, its cells and where its
+//! corners stand. The cut is that measure only where the moved plane meets no
+//! other part of the body, since a moved face takes its own edges with it and
+//! cuts nothing else.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol};
@@ -146,6 +149,25 @@ fn moved(
     Ok(finished("the moved body", b, tol))
 }
 
+/// `body` with each face named moved by its distance, all at once.
+fn moved_together(
+    body: &AtRestBody<f64>,
+    moves: &[(FaceKey, f64)],
+    tol: Tol,
+) -> Result<AtRestBody<f64>, ReplaceFaceError<f64>> {
+    let along = |f| (moves.iter().find(|(g, _)| *g == f)).map_or(0.0, |&(_, d)| d);
+    let charts: Vec<_> = (body.faces())
+        .map(|(f, _)| topo::ChartMove {
+            faces: vec![f],
+            distance: along(f),
+        })
+        .collect();
+    let mut b = (**body).clone();
+    let band = geom_core::Band::linear(tol).unwrap();
+    topo::offset_surfaces_together(&mut b, &charts, band, tol, geom_core::WorkAllowance::ONE)?;
+    Ok(finished("the moved body", b, tol))
+}
+
 /// [`is_the_cut`], unless the move or the cut stops on a reading in the band
 /// ([`stands_down`]).
 fn is_the_cut_or_in_band(
@@ -163,14 +185,21 @@ fn is_the_cut_or_in_band(
     }
 }
 
-/// The moved body is the one cut at the moved plane, by its volume.
-fn is_the_cut(got: &AtRestBody<f64>, direct: &AtRestBody<f64>, pose: &str, tol: Tol) {
+/// How far a moved corner may stand from the cut's: both are roots along
+/// sections fitted to ε, crossed at the poses' own angles.
+fn corner_slack(tol: Tol) -> f64 {
+    100.0 * tol.eps().max(1e-9)
+}
+
+/// The moved body is the one cut at the moved plane, by its volume, its cells
+/// and its corners' places.
+fn is_the_cut(moved: &AtRestBody<f64>, direct: &AtRestBody<f64>, pose: &str, tol: Tol) {
     let measure = |b: &AtRestBody<f64>| {
         topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol))
             .expect("the body measures")
             .enclosure
     };
-    let (got, want) = (measure(got), measure(direct));
+    let (got, want) = (measure(moved), measure(direct));
     let slack = volume_slack(&got, want.volume) + volume_slack(&want, want.volume);
     assert!(
         (got.volume - want.volume).abs() <= slack,
@@ -178,6 +207,21 @@ fn is_the_cut(got: &AtRestBody<f64>, direct: &AtRestBody<f64>, pose: &str, tol: 
         got.volume,
         want.volume
     );
+    let cells = |b: &AtRestBody<f64>| (b.vertices().count(), b.edges().count(), b.faces().count());
+    assert_eq!(cells(moved), cells(direct), "{pose}: the cells");
+    let places = |b: &AtRestBody<f64>| -> Vec<Point3<f64>> {
+        (b.vertices())
+            .filter_map(|(_, v)| b.get_point(v.point).copied())
+            .collect()
+    };
+    let stand = places(moved);
+    for corner in places(direct) {
+        let off = (stand.iter()).fold(f64::INFINITY, |least, p| least.min((*p - corner).norm()));
+        assert!(
+            off <= corner_slack(tol),
+            "{pose}: the cut's corner {corner:?} is {off:e} from the moved body's nearest"
+        );
+    }
 }
 
 /// The slab through `stations`, kept in `x` in `[-0.9, c]` under
@@ -386,8 +430,8 @@ fn a_cut_across_a_bore_moves_in_along_its_loops_arcs() {
 
 /// **Two planes move at one corner**, the wall between them held: the end
 /// face along the arm, and the sloping top down or up. No edge holds both
-/// the old corner and the new one, and the corner is read as one move and
-/// then the other, in both orders.
+/// the old corner and the new one, and the corner goes along the wall in the
+/// plane that the two faces' common line sweeps.
 #[test]
 fn an_end_face_and_the_top_move_together_along_one_arm() {
     let tol = Tol::witness();
@@ -399,26 +443,57 @@ fn an_end_face_and_the_top_move_together_along_one_arm() {
     let body = arm(0.4, 0.0);
     let end = end_face(&body, 0.2);
     let top = plane_face(&body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
-    let band = geom_core::Band::linear(tol).unwrap();
-    for (d, rise) in [(-0.1, -0.01), (-0.4, 0.01), (-0.6, -0.01), (-0.6, 0.01)] {
+    for (d, rise) in [
+        (-0.1, -0.01),
+        (-0.4, 0.01),
+        (-0.6, -0.01),
+        (-0.6, 0.01),
+        (0.1, 0.01),
+        (0.1, -0.01),
+    ] {
         let pose = format!("the end moved {d}, the top {rise}");
-        let along = |f: FaceKey| match f {
-            f if f == end => 0.5 * d,
-            f if f == top => 0.5 * rise / 1.0225_f64.sqrt(),
-            _ => 0.0,
-        };
-        let moves: Vec<_> = (body.faces())
-            .map(|(f, _)| topo::ChartMove {
-                faces: vec![f],
-                distance: along(f),
-            })
-            .collect();
-        let mut b = (*body).clone();
-        let whole = geom_core::WorkAllowance::ONE;
-        topo::offset_surfaces_together(&mut b, &moves, band, tol, whole)
-            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        let got = finished("the moved body", b, tol);
+        let moves = [(end, 0.5 * d), (top, 0.5 * rise / 1.0225_f64.sqrt())];
+        let got = moved_together(&body, &moves, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         is_the_cut(&got, &arm(0.4 + d, rise), &pose, tol);
+    }
+}
+
+/// **Two moves together ask for no body between them.** The corner stays near
+/// where it stood when the end face comes in and the top goes up together.
+/// Either move alone takes it off its arm of the section, so neither can be
+/// made before the other.
+#[test]
+fn two_moves_together_need_no_body_between_them() {
+    let tol = Tol::witness();
+    let stations = [
+        (-1.0, 0.97),
+        (-0.655, 0.898),
+        (-0.139, 1.012),
+        (0.221, 1.214),
+        (0.5, 1.165),
+        (0.814, 1.119),
+    ];
+    let whole = loft(&stations, strip, 3, tol);
+    let arm = |c: f64, rise: f64| {
+        let top = |x: f64| 0.665 + 0.344 * x + rise;
+        let keep = [(-0.9, -0.5), (c, -0.5), (c, top(c)), (-0.9, top(-0.9))];
+        let keep = prism(keep, -0.917, 1.226, tol);
+        left(topo::intersect(&whole, &keep, tol), "the arm", tol)
+    };
+    let Some(body) = arm(0.675, 0.0) else { return };
+    let end = end_face(&body, 0.675);
+    let top = plane_face(&body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
+    let up = |rise: f64| rise / 0.344_f64.hypot(1.0);
+    for share in [1.0, 0.8, 0.4] {
+        let (d, rise) = (-0.267 * share, 0.112 * share);
+        let got = moved_together(&body, &[(end, d), (top, up(rise))], tol);
+        let pose = format!("both by {share}");
+        is_the_cut_or_in_band(got, arm(0.675 + d, rise), &pose, tol);
+    }
+    // Either one alone leaves the arm.
+    for (what, face, d) in [("the end", end, -0.267), ("the top", top, up(0.112))] {
+        let alone = moved(&body, face, d, tol);
+        assert!(alone.is_err(), "{what} alone has the corner's arm");
     }
 }
 
