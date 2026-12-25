@@ -54,7 +54,7 @@ fn shelled(shell: RecipeNodeId, kind: EntityKind, seg: RoleSeg) -> StableName {
 }
 
 /// The three names the cup's rows read: the rim of the top, the cavity
-/// twin of the bottom, the outer wall carried through.
+/// twin of the bottom, the outer wall's own.
 fn cup_names(doc: &ProfileDoc, blank: RecipeNodeId, shell: RecipeNodeId) -> [StableName; 3] {
     [
         shelled(
@@ -67,11 +67,7 @@ fn cup_names(doc: &ProfileDoc, blank: RecipeNodeId, shell: RecipeNodeId) -> [Sta
             EntityKind::Face,
             RoleSeg::Inner(cup::bottom(blank).into()),
         ),
-        editor_core::carried(
-            shell,
-            fixture::out(doc, blank),
-            fixture::fname(blank, fixture::wall(doc, blank, 0)),
-        ),
+        fixture::fname(blank, fixture::wall(doc, blank, 0)),
     ]
 }
 
@@ -199,7 +195,7 @@ fn an_empty_open_list_is_the_sealed_hollow() {
 }
 
 /// **The naming row**: `Rim(top)`, `Inner(bottom)` and
-/// `FromTarget(side)` each resolve to exactly one face of the cup, the
+/// the side's own name each resolve to exactly one face of the cup, the
 /// designated face's own name VANISHES, and the table is total.
 #[test]
 fn the_rim_inner_and_outer_names_resolve() {
@@ -218,18 +214,17 @@ fn the_rim_inner_and_outer_names_resolve() {
         );
     }
     // The designated face's own name is gone: what a selector says for
-    // the mouth is `Rim(top)`, never `From(top)`.
-    let carried_top = editor_core::carried(shell, fixture::out(&d.doc, blank), cup::top(blank));
+    // the mouth is `Rim(top)`, never `top`.
     assert!(
-        table.lookup(&carried_top).is_none(),
+        table.lookup(&cup::top(blank)).is_none(),
         "the opened face's own name must vanish"
     );
     // Every role the cup can produce is produced, and nothing else.
     let mut roles: Vec<&'static str> = table
         .iter()
         .map(|(n, _)| match n.path.first().expect("a role path") {
+            _ if n.node == blank => "survivor",
             RoleSeg::OutputBody => "body",
-            RoleSeg::From { .. } => "survivor",
             RoleSeg::Inner(_) => "inner",
             RoleSeg::Rim(_) => "rim",
             RoleSeg::HoleRim { .. } => "hole rim",
@@ -882,11 +877,8 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     };
     for (name, _) in &pieces {
         assert_eq!(
-            name.path[0],
-            RoleSeg::From {
-                read: fixture::out(&r.doc, tube),
-                of: wall_seam.clone().into()
-            },
+            (name.node, &name.path[0]),
+            (wall_seam.node, &wall_seam.path[0]),
             "each is a piece of the wall's own seam: {name:?}"
         );
     }

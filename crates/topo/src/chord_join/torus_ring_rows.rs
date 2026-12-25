@@ -15,7 +15,6 @@ use crate::ring_path::cone_islands::{Frame, band, frames, plane, scales};
 use crate::ring_path::torus_islands::{
     Island, IslandEdge, crest_islands, islands, meridian, on_torus, parallel, spiric_islands, torus,
 };
-use geom_core::k_stats::Bracket;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -273,20 +272,20 @@ fn scaled_frames() -> Vec<Frame> {
 /// the run the reading missed would show on the paths that cross it.
 #[test]
 fn a_torus_ring_run_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(islands, 29_124);
+    winds_as_the_oracle(islands);
 }
 
 /// The winding rows over the islands `islands` names in each frame.
-fn winds_as_the_oracle(
-    islands: fn(Frame) -> Vec<(&'static str, Island)>,
-    fortieths_per_run: usize,
-) {
+///
+/// **The winding asks no path that it need not, and no reference fewer**: of
+/// each point of the outer loop, its paths up to the first that decides. The
+/// paths are counted, and not the decisions that reading one takes, which are
+/// the readers' own.
+fn winds_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
     let mut seen = [0usize; 2];
-    let mut paths = 0usize;
-    // The verdicts the winding read and the ones a read of every path
-    // takes: the winding reads every outer-loop reference (their answers
-    // must agree), each up to its first path that decides.
-    let mut verdicts = [0usize; 2];
+    let mut decided = 0usize;
+    // The paths the winding asks, and all there are to ask.
+    let mut asked = [0usize; 2];
     for f in scaled_frames() {
         for mirror in [false, true] {
             for sense in [true, false] {
@@ -319,34 +318,51 @@ fn winds_as_the_oracle(
                             let reading = IslandReading::new(&body, face, run, Some(&spec), band())
                                 .unwrap()
                                 .unwrap();
-                            let lazy = Bracket::open();
                             let read = reading.winding(&body, face, band());
-                            let lazy = lazy.finish().verdicts.len();
                             assert!(
                                 matches!(read, Ok(Ok(Some(sign))) if sign == want),
                                 "{read:?}"
                             );
-                            // Production's enumeration, read to the end: no
-                            // path answers, so every one is asked.
-                            let full = Bracket::open();
-                            let mut k = 0;
-                            let swept = reading.read_paths(&body, face, band(), |path| {
-                                if let Ok(Some(sign)) = reading.read(path, band()) {
-                                    assert_eq!(
-                                        sign, want,
-                                        "{name}, mirror {mirror}, sense {sense}, back {back}, \
-                                         from {r}, path {k}: the oracle {want:?}"
-                                    );
-                                    paths += 1;
+                            let label = format!(
+                                "{name}, mirror {mirror}, sense {sense}, back {back}, from {r}"
+                            );
+                            // The sheet's four corners, and the middles of
+                            // its four edges.
+                            let references = outer_references(&body, face, &[]).unwrap();
+                            assert_eq!(references.len(), 8, "{label}");
+                            // Every path of each, read by hand.
+                            let mut needed = 0;
+                            for w in references {
+                                let paths = reading.carrier.paths((w, reading.q), band()).unwrap();
+                                let all = paths.len();
+                                let mut first = None;
+                                for (k, path) in paths.into_iter().enumerate() {
+                                    if let Ok(Some(sign)) = reading.read(path, band()) {
+                                        assert_eq!(
+                                            sign, want,
+                                            "{label}, path {k} from {w:?}: the oracle {want:?}"
+                                        );
+                                        decided += 1;
+                                        first.get_or_insert(k + 1);
+                                    }
                                 }
-                                k += 1;
-                                Ok(None::<()>)
+                                needed += first.unwrap_or(all);
+                                asked[1] += all;
+                            }
+                            let mut lazily = 0;
+                            let walked = reading.read_paths(&body, face, band(), |path| {
+                                lazily += 1;
+                                reading.read(path, band())
                             });
-                            assert!(swept.is_ok(), "{name}: the references walk: {swept:?}");
-                            let full = full.finish().verdicts.len();
-                            assert!(lazy <= full, "{name}: the winding reads {lazy} > {full}");
-                            verdicts[0] += lazy;
-                            verdicts[1] += full;
+                            assert!(
+                                matches!(walked, Ok(Ok(Some(sign))) if sign == want),
+                                "{label}: {walked:?}"
+                            );
+                            assert_eq!(
+                                lazily, needed,
+                                "{label}: each reference's paths up to its first that decides"
+                            );
+                            asked[0] += lazily;
                         }
                     }
                 }
@@ -355,29 +371,13 @@ fn winds_as_the_oracle(
     }
     assert!(seen[0] > 0 && seen[1] > 0, "both windings read: {seen:?}");
     let runs = seen[0] + seen[1];
-    assert!(paths > 4 * runs, "{paths} paths decided over {runs} runs");
     assert!(
-        verdicts[0] < verdicts[1],
-        "each reference stops at its first deciding path: {verdicts:?}"
+        decided > 4 * runs,
+        "{decided} paths decided over {runs} runs"
     );
-    // A plane crossing records its pose's and its placement's verdicts,
-    // a root read about a harmonic's centre the cut side of its crest's
-    // angle (`geom::ConicRead::HarmonicCrest`), a root read beside a span's end
-    // whether an end of the run joining it to the end is off the surface
-    // (`geom_brep::EndRunRead::Off`, one per end-side read: the end rule),
-    // each span end read against the surface once (`geom_brep::EndRunRead::At`,
-    // `cross`'s end pass) where no window holds it (`WindowRead::Gap`, an
-    // answer's windows read against each end), and a path's parallel and
-    // crest meet the direction they are placed on
-    // (`RingPathRead::ParallelSeam`, `RingPathRead::CrestRadial`),
-    // which differ by pose, so the record per run is a mean, read in
-    // fortieths of a verdict; every scale records the same.
-    assert_eq!(
-        40 * verdicts[0],
-        fortieths_per_run * runs,
-        "forty times the verdicts the winding records, per run ({runs} at this band's \
-         scales): a change here moves the K record (a path read past a reference's first \
-         that decides, a reference more or fewer)"
+    assert!(
+        asked[0] < asked[1],
+        "some reference has a path past its first that decides: {asked:?}"
     );
 }
 
@@ -488,7 +488,7 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
 /// into the island exactly when it lies inside.
 #[test]
 fn a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(spiric_islands, 29_972);
+    winds_as_the_oracle(spiric_islands);
     re_homes_as_the_oracle(spiric_islands);
 }
 
@@ -542,6 +542,6 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
 /// it lies inside.
 #[test]
 fn a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(crest_islands, 28_940);
+    winds_as_the_oracle(crest_islands);
     re_homes_as_the_oracle(crest_islands);
 }

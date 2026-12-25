@@ -3810,6 +3810,9 @@ fn body_to_clear(
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
+            Err(_) if value.payload.is_empty() => {
+                return Err(StepClearFault::Empty { input: spoken() });
+            }
             // A port the value holds no body at is a split's empty half.
             Err(_) => match (&value.payload, SplitHalf::of_output_body(u32::from(port))) {
                 (pncad::document::ValuePayload::Split { .. }, Some(half)) => {

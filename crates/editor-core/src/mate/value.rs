@@ -156,43 +156,125 @@ pub(crate) fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
 }
 
 /// **Whether a sensed mate's side reads its own sense reversed** (D10
-/// `[placement.mates]`): an odd count of flips along its definition in
-/// this document, walked as [`flipped`] walks it up to a copy's carried
-/// pose and no further; a flip inside a carried pose is that pose's own.
+/// `[placement.mates]`), so it is refused: an odd count of flips along its
+/// definition in this document, walked as [`flipped`] walks it up to a
+/// copy's carried pose and no further, since a flip inside a carried pose
+/// is that pose's own. `None` where no flip is refused.
+///
+/// Inside a carried pose two flips are refused all the same, where they are
+/// odd ([`turned_beside`]): what cuts a line, and the axis a frame is built
+/// through. They were once counted nowhere, and a document saved then holds
+/// its spin the way that count left it. Read by this one, the copy would
+/// turn the other way, and nothing would say so.
 pub(crate) fn reversed_here<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
+) -> Option<super::RefusedFlips> {
+    let flips = super::RefusedFlips {
+        outside: odd_flips(doc, pose, false),
+        beside: turned_beside(doc, pose, Beside::Carried),
+    };
+    (flips.outside || flips.beside).then_some(flips)
+}
+
+/// **Whether `mate` stood a copy that turned and slid the other way along
+/// its target**, before every flip was counted ([`reversed_here`]): its
+/// `to` reads reversed by a flip that was counted nowhere, inside a carried
+/// pose or not, and neither side was refused by those that were.
+pub(crate) fn turned_the_other_way<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
+    let uncounted = |pose| turned_beside(doc, pose, Beside::Everywhere);
+    let refused = |pose| {
+        let before = uncounted(pose) != turned_beside(doc, pose, Beside::Carried);
+        odd_flips(doc, pose, false) != before
+    };
+    uncounted(mate.to) && !refused(mate.on) && !refused(mate.to)
+}
+
+/// Which flips [`turned_beside`] counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    /// Those inside a carried pose alone.
+    Carried,
+    /// Every one.
+    Everywhere,
+}
+
+/// Whether the flips along `pose`'s definition that turn a line over by
+/// what cuts it, or a frame by the axis it is built through, are odd, of
+/// those that `count` counts.
+fn turned_beside<P>(
+    doc: &crate::doc::Doc<P>,
+    pose: crate::pose::RoleRead<crate::VarId>,
+    count: Beside,
 ) -> bool {
-    odd_flips(doc, pose, false)
+    use crate::pose::{PoseDef, PoseRole};
+    let Some(def) = doc.var(pose.read).and_then(|v| v.def().pose()) else {
+        return false;
+    };
+    if pose.flip_reverses().is_none() {
+        return false;
+    }
+    let beside = |next| {
+        let before = count == Beside::Carried && odd_flips(doc, next, false);
+        odd_flips(doc, next, true) != before
+    };
+    match def {
+        PoseDef::Cut { pose: cut, by } if pose.role == Some(PoseRole::Line) => {
+            turned_beside(doc, *cut, count) != beside(*by)
+        }
+        PoseDef::Through { axis, .. } => pose.flip_reverses() == Some(true) && beside(*axis),
+        _ => {
+            // Inside a carried pose every flip counts.
+            let count = match def {
+                PoseDef::Carried { .. } => Beside::Everywhere,
+                _ => count,
+            };
+            def.sensed_through(&pose)
+                .into_iter()
+                .fold(false, |odd, next| odd != turned_beside(doc, next, count))
+        }
+    }
 }
 
 /// The flips along `pose`'s definition that reverse what it reads, odd:
-/// [`flipped`] where `through_carried`, [`reversed_here`] where not. The
+/// [`flipped`]'s where `through_carried`, and up to a carried pose
+/// ([`reversed_here`]) where not. The
 /// read is carried down each pose its sense comes from
 /// ([`crate::pose::PoseDef::sensed_through`]), so a plane read off a
-/// frame's xy plane counts the frame's flips, and a flag cut from a
-/// plane that plane's.
+/// frame's xy plane counts the frame's flips, and the line of a flag cut
+/// from two planes both planes'. Each read is walked once, however many
+/// read it.
 fn odd_flips<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
     through_carried: bool,
 ) -> bool {
-    use crate::pose::PoseDef;
-    let mut odd = false;
-    let mut read = pose;
-    while let Some(reverses) = read.flip_reverses()
-        && let Some(def) = doc.var(read.read).and_then(|v| v.def().pose())
-    {
-        if !through_carried && matches!(def, PoseDef::Carried { .. }) {
-            break;
+    use crate::pose::{PoseDef, RoleRead};
+    type Walked = std::collections::BTreeMap<RoleRead<crate::VarId>, bool>;
+    fn walk<P>(
+        doc: &crate::doc::Doc<P>,
+        read: RoleRead<crate::VarId>,
+        through_carried: bool,
+        walked: &mut Walked,
+    ) -> bool {
+        if let Some(&odd) = walked.get(&read) {
+            return odd;
         }
-        odd ^= reverses && matches!(def, PoseDef::Flip { .. });
-        let Some(next) = def.sensed_through(&read) else {
-            break;
+        let odd = match (
+            read.flip_reverses(),
+            doc.var(read.read).and_then(|v| v.def().pose()),
+        ) {
+            (Some(_), Some(PoseDef::Carried { .. })) if !through_carried => false,
+            (Some(reverses), Some(def)) => def.sensed_through(&read).into_iter().fold(
+                reverses && matches!(def, PoseDef::Flip { .. }),
+                |odd, next| odd ^ walk(doc, next, through_carried, walked),
+            ),
+            (None, _) | (_, None) => false,
         };
-        read = next;
+        walked.insert(read, odd);
+        odd
     }
-    odd
+    walk(doc, pose, through_carried, &mut Walked::new())
 }
 
 /// **A bundle's spin about the target's own direction, as a link of the
