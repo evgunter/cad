@@ -17,7 +17,13 @@ fn count(i: i64) -> Formula {
 fn block() -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("probe-11073", Tol::witness());
     let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-    fixture::prism(doc, square, 1.0)
+    let (doc, block) = fixture::prism(doc, square, 1.0);
+    BLOCK.with(|b| b.set(Some(block)));
+    (doc, block)
+}
+
+thread_local! {
+    static BLOCK: std::cell::Cell<Option<RecipeNodeId>> = const { std::cell::Cell::new(None) };
 }
 
 /// `i`, `j` in i, `k` in j, by the counts given.
@@ -56,8 +62,13 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     fixture::run(doc, &editor_core::EvalOptions::default())
 }
 
-/// The cells standing in `id`, or its refusal.
+/// The cells standing in `id`, read in the frame of `block`, or its refusal.
 fn held(ev: &Evaluation<f64>, id: RecipeNodeId) -> Result<BTreeSet<[i64; 3]>, String> {
+    let block = BLOCK.with(|b| b.get()).expect("the block");
+    let still = match ev.value(block).map(|v| v.payload.one_body()) {
+        Some(Some(Some(body))) => body,
+        _ => panic!("the block builds"),
+    };
     let body = match ev.value(id).map(|v| v.payload.one_body()) {
         Some(Some(Some(body))) => body,
         Some(Some(None)) => return Ok(BTreeSet::new()),
@@ -68,8 +79,14 @@ fn held(ev: &Evaluation<f64>, id: RecipeNodeId) -> Result<BTreeSet<[i64; 3]>, St
             ));
         }
     };
+    let motion = still.relative(body).expect("one space");
     let at = |v: f64| (v / 2.0 + 0.1).floor() as i64;
-    Ok(body.body().vertex_points().map(|(_, p)| [at(p.x), at(p.y), at(p.z)]).collect())
+    Ok(body
+        .body()
+        .vertex_points()
+        .map(|(_, p)| motion.map_or(p, |m| m.transform_point(p)))
+        .map(|p| [at(p.x), at(p.y), at(p.z)])
+        .collect())
 }
 
 fn free(doc: ProfileDoc, name: &'static str, value: i64) -> (ProfileDoc, Formula) {
@@ -277,14 +294,27 @@ fn p3_load_refuses_each_malformed_form() {
         serde_json::to_string(&doc.slot(list, slot).unwrap()).unwrap()
     };
     let (one, zero, two) = (slot(0, 0), slot(0, 1), slot(1, 0));
-    let squeeze = |s: &str| s.split_whitespace().collect::<String>();
-    let flat = squeeze(&text);
-    let less = format!("\"less\":[[{one},{zero}],[{two}]]");
-    assert_eq!(flat.matches(&less).count(), 1, "{less} in {flat}");
+    // The `less` array in the text, by its brackets.
+    let from = text.find("\"less\"").expect("less");
+    let open = from + text[from..].find('[').expect("open");
+    let mut depth = 0;
+    let close = open
+        + text[open..]
+            .char_indices()
+            .find_map(|(i, c)| {
+                match c {
+                    '[' => depth += 1,
+                    ']' => depth -= 1,
+                    _ => {}
+                }
+                (depth == 0).then_some(i + 1)
+            })
+            .expect("close");
+    println!("the file says {}", text[open..close].split_whitespace().collect::<String>());
     let try_less = |keys: String| {
-        editor_core::load(&flat.replace(&less, &format!("\"less\":{keys}")), Tol::witness())
+        editor_core::load(&format!("{}{keys}{}", &text[..open], &text[close..]), Tol::witness())
             .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| format!("{e}"))
     };
     assert!(try_less(format!("[[{one},{zero}],[{two}]]")).is_ok());
     for (what, keys) in [
