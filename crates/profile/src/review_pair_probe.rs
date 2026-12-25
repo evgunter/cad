@@ -609,3 +609,92 @@ fn either_order_answers_alike() {
     }
     for (k, (c, e)) in &tally { println!("  {k}: {c}{}", if k.contains("PARTED") { e.as_str() } else { "" }); }
 }
+
+/// Circles whose centre and radius move by parameters of their own, whole or
+/// of two to four arcs, against each other's arcs and against a shape put a
+/// few bands about one of their corners; and a line leaving an arc's end so
+/// that it meets the arc's circle again a few bands on.
+#[test]
+#[ignore = "a review probe"]
+fn moving_circles_and_corners() {
+    use crate::seg::build_loop_seg;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let tau = std::f64::consts::TAU;
+    let mut rng = Rng::from_seed(env("PROBE_SEED", 1.0) as u64);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs_f64(env("PROBE_SECS", 20.0));
+    let mut tally: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    #[derive(Clone, Debug)]
+    struct Ring { c: V, vc: V, r: f64, vr: f64, cuts: Vec<f64>, way: f64 }
+    /// The ring at `s` (its centre's) and `t` (its radius's).
+    fn ring<T: Decide>(g: &Ring, s: T, t: T, band: Band) -> Option<Vec<Seg<T>>> {
+        let tau = std::f64::consts::TAU;
+        let centre = Point2::new(T::from_f64(g.c.0) + T::from_f64(g.vc.0) * s, T::from_f64(g.c.1) + T::from_f64(g.vc.1) * s);
+        let radius = T::from_f64(g.r) + T::from_f64(g.vr) * t;
+        let n = g.cuts.len();
+        let at = |a: f64| Point2::new(centre.x + radius * T::from_f64(a.cos()), centre.y + radius * T::from_f64(a.sin()));
+        let vs: Vec<Point2<T>> = g.cuts.iter().map(|&a| at(a)).collect();
+        let arcs: Vec<Segment<T>> = (0..n).map(|i| {
+            let next = if i + 1 == n { g.cuts[0] + g.way * tau } else { g.cuts[i + 1] };
+            Segment::Arc(Arc2 { centre, radius, sweep: T::from_f64(next - g.cuts[i]) })
+        }).collect();
+        (0..n).map(|k| build_loop_seg(&vs, &arcs, k, Consistency::ByConstruction, band).ok().map(|c| c.seg)).collect()
+    }
+    let near = |rng: &mut Rng| sgn(rng) * eps * [0.0, 0.5, 0.95, 1.05, 3.0, 9.5, 10.5, 25.0, 100.0][rng.below(9)];
+    while std::time::Instant::now() < until {
+        let size = if rng.below(4) == 0 { eps * rng.log_uniform(20.0, 1e4) } else { rng.log_uniform(1e-2, 3.0) };
+        let half = |rng: &mut Rng| (size * 0.1).min([0.3 * eps, 3.0 * eps, 100.0 * eps, 1e-6, 1e-3][rng.below(5)]);
+        let (hs, ht) = (half(&mut rng), half(&mut rng));
+        let n = 1 + rng.below(4);
+        let way = sgn(&mut rng);
+        let start = if rng.below(2) == 0 { tau / 4.0 * rng.below(4) as f64 } else { rng.range(0.0, tau) };
+        let mut cuts = vec![start];
+        for k in 1..n {
+            cuts.push(start + way * tau * if rng.below(2) == 0 { k as f64 / n as f64 } else { (k as f64 - rng.range(0.05, 0.95)) / (n - 1) as f64 * 0.98 });
+        }
+        let g = Ring { c: (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)), vc: MOVES[rng.below(5)], r: size, vr: [0.0, 1.0, -1.0][rng.below(3)], cuts, way };
+        // The second: a ring again, or a line and an arc from a corner on.
+        let a = g.cuts[rng.below(n)];
+        let p = (g.c.0 + g.r * a.cos() + near(&mut rng), g.c.1 + g.r * a.sin() + near(&mut rng));
+        let what = rng.below(3);
+        let other: Shape = match what {
+            0 => {
+                // From the corner, meeting the circle again `d` on.
+                let d = near(&mut rng).abs().max(0.01 * eps) * rng.log_uniform(1.0, 30.0);
+                let h = a + sgn(&mut rng) * (tau / 4.0 + d / (2.0 * g.r));
+                let l = size * rng.log_uniform(1e-2, 3.0);
+                Shape::Line { a: p, b: (p.0 + l * h.cos(), p.1 + l * h.sin()), va: g.vc, vb: g.vc }
+            }
+            1 => {
+                let r = size * rng.log_uniform(0.2, 5.0);
+                let h = a + [0.0, tau / 2.0, rng.range(0.0, tau)][rng.below(3)];
+                let sw = sweep(&mut rng);
+                Shape::Arc { c: (p.0 - r * h.cos(), p.1 - r * h.sin()), r, t0: h, sweep: sw, vc: g.vc, vr: 0.0 }
+            }
+            _ => Shape::Arc { c: (g.c.0 + near(&mut rng), g.c.1 + near(&mut rng)), r: (g.r + near(&mut rng)).max(eps), t0: a + near(&mut rng) / g.r, sweep: sweep(&mut rng), vc: g.vc, vr: g.vr },
+        };
+        let build_box = ring(&g, Interval::from_bounds(-hs, hs), Interval::from_bounds(-ht, ht), band);
+        let (Some(x), Some(y)) = (build_box, other.seg(Interval::from_bounds(-hs, hs), band)) else { continue };
+        let over = [x, vec![y]];
+        let members: Vec<(f64, f64, [Vec<Seg<f64>>; 2])> = (0..18).filter_map(|k| {
+            let (s, t) = if k < 9 { (hs * ((k % 3) as f64 - 1.0), ht * ((k / 3) as f64 - 1.0)) } else { (rng.range(-hs, hs), rng.range(-ht, ht)) };
+            Some((s, t, [ring(&g, s, t, band)?, vec![other.seg(s, band)?]]))
+        }).collect();
+        let own = (0..n).flat_map(|i| (i + 1..n).map(move |j| ((0, i), (0, j))));
+        for pq in own.chain((0..n).map(|i| ((0, i), (1, 0)))) {
+            let tag = if pq.1.0 == 0 { format!("a ring's own, {n} arcs") } else { format!("beside, {}", ["a line", "an arc", "a near ring"][what]) };
+            let (said, rec, _) = read(&over, pq, band);
+            let mut note = |k: String, d: String| { let e = tally.entry(k).or_default(); e.0 += 1; if e.0 <= 2 { e.1 += &d; } };
+            if !rec.escalations.is_empty() { note(format!("{tag}: open"), String::new()); continue; }
+            note(format!("{tag}: box {said}"), String::new());
+            for (s, t, m) in &members {
+                let (one, left, full) = read(m, pq, band);
+                if one != said || left.verdicts != rec.verdicts {
+                    note(format!("MISMATCH {tag}: box {said}, member {one}"), format!("\n    {g:?} {other:?} ±{hs:e} ±{ht:e} {pq:?} at {s:e} {t:e} {full}"));
+                    break;
+                }
+            }
+        }
+    }
+    for (k, (c, e)) in &tally { println!("  {k}: {c}{}", if k.contains("MISMATCH") { e.as_str() } else { "" }); }
+}

@@ -2892,7 +2892,7 @@ fn line_arc_carriers<T: Decide>(
 /// its rounding, the miss as [`span_excludes`] says, and the sides for the
 /// perp-dot at the point's distance from the line's start and for how far
 /// a stored end stands off the circle it was made on.
-fn arc_clear_of_carrier<T: Decide>(
+pub(crate) fn arc_clear_of_carrier<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
     g: &ArcGeom<T>,
@@ -2975,7 +2975,7 @@ fn span_excludes<T: Decide>(
 /// dot product at `|c − a|`) and of the span margin's own arithmetic
 /// (`L`). At `Interval` the readings hold of the real points and the
 /// charge only widens them.
-fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
+pub(crate) fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
     let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
