@@ -106,8 +106,9 @@ pub struct DirectedPoint<T: Real> {
 /// (the `p` it was written with, or the end it derives).
 ///
 /// Every reader derives from these two what it needs: where the side is
-/// anchored, whether its run is drawn on an exact fit, and whether a
-/// corner is past that point ([`IncomingSide::room_before_tip`]).
+/// anchored, whether its run is drawn on an exact fit, and whether the
+/// trimmed run holds that point
+/// ([`IncomingSide::run_short_of_full`](super::arc_fillet::IncomingSide::run_short_of_full)).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SideStart<T: Real> {
     /// The tip the side's run leaves.
