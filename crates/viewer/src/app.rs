@@ -28493,6 +28493,18 @@ mod properties_pane_tests {
         }
     }
 
+    /// [`trace_tool::a_row_shown_as_written`] over a [`HeldRanger`]: a
+    /// search over a traced profile replays for minutes, and no row here is
+    /// about what it finds.
+    fn a_row_shown_as_written() -> Driven {
+        let mut driven = trace_tool::a_row_shown_as_written();
+        let tol = pncad::tolerance::witness();
+        let stand_in = crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
+        let session = std::mem::replace(&mut driven.app.session, stand_in);
+        driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
+        driven
+    }
+
     /// **A row shown as written that holds a slot serves that slot's
     /// doors, as a plain row does.** Row 2 of the profile
     /// ([`trace_tool::a_row_shown_as_written`]) is an arc about a written
@@ -28502,7 +28514,7 @@ mod properties_pane_tests {
     /// value can be written in. Row 3, a plain leg, is the control.
     #[test]
     fn a_row_shown_as_written_offers_the_doors_of_its_slot() {
-        let fresh = trace_tool::a_row_shown_as_written;
+        let fresh = a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };
@@ -28539,7 +28551,7 @@ mod properties_pane_tests {
         assert!(
             written_shown
                 .iter()
-                .any(|run| run.contains("arc to") && run.contains("traced face")),
+                .any(|run| run.contains("traced face") && run.contains("centre x")),
             "premise: row 2 is shown as written: {written_shown:?}"
         );
         for (nth, first) in [(3, "target x"), (2, "centre x")] {
@@ -28559,20 +28571,11 @@ mod properties_pane_tests {
                 "row {nth}'s unit opens the units it can be written in: {unit:?}"
             );
         }
-        // The written row's prover does not finish at once: on the frame
-        // after `range…` is clicked its stop is drawn, and clicked it
-        // ends the proving. The search is held after its first step
-        // until it is stopped ([`HeldRanger`]), so it is still proving
-        // when the stop is pressed, whatever a replay costs: the app's
-        // own ranger is a thread, which would race the click's frames.
+        // On the frame after `range…` is clicked the written row's stop is
+        // drawn, and clicked it ends the proving: the search is held after
+        // its first step until it is stopped ([`HeldRanger`]), so it is
+        // still proving when the stop is pressed, whatever a replay costs.
         let mut driven = fresh();
-        {
-            let tol = pncad::tolerance::witness();
-            let stand_in =
-                crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
-            let session = std::mem::replace(&mut driven.app.session, stand_in);
-            driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
-        }
         let painted = driven.quiet();
         let handle = painted
             .iter()
@@ -28582,7 +28585,11 @@ mod properties_pane_tests {
             .unwrap_or_else(|| panic!("handle 2: {painted:?}"));
         driven.click_at(handle);
         let painted = driven.quiet();
-        let range = Driven::only(&painted, crate::widgets::RANGE_DOOR);
+        // The row holds two slots, each with its door.
+        let range = (painted.iter())
+            .find(|(run, _)| run == crate::widgets::RANGE_DOOR)
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("row 2 offers its range: {painted:?}"));
         driven.click_at(range);
         let proving = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         let stop = proving
@@ -28611,14 +28618,15 @@ mod properties_pane_tests {
     /// **delta-5 review (claim 2): each door a row shown as written
     /// offers opens, as it does on a plain row.** The profile of
     /// [`a_row_shown_as_written_offers_the_doors_of_its_slot`]: row 2 is
-    /// an arc onto a trace (shown as written), row 3 a plain leg. On each, the handle menu's `range…` and `name…` are
-    /// clicked, and what the pane paints afterwards is compared with
-    /// what it painted before: the plain row's door opens something
-    /// (new runs), and so must the written row's. Red where the written
+    /// an arc onto a trace (shown as written), row 3 a plain leg. On each,
+    /// the handle menu's `range…` and `name…` are clicked, and what the
+    /// pane paints afterwards is compared with what it painted before: the
+    /// plain row's door opens something (new runs), and so must the written
+    /// row's. Red where the written
     /// row's door is offered and clicked yet nothing opens.
     #[test]
     fn reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does() {
-        let fresh = trace_tool::a_row_shown_as_written;
+        let fresh = a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };

@@ -3752,6 +3752,10 @@ failure-output = "immediate-final"
 #   1.9 s  viewer::all one_mate::two_pairs_of_faces_become_a_flag_and_a_third_a_frame
 #   4.1 s  viewer::all one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot
 #   0.25 s  editor-core::all intent_s3_a_poses::a_meets_representative_moves_no_readers_outcome
+#   3.4 s  editor-core::all review_11210_a_written_coordinates_place::a_leg_from_a_computed_pen_is_placed_or_refused
+#   0.65 s  editor-core::all review_11210_a_written_coordinates_place::a_heading_near_half_a_turn_places_its_leg
+#   8.2 s  viewer app::properties_pane_tests::a_row_shown_as_written_offers_the_doors_of_its_slot
+#   4.9 s  viewer app::properties_pane_tests::reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does
 #   20 s  editor-core::all flag_and_pivot_structural::a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one
 #   55 s  editor-core::all flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces
 #   40 s  editor-core::all flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it
@@ -4741,6 +4745,10 @@ not (
   (binary_id(viewer::all) & test(=one_mate::two_pairs_of_faces_become_a_flag_and_a_third_a_frame)) |
   (binary_id(viewer::all) & test(=one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot)) |
   (binary_id(editor-core::all) & test(=intent_s3_a_poses::a_meets_representative_moves_no_readers_outcome)) |
+  (binary_id(editor-core::all) & test(=review_11210_a_written_coordinates_place::a_leg_from_a_computed_pen_is_placed_or_refused)) |
+  (binary_id(editor-core::all) & test(=review_11210_a_written_coordinates_place::a_heading_near_half_a_turn_places_its_leg)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::a_row_shown_as_written_offers_the_doors_of_its_slot)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it)) |

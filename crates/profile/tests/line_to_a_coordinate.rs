@@ -102,7 +102,8 @@ fn the_end_keeps_the_written_coordinate() {
 /// if* the first end's coordinate is the one computed down the spike.
 #[test]
 fn the_next_leg_leaves_from_the_written_coordinate() {
-    let (y1, slope) = (1.0e-3, 5.0e-7);
+    // One metre on, a rise that no tolerance leg reads as none.
+    let (y1, slope) = (1.0e-3, 5.0e-7_f64.max(2.0 * tol().k() * tol().eps()));
     for up in [74.0, 501.37, 740.0] {
         let rise = slope;
         let first = Open

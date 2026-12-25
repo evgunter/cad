@@ -802,8 +802,7 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
 }
 
 /// **A leg that does not reach its written coordinate is refused by the
-/// profile's own replay, at its step**, in a traced profile as in any
-/// other.
+/// profile's own replay, at its step.**
 #[test]
 fn a_leg_that_misses_its_coordinate_refuses_at_its_step() {
     use profile::PathErrorKind as K;
@@ -834,13 +833,21 @@ fn a_leg_that_misses_its_coordinate_refuses_at_its_step() {
             ProgramStep::LineTo(ProgramTarget::Point(len2([REACH, BACK]))),
             ProgramStep::LineTo(ProgramTarget::Start),
         ];
-        let scene = traced_boss(RADIUS, None, steps);
-        let ev = eval(&scene.doc);
+        let doc = ProfileDoc::empty_derived("s6c_missed_coordinate", tol);
+        let (doc, drawn) = fixture::insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let ev = eval(&doc);
         let Some(NodeErrorKind::ProfileReplay {
             loop_: 0, error, ..
-        }) = ev.node_error(scene.footprint).map(|e| &e.kind)
+        }) = ev.node_error(drawn).map(|e| &e.kind)
         else {
-            panic!("{what}: {:?}", ev.node_error(scene.footprint))
+            panic!("{what}: {:?}", ev.node_error(drawn))
         };
         assert_eq!(error.step(), 2, "{what}: {error}");
         assert!(

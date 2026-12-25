@@ -111,7 +111,9 @@ fn spike(up: f64, slope: f64, run: f64) -> (Steps, f64, f64) {
 }
 
 /// How far a leg from `(x0, y0)` falling one in `fall` over `run` ends
-/// from the corner typed as a point.
+/// from the corner that its written numbers give. The height at its end is
+/// a number of its own, rounded where it is written, and the corner is read
+/// off that one: at 600 m its last place is 0.5 nm along a 1:5000 fall.
 fn fall(x0: f64, y0: f64, run: f64, fall: f64) -> Result<f64, String> {
     let rise = run / fall;
     let steps = vec![
@@ -122,7 +124,8 @@ fn fall(x0: f64, y0: f64, run: f64, fall: f64) -> Result<f64, String> {
         to(x0, y0 - 2.0),
         home(),
     ];
-    off(steps, x0 + run, y0 + rise)
+    let x = x0 + ((y0 + rise) - y0) * fall;
+    off(steps, x, y0 + rise)
 }
 
 /// **A leg from a height written after a long piece is placed within ε.**

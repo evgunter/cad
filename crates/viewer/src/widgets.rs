@@ -84,7 +84,7 @@ use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
 use crate::drafts::{CountOf, Refused};
 use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_hover, side_label,
+    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_hover, axis_label, side_label,
     target_kind_meaning, winding_label,
 };
 use crate::props;
@@ -2975,13 +2975,6 @@ fn axis_picker(ui: &mut egui::Ui, salt: &str, axis: &mut CoordinateAxis) {
             ui.selectable_value(axis, option, axis_label(option));
         }
     });
-}
-
-fn axis_label(axis: CoordinateAxis) -> &'static str {
-    match axis {
-        CoordinateAxis::X => "until x",
-        CoordinateAxis::Y => "until y",
-    }
 }
 
 /// **One arc leg's spec**: which of the kernel's modes, then that
