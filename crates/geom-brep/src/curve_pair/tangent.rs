@@ -183,7 +183,7 @@ pub fn placed<T: geom::StoresFoot>(pair: [T::Value; 2]) -> [T; 2] {
 
 /// The Newton step of the closest pair's two equations from `(s, t)`,
 /// and its divisor over `|a′|²·|b′|²` (module docs).
-fn crossing<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T)) -> ([T; 2], T) {
+pub(super) fn crossing<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T)) -> ([T; 2], T) {
     let ((pa, da), (pb, db)) = (a.carrier().ders1(s), b.carrier().ders1(t));
     let (w, n) = (pb - pa, da.cross(db));
     let (bend_a, bend_b) = (w.dot(a.carrier().deriv2(s)), w.dot(b.carrier().deriv2(t)));

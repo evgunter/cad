@@ -4136,6 +4136,10 @@ fn past_the_window<T: geom_core::Real>(
 /// `Tangent`-covered arc, which only touches the carrier) it still
 /// refuses, since an overlap inside this face's window with both
 /// endpoints beyond it would be an incidence this arm cannot see.
+/// The same question is what a landing in the face rests on over a box: a
+/// member's own meeting can stand elsewhere on the edge
+/// ([`geom_brep::curve_pair::Meeting::point`]), and none stands past a
+/// boundary that the edge is decided clear of.
 ///
 /// UNDECLARED incidences unlock no RECORDING they did not already have
 /// — the recording door only widens what a verified declaration
