@@ -79,6 +79,9 @@ pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gap_end_rows;
 mod order;
 pub mod parallel_face;
 #[cfg(test)]
@@ -168,6 +171,9 @@ enum CrossingReading {
     Pose(PoseQuestion),
     /// The crossing decision a root's placement makes (the lever split).
     Crossing(geom_brep::edge_crossing::CrossingDecision),
+    /// Whether an end of the edge lies on the plane: that vertex's
+    /// question, and [`SplitReduceError::SliverVertex`]'s words.
+    End,
     /// Readings that contradict, or a carrier misread: a kernel fault.
     Fault(&'static str),
     /// A window no margin reads: a carrier no lane reads at this scalar,
@@ -202,6 +208,7 @@ impl CrossingReading {
             Self::Pose(PoseQuestion::Meets) => {
                 "whether a plane cuts a curved edge, grazes it or misses it"
             }
+            Self::End => VERTEX_ON_PLANE,
             Self::Fault(_) | Self::Unread => "where the split plane crosses an edge",
         }
     }
@@ -216,7 +223,9 @@ impl CrossingReading {
 /// spline meets the surface in band, which the composite cannot split
 /// into a crossing, a graze or a miss, so it asks what a pose rung in
 /// band asks (whether the plane cuts the edge, grazes it or misses it)
-/// and takes the coincidence lever.
+/// and takes the coincidence lever. An end of the span in the band's gap
+/// ([`CrossWhy::End`]) is no crossing's: it asks whether that vertex lies
+/// on the plane.
 ///
 /// [`MeetFault::Escalated`]: geom_brep::curve_pair::MeetFault::Escalated
 /// [`MeetFault::Touch`]: geom_brep::curve_pair::MeetFault::Touch
@@ -234,6 +243,7 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
         CrossWhy::Pose(
             PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
         ) => CrossingReading::Unread,
+        CrossWhy::End { .. } => CrossingReading::End,
         CrossWhy::Method {
             door: geom_brep::curve_face::Door::SplineComposite,
             fault: MeetFault::Touch(_),
@@ -596,8 +606,9 @@ pub enum SplitReduceError {
     /// names.
     KnifeEdge(KnifeEdge),
     /// Whether a vertex lies on the plane is undecided (F6): its distance
-    /// from the plane lies in the ambiguity band, beyond ε, or cannot be
-    /// read. No snapping — resolution is an explicit repair/adoption op
+    /// from the plane, or that of the end of an edge's curve there
+    /// ([`CrossWhy::End`]), lies in the ambiguity band, beyond ε, or cannot
+    /// be read. No snapping — resolution is an explicit repair/adoption op
     /// (D7 machinery).
     SliverVertex {
         /// The offending vertex.
@@ -897,6 +908,18 @@ impl From<EulerOpError> for SplitReduceError {
 /// declarations, so its plane is the first lever.
 pub(crate) use geom_core::SPLIT_PLANE_RECOURSE as SPLIT_COINCIDENCE_RECOURSE;
 
+/// What a vertex read in band of the split plane leaves undecided.
+const VERTEX_ON_PLANE: &str = "whether a vertex lies on the split plane";
+
+/// A vertex, or an edge's end there, read in band of the split plane, in
+/// words, with the vertex's lever.
+fn vertex_undecided(diag: &Indeterminate) -> impl core::fmt::Display + '_ {
+    diag.undecided(
+        VERTEX_ON_PLANE,
+        diag.lever_ending(SPLIT_COINCIDENCE_RECOURSE),
+    )
+}
+
 impl SplitReduceError {
     fn write(
         &self,
@@ -932,6 +955,7 @@ impl SplitReduceError {
                     geom_brep::recourse::undecided_at(&diag, reading.subject(), ending).fmt(f)
                 };
                 match (fault.diag(), reading) {
+                    (Some(diag), CrossingReading::End) => vertex_undecided(&diag).fmt(f),
                     // The coincidence lever is the same at every door; a
                     // crossing decision's ending is read at this one.
                     (Some(diag), CrossingReading::Pose(_)) => {
@@ -949,6 +973,7 @@ impl SplitReduceError {
                         _,
                         CrossingReading::Pose(_)
                         | CrossingReading::Crossing(_)
+                        | CrossingReading::End
                         | CrossingReading::Unread,
                     ) => {
                         write!(f, "{} could not be read", reading.subject())?;
@@ -970,12 +995,7 @@ impl SplitReduceError {
                  cut is not supported yet. Recourse: move the split plane off the tangency"
             ),
             Self::KnifeEdge(k) => write!(f, "{k}"),
-            Self::SliverVertex { diag, .. } => diag
-                .undecided(
-                    "whether a vertex lies on the split plane",
-                    diag.lever_ending(SPLIT_COINCIDENCE_RECOURSE),
-                )
-                .fmt(f),
+            Self::SliverVertex { diag, .. } => vertex_undecided(diag).fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
                     if diag.predicate == Some(VertexSectionRead::Side.erased()) {

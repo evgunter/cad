@@ -1021,12 +1021,14 @@ fn off_surface_or<T: Decide>(
     class: PropsError,
     band: Band,
 ) -> PropsError {
-    // Nine points of the span, `t0` and eight steps of an eighth of it,
-    // stepped in `T`.
-    let step = (e.t1 - e.t0) / T::from_f64(8.0);
+    // Nine points of the span, `t0` and eight equal steps from it, stepped
+    // in `T`.
+    // work-bound: unspendable — every point is read, and whether a miss is said as the refusal turns on how many
+    const STEPS: u32 = 8;
+    let step = (e.t1 - e.t0) / T::integer(STEPS);
     let mut t = e.t0;
     let mut miss = T::zero();
-    for _ in 0..=8 {
+    for _ in 0..=STEPS {
         miss = miss.max(distance(e.carrier.eval(t)));
         t = t + step;
     }

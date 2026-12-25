@@ -917,7 +917,7 @@ fn ell(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// 7068); today the blend's clearance gate reads the block's wall
 /// against the fillet and refuses, at f64 and at Interval. The L
 /// filleted alone builds. Moves under
-/// `work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`.
+/// `work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`.
 #[test]
 fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
     let doc = ProfileDoc::empty_derived("fillet-reaches", Tol::witness());

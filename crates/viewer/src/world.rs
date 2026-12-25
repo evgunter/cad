@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef,
-    VarId, VarKind,
+    BodyRead, Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId,
+    Spell, VarDef, VarId, VarKind,
 };
 
 use crate::seatclass::{self, SeatClass};
@@ -57,6 +57,11 @@ impl Covers {
     /// Every body of the value.
     pub fn all() -> Self {
         Self::AllBut(BTreeSet::new())
+    }
+
+    /// The bodies covered, of a value of `count`.
+    pub fn within(&self, count: u32) -> BTreeSet<u32> {
+        (0..count).filter(|&body| self.covers(body)).collect()
     }
 
     /// Whether the body at `body` is covered.
@@ -350,11 +355,15 @@ fn reads(
         .into_iter()
         .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material && of(seat))
         .filter_map(|(seat, var)| {
-            let at = node
+            let read = node
                 .body_read(seat)
-                .map(|read| read.at.clone())
-                .unwrap_or_default();
-            shown_by(doc, id, var, &at)
+                .cloned()
+                .unwrap_or_else(|| BodyRead::plain(var));
+            let entry = match node.family_read(seat) {
+                Some(less) => Spell::less(read, less.to_vec()),
+                None => Spell::One(read),
+            };
+            crate::lists::shows(doc, id, &entry)
         })
         .collect()
 }
@@ -598,6 +607,13 @@ impl Picture {
                 let entry = into.entry(at).or_insert_with(|| Some(BTreeSet::new()));
                 match (&covers, entry.as_mut()) {
                     (Covers::Only(bodies), Some(held)) => held.extend(bodies),
+                    // A family less some of its members.
+                    (Covers::AllBut(but), Some(held)) if !but.is_empty() => {
+                        match body_count(doc, at) {
+                            Some(count) => held.extend(covers.within(count)),
+                            None => *entry = None,
+                        }
+                    }
                     _ => *entry = None,
                 }
                 if !valued {
@@ -1516,29 +1532,6 @@ pub fn seat_read(
 ) -> (RecipeNodeId, Option<u8>) {
     let port = body.and_then(|body| port_of_body(doc, node, body));
     (node, port.filter(|_| names_a_port(doc, node)))
-}
-
-/// **Whether something reads a body of `node` along a seen path**: a
-/// copy of one of its bodies ([`Doc::placements_of`]; a pick's copy of
-/// one piece is none), or a list that shows one, a `⊔`'s or the product's,
-/// through a source or a pick as well as itself. An entry reading a member
-/// alone shows that member and not the family, so it is passed over.
-pub fn is_seen(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    let shows = |list, entry: &crate::lists::Stored| {
-        !entry.read().is_indexed()
-            && crate::lists::shows(doc, list, entry).is_some_and(|shown| shown.node == node)
-    };
-    let listed = || {
-        doc.ids().into_iter().any(|id| {
-            matches!(doc.node(id), Some(Node::Assemble { members })
-                if members.entries().iter().any(|entry| shows(id, entry)))
-        })
-    };
-    !doc.placements_of(node).is_empty()
-        || listed()
-        || crate::lists::of_the_product(doc)
-            .iter()
-            .any(|entry| shows(RecipeNodeId::WORLD, &entry.reads))
 }
 
 /// **The member a pick on body `body` of `node` reaches**: the node the
