@@ -175,9 +175,39 @@ Everything else is excluded: it refuses `CensusUndecidable`. This
 *exclusion step* takes in **a curved face that meets any other face**,
 so some valid shells of several solids are refused
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+**Whether two faces on one surface share material at a point** is read
+from the order of their edges round it (`census.rs` `corners_meet`,
+`ray_order.rs`). Two edges that leave the point nearly one way are ordered
+by what they do as they run, and not by their directions alone. Where a
+touch's arc holds the point, the touch says which side the one runs on
+(C5, `crates/geom-brep/README.md`), and two edges of which one ends before
+they are a band apart run together. Two corners share material where a
+stretch between two edges that do not run together is in both. Every
+order of the edges is tried, and one stands where all the pairs can be as
+they are read, each direction up to thirty degrees off, which is as far
+as a touch turns one. The answer is what every order that stands gives.
+
 A touch inside a sphere's or a cylinder's face has a reading, but no
-body reaches it, because the pair refuses first (same row). Elsewhere
-the touch is refused as unread (`TouchUnread::Curved`).
+body reaches it, because the pair refuses first (same row). **A straight
+edge in a planar face of the other solid is read, though a wall of it is a
+cylinder or cone**: the wall is read as its chord (`src/link/README.md`).
+So a rod that is sunk in a block by more than the band is found to overlap
+it where its seam lies in the block's top, whatever the turn between the
+two. *Not yet* where the top ends near the point read, across the seam or
+along it (as a thin plate's does), or where a second wall of the edge does
+not read (`work/censusread/a-ruled-edges-crossing-is-read-only-near-it-where-the-face-is-short.md`).
+A rest there is the edge's alone, and the wall and the plane still
+refuse as a pair, since they may meet again farther on. Elsewhere the
+touch is refused as unread (`TouchUnread::Curved`). *Not yet*: such an
+edge along or across an edge of the other solid
+(`work/censusread/two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side.md`).
+
+**An unread curved touch does not hide an overlap.** Two solids that cross
+at one site overlap whatever another site is, and a touch that no reading
+here reaches says nothing against the body. So it waits for a decided
+crossing at another site of the pair, and refuses where there is none. A
+fault (a corrupt body, or two readings of one fact that disagree) ends the
+pair's reading at once.
 
 **A record licenses a coincidence, and never a side.** It says that two
 cells touch. It does not say that the materials keep apart, and it
@@ -330,23 +360,42 @@ the *one-sided cover*:
   own side of the rim, over a window that holds no other root
   (`geom_brep::curve_face::end_root`). Where that cannot be shown it
   refuses `JunctionEndUnread`, and says why.
-- **At a junction that runs all the way round its circle**, between a
-  sphere and a cylinder, the circle parts the two faces: each lies on its
-  own side of the circle's plane, and they share nothing else. So a curved
-  edge of one is read against the circle, and not against the other
-  surface: near the circle the edge is within the band of that surface, so
-  a reading against it decides nothing. The edge touches where it meets the
-  circle, which is at its own ends.
+- **At a junction whose two surfaces turn about one axis**, each lies on
+  one side of the other, and the circle is all they share. Such a surface is
+  a line or a circle turned about the axis, and a line and a circle that
+  touch, or two circles, touch once. How far the faces run does not matter:
+  not whether one comes back round a torus, nor whether it ends on the whole
+  circle. The pose is asked once, where the pair is glued
+  (`meet_at_the_rim_alone`), and a junction whose pose does not show it
+  is read as one whose kinds prove no side. It holds of a sphere with a
+  cylinder or a cone, and of a ring torus with a plane, a cylinder or a sphere.
+  - A cone's surface is both its nappes. A plane through the axis cuts it in
+    two lines, one the mirror image of the other. A sphere on the axis is its
+    own mirror image, so both lines touch it at the one circle and nowhere
+    else. A torus with a cone claims nothing: the other line may cross the
+    tube.
+  - Two surfaces the band reads as touching may cross beside the circle, by
+    less than the band. Then they stand within the band of each other the
+    whole way, and one circle says where they meet.
+  - So where both surfaces are curved, an edge of one is read against the
+    circle, and not against the other surface: near the circle the edge is
+    within the band of that surface, so a reading against it decides nothing.
+    The edge touches where it meets the circle, and there it is placed in the
+    face. A plane face still reads an edge against its plane.
+  - Either of the edge's two faces may say so, and one is enough. It says so
+    where the side of the other surface that the face is on is read. A corner
+    of the face that is in band of that surface can leave the side unread, and
+    then the face says nothing.
   *Not yet*: an edge's end is still read by its side of the other surface,
-  so a cut a little off the circle refuses, and a straight edge or a spline
-  is read against that surface whole
+  so a cut a little off the circle refuses
   (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
-  so is any edge at a junction on part of a circle, or with a torus
-  (`work/boxfinish/a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface.md`).
-- **How an edge leaves a junction's circle** is by the side its own
-  surface is on, at any junction whose glue holds that side: an edge whose
-  end at the vertex is on the circle, and which does not run along it,
-  leaves to that side, and nothing measures how far off it gets.
+  and two tori about one axis claim nothing, though they touch once too
+  (`work/boxfinish/two-tori-about-one-axis-claim-nothing-of-their-shared-rim.md`).
+- **How an edge leaves a junction's circle** is by the side its own surface
+  is on, at any junction whose glue holds that side. An edge lies on both its
+  faces, so either's junction says it: a flat side of a quarter ball leaves by
+  the ball's. The edge's end at the vertex has to be on the circle, and the
+  edge not run along it. Then nothing measures how far off it gets.
 - **A touch inside the edge** is read as two curves that meet, the edge
   and the curve its parent was glued tangent along. That holds whether or
   not an end of the edge touches too.
@@ -1000,8 +1049,8 @@ escalates. A yes or no would lose the difference.
 
 - **Along a line**, one reading of the two wedges, for two edges at one
   place or an edge in a face. A cylinder or cone face beside its own
-  ruling is read as its chord, at the face's own reach, because at the
-  edge's length the arc may have bent back.
+  ruling is read as its chord, no farther out than its verdict allows,
+  because at the edge's length the arc may have bent back.
 - **At a point between two solids**, the touch analysis (`rest::judge`).
 - **At a point where one solid touches itself**, all its faces there
   together (`rest::one_material`). Where it cannot decide, it refuses,

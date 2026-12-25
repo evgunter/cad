@@ -64,7 +64,7 @@
 //! reading places the outcome may be either. A caller that certifies no area
 //! asks [`every_pair_placed`], and its answer then turns on no start.
 
-use geom_core::k_stats::{decide, detached, splice, splice_superseded};
+use geom_core::k_stats::{decide, sealed};
 use geom_core::{Band, Decide, Escalation, Indeterminate, Line2, Margin, Point2, Sign};
 
 geom_core::decisions! {
@@ -240,13 +240,7 @@ enum EdgePair {
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a segment pair read by several of its ends: superseded where the decided ends settle it alone, spliced where the undecided one is the answer"
 )]
 fn read_past<R>(read: impl FnOnce() -> Result<R, Indeterminate>) -> Result<R, Indeterminate> {
-    let (out, recording) = detached(read);
-    if out.is_ok() {
-        splice_superseded(recording);
-    } else {
-        splice(recording);
-    }
-    out
+    sealed(read).splice_where(Result::is_err)
 }
 
 fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, Indeterminate> {
