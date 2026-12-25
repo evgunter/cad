@@ -1206,7 +1206,10 @@ mod rva {
         test_utils::fuzz::start(seed)
     }
     fn n() -> usize {
-        std::env::var("RVA_N").ok().and_then(|s| s.parse().ok()).unwrap_or(3000)
+        std::env::var("RVA_N")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(3000)
     }
 
     /// T contacts with edges over a metre.
@@ -1234,7 +1237,10 @@ mod rva {
                 let a = unit(&mut r);
                 let la = r.log_uniform(lo, hi);
                 let lb = r.log_uniform(lo, hi);
-                let phi = r.log_uniform(3.0 * K * eps / la.min(lb), 1e-1f64.min(3000.0 * K * eps / la.min(lb)));
+                let phi = r.log_uniform(
+                    3.0 * K * eps / la.min(lb),
+                    1e-1f64.min(3000.0 * K * eps / la.min(lb)),
+                );
                 let b = turned(&mut r, a, phi);
                 let side = cross(cross(a, b).map(|v| v / phi.sin()), b);
                 let sb = r.range(0.1, 0.9) * lb;
@@ -1256,20 +1262,38 @@ mod rva {
                     }
                 }
             }
-            println!("eps {eps:e} far {far} L {lo}..{hi} off {off}: used {used} [cross run apart undecided] chainf chainI tablef tableI {said:?}; cross where the segments do not cross inside: {noncross:?}\n   ex {ex:?}");
+            println!(
+                "eps {eps:e} far {far} L {lo}..{hi} off {off}: used {used} [cross run apart undecided] chainf chainI tablef tableI {said:?}; cross where the segments do not cross inside: {noncross:?}\n   ex {ex:?}"
+            );
         }
     }
 
     fn flips(p: Segment, q: Segment) -> [(Segment, Segment); 8] {
         let f = |s: Segment| (s.1, s.0);
-        [(p, q), (f(p), q), (p, f(q)), (f(p), f(q)), (q, p), (f(q), p), (q, f(p)), (f(q), f(p))]
+        [
+            (p, q),
+            (f(p), q),
+            (p, f(q)),
+            (f(p), f(q)),
+            (q, p),
+            (f(q), p),
+            (q, f(p)),
+            (f(q), f(p)),
+        ]
     }
 
     /// The chain and the table against exact arithmetic at extremes, and in all eight orders.
     #[test]
     fn rva_oracle() {
         let mut r = rng("rva_oracle");
-        for (eps, far) in [(1e-6, 1.0), (1e-6, 900.0), (1e-9, 1.0), (1e-9, 900.0), (1e-12, 1.0), (1e-12, 900.0)] {
+        for (eps, far) in [
+            (1e-6, 1.0),
+            (1e-6, 900.0),
+            (1e-9, 1.0),
+            (1e-9, 900.0),
+            (1e-12, 1.0),
+            (1e-12, 900.0),
+        ] {
             let band = Band::new(eps, K * eps).unwrap();
             let slack = 2e-2 * eps + 8.0 * f64::EPSILON * far;
             let mut said = [[0usize; 4]; 4];
@@ -1293,7 +1317,11 @@ mod rva {
                     _ => r.range(-0.3, 1.3) * l,
                 };
                 let (sa, sb) = (pick(&mut r, la), pick(&mut r, lb));
-                let g = if r.unit() < 0.5 { 0.0 } else { r.log_uniform(1e-2, 1e2) * eps };
+                let g = if r.unit() < 0.5 {
+                    0.0
+                } else {
+                    r.log_uniform(1e-2, 1e2) * eps
+                };
                 let xb = add(x, up, g);
                 let ea = (add(x, a, -sa), add(x, a, la - sa));
                 let eb = (add(xb, b, -sb), add(xb, b, lb - sb));
@@ -1314,19 +1342,33 @@ mod rva {
                         }
                     };
                     let any = |s: Said| all[k].contains(&s);
-                    if any(Said::Cross) && (!st.inside || ex_gap > eps + slack || st.nearest_end() < eps - slack) {
+                    if any(Said::Cross)
+                        && (!st.inside || ex_gap > eps + slack || st.nearest_end() < eps - slack)
+                    {
                         note(0, "wrong cross");
                     }
                     if any(Said::Apart) && st.inside && ex_gap < eps - slack {
-                        if st.nearest_end() > K * eps + slack { note(1, "missed"); }
-                        if st.nearest_end() > eps + slack { note(2, "lost: no end within eps of the segment"); }
+                        if st.nearest_end() > K * eps + slack {
+                            note(1, "missed");
+                        }
+                        if st.nearest_end() > eps + slack {
+                            note(2, "lost: no end within eps of the segment");
+                        }
                     }
-                    if any(Said::Cross) && any(Said::Apart) { note(3, "orders disagree"); }
-                    if all[k].iter().any(|s| *s != all[k][0]) { bad[k][4] += 1; }
+                    if any(Said::Cross) && any(Said::Apart) {
+                        note(3, "orders disagree");
+                    }
+                    if all[k].iter().any(|s| *s != all[k][0]) {
+                        bad[k][4] += 1;
+                    }
                 }
             }
-            println!("eps {eps:e} far {far}: said {said:?}\n  [wrongcross missed lost orderdefinite orderany] {bad:?}");
-            for e in ex { println!("    {e}"); }
+            println!(
+                "eps {eps:e} far {far}: said {said:?}\n  [wrongcross missed lost orderdefinite orderany] {bad:?}"
+            );
+            for e in ex {
+                println!("    {e}");
+            }
         }
     }
 
@@ -1363,7 +1405,10 @@ mod rva {
                     }
                 }
             }
-            println!("eps {eps:e}: old x new {t:?}; apart->undecided {newly}, of them past K eps {newly_past}, widest {} eps {ex:?}", worst / eps);
+            println!(
+                "eps {eps:e}: old x new {t:?}; apart->undecided {newly}, of them past K eps {newly_past}, widest {} eps {ex:?}",
+                worst / eps
+            );
         }
     }
 }

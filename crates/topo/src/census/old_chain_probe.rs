@@ -1,7 +1,7 @@
 //! Probe: main's chain, verbatim.
 #![allow(dead_code)]
 use super::*;
-thread_local!{pub(super) static OLD: std::cell::Cell<bool> = const{std::cell::Cell::new(false)};}
+thread_local! {pub(super) static OLD: std::cell::Cell<bool> = const{std::cell::Cell::new(false)};}
 
 struct LinesClosest<T: Real> {
     /// The lines' distance there.

@@ -11162,6 +11162,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
 #[cfg(test)]
 mod held_tangent_touch_rows;
 #[cfg(test)]
+mod old_chain_probe;
+#[cfg(test)]
 mod opposed_box_review_rows;
 #[cfg(test)]
 mod own_pairs_rows;
@@ -11175,13 +11177,11 @@ mod same_side_undecided;
 #[cfg(test)]
 mod segment_fuzz;
 #[cfg(test)]
-mod old_chain_probe;
-#[cfg(test)]
-mod small_sine_bodies;
-#[cfg(test)]
 mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
+#[cfg(test)]
+mod small_sine_bodies;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
