@@ -203,7 +203,7 @@ fn a_vertex_undecided_past_the_counts_turn_leaves_the_witness_record() {
     });
 }
 
-#[path = "waiting_rows/on_demand_against_first.rs"]
+#[path = "waiting_rows/on_demand_against_first_rows.rs"]
 mod on_demand_against_first;
 
 /// The unit brick turned, and rays into its corner at the origin: each a
