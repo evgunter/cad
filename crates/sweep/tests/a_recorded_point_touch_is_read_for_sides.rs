@@ -293,7 +293,13 @@ fn a_confirmed_seat_does_not_answer_for_the_web_through_it() {
     let cut = [side((-1.0, 0.5)), side((1.5, 3.0))]
         .iter()
         .fold(block, |body, tool| {
-            finished(topo::subtract(&body, tool, tol()).unwrap().body)
+            finished(Body::clone(
+                &topo::subtract(&body, tool, tol())
+                    .unwrap()
+                    .body()
+                    .unwrap()
+                    .body,
+            ))
         });
     assert!(
         cut.faces().any(|(_, face)| !face.sense.same_sense()),
