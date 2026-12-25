@@ -640,34 +640,6 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     classify_as(name, || margin.sign_within(against), quote)
 }
 
-/// Review instrument, never committed.
-fn rv_log(name: Predicate, outcome: &Result<Decided, Indeterminate>) {
-    use std::io::Write as _;
-    static OUT: std::sync::OnceLock<Option<(std::fs::File, bool)>> = std::sync::OnceLock::new();
-    let out = OUT.get_or_init(|| {
-        let dir = std::env::var("RV_LOG").ok()?;
-        let tag: String = std::env::args()
-            .collect::<Vec<_>>()
-            .join("_")
-            .chars()
-            .map(|c| if c.is_alphanumeric() { c } else { '_' })
-            .collect();
-        let tag = &tag[tag.len().saturating_sub(150)..];
-        let f = std::fs::File::create(format!("{dir}/{tag}")).ok()?;
-        Some((f, std::env::var("RV_ALL").is_ok()))
-    });
-    let Some((f, all)) = out else { return };
-    let n = format!("{name}");
-    if !all && !["IsoImageRead", "PcurveJointRead", "EnvelopeRead"].iter().any(|g| n.starts_with(g)) {
-        return;
-    }
-    let line = match outcome {
-        Ok(d) => format!("{n}|{:?}|{:?}|\n", d.sign, d.margin),
-        Err(e) => format!("{n}|Undecided|{:?}|{}\n", e.margin, e.terminal_sliver),
-    };
-    let _ = (&*f).write_all(line.as_bytes());
-}
-
 /// [`classify_quoting`]'s body, over the reading `read` of the decision's
 /// margin.
 fn classify_as(
@@ -698,7 +670,6 @@ fn classify_as(
         }),
         o => o,
     };
-    rv_log(name, &outcome);
     // THE MARGIN WATCH ([`margin_watch`]), under the test-only
     // `test-support` feature: with the feature off there is no branch.
     #[cfg(feature = "test-support")]
