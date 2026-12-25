@@ -391,11 +391,13 @@ fn walls_touching_outside_are_one_point() {
 /// each with its two cut ends on the region's sphere, with no 3-D sweep
 /// (at ε 1e-12 the tilt's inverse levers the meetings' rounding past the
 /// band, and the sweep escalates on `geom_brep::RulingRead::Cut` instead).
-/// The march then refuses typed: limb 3 cannot prove one arc in the tube
-/// of either 2 m, nearly parallel arc (`geom_brep::SectionLimbRead::TubeOneArc` undecided;
-/// `work/ssiarith/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
+/// Both carry: limb 3 proves one arc in the tube of each 2 m, nearly
+/// parallel arc, 1.9 mm from the other. Red where a long span is boxed
+/// with its neighbours' control points: the boxes are then longer than the
+/// tube is wide by more than the walk reads through, and it refuses
+/// (`geom_brep::SsiError::TubeNotOneArc`).
 #[test]
-fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
+fn thin_rods_read_crossing_at_the_region_and_carry() {
     let r = 1e-3;
     let tilt = 0.3 * band().zero() / r;
     let a = wall(Point3::origin(), Vec3::unit_z(), r);
@@ -448,15 +450,15 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
         }
     }
     let got = far.carry(Some(SsiLane::marched()), band());
-    assert!(
-        matches!(
-            got,
-            Err(CarryError::Refused(CarryRefusal::March(
-                geom_brep::SsiError::TubeNotOneArc { .. }
-            )))
-        ),
-        "{got:?}"
-    );
+    let carried = got.unwrap_or_else(|e| panic!("both arcs carry: {e:?}"));
+    assert_eq!(carried.components().len(), 2, "two arcs across the region");
+    for arc in carried.components() {
+        let (lo, hi) = arc.span();
+        for i in 0..=64 {
+            let p = arc.carrier().eval(lo + (hi - lo) * f64::from(i) / 64.0);
+            near_both(p, band().zero(), &a, &b, "a carried arc");
+        }
+    }
 }
 
 /// The section's listed components, counted.

@@ -3179,8 +3179,7 @@ fn graze_ties(
 /// bite about `(0.15, 1.2, 1.1)`, an
 /// oblique rod and two cones (the narrow cone about each of its loops,
 /// and a tilted cone), where one cut end of an arc is tied and the other
-/// decides (at ε `1e-9` the first bite's and the narrow cone's second
-/// loop's arcs are padded too narrowly to tie); and a ball's bite, whose section is read over the sphere's
+/// decides; and a ball's bite, whose section is read over the sphere's
 /// own ball, which the region does not cut. Pinned per ε, read whole;
 /// those carried are checked against both surfaces and each cut end
 /// against its own branch's end ([`graze_outcome`]). Main desynced on
@@ -3251,7 +3250,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
             bite(),
             p(0.15, 1.2, 1.1),
             0.6871,
-            [ONE, CARRIED, ONE],
+            [ONE, ONE, ONE],
         ),
         (
             "an oblique rod",
@@ -3279,7 +3278,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
             narrow,
             p(2.10, 0.03, 2.37),
             2.01345,
-            [READ, CARRIED, ONE],
+            [READ, ONE, ONE],
         ),
         (
             "a tilted cone",
