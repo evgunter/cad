@@ -3888,8 +3888,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         let within = |admitted: Result<(geom_core::solved::Admitted<T>, ()), _>| {
             admitted
                 .map(|(t, ())| {
-                    let (t, reach) = t.into_parts();
-                    (t, Candidates::Within(reach))
+                    let (t, bound) = t.into_parts();
+                    (t, Candidates::Within(bound))
                 })
                 .map_err(StoreRefusal::Unadmitted)
         };
@@ -3932,8 +3932,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                     Checked { residual, witness }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                let (t, reach) = t.into_parts();
-                foot.then_some((t, Candidates::Within(reach)))
+                let (t, bound) = t.into_parts();
+                foot.then_some((t, Candidates::Within(bound)))
                     .ok_or(StoreRefusal::NoFoot)
             }
             (
@@ -3990,7 +3990,8 @@ pub struct SplineFoot<T: geom_core::Certifies> {
 /// **Where [`SplineFoot`] places a point on a spline**: an admitted
 /// parameter with what its check bounded, or an end of the carrier's
 /// domain the residual was proved not to point into.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum SplineFootAt<T> {
     /// The admitted foot ([`geom::one_foot::admit`]).
     Admitted {
@@ -3998,7 +3999,7 @@ pub enum SplineFootAt<T> {
         t: T,
         /// How far along the carrier, in metres, another candidate the
         /// check admits could lie from `t`'s point.
-        along: f64,
+        along: Option<geom_core::solved::Reach>,
     },
     /// An end of the domain: the distance falls past it, so the end is
     /// the carrier's nearest point near the seed, not a point the move
@@ -12685,7 +12686,7 @@ mod tests {
         let (keys, lookup) = table(vec![
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope: geom::ConeSlope::fixture_half_angle(half),
             },
             Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),

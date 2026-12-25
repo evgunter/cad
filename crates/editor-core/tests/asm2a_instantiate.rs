@@ -871,7 +871,10 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // edge's two faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`,
     // one decision on a straight edge): 1012 → 1036. After its box, each
     // of them asks the one point a line carrier stores (its origin) against the
-    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. The copy
+    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. Each of the
+    // two validations holds one answer a pair of sides
+    // (`profile::Gate::SegmentsMeet`) in place of the readings that settled
+    // it: 1060 → 1032. The copy
     // is validated by no one, so main's matching increments on the
     // placing op do not arise; the placing door asks the stored extent of
     // the six plane carriers and of the twelve edges' line carriers after
@@ -881,7 +884,7 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
         19,
         "the instantiate op decides its placement's box ask and its eighteen carriers' extents; the part's {direct_total} decisions are its own"
     );
-    assert_eq!(direct_total, 1060, "the part's decisions on its own nodes");
+    assert_eq!(direct_total, 1032, "the part's decisions on its own nodes");
 }
 
 // ---- Row 3: instance-qualified naming ----
