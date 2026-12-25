@@ -44,10 +44,19 @@ use crate::program::{
 geom_core::decisions! {
     /// **What a trace step decides of its own.**
     pub enum TraceRead {
-        /// Whether a piece reaches a written coordinate: its heading's
-        /// component across that coordinate's line, levered by the
-        /// distance to it, and then the distance along the heading.
+        /// Whether the pen stands off a written coordinate's line: its
+        /// distance from it.
+        OffCoordinate,
+        /// Whether a heading meets a written coordinate's line farther off
+        /// than any two points of the session box stand apart.
+        PastTheBox,
+        /// Whether a heading meets a written coordinate's line ahead of
+        /// the pen: the distance along the heading.
         Reaches,
+        /// Whether the place where they meet is fixed by the numbers
+        /// written: how far rounding in them moves it, against the run's
+        /// rounding reach.
+        PlacedOnCoordinate,
     }
 }
 
@@ -154,9 +163,20 @@ pub enum TraceStepFault {
     /// there, is a crossing the piece grazes:
     /// [`TraceFault::Grazing`].)
     NoTangent,
-    /// The heading never reaches the written coordinate, or reaches it
-    /// behind the pen.
+    /// The heading is shown not to reach the written coordinate: it meets
+    /// the coordinate's line behind the pen, or past the session box.
     Unreached,
+    /// The pen already stands on the written coordinate, so there is no
+    /// piece to run.
+    OnCoordinate,
+    /// The heading meets the written coordinate's line at so shallow an
+    /// angle that rounding in the numbers written moves the place past the
+    /// run's tolerance ([`Tol::rounding_reach`]).
+    Shallow,
+    /// Whether, or where, the heading reaches the written coordinate cannot
+    /// be told: the pen stands in the band of its line, or they meet at the
+    /// session box's edge.
+    ReachUndecided(geom_core::Indeterminate),
     /// The carrier could not be read along the piece
     /// ([`TraceFault`]): no closed form, a grazing crossing, a sign in
     /// the sliver band.
@@ -233,8 +253,23 @@ impl core::fmt::Display for TraceStepFault {
                 "run onto the trace at another crossing, or move the frame"
             }
             TraceStepFault::Unreached => {
-                f.write_str("the heading never reaches the coordinate")?;
+                f.write_str("the heading never reaches the coordinate ahead of the pen, inside the session box")?;
                 "turn the heading toward the coordinate"
+            }
+            TraceStepFault::OnCoordinate => {
+                f.write_str("the pen already stands on the coordinate")?;
+                "write another coordinate, or the piece's end as a point"
+            }
+            TraceStepFault::Shallow => {
+                f.write_str("the heading meets the coordinate at too shallow an angle to place the piece's end")?;
+                "write the piece's end as a point, or turn the heading toward the coordinate"
+            }
+            // The escalation states its own recourse.
+            TraceStepFault::ReachUndecided(diag) => {
+                return write!(
+                    f,
+                    "where the heading reaches the coordinate is too close to call: {diag}"
+                );
             }
             TraceStepFault::Carrier(TraceFault::Unsupported { carrier }) => {
                 return write!(
@@ -538,13 +573,15 @@ pub(crate) fn resolve_chain<
                         let x = res(x, crate::StepArg::TargetX)?;
                         // question-mark: not-a-search — resolve_chain's steps are each read from
                         // the pen the step before left.
-                        reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
+                        reach(x, (pen.at.x, heading.get().x), band, traces.tol)
+                            .map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::AtY(y) => {
                         let y = res(y, crate::StepArg::TargetY)?;
                         // question-mark: not-a-search — resolve_chain's steps are each read from
                         // the pen the step before left.
-                        reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
+                        reach(y, (pen.at.y, heading.get().y), band, traces.tol)
+                            .map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::Point(_)
                     | ProgramTarget::Start
@@ -921,26 +958,163 @@ pub fn trace_marks(
     Ok(out)
 }
 
-/// The length along a heading whose component across a coordinate's
-/// line is `rate` to the point `gap` along that coordinate.
-fn reach<T: Decide>(gap: T, rate: T, band: Band) -> Result<T, TraceStepFault> {
-    let escalated =
-        |e: Escalation<TraceRead>| TraceStepFault::Carrier(TraceFault::Escalated(e.erased()));
-    match geom_core::k_stats::decide(
-        TraceRead::Reaches,
-        // Unsourced lever: the coordinate gap the heading closes, a distance from a trace
-        // point to a coordinate line rather than an extent the verdict is used over.
-        Margin::levered(rate, geom_core::Lever::unsourced(gap.abs())),
-        band,
-    ) {
-        Ok(Sign::Positive | Sign::Negative) => {}
-        Ok(Sign::Zero) => return Err(TraceStepFault::Unreached),
-        Err(diag) => return Err(escalated(diag)),
+/// **The length along a heading to a written coordinate's line**: from a
+/// pen whose own coordinate is `from`, along a unit heading whose component
+/// across the line is `rate`, to the point whose coordinate is `to`. It is
+/// `gap / rate`, with `gap = to - from`.
+///
+/// The heading is never held to be parallel to the line: what is asked is
+/// whether they meet in the box. Both ends of the piece are points of one
+/// body in it, so they stand no farther apart than the box's diagonal, and
+/// the line is met there only where `|gap|` is at most `|rate|` over that.
+/// The diagonal is the bound whatever frame the sketch is stood on, which
+/// the pen's own sketch coordinates do not tell.
+///
+/// **The quotient's place.** The piece's end is a corner of the body, so
+/// what rounding does to it is asked (the geom-core README, "Re-posing,
+/// never charging"). Dividing by `rate` magnifies the rounding of the
+/// coordinates and of the heading over the piece's length, so the longest of
+/// these over `rate` is held to the run's rounding reach
+/// ([`Tol::rounding_reach`]), as the least turn's lever is
+/// ([`geom_core::RigidMotion::least_turn`]).
+///
+/// # Errors
+///
+/// [`TraceStepFault::OnCoordinate`], [`TraceStepFault::Unreached`],
+/// [`TraceStepFault::Shallow`] or [`TraceStepFault::ReachUndecided`].
+fn reach<T: Decide>(
+    to: T,
+    (from, rate): (T, T),
+    band: Band,
+    tol: Tol,
+) -> Result<T, TraceStepFault> {
+    use geom_core::k_stats::decide;
+    let undecided = |e: Escalation<TraceRead>| TraceStepFault::ReachUndecided(e.erased());
+    let gap = to - from;
+    if decide(TraceRead::OffCoordinate, Margin::of(gap), band).map_err(undecided)? == Sign::Zero {
+        return Err(TraceStepFault::OnCoordinate);
     }
+    // The box's far distance from its own corner is its diagonal.
+    let half = geom_core::Lever::session_box().length();
+    let diagonal = geom_core::Lever::session_box_from(Point3::new(half, half, half));
+    let covered = Margin::levered(rate.abs(), diagonal);
+    let past = decide(
+        TraceRead::PastTheBox,
+        Margin::of(gap.abs() - covered.value()),
+        band,
+    );
+    if let Ok(Sign::Positive) = past {
+        return Err(TraceStepFault::Unreached);
+    }
+    // Met behind the pen, it is not reached, on whichever side of the edge.
     let len = gap / rate;
-    match geom_core::k_stats::decide(TraceRead::Reaches, Margin::of(len), band) {
-        Ok(Sign::Positive) => Ok(len),
-        Ok(Sign::Zero | Sign::Negative) => Err(TraceStepFault::Unreached),
-        Err(diag) => Err(escalated(diag)),
+    let ahead = decide(TraceRead::Reaches, Margin::of(len), band);
+    if let Ok(Sign::Zero | Sign::Negative) = ahead {
+        return Err(TraceStepFault::Unreached);
+    }
+    past.map_err(undecided)?;
+    ahead.map_err(undecided)?;
+    let longest = to.abs().max(from.abs()).max(len);
+    match decide(
+        TraceRead::PlacedOnCoordinate,
+        Margin::sign_of(tol.rounding_reach().at::<T>() * rate.abs() - longest),
+        Band::enclosure_sign(),
+    ) {
+        Ok(Sign::Positive | Sign::Zero) => Ok(len),
+        Ok(Sign::Negative) => Err(TraceStepFault::Shallow),
+        Err(diag) => Err(undecided(diag)),
+    }
+}
+
+#[cfg(test)]
+mod reach_rows {
+    use super::*;
+
+    /// [`reach`] at the run's band, from the coordinate `from` to `to`.
+    fn run(from: f64, to: f64, rate: f64) -> Result<f64, TraceStepFault> {
+        let tol = Tol::witness();
+        reach(
+            to,
+            (from, rate),
+            Band::linear(tol).expect("the witness band"),
+            tol,
+        )
+    }
+
+    /// The witness tolerance's zero edge and escalation edge.
+    fn edges() -> (f64, f64) {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        (band.zero(), band.escalate())
+    }
+
+    fn diagonal() -> f64 {
+        geom_core::tolerance::SESSION_BOX_DIAGONAL
+    }
+
+    /// **A flat heading reaches its coordinate**: 1 cm along, at a rate whose
+    /// whole tilt over the piece's rise is under ε, on either side.
+    #[test]
+    fn a_flat_heading_reaches_its_coordinate() {
+        let rate = (edges().0 / 0.02).sqrt();
+        for side in [1.0, -1.0] {
+            let rise = 0.01 * rate * side;
+            assert!((rate * rise).abs() < edges().0 && rise.abs() > edges().1);
+            let len = run(0.0, rise, rate * side).expect("the heading reaches it");
+            assert!((len - 0.01).abs() < 1e-15, "{len}");
+        }
+    }
+
+    /// **"Never reaches" is said only where it is shown**: the line behind
+    /// the pen, or farther off than two points of the box can be. At the
+    /// box's edge it is undecided, and a line parallel to the heading is met
+    /// nowhere.
+    #[test]
+    fn unreached_is_shown_and_the_boxs_edge_is_undecided() {
+        assert_eq!(run(0.0, 1.0, -0.5), Err(TraceStepFault::Unreached));
+        assert_eq!(run(0.0, 1.0, 0.0), Err(TraceStepFault::Unreached));
+        let edge = diagonal();
+        assert_eq!(run(0.0, edge + 1.0, 1.0), Err(TraceStepFault::Unreached));
+        let in_band = edge + 0.5 * (edges().0 + edges().1);
+        let near = run(0.0, in_band, 1.0);
+        assert!(
+            matches!(near, Err(TraceStepFault::ReachUndecided(_))),
+            "{near:?}"
+        );
+        // Behind the pen, the edge does not matter.
+        assert_eq!(run(0.0, in_band, -1.0), Err(TraceStepFault::Unreached));
+        assert!(run(0.0, edge - 1.0, 1.0).is_ok());
+    }
+
+    /// **A pen on the coordinate has no piece to run**, whatever the
+    /// heading, and one in the band of it is undecided.
+    #[test]
+    fn a_pen_on_the_coordinate_refuses_as_that() {
+        for rate in [1.0, 0.5, 0.0] {
+            assert_eq!(run(1.0, 1.0, rate), Err(TraceStepFault::OnCoordinate));
+            let near = run(0.0, 0.5 * (edges().0 + edges().1), rate);
+            assert!(
+                matches!(near, Err(TraceStepFault::ReachUndecided(_))),
+                "{near:?}"
+            );
+        }
+    }
+
+    /// **A place that rounding moves past ε is refused**: the piece's
+    /// length over the rate, or a coordinate far from the sketch's origin
+    /// over it, past the run's rounding reach.
+    #[test]
+    fn a_place_past_the_rounding_reach_is_refused() {
+        let reach = Tol::witness().rounding_reach().get();
+        let len = 1000.0;
+        for (over, built) in [(2.0, false), (0.5, true)] {
+            let rate = len / (over * reach);
+            assert_eq!(run(0.0, len * rate, rate).is_ok(), built, "{over}");
+            let far = run(len, len + 100.0 * rate, rate);
+            assert_eq!(far.is_ok(), built, "{over}: {far:?}");
+            if !built {
+                assert_eq!(run(0.0, len * rate, rate), Err(TraceStepFault::Shallow));
+                assert_eq!(far, Err(TraceStepFault::Shallow));
+            }
+        }
     }
 }

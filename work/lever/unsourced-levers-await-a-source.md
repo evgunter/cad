@@ -213,3 +213,17 @@ off, is met 40·r along, and was shown to be missed.
 - `boolean::trace` is off the list in family 3: its `ray_crossings` and
   line piece read the run's cover before this change, and `plane_misses`
   held its last pin.
+
+## A written coordinate is met over the box (2026-12-25, `lever/plane-misses`)
+
+Family 3's last `editor-core` `trace` site is re-posed. `reach` held a
+heading's rate across a coordinate's line at the distance to that line,
+so a leg 0.1 m long and rising 10 µm was told that its heading never
+reaches the coordinate.
+
+- **What it reads now**: the pen's distance from the line; by how much
+  the line is farther off than the box's diagonal along the heading; and
+  the place where they meet, held to the run's rounding reach. The rate
+  is no verdict of its own.
+- **The count.** `Unsourced lever` markers under `crates` go from 21 to
+  20, by the same `grep`.

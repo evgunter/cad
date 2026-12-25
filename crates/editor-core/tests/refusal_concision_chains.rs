@@ -915,7 +915,7 @@ mod kernel {
         /// `TraceStepFault`'s arms, for the `Trace/` rows.
         pub(super) const TRACE_STEP_FAULT: TraceStepFault = [
             Undrawn, Unevaluated, NoSuchFace, NoPen, NoHeading, NotARun, OffTrace, NoTrace, NoSuchCrossing,
-            NoTangent, Unreached, Carrier, Uncovered,
+            NoTangent, Unreached, OnCoordinate, Shallow, ReachUndecided, Carrier, Uncovered,
         ];
     }
 
@@ -6022,6 +6022,9 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
         ),
         ("NoTangent", F::NoTangent),
         ("Unreached", F::Unreached),
+        ("OnCoordinate", F::OnCoordinate),
+        ("Shallow", F::Shallow),
+        ("ReachUndecided", F::ReachUndecided(diag())),
         (
             "Carrier/Unsupported",
             F::Carrier(TraceFault::Unsupported {

@@ -464,6 +464,42 @@ fn a_free_profile_runs_to_a_written_coordinate() {
     }
 }
 
+/// **A nearly level leg runs to a written height**, and ends where the
+/// same corner typed as a point does: 1 cm long, its rise so small that
+/// the heading's lean over it is under ε.
+#[test]
+fn a_nearly_level_leg_runs_to_a_written_height() {
+    let slope = (Tol::witness().eps() / 0.02).sqrt();
+    let rise = 0.01 * slope;
+    let ends = [
+        ProgramTarget::AtY(len(rise)),
+        ProgramTarget::Point(len2([0.01, rise])),
+    ]
+    .map(|target| {
+        let doc = ProfileDoc::empty_derived("s6c_level_leg", Tol::witness());
+        let (doc, profile) = fixture::insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::Toward {
+                        dx: scl(1.0),
+                        dy: scl(slope),
+                    },
+                    ProgramStep::LineTo(target),
+                    ProgramStep::LineTo(ProgramTarget::Point(len2([0.005, 0.01]))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        swept_max(doc, profile, 0)
+    });
+    near(ends[0], 0.01, "the leg ends 1 cm along");
+    near(ends[0], ends[1], "where the typed corner is");
+}
+
 /// **A loft's first section may be drawn; a later one may not**: a
 /// loft from a boss drawn on the cylinder's top, its frame turned so
 /// sketch `x` runs along world `y` and sketch `y` along world `-x`,
@@ -820,6 +856,17 @@ fn a_step_reading_a_trace_refuses_typed() {
             F::Unreached,
         ),
         (
+            "a coordinate the pen already stands on",
+            closing(vec![
+                at(),
+                toward(0.0, 1.0),
+                ProgramStep::LineTo(ProgramTarget::AtY(len(BACK))),
+            ]),
+            2,
+            None,
+            F::OnCoordinate,
+        ),
+        (
             "a line grazing the cylinder",
             closing(vec![
                 ProgramStep::At(len2([RADIUS, BACK])),
@@ -1054,27 +1101,28 @@ fn the_carrier_and_the_band_refuse_typed() {
         "the base is under the piece, the top off its plane"
     );
 
-    // The band: a heading whose `x` part, over the reach, lands between
-    // ε and K·ε.
+    // A heading leaning a few ε toward a line one reach off meets it far
+    // past the box; one that meets it at the box's edge is in the band.
     let tol = Tol::witness();
-    let lean = tol.eps() * (1.0 + tol.k()) / 2.0;
-    let scene = traced_boss(
-        RADIUS,
-        None,
-        home(vec![
-            ProgramStep::At(len2([0.0, BACK])),
-            toward(lean, 1.0),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
-        ]),
-    );
-    let refusal = trace_refusal(&eval(&scene.doc), scene.footprint);
-    assert!(
-        matches!(
-            (refusal.step, refusal.face, &refusal.fault),
-            (2, None, TraceStepFault::Carrier(TraceFault::Escalated(_)))
-        ),
-        "{refusal}"
-    );
+    let mid = tol.eps() * (1.0 + tol.k()) / 2.0;
+    let run_across = |lean: f64| {
+        let scene = traced_boss(
+            RADIUS,
+            None,
+            home(vec![
+                ProgramStep::At(len2([0.0, BACK])),
+                toward(lean, 1.0),
+                ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
+            ]),
+        );
+        let refusal = trace_refusal(&eval(&scene.doc), scene.footprint);
+        assert_eq!((refusal.step, refusal.face), (2, None), "{refusal}");
+        refusal.fault
+    };
+    assert_eq!(run_across(mid), TraceStepFault::Unreached);
+    let sine = (REACH - mid) / geom_core::tolerance::SESSION_BOX_DIAGONAL;
+    let edge = run_across(sine / (1.0 - sine * sine).sqrt());
+    assert!(matches!(edge, TraceStepFault::ReachUndecided(_)), "{edge}");
 
     // No closed form: a loft twisted a half radian has spline walls.
     let doc = ProfileDoc::empty_derived("s6c_twisted", Tol::witness());
