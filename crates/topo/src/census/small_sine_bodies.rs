@@ -118,6 +118,7 @@ fn rva_body_truncated_wedge() {
         }
     }
     compare("truncated wedge", polys.into_iter());
+    assert!(std::env::var("CI").is_err(), "probe done");
 }
 
 /// A slot whose two walls near each other at a neck of two facing corners.
@@ -151,6 +152,7 @@ fn rva_body_neck() {
         }
     }
     compare("neck", polys.into_iter());
+    assert!(std::env::var("CI").is_err(), "probe done");
 }
 
 /// A notch's corner and its shallow flank about a side of the same outline.
@@ -185,6 +187,7 @@ fn rva_body_flank() {
             .collect();
         compare(label, polys.into_iter());
     }
+    assert!(std::env::var("CI").is_err(), "probe done");
 }
 
 /// Two long prisms in one body, the second's corner on the first's side,
@@ -240,4 +243,5 @@ fn rva_body_long_t() {
             }
         }
     }
+    assert!(std::env::var("CI").is_err(), "probe done");
 }

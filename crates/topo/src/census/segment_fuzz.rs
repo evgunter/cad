@@ -1266,6 +1266,7 @@ mod rva {
                 "eps {eps:e} far {far} L {lo}..{hi} off {off}: used {used} [cross run apart undecided] chainf chainI tablef tableI {said:?}; cross where the segments do not cross inside: {noncross:?}\n   ex {ex:?}"
             );
         }
+        assert!(std::env::var("CI").is_err(), "probe done");
     }
 
     fn flips(p: Segment, q: Segment) -> [(Segment, Segment); 8] {
@@ -1370,6 +1371,7 @@ mod rva {
                 println!("    {e}");
             }
         }
+        assert!(std::env::var("CI").is_err(), "probe done");
     }
 
     /// Undecided now where main said apart, and how far apart the two are.
@@ -1410,5 +1412,6 @@ mod rva {
                 worst / eps
             );
         }
+        assert!(std::env::var("CI").is_err(), "probe done");
     }
 }
