@@ -117,42 +117,35 @@ and a no offers one, which has to come to the meeting already found.
   not move, so no piece's reach straddles ε. Its `line_patch` row does not count
   a member that refuses.
 
-## The door, proposed
+## The door, built (`attempts/one-sided-door`)
 
-**Make the caller say what a straddle means**, and let the type do the rest.
-`one_sided` and `prove_one_sided` hand back an `OneSided` that is asked by one
-of two methods, and `shows*` goes private:
+`OneSided` is asked by one of two methods (`crates/geom-core/src/k_stats.rs`):
 
-- `prunes(why)`: the long road finds the same. As today: a straddle leaves
-  nothing. `why` argues (a) and (b) away, where today it says what follows.
-- `answers()`: shown, it is an answer or a stop of its own. A straddle, an
-  enclosure that reaches a shown side and another, goes on the record at once,
-  and the leaf splits. A reading that no member shows leaves nothing, as today.
+- `prunes(by, why)`: the longer road finds the same, and a straddle leaves
+  nothing. `why` says that it is a proof, or names the draw.
+- `answers(by)`: the shown test is an answer or a stop of its own, and a reading
+  that some member of the box could show goes on the record.
+  `answers_among(by, parted)` is the same for a search that asks it at every
+  piece, which leaves one.
 
-`Cull` is the third case, a straddle that a later answer clears. It keeps
-`rests`, and `answers_unless(later)` could be its one spelling.
-`first_road` goes, and its callers use the same two.
+**Turned to an answer**: `walk_kept`'s reach alone. **Every other site prunes**,
+and three of them by a draw and no proof: `line_patch`'s cut,
+`edge_gap::start`'s near end, and an edge not shown inside its end
+(`solid_contain::Waiting`).
 
-**Why at the reading and not at the return**: a caller that forgets to put a
-reading back is the fault found here, twice. A caller that calls the wrong one
-of two methods has written down the claim that is wrong.
+**`edge_gap::start` ends a member's ray where its box's goes on**, 1,040 times in
+a draw of 589 boxes that answered. Another ray read each member's side, so none
+refused.
 
-**The cost, estimated and not built.** Lines: about 60 in `k_stats`, one or two
-at each of the 28 call sites and `first_road`'s 11, and rows for the two kinds.
-Leaves: at most the boxes that straddle at a site made `answers`: today
-`passes`, `is_whole`, `walk_kept`'s reach and `EndOff`. For `is_whole` that is
-two segments within a few ε of one line; for `walk_kept` a piece whose reach
-crosses ε, and only where the point is also within 11 ε. **Not measured**: the
-corpus and the pinned drives have to be counted before and after.
+**What a wrong `prunes` costs is not caught by the type.** It is a claim that a
+reader can check, and that a draw at boxes that straddle the test can refute.
 
-**What it does not do**: it cannot check that a `prunes` is true. The harness
-can (`test_support::members`), so each `prunes` whose reason is not a proof
-should have a draw beside it, at boxes that straddle the test.
+## Left
 
-**Beside the ladders lane's note** (a frame remembers that a one-sided test in it
-was undecided, and a ladder over a box does not answer past such a rung). The
-four unsafe sites, `passes`, `is_whole`, `walk_kept`'s reach and `EndOff`, are
-each **a single road**: the answer comes from the frame that holds the test, and
-no ladder passes it. The note reaches none of them. No ladder is found unsafe
-here, and that lane met no rung that held one in 2,440. So the type at the call
-is the cure, and the smaller one; the note would guard ladders to come.
+- `curved_edges::passes`, on PR 11018, which takes `answers`. `shows` and
+  `shows_positive` are public for it alone, and go private with it.
+- `is_whole` in the line-line arm, which PR 10980 mends, with `beside`.
+- `first_road` and its other ten callers, `EndOff` among them: the next PR, and
+  `a-second-one-sided-door-in-the-pair-poses-drops-the-reading-that-tells-one-line-from-two`.
+- A row for the door beside PR 11053's ladders, once both are in: a reading that
+  `answers` leaves blocks a rung that a ladder keeps.

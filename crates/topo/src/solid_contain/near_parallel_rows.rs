@@ -439,3 +439,62 @@ fn a_start_straddling_an_edge_it_may_meet_ends_the_ray_unsettled() {
         other => panic!("{other:?}"),
     }
 }
+
+/// **A point's side over a box is every member's, where its first ray starts
+/// about the passage of an edge it runs nearly along**: its start from inside
+/// the band of the edge to past it, and before the passage, in it and after. A
+/// member's ray that starts in the passage ends unsettled where its box's may go
+/// on ([`edge_gap::start`]), since the gap is enclosed too widely there to be
+/// told from the band. Another of its rays then has to read the side: a member
+/// that none served would refuse inside a box that answers.
+///
+/// Drawn at 1,500 boxes on 2026-12-25, at ε 1e-9: 589 answered, the members'
+/// rays ended there 1,040 times, and no member refused, answered otherwise or
+/// left another record.
+#[test]
+fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
+    use geom_core::Interval;
+    use geom_core::test_support::members::{Draw, Tally, trial};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let mut draw = Draw(0x0a0d_1801);
+    let mut tally = Tally::default();
+    for _ in 0..300 {
+        let mut lean =
+            || draw.pick(&[-1.0, 1.0]) * draw.pick(&[1e-18, 3e-18, 1e-17, 3e-17, 1e-16]) / eps;
+        let lean = (lean(), lean());
+        let width = 1e-16 / lean.0.abs().max(lean.1.abs());
+        let off = draw.pick(&[3.0, 9.0, 10.5, 11.0, 12.0, 14.0, 20.0]) * eps;
+        // Square to the lean, so that the two lines come closest where the start is.
+        let about = lean.1.atan2(lean.0) + draw.pick(&[-1.0, 1.0]) * core::f64::consts::FRAC_PI_2;
+        let (turn, [x, y, z]) = beside_the_edge(lean, (0.4, off, about));
+        let back = draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.0, 5.0, 10.0, 11.0, 20.0]) * eps
+            + draw.pick(&[-1.0, -0.3, 0.0, 0.3, 1.0]) * width;
+        let x = x + 1.5 - back;
+        let half = draw.pick(&[0.3, 3.0]) * eps;
+        fn read<T: Decide + crate::props::AtRestPolicy>(
+            body: &Body<T>,
+            q: Point3<T>,
+        ) -> Option<SolidContainment> {
+            let tol = Tol::witness();
+            let sel = SolidFaces::of_body(body).ok()?;
+            point_in_solid_faces(&sel, q, Band::linear(tol).unwrap(), tol).ok()
+        }
+        let at = |p| Point3::new(x + p, y, z);
+        let member = ell(MIDDLE, turn, tol);
+        let over = ell(MIDDLE.map(Interval::from_f64), turn, tol);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let c = Interval::from_f64;
+                read(&over, Point3::new(c(x) + p, c(y), c(z)))
+            },
+            |p| read(&member, at(p)),
+            || format!("lean {lean:?} off {off:e} about {about} back {back:e} ±{half:e}"),
+        );
+    }
+    // At 1e-6 the prism's planes are parallel to these rays, and few boxes answer.
+    tally.holds("a start about an edge's passage", 1);
+}

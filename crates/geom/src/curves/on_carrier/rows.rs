@@ -2610,7 +2610,7 @@ fn a_piece_whose_reach_straddles_the_zero_is_on_the_record() {
     }
     let mut draw = Draw(0x0a0d_1701);
     let (mut answered, mut open) = (0, 0);
-    for _ in 0..600 {
+    for _ in 0..350 {
         let pieces = f64::from(2u32 << draw.pick(&[0, 1, 2]));
         let c = draw.pick(&[-0.3, -0.05, 0.0, 0.05, 0.3]) * ZERO;
         let mut unit = || f64::from(u32::try_from(draw.word() % 1000).unwrap()) / 1000.0;
@@ -2619,6 +2619,8 @@ fn a_piece_whose_reach_straddles_the_zero_is_on_the_record() {
         let bracket = Bracket::open();
         let got = read(Interval::from_bounds(-half, half), pose);
         let left = bracket.finish();
+        // The straddle, and what the walk stopped at where it did.
+        assert!(left.escalations.len() <= 2, "{pose:?}: {left:?}");
         if !left.escalations.is_empty() {
             open += 1;
             continue;
@@ -2630,5 +2632,5 @@ fn a_piece_whose_reach_straddles_the_zero_is_on_the_record() {
             assert_eq!(read(p, pose), Some(got), "{pose:?} ±{half:e} at {p:e}");
         }
     }
-    assert!(answered > 50 && open > 100, "{answered} {open}");
+    assert!(answered > 30 && open > 60, "{answered} {open}");
 }

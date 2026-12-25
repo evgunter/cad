@@ -190,6 +190,38 @@ fn a_test_that_answers_leaves_what_parts_the_boxs_members() {
     assert_eq!(answered(poisoned, b, Positive), (None, 1));
 }
 
+/// **A search that asks such a test of many pieces leaves one reading for
+/// them**, the first that parts the box's members, and none where none does.
+/// Red where each piece leaves its own, or where an undecided reading that no
+/// member shows is kept.
+#[test]
+fn a_test_that_answers_among_many_leaves_one() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let search = |pieces: &[(f64, f64)]| {
+        let bracket = Bracket::open();
+        let mut parted = Wanting::default();
+        for &(lo, hi) in pieces {
+            let m = Margin::of(Interval::from_bounds(lo, hi));
+            let read = one_sided(Asked::OneSided, m, b, "a row's own");
+            let got = read.answers_among(ShownBy::Positive, &mut parted);
+            assert_eq!(got.is_some(), lo >= b.escalate());
+        }
+        let _ = parted.rests();
+        let left = bracket.finish().escalations;
+        left.iter().map(|e| e.source.margin).collect::<Vec<_>>()
+    };
+    let parts = |hi: f64| (mid, hi);
+    let first = search(&[parts(1.0)]);
+    assert_eq!(first.len(), 1);
+    let in_band = (mid, mid);
+    assert_eq!(search(&[in_band, (1.0, 2.0), (-2.0, -1.0)]), []);
+    assert_eq!(
+        search(&[in_band, parts(1.0), parts(2.0), parts(3.0)]),
+        first
+    );
+}
+
 /// **A reading under an `f64` bound goes on the record wherever it is
 /// undecided over a box**, since its members' own bounds are less: 13.1 zeros
 /// less 4 lies in the band, and a member with no bound to take off is past it.

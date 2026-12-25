@@ -4003,15 +4003,31 @@ impl OneSided {
     /// one reading: [`Self::prunes`] by the first, then this by the second.
     #[must_use]
     pub fn answers(self, by: ShownBy) -> Option<Sign> {
-        match self.read {
-            Ok(decided) => Some(decided.sign).filter(|&sign| by.holds(sign)),
-            Err(open) => {
-                if self.over_a_box && (self.under_a_bound || by.reached(&open)) {
-                    relog(&self.recorded);
-                }
-                None
-            }
+        if self.parts(by) {
+            relog(&self.recorded);
         }
+        self.shows().filter(|&sign| by.holds(sign))
+    }
+
+    /// **[`Self::answers`] of a test that a search asks of each piece**: a
+    /// reading that it would leave goes into `parted`, and the search leaves one
+    /// for them all where it ends ([`Wanting::rests`]). A box may straddle the
+    /// test at thousands of pieces, and one says that its members part.
+    #[must_use]
+    pub fn answers_among(&self, by: ShownBy, parted: &mut Wanting) -> Option<Sign> {
+        if self.parts(by) {
+            parted.note(self);
+        }
+        self.shows().filter(|&sign| by.holds(sign))
+    }
+
+    /// Whether the reading is undecided over a box that may hold a member which
+    /// shows the test.
+    fn parts(&self, by: ShownBy) -> bool {
+        self.over_a_box
+            && self
+                .undecided()
+                .is_some_and(|open| self.under_a_bound || by.reached(&open))
     }
 
     /// The sign the test shows, `None` where it is undecided.

@@ -1780,6 +1780,8 @@ impl<T: Decide> Curve3<T> {
             Clear::Point => (CarrierRead::PieceClear, None),
             Clear::Ball(radius) => (CarrierRead::PieceClearBy, Some(radius)),
         };
+        // The reaches that some members stop at and the box does not.
+        let mut parted = Wanting::default();
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
                 let floor = p.gap - p.reach;
@@ -1806,12 +1808,13 @@ impl<T: Decide> Curve3<T> {
                 // The walk stops on a reach within the band, and one that is not
                 // shown so is halved, which may clear it: a box that straddles
                 // holds members that stop where it goes on.
-                if reach.answers(ShownBy::NonPositive).is_some() {
+                if (reach.answers_among(ShownBy::NonPositive, &mut parted)).is_some() {
                     return PieceStep::Stop((p, clear));
                 }
                 PieceStep::HalveWanting(want)
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
+        let _ = parted.rests();
         Ok(match near {
             Some((piece, clear)) => (Clearance::Near(clear.rests()), Some(kept(piece))),
             None => {

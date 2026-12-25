@@ -187,12 +187,11 @@ pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
         return Start::Behind;
     }
     let near = behind(ray, lo, rows, band);
-    // A member's ray ends on this where its box's goes on, and none does: one
-    // whose start lies in a passage that comes within the band of the edge has
-    // its start within the band of the edge, and the start is decided clear of
-    // both its faces before a ray is cast.
-    let clear = "a proof: no member that a ray is cast for starts in a passage it is ended on";
-    if near.prunes(ShownBy::Negative, clear).is_some() {
+    // A member's ray may end on this where its box's goes on. It is set aside,
+    // and the member's next ray reads the point's one side.
+    let another = "no proof: a member whose ray ends here has others, and none was seen to refuse in \
+                   `a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do`";
+    if near.prunes(ShownBy::Negative, another).is_some() {
         Start::Straddles
     } else {
         Start::Ahead(near)
