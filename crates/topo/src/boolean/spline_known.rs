@@ -249,9 +249,14 @@ fn whole_sides<T: Decide + AtRestPolicy>(walls: [&Surface<T>; 2], band: Band) ->
 /// length**: the side of `other`'s chart that it is, with the image of
 /// `own`'s own curve along it on each wall, certified there as an edge's is
 /// ([`geom_brep::certify_side_row`]). `None` where the pick shows it along
-/// no side of `other`'s, or either certificate refuses: nothing but the
-/// certificates says that the walls share the side, so one that is not
-/// certified is not handed in, and the edges along it are asked.
+/// no side of `other`'s, or either certificate refuses. A refusal in band,
+/// or of a bound not read, is one with a side read off the wall: nothing
+/// but the certificates says that the walls share the side, so what is not
+/// certified is not handed in, and the edges along it are asked, whose own
+/// refusals are the boolean's finding.
+///
+/// On a wall narrower than ε either side may be the one picked: both are
+/// within ε of `own`'s, and the certificate is of the one named.
 fn whole_side<T: Decide>(
     own: &Surface<T>,
     side: ChartSide,
