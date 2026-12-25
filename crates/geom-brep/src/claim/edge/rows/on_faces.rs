@@ -888,3 +888,70 @@ fn cuts_read_their_side(pairs: &[(f64, f64, f64)]) {
         }
     }
 }
+
+/// **The rims of two shafts that touch along a line, cut at two slopes**:
+/// the cuts cross on the line, and the rims leave it on either shaft's wall
+/// with the steeper on its own side, whichever of the two is the steeper.
+/// The walls part from each other farther out, where a rim's point stands
+/// over the other wall's more than beside it.
+#[test]
+fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
+    let touch = Point3::new(2.0, 0.0, 0.0);
+    // A cut `z = y·tan t` of the shaft of radius `r` reaching the touch.
+    let rim = |r: f64, t: f64, way: f64| {
+        let (axis, along) = (
+            Vec3::new(0.0, -t.sin(), t.cos()),
+            Vec3::new(0.0, t.cos(), t.sin()),
+        );
+        let frame = geom::Frame::new(touch - Vec3::unit_x() * r, axis * way, along * way);
+        // The frame's seam is a quarter turn on from the touch.
+        let conic = geom::Ellipse::new(frame, Size::fixture(r / t.cos()), Size::fixture(r));
+        EdgeRun {
+            carrier: Curve3::Ellipse(conic),
+            params: (-core::f64::consts::FRAC_PI_2, 0.0),
+            from: SpanEnd::Start,
+        }
+    };
+    let slopes = [-0.4_f64, -0.3, 0.0, 0.2, 0.3, 0.45, 0.5, 0.6, 1.0];
+    for (small, big) in [(1.0, 2.0), (0.3, 2.0), (1.0, 1.2)] {
+        for a in slopes {
+            for b in slopes.into_iter().filter(|b| (a - b).abs() > 1e-3) {
+                for way in [1.0, -1.0] {
+                    let (first, second) = (rim(small, a, way), rim(big, b, way));
+                    for r in [small, big] {
+                        let wall = Surface::Cylinder {
+                            frame: geom::Frame::new(
+                                touch - Vec3::unit_x() * r,
+                                Vec3::unit_z(),
+                                Vec3::unit_x(),
+                            ),
+                            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+                        };
+                        let what = format!(
+                            "radii {small} and {big} cut at {a} and {b}, toward {way}, on the \
+                             wall of {r}"
+                        );
+                        let want = if a > b {
+                            NonzeroSign::Positive
+                        } else {
+                            NonzeroSign::Negative
+                        };
+                        for (x, y, want) in
+                            [(&first, &second, want), (&second, &first, want.flip())]
+                        {
+                            match read_on(&wall, Vec3::unit_x(), x, y) {
+                                Ok(EdgeSide::Clear(clear)) => {
+                                    assert_eq!(clear.side(), want, "{what}");
+                                }
+                                // 60° or more apart, the directions order
+                                // them.
+                                Ok(EdgeSide::Apart) if (a - b).abs() > 1.04 => {}
+                                got => panic!("{what}: {got:?}"),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

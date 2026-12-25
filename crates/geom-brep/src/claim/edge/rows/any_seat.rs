@@ -630,12 +630,20 @@ fn a_side_read_is_the_side_from_any_seat() {
                         known.floor()
                     ));
                 }
-                let sign = if clear.side() == NonzeroSign::Positive {
+                // The known point is the read edge's: the tip of a crease in
+                // it stands farther off the other than any point of that one
+                // stands off it.
+                let reads_first = known.against().params == b.params;
+                let sign = if (clear.side() == NonzeroSign::Positive) == reads_first {
                     1.0
                 } else {
                     -1.0
                 };
-                let read = followed(&a, &b, seat.n());
+                let read = if reads_first {
+                    followed(&a, &b, seat.n())
+                } else {
+                    followed(&b, &a, seat.n())
+                };
                 let upto = read.iter().position(|r| r.1.abs() > 10.0 * zero);
                 let worst = read[..upto.unwrap_or(read.len())]
                     .iter()

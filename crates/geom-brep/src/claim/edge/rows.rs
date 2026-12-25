@@ -12,6 +12,7 @@ use test_utils::fuzz;
 use super::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side};
 use crate::curve_pair::SpanEnd;
 
+mod along_a_conic;
 mod any_seat;
 mod in_one_plane;
 mod on_faces;

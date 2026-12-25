@@ -96,6 +96,7 @@ use crate::curve_face::carrier_distance::{
     Departed, DepartureRefusal, bend_over, departed, distance, half_length, most_off_both,
     off_the_other_way, piece_curl, reach, signed_range, speeds_over, walls,
 };
+use crate::curve_face::composite::off_conic;
 use crate::curve_pair::{Span, SpanEnd};
 use crate::extent::Reach;
 use crate::implicit::implicit_outward_normal;
@@ -442,6 +443,11 @@ pub fn edge_side<T: crate::ScalarLanes>(
     // worth of pieces.
     let stated = stated_apart(&values[roles.0], &values[roles.1])
         .filter(|&(_, most)| at_least(band.zero_width().at(), most));
+    let stated = stated.or_else(|| {
+        let (traced, held) = off_its_conic(&values, face, band)?;
+        roles = traced;
+        Some(held)
+    });
     // A plane that holds both and is not the face's is read by itself: it is
     // an ellipse's one wall, which the other then keeps to, and a spline's
     // crossings with a plane it lies in are not read.
@@ -1339,8 +1345,28 @@ fn by_wall<T: crate::ScalarLanes>(
     // counted.
     let clears = band.escalate_width().at::<T::Value>();
     let past = |t| off(t).is_some_and(|off| at_least(off.abs(), clears));
+    // How far a point stands to the left of its foot. An edge that leaves the
+    // face may stand off the wall one way and to the edge's other side, which
+    // the wall's sine does not tell.
+    let beside = |at| {
+        let q = on.carrier.eval(at);
+        let foot = read.foot(q);
+        read.normals.beside(q, &foot, length).ok_or(Unread::Wall)
+    };
+    // Whether the known point stands to the side of its foot that the wall
+    // tells. Two edges on two faces that touch part along the normal farther
+    // out, and a nearer point tells.
+    let agrees = |at| match sided {
+        None => Ok(()),
+        Some(sided) => {
+            let off = off(at).ok_or(Unread::Wall)?;
+            at_least(beside(at)? * off * sided.unit(), T::Value::zero())
+                .then_some(())
+                .ok_or(Unread::Wall)
+        }
+    };
     let mut halvings = 0;
-    while let Err(why) = read.beside_to(at, sided) {
+    while let Err(why) = read.beside_to(at, sided).and_then(|()| agrees(at)) {
         at = geom::mid_param(start, at);
         halvings += 1;
         if halvings > HALVINGS || !past(at) {
@@ -1384,23 +1410,12 @@ fn by_wall<T: crate::ScalarLanes>(
         let run = ascending((near, start));
         one_sided(from_edge(run, Some(above)).map_err(unread)?, band)?;
     }
-    // How far the known point stands to the left of its foot. An edge that
-    // leaves the face may stand off the wall one way and to the edge's other
-    // side, which the wall's sine does not tell.
-    let beside = || {
-        let q = on.carrier.eval(at);
-        let foot = read.foot(q);
-        read.normals.beside(q, &foot, length).ok_or(Unread::Wall)
-    };
     let (stands, margin) = match (sided, leant) {
         (Some(sided), _) => {
             let side = match sided {
                 NonzeroSign::Positive => above,
                 NonzeroSign::Negative => above.flip(),
             };
-            if !at_least(beside()? * side.unit::<T::Value>(), T::Value::zero()) {
-                return Err(Unread::Wall.into());
-            }
             (Stood::Beside(side), margin)
         }
         (None, Some(leant)) => {
@@ -1408,7 +1423,7 @@ fn by_wall<T: crate::ScalarLanes>(
             (Stood::Beside(side), margin)
         }
         (None, None) => {
-            over(beside()?, band)?;
+            over(beside(at)?, band)?;
             (Stood::Over, margin)
         }
     };
@@ -1530,6 +1545,43 @@ fn stated_apart<V: Decide>(part: &EdgeRun<V>, against: &EdgeRun<V>) -> Option<(u
         && ta.same_value(tb)
         && part.carrier.same_content(&against.carrier);
     one.then(|| (upto, V::zero()))
+}
+
+/// **A spline that runs along a conic**: the pair to read, the spline
+/// first, and the share of it beside the conic with the most it stands off
+/// ([`off_conic`]). `None` for any other pair, and where that is past the
+/// band's zero or the spline is not shown to run on along the conic
+/// ([`Walled::beside_to`]).
+fn off_its_conic<T: crate::ScalarLanes>(
+    edges: &[EdgeRun<T::Value>; 2],
+    face: FaceAt<'_, T>,
+    band: Band,
+) -> Option<((usize, usize), (u64, T::Value))> {
+    let (roles, net, conic) = [(0, 1), (1, 0)].into_iter().find_map(|(read, on)| {
+        let Curve3::Nurbs(net) = &edges[read].carrier else {
+            return None;
+        };
+        edges[on].carrier.conic()?;
+        Some(((read, on), net, &edges[on].carrier))
+    })?;
+    let (spline, against) = (&edges[roles.0], &edges[roles.1]);
+    let upto = beside(spline, against, band);
+    let part = spline.cut(upto);
+    let most = off_conic(net, ascending(part.params), conic)?;
+    if !at_least(band.zero_width().at(), most) {
+        return None;
+    }
+    let length = T::Value::integer(2) * half_length(&part.carrier, part.params);
+    let along = Walled {
+        part: &part,
+        against,
+        // Read for a side alone, and none is asked.
+        wall: &face.surface.value_view(),
+        normals: Normals::of(face, against.start(), length)?,
+        band,
+    };
+    along.beside_to(part.outward().1, None).ok()?;
+    Some((roles, (upto, most)))
 }
 
 /// Two edges in one plane, the first read against the second.
