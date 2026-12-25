@@ -2,10 +2,12 @@
 id: a-ball-cull-stays-open-where-a-walk-finds-the-touch-it-could-not-clear
 kind: issue
 title: The ball cull stays open beside a walk that refuses a window about a touch, so a rod with a bell certifies over no box
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-25
+pr: 11083
 ---
 
 **The document.** A rod of radius 1 and length `L = 2 ± h`, unioned with a 60° flare of tube radius
@@ -26,8 +28,12 @@ surface, since then no member was culled. Here the walk refuses a window about t
 that leaves an answer with no meeting; at the span's end, a refusal that `departure` reads past. Neither
 hands the cull a point.
 
-**A lead, not tried.** The walk has such a point: it read the residual at its cuts about the touch, and
-some read zero. A conic with a point within the band's zero of the surface stands within `Kε` of it, so
-no member was culled. The window could say so.
+**What closed it.** The walk says whether it read a cut at zero (`half_angle::ReadPast::touched`), a
+reading decided over the box. Such a cut puts a point of the conic within twice the band's zero of the
+surface, short of the `Kε` that a cull shows, so no member was culled and `Cull::settle` leaves nothing.
+It says that a point of the whole conic is on the surface, not that the pair meets on the span.
 
-**Closes when** the document leaves no `Clearance` open.
+The document leaves no `Clearance` open at any of the three `h`, nor at 1e-8. It still certifies over no
+box: the signs of `HarmonicCrest` part between the lanes
+(`which-conic-is-read-across-the-other-parts-a-box-from-its-members`), and at 1e-3
+`topo::SeparatingRead::Gap` stays open twice.

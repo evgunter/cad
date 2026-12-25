@@ -1587,7 +1587,18 @@ impl<T: Decide> ArcFloor<'_, T> {
     /// Whether `clear` decides the floor clear: the cover's nearest
     /// distance, or else every piece of its arc's.
     pub(crate) fn clears(self, clear: impl Fn(T) -> bool) -> bool {
-        clear(self.near) || self.pieces.is_some_and(|pieces| pieces.clear(clear))
+        self.reads_clear(clear) == Some(true)
+    }
+
+    /// [`Self::clears`], and where it does not whether the arc was read:
+    /// `Some(false)` where `clear` stopped at the arc, and `None` where its
+    /// pieces ran out of budget, those not reached being unread.
+    pub(crate) fn reads_clear(self, clear: impl Fn(T) -> bool) -> Option<bool> {
+        if clear(self.near) {
+            return Some(true);
+        }
+        self.pieces
+            .map_or(Some(false), |pieces| pieces.clear(clear))
     }
 
     /// [`Self::clears`], each decision on the row of `rows` its reading
@@ -1631,9 +1642,10 @@ impl<T: Decide> ArcPieces<'_, T> {
     /// budget. Unlike [`geom::Curve3::clear_by`], which decides on its own
     /// logged row at the band and stops on a piece whose reach falls
     /// within it, this decides on the caller's lever and stops on the
-    /// first middle point that lever does not clear.
-    fn clear(self, clear: impl Fn(T) -> bool) -> bool {
-        matches!(self.walk(clear), Ok(None))
+    /// first middle point that lever does not clear. `None` where the
+    /// budget ran out.
+    fn clear(self, clear: impl Fn(T) -> bool) -> Option<bool> {
+        self.walk(clear).ok().map(|stopped| stopped.is_none())
     }
 
     /// The walk [`Self::clear`] reads: `Ok(None)` where every piece
