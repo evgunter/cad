@@ -1,0 +1,462 @@
+diff --git a/crates/topo/src/census/curved.rs b/crates/topo/src/census/curved.rs
+index 2ffd802bc4..e4cd055248 100644
+--- a/crates/topo/src/census/curved.rs
++++ b/crates/topo/src/census/curved.rs
+@@ -645,9 +645,65 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
+     };
+     let runs: Vec<_> = runs.iter().map(|r| (span(body, r), r.ends)).collect();
+     // One left undecided is not known to be covered.
++    if mutant("old") {
++        return sorted_cover((span(body, &own), own.ends), &runs, band);
++    }
+     runs_cover((span(body, &own), own.ends), &runs, band).unwrap_or(false)
+ }
+ 
++/// PROBE: `CAD_MUT` names one mutant of [`runs_cover`].
++fn mutant(name: &str) -> bool {
++    std::env::var("CAD_MUT").is_ok_and(|m| m == name)
++}
++
++/// PROBE: the reading at 01522054ca, which sorts by a pick.
++fn sorted_cover<T: geom::StoresFoot>(
++    own: HeldSpan<'_, T>,
++    runs: &[HeldSpan<'_, T>],
++    band: Band,
++) -> bool {
++    use geom_core::k_stats::{Pick, steer};
++    let (o0, o1) = own.0.params();
++    let mut places = Vec::new();
++    for &run in runs {
++        let (o, r) = joined(own, run, band);
++        let mid = |s: &Span<'_, T>| geom::mid_param(s.params().0, s.params().1);
++        for (t, p) in o.ends() {
++            match r.contact(p, mid(&r), band) {
++                Ok(Some(_)) => places.push(t),
++                Ok(None) => {}
++                Err(_) => return false,
++            }
++        }
++        for (_, p) in r.ends() {
++            match o.contact(p, mid(&o), band) {
++                Ok(Some(Hit::On { t, .. })) => places.push(t),
++                Ok(Some(Hit::End(SpanEnd::Start))) => places.push(o0),
++                Ok(Some(Hit::End(SpanEnd::Stop))) => places.push(o1),
++                Ok(None) => {}
++                Err(_) => return false,
++            }
++        }
++    }
++    places.extend([o0, o1]);
++    let speed = geom::carrier_speed::speed_inf_between(own.0.carrier(), o0, o1);
++    let after = |&a: &T, &b: &T| {
++        let past = Margin::metered(a - b, speed);
++        Ok::<_, core::convert::Infallible>(
++            steer(crate::LoopTurnRead::Search, past, "F65") == Pick::Positive,
++        )
++    };
++    let Ok(()) = geom_brep::order::insertion_sort_by(&mut places, after);
++    places.windows(2).all(|w| {
++        runs.iter().any(|&r| {
++            let (_, on) = joined(own, r, band);
++            let near = geom::mid_param(on.params().0, on.params().1);
++            let at = own.0.carrier().eval(geom::mid_param(w[0], w[1]));
++            matches!(on.contact(at, near, band), Ok(Some(_)))
++        })
++    })
++}
++
+ /// **Whether no stretch of `own` stands off all of `runs`**, each a span
+ /// that runs along it.
+ ///
+@@ -708,6 +764,7 @@ fn runs_cover<T: geom::StoresFoot>(
+     };
+     let carries = |run: &Span<'_, T>, hit: Hit<T>, t: T| match hit {
+         Hit::On { .. } => Ok(true),
++        Hit::End(_) if mutant("endcarries") => Ok(true),
+         Hit::End(end) => leaves(run, end, t),
+     };
+     let mut long: Vec<HeldSpan<'_, T>> = Vec::with_capacity(runs.len());
+@@ -717,7 +774,7 @@ fn runs_cover<T: geom::StoresFoot>(
+         let length = Margin::metered(t1 - t0, slowest);
+         // question-mark: not-a-search — every run is asked, and none answers for another: which
+         // runs there are is owed before any carries a place.
+-        if decide(LoopTurnRead::RunLength, length, band)? == Sign::Positive {
++        if decide(LoopTurnRead::RunLength, length, band)? == Sign::Positive || mutant("short") {
+             long.push((run, ends));
+         }
+     }
+@@ -761,6 +818,13 @@ fn runs_cover<T: geom::StoresFoot>(
+         });
+         matches!(read, Ok(Ok(Sign::Positive)))
+     };
++    let started = started || mutant("nostart");
++    if mutant("nostop") {
++        return Ok(started);
++    }
++    if mutant("dropone") {
++        return Ok(started && stops.iter().skip(1).all(carried));
++    }
+     Ok(started && stops.iter().all(carried))
+ }
+ 
+@@ -1130,6 +1194,9 @@ mod cover_rows {
+                 (span, None)
+             })
+             .collect();
++        if super::mutant("old") {
++            return super::sorted_cover((Span::new(carrier, own), None), &spans, band());
++        }
+         super::runs_cover((Span::new(carrier, own), None), &spans, band()) == Ok(true)
+     }
+ 
+@@ -1196,6 +1263,209 @@ mod cover_rows {
+         assert!(boxed((4.9, 5.1), (5.2, 5.4)), "a box with no gap");
+     }
+ 
++    type Ends = ((f64, f64), bool);
++
++    /// The longest stretch of `own` that no run holds, all read as numbers;
++    /// on a turn of `period` where there is one.
++    fn bare(own: (f64, f64), runs: &[Ends], period: Option<f64>) -> f64 {
++        let holds = |t: f64| {
++            runs.iter().any(|&((a, b), _)| match period {
++                None => a <= t && t <= b,
++                Some(p) => (t - a).rem_euclid(p) <= b - a || (t - a).rem_euclid(p) >= p - 1e-15,
++            })
++        };
++        let mut cuts = vec![own.0, own.1];
++        for &((a, b), _) in runs {
++            for e in [a, b] {
++                match period {
++                    None => cuts.push(e),
++                    Some(p) => cuts.push(own.0 + (e - own.0).rem_euclid(p)),
++                }
++            }
++        }
++        cuts.retain(|t| own.0 <= *t && *t <= own.1);
++        cuts.sort_by(f64::total_cmp);
++        let (mut worst, mut run) = (0.0f64, 0.0);
++        for w in cuts.windows(2) {
++            if w[1] == w[0] {
++                continue;
++            }
++            run = if holds(0.5 * (w[0] + w[1])) { 0.0 } else { run + w[1] - w[0] };
++            worst = worst.max(run);
++        }
++        worst
++    }
++
++    const OFF: [f64; 14] = [
++        0.0, 0.0, 0.0, 0.4, -0.4, 0.9, -0.9, 1.6, -1.6, 6.0, -9.0, 12.0, -12.0, 40.0,
++    ];
++
++    /// Review draws: runs whose ends stand on a few places, a few bands off
++    /// them, on a line and on a circle, nested, repeated, past either end,
++    /// shorter than the band, either way round.
++    #[test]
++    fn review_cover_draws() {
++        use core::f64::consts::TAU;
++        use test_utils::fuzz;
++        let eps = Tol::witness().eps();
++        let mut rng = fuzz::start("review cover draws");
++        let circle = Curve3::Circle(Circle::new(
++            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
++            Size::one(),
++        ));
++        let (mut yes, mut no, mut worst, mut shy) = ([0usize; 2], [0usize; 2], 0.0f64, 0usize);
++        for k in 0..fuzz::scaled(12_000) {
++            let round = k % 2 == 1;
++            let pool: Vec<f64> = (0..3 + rng.below(3))
++                .map(|_| rng.range(if round { 0.0 } else { -2.0 }, if round { TAU } else { 12.0 }))
++                .chain(if round { [0.0, TAU] } else { [0.0, 10.0] })
++                .collect();
++            let mut clean = true;
++            let mut runs: Vec<Ends> = Vec::new();
++            for _ in 0..rng.below(6) {
++                let mut end = || {
++                    let o = OFF[rng.below(OFF.len())];
++                    if o != 0.0 && o.abs() < 40.0 {
++                        clean = false;
++                    }
++                    pool[rng.below(pool.len())] + o * eps
++                };
++                let (a, b) = (end(), end());
++                let (mut a, mut b) = (a.min(b), a.max(b));
++                if round && b == a {
++                    b = a + if rng.below(2) == 0 { TAU } else { 0.3 };
++                }
++                if round && rng.below(2) == 0 && b - a < TAU - 1e-3 && b - a > 1e-3 {
++                    (a, b) = (b, a + TAU);
++                }
++                if b > a {
++                    runs.push(((a, b), rng.below(2) == 0));
++                }
++            }
++            let own = match (round, rng.below(3)) {
++                (false, _) => (0.0, 10.0),
++                (true, 0) => (0.7, 5.5),
++                (true, _) => (0.0, TAU),
++            };
++            let carrier = if round { circle.clone() } else { line() };
++            let said = covers(&carrier, own, &runs);
++            let gap = bare(own, &runs, round.then_some(TAU));
++            if said {
++                yes[usize::from(round)] += 1;
++                worst = worst.max(gap / eps);
++                assert!(gap <= 1.01 * eps, "draw {k}: covered with {:e} eps bare: {own:?} {runs:?}", gap / eps);
++            } else {
++                no[usize::from(round)] += 1;
++                if clean && gap == 0.0 {
++                    shy += 1;
++                    if shy <= 6 {
++                        println!("[shy] {k} round {round} {own:?} {runs:?}");
++                    }
++                }
++            }
++        }
++        println!("[cover] covered line/circle {yes:?}, not {no:?}, worst bare {worst:.3} eps, not covered though clean and whole {shy}");
++    }
++
++    /// Review draws over boxes: ends that move with two parameters. A box
++    /// that says covered with nothing open has no member with a gap.
++    #[test]
++    fn review_cover_boxes() {
++        use core::f64::consts::TAU;
++        use test_utils::fuzz;
++        let eps = Tol::witness().eps();
++        let mut rng = fuzz::start("review cover boxes");
++        // [said yes & closed, yes & open, no & open, no & closed, final no with a covered member, yes though members differ in order]
++        let mut tally = [0usize; 5];
++        let mut same_record = [0usize; 2];
++        for k in 0..fuzz::scaled(1500) {
++            let round = k % 2 == 1;
++            let top = if round { TAU } else { 10.0 };
++            type Law = (f64, f64, f64);
++            let wide = 10f64.powf(rng.range(-10.0, 0.3));
++            let n = 2 + rng.below(4);
++            let laws: Vec<((Law, Law), bool)> = (0..n)
++                .map(|i| {
++                    let mut law = |c: f64| -> Law {
++                        let pick = rng.below(4);
++                        (c, if pick & 1 == 1 { rng.range(-1.0, 1.0) } else { 0.0 }, if pick & 2 == 2 { rng.range(-1.0, 1.0) } else { 0.0 })
++                    };
++                    // About a chain that covers, with overlaps drawn small.
++                    let step = top / n as f64;
++                    let a = step * i as f64;
++                    let lap = [0.0, wide, 3.0 * wide, 1.0][i % 4];
++                    let from = if i == 0 { (0.0, 0.0, 0.0) } else { law(a - lap) };
++                    let to = if i + 1 == n { (top, 0.0, 0.0) } else { law(a + step + lap) };
++                    ((from, to), k % 3 == 0)
++                })
++                .collect();
++            let at = |(c, u, v): Law, p: f64, q: f64| c + wide * (u * p + v * q);
++            let member = |p: f64, q: f64| -> Vec<Ends> {
++                laws.iter().map(|&((a, b), r)| ((at(a, p, q), at(b, p, q)), r)).collect()
++            };
++            fn run<T: geom::StoresFoot>(round: bool, top: f64, p: T, q: T, wide: f64, laws: &[(((f64, f64, f64), (f64, f64, f64)), bool)]) -> (bool, bool, Vec<String>) {
++                let f = T::from_f64;
++                let at = |(c, u, v): (f64, f64, f64)| {
++                    if u == 0.0 && v == 0.0 { f(c) } else { f(c) + f(wide) * (f(u) * p + f(v) * q) }
++                };
++                let runs: Vec<_> = laws.iter().map(|&((a, b), r)| ((at(a), at(b)), r)).collect();
++                let carrier = if round {
++                    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
++                    Curve3::Circle(Circle::new(frame, Size::one()))
++                } else {
++                    line()
++                };
++                let (said, record) = geom_core::k_stats::detached(|| covers(&carrier, (f(0.0), f(top)), &runs));
++                let record = record.recorded();
++                (said, !record.escalations.is_empty(), record.verdicts.iter().map(|v| format!("{:?}{:?}", v.predicate, v.sign)).collect())
++            }
++            let budget = SymBudget { max_terms: 64, max_degree: 8 };
++            let ((said, open, verdicts), _) = geom_core::sym::with_session(budget, || {
++                let over = |name: &str| {
++                    let symbol = ParamSymbol::new(test_utils::symbol_id(name));
++                    Sym::param_over(symbol, Interval::from_bounds(-1.0, 1.0), -1.0, 1.0)
++                };
++                run(round, top, over("p"), over("q"), wide, &laws)
++            });
++            tally[match (said, open) { (true, false) => 0, (true, true) => 1, (false, true) => 2, (false, false) => 3 }] += 1;
++            let mut any = false;
++            for i in 0..=6 {
++                for j in 0..=6 {
++                    let (p, q) = (f64::from(i) / 3.0 - 1.0, f64::from(j) / 3.0 - 1.0);
++                    let runs = member(p, q);
++                    let gap = bare((0.0, top), &runs, round.then_some(TAU));
++                    any |= gap == 0.0;
++                    assert!(!(said && gap > 1.01 * eps), "draw {k} open {open}: member {p} {q} bare {:e}: {runs:?}", gap / eps);
++                }
++            }
++            if !said && !open && any {
++                tally[4] += 1;
++            }
++            let nominal = run::<f64>(round, top, 0.0, 0.0, wide, &laws);
++            if said && !open && nominal.0 {
++                same_record[usize::from(nominal.2 == verdicts)] += 1;
++            }
++        }
++        println!("[boxes] yes, yes+open, no+open, no closed, no closed though a member is whole: {tally:?}; record unlike/like the nominal's {same_record:?}");
++    }
++
++    /// Review: runs that start on the edge and leave it sideways, which no
++    /// caller should hand on: what is said of them.
++    #[test]
++    fn review_cover_leaning() {
++        let eps = Tol::witness().eps();
++        for off in [0.5 * eps, 5.0 * eps, 20.0 * eps, 1e-3, 1.0] {
++            for length in [1.0, 3.0] {
++                let d = Vec3::new(2.0, off, 0.0);
++                let run = Curve3::line(Point3::origin(), UnitVec3::squared(d));
++                let own = Span::new(&run, (0.0, d.norm() * length / 2.0));
++                let edge = line::<f64>();
++                let said = super::runs_cover((Span::new(&edge, (0.0, 2.0)), None), &[(own, None)], band());
++                println!("[lean] {:.1e} eps off at 2, run {length} long: {said:?}", off / eps);
++            }
++        }
++    }
++
+     /// Two runs that touch at one place cover an edge past it; two that stop
+     /// at one place, with nothing going on from it, do not. Red where a run
+     /// that stops at a place is taken to go on from it.
+diff --git a/crates/topo/src/review_f65_rows.rs b/crates/topo/src/review_f65_rows.rs
+index e4f8293551..f89e5bc4e2 100644
+--- a/crates/topo/src/review_f65_rows.rs
++++ b/crates/topo/src/review_f65_rows.rs
+@@ -29,7 +29,11 @@ fn covered<T: AtRestPolicy>(x: T, z: T) -> (bool, bool) {
+     let (read, record) = geom_core::k_stats::detached(|| {
+         crate::census::runs_along_whole(&body, edges[0], &others, band)
+     });
+-    (read, !record.recorded().escalations.is_empty())
++    let record = record.recorded();
++    for e in &record.escalations {
++        println!("[f65] open: {e:?}");
++    }
++    (read, !record.escalations.is_empty())
+ }
+ 
+ /// **A box does not say that an edge is covered where a member has a gap**
+@@ -57,8 +61,123 @@ fn a_box_is_not_covered_where_a_member_has_a_gap() {
+         };
+         covered(p("x", 4.0, 6.0), p("z", 5.0, 5.5))
+     });
++    println!("[f65] the box: covered {}, open {}", boxed.0, boxed.1);
+     assert!(
+         !boxed.0 || boxed.1,
+         "the box says covered, and its member x = 4 has a gap"
+     );
+ }
++
++/// Review: thin and folded loops drawn within a few bands of one line, asked
++/// of the gate's own readings: every edge that is said to be covered by the
++/// overlaps tier 3 hands on stands within them all along.
++#[test]
++#[allow(clippy::panic)]
++fn review_handed_overlaps_cover() {
++    use crate::rest_facts::Coincidences;
++    use test_utils::fuzz;
++    let eps = Tol::witness().eps();
++    let band = Band::linear(Tol::witness()).unwrap();
++    let mut rng = fuzz::start("review handed overlaps");
++    let (mut asked, mut yes, mut slits, mut built) = (0usize, 0usize, 0usize, 0usize);
++    let mut lone = [0usize; 2];
++    let mut worst = 0.0f64;
++    std::panic::set_hook(Box::new(|_| {}));
++    let mut bad = Vec::new();
++    for k in 0..fuzz::scaled(6000) {
++        let n = 2 + rng.below(6);
++        let tall = [0.0, 0.0, 0.0, 0.4, 0.9, 1.5, 3.0, 9.0, 15.0, 40.0, 1e3];
++        let outline: Vec<(f64, f64)> = (0..n)
++            .map(|_| {
++                let x = f64::from(u32::try_from(rng.below(5)).unwrap());
++                let x = x + [0.0, 0.0, 0.0, 0.5 * eps, 5.0 * eps, 30.0 * eps][rng.below(6)];
++                let y = if rng.below(12) == 0 { 1.0 } else { tall[rng.below(tall.len())] * eps };
++                (x, y)
++            })
++            .collect();
++        let made = std::panic::catch_unwind(|| {
++            let (mut body, _, edges) = crate::loop_crossing_rows::outlined_at::<f64>(&outline);
++            let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
++            for f in faces {
++                let surface = geom::Surface::Plane {
++                    frame: geom::Frame::new(
++                        geom_core::Point3::new(0.0, 0.0, 0.0),
++                        geom_core::Vec3::unit_z(),
++                        geom_core::Vec3::unit_x(),
++                    ),
++                };
++                let sense = geom_brep::FaceSense::ALONG;
++                body.set_face_surface(f, crate::euler::FaceSurface::New { surface, sense })
++                    .unwrap();
++            }
++            let mut handed = Coincidences::default();
++            let _ = crate::validate::tier3_local_checks_marked(
++                &body,
++                &mut slotmap::SecondaryMap::new(),
++                &mut crate::Tier3Facts::default(),
++                &mut handed,
++                Tol::witness(),
++                crate::validate::PlusVCheck::NotMade,
++                <f64 as AtRestPolicy>::offset_fit_lane(),
++            );
++            let end = |i: usize| (outline[i], outline[(i + 1) % n]);
++            let off = |(x, y): (f64, f64), i: usize| {
++                let ((ax, ay), (bx, by)) = end(i);
++                let (dx, dy) = (bx - ax, by - ay);
++                let t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
++                (x - ax - t * dx).hypot(y - ay - t * dy)
++            };
++            let mut said = Vec::new();
++            for e in 0..n {
++                let back: Vec<usize> = (0..n)
++                    .filter(|&o| o != e && handed.overlap(edges[e], edges[o]))
++                    .collect();
++                if back.is_empty() {
++                    continue;
++                }
++                let others: Vec<_> = back.iter().map(|&o| edges[o]).collect();
++                let covered = crate::census::runs_along_whole(&body, edges[e], &others, band);
++                let ((ax, ay), (bx, by)) = end(e);
++                let far = (0..=400)
++                    .map(|i| f64::from(i) / 400.0)
++                    .map(|t| (ax + t * (bx - ax), ay + t * (by - ay)))
++                    .map(|q| back.iter().map(|&o| off(q, o)).fold(f64::INFINITY, f64::min))
++                    .fold(0.0, f64::max);
++                // Each overlap alone: does the run lean off the edge?
++                let lean = back.iter().any(|&o| {
++                    crate::census::runs_along_whole(&body, edges[e], &[edges[o]], band)
++                        && (0..=400).any(|i| {
++                            let t = f64::from(i) / 400.0;
++                            off((ax + t * (bx - ax), ay + t * (by - ay)), o) > 2.5 * eps
++                        })
++                });
++                said.push((e, covered, far, lean));
++            }
++            let slit = body
++                .loops
++                .keys()
++                .any(|l| crate::validate::is_slit(&body, l, &handed, band));
++            (said, slit)
++        });
++        let Ok((said, slit)) = made else { continue };
++        built += 1;
++        slits += usize::from(slit);
++        for (e, covered, far, lean) in said {
++            asked += 1;
++            lone[usize::from(lean)] += 1;
++            if covered {
++                yes += 1;
++                worst = worst.max(far / eps);
++                if far > 2.5 * eps {
++                    bad.push(format!("{k} edge {e}, {:.1} eps bare, slit {slit}: {outline:?}", far / eps));
++                }
++            }
++        }
++    }
++    let _ = std::panic::take_hook();
++    println!("[handed] built {built}, slits {slits}, asked {asked}, covered {yes}, farthest off {worst:.3} eps, one overlap alone fine/leaning {lone:?}, wrong {}", bad.len());
++    for b in bad.iter().take(8) {
++        println!("[handed] {b}");
++    }
++    assert!(bad.is_empty());
++}
