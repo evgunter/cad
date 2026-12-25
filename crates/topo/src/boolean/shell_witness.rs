@@ -190,13 +190,61 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
             },
         )
     };
-    let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
+    let readings = || {
         match ladder(body, faces, band, probe).map_err(Unsided::Refused)? {
             crate::stands::Reading::Side(side) => Ok(side),
             crate::stands::Reading::Undecided(t) if t.kept.is_empty() => Ok(SideCode::On),
+            crate::stands::Reading::Undecided(t)
+                if crate::stands::mutant("limit-on") && t.in_band == 0 =>
+            {
+                Ok(SideCode::On)
+            }
+            crate::stands::Reading::Undecided(_) if crate::stands::mutant("undecided-out") => {
+                Ok(SideCode::Out)
+            }
             crate::stands::Reading::Undecided(t) => Err(Unsided::Undecided(t)),
         }
-    });
+    };
+    // The mutant leaves the route on the record, as main does.
+    let read = if crate::stands::mutant("no-door") {
+        readings()
+    } else {
+        k_stats::asked_bare(ShellWitnessRead::Side, readings)
+    };
+    if let (Ok(path), Ok(side)) = (std::env::var("ONE_SIDE_LOG"), &read) {
+        // REVIEW PROBE (PR 11155, never merged): reads the premise.
+        let quiet = k_stats::Bracket::open();
+        let (mut sides, mut hits) = ([0_usize; 3], String::new());
+        for (kind, q) in crate::stands::every_point(body, faces, band) {
+            let at = match probe(q) {
+                Ok(Witness::Side(s)) => s,
+                Ok(Witness::On) => SideCode::On,
+                _ => continue,
+            };
+            sides[match at {
+                SideCode::In => 0,
+                SideCode::On => 1,
+                SideCode::Out => 2,
+            }] += 1;
+            if at != SideCode::On && at != *side {
+                hits += &format!(" {kind}:{at:?}@{q:?}");
+            }
+        }
+        drop(quiet);
+        let thread = std::thread::current();
+        let line = format!(
+            "{}\t{side:?}\t{sides:?}\t{}\t{}\t{}\t{}\n",
+            if hits.is_empty() { "ok" } else { "DISAGREES" },
+            faces.len(),
+            core::any::type_name::<T>().rsplit("::").next().unwrap_or(""),
+            thread.name().unwrap_or("?"),
+            hits.chars().take(400).collect::<String>().replace('\n', " "),
+        );
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = f.write_all(line.as_bytes());
+        }
+    }
     match read {
         Ok(side) => Ok(Reading::Side(side)),
         Err(Unsided::Undecided(t)) => Ok(Reading::Undecided(t)),
@@ -659,3 +707,11 @@ mod tally_rows {
 #[cfg(test)]
 #[path = "complex_side_rows.rs"]
 mod complex_side_rows;
+
+#[cfg(feature = "test-support")]
+#[path = "one_side_rows.rs"]
+pub mod one_side_rows;
+
+#[cfg(feature = "test-support")]
+#[path = "one_side_author_rows.rs"]
+pub mod one_side_author_rows;

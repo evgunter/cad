@@ -106,6 +106,8 @@ pub use reduce::{
 pub use section_cert::SectionCertRead;
 pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
 pub use shell_witness::ShellWitnessRead;
+#[cfg(feature = "test-support")]
+pub use shell_witness::{one_side_author_rows, one_side_rows};
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;

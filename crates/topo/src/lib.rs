@@ -2053,6 +2053,9 @@ pub use boolean::{
     ShellWitnessRead, SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead,
     VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use boolean::{one_side_author_rows, one_side_rows};
 pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;

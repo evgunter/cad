@@ -348,10 +348,10 @@ pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
 ) -> Result<Reading<S>, E> {
     // Under the premise every point of a face says the one side, so which
     // one the face is read at is no matter.
-    let (cells, mut witness) = cells(body, faces, PointRead::Alike, band).map_err(E::from)?;
+    let (cells, mut witness) = cells(body, faces, if mutant("ladder-itself") { PointRead::Itself } else { PointRead::Alike }, band).map_err(E::from)?;
     let (mut on_boundary, mut in_band) = (0, 0);
     // any-climb: pin — a_cylinder_wall_turned_off_the_ruling_is_no_tangency
-    let climbed = climb_evidence(Answering::Any, cells, |cell| {
+    let climbed = climb_evidence(if mutant("ladder-first") { Answering::First } else { Answering::Any }, cells, |cell| {
         witness_rung(witness(cell), &mut probe, (&mut on_boundary, &mut in_band))
     });
     match climbed {
@@ -403,7 +403,7 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
 ) -> Result<Agreed<S>, E> {
     // Where the premise is checked, two points of a face may read two
     // sides, so a point passed undecided may be the one that a member reads.
-    let (cells, mut witness) = cells(body, faces, PointRead::Itself, band).map_err(E::from)?;
+    let (cells, mut witness) = cells(body, faces, if mutant("agreeing-alike") { PointRead::Alike } else { PointRead::Itself }, band).map_err(E::from)?;
     // One rung at a time, in ascending dimension (module docs). A rung
     // whose witnesses place decisively answers, and the next is never
     // read: every one of a rung's witnesses is read (`climb_agreeing`
@@ -521,6 +521,7 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
             // About the one point, an edge of `face` whose carrier the walk
             // cannot cross among them: such a face offers no candidate, as a
             // curved face offers none.
+            Err(e) if e.inconclusive() && mutant("candidate-dropped") => { let _ = e; Rung::Passes }
             Err(e) if e.inconclusive() => Rung::InBand(()),
             Err(e) => Rung::Aborts(Err(LadderRefusal::Containment(e))),
         }
@@ -534,6 +535,60 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
         Climb::Answered { answer, .. } => answer.map(Some),
         Climb::Passed | Climb::Undecided(()) => Ok(None),
     }
+}
+
+/// REVIEW PROBE (PR 11155, never merged): whether `ONE_SIDE_MUTANT` names
+/// this mutant.
+pub(crate) fn mutant(name: &str) -> bool {
+    std::env::var("ONE_SIDE_MUTANT").is_ok_and(|m| m.split(',').any(|m| m == name))
+}
+
+/// REVIEW PROBE (PR 11155, never merged): every point the ladder could
+/// read of the complex, and more of each edge and planar face than it does.
+pub(crate) fn every_point<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+) -> Vec<(char, Point3<T>)> {
+    let mut out = Vec::new();
+    for &face in faces {
+        let Ok(loops) = face_loops(body, face) else {
+            continue;
+        };
+        for he in loops.iter().flatten().copied() {
+            let h = proven(&body.half_edges, he, EntityId::HalfEdge);
+            out.push(('v', body.resolve_vertex_point(h.start, Proven)));
+            if let Some(curve) = witnessed_curve(body, h.edge) {
+                let (t0, t1) = curve.params();
+                for f in [0.5, 0.13, 0.31, 0.77] {
+                    let t = t0 + (t1 - t0) * T::from_f64(f);
+                    out.push(('e', curve.carrier().eval(t)));
+                }
+            }
+        }
+        let Some(geom_brep::PlaneDesc { normal, .. }) = face_plane(body, face) else {
+            continue;
+        };
+        let Ok(points) = face_loop_points(body, face) else {
+            continue;
+        };
+        let mut tried = Vec::new();
+        for p in points.iter().filter(|p| p.len() >= 3) {
+            let n = p.len();
+            tried.extend((0..n).map(|i| triple_centroid(p[i], p[(i + 1) % n], p[(i + 2) % n])));
+        }
+        tried.extend(across_edges(body, face, normal, band).unwrap_or_default());
+        let all = points.concat();
+        for (i, &a) in all.iter().enumerate() {
+            tried.extend(all[i + 1..].iter().map(|&b| chord_midpoint(a, b)));
+        }
+        out.extend(
+            (tried.into_iter().take(60))
+                .filter(|&q| matches!(point_in_face(body, face, normal, q, band), Ok(Some(true))))
+                .map(|q| ('f', q)),
+        );
+    }
+    out
 }
 
 /// The certified curve of edge `e`, met on `face`'s walk; `None` for
