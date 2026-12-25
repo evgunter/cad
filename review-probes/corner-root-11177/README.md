@@ -29,3 +29,13 @@ through a door that `faults.py` adds. `faults.py` also plants the faults that
 `rows-f<n>-<eps>.txt` is the PR's rows under fault `n` (0 is none), cut to the
 verdicts; `rows12-*` are the four that ran out of time in
 `rows-f0-1.37e-12.txt`, each run by itself.
+
+Outward walks, asked for after the report. `rule` is the head with fault 2 (the
+return to the old plane never refuses), which stands in for the changed rule:
+
+- `out <lo> <hi>`: direct cuts moved out through a return; `out 0 0` is the
+  implementer's pose, `chain-f0`, `chain-f2`, `chain-main` in `results/`.
+- `chain`: moved out twice, one trough or more; a slab too short; a bore.
+- `troughs`: two troughs or more (`.0` to `.2`), a slab that ends in the
+  trough (`.3`). No Boolean in the oracle.
+- `twist`: a twisted wall, one plane or two moved, against the direct cut.

@@ -456,6 +456,311 @@ fn strut(tol: Tol) {
         }
     }
 }
+/// Outward walks that come back through the old plane first. Each base is a
+/// direct cut at `c`, or that cut moved out from further in; the end face goes
+/// out to `c + d`. The oracle is [`ideal`], and tier 3 with the census.
+fn out(lo: u64, hi: u64, tol: Tol) {
+    let check = |tag: &str, body: &Body<f64>, c: f64, to: f64, want: &Ideal, was: &Ideal| -> Option<Body<f64>> {
+        let end = plane_face(body, |p, n| (p.x - c).abs() < 1e-9 && n.x.abs() > 0.9999);
+        let mut m = body.clone();
+        let r = one(|| topo::replace_faces_offset(&mut m, &end, to - c, tol, geom_core::WorkAllowance::ONE).map_err(|e| short(&e))).and_then(|x| x);
+        let same = if want.sig == was.sig { "SAME" } else { "DIFF" };
+        if let Err(e) = r { println!("{tag} | {same} REFUSED {e}"); return None }
+        let fin = match one(|| finished("moved", m.clone(), tol)) { Ok(f) => f, Err(e) => { println!("{tag} | {same} INVALID {e}"); return None } };
+        let census = one(|| topo::validate_pseudomanifold(&fin, &topo::ContactRecords::default(), tol).map_err(|e| short(&e))).and_then(|x| x);
+        let Ok(e) = topo::mass_properties(&fin, tol, topo::test_support::resolution(1e-4)).map(|m| m.enclosure) else { println!("{tag} | {same} NOMEASURE"); return None };
+        let far = want.corners.iter().map(|p| pts(&fin).iter().map(|q| (*p - *q).norm()).fold(9e9, f64::min)).fold(0.0, f64::max);
+        let dv = e.volume - want.volume;
+        let bad = dv.abs() > e.volume_pad + 3e-6 || far > 2e-3 || same == "DIFF";
+        println!("{tag} | {same} {} vol {} ideal {} dv {dv:.1e} pad {:.1e} far {far:.1e} census {census:?}", if bad { "WRONG" } else { "OK" }, e.volume, want.volume, e.volume_pad);
+        Some((*fin).clone())
+    };
+    let left = |table: &[(f64, f64)], (y0, s): (f64, f64), c: f64, to: f64, z0: f64, z1: f64| -> Option<(f64, bool)> {
+        // the deepest x reached on a walk from a corner at c that starts out,
+        // returns through c and then reaches `to`; and whether it leaves the slab
+        let x: Vec<(f64, f64)> = table.iter().map(|&(z, w)| (z, (w - y0) / s)).collect();
+        let mut best: Option<(f64, bool)> = None;
+        for i in 1..x.len() {
+            if (x[i - 1].1 > c) == (x[i].1 > c) || x[i].0 < z0 || x[i].0 > z1 { continue }
+            let up = x[i].1 > c;
+            let walk: Vec<(f64, f64)> = if up { x[i..].to_vec() } else { x[..i].iter().rev().copied().collect() };
+            let mut low = f64::INFINITY;
+            for &(z, v) in &walk {
+                if v < c { low = low.min(v) }
+                if v >= to { if low < c { let o = z < z0 || z > z1; if best.is_none_or(|b| low < b.0) { best = Some((low, o)) } } break }
+            }
+        }
+        best
+    };
+    if lo == hi {
+        let st = [(-1.0, 0.8), (-0.8, 1.1), (-0.6, 1.2), (-0.3, 1.13), (0.0, 1.15), (0.5, 1.05), (1.0, 1.0)];
+        let whole = loft(&st, false, 2, tol).expect("loft");
+        let table = wall_table(&whole, 0.8);
+        let (y0, s) = (1.125, 0.15);
+        for (z, w) in table.iter().step_by(160) { print!("({z:.2},{:.3}) ", (w - y0) / s); }
+        println!();
+        let t = |x: f64| y0 + s * x;
+        for (a, mids) in [(-0.4, [0.0086, 0.05, 0.1])] {
+            let base = fin(topo::intersect(&whole, &prism([(-0.9, -0.5), (a, -0.5), (a, t(a)), (-0.9, t(-0.9))], -0.5, 1.4, tol), tol), tol).expect("base");
+            let i = |c: f64| ideal(&table, (y0, s), c, (-0.5, 0.9));
+            for m in mids {
+                println!("sig {:?} {:?} {:?}", i(a).sig, i(m).sig, i(0.4).sig);
+                if let Some(b) = check(&format!("chain {a}->{m}"), &base, a, m, &i(m), &i(a)) { check(&format!("chain {m}->0.4 walk {:?}", left(&table, (y0, s), m, 0.4, -0.5, 0.9)), &b, m, 0.4, &i(0.4), &i(m)); }
+            }
+        }
+    }
+    for seed in lo..hi {
+        let mut r = R(seed.wrapping_mul(104729).wrapping_add(7));
+        let n = 6 + (r.u() * 4.0) as usize;
+        let mut z = -1.0;
+        let mut st = Vec::new();
+        for _ in 0..n { st.push((z, r.r(0.9, 1.22))); z = ((z + r.r(0.2, 3.6 / n as f64)) * 1000.0).round() / 1000.0; }
+        let deg = 2 + (r.u() * 2.0) as usize;
+        let top_z = st.last().unwrap().0;
+        let whole = match one(|| loft(&st, false, deg, tol)) { Ok(Some(w)) => w, _ => { println!("O {seed} | NOLOFT"); continue } };
+        let table = wall_table(&whole, st[0].1);
+        for part in 0..3 {
+            let mut pose = None;
+            for _ in 0..4000 {
+                let s = r.r(0.08, 0.4) * if r.u() < 0.3 { -1.0 } else { 1.0 };
+                let (z0, z1) = (r.r(-0.95, 0.0), r.r(0.1, top_z - 0.05));
+                if z1 < z0 + 0.15 { continue }
+                let (c, y0) = (r.r(-0.6, 0.6), r.r(0.95, 1.15));
+                let to = r.r(c + 0.02, 0.98);
+                if to <= c + 0.01 || y0 - 0.9 * s.abs() < 0.3 { continue }
+                let Some((low, outside)) = left(&table, (y0, s), c, to, z0, z1) else { continue };
+                let (was, want) = (ideal(&table, (y0, s), c, (z0, z1)), ideal(&table, (y0, s), to, (z0, z1)));
+                // half of them at the same topology, some through the back face
+                let ok = match part { 0 => was.sig == want.sig, 1 => low < -0.95, _ => true };
+                if ok { pose = Some((s, z0, z1, c, y0, to, low, outside, was, want)); break }
+            }
+            let Some((s, z0, z1, c, y0, to, low, outside, was, want)) = pose else { println!("O {seed}.{part} | NOPOSE"); continue };
+            let t = |x: f64| y0 + s * x;
+            let tag = format!("O {seed}.{part} st={st:?} deg={deg} s={s} y0={y0} z=({z0},{z1}) c={c}->{to} low={low:.3} outside={outside} sig {:?}->{:?}", was.sig, want.sig);
+            match one(|| fin(topo::intersect(&whole, &prism([(-0.9, -0.5), (c, -0.5), (c, t(c)), (-0.9, t(-0.9))], z0, z1 - z0, tol), tol), tol)).and_then(|x| x) {
+                Ok(b) => { check(&tag, &b, c, to, &want, &was); }
+                Err(e) => println!("{tag} | NOBODY {e}"),
+            }
+        }
+    }
+}
+/// Moved out twice: cut at `a`, moved to `m`, moved on to `to`, where the
+/// second walk goes back through `m` first (down to `low`). Part 0 stays in
+/// the slab, part 1 ends the slab before the root, parts 2 and 3 stand a bore
+/// in the trough, inside it and across the section.
+fn chain(lo: u64, hi: u64, tol: Tol) {
+    let mv = |b: &Body<f64>, c: f64, to: f64| -> Result<Body<f64>, String> {
+        let end = plane_face(b, |p, n| (p.x - c).abs() < 1e-9 && n.x.abs() > 0.9999);
+        let mut m = b.clone();
+        one(|| topo::replace_faces_offset(&mut m, &end, to - c, tol, geom_core::WorkAllowance::ONE).map_err(|e| short(&e))).and_then(|x| x)?;
+        Ok(m)
+    };
+    for seed in lo..hi {
+        let mut r = R(seed.wrapping_mul(15485863).wrapping_add(3));
+        let n = 6 + (r.u() * 4.0) as usize;
+        let mut z = -1.0;
+        let mut st = Vec::new();
+        for _ in 0..n { st.push((z, r.r(0.9, 1.22))); z = ((z + r.r(0.2, 3.6 / n as f64)) * 1000.0).round() / 1000.0; }
+        let deg = 2 + (r.u() * 2.0) as usize;
+        let top_z = st.last().unwrap().0;
+        let whole = match one(|| loft(&st, false, deg, tol)) { Ok(Some(w)) => w, _ => { println!("C {seed} | NOLOFT"); continue } };
+        let table = wall_table(&whole, st[0].1);
+        for part in 0..4 {
+            let mut pose = None;
+            for _ in 0..20000 {
+                let s = r.r(0.08, 0.4) * if r.u() < 0.3 { -1.0 } else { 1.0 };
+                let (z0, z1, a, y0) = (r.r(-0.95, 0.0), r.r(0.1, top_z - 0.05), r.r(-0.8, 0.4), r.r(0.95, 1.15));
+                if z1 < z0 + 0.15 || y0 - 0.9 * s.abs() < 0.3 { continue }
+                let x: Vec<(f64, f64)> = table.iter().map(|&(z, w)| (z, (w - y0) / s)).collect();
+                let hit: Vec<usize> = (1..x.len()).filter(|&i| x[i].0 > z0 && x[i].0 < z1 && (x[i - 1].1 > a) != (x[i].1 > a)).collect();
+                let [i] = hit[..] else { continue };
+                let walk: Vec<(f64, f64)> = if x[i].1 > a { x[i..].to_vec() } else { x[..i].iter().rev().copied().collect() };
+                let m = r.r(a + 0.01, 0.8);
+                let to = r.r(m + 0.01, 0.98);
+                if m <= a || to <= m { continue }
+                let Some(jm) = walk.iter().position(|p| p.1 >= m) else { continue };
+                let Some(jt) = walk.iter().position(|p| p.1 >= to) else { continue };
+                if !(walk[jm].0 > z0 && walk[jm].0 < z1) { continue }
+                let deep = walk[jm..jt].iter().copied().fold((0.0, 9e9), |b, p| if p.1 < b.1 { p } else { b });
+                let floor = if part >= 2 { m - 0.06 } else { m - 0.003 };
+                if deep.1 > floor || deep.1 < a { continue }
+                let inside = walk[jt].0 > z0 && walk[jt].0 < z1;
+                if (part == 1) == inside || (part >= 2 && !(deep.0 > z0 + 0.05 && deep.0 < z1 - 0.05)) { continue }
+                pose = Some((s, z0, z1, a, y0, m, to, deep, jm, walk[jt].0));
+                break
+            }
+            let Some((s, z0, z1, a, y0, m, to, deep, _, zt)) = pose else { println!("C {seed}.{part} | NOPOSE"); continue };
+            let t = |x: f64| y0 + s * x;
+            let tag = format!("C {seed}.{part} st={st:?} deg={deg} s={s} y0={y0} z=({z0},{z1}) {a}->{m}->{to} trough z {:.3} x {:.3} root z {zt:.3}", deep.0, deep.1);
+            let cut = |c: f64| one(|| fin(topo::intersect(&whole, &prism([(-0.9, -0.5), (c, -0.5), (c, t(c)), (-0.9, t(-0.9))], z0, z1 - z0, tol), tol), tol)).and_then(|x| x);
+            let mid = match cut(a).and_then(|b| mv(&b, a, m)) { Ok(b) => b, Err(e) => { println!("{tag} | FIRST {e}"); continue } };
+            let bore = (part >= 2).then(|| {
+                let w = 0.008;
+                // inside the lens the trough cuts off, or across the section
+                let x = if part == 2 { 0.5 * (deep.1 + m) } else { deep.1 };
+                finished("bore", brick::<f64>((x - w, x + w), (-3.0, 3.0), (deep.0 - w, deep.0 + w), tol), tol)
+            });
+            let mid = match &bore {
+                None => mid,
+                Some(k) => match one(|| finished("mid", mid, tol)).and_then(|b| one(|| fin(topo::subtract(&b, k, tol), tol)).and_then(|x| x)) { Ok(b) => (*b).clone(), Err(e) => { println!("{tag} | NOBORE {e}"); continue } },
+            };
+            let line = match mv(&mid, m, to) {
+                Err(e) => format!("REFUSED {e}"),
+                Ok(g) => match one(|| finished("moved", g, tol)) {
+                    Err(e) => format!("INVALID {e}"),
+                    Ok(g) => {
+                        let census = one(|| topo::validate_pseudomanifold(&g, &topo::ContactRecords::default(), tol).map_err(|e| short(&e))).and_then(|x| x);
+                        let direct = cut(to).and_then(|b| match &bore { None => Ok(b), Some(k) => one(|| fin(topo::subtract(&b, k, tol), tol)).and_then(|x| x) });
+                        match direct { Ok(w) => format!("{} census {census:?}", one(|| compare(&g, &w, tol)).unwrap_or_else(|e| e)), Err(e) => format!("BUILT, NODIRECT {e} census {census:?}") }
+                    }
+                },
+            };
+            println!("{tag} | {line}");
+        }
+    }
+}
+/// Outward walks over two or more troughs that go back through the old plane.
+/// Cut at `a`, moved to `m`, moved to `to`. The oracle needs no Boolean and
+/// reads the move as the face's own: before the root the wall bounds the body,
+/// past it the end face stands whole, whatever the wall does there.
+fn troughs(lo: u64, hi: u64, tol: Tol) {
+    let mv = |b: &Body<f64>, c: f64, to: f64| -> Result<Body<f64>, String> {
+        let end = plane_face(b, |p, n| (p.x - c).abs() < 1e-9 && n.x.abs() > 0.9999);
+        let mut m = b.clone();
+        one(|| topo::replace_faces_offset(&mut m, &end, to - c, tol, geom_core::WorkAllowance::ONE).map_err(|e| short(&e))).and_then(|x| x)?;
+        Ok(m)
+    };
+    for seed in lo..hi {
+        let mut r = R(seed.wrapping_mul(32452843).wrapping_add(11));
+        let n = 9 + (r.u() * 5.0) as usize;
+        let (noise, fall, flip) = (r.r(0.03, 0.12), r.r(0.05, 0.25), r.u() < 0.5);
+        let mut st: Vec<(f64, f64)> = Vec::new();
+        for i in 0..n {
+            let u = i as f64 / (n - 1) as f64;
+            let v = if flip { 1.0 - u } else { u };
+            let w = 0.95 + fall * v + noise * (r.u() - 0.5) * 2.0;
+            st.push(((-1000.0 + 2400.0 * u + 60.0 * (r.u() - 0.5)).round() / 1000.0, (w * 1000.0).round() / 1000.0));
+        }
+        st[0].0 = -1.0;
+        let deg = 2 + (r.u() * 2.0) as usize;
+        let top_z = st[n - 1].0;
+        let whole = match one(|| loft(&st, false, deg, tol)) { Ok(Some(w)) => w, _ => { println!("T {seed} | NOLOFT"); continue } };
+        let table = wall_table(&whole, st[0].1);
+        for part in 0..4 {
+            let ends = part == 3;
+            let mut pose = None;
+            for _ in 0..40000 {
+                let s = r.r(0.08, 0.4) * if r.u() < 0.3 { -1.0 } else { 1.0 };
+                let (z0, z1, a, y0) = (r.r(-0.95, 0.3), r.r(0.1, top_z - 0.05), r.r(-0.8, 0.4), r.r(0.85, 1.15));
+                if z1 < z0 + 0.15 || y0 - 0.9 * s.abs() < 0.3 { continue }
+                let x: Vec<(f64, f64)> = table.iter().map(|&(z, w)| (z, (w - y0) / s)).collect();
+                let hit: Vec<usize> = (1..x.len()).filter(|&i| x[i].0 > z0 && x[i].0 < z1 && (x[i - 1].1 > a) != (x[i].1 > a)).collect();
+                let [i] = hit[..] else { continue };
+                let up = x[i].1 > a;
+                let walk: Vec<(f64, f64)> = if up { x[i..].to_vec() } else { x[..i].iter().rev().copied().collect() };
+                let (m, to) = (r.r(a + 0.01, 0.8), r.r(a + 0.02, 0.98));
+                if to < m + 0.01 { continue }
+                let Some(jm) = walk.iter().position(|p| p.1 >= m) else { continue };
+                let Some(jt) = walk.iter().position(|p| p.1 >= to) else { continue };
+                if !(walk[jm].0 > z0 && walk[jm].0 < z1) { continue }
+                let seg = &walk[jm..jt];
+                let count = seg.windows(2).filter(|w| w[0].1 >= m && w[1].1 < m).count();
+                let low = seg.iter().map(|p| p.1).fold(9e9, f64::min);
+                let out = seg.iter().find(|p| p.0 <= z0 || p.0 >= z1);
+                let good = if ends { out.is_some_and(|p| p.1 < m - 0.005) } else { count >= 2 && low < m - 0.003 && walk[jt].0 > z0 && walk[jt].0 < z1 };
+                if !good || low < a { continue }
+                pose = Some((s, z0, z1, a, y0, m, to, count, low, walk[jt].0, up));
+                break
+            }
+            let Some((s, z0, z1, a, y0, m, to, count, low, zt, up)) = pose else { println!("T {seed}.{part} | NOPOSE"); continue };
+            let t = |x: f64| y0 + s * x;
+            let tag = format!("T {seed}.{part} st={st:?} deg={deg} s={s} y0={y0} z=({z0},{z1}) {a}->{m}->{to} troughs {count} low {low:.3} root z {zt:.4}");
+            let cut = one(|| fin(topo::intersect(&whole, &prism([(-0.9, -0.5), (a, -0.5), (a, t(a)), (-0.9, t(-0.9))], z0, z1 - z0, tol), tol), tol)).and_then(|x| x);
+            let mid = match cut { Err(e) => { println!("{tag} | NOBODY {e}"); continue } Ok(b) => match mv(&b, a, m) { Ok(b) => b, Err(e) => { println!("{tag} | FIRST {e}"); continue } } };
+            let line = match mv(&mid, m, to) {
+                Err(e) => format!("REFUSED {e}"),
+                Ok(g) => match one(|| finished("moved", g, tol)) {
+                    Err(e) => format!("INVALID {e}"),
+                    Ok(g) => {
+                        // the wall, lifted out of the way past the root
+                        let at = |z: f64| { let k = table.partition_point(|p| p.0 < z).clamp(1, table.len() - 1); let (p, q) = (table[k - 1], table[k]); p.1 + (q.1 - p.1) * (z - p.0) / (q.0 - p.0) };
+                        let area = |z: f64| {
+                            let past = if up { z > zt } else { z < zt };
+                            let w = if past { 9.0 } else { at(z) };
+                            let xs = ((w - y0) / s).clamp(-0.9, to);
+                            let below = |a: f64, b: f64| y0 * (b - a) + s * (b * b - a * a) / 2.0;
+                            (if s > 0.0 { below(-0.9, xs) + if xs < to { w * (to - xs) } else { 0.0 } } else { let xs = if past { to } else { xs }; at(z) * (xs + 0.9) + below(xs, to) }) + 0.5 * (to + 0.9)
+                        };
+                        let k = 20000;
+                        let h = (z1 - z0) / f64::from(k);
+                        let ideal: f64 = (0..k).map(|i| h * area(z0 + h * (f64::from(i) + 0.5))).sum();
+                        let e = topo::mass_properties(&g, tol, topo::test_support::resolution(1e-5)).map(|m| m.enclosure);
+                        let census = one(|| topo::validate_pseudomanifold(&g, &topo::ContactRecords::default(), tol).map_err(|e| short(&e))).and_then(|x| x);
+                        let far = pts(&g).iter().map(|q| (*q - Point3::new(to, t(to), zt)).norm()).fold(9e9, f64::min);
+                        match e {
+                            Err(e) => format!("NOMEASURE {}", short(&e)),
+                            Ok(e) => { let dv = e.volume - ideal; format!("{} vol {} ideal {ideal} dv {dv:.1e} pad {:.1e} far {far:.1e} census {census:?}", if dv.abs() > e.volume_pad + 2e-5 || far > 2e-3 { "WRONG" } else { "OK" }, e.volume, e.volume_pad) }
+                        }
+                    }
+                },
+            };
+            println!("{tag} | {line}");
+        }
+    }
+}
+/// Twisted walls: the `+y` side's ends at x = -1 and x = 1 wave by themselves,
+/// so a walk along the wall is no curve of `z` alone. One or two planes move.
+/// The oracle is the Boolean's direct cut.
+fn twist(lo: u64, hi: u64, tol: Tol) {
+    for seed in lo..hi {
+        let mut r = R(seed.wrapping_mul(49979687).wrapping_add(5));
+        let n = 5 + (r.u() * 4.0) as usize;
+        let mut z = -1.0;
+        let mut st = Vec::new();
+        for _ in 0..n { let w = r.r(0.92, 1.18); let k = r.r(-0.12, 0.12); st.push((z, w - k, w + k)); z = ((z + r.r(0.25, 3.6 / n as f64)) * 1000.0).round() / 1000.0; }
+        let deg = 2 + (r.u() * 2.0) as usize;
+        let top_z = st[n - 1].0;
+        let loops: Vec<_> = st.iter().map(|&(_, a, b): &(f64, f64, f64)| vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(-1.0, -1.0), 0.0), (Point2::new(1.0, -1.0), 0.0), (Point2::new(1.0, b), 0.0), (Point2::new(-1.0, a), 0.0)])]).collect();
+        let places: Vec<_> = st.iter().map(|&(z, _, _)| SketchPlane::xy_at(Point3::new(0.0, 0.0, z))).collect();
+        let whole = one(|| {
+            #[cfg(not(feature = "old"))]
+            let b = loft_body_construction::<f64>(&loops, &places, &sweep::LoftMatch::InOrder, deg, tol).expect("twist");
+            #[cfg(feature = "old")]
+            let b = loft_body_construction::<f64>(&loops, &places, deg, tol).expect("twist");
+            finished("twist", b.body, tol)
+        });
+        let whole = match whole { Ok(w) => w, Err(e) => { println!("W {seed} | NOLOFT {e}"); continue } };
+        let mut made = 0;
+        for _ in 0..12 {
+            let s = r.r(0.05, 0.4) * if r.u() < 0.3 { -1.0 } else { 1.0 };
+            let (z0, z1, c, y0) = (r.r(-0.95, -0.1), r.r(0.2, top_z - 0.05), r.r(-0.3, 0.6), r.r(0.95, 1.12));
+            let arm = |c: f64, rise: f64| -> Result<B, String> {
+                let t = |x: f64| y0 + s * x + rise;
+                one(|| fin(topo::intersect(&whole, &prism([(-0.9, -0.5), (c, -0.5), (c, t(c)), (-0.9, t(-0.9))], z0, z1 - z0, tol), tol), tol)).and_then(|x| x)
+            };
+            let Ok(body) = arm(c, 0.0) else { continue };
+            // a corner of the end, the top and the wall
+            if body.vertices().count() < 9 { continue }
+            made += 1;
+            let end = plane_face(&body, |p, n| (p.x - c).abs() < 1e-9 && n.x.abs() > 0.9999);
+            let top = plane_face(&body, |_, n| n.x.abs() > 0.03 && n.y.abs() > 0.5);
+            let cos = (1.0 + s * s).sqrt();
+            for k in 0..6 {
+                let (d, rise) = (r.r(-0.45, 0.35), if k < 2 { 0.0 } else { r.r(-0.1, 0.1) });
+                if c + d < -0.8 || c + d > 0.95 { continue }
+                let tag = format!("W {seed}.{made}.{k} st={st:?} deg={deg} s={s} y0={y0} z=({z0},{z1}) c={c} d={d} rise={rise}");
+                report(&tag, &Ok(body.clone()), |b| {
+                    let mut mv: Vec<_> = end.iter().map(|&f| (f, d)).collect();
+                    mv.extend(top.iter().map(|&f| (f, rise / cos)));
+                    if rise == 0.0 { offs(b, &end, d, tol) } else { together(b, &mv, tol) }
+                }, || arm(c + d, rise), tol);
+            }
+            if made == 2 { break }
+        }
+        if made == 0 { println!("W {seed} | NOPOSE") }
+    }
+}
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let a: Vec<String> = std::env::args().collect();
@@ -464,6 +769,10 @@ fn main() {
     if fam == "extra" { return extra(lo, tol); }
     if fam == "hump" { return hump(tol); }
     if fam == "strut" { return strut(tol); }
+    if fam == "out" { return out(lo, hi, tol); }
+    if fam == "chain" { return chain(lo, hi, tol); }
+    if fam == "troughs" { return troughs(lo, hi, tol); }
+    if fam == "twist" { return twist(lo, hi, tol); }
     if fam == "dome" { return dome(tol); }
     #[cfg(not(feature = "old"))]
     if fam == "tori" { return tori::b5_pads(); }
