@@ -15487,8 +15487,12 @@ pub(crate) struct LinePass<T: Real> {
     pub(crate) reach: [[T; 2]; 2],
 }
 
-/// Every line edge of `edges`, as the span from `from` along the unit `dir` to advance `top`
-/// passes it ([`LinePass`]). Both spans are read as given: the ray's by
+/// Every line edge of `body` among `edges`, in the order they come, as
+/// the span from `from` along the unit `dir` to advance `top` passes it
+/// ([`LinePass`]). A caller asking of some faces hands the edges of
+/// those, so a body of many solids is not read whole for each.
+///
+/// Both spans are read as given: the ray's by
 /// its start and direction ([`span_along`]), each edge by its stored line
 /// ([`on_its_line`]), found once. The caller names only edges whose line
 /// is not parallel to the span: the closed form divides by the sine of

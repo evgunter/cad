@@ -1906,6 +1906,12 @@ class PathDirected:
         """The handle of the step the verb that produced this state
         recorded: what `Doc.step` and `Doc.piece` bind."""
     def line(self, len: Length) -> PathDirectedPoint: ...
+    @overload
+    def line_to(self, target: tuple[Length, Length]) -> PathDirectedPoint:
+        """A straight leg along the bound direction to `target`, which
+        must lie on it."""
+    @overload
+    def line_to(self, target: _Close) -> ClosedLoop: ...
     def fillet(self, radius: Length) -> PathOpen: ...
     @overload
     def fillet_arc(self, radius: Length, spec: Center[_Pt]) -> PathDirectedPoint: ...
@@ -1920,10 +1926,10 @@ class PathDirected:
         self, radius: Length, spec: Via[StartToken]
     ) -> PathViaArrivalStart: ...
     @overload
-    def arc_to(self, spec: _Tangent | End[_Pt]) -> PathDirectedPoint: ...
+    def arc_to(self, spec: _Tangent | End[_Pt] | _PointLeg) -> PathDirectedPoint: ...
     @overload
     def arc_to(
-        self, spec: End[StartToken] | End[ArrivesTangentToken]
+        self, spec: End[StartToken] | End[ArrivesTangentToken] | _PointClose
     ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
@@ -1946,10 +1952,6 @@ class PathDirected:
     def arc_fillet_arc(
         self, spec: _DirectedIncoming, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
-    @overload
-    def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
-    @overload
-    def tangent_arc_to(self, target: _Close) -> ClosedLoop: ...
     @overload
     def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
     @overload
@@ -2048,11 +2050,15 @@ class Chain:
     def toward(self, dx: _ScalarArg, dy: _ScalarArg) -> Chain:
         """The departure as components, their ratio read."""
 
+    def tangent(self) -> Chain:
+        """The departure along the previous piece's end tangent."""
+
     def line(self, length: _LengthArg) -> Chain:
         """A straight leg of `length` along the heading."""
 
     def line_to(self, target: _ChainTarget) -> Chain:
-        """A straight leg to a point `(x, y)`, to `Start`, or, along a
+        """A straight leg to a point `(x, y)` or to `Start`, either of
+        which must lie along a director written before it; or, along a
         director, to a `TraceTarget`."""
 
     def continue_to(self, target: _ChainTarget) -> Chain:

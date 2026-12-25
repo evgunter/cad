@@ -22,7 +22,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::{
-    Bulge, ClosedLoop, Open, PathError, Profile, ProfileLoop, SketchPlane, Start,
+    Bulge, ClosedLoop, End, Open, PathError, Profile, ProfileLoop, SketchPlane, Start,
     test_support::bulge_loop,
 };
 use std::f64::consts::FRAC_PI_2;
@@ -51,16 +51,26 @@ fn stadium(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent();
     if declared {
-        p.tangent_arc_to(Start.arrives_tangent(), t)
+        p.arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
     } else {
-        p.tangent_arc_to(Start, t)
+        p.arc_to(End { p: Start }, t)
     }
 }
 
@@ -319,7 +329,12 @@ fn r2_the_arc_lever_is_radius_min_chord() {
         .line(1.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t);
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        );
     match refused {
         Err(PathError::SeamArrivalOffDirection { margin, arm, .. }) => {
             let (margin, arm) = (crate::common::told(&margin), crate::common::told(&arm));
@@ -517,7 +532,12 @@ fn r2_a_straight_arrival_onto_an_arc_first_side_authors_but_does_not_validate() 
             .at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
-            .tangent_arc_to(Point2::new(1.0, 1.0), t)
+            .arc_to(
+                End {
+                    p: Point2::new(1.0, 1.0),
+                },
+                t,
+            )
             .unwrap()
             .line_to(Point2::new(3.0, 3.0), t)
             .unwrap()
@@ -559,7 +579,12 @@ fn r2_a_straight_arrival_onto_an_arc_first_side_authors_but_does_not_validate() 
         .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
-        .tangent_arc_to(Point2::new(1.0, 1.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(1.0, 1.0),
+            },
+            t,
+        )
         .unwrap()
         .line_to(Point2::new(3.0, 3.0), t)
         .unwrap()
@@ -593,7 +618,12 @@ fn r2_a_declared_g1_seam_onto_a_cocircular_first_side() {
         .at(Point2::new(1.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 1.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 1.0),
+            },
+            t,
+        )
         .unwrap()
         .line_to(Point2::new(-2.0, 2.0), t)
         .unwrap()
@@ -601,7 +631,12 @@ fn r2_a_declared_g1_seam_onto_a_cocircular_first_side() {
         .unwrap()
         .turn(turn_to_east, t)
         .unwrap()
-        .tangent_arc_to(Start.arrives_tangent(), t);
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        );
     // AFTER THE RULING: the seam check reads NOTHING about the
     // following carrier, so this closes and the DATA gate refuses the
     // declaration the carriers contradict.
