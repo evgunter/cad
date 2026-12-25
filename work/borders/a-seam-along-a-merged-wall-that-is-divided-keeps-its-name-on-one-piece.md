@@ -30,6 +30,12 @@ names, each on one edge, so neither takes `Ends`. The two **faces** do take
 `Borders`, and a selection of the wall refuses rightly: a seam's side cites
 the parent without the qualifier (N3, "A seam's side is the parent").
 
+**The wall need not be `Merged` before the edit.** Where the edit itself
+brings a coplanar cut, the whole edge lies along one plain wall, and once it is
+divided the piece whose wall is still plain keeps the name. The second review's
+oracle, run again on PR 10961's `1e208942b`, printed 19 seams that moved to one
+piece, of both kinds.
+
 **How far it reaches.** On main it takes an edit that renames nothing below the
 seam, such as a value. An inserted cut renames the seam's sides, so the
 selection refuses. Once PR 10961 passes those names on, an inserted cut reaches

@@ -31,13 +31,27 @@ Its sibling, for an edge, is `work/borders/a-seam-along-a-merged-wall-that-is-di
 On main an inserted cut renames the parent face, so the selection refuses.
 Where the names pass on, an inserted cut reaches it as a value does.
 
+**One wall is enough, where two cuts made part of it.** A straight slot right
+across the plate, `y` in `2..2.5`, leaves the land `0..12` in front of it, told
+by that one wall. The same notch divides the land into `0..1` and `2..12`. A
+small box, `x` in `6..7` and `y` in `2..2.3`, has a wall in the same plane:
+
+| the small box is cut | main, by a value | main, inserted | PR 10961, either |
+|---|---|---|---|
+| already, before the slot | takes `2..12` | refuses | takes `2..12` |
+| by the same edit as the notch | takes `0..1` | refuses | takes `0..1` |
+
 **Why**, read off the names and N2, and not traced in the code. `Borders` cites
-the walls that divide the face at that one cut. The part `2..4` still meets both
-of the slot's walls and so has the land's old name, and the part `0..1` meets
-one and has another. Two names, each on one face, so nothing ties. It takes a
-piece told by two or more walls of one cut, and an earlier cut that divides that
-piece. With one straight wall both parts would cite it and tie (reasoned, not
-run).
+the walls that divide the face at that one cut. The two parts cite different
+walls: of the L's two, `2..4` meets both and `0..1` one; and along the shared
+plane one part cites `Merged` of the two walls and the other the slot's alone.
+Whichever part cites what the whole land did has its old name. Two names, each
+on one face, so nothing ties. Where both parts cite alike, they tie and the
+selection refuses.
+
+**The second oracle of that review, run again** on the PR's `1e208942b`, over 900
+recipes, 6,848 edits and 1,370,241 selections that held, flagged ten divided
+faces: two told by two walls, and eight by one wall that two cuts made part of.
 
 **The question** is N2's: what a piece's qualifier says when an earlier cut has
 divided the piece already. The parent's name is the plate's top in both, whole

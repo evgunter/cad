@@ -108,9 +108,10 @@ tells apart only what that variable holds.
     says so. The current means, for an edge: a piece states its ends (N2),
     and the table keeps what is left of an edge that was shortened (N4).
     *Not yet* for two shapes, which carry over in silence to one part: a
-    piece of a face, told by several walls of one cut, that an earlier cut
-    divides (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
-    and a seam along a merged wall that a cut divides
+    piece of a face that an earlier cut divides, where its parts meet
+    different walls of the cut that told it
+    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
+    and a seam that a cut divides, where two cuts made part of its wall
     (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
@@ -318,11 +319,13 @@ of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
 not cited, and nothing in a name lies beyond its own boundary.
 
-*Not yet:* a piece told by several walls of one cut, and divided by an
-earlier one, keeps its name on the part that still meets them all, and a
-selection of the piece resolves to that part in silence
+*Not yet:* where an earlier cut divides a piece, and its parts meet
+different walls of the cut that told it, the part that meets the walls of
+the whole keeps its name, and a selection of the piece resolves to that
+part in silence. The walls differ where the cut has several, and where
+another cut made part of the one
 (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
-An edge has the like where a merged wall's seam is divided
+A seam has the like where two cuts made part of its wall
 (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 
 A piece that crosses to the other half when a split's plane moves leaves
