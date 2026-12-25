@@ -14,6 +14,7 @@ thread_local! {
     static JUDGEMENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static EVALUATIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static NODES_RUN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static RUN_COPIES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// One body the evaluator mapped by a rigid motion into another frame
@@ -44,6 +45,13 @@ pub(crate) fn node_run() {
     NODES_RUN.with(|n| n.set(n.get().saturating_add(1)));
 }
 
+/// One run in progress copied, so that whoever took it keeps it as it was
+/// ([`super::RunWatch::look`]).
+pub(crate) fn run_copy() {
+    #[cfg(debug_assertions)]
+    RUN_COPIES.with(|n| n.set(n.get().saturating_add(1)));
+}
+
 /// **The evaluator's builds on this thread so far.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EvalCounters {
@@ -60,6 +68,9 @@ pub struct EvalCounters {
     /// evaluation this thread ran: one of its own, the `f64` rebuild
     /// beside it, and a part's.
     pub nodes_run: u64,
+    /// Copies of a run in progress, each as long as the run's list of
+    /// results: one for each state that somebody took and kept.
+    pub run_copies: u64,
 }
 
 impl EvalCounters {
@@ -72,6 +83,7 @@ impl EvalCounters {
             judgements: JUDGEMENTS.with(std::cell::Cell::get),
             evaluations: EVALUATIONS.with(std::cell::Cell::get),
             nodes_run: NODES_RUN.with(std::cell::Cell::get),
+            run_copies: RUN_COPIES.with(std::cell::Cell::get),
         }
     }
 
@@ -82,6 +94,7 @@ impl EvalCounters {
         JUDGEMENTS.with(|n| n.set(self.judgements));
         EVALUATIONS.with(|n| n.set(self.evaluations));
         NODES_RUN.with(|n| n.set(self.nodes_run));
+        RUN_COPIES.with(|n| n.set(self.run_copies));
     }
 
     /// What `self` counted since `before`.
@@ -92,6 +105,7 @@ impl EvalCounters {
             judgements: self.judgements - before.judgements,
             evaluations: self.evaluations - before.evaluations,
             nodes_run: self.nodes_run - before.nodes_run,
+            run_copies: self.run_copies - before.run_copies,
         }
     }
 }
@@ -122,6 +136,7 @@ pub(crate) fn count(counted: EvalCounters) {
             judgements: now.judgements.saturating_add(counted.judgements),
             evaluations: now.evaluations.saturating_add(counted.evaluations),
             nodes_run: now.nodes_run.saturating_add(counted.nodes_run),
+            run_copies: now.run_copies.saturating_add(counted.run_copies),
         }
         .set();
     }

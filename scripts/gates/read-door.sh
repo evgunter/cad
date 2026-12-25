@@ -81,7 +81,7 @@ CLASS_CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/read_door_value_cl
 # The production sources of the tier: `sym.rs` and every file under
 # `sym/` but those a `#[cfg(test)] #[path = "..."]` includes.
 tier_files() {
-  local tests
+  local tests; local -a marks
   # Armed by `#[cfg(test)]`, through the attributes that follow it (one
   # may span lines), to the item they sit on.
   # Each `#[path]` (and each plain `mod name;`) prints as `T name` under
@@ -98,9 +98,10 @@ tier_files() {
       print "P " m ".rs"
     }
     armed && /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?(mod|fn|impl|use|struct|enum|const|static)[[:space:]]/ { armed = 0 }')
+  mapfile -t marks <<< "$tests"
   { printf '%s\n' "$SYM"; find "$SYM_DIR" -name '*.rs' -type f; } | sort | while read -r f; do
     local b; b=$(basename "$f")
-    if printf '%s\n' "$tests" | grep -qxF "T $b" && ! printf '%s\n' "$tests" | grep -qxF "P $b"; then
+    if gate_contains "T $b" "${marks[@]}" && ! gate_contains "P $b" "${marks[@]}"; then
       continue
     fi
     printf '%s\n' "$f"

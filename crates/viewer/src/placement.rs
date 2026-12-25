@@ -395,7 +395,7 @@ impl Clicked {
             Hovered::Edge(edge) => edge.clone().into(),
             Hovered::Vertex(vertex) => vertex.clone().into(),
             Hovered::Datum(node) => return Some(Self::Datum(*node)),
-            Hovered::Profile(_) => return None,
+            Hovered::Outline(_) => return None,
         };
         Some(Self::entity(pick, landed))
     }
@@ -1093,12 +1093,12 @@ impl SeatHold {
     fn read_by(
         &self,
         doc: &Doc<ProfileProgram>,
-        ev: &Evaluation<f64>,
+        ev: Option<&Evaluation<f64>>,
         side: MateSide,
     ) -> Option<(Option<SitedRef>, Operand)> {
         match (self, side) {
-            (Self::Picked(held), MateSide::On) => on_read(doc, Some(ev), held.pick()),
-            (Self::Picked(held), MateSide::To) => to_read(doc, Some(ev), held.pick()),
+            (Self::Picked(held), MateSide::On) => on_read(doc, ev, held.pick()),
+            (Self::Picked(held), MateSide::To) => to_read(doc, ev, held.pick()),
             (Self::Written(..), _) => {
                 return self.written_entity().map(|read| (None, read.clone()));
             }
@@ -2257,7 +2257,7 @@ impl MateRow {
                 .into_iter()
                 .flat_map(|(side, given)| given.entities().iter().map(move |held| (side, held)))
                 .filter_map(|(side, held)| {
-                    let (_, read) = held.read_by(doc, ev, side)?;
+                    let (_, read) = held.read_by(doc, Some(ev), side)?;
                     Some((held.clone(), carrier_of(doc, ev, &read)?))
                 })
                 .collect();
@@ -4573,6 +4573,61 @@ impl PlacementEditor {
         self.draft.as_ref().map(|draft| &draft.loaded_target)
     }
 
+    /// **The nodes of `doc` whose results the draft is worked out from**:
+    /// its placement, the bodies its picks met, and what the placement
+    /// would read once the draft's bundle is written, by the document's own
+    /// rule ([`Doc::upstream`]).
+    ///
+    /// # Errors
+    ///
+    /// The document's refusal of the bundle as it is written. A draft may
+    /// still make one over a whole run, so a reader that cannot use the
+    /// refusal waits for every node ([`Self::reads`]).
+    pub(crate) fn staged_reads(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        tol: Tol,
+    ) -> Result<Vec<RecipeNodeId>, pncad::document::EditError> {
+        let Some(draft) = self.draft.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let placement = draft.door.placement;
+        let given = draft.rows.iter().flat_map(|row| {
+            [MateSide::On, MateSide::To]
+                .into_iter()
+                .flat_map(|side| row.side(side).held_nodes())
+                .map(|(node, _)| node)
+        });
+        let mut reads: Vec<RecipeNodeId> = (core::iter::once(placement).chain(given))
+            .filter(|&node| doc.node(node).is_some())
+            .collect();
+        // A row that is no mate without a run is read through what it was
+        // given, above.
+        let mates = (draft.rows.iter().enumerate())
+            .filter(|(_, row)| !row.struck && !row.unread && !row.incomplete())
+            .filter_map(|live| Self::row_mate(doc, None, live, placement, draft.datum).ok())
+            .map(|row| row.mate)
+            .collect();
+        let written = Placed::of(doc, mates, draft.typed.clone());
+        reads.extend(crate::session::staged_reads(
+            doc,
+            placement,
+            &draft.target,
+            written.bundle(),
+            tol,
+        )?);
+        reads.sort_unstable();
+        reads.dedup();
+        Ok(reads)
+    }
+
+    /// [`Self::staged_reads`], or every node of `doc` where the document
+    /// refuses the bundle as it is written.
+    pub(crate) fn reads(&self, doc: &Doc<ProfileProgram>, tol: Tol) -> Vec<RecipeNodeId> {
+        self.staged_reads(doc, tol)
+            .unwrap_or_else(|_| doc.ids().into_iter().collect())
+    }
+
     /// **What in the draft reads another space than its target**, each
     /// with that space: a live mate row whose `to` does (a `to` picked in
     /// another space, or a mate a target change left reading the old
@@ -5911,7 +5966,7 @@ impl PlacementEditor {
     /// bundle wrote them, `to` in the row's sense.
     fn row_mate(
         doc: &Doc<ProfileProgram>,
-        ev: &Evaluation<f64>,
+        ev: Option<&Evaluation<f64>>,
         (at, row): (usize, &MateRow),
         placement: RecipeNodeId,
         datum: bool,
@@ -6051,7 +6106,8 @@ impl PlacementEditor {
                         row: at,
                         side,
                         kind: row.kind,
-                        failed: failed_under(doc, ev, &read)
+                        failed: ev
+                            .and_then(|ev| failed_under(doc, ev, &read))
                             .map(|node| crate::nodes::Named::of(doc, node)),
                     });
                 };
@@ -6163,7 +6219,9 @@ impl PlacementEditor {
         }
         let mut mates = live
             .iter()
-            .map(|&(at, row)| Self::row_mate(doc, ev, (at, row), draft.door.placement, draft.datum))
+            .map(|&(at, row)| {
+                Self::row_mate(doc, Some(ev), (at, row), draft.door.placement, draft.datum)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         // A loaded value struck for reading another space is no longer
         // loaded: its freedom is measured afresh.
@@ -6421,10 +6479,15 @@ fn opening_senses(
             continue;
         }
         let read = |at: usize, row: &MateRow| {
-            let mate =
-                PlacementEditor::row_mate(doc, ev, (at, row), draft.door.placement, draft.datum)
-                    .ok()?
-                    .mate;
+            let mate = PlacementEditor::row_mate(
+                doc,
+                Some(ev),
+                (at, row),
+                draft.door.placement,
+                draft.datum,
+            )
+            .ok()?
+            .mate;
             Asked::read(doc, ev, tol, (draft.door.placement, &draft.target), mate)
         };
         let plain = MateRow {

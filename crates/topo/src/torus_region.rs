@@ -90,7 +90,9 @@
 //! Past that, every reading is about one path ([`crate::ray_walk`]): a
 //! closest crossing at a vertex, a tie with the closest crossing, a
 //! crossing at the path's start or within the band of its corner, a
-//! tangency of a leg with an edge, a root or a component in band, or a
+//! tangency of a leg with an edge (not of an edge with another curve that
+//! what it is read across cuts from the torus, [`region::meetings`]), a
+//! root or a component in band, or a
 //! leg running along an edge grazes; a path that meets no edge gives nothing to read; and the next
 //! is tried.
 //!
@@ -602,6 +604,11 @@ mod leg_over_edge_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 #[path = "crest_leg_rows.rs"]
 mod crest_leg_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "off_leg_rows.rs"]
+mod off_leg_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
