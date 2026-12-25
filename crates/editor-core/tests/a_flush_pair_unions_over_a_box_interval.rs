@@ -196,3 +196,128 @@ fn a_disc_standing_on_another_unions_over_a_box_on_its_turn() {
     let (doc, union) = insert(doc, Node::Union { members });
     certifies_over_its_slide(&doc, "spun", &[(union, "union of the discs")], 1e-6);
 }
+
+/// Two discs of the radius `a + b`, `0.1 + 0.2`, one standing on the other
+/// about one axis, their seams apart; the second's sum is spelled
+/// `b + a` where `swapped`.
+fn discs_of_a_summed_radius(swapped: bool) -> (ProfileDoc, RecipeNodeId) {
+    let read = |n| Formula::named(VarName::from_static(n), Dimension::Length);
+    let mut doc = ProfileDoc::empty_derived("discs-of-a-summed-radius", Tol::witness());
+    for (name, value) in [("a", 0.1), ("b", 0.2)] {
+        doc = step(
+            doc,
+            DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, value)),
+            },
+        )
+        .0;
+    }
+    let mut members = Vec::new();
+    for (phase, up, [x, y]) in [
+        (0.0, 0.0, ["a", "b"]),
+        (0.7, 1.0, if swapped { ["b", "a"] } else { ["a", "b"] }),
+    ] {
+        let profile;
+        (doc, profile) = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::CircleSplit {
+                    centre: [
+                        Formula::zero(Dimension::Length),
+                        Formula::zero(Dimension::Length),
+                    ],
+                    radius: Formula::add(read(x), read(y)).unwrap(),
+                    n: 2,
+                    phase: Formula::literal(phase, Dimension::Angle).unwrap(),
+                }],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let disc;
+        (doc, disc) = insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+            },
+        );
+        let placed;
+        (doc, placed) = in_world_by(doc, disc, turned_to([0.0, 0.0, up], &[]));
+        members.push(placed.into());
+    }
+    let members = Bodies::spelled(members);
+    insert(doc, Node::Union { members })
+}
+
+/// Holds the discs' union to a build at `T` that asks whether two bounds
+/// meet as often as the `f64` build does. The whole records part elsewhere
+/// at the bare box (`EdgeFacePose::Clearance`), so they are not compared.
+fn discs_unite<T: editor_core::eval::OwnRecord>(
+    swapped: bool,
+    evaluated: impl FnOnce(&ProfileDoc) -> Evaluation<T>,
+) {
+    let (doc, union) = discs_of_a_summed_radius(swapped);
+    let ev = evaluated(&doc);
+    let got = ev
+        .usable(union)
+        .unwrap_or_else(|_| panic!("swapped {swapped}: {:?}", ev.node_error(union)));
+    let opts = EvalOptions::default();
+    let float: Evaluation<f64> = evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    let (at_f64, over_box) = (
+        record(float.usable(union).expect("the f64 build")),
+        record(got),
+    );
+    let asked = |of: &[(geom_core::Predicate, Sign, Role)]| {
+        let bounds = geom_brep::claim::ClaimRead::BoundsMeet;
+        let bounds = geom_core::decision::Decision::erased(bounds);
+        of.iter().filter(|(name, ..)| *name == bounds).count()
+    };
+    assert!(asked(&at_f64) > 0, "the walls' two bounds are read");
+    assert_eq!(asked(&at_f64), asked(&over_box), "swapped {swapped}");
+}
+
+fn over_the_first_addend(w: f64, swapped: bool) {
+    discs_unite::<Sym<Interval>>(swapped, |doc| {
+        let a = doc.var_named("a").unwrap();
+        let axis = BoxAxis::Varying {
+            lo: 0.1 - w,
+            hi: 0.1 + w,
+        };
+        let opts = EvalOptions {
+            param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::from([(a, axis)])))),
+            ..EvalOptions::default()
+        };
+        let dials = SymbolicDials::default();
+        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness())
+        })
+        .0
+    });
+}
+
+/// **Discs whose one radius is a sum unite at the bare box scalar as at
+/// `f64`**: the radius is known to a rounding.
+#[test]
+fn discs_of_a_summed_radius_unite_at_f64_and_at_the_bare_box() {
+    let opts = EvalOptions::default();
+    discs_unite::<f64>(false, |doc| {
+        evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness())
+    });
+    discs_unite::<Interval>(false, |doc| {
+        evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness())
+    });
+}
+
+/// The same at the drive's scalar, at the nominal.
+#[test]
+fn discs_of_a_summed_radius_unite_at_the_drives_scalar() {
+    over_the_first_addend(0.0, false);
+}
+
+/// The same over a box, the second disc's sum written the other way round.
+#[test]
+fn discs_of_a_swapped_sum_unite_over_a_box() {
+    over_the_first_addend(1e-12, true);
+}

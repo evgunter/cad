@@ -43,7 +43,33 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
 /// rim's top to the neck, a cone's; the copy stands on the knob's axis, so
 /// each wall and its copy are one surface whatever the variables are.
 pub fn knob_beside_its_turn() -> CorpusDoc {
-    let steps = vec![
+    let vars = KNOB;
+    beside_its_turn(&vars, knob_steps(&[]), TargetAxis::Y).0
+}
+
+const KNOB: [(&str, f64); 4] = [
+    ("reach", REACH),
+    ("tube", 0.2),
+    ("neck", 0.1),
+    ("tall", 0.4),
+];
+
+/// The knob's name for `name`, or its own twin of it where `own` lists it.
+fn owned(name: &'static str, own: &[&'static str]) -> &'static str {
+    if !own.contains(&name) {
+        return name;
+    }
+    match name {
+        "reach" => "reach2",
+        "tube" => "tube2",
+        "neck" => "neck2",
+        _ => "tall2",
+    }
+}
+
+fn knob_steps(own: &[&'static str]) -> Vec<ProgramStep<Formula>> {
+    let read = |name| read(owned(name, own));
+    vec![
         ProgramStep::At([zero(), zero()]),
         ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
         ProgramStep::Angle(quarter()),
@@ -55,14 +81,15 @@ pub fn knob_beside_its_turn() -> CorpusDoc {
         ProgramStep::LineTo(ProgramTarget::Point([read("neck"), read("tall")])),
         ProgramStep::LineTo(ProgramTarget::Point([zero(), read("tall")])),
         ProgramStep::LineTo(ProgramTarget::Start),
-    ];
-    let vars = [
-        ("reach", REACH),
-        ("tube", 0.2),
-        ("neck", 0.1),
-        ("tall", 0.4),
-    ];
-    beside_its_turn(&vars, steps, TargetAxis::Y).0
+    ]
+}
+
+/// The knob beside a second one of the same numbers, whose variables in
+/// `own` are its own.
+pub fn knob_beside_another(own: &[&'static str]) -> CorpusDoc {
+    let twins: Vec<_> = KNOB.iter().map(|&(n, v)| (owned(n, own), v)).collect();
+    let vars: Vec<_> = KNOB.iter().copied().chain(twins).collect();
+    beside(&vars, knob_steps(&[]), Some(knob_steps(own)), TargetAxis::Y).0
 }
 
 fn read(name: &'static str) -> Formula {
@@ -85,6 +112,16 @@ fn beside_its_turn(
     steps: Vec<ProgramStep<Formula>>,
     turn: TargetAxis,
 ) -> (CorpusDoc, [RecipeNodeId; 2]) {
+    beside(vars, steps, None, turn)
+}
+
+/// [`beside_its_turn`], the turned body the revolve of `second` where given.
+fn beside(
+    vars: &[(&'static str, f64)],
+    steps: Vec<ProgramStep<Formula>>,
+    second: Option<Vec<ProgramStep<Formula>>>,
+    turn: TargetAxis,
+) -> (CorpusDoc, [RecipeNodeId; 2]) {
     let mut r = Recorder::new();
     for &(name, value) in vars {
         if r.doc.var_named(name).is_none() {
@@ -94,26 +131,30 @@ fn beside_its_turn(
             });
         }
     }
-    let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Chain(steps)],
-        ids: Vec::new(),
-        on: None,
-    }));
-    let octant = r.insert(Node::Revolve {
-        profile: profile.into(),
-        axis: Pose2Def::moved(
-            SketchAxis::Y,
-            [zero(), zero()],
-            Formula::zero(Dimension::Angle),
-        )
-        .into(),
-        angle: quarter(),
-    });
+    let mut swept = |steps| {
+        let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
+            loops: vec![editor_core::LoopProgram::Chain(steps)],
+            ids: Vec::new(),
+            on: None,
+        }));
+        r.insert(Node::Revolve {
+            profile: profile.into(),
+            axis: Pose2Def::moved(
+                SketchAxis::Y,
+                [zero(), zero()],
+                Formula::zero(Dimension::Angle),
+            )
+            .into(),
+            angle: quarter(),
+        })
+    };
+    let octant = swept(steps);
+    let twin = second.map_or(octant, &mut swept);
     let body = || Operand::output(octant, 0);
     let turned = placed_in(
         &mut r,
         &body(),
-        body(),
+        Operand::output(twin, 0),
         editor_core::Placed {
             mates: Vec::new(),
             values: [TargetAxis::X, TargetAxis::Y, TargetAxis::Z]

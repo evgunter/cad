@@ -1493,3 +1493,45 @@ fn a_tilts_range_from_its_site_alone_holds_every_sampled_point() {
         }
     }
 }
+
+/// **A box whose radii are known to a rounding answers what `f64` does**: a
+/// strip of a cylinder and its twin of the same radius, computed as
+/// `0.1 + 0.2` twice. The tilt's bound is a rounding wide, and the cover's
+/// own range holds the strip's sagitta, so the common part is the tilt's
+/// bound; the hull is the sagitta's, past the band.
+#[test]
+fn a_narrow_bound_within_a_wide_one_is_kept_at_the_box_scalar() {
+    fn read<T: geom_core::Decide + geom_core::SpanLocate>() -> Result<All<T>, AllRefused> {
+        let i = T::from_f64;
+        let r = i(0.1) + i(0.2);
+        let (z, x) = (
+            Vec3::new(i(0.0), i(0.0), i(1.0)),
+            Vec3::new(i(1.0), i(0.0), i(0.0)),
+        );
+        let wall = || Surface::Cylinder {
+            frame: Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let rim = |h: f64| {
+            let c = Curve3::circle(
+                Point3::new(i(0.0), i(0.0), i(h)),
+                z,
+                geom_core::Size::fixture(r),
+                x,
+            );
+            c.cover_over(geom::cover::ParamWindow::new(i(0.0), i(0.5)))
+                .unwrap()
+        };
+        let reach = Arc::new(Reach::of_cover(rim(0.0).hull(rim(1.0)).convex()));
+        all_points_between(
+            &reach,
+            &wall(),
+            &wall(),
+            [RowsRead::Far, RowsRead::Floor],
+            band(),
+        )
+    }
+    let (float, boxed) = (read::<f64>(), read::<geom_core::Interval>());
+    assert!(matches!(float, Ok(All::Zero(_))), "f64: {float:?}");
+    assert!(matches!(boxed, Ok(All::Zero(_))), "box: {boxed:?}");
+}
