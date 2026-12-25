@@ -47,8 +47,19 @@ of them with a tool of length 1. No volume and no count of cells differs.
 
 ## Not this row
 
-- The leaning blocks refuse in some poses where the flush ones build, with an
-  escalation, at every length of tool. It was not looked into.
-- An edge that runs out between the two sheets, off both by less than ε at
-  their reach and by more at its own, is inside a wedge that no solid holds
-  too. Its own side of each is still read at its own length.
+- **An edge that runs out between the two sheets**, within ε of both at their
+  reach and past it at its own length. Its own side of each is still read at
+  its own length. Driven through a document (a ridge along the seam, 30 long,
+  its faces on one side of it): wherever it builds, it is named as the same
+  edge is over flush blocks, and in one way whichever order the blocks are
+  assembled in. A tool that straddles the seam along such an edge refuses
+  `SharedVertexCrossings`, over flush blocks too. What the drive did find is
+  `a-union-over-two-blocks-within-the-band-builds-in-one-member-order-and-refuses-naming-in-the-other`.
+- **The leaning blocks refuse in about one pose in forty where the flush ones
+  build**, with an escalation, at every length of tool. The cure does not take
+  these. One pose: the blocks `1..1.5` and `1.5..2` in x, `1..1.5` in y and
+  `0.5..1` in z, the second's side 0.9 ε into the first at y = 1.5, less the
+  pyramid with its apex at (1.5, 1, 1) and its base at the apex plus
+  (0.3439, 0.8679, −0.3585), (0.7426, 0.1255, −0.6579) and
+  (−0.2495, 0.1463, −0.9572). Not looked into.
+- **Solids that share more than the band allows** are `bypiece`'s.
