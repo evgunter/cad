@@ -57,6 +57,7 @@ geom_core::decisions! {
 }
 
 /// The steps each polish takes.
+// work-bound: construction — the pair of parameters reached is the meeting
 const STEPS: usize = 4;
 
 /// A parameter run a polish is held to, `None` for none.
