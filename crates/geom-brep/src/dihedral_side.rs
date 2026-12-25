@@ -2198,6 +2198,42 @@ mod tests {
         }
     }
 
+    /// **A foot on the seam's point in space and another sheet of the chart
+    /// reads its own sheet**: a figure of eight leaves its seam at the
+    /// origin along `+y` and passes the origin again at mid-chart along
+    /// `-z`, square to it. The seam is smooth, and at mid-chart the normal
+    /// is that pass's, not the seam's.
+    ///
+    /// *Breaks if* the normal handed back is a side of the seam's.
+    #[test]
+    fn a_foot_on_another_sheet_at_the_seam_reads_its_own_normal() {
+        let interior = (1..8).map(|k| f64::from(k) / 8.0);
+        let knots = [0.0; 3].into_iter().chain(interior).chain([1.0; 3]);
+        let eight = ruled(
+            KnotVector::clamped(knots.collect(), 2).unwrap(),
+            &[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (2.0, 0.0),
+                (2.0, 2.0),
+                (0.0, 1.0),
+                (0.0, -1.0),
+                (-2.0, -2.0),
+                (-2.0, 0.0),
+                (-1.0, 0.0),
+                (0.0, 0.0),
+            ],
+        );
+        let chart = eight.spline_chart().unwrap();
+        let y = Vec3::new(0.0, 1.0, 0.0);
+        for (v, want) in [(0.0, Z), (0.5, y), (1.0, Z)] {
+            let at = chart.eval(0.65, v);
+            assert!(at.y.abs() < 1e-15 && at.z.abs() < 1e-15, "{v}: {at:?}");
+            let (n, _) = read_at(chart, (0.65, v), 1.0).unwrap();
+            assert!((n.vec() - want).norm() < 1e-12, "{v}: {n:?}");
+        }
+    }
+
     /// **The two sides may part in speed and in curvature**: a loop slower
     /// by ten at one end than the other, either end, and bending tighter
     /// there, reads its normal, and at both ends the arm of the side that
