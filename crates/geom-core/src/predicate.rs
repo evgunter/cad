@@ -1473,8 +1473,8 @@ mod sealed {
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
                 // A point scalar holds no hull, and no identity with it.
                 EndTerm::Identity { lo, hi } => match T::WITNESS {
-                    Witness::Exact => reading.sign_within(against),
-                    Witness::Inexact => Self::bare::<T>((lo, hi), against),
+                    crate::Witness::Exact => reading.sign_within(against),
+                    crate::Witness::Inexact => Self::bare::<T>((lo, hi), against),
                 },
             }
         }
