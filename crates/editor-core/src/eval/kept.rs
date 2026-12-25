@@ -605,4 +605,102 @@ mod tests {
             assert!(matches!(asked, Asked::Held(v) if *v == want));
         }
     }
+
+    /// **Review 10917 B. Committed runs that are cut short hold what they
+    /// made outside the bound, for as long as no committed run finishes.**
+    /// Each began, made one result and was given up, as the runs of edits
+    /// that come faster than a slow document settles are. Their results
+    /// read as "the last committed state before the newest", since
+    /// `before` moves only when a committed run finishes, so none of them
+    /// may go. Red at c684dac135: 600 held under a bound of 1, where what
+    /// never goes is the newest run's and the last finished state's.
+    #[test]
+    fn review_b_runs_cut_short_are_within_the_bound() {
+        let kept = holding(1);
+        assert!(whole(&kept, RunOf::Committed, 0, 100));
+        for key in 1..=5 {
+            let run = kept.run(RunOf::Committed);
+            assert!(makes(&run, "cut", key, 100));
+            drop(run);
+        }
+        assert!(
+            kept.held() <= 200,
+            "{} held: the state that finished, the newest run's, and no more",
+            kept.held()
+        );
+    }
+
+    /// **Review 10917 B. An undo finds the state before the last commit,
+    /// though a run began and ended between the commit and the undo** (a
+    /// gesture that was begun and let go, a part's folder read again).
+    /// That run moves `before` onto the state that is shown, and the state
+    /// an undo goes to is then the oldest committed one, which goes first.
+    /// Red at c684dac135.
+    #[test]
+    fn review_b_an_undo_after_a_run_that_changed_nothing_runs_nothing() {
+        let kept = holding(1);
+        assert!(whole(&kept, RunOf::Committed, 0, 100), "the state before");
+        assert!(whole(&kept, RunOf::Committed, 1, 100), "the commit");
+        assert!(!whole(&kept, RunOf::Committed, 1, 100), "the same again");
+        assert!(!whole(&kept, RunOf::Committed, 0, 100), "undone");
+    }
+
+    /// **Review 10917 B. An undo finds its state though a run that was
+    /// given up ends as the undo's run begins.** The undo's run is the
+    /// newest and has asked for nothing yet, so the state it goes to is
+    /// neither what the newest used nor the last committed before it.
+    /// Red at c684dac135.
+    #[test]
+    fn review_b_a_run_that_ends_as_an_undo_begins_takes_nothing_from_it() {
+        let kept = holding(1);
+        assert!(whole(&kept, RunOf::Committed, 0, 100), "the state before");
+        let given_up = kept.run(RunOf::Preview);
+        assert!(whole(&kept, RunOf::Committed, 1, 100), "the commit");
+        let undo = kept.run(RunOf::Committed);
+        drop(given_up);
+        assert!(!makes(&undo, "cut", 0, 100), "undone");
+    }
+
+    /// Review 10917 B, a measurement and no row: what the end of a run
+    /// costs under the store's lock, with `nodes` held and `states` of ten
+    /// changed nodes each beside them.
+    #[test]
+    #[ignore = "a measurement: run with --ignored --nocapture"]
+    fn review_b_what_the_end_of_a_run_costs() {
+        for (nodes, states) in [(10_u32, 8_u32), (400, 8), (3000, 8), (3000, 400)] {
+            let kept: Kept<u32, u32, usize> = Kept::holding(usize::MAX, |&own| {
+                (0..5).map(|k| (own * 8 + k, 1)).collect()
+            });
+            let mut own = 0;
+            for state in 0..=states {
+                let run = kept.run(RunOf::Preview);
+                for node in 0..nodes {
+                    let key = if node < 10 { state } else { 0 };
+                    run.or_hold(&node, key, || {
+                        own += 1;
+                        own
+                    });
+                }
+                run.finish();
+            }
+            let started = std::time::Instant::now();
+            let rounds = 20;
+            for _ in 0..rounds {
+                let run = kept.run(RunOf::Preview);
+                for node in 0..nodes {
+                    run.or_hold(&node, 0, || unreachable!());
+                }
+                run.finish();
+            }
+            let each = started.elapsed() / rounds;
+            let started = std::time::Instant::now();
+            for _ in 0..rounds {
+                drop(kept.run(RunOf::Preview));
+            }
+            let trim = started.elapsed() / rounds;
+            println!(
+                "{nodes} nodes, {states} states: a run of asks and its end {each:?}, its end alone {trim:?}"
+            );
+        }
+    }
 }
