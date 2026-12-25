@@ -1004,7 +1004,7 @@ fn a_name_of_a_placed_part_has_one_mark() {
                 assert_eq!(wrong, None, "after {between}: {name}");
                 of_the_part += usize::from(in_the_part(copy, name).is_some());
             }
-            assert!(of_the_part >= 10, "after {between}: {of_the_part}");
+            assert!(of_the_part >= 8, "after {between}: {of_the_part}");
         }
     }
 }

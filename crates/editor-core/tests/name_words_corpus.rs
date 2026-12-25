@@ -38,7 +38,9 @@ use crate::fixture::{self, len};
 use editor_core::{
     EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError, InterrogateError,
     NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc, RecipeNodeId,
-    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName, resolve::Diagnosis,
+    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName,
+    names::{VerbatimEdge, verbatim_edge},
+    resolve::Diagnosis,
     resolve::RecipeEditRef,
 };
 use topo::BooleanOp;
@@ -97,13 +99,9 @@ const OVER_BUDGET: &[(&str, usize)] = &[("NodeErrorKind::CrossingUnverified", 91
 // Main's, unjudged: `path_sweeps` joined the corpus, and apart from it
 // the totals fell to 45 322 and 317 258
 // (`work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`).
-//
-// The 99th percentile rose from 110 with no name grown: a cut, a blend and
-// a shell pass on the names of what they keep (N1), so the names that a node
-// mints fell from 13,687 to 7,271, and those over 110 words from 135 to 131.
 const NAME_WORDS: [(&str, [usize; 4]); 2] = [
-    ("scoped faces", [16, 40, 57, 26_388]),
-    ("full", [19, 142, 196, 192_528]),
+    ("scoped faces", [16, 40, 57, 46_088]),
+    ("full", [19, 110, 196, 321_936]),
 ];
 
 /// **A digest of every word the corpus's names say** — each name a
@@ -113,8 +111,10 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// corpus first says it ([`untagged`]), so a re-minted id moves nothing;
 /// a document the corpus gains does. The PR that moves it says which
 /// words moved.
-// Main's, unjudged, as [`NAME_WORDS`].
-const SAID_DIGEST: u64 = 0xea9a_a2a9_5af3_001c;
+// Main's, unjudged, as [`NAME_WORDS`], but for one move since: by tag, a
+// name that a cut, a blend or a shell keeps no longer says ", through read
+// … at node …" for that operation, which it is not named by (N1).
+const SAID_DIGEST: u64 = 0x79d0_b5fc_4e54_e156;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a
@@ -164,6 +164,10 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
             .into_iter()
             .map(move |t| (id, t))
     }) {
+        let continues = doc
+            .node(id)
+            .and_then(|node| verbatim_edge(doc, node))
+            .is_some_and(|edge| matches!(edge, VerbatimEdge::Continued { .. }));
         let mut groups: [BTreeMap<String, usize>; 3] = Default::default();
         for (name, _) in table.iter() {
             let said = editor_core::test_support::text(full.at(id).name(name));
@@ -171,12 +175,14 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
             *groups[0].entry(said.clone()).or_default() += 1;
             *groups[1].entry(by_tag.clone()).or_default() += 1;
             // A name another node minted is said within that node's
-            // table, which a pass-through repeats row for row: it is
-            // counted there, and checked here against the names this
-            // table mixes it with.
+            // table, which a copy repeats row for row: it is counted
+            // there, and checked here against the names this table mixes
+            // it with. An operation that continues a body makes a new one
+            // and holds names of its own beside those it passes on, so
+            // every name is counted at it.
             let within = editor_core::test_support::text(scoped.at(id).name(name));
             *groups[2].entry(within.clone()).or_default() += 1;
-            if name.node != id {
+            if name.node != id && !continues {
                 out.said.push(said);
                 continue;
             }
