@@ -2260,6 +2260,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let one = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3)],
+        finer: None,
         free: 0,
     };
     assert_f6(
@@ -2274,6 +2275,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let two = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 1,
     };
     let shown = two.to_string();
@@ -2286,10 +2288,49 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let shown = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 3,
     }
     .to_string();
     assert!(shown.contains("leaves its copy 3 freedoms"), "{shown:?}");
+
+    // The one mate that says both is named first, by what each side reads.
+    use editor_core::VarKind as K;
+    for (kind, order, wants) in [
+        (
+            K::Pivot,
+            [(id(5), K::Axis), (id(3), K::Plane)],
+            [
+                "write one pivot mate in their place",
+                "'s axis cut by constraint",
+                "'s sense",
+            ],
+        ),
+        (
+            K::Frame,
+            [(id(3), K::Axis), (id(5), K::Point)],
+            [
+                "where the point is off the axis",
+                "the frame through constraint",
+                "flipped where",
+            ],
+        ),
+    ] {
+        let shown = MateFault::Overconstrained {
+            placement,
+            constraints: vec![id(3), id(5)],
+            finer: Some(editor_core::mate::FinerOrder {
+                kind,
+                order: order.to_vec(),
+            }),
+            free: 0,
+        }
+        .to_string();
+        let ends = format!("; or {}", editor_core::OVERCONSTRAINED_RECOURSE);
+        for want in wants.into_iter().chain([ends.as_str()]) {
+            assert!(shown.contains(want), "{shown:?} is missing {want:?}");
+        }
+    }
 }
 
 /// **A lever refusal names the instance and says why its part's reach
