@@ -430,11 +430,6 @@ and mostly in some member orders only. It happens
   side. On straight edges the kernel says which edges share a line, and the
   wall is found
   (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
-- where several tools together divide a face along a line, each touching the
-  face there without taking area from it. Only the cut that completes the
-  division records the line, so the pieces cite that tool's walls alone, and
-  the tools' order decides which tool that is
-  (`work/borders/a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only.md`);
 - where tops a fraction of ε apart stand under a leaning wall, since the
   finished body itself then differs by member order
   (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
