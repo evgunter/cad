@@ -1045,3 +1045,55 @@ fn count(n: usize) -> usize {
         .and_then(|s| s.parse().ok())
         .unwrap_or(n)
 }
+
+/// A wall that rises from the top at `0.05` and comes back through it `0.02`
+/// out, over a top `0.03` wide: it dips into the block there. A rest read no
+/// farther out than a crossing is would call it one (`RV_MUT=5`).
+#[test]
+fn a_wall_that_comes_back_within_the_top_is_no_rest() {
+    let (rho, th, phi) = (0.2, 0.05, 1.0);
+    // Leaving along +x tilted up by th and bending down, turning clockwise.
+    let ch = 2.0 * rho * f64::sin(phi / 2.0);
+    let d = th - phi / 2.0;
+    let end = (ch * d.cos(), ch * d.sin());
+    // Material above the arc.
+    let a: Sec = vec![
+        (0.0, 0.0, -(phi / 4.0f64).tan()),
+        (end.0, end.1, 0.0),
+        (end.0, 0.5, 0.0),
+        (0.0, 0.5, 0.0),
+    ];
+    let b: Sec = vec![
+        (-0.03, 0.0, 0.0),
+        (-0.03, -0.5, 0.0),
+        (0.03, -0.5, 0.0),
+        (0.03, 0.0, 0.0),
+    ];
+    let plane = |z: f64| {
+        sketch_from_axes(
+            Point3::new(0.0, 0.0, z),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            tol(),
+        )
+    };
+    let m = graft(
+        &prism_on(plane(0.25), verts::<f64>(&b), 0.5, tol()),
+        &prism_on(plane(0.0), verts::<f64>(&a), 1.0, tol()),
+    );
+    let read = topo::test_support::review_touches(&m, tol());
+    println!(
+        "overlap {:e}: {read:?}\n{:?}",
+        overlap(
+            &|q| depth(&a, q),
+            &|q| depth(&b, q),
+            &[along((0.0, 0.0), end, a[0].2, true)],
+            0.03
+        ),
+        found(&m)
+            .iter()
+            .map(|e| format!("{e:?}").chars().take(150).collect::<String>())
+            .collect::<Vec<_>>()
+    );
+    assert!(read.iter().all(|r| !r.1.starts_with("Rest")));
+}
