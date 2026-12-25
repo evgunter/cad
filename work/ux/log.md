@@ -5150,6 +5150,8 @@ worked out again** (PR 11216, read by the orchestrator; about thirty lines).
   PR 11086 (a flag and a pivot) and PR 10950 (a run lands as far as it has got)
   passed every test together, on the merge of the two. Reading the one for reads
   of a run found that corners of other bodies were offered for a pivot; the lane,
-  looking through the rest in the same way, found a worse one that is older than
-  the pivot: a pick made meanwhile forgot which way a face looks, for every kind
-  of mate.
+  looking through the rest in the same way, found a worse one.
+- **PR 10950 had missed a reader, and three reviews with it**: a pick made while
+  a body is worked out read the whole row again, and forgot which way that body's
+  face looks (`MateRow::read_carriers`). It needs no pivot; any kind of mate had
+  it.
