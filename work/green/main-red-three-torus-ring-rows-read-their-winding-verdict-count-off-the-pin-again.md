@@ -68,6 +68,32 @@ Main `d62e6b56e91` reads three counts far under the pins, and the PR's head read
 
 These are in fortieths of a verdict, as the pins are now.
 
+**Traced (2026-12-25, ATTEMPTS, with PR 11053): PR 11011's merge.** Each commit
+built alone, the slow set at the default ε:
+
+| commit | |
+|---|---|
+| `043cbbfaedf`, PR 10891's merge, with PR 10504 in it | passes |
+| `751930564ab`, the first parent of PR 11011's merge | passes |
+| `dc204bac288`, PR 11011's merge | red |
+| `3db1595eee8`, the first parent of PR 10503's merge | red already |
+
+By predicate, the three rows' records together. Nothing else moved:
+
+| predicate | before | after |
+|---|---|---|
+| `SpanRead::EndChord` | 347,904 | 131,136 |
+| `SpanRead::EndSide` | 301,824 | 85,056 |
+| `EndRunRead::Off` | 284,208 | 85,056 |
+| `EndRunRead::At` | 196,992 | 179,376 |
+| all | 1,973,952 | 1,323,648 |
+
+These are the end rule's readings, of where a root stands to a span's end. Every
+winding still reads the oracle's side. PR 11011 says that an answer leaves
+nothing of the walk on the record, decided readings included, which would
+explain the fall. **Not checked in its code**: whether these readings are left
+off the record or are asked less. That and the pins are its lane's.
+
 ## The fifth move, traced; the count comes out (2026-12-25, BOXFINISH)
 
 **It is PR 11011's merge, `dc204bac288`, and it left readings off the record. It asks nothing less.**

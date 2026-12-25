@@ -831,6 +831,11 @@ pub struct DocSession {
     /// per document shown, what the landed run lacks, and display state: a
     /// landing that lacks what the one before did asks nothing again.
     display_view: KeyedMemo<DisplayedAt, DisplayView>,
+    /// **The recipe graph before its rows are dressed**
+    /// ([`DocSession::recipe_graph_sharing`]), per landing, or, with none, per
+    /// document shown, and per part files. What settles into a landing later
+    /// is dressed onto the rows.
+    graph: KeyedMemo<(RowsOf, PartFiles), RecipeGraph>,
     /// **The show and hide toggles** ([`DocSession::toggles`]), as
     /// `display_view`, per submission of the committed document.
     toggles: KeyedMemo<DisplayedAt, crate::display::Toggles>,
@@ -910,6 +915,15 @@ struct BundleLanding {
     placement: RecipeNodeId,
     holds: Option<PlacementBase>,
     stood: Arc<Stood>,
+}
+
+/// **What the rows and the graph are read of** ([`DocSession::rows_pair`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowsOf {
+    /// The landed run, as far as it had got.
+    Run(Landed),
+    /// The document shown, while nothing has landed.
+    Shown(Generation),
 }
 
 /// **The door's judgement of a `SetBundle`**: where its scratch solve
@@ -1079,7 +1093,7 @@ struct Derived {
     /// [`DocSession::gesture`] is `Some`, which is what makes clearing
     /// it in `clear_for_new_document` a no-op rather than half a
     /// dissolved drag.
-    scratch: Option<Doc<ProfileProgram>>,
+    scratch: Option<Arc<Doc<ProfileProgram>>>,
     /// The last completed run and everything taken from it; `None`
     /// before anything has landed.
     ///
@@ -2031,6 +2045,7 @@ impl DocSession {
             bends: RunMemo::default(),
             into_world: RunMemo::default(),
             display_view: KeyedMemo::default(),
+            graph: KeyedMemo::default(),
             toggles: KeyedMemo::default(),
             drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
@@ -2123,10 +2138,17 @@ impl DocSession {
     /// The document the panels show: the gesture's scratch value while
     /// one is in flight, the history's current value otherwise.
     pub fn doc(&self) -> &Doc<ProfileProgram> {
+        self.doc_shared()
+    }
+
+    /// [`Self::doc`], to share: its run is asked of it and lands with it, so
+    /// what is worked out of the document once (`Doc::copy_index`) is there
+    /// for the panels, the run and the landing alike.
+    fn doc_shared(&self) -> &Arc<Doc<ProfileProgram>> {
         self.derived
             .scratch
             .as_ref()
-            .unwrap_or_else(|| self.history.doc())
+            .unwrap_or_else(|| self.history.doc_shared())
     }
 
     /// The document the history is on, ignoring any preview.
@@ -2730,7 +2752,11 @@ impl DocSession {
         let standing = self.run_standing();
         let view = self.display.view(self.doc(), &standing);
         let toggles = self.display.toggles(self.committed_doc(), &standing);
-        format!("{view:?}") == format!("{:?}", self.display_view()) && toggles == self.toggles()
+        let (doc, run) = self.rows_pair();
+        let read = RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files());
+        format!("{view:?}") == format!("{:?}", self.display_view())
+            && toggles == self.toggles()
+            && self.undressed_graph().said() == read.said()
     }
 
     /// The directory this session resolves part references against —
@@ -3459,14 +3485,26 @@ impl DocSession {
 
     /// [`Self::recipe_graph`], each node among `built` wearing the row
     /// the frame already built and dressed for it ([`Self::failed_rows`]),
-    /// as it is: the rest are built and dressed here.
+    /// as it is: the rest are the kept graph's ([`Self::undressed_graph`]),
+    /// dressed here.
     pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, NodeRow)]) -> RecipeGraph {
-        let (doc, run) = self.rows_pair();
-        let evaluation = run.map(|run| &*run.evaluation);
-        let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
+        let (_, run) = self.rows_pair();
+        let mut graph = self.undressed_graph().wearing(built);
         let shared = |row: &NodeRow| built.iter().any(|(id, _)| *id == row.id);
         self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
+    }
+
+    /// [`Self::recipe_graph`], its rows not dressed: built once for what
+    /// they are read of ([`RowsOf`]) and the names of the part files.
+    fn undressed_graph(&self) -> RecipeGraph {
+        let (doc, run) = self.rows_pair();
+        let of = run.map_or(RowsOf::Shown(self.generation), |run| {
+            RowsOf::Run(run.state().0)
+        });
+        self.graph.get_or((of, self.part_files().clone()), || {
+            RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files())
+        })
     }
 
     /// **The document [`Self::recipe_graph`] is drawn from**: the landed
@@ -5030,7 +5068,7 @@ impl DocSession {
         });
         self.ranger.submit(RangeRequest {
             run,
-            doc: Arc::new(self.doc().clone()),
+            doc: Arc::clone(self.doc_shared()),
             field: admitted.field,
             seed: admitted.seed,
             resolver: self.run_resolver(),
@@ -5537,7 +5575,7 @@ impl DocSession {
         );
         match previewed {
             Ok((edit, doc)) => {
-                self.derived.scratch = Some(doc);
+                self.derived.scratch = Some(Arc::new(doc));
                 self.request_eval();
                 OpOutcome {
                     previewed: vec![edit],
@@ -7141,10 +7179,7 @@ impl DocSession {
             match output {
                 // Several bodies, the family itself.
                 PatternOutputChoice::Instances if of_family => Ok(Wrote {
-                    listed: Results::Copies {
-                        family: Operand::Node(row),
-                        count,
-                    },
+                    listed: Results::Copies(Operand::Node(row)),
                     ..Wrote::one(row)
                 }),
                 PatternOutputChoice::Instances => Ok(Wrote {
@@ -7163,84 +7198,51 @@ impl DocSession {
         }))
     }
 
-    /// **What a pattern of the family `read` brings into the lists that do
-    /// not show it whole**, said before the press: which copies, and what a
-    /// count changed later does there. `None` where every list that shows
-    /// any of it shows all, as the family.
-    pub fn pattern_in_lists(&self, read: &Operand, output: PatternOutputChoice) -> Option<String> {
+    /// **What a fused pattern of the family `read` brings into the lists that
+    /// do not show it whole**, said before the press: one body holds the
+    /// copies of every member. `None` where every list that shows any of it
+    /// shows all.
+    pub fn fused_in_lists(&self, read: &Operand) -> Option<String> {
         let doc = self.committed_doc();
         let read = as_body(doc, read.clone());
         family_binder(doc, &read)?;
         let var = crate::world::read_var(doc, &read)?;
         let (family, _) = crate::world::read_output(doc, &read)?;
-        let of = crate::nodes::name_of(doc, family);
         let plan = Takeover::of(doc, [&read.into()], Makes::Copies).plan;
         let own = crate::world::products_own_list(doc);
         let the_product = |list| list == RecipeNodeId::WORLD || own == Some(list);
-        // The lists' names, the product's first, and whether they are several.
-        let named = |lists: Vec<RecipeNodeId>| -> Option<(String, bool)> {
-            let product = lists.iter().any(|&list| the_product(list));
-            let others: BTreeSet<String> = (lists.iter())
-                .filter(|&&list| !the_product(list))
-                .map(|&list| crate::nodes::name_of(doc, list))
-                .collect();
-            let names: Vec<String> = product
-                .then(|| "the product".to_owned())
-                .into_iter()
-                .chain(others)
-                .collect();
-            (!names.is_empty()).then(|| (crate::nodes::listed(&names), names.len() > 1))
+        let source = |var| doc.through_sources(var).read;
+        let is_it = |read| source(read) == source(var);
+        let lacks = |&list: &RecipeNodeId| {
+            let entries = if the_product(list) {
+                crate::lists::of_the_product(doc)
+            } else {
+                crate::lists::entries(doc, list)
+            };
+            crate::lists::members_shown(doc, (list, &entries), var, &is_it)
+                .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
         };
-        let said = match output {
-            PatternOutputChoice::Instances => {
-                let written = named(plan.written_out()).map(|(lists, several)| {
-                    let (lists_it, gets) = if several {
-                        ("list", "get")
-                    } else {
-                        ("lists", "gets")
-                    };
-                    format!(
-                        "{lists} {lists_it} members of {of} one by one and {gets} the copies of \
-                         those, one by one: a larger count typed later adds none there."
-                    )
-                });
-                let out = named(plan.left_out()).map(|(lists, several)| {
-                    let leaves = if several { "leave" } else { "leaves" };
-                    format!(
-                        "{lists} {leaves} out members of {of}, and now their copies: a larger \
-                         count typed later adds copies of those too."
-                    )
-                });
-                written.into_iter().chain(out).collect::<Vec<_>>()
-            }
-            PatternOutputChoice::Fused => {
-                let source = |var| doc.through_sources(var).read;
-                let is_it = |read| source(read) == source(var);
-                let lacks = |&list: &RecipeNodeId| {
-                    let entries = if the_product(list) {
-                        crate::lists::of_the_product(doc)
-                    } else {
-                        crate::lists::entries(doc, list)
-                    };
-                    crate::lists::members_shown(doc, (list, &entries), var, &is_it)
-                        .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
-                };
-                let mut lists = plan.of_the_family();
-                lists.retain(lacks);
-                let lists = named(lists).map(|(lists, several)| {
-                    let does = if several { "do" } else { "does" };
-                    format!(
-                        "the fused body holds the copies of every member of {of}, those that \
-                         {lists} {does} not show too."
-                    )
-                });
-                lists.into_iter().collect()
-            }
+        let mut lists = plan.of_the_family();
+        lists.retain(lacks);
+        // The product first, and then the others by name.
+        let product = lists.iter().any(|&list| the_product(list));
+        let others: BTreeSet<String> = (lists.iter())
+            .filter(|&&list| !the_product(list))
+            .map(|&list| crate::nodes::name_of(doc, list))
+            .collect();
+        let product = product.then(|| "the product".to_owned());
+        let names: Vec<String> = product.into_iter().chain(others).collect();
+        let does = match names.len() {
+            0 => return None,
+            1 => "does",
+            _ => "do",
         };
-        (!said.is_empty()).then(|| {
-            let said: Vec<String> = said.iter().map(|said| capitalised(said)).collect();
-            said.join(" ")
-        })
+        Some(format!(
+            "The fused body holds the copies of every member of {}, those that {} {does} not \
+             show too.",
+            crate::nodes::name_of(doc, family),
+            crate::nodes::listed(&names),
+        ))
     }
 
     /// **The read a pattern's picked geometry is, and the direction it
@@ -9311,9 +9313,8 @@ impl DocSession {
         self.exhausted = None;
         self.told_to_stop = false;
         self.on_its_way = None;
-        // ONE clone of the shown document per request, which the session
-        // and the request share.
-        let requested = Arc::new(self.doc().clone());
+        // The shown document itself, which the session and the request share.
+        let requested = Arc::clone(self.doc_shared());
         // Another document's results serve this one nothing.
         if self.kept_of != requested.id() {
             self.kept_of = requested.id();
@@ -9985,15 +9986,6 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     let var = crate::world::read_var(doc, read).filter(|&var| doc.family_through_sources(var))?;
     let binder = doc.yielding(doc.through_sources(var).read)?;
     Some((binder, doc.binder_indices(binder)))
-}
-
-/// `said` with a capital, to begin a sentence.
-fn capitalised(said: &str) -> String {
-    let mut letters = said.chars();
-    match letters.next() {
-        Some(first) => first.to_uppercase().chain(letters).collect(),
-        None => String::new(),
-    }
 }
 
 /// The edit that gives `var` the value `value`: an index's count is
@@ -11056,7 +11048,7 @@ pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32
 fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a Evaluation<f64>> {
     let run = derived.landed.as_ref()?;
     let committed = history.doc();
-    let shown = derived.scratch.as_ref().unwrap_or(committed);
+    let shown = derived.scratch.as_deref().unwrap_or(committed);
     (*run.doc == *committed || *run.doc == *shown).then(|| run.evaluation.as_ref())
 }
 
@@ -11318,6 +11310,7 @@ impl core::fmt::Debug for DocSession {
             bends: _,
             into_world: _,
             display_view: _,
+            graph: _,
             toggles: _,
             drawn_alike: _,
             axis_lines: _,
