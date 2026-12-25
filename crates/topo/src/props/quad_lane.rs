@@ -572,21 +572,11 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
     /// the size of the body rather than of its distance from the world
     /// origin.
     fn about(&self, centre: Option<Point3<Interval>>) -> quad::ChartPlaceQ {
-        let iv = Interval::from_certified;
-        let Self { origin, va } = *self;
-        let lifted = Point3::new(iv(origin.x), iv(origin.y), iv(origin.z));
-        match centre {
-            None => quad::ChartPlaceQ {
-                closed: iv((origin - Point3::origin()).dot(va)),
-                lever: rv(lifted - Point3::origin()),
-            },
-            Some(c) => {
-                let va = geom_core::Vec3::new(iv(va.x), iv(va.y), iv(va.z));
-                quad::ChartPlaceQ {
-                    closed: (lifted - c).dot(va),
-                    lever: rv(lifted - c),
-                }
-            }
+        let lever =
+            self.origin.map(Interval::from_certified) - centre.unwrap_or_else(Point3::origin);
+        quad::ChartPlaceQ {
+            closed: lever.dot(self.va),
+            lever: rv(lever),
         }
     }
 }
@@ -661,36 +651,38 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<(quad::UnplacedFaceQ, super::ChartArea<T>), PropsError> {
     let iv = Interval::from_certified;
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
-    // The chart term `o·A⃗`: each closed-form edge's vector area about the
-    // chart's own origin at the caller's scalar, and each rational or
-    // spiric carrier's through its rule, read per round.
-    let mut va = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
+    // The chart term `o·A⃗`: each closed-form edge's vector area, and each
+    // rational or spiric carrier's through its rule, read per round. The
+    // loops close, so the area is any point's, and it is read about the
+    // face's own corner, where it rounds at the face's size.
+    let mut va = geom_core::Vec3::zero();
+    let points = loops
+        .iter()
+        .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges));
+    let corner = geom_brep::props::face_anchor(points).map_or(origin, |a| a.lever);
+    let corner = lift(corner);
     let mut rationals = Vec::new();
     let mut spirics = Vec::new();
     for (edges, _) in loops {
-        for e in edges {
+        for e in edges.iter().map(certified_edge) {
             match &e.carrier {
                 Curve3::Nurbs(c) if geom_brep::props::is_rational(c) => {
                     rationals.push(rational_rim::rational_edge_q(
-                        &geom_core::scalar_map::Reads::read_brackets(&**c),
-                        iv(e.t0),
-                        iv(e.t1),
-                        e.forward,
-                        lift(origin),
+                        c, e.t0, e.t1, e.forward, corner,
                     )?);
                     // Read closed through its vertices, as every other
                     // edge is (`[geom-brep.face-anchored.closed]`).
-                    va = va + geom_brep::props::closure_vector_area(e, origin);
+                    va = va + geom_brep::props::closure_vector_area(&e, corner);
                 }
                 Curve3::Spiric { .. } => {
-                    spirics.push(spiric_edge_q(&certified_edge(e), lift(origin)).ok_or(
+                    spirics.push(spiric_edge_q(&e, corner).ok_or(
                         PropsError::QuadratureUnsupported {
                             what: "a spiric carrier that is no spiric",
                         },
                     )?);
-                    va = va + geom_brep::props::closure_vector_area(e, origin);
+                    va = va + geom_brep::props::closure_vector_area(&e, corner);
                 }
-                _ => va = va + loop_vector_area(core::slice::from_ref(e), origin)?,
+                _ => va = va + loop_vector_area(core::slice::from_ref(&e), corner)?,
             }
         }
     }
