@@ -1024,21 +1024,14 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
     }
 }
 
-/// **An edge that crosses a face's plane inside the face lies in no face**:
-/// a bar's ridge goes `0.2` m into a brick at a sine of `0.1`, both its ends
-/// decided off the plane, and a record says that the ridge lies in the
-/// brick's top. The gate refuses that record.
-///
-/// Red where a record is confirmed by the run of an edge within the band of
-/// the plane, whatever the edge does past that run: the two solids stand in
-/// each other, and the body is finished.
-#[test]
-fn a_record_that_an_edge_piercing_a_face_lies_in_it_is_refused() {
+/// A unit brick beside a bar whose ridge goes `long` from `start`, `along`,
+/// with a record that the ridge lies in the brick's top, finished.
+fn with_a_record_of_its_ridge(
+    (start, along, long): (Vec3<f64>, Vec3<f64>, f64),
+) -> Result<crate::AtRestBody<f64>, crate::NotFinished> {
     use crate::boolean::Cell;
     let tol = Tol::witness();
-    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
-    let start = Vec3::new(0.5, 0.5, 1.0) - along * 0.2;
-    let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], 0.4);
+    let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], long);
     let unit = (0.0, 1.0);
     let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
     let top = crate::test_support_fixtures::face_facing(&body, 1.0);
@@ -1049,13 +1042,28 @@ fn a_record_that_an_edge_piercing_a_face_lies_in_it_is_refused() {
     };
     let ridge = body.edges().map(|(k, _)| k).find(|&k| {
         let (a, b) = crate::query::edge_ends(&body, k);
-        let stop = start + along * 0.4;
+        let stop = start + along * long;
         at(a, start) && at(b, stop) || at(b, start) && at(a, stop)
     });
     let pair = crate::Contact::new(&body, Cell::Edge(ridge.unwrap()), Cell::Face(top)).unwrap();
     let record = crate::Cited::new(pair, crate::Cites::decided(0));
     let records: crate::boolean::ContactRecords = [record].into_iter().collect();
-    let got = crate::finish(crate::Built::of(body).recording(records), tol);
+    crate::finish(crate::Built::of(body).recording(records), tol)
+}
+
+/// **An edge that crosses a face's plane inside the face lies in no face**:
+/// a bar's ridge goes `0.2` m into a brick at a sine of `0.1`, both its ends
+/// decided off the plane, and a record says that the ridge lies in the
+/// brick's top. The gate refuses that record.
+///
+/// Red where a record is confirmed by the run of an edge within the band of
+/// the plane, whatever the edge does past that run: the two solids stand in
+/// each other, and the body is finished.
+#[test]
+fn a_record_that_an_edge_piercing_a_face_lies_in_it_is_refused() {
+    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let start = Vec3::new(0.5, 0.5, 1.0) - along * 0.2;
+    let got = with_a_record_of_its_ridge((start, along, 0.4));
     assert!(got.is_err(), "finished, with one solid 2 cm into the other");
 }
 
@@ -1174,4 +1182,105 @@ fn a_ridge_over_a_slot_is_parted_with_nothing_lost() {
         panic!("{parts:?}");
     };
     assert!(common > 1e-5 && (common + less - whole).abs() < 1e-5);
+}
+
+/// **Nor does an edge that dives into a face beside its side**: the ridge
+/// starts half a zero band over a brick's top, `0.1` m inside the side
+/// `x = 1`, and goes on at a sine of `0.1` out through that side, a centimetre
+/// beneath the top. The gate refuses a record that it lies in the top.
+///
+/// Red where the edge is held to dive only over a cell whose middle the face
+/// holds: nothing cuts this one at the side, which it passes far beneath the
+/// boundary, so its middle is past the side.
+#[test]
+fn a_record_of_an_edge_that_dives_in_beside_a_side_is_refused() {
+    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let start = Vec3::new(0.9, 0.5, 1.0 + 0.5 * band().zero());
+    let got = with_a_record_of_its_ridge((start, along, 0.4));
+    assert!(got.is_err(), "finished, with one solid through the other");
+}
+
+/// **An edge in band beneath a face where it leaves the face, or where it
+/// ends, is neither confirmed nor stale**: the ridge starts half a zero band
+/// over a brick's top and goes down. Over the side `x = 1` it is on the plane,
+/// in band beneath it, or decided beneath it: its record is confirmed, refused
+/// in band, or stale. A ridge that ends over the top in band beneath it is
+/// refused in band.
+///
+/// Red where the depth at which the edge crosses the side isn't asked, or is
+/// asked of a cell that reaches past the place where the edge is decided off
+/// the plane.
+#[test]
+fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
+    use crate::ValidationError as Finding;
+    let zero = band().zero();
+    let said = |ridge| {
+        let Err(refused) = with_a_record_of_its_ridge(ridge) else {
+            return [false; 2];
+        };
+        let any = |is: fn(&Finding) -> bool| refused.as_slice().iter().any(is);
+        [
+            any(|f| matches!(f, Finding::StaleContactDeclaration { .. })),
+            any(|f| matches!(f, Finding::CensusEscalated { .. })),
+        ]
+    };
+    let over_a_side = |depth: f64| {
+        let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+        let back = 10.0 * (0.5 + depth) * zero;
+        let start = Vec3::new(1.0 - back, 0.5, 1.0 + 0.5 * zero);
+        said((start, along, 0.4))
+    };
+    assert!(!over_a_side(0.6)[0], "it leaves on the plane");
+    assert_eq!(over_a_side(5.0), [false, true], "it leaves in band");
+    assert!(over_a_side(40.0)[0], "it leaves beneath");
+    let start = Vec3::new(0.3, 0.5, 1.0 + 0.5 * zero);
+    let along = Vec3::new(0.4, 0.0, -5.5 * zero).normalize();
+    assert_eq!(said((start, along, 0.4)), [false, true], "it ends in band");
+}
+
+/// **A thin bar that rests on one arm of a plate and goes down between its two
+/// arms and under the other unites with it**: the plate is `2` mm thick, the
+/// bar's ridge rests on the near arm for `20ε`, leaves over its side, and
+/// passes `4` mm under the far arm's top, the bar `0.6` mm high. The two meet in
+/// the band alone, so the union holds both volumes.
+///
+/// At `ε = 1e-6` the operation may refuse in band.
+///
+/// Red, a stale record, where the ridge is held to dive into the face by a cell
+/// of it that starts at the near arm's side, is beneath the plane at its end,
+/// and has its middle under the far arm.
+#[test]
+fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let along = Vec3::new(1.0, 0.0, -0.05).normalize();
+    let section = [(0.0, 0.0), (0.0004, 0.0006), (-0.0004, 0.0006)];
+    for high in [0.5, 0.9] {
+        let start = Vec3::new(0.3, 0.5, 1.0 + high * zero);
+        let bar = bar(start, along, section, 0.28);
+        let (near, far) = (0.3 + 20.0 * zero, 0.38);
+        let outline = [
+            (0.0, 0.0),
+            (1.5, 0.0),
+            (1.5, 1.0),
+            (far, 1.0),
+            (far, 0.2),
+            (near, 0.2),
+            (near, 1.0),
+            (0.0, 1.0),
+        ];
+        let plate = prism_z::<f64>(&outline, 0.998, 1.0, tol).body;
+        let [bar, plate] =
+            [bar, plate].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        let volume = |b: &crate::AtRestBody<f64>| {
+            let read = crate::mass_properties(b, tol, crate::test_support::resolution(1e-6));
+            read.unwrap().met().unwrap().volume
+        };
+        let both = volume(&bar) + volume(&plate);
+        let got = held(crate::union(&bar, &plate, tol));
+        let in_band = zero > 1e-7 && matches!(got, Err(crate::BooleanError::Escalated { .. }));
+        assert!(
+            in_band || got.as_ref().is_ok_and(|v| (v - both).abs() < 1e-9),
+            "{high}: {got:?}"
+        );
+    }
 }
