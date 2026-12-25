@@ -59,11 +59,7 @@
 //! The cells are those pieces, [`RATIONAL_CERT_SPLITS`] per span
 //! direction, halved from the cell's quotients in interval arithmetic,
 //! restriction being exact in ℝ, so what the cells enclose is the
-//! described patch; there is no refined net on this arm. A
-//! direction of degree above 18 puts the second order over
-//! [`geom_core::spline::QUOTIENT_MAX_DEGREE`], and the arm refuses
-//! typed ([`PatchBoundError::DegreeAboveCeiling`]; module docs,
-//! "Refusal").
+//! described patch; there is no refined net on this arm.
 //!
 //! # Conservatism
 //!
@@ -78,20 +74,17 @@
 //! failures are refusals, and a refused hull fails every `≤ ε`
 //! comparison it reaches.
 //!
-//! **The degree ceilings.** Every quotient here is an exact Bernstein
-//! product of degree at most [`QUOTIENT_MAX_DEGREE`] (`56`) per
-//! direction. The rational arm reads its second partials at `3p`, so a
-//! rational direction of degree above 18 refuses typed
-//! ([`PatchBoundError::DegreeAboveCeiling`]). The integral arm needs a
-//! quotient only for its area floor, `A_u × A_v` at `2p − 1`, so it
-//! certifies to degree 28 with a floor and past that with the
-//! conservative floor `0.0` ([`PatchCell::m_inf`]).
+//! **No table of binomials refuses a degree.** Every quotient here is an
+//! exact Bernstein product or an enclosure of one
+//! (`geom_core::spline::derivative`'s module docs, "Binomials"). A high
+//! degree costs time, and a rational patch whose degrees and spans ask too
+//! much of it refuses typed for that ([`PatchBoundError::TooCostly`]).
 //!
-//! **The practical ceiling can be lower on a wide weight spread.** The
+//! **A wide weight spread at a high degree can refuse.** The
 //! weight power's coefficients are interval enclosures, and a spread
 //! wide enough at a high enough degree lets the rounding of their
 //! products reach zero (`geom_core::spline::derivative`'s module docs,
-//! "The practical ceiling", which says why where is not pinned): the
+//! "Binomials, and what refuses", which says why where is not pinned): the
 //! quotient then does not certify, its sups
 //! read `NaN` and its boxes refused, and every consumer's `≤ ε` check
 //! refuses the face.
@@ -110,7 +103,7 @@ use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{
-    C1Break, CellAxis, CellBlock, Derived, KnotVector, QUOTIENT_MAX_DEGREE, QuotientPiece, Span,
+    C1Break, CellAxis, CellBlock, Derived, KnotVector, QuotientPiece, Span,
     cell_second_quotients_and_ruled, polynomial_area_pieces,
 };
 
@@ -153,14 +146,13 @@ pub enum PatchBoundError {
     /// surface refuses these already, so a face reaching this bound
     /// carrying one is also a finding.
     NonPositiveWeight,
+    /// A rational patch whose degrees and knot spans take too long to
+    /// bound ([`TooCostly`]): a limit of time, and of nothing the bound can
+    /// show.
+    TooCostly,
     /// A refinement's knot-insertion chain refused: the narrow-span
     /// decision ([`NARROW_SPAN`](crate::recourse::NARROW_SPAN)), as [`Self::DerivedKnots`] is.
     RefinementFailed,
-    /// A rational direction of degree above 18: the rational arm reads
-    /// the second partials as quotients of degree `3p`, past the
-    /// [`QUOTIENT_MAX_DEGREE`] of `56` its exact Bernstein products
-    /// reach (module docs, "Refusal").
-    DegreeAboveCeiling,
     /// A refined direction whose first derivative is discontinuous, a
     /// multiplicity the C¹ gate never saw: the narrow-span decision
     /// ([`NARROW_SPAN`](crate::recourse::NARROW_SPAN)), as [`Self::RefinementFailed`] is. The answer
@@ -169,6 +161,99 @@ pub enum PatchBoundError {
     /// A knot that is an enclosure wider than a point: a part of a span is
     /// read between two numbers, and its span has none ([`Parts`]).
     WideKnots,
+}
+
+/// **The work of the quotient statement on a rational patch** of degrees
+/// `(p, q)` and `cells` span cells, as a solid with such a wall spends it
+/// from its bounds to its checked volume: `cells·P·Q·(P + 3Q)`, with
+/// `P = p + 1` and `Q = q + 1`. The restrictions of a hull's rows are most
+/// of it, over lines of `Q` and of `P` coefficients, and the `v` lines are
+/// cut again for every part of `u`.
+///
+/// **Measured** (release, the import of a solid with one elliptic wall, over
+/// some twenty walls from (29, 1) to (100, 1) and (29, 29), and up to
+/// sixteen span cells): 0.3 to 0.7 ms of CPU a unit, and to 1.2 ms on a
+/// slower machine at up to 44.
+fn quotient_work(p: usize, q: usize, cells: usize) -> usize {
+    let (p, q) = (p.saturating_add(1), q.saturating_add(1));
+    cells
+        .saturating_mul(p)
+        .saturating_mul(q)
+        .saturating_mul(p.saturating_add(q.saturating_mul(3)))
+}
+
+/// The most work ([`quotient_work`]) the statement is read at: some ten
+/// to thirty seconds of CPU, by the machine and the shape. One Bézier wall comes to it at (100, 1), (24, 10) and
+/// (16, 16).
+const QUOTIENT_WORK_MAX: usize = 22_000;
+
+/// **A rational patch the quotient statement is not read on, for its
+/// time**: its degrees, its span cells and its work, past the most that is
+/// spent. No bound fails there and no table ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooCostly {
+    /// The patch's degrees in `u` and `v`.
+    pub degrees: (usize, usize),
+    /// Its knot spans, `u` by `v`.
+    pub spans: (usize, usize),
+}
+
+/// What the patch is: "a rational spline face of degree 29 by 29 takes too
+/// long".
+impl core::fmt::Display for TooCostly {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let ((p, q), (m, n)) = (self.degrees, self.spans);
+        write!(f, "a rational spline face of degree {p} by {q}")?;
+        if (m, n) != (1, 1) {
+            write!(f, ", in {m} by {n} knot spans,")?;
+        }
+        f.write_str(" takes too long")
+    }
+}
+
+impl TooCostly {
+    /// What the caller can do: a lower degree, and fewer spans where the
+    /// patch has several.
+    #[must_use]
+    pub fn recourse(&self) -> &'static str {
+        if self.spans == (1, 1) {
+            "state the face at lower degrees"
+        } else {
+            "state the face at lower degrees, or as several faces of fewer knot spans each"
+        }
+    }
+
+    /// The one stop on what the statement costs on a patch of the degree
+    /// and the breakpoints' count given for each direction. A reader whose
+    /// products
+    /// stand at `raise` times the degree spends whatever a patch asks while
+    /// they stay within the exact binomials' degree (56): what a wall of
+    /// ordinary degree costs is its spans', which are the model's own.
+    ///
+    /// The spans counted are the whole patch's, also for a face that covers
+    /// a few of them: such a face can stop here for work it would not ask.
+    ///
+    /// # Errors
+    ///
+    /// The patch, where its work passes [`QUOTIENT_WORK_MAX`] and a product
+    /// passes that degree.
+    pub(crate) fn check(
+        (p, breaks_u): (usize, usize),
+        (q, breaks_v): (usize, usize),
+        raise: usize,
+    ) -> Result<(), Self> {
+        let spans = (breaks_u.saturating_sub(1), breaks_v.saturating_sub(1));
+        let ordinary =
+            raise.saturating_mul(p.max(q)) <= geom_core::spline::pieces::BINOMIAL_EXACT_MAX;
+        if ordinary || quotient_work(p, q, spans.0.saturating_mul(spans.1)) <= QUOTIENT_WORK_MAX {
+            Ok(())
+        } else {
+            Err(Self {
+                degrees: (p, q),
+                spans,
+            })
+        }
+    }
 }
 
 impl PatchBoundError {
@@ -188,6 +273,11 @@ impl PatchBoundError {
                 "NURBS face with a sharp crease inside it. Recourse: split the face at the \
                  crease"
             }
+            Self::TooCostly => {
+                "rational NURBS face whose degrees and knot spans together take too long to \
+                 bound. Recourse: describe the face at lower degrees, or, where it has \
+                 several knot spans, as a face for each few of them"
+            }
             Self::NonPositiveWeight => {
                 "rational NURBS face with a non-positive or non-finite weight, which \
                  describes no valid surface. Recourse: supply strictly positive, finite weights"
@@ -202,11 +292,6 @@ impl PatchBoundError {
                 "NURBS face whose knots are ranges and not single numbers, which is read \
                  only at single numbers. Recourse: describe the face at one value of its \
                  parameters"
-            }
-            Self::DegreeAboveCeiling => {
-                "rational NURBS face of degree above 18 in a direction, past the degree its \
-                 second-derivative bound reaches (three times the degree, at most 56). \
-                 Recourse: describe the face at degree 18 or below in each direction"
             }
         }
     }
@@ -293,8 +378,7 @@ pub struct PatchCell {
     /// `A_u × A_v` over one, one piece per span cell
     /// ([`polynomial_area_pieces`]). `0.0` — the floor's conservative
     /// answer — when the reading does not certify, separates nothing
-    /// from zero, or is past the integral arm's degree 28 (module docs,
-    /// "Refusal").
+    /// from zero.
     pub m_inf: f64,
     /// The five partials `S_u, S_v, S_uu, S_uv, S_vv` on the cell, each
     /// as a [`Ball`] about its coefficient vectors' centre: the readings
@@ -508,8 +592,8 @@ pub(crate) fn unit_scaled_weights(n: &NurbsSurface<f64>) -> Cow<'_, NurbsSurface
 /// # Errors
 ///
 /// [`PatchBoundError`] — a C⁰-creased or degree-0 direction, an
-/// illegal rational description, a rational direction of degree above
-/// 18 ([`PatchBoundError::DegreeAboveCeiling`], module docs "Refusal").
+/// illegal rational description, a rational patch past the work
+/// spent on one ([`PatchBoundError::TooCostly`]).
 pub fn patch_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundError> {
     cells(&n.included())
 }
@@ -1092,8 +1176,16 @@ fn rational_cells(
 ///
 /// # Errors
 ///
-/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::TooCostly`].
 fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
+    // The second partials stand over `W³`.
+    let (u, v) = (n.knot_values_u(), n.knot_values_v());
+    TooCostly::check(
+        (u.degree(), u.breakpoints().count()),
+        (v.degree(), v.breakpoints().count()),
+        3,
+    )
+    .map_err(|_| PatchBoundError::TooCostly)?;
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
@@ -1105,11 +1197,6 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundEr
         .all(|w| geom_core::spline::weight_in_regime(*w))
     {
         return Err(PatchBoundError::NonPositiveWeight);
-    }
-    // The second order is read at three times each degree.
-    let degree = n.knot_values_u().degree().max(n.knot_values_v().degree());
-    if 3 * degree > QUOTIENT_MAX_DEGREE {
-        return Err(PatchBoundError::DegreeAboveCeiling);
     }
     Ok(unit_scale_exact(&weights).map_or(weights, |(_, scaled)| scaled))
 }
@@ -1127,7 +1214,7 @@ pub(crate) type SpanCell = ((usize, usize), (f64, f64), (f64, f64));
 ///
 /// # Errors
 ///
-/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::TooCostly`].
 fn quotient_cells_where(
     n: &NurbsSurface<Interval>,
     splits: usize,
@@ -1160,8 +1247,7 @@ fn quotient_cells_where(
                 unreachable!(
                     "`cell_second_quotients_and_ruled` refused a block it always forms: its \
                      refusals (geom-core `whole_pieces`, `cell_whole`, `product`) are structural, and \
-                     this block is a span window of a patch of degrees ({}, {}) \
-                     whose `3·max(p, q)` passed the {QUOTIENT_MAX_DEGREE} ceiling above",
+                     this block is a span window of a patch of degrees ({}, {})",
                     kv_u.degree(),
                     kv_v.degree()
                 )
@@ -1254,7 +1340,7 @@ impl Parts {
     /// # Errors
     ///
     /// [`PatchBoundError::DegreeZero`], [`PatchBoundError::NonPositiveWeight`],
-    /// [`PatchBoundError::DegreeAboveCeiling`], [`PatchBoundError::WideKnots`].
+    /// [`PatchBoundError::WideKnots`].
     pub(crate) fn of(n: &NurbsSurface<Interval>) -> Result<Self, PatchBoundError> {
         let (ku, kv) = (n.knot_values_u(), n.knot_values_v());
         if [ku, kv].iter().any(|k| k.degree() == 0) {
@@ -1415,25 +1501,13 @@ pub(crate) fn certified_inf(q: &QuotientPiece<Interval, 3>) -> f64 {
 /// The integral arm's [`PatchCell::m_inf`] on the span cell
 /// `span_u × span_v`: the area's least ratio along each piece's own
 /// direction, `A_u × A_v` over one on a single piece
-/// ([`polynomial_area_pieces`] at splits `(1, 1)`). Past the statement's
-/// ceiling (`2p − 1` above [`QUOTIENT_MAX_DEGREE`], a degree above 28)
-/// the floor is the conservative `0.0`: the cell's sup-side readings do
-/// not need it, so the arm still certifies, and an inf-side consumer
-/// reads a floor that separates nothing.
+/// ([`polynomial_area_pieces`] at splits `(1, 1)`).
 fn integral_area_floor(
     nets: &TensorChannels<'_, 3>,
     (held_u, held_v): (&[Interval], &[Interval]),
     span_u: Span<'_>,
     span_v: Span<'_>,
 ) -> f64 {
-    let over = |sp: &Span<'_>| 2 * sp.degree() - 1 > QUOTIENT_MAX_DEGREE;
-    if over(&span_u) || over(&span_v) {
-        // The conservative floor: `A_u × A_v` is past the statement's
-        // degree ceiling, so no floor can be formed, and `0.0` separates
-        // nothing from zero. The sups need no quotient, so the cell still
-        // certifies (`the_integral_floor_is_zero_past_degree_28`).
-        return 0.0;
-    }
     let channels = nets.channels();
     let points = on_window(span_u, span_v, |iu, iv| {
         core::array::from_fn(|c| channels[c].net().get(iu, iv))
@@ -1450,8 +1524,7 @@ fn integral_area_floor(
         unreachable!(
             "`polynomial_area_pieces` refused a block it always forms: its refusals \
              (geom-core `polynomial_area_pieces`, `product`) are structural, and this block \
-             is a span window of a C¹-gated patch of degrees ({}, {}) whose `2p − 1` passed \
-             the {QUOTIENT_MAX_DEGREE} ceiling above",
+             is a span window of a C¹-gated patch of degrees ({}, {})",
             span_u.degree(),
             span_v.degree()
         )
@@ -1549,83 +1622,111 @@ pub(crate) mod tests {
         }
     }
 
-    /// **The degree ceilings are the statement's, and each arm meets its
-    /// own.** An integral bidegree `(19, 2)` Bézier certifies: its area
-    /// floor reads `A_u × A_v` at degree `(37, 3)`, under the `56`
-    /// ceiling, and its sups need no quotient at all. The same net with
-    /// one weight off `1` refuses typed, `DegreeAboveCeiling`, because the
-    /// rational arm reads its second partials at `3 · 19 = 57`; the
-    /// refusal is a description the caller changes, not a kernel defect.
+    /// **The stop is on the work, both degrees and the spans counted**: a
+    /// long thin patch reads where a square one of a third its degree does
+    /// not, spans count as degree does, and a patch of ordinary degree is
+    /// read however many spans it has.
     #[test]
-    fn each_arm_meets_its_own_degree_ceiling() {
-        let ku = KnotVector::clamped([vec![0.0; 20], vec![1.0; 20]].concat(), 19).expect("kv");
-        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("kv");
-        let mut control = Vec::new();
-        for i in 0..20u32 {
-            for j in 0..3u32 {
-                let (u, v) = (f64::from(i) / 19.0, f64::from(j) / 2.0);
-                control.push(geom_core::Point3::new(u, v, 0.2 * u * v + 0.1 * u * u));
-            }
-        }
-        let integral =
-            NurbsSurface::new(ku.clone(), kv.clone(), control.clone(), vec![1.0; 60]).expect("ok");
-        let cells = patch_cells(&integral).expect("an integral (19, 2) patch certifies");
-        assert!(
-            cells.iter().all(|c| c.m_inf > 0.0 && c.m_inf <= c.m_sup),
-            "the integral floor read {:?}",
-            cells.iter().map(|c| c.m_inf).collect::<Vec<_>>()
-        );
-        let mut weights = vec![1.0; 60];
-        weights[7] = 1.5;
-        let rational = NurbsSurface::new(ku, kv, control, weights).expect("ok");
-        let refusal = patch_cells(&rational).map(|c| c.len());
-        assert_eq!(refusal, Err(PatchBoundError::DegreeAboveCeiling));
-        let msg = PatchBoundError::DegreeAboveCeiling.to_string();
-        assert!(
-            msg.contains("18")
-                && msg.contains("56")
-                && !msg.ends_with(geom_core::KERNEL_DEFECT_ENDING),
-            "{msg}"
+    fn a_patch_is_stopped_for_its_work_and_not_its_degree() {
+        let check = |(p, m): (usize, usize), (q, n): (usize, usize), raise: usize| {
+            TooCostly::check((p, m + 1), (q, n + 1), raise)
+        };
+        let reads = |u, v, raise| check(u, v, raise).is_ok();
+        assert!(reads((100, 1), (1, 1), 5) && reads((1, 1), (57, 1), 5));
+        assert!(reads((16, 1), (16, 1), 5) && !reads((29, 1), (29, 1), 5));
+        assert!(!reads((200, 1), (1, 1), 5) && !reads((1, 1), (100, 1), 5));
+        assert!(reads((29, 10), (1, 1), 5) && !reads((29, 20), (1, 1), 5));
+        // 5·11 and 3·18 are within 56, 5·12 and 3·19 are not.
+        assert!(reads((11, 40), (11, 40), 5) && !reads((12, 40), (11, 40), 5));
+        assert!(reads((18, 40), (18, 40), 3) && !reads((19, 40), (18, 40), 3));
+        assert_eq!(
+            check((29, 2), (29, 1), 5).err(),
+            Some(TooCostly {
+                degrees: (29, 29),
+                spans: (2, 1),
+            })
         );
     }
 
-    /// **Past degree 28 the integral floor is the conservative zero.**
-    /// The integral area `A_u × A_v` sits at degree `2p − 1`, so a
-    /// degree-28 direction reads it at `55` and floors it, and a
-    /// degree-29 one would read `57`, past [`QUOTIENT_MAX_DEGREE`]. There
-    /// the arm still certifies (its sups need no quotient) and every
-    /// cell's `m_inf` is exactly `0.0`: a floor that separates nothing,
-    /// so an inf-side consumer refuses rather than reading a number the
-    /// statement cannot form.
+    /// **A rational patch too costly to bound refuses, and an integral one
+    /// of those degrees reads.**
     #[test]
-    fn the_integral_floor_is_zero_past_degree_28() {
-        let floors = |p: usize| -> Vec<f64> {
-            let ku =
-                KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).expect("kv");
-            let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
-            let mut control = Vec::new();
-            for i in 0..=p {
-                for j in 0..2u32 {
-                    #[allow(clippy::cast_precision_loss)]
-                    let u = i as f64 / p as f64;
-                    let v = f64::from(j);
-                    control.push(geom_core::Point3::new(u, v, 0.1 * u * u + 0.2 * u * v));
-                }
-            }
-            let n = NurbsSurface::new(ku, kv, control, vec![1.0; 2 * (p + 1)]).expect("ok");
-            let cells = patch_cells(&n).expect("an integral patch certifies at any degree");
-            assert!(cells.iter().all(|c| c.m_sup.is_finite()), "p = {p}");
-            cells.iter().map(|c| c.m_inf).collect()
+    fn a_rational_patch_too_costly_to_bound_refuses() {
+        let p = 200;
+        let kv = |p: usize| {
+            KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).expect("kv")
         };
+        #[allow(clippy::cast_precision_loss)]
+        let control: Vec<_> = (0..2 * (p + 1))
+            .map(|k| geom_core::Point3::new((k / 2) as f64 / p as f64, (k % 2) as f64, 0.0))
+            .collect();
+        let mut weights = vec![1.0; 2 * (p + 1)];
+        let cells = |weights: &[f64]| {
+            patch_cells(
+                &NurbsSurface::new(kv(p), kv(1), control.clone(), weights.to_vec()).expect("ok"),
+            )
+        };
+        assert!(cells(&weights).is_ok());
+        weights[7] = 1.5;
+        assert_eq!(cells(&weights).err(), Some(PatchBoundError::TooCostly));
+    }
+
+    /// **A high degree certifies on both arms, past the binomials an
+    /// `f64` holds.** An integral bidegree `(19, 1)` Bézier, and the same
+    /// net with one weight off `1`, whose second partials are read at
+    /// `3 · 19 = 57`: every cell of each has an area floor above zero
+    /// and at most its sup. An integral patch of
+    /// degree 29 reads its area floor at `57`.
+    #[test]
+    fn a_high_degree_certifies_on_both_arms() {
+        let ku = KnotVector::clamped([vec![0.0; 20], vec![1.0; 20]].concat(), 19).expect("kv");
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let mut control = Vec::new();
+        for i in 0..20u32 {
+            for j in 0..2u32 {
+                let (u, v) = (f64::from(i) / 19.0, f64::from(j));
+                control.push(geom_core::Point3::new(u, v, 0.2 * u * v + 0.1 * u * u));
+            }
+        }
+        let mut off = vec![1.0; 40];
+        off[7] = 1.5;
+        for (arm, weights) in [("integral", vec![1.0; 40]), ("rational", off)] {
+            let n =
+                NurbsSurface::new(ku.clone(), kv.clone(), control.clone(), weights).expect("ok");
+            let cells = if arm == "integral" {
+                patch_cells(&n)
+            } else {
+                // One piece a cell, for the row's own cost.
+                rational_cells(&n.included(), 1)
+            };
+            for c in cells.expect("a (19, 1) patch certifies") {
+                assert!(
+                    0.0 < c.m_inf && c.m_inf <= c.m_sup && c.m_sup.is_finite(),
+                    "{arm}: floor {} and sup {}",
+                    c.m_inf,
+                    c.m_sup
+                );
+            }
+        }
+        let p = 29;
+        let ku = KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).expect("kv");
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let mut control = Vec::new();
+        for i in 0..=p {
+            for j in 0..2u32 {
+                #[allow(clippy::cast_precision_loss)]
+                let u = i as f64 / p as f64;
+                let v = f64::from(j);
+                control.push(geom_core::Point3::new(u, v, 0.1 * u * u + 0.2 * u * v));
+            }
+        }
+        let n = NurbsSurface::new(ku, kv, control, vec![1.0; 2 * (p + 1)]).expect("ok");
+        let cells = patch_cells(&n).expect("an integral patch certifies");
+        // `S_u × S_v = (−z_u, −z_v, 1)`, a norm of at least one.
         assert!(
-            floors(28).iter().all(|m| *m > 0.0),
-            "p = 28 floors: {:?}",
-            floors(28)
-        );
-        assert!(
-            floors(29).iter().all(|m| *m == 0.0),
-            "p = 29 floors: {:?}",
-            floors(29)
+            cells.iter().all(|c| 0.9 < c.m_inf && c.m_inf <= c.m_sup),
+            "p = {p}: {:?}",
+            cells.iter().map(|c| c.m_inf).collect::<Vec<_>>()
         );
     }
 
