@@ -109,7 +109,7 @@ use std::collections::{BTreeMap, VecDeque};
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Nearest, Surface};
 use geom_brep::Convexity;
-use geom_core::k_stats::TestSite;
+use geom_core::k_stats::{CandidateRead, SearchSite, TestSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
@@ -401,9 +401,14 @@ const METERED: TestSite = TestSite::new(
     "a metered face bound reads surely clear",
 );
 /// The reach's face-box query ([`topo::FaceBoxes::meeting`]).
-const STRIP_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const STRIP_FACES: SearchSite = SearchSite::new(
     "blend_reach_strip_faces",
     "the faces whose boxes meet a strip's reach",
+);
+/// The reach's search of the request's other bands, clear as a face is.
+const STRIP_BANDS: SearchSite = SearchSite::new(
+    "blend_reach_strip_bands",
+    "the other bands whose reaches meet a strip's",
 );
 /// The edge refinement's settled-piece test.
 const SETTLED: TestSite = TestSite::new(
@@ -3937,10 +3942,7 @@ where
         .chain(contacts.iter().map(|_| Vec::new()))
         .collect();
     let meet = |a: usize, b: usize| ends[a].iter().any(|v| ends[b].contains(v));
-    let decision = BlendDecision::FaceClearance;
-    let classify_bound =
-        |bound: T::Value| classify(BlendSite::Chain, decision, Margin::of(bound), band);
-    for (reach, &sheet) in reaches.iter().zip(&sheets) {
+    for (at_reach, (reach, &sheet)) in reaches.iter().zip(&sheets).enumerate() {
         if unclear.settled() {
             break;
         }
@@ -3956,7 +3958,7 @@ where
             let hi: [f64; 3] = core::array::from_fn(|k| clip(fhi[k], rhi[k], f64::min));
             (lo, hi)
         };
-        for (face, fbox) in boxes.meeting(STRIP_FACES, rlo, rhi) {
+        for (at_face, face, fbox) in boxes.meeting(STRIP_FACES, rlo, rhi) {
             if unclear.settled() {
                 break;
             }
@@ -3965,246 +3967,19 @@ where
             {
                 continue;
             }
-            let surface = surface_of(body, face)?.projected();
-            // A support of another chain of the request is replaced
-            // between that chain's edge and its trimline by that chain's
-            // band (whose own surface is metered below): what survives is
-            // the face outside that band's reach, so a cell that lies in it
-            // whole is clear.
-            let others: Vec<&[Bound<T::Value>]> = reaches
-                .iter()
-                .filter(|r| r.chains.iter().all(|c| !reach.chains.contains(c)))
-                .flat_map(|r| r.replaces.iter())
-                .filter(|(f, _)| *f == face)
-                .map(|(_, b)| b.as_slice())
-                .collect();
-            let replaced = |cell: &Cell<T::Value>| {
-                others
-                    .iter()
-                    .filter_map(|b| b.iter().map(|b| b.high(cell)).reduce(|m, g| m.max(g)))
-                    .map(|h| -h)
-                    .reduce(|m, g| m.max(g))
-            };
-            let replaced_in_sheet = |rect: Rect<T::Value>| {
-                reach.sheet?;
-                others
-                    .iter()
-                    .filter_map(|b| {
-                        b.iter()
-                            .map(|b| {
-                                let mine = same_frame(b.frame()?, reach.sheet?);
-                                if mine { b.high_in_sheet(rect) } else { None }
-                            })
-                            .collect::<Option<Vec<T::Value>>>()?
-                            .into_iter()
-                            .reduce(|m, g| m.max(g))
-                    })
-                    .map(|h| -h)
-                    .reduce(|m, g| m.max(g))
-            };
             let bounds = clipped(fbox);
-            let clear = metered(
-                &|| {
-                    sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent))
-                },
-                reach,
-                &surface,
-                bounds,
-                &replaced,
-                &replaced_in_sheet,
-                band,
-            );
-            let bound = clear.bound;
-            // question-mark: not-a-search — every face and band must read clear, and the loop
-            // ends early only on a request already refused.
-            let (sign, open) =
-                clearance_sign(clear, EntityId::Face(face), convexity_of(reach.chain), band)?;
-            if sign == Sign::Positive {
-                continue;
-            }
-            // What left each of the readings open that may still certify
-            // the face.
-            let mut open = vec![open];
-            // Not clear: read against each reach whose bounds are its band's
-            // material exactly, unless the face is a chain's support (whose
-            // boundary the request may itself be carving away) or one that
-            // reach skips. CROSSING, a measurement, where a point of the
-            // face's boundary is certainly in that material and another
-            // certainly out of it; WHOLLY INSIDE where every point of the
-            // face is certainly in it; otherwise a bound.
-            let supports_a_band = reaches
-                .iter()
-                .any(|r| r.replaces.iter().any(|(f, _)| *f == face));
-            let exacts: Vec<&Stretch<T::Value>> = if supports_a_band {
-                Vec::new()
-            } else {
-                reaches
-                    .iter()
-                    .filter(|r| !r.core.is_empty() && r.skip.binary_search(&face).is_err())
-                    .collect()
-            };
-            for exact in &exacts {
-                let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
-                    continue;
-                };
-                // question-mark: not-a-search — every face must read clear, and the loop ends
-                // early only on a request already refused.
-                if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
-                    return Err(BlendError::FaceClearance {
-                        at: EntityId::Face(face),
-                        chain: convexity_of(exact.chain),
-                        margin: classified(decision, depth, band, Sign::Negative),
-                        bounded: false,
-                    });
-                }
-            }
-            let inside = exacts.iter().find_map(|exact| {
-                let cells = Allowed::fixed(CELL_BUDGET);
-                match inside_bound(Cell::new, &exact.core, &surface, fbox, cells, band) {
-                    Ok(deep) => Some((exact, deep)),
-                    Err(cap) => {
-                        open.push(cap);
-                        None
-                    }
-                }
-            });
-            if let Some((exact, deep)) = inside {
-                let sign = classify_bound(deep)?;
-                let refusal = BlendError::WhollyInside {
-                    at: EntityId::Face(face),
-                    chain: convexity_of(exact.chain),
-                    margin: classified(decision, deep, band, sign),
-                };
-                // A straight band's exact core lies in its prism.
-                match exact.spine {
-                    Some((crease, _)) => unclear.prism_face(face, crease, deep, refusal),
-                    None => unclear.unconsumed_inside(deep, refusal),
-                }
-                continue;
-            }
-            // Inside the prism a straight band removes or fills, read through
-            // the cycles its caps' meter read inside the sliver, or through
-            // those the strip meter read inside one support's strip.
-            if let Some((edge, tau)) = reach.spine.filter(|_| !supports_a_band) {
-                let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<(TakenRing, T::Value)> {
-                    unclear
-                        .taken()
-                        .iter()
-                        .filter(|(r, _)| r.crease == edge && on(r.on))
-                        .copied()
-                        .collect()
-                };
-                let caps = mine(&|on| matches!(on, RingOn::Cap { .. }));
-                // The prism's slice in a cap's plane is an affine image
-                // of `S⊥` (projection along `τ`), so `S⊥` is convex
-                // exactly when that slice is; a ring read through the
-                // exact triangle certifies it for its cap.
-                let convex = caps
-                    .iter()
-                    .all(|(r, _)| r.on == RingOn::Cap { convex: true });
-                let depth_in = |core: &[Bound<T::Value>], c: &Curve3<T::Value>, span| {
-                    let speed = geom::carrier_speed::speed_sup(c).get();
-                    let pieces = Allowed::fixed(EDGE_PIECES);
-                    curve_in_core(Cell::new, speed, &|t| c.eval(t), span, core, pieces, band)
-                };
-                let in_core = |c: &Curve3<T::Value>, span| depth_in(&reach.core, c, span);
-                let by_boundary = match &surface {
-                    Surface::Plane { frame, .. } => {
-                        let normal = frame.axis();
-                        sure(PLANE_OFF_TANGENT, normal.normalize().dot(tau).abs(), band)
-                    }
-                    _ => false,
-                };
-                let mut readings = vec![inside_or_stop(prism_inside(
+            try_candidate(STRIP_FACES, [at_reach, at_face], || {
+                strip_face(
                     body,
-                    face,
-                    &surface,
-                    fbox,
-                    &Prism {
-                        tau,
-                        rings: &caps,
-                        convex,
-                        in_core: &in_core,
-                        strip: None,
-                    },
-                    by_boundary,
-                ))?];
-                for strip in &reach.strips {
-                    let rings = mine(&|on| on == RingOn::Strip);
-                    let rings: Vec<_> = rings
-                        .into_iter()
-                        .filter(|(r, _)| r.face == strip.support)
-                        .collect();
-                    let in_beside = |c: &Curve3<T::Value>, span| depth_in(&strip.bounds, c, span);
-                    let (lo, hi) = (box_corner(fbox.0), box_corner(fbox.1));
-                    let nu = strip
-                        .along
-                        .as_ref()
-                        .filter(|h| {
-                            sure(
-                                STRIP_CORNER,
-                                T::Value::zero() - corner_max(lo, hi, |x| h.at(x)),
-                                band,
-                            )
-                        })
-                        .map(|_| strip.normal);
-                    readings.push(inside_or_stop(prism_inside(
-                        body,
-                        face,
-                        &surface,
-                        fbox,
-                        &Prism {
-                            tau,
-                            rings: &rings,
-                            convex: strip.convex,
-                            in_core: &in_core,
-                            strip: Some((&in_beside, nu)),
-                        },
-                        by_boundary,
-                    ))?);
-                }
-                let deepest = readings
-                    .into_iter()
-                    .filter_map(|reading| match reading {
-                        Ok(depth) if sure(DEEPEST, depth.deep, band) => Some(depth.deep),
-                        Ok(depth) => {
-                            open.push(Box::new(move || depth.ran_out(band)));
-                            None
-                        }
-                        Err(stop) => {
-                            open.push(Box::new(move || stop.ran_out()));
-                            None
-                        }
-                    })
-                    .reduce(|m, x| {
-                        if certified_hi(x) > certified_hi(m) {
-                            x
-                        } else {
-                            m
-                        }
-                    });
-                if let Some(excess) = deepest {
-                    let deep = T::Value::zero() - excess;
-                    let sign = classify_bound(deep)?;
-                    unclear.prism_face(
-                        face,
-                        edge,
-                        deep,
-                        BlendError::WhollyInside {
-                            at: EntityId::Face(face),
-                            chain: convexity_of(reach.chain),
-                            margin: classified(decision, deep, band, sign),
-                        },
-                    );
-                    continue;
-                }
-            }
-            let out = unclear.told(|| open.into_iter().find_map(|open| open()));
-            let chain = convexity_of(reach.chain);
-            unclear.bound(
-                bound,
-                uncertified(bound, sign, out, (EntityId::Face(face), chain), band),
-            );
+                    (face, fbox, bounds),
+                    sheet,
+                    (reach, &reaches),
+                    &convexity_of,
+                    &mut unclear,
+                    band,
+                )
+                .map(|read| (read, ()))
+            })?;
         }
         // The bands of the request's other chains: each mints its blend
         // surface over its own reach, a face this reach must clear too —
@@ -4220,9 +3995,11 @@ where
                 .iter()
                 .all(|x| reach.chains.iter().all(|y| x != y && !meet(*x, *y)))
         };
-        for other in reaches
+        mark_search(STRIP_BANDS);
+        for (at_other, other) in reaches
             .iter()
-            .filter(|r| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
+            .enumerate()
+            .filter(|(_, r)| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
         {
             if unclear.settled() {
                 break;
@@ -4259,28 +4036,298 @@ where
                     .into_iter()
                     .reduce(|m, g| m.max(g))
             };
-            let clear = metered(
-                &|| None,
-                reach,
-                &other.surface,
-                clipped((olo, ohi)),
-                &off_patch,
-                &off_patch_in_sheet,
-                band,
-            );
-            // The other band has no face yet: name its chain.
-            let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
-            let bound = clear.bound;
-            // question-mark: not-a-search — every face and band must read clear, and the loop
-            // ends early only on a request already refused.
-            let (sign, open) = clearance_sign(clear, at, chain, band)?;
-            if sign != Sign::Positive {
+            let mut examine = || -> Result<CandidateRead, BlendError> {
+                let clear = metered(
+                    &|| None,
+                    reach,
+                    &other.surface,
+                    clipped((olo, ohi)),
+                    &off_patch,
+                    &off_patch_in_sheet,
+                    band,
+                );
+                // The other band has no face yet: name its chain.
+                let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
+                let bound = clear.bound;
+                // question-mark: not-a-search — every band must read clear, and the loop ends
+                // early only on a request already refused.
+                let (sign, open) = clearance_sign(clear, at, chain, band)?;
+                if sign == Sign::Positive {
+                    return Ok(CandidateRead::Clear);
+                }
                 let out = unclear.told(open);
                 unclear.bound(bound, uncertified(bound, sign, out, (at, chain), band));
-            }
+                Ok(CandidateRead::Unread)
+            };
+            try_candidate(STRIP_BANDS, [at_reach, at_other], || {
+                examine().map(|read| (read, ()))
+            })?;
         }
     }
     unclear.verdict()
+}
+
+/// **One face against one chain's reach** ([`read_cells`]): clear where its
+/// bound reads definitely positive, and standing where the face is read
+/// wholly inside the reach. One that is neither is unread, since a bound that
+/// does not clear a face says nothing of where it lies, and leaves that bound
+/// in `unclear`. The face comes with its box, and with that box clipped to the
+/// reach's.
+///
+/// # Errors
+///
+/// As [`read_cells`], of this face.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question; the body of its loop
+fn strip_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (face, fbox, bounds): (FaceKey, Corners, Corners),
+    sheet: Option<geom::Line<T>>,
+    (reach, reaches): (&Stretch<T::Value>, &[Stretch<T::Value>]),
+    convexity_of: &dyn Fn(usize) -> Convexity,
+    unclear: &mut Unclear<T::Value>,
+    band: Band,
+) -> Result<CandidateRead, BlendError>
+where
+    T::Value: Bounds,
+{
+    let decision = BlendDecision::FaceClearance;
+    let classify_bound =
+        |bound: T::Value| classify(BlendSite::Chain, decision, Margin::of(bound), band);
+    let surface = surface_of(body, face)?.projected();
+    // A support of another chain of the request is replaced
+    // between that chain's edge and its trimline by that chain's
+    // band (whose own surface is metered below): what survives is
+    // the face outside that band's reach, so a cell that lies in it
+    // whole is clear.
+    let others: Vec<&[Bound<T::Value>]> = reaches
+        .iter()
+        .filter(|r| r.chains.iter().all(|c| !reach.chains.contains(c)))
+        .flat_map(|r| r.replaces.iter())
+        .filter(|(f, _)| *f == face)
+        .map(|(_, b)| b.as_slice())
+        .collect();
+    let replaced = |cell: &Cell<T::Value>| {
+        others
+            .iter()
+            .filter_map(|b| b.iter().map(|b| b.high(cell)).reduce(|m, g| m.max(g)))
+            .map(|h| -h)
+            .reduce(|m, g| m.max(g))
+    };
+    let replaced_in_sheet = |rect: Rect<T::Value>| {
+        reach.sheet?;
+        others
+            .iter()
+            .filter_map(|b| {
+                b.iter()
+                    .map(|b| {
+                        let mine = same_frame(b.frame()?, reach.sheet?);
+                        if mine { b.high_in_sheet(rect) } else { None }
+                    })
+                    .collect::<Option<Vec<T::Value>>>()?
+                    .into_iter()
+                    .reduce(|m, g| m.max(g))
+            })
+            .map(|h| -h)
+            .reduce(|m, g| m.max(g))
+    };
+    let clear = metered(
+        &|| sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent)),
+        reach,
+        &surface,
+        bounds,
+        &replaced,
+        &replaced_in_sheet,
+        band,
+    );
+    let bound = clear.bound;
+    let (sign, open) =
+        clearance_sign(clear, EntityId::Face(face), convexity_of(reach.chain), band)?;
+    if sign == Sign::Positive {
+        return Ok(CandidateRead::Clear);
+    }
+    // What left each of the readings open that may still certify
+    // the face.
+    let mut open = vec![open];
+    // Not clear: read against each reach whose bounds are its band's
+    // material exactly, unless the face is a chain's support (whose
+    // boundary the request may itself be carving away) or one that
+    // reach skips. CROSSING, a measurement, where a point of the
+    // face's boundary is certainly in that material and another
+    // certainly out of it; WHOLLY INSIDE where every point of the
+    // face is certainly in it; otherwise a bound.
+    let supports_a_band = reaches
+        .iter()
+        .any(|r| r.replaces.iter().any(|(f, _)| *f == face));
+    let exacts: Vec<&Stretch<T::Value>> = if supports_a_band {
+        Vec::new()
+    } else {
+        reaches
+            .iter()
+            .filter(|r| !r.core.is_empty() && r.skip.binary_search(&face).is_err())
+            .collect()
+    };
+    for exact in &exacts {
+        let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
+            continue;
+        };
+        if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
+            return Err(BlendError::FaceClearance {
+                at: EntityId::Face(face),
+                chain: convexity_of(exact.chain),
+                margin: classified(decision, depth, band, Sign::Negative),
+                bounded: false,
+            });
+        }
+    }
+    let inside = exacts.iter().find_map(|exact| {
+        let cells = Allowed::fixed(CELL_BUDGET);
+        match inside_bound(Cell::new, &exact.core, &surface, fbox, cells, band) {
+            Ok(deep) => Some((exact, deep)),
+            Err(cap) => {
+                open.push(cap);
+                None
+            }
+        }
+    });
+    if let Some((exact, deep)) = inside {
+        let sign = classify_bound(deep)?;
+        let refusal = BlendError::WhollyInside {
+            at: EntityId::Face(face),
+            chain: convexity_of(exact.chain),
+            margin: classified(decision, deep, band, sign),
+        };
+        // A straight band's exact core lies in its prism.
+        match exact.spine {
+            Some((crease, _)) => unclear.prism_face(face, crease, deep, refusal),
+            None => unclear.unconsumed_inside(deep, refusal),
+        }
+        return Ok(CandidateRead::Stands);
+    }
+    // Inside the prism a straight band removes or fills, read through
+    // the cycles its caps' meter read inside the sliver, or through
+    // those the strip meter read inside one support's strip.
+    if let Some((edge, tau)) = reach.spine.filter(|_| !supports_a_band) {
+        let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<(TakenRing, T::Value)> {
+            unclear
+                .taken()
+                .iter()
+                .filter(|(r, _)| r.crease == edge && on(r.on))
+                .copied()
+                .collect()
+        };
+        let caps = mine(&|on| matches!(on, RingOn::Cap { .. }));
+        // The prism's slice in a cap's plane is an affine image
+        // of `S⊥` (projection along `τ`), so `S⊥` is convex
+        // exactly when that slice is; a ring read through the
+        // exact triangle certifies it for its cap.
+        let convex = caps
+            .iter()
+            .all(|(r, _)| r.on == RingOn::Cap { convex: true });
+        let depth_in = |core: &[Bound<T::Value>], c: &Curve3<T::Value>, span| {
+            let speed = geom::carrier_speed::speed_sup(c).get();
+            let pieces = Allowed::fixed(EDGE_PIECES);
+            curve_in_core(Cell::new, speed, &|t| c.eval(t), span, core, pieces, band)
+        };
+        let in_core = |c: &Curve3<T::Value>, span| depth_in(&reach.core, c, span);
+        let by_boundary = match &surface {
+            Surface::Plane { frame, .. } => {
+                let normal = frame.axis();
+                sure(PLANE_OFF_TANGENT, normal.normalize().dot(tau).abs(), band)
+            }
+            _ => false,
+        };
+        let mut readings = vec![inside_or_stop(prism_inside(
+            body,
+            face,
+            &surface,
+            fbox,
+            &Prism {
+                tau,
+                rings: &caps,
+                convex,
+                in_core: &in_core,
+                strip: None,
+            },
+            by_boundary,
+        ))?];
+        for strip in &reach.strips {
+            let rings = mine(&|on| on == RingOn::Strip);
+            let rings: Vec<_> = rings
+                .into_iter()
+                .filter(|(r, _)| r.face == strip.support)
+                .collect();
+            let in_beside = |c: &Curve3<T::Value>, span| depth_in(&strip.bounds, c, span);
+            let (lo, hi) = (box_corner(fbox.0), box_corner(fbox.1));
+            let nu = strip
+                .along
+                .as_ref()
+                .filter(|h| {
+                    sure(
+                        STRIP_CORNER,
+                        T::Value::zero() - corner_max(lo, hi, |x| h.at(x)),
+                        band,
+                    )
+                })
+                .map(|_| strip.normal);
+            readings.push(inside_or_stop(prism_inside(
+                body,
+                face,
+                &surface,
+                fbox,
+                &Prism {
+                    tau,
+                    rings: &rings,
+                    convex: strip.convex,
+                    in_core: &in_core,
+                    strip: Some((&in_beside, nu)),
+                },
+                by_boundary,
+            ))?);
+        }
+        let deepest = readings
+            .into_iter()
+            .filter_map(|reading| match reading {
+                Ok(depth) if sure(DEEPEST, depth.deep, band) => Some(depth.deep),
+                Ok(depth) => {
+                    open.push(Box::new(move || depth.ran_out(band)));
+                    None
+                }
+                Err(stop) => {
+                    open.push(Box::new(move || stop.ran_out()));
+                    None
+                }
+            })
+            .reduce(|m, x| {
+                if certified_hi(x) > certified_hi(m) {
+                    x
+                } else {
+                    m
+                }
+            });
+        if let Some(excess) = deepest {
+            let deep = T::Value::zero() - excess;
+            let sign = classify_bound(deep)?;
+            unclear.prism_face(
+                face,
+                edge,
+                deep,
+                BlendError::WhollyInside {
+                    at: EntityId::Face(face),
+                    chain: convexity_of(reach.chain),
+                    margin: classified(decision, deep, band, sign),
+                },
+            );
+            return Ok(CandidateRead::Stands);
+        }
+    }
+    let out = unclear.told(|| open.into_iter().find_map(|open| open()));
+    let chain = convexity_of(reach.chain);
+    unclear.bound(
+        bound,
+        uncertified(bound, sign, out, (EntityId::Face(face), chain), band),
+    );
+    Ok(CandidateRead::Unread)
 }
 
 /// **A clearance's sign**, its refusal in band told by how the walk
