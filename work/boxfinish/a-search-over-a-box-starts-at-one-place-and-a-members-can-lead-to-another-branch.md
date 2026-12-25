@@ -41,7 +41,10 @@ geom-brep, topo, sweep and editor-core and geom-brep's box rows of the slow set:
   (`curve_pair::span_rows::a_place_that_turns_over_a_box_is_not_recorded_as_its_witness`),
   and a box that holds a point's angle and its mirror image about so sharp a tip
   is in one drawn pose of `either_way_rows`. At the tip of an ordinary ellipse
-  the two angles are one place to the zero.
+  the two angles are one place to the zero, as in
+  `curve_pair::arc_held_rows::a_line_out_through_the_anchor_vertex_meets_it`,
+  `curve_pair::spans_apart_rows::each_kind_of_direction_parts_a_pair_the_other_does_not`
+  and `a_closed_box_reads_as_its_members::a_closed_box_of_two_conics_answers_as_its_members`.
 
 So it stays P2: outside rows that were made for it, nothing reaches it.
 
