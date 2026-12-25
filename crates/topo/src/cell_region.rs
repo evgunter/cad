@@ -752,10 +752,10 @@ fn magnitude(x: Interval) -> Option<f64> {
 /// (`Certificate::limb_sup`). `None` where either is not finite, which
 /// bounds nothing.
 ///
-/// [`EdgeErrors::of`] reads it on an edge with a locus certificate, an
-/// `Intersection` of two analytic surfaces, on which no limb that records
-/// a bound runs today; it reads both numbers, so an edge kind that comes
-/// to carry both is not read at the smaller.
+/// [`EdgeErrors::of`] reads it on an edge whose certificate took its
+/// reading, an `Intersection` of two analytic surfaces, on which no limb
+/// that records a bound runs today; it reads both numbers, so an edge
+/// kind that comes to carry both is not read at the smaller.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads the bracket of an
 // edge's residual, through Interval::from_certified
 fn certified_error<T: Decide + CertifiedBounds>(
@@ -809,12 +809,15 @@ impl EdgeErrors {
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
         // Whether the edge's certificate took this reading: it covers this
         // edge, its carrier as stored (a periodic spline's whole loop), on
-        // this face, value for value, at this band.
+        // this face, value for value, at this band. One proved beside a
+        // spline wall read a cone as its double cone, where `reads_within`
+        // reads the nappe of the edge's middle, so it did not.
         let own = certificate.locus().is_some_and(|locus| {
             let [s1, s2] = locus.pair();
-            [[surface, s2], [s1, surface]]
-                .into_iter()
-                .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
+            locus.pair().iter().all(|s| s.spline_chart().is_none())
+                && [[surface, s2], [s1, surface]]
+                    .into_iter()
+                    .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
         });
         let miss = if own {
             geom_brep::distance_within(&lifted, band.zero())
@@ -925,7 +928,9 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 /// (`injective::near_run`). Most stops clear with no run; the budget is for a
 /// pair whose first low end is loose. No row varies it: 64 is a
 /// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
-/// spends without passing the part's own.
+/// spends without passing the part's own. **It only withholds**: a set not
+/// shown clear is read by its cells, whose own floor and budgets say why it
+/// refuses.
 const NEAR_CUTS: u32 = 64;
 
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's

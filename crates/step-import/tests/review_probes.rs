@@ -140,7 +140,7 @@ fn c3a_rotated_circle_axis_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => {
             assert_eq!(id, 15, "the refusal names the EDGE_CURVE");
@@ -166,7 +166,7 @@ fn c3b_cylinder_radius_mismatch_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => println!("c3b refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
@@ -188,7 +188,7 @@ fn c3c_wrong_surface_pair_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => println!("c3c refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
@@ -210,7 +210,7 @@ fn c3d_curve_off_intersection_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => println!("c3d refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(

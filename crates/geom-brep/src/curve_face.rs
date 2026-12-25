@@ -290,6 +290,9 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
     pub on_span: Hit<T>,
     /// Where it sits on the boundary.
     pub on_boundary: OnBoundary<T>,
+    /// What the span and the boundary edge do there; `None` for a vertex's
+    /// meeting, which is of no edge.
+    pub kind: Option<crate::curve_pair::MeetingKind<T>>,
     /// The meeting's stretch along the span, where the pass read it
     /// ([`located_stretched`]); `None` from a pass that reads no stretch
     /// ([`read`], [`located`]).
@@ -331,11 +334,30 @@ pub struct Undecided<T: geom_core::Real, W = BoundaryRefusal> {
 /// the meetings of every member it read, and every member it did not.
 #[derive(Clone, Debug)]
 pub struct Located<T: geom_core::Real> {
-    /// The members read, as [`read`] gives them. Private: a meeting is
-    /// read through [`Located::cuts`], beside the windows.
+    /// The members read, as [`read`] gives them. Private: a meeting is read
+    /// through a door that says what was not read ([`Located::cuts`],
+    /// [`Located::with_edge`]), or beside [`Located::undecided`].
     reading: BoundaryReading<T>,
     /// The members not read, in the pass's order.
     undecided: Vec<Undecided<T>>,
+    /// The edges whose meetings with the span are not known to be all read,
+    /// by index in the walk: those among them, and one that shares a run with
+    /// the span with an end left undecided beside it
+    /// ([`crate::curve_pair::Meetings::undecided`]).
+    unsettled: Vec<usize>,
+}
+
+/// The span against one edge of the boundary ([`Located::with_edge`]).
+#[derive(Clone, Debug)]
+pub struct WithEdge<T: geom_core::Real> {
+    /// What the two do at each point where they meet, the span first. Of
+    /// two on one curve, at those beside the run that they share.
+    pub kinds: Vec<crate::curve_pair::MeetingKind<T>>,
+    /// Whether `kinds` is known to be all of them: the edge was read, and
+    /// beside a run no end is left undecided.
+    pub settled: bool,
+    /// Whether the two read as one curve ([`BoundaryReading::shared`]).
+    pub one_curve: bool,
 }
 
 /// **The boundary pass**: `span` read against a face's boundary, given
@@ -407,6 +429,21 @@ impl<T: Decide> Located<T> {
     #[must_use]
     pub fn meetings(&self) -> &[BoundaryMeeting<T>] {
         &self.reading.meetings
+    }
+
+    /// **What the pass read of the span against the edge at `edge` in the
+    /// walk.**
+    #[must_use]
+    pub fn with_edge(&self, edge: usize) -> WithEdge<T> {
+        let of_edge = |m: &BoundaryMeeting<T>| match m.on_boundary {
+            OnBoundary::Edge(i, _) if i == edge => m.kind,
+            OnBoundary::Edge(..) | OnBoundary::Vertex(_) | OnBoundary::Lone(_) => None,
+        };
+        WithEdge {
+            kinds: self.reading.meetings.iter().filter_map(of_edge).collect(),
+            settled: !self.unsettled.contains(&edge),
+            one_curve: self.reading.shared.iter().any(|&(i, _)| i == edge),
+        }
     }
 
     /// **The members not read**, each over its window, in the pass's
@@ -622,6 +659,7 @@ fn pass<T: geom::StoresFoot>(
             shared: Vec::new(),
         },
         undecided: Vec::new(),
+        unsettled: Vec::new(),
     };
     let window = |cover: Option<geom::cover::Cover<T>>| span.window_near(cover.as_ref(), band);
     let vertex = |pass: &mut Located<T>, point: Point3<T>, on_boundary| match span
@@ -631,6 +669,7 @@ fn pass<T: geom::StoresFoot>(
             point,
             on_span,
             on_boundary,
+            kind: None,
             stretch: None,
         }),
         Ok(None) => {}
@@ -661,6 +700,7 @@ fn pass<T: geom::StoresFoot>(
             Member::Edge(i, edge) => match meet(span, edge, band) {
                 Ok(met) => met_edges.push((i, met)),
                 Err(refusal) => {
+                    pass.unsettled.push(i);
                     let (e0, e1) = edge.params();
                     let cover = edge
                         .carrier()
@@ -680,7 +720,11 @@ fn pass<T: geom::StoresFoot>(
         // Along a run the points are the ends that meet, read as the walk's
         // vertices, and the run's witness; the meetings are those beside it.
         // An edge ends at its vertex, up to a zero from its carrier's end, so
-        // the vertex's reading decides there and `met.undecided` is not read.
+        // the vertex's reading decides there, and an end left undecided
+        // beside the run opens no window.
+        if met.undecided.is_some() {
+            pass.unsettled.push(i);
+        }
         let points = if met.shared.is_some() {
             &*met.beside
         } else {
@@ -692,6 +736,7 @@ fn pass<T: geom::StoresFoot>(
                 point: m.point,
                 on_span: m.on_a,
                 on_boundary: OnBoundary::Edge(i, m.on_b),
+                kind: Some(m.kind),
                 stretch: None,
             }));
     }

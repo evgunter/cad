@@ -421,11 +421,17 @@ impl<T: Decide> QueryFoot<T> {
 ///
 /// A stretch the reading could not read is no landing: it sets the path
 /// aside on its margin, or as a graze where it has none, and a fault
-/// among the windows is a kernel fault ([`set_aside_unless`]). The one exception
-/// is a root in band of the edge's end that lies off the leg's own section
-/// of what the edge is read across, or past the leg's own end, which is no meeting of the two
-/// however near the edge's end it lies (a first leg ends at its corner
-/// short of a vertex every edge's root lies in band of).
+/// among the windows is a kernel fault ([`set_aside_unless`]).
+///
+/// **Only what may lie on the leg counts against it.** What the edge is
+/// read across cuts the surface in the leg's circle and others, and an edge
+/// that touches or ends on another of them is nowhere near the leg. So a
+/// window with a reading in band, a tangency or a crease in it is no
+/// meeting where all of it is decided off the leg's own section, or past
+/// the leg's end (a first leg ends at its corner short of a vertex every
+/// edge's root lies in band of); and a touch decided off the pair is none
+/// ([`Met::Touch`]). One on the leg, or not decided off it, is unread where
+/// it stands: a closer crossing answers past it.
 ///
 /// A window's root past the leg's end, or at an open one, is dropped
 /// before its section is asked, every point of the window alike: an open
@@ -437,7 +443,7 @@ impl<T: Decide> QueryFoot<T> {
 ///
 /// # Errors
 ///
-/// A reading in band, a component in band, a touch, or a section whose
+/// A reading in band, a component in band, a touch, a tangency, or a section whose
 /// two bounds of a meeting's reach disagree ([`reached`]) sets the path
 /// aside as an [`UnreadMeeting`], but where it stands off the leg; a
 /// limit of the ring composite's, a crossing it held with no
@@ -491,7 +497,19 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let mut unread = Vec::new();
     let meetings = match on.meet(&curve, span, D::COMPONENT, band) {
         Ok(Met::InPlane(section)) => return in_plane(section),
-        Ok(Met::Touch) => return Err(RayFault::Graze),
+        // A touch not decided off the pair is a graze where it stands: a
+        // closer crossing answers past it.
+        Ok(Met::Touch(touch)) => {
+            let at = touch.at.into_parts();
+            if !off_leg(at.0, at.1) {
+                let fault = match touch.side {
+                    MeetSide::Own | MeetSide::Shared => RayFault::Graze,
+                    MeetSide::Unread(why) => reached(why),
+                };
+                unread.push(UnreadMeeting { at, fault });
+            }
+            return Ok((Vec::new(), unread));
+        }
         Ok(Met::Meets(meetings)) => meetings,
         Err(MeetRefusal::Windows {
             across,
@@ -499,7 +517,8 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             windows,
         }) => {
             set_aside_unless(&windows, |w| match (&across, w.why) {
-                // A reading in band, of an edge's end or of a touch: no
+                // A reading in band, of an edge's end or of a touch, or a
+                // tangency or a crease the reading did not resolve: no
                 // meeting where it is off the leg's own section of what the
                 // edge is read across, or off the leg, at every point it
                 // could stand at, and otherwise one the path places and
@@ -513,9 +532,13 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                 (
                     Some(square),
                     CrossWhy::Method {
-                        fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
+                        fault:
+                            MeetFault::Escalated(_)
+                            | MeetFault::Touch(_)
+                            | MeetFault::Unsettled(Unsettled::Tangency | Unsettled::Crease),
                         ..
-                    },
+                    }
+                    | CrossWhy::End { .. },
                 ) => {
                     let (y, reach) = window_middle(edge, w.window);
                     let mid = geom::mid_param(w.window.0, w.window.1);
@@ -526,7 +549,14 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     if !off_leg(at.0, at.1) {
                         let fault = match on_leg(square.section(), y, Some(reach)) {
                             Ok(false) => return Ok(true),
-                            Ok(true) => in_band(diag),
+                            Ok(true) => match w.why {
+                                CrossWhy::End { diag, .. }
+                                | CrossWhy::Method {
+                                    fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
+                                    ..
+                                } => in_band(diag),
+                                _ => RayFault::Graze,
+                            },
                             Err(fault) => fault,
                         };
                         unread.push(UnreadMeeting { at, fault });

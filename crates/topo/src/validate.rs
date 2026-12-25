@@ -1718,8 +1718,7 @@ pub enum ValidationError {
     /// the chart Green form's area, the cone's axial vector area, the
     /// sphere's Gauss–Bonnet area or the side holding its own singular
     /// vertices, a wrap tip's among them; on a spline chart the sign of
-    /// the loops' signed area in the chart, metered by their length to a
-    /// width and decided as a planar loop's winding is,
+    /// the loops' winding round a point clear of every edge,
     /// `crate::spline_trim::chart_side`); a face where the two disagree
     /// is INSIDE-OUT at that face. Tier 3 refuses it here,
     /// per face: on every kind but the sphere the flux is
@@ -1743,7 +1742,8 @@ pub enum ValidationError {
     /// The comparison is **combinatorial** — two exact ±1s, no
     /// comparand, no new margin: the derived side reuses the flux
     /// lanes' already-length-metered named decides, and on a spline chart
-    /// the chart's own winding (`LoopWindingRead::RingRun`). Posture inherited
+    /// the winding round a point whose clearance is a distance in space
+    /// (`SplineSideRead::Clearance`). Posture inherited
     /// from check 7: only a DEFINITE disagreement refuses; an
     /// escalated/degenerate/out-of-inventory derivation is exempt.
     ///
@@ -1782,34 +1782,28 @@ pub enum ValidationError {
     ///   no closed form parses, a refusal or an escalation of the lane).
     ///   A cylinder or sphere face whose trims no closed form parses (a
     ///   section curve, an ellipse) is otherwise read through the lane;
-    /// * a spline face whose chart area reads no side, each cause a
+    /// * a spline face whose loops read no side, each cause a
     ///   variant of `crate::spline_trim::ChartSideUnread`, which
     ///   `crate::spline_trim::chart_side`'s `# Errors` cites: a pending
     ///   face; a chart decided closed in a channel it states no period
     ///   for, or another; an outer loop that lifts to no row, or loops
     ///   that wind a closed channel by windings that do not sum to zero
-    ///   along one channel, or on a chart closed in both channels (loops
-    ///   that wind one channel of a chart open across it are read by the
-    ///   strip form); a
+    ///   along one channel; loops that wind one channel of a chart closed in
+    ///   both, whose traversal describes either of the two bands between
+    ///   them and so encodes no side (`Unencoded`); a
     ///   loop whose rows do not lift (a row unstored, a joint element
     ///   missing); a row moved by a period the chart does not decide
     ///   closed, or onto the twin sheet; an image of a kind the trim reads
     ///   no pieces of; a weight not shown positive or a coordinate with no
-    ///   finite bracket; a chart whose Bézier cells do not cut; no
-    ///   bound on the loops' metric width (`NoLever`: a window over no
-    ///   cell with area, a cell that is no surface, a speed with no finite
-    ///   bound, no tile of the window reading a positive area element by
-    ///   the finest rung, or boundary past the domain on a channel the
-    ///   chart is not closed in); the same where the quartering ran out of
-    ///   its budget first (`Spent`, whose doc on `ChartSideUnread` is the
-    ///   one home of which name an unread margin takes); two tiles that share an edge reading
-    ///   `S_u × S_v` against itself where the element vanishes, a fold
-    ///   (`Fold`); and
-    ///   a width bound decided `Zero` (in band: only the bound, not
-    ///   necessarily the region, is thinner than the band), or still in
-    ///   band at the finest cut the reading reaches (its last rung, or the
-    ///   last under its piece cap). The rest is
-    ///   filed as RESTFRONT's
+    ///   finite bracket; a chart whose Bézier cells do not cut, where a
+    ///   joint is closed by a segment; no point found that the loops wind
+    ///   round and that stands clear of them (`NotFound`); loops that bound
+    ///   no one region, since they cross, run alike, or lie outside each
+    ///   other (`NoOneRegion`); and a reading that reached its cap
+    ///   (`RanOut`). *Not yet:* each of the last three is a side that the
+    ///   tolerance or the work leaves open, and is to refuse
+    ///   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`);
+    ///   windings that do not sum to zero are RESTFRONT's
     ///   `a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6`.
     ///
     /// S11's honest `sense: false` faces (a washer's bore, a die's
@@ -4623,6 +4617,11 @@ pub(crate) fn classify_mass_props(
             | P::QuadratureUnsupported { .. } => reading(
                 "the kernel cannot yet measure a face of this kind",
                 NOT_YET_ENDING.into(),
+                Ok(Refusal::Limit),
+            ),
+            P::WallCostly(costly) => reading(
+                "a rational spline face's degrees and knot spans take too long to measure",
+                format!("Recourse: {}", costly.recourse()).into(),
                 Ok(Refusal::Limit),
             ),
             // An edge that does not lie on its own face's surface: a
@@ -9962,11 +9961,10 @@ pub(crate) fn tier3_local_checks_marked<
             continue; // the Newell arm above
         }
         if surface.spline_chart().is_some() {
-            // A spline face's side is the sign of its loops' signed area
-            // in its chart (by the strip form where its loops wind a
-            // closed channel), metered and decided as a planar loop's
-            // winding is (`crate::spline_trim::chart_side`), held against
-            // the bit as the analytic kinds' is. A face whose side does
+            // A spline face's side is the sign of its loops' winding in
+            // its chart round a point that stands clear of every edge
+            // (`crate::spline_trim::chart_side`), held against the bit as
+            // the analytic kinds' is. A face whose side does
             // not read is exempt, its cause typed and not kept (the
             // posture above; the classes listed on `CurvedSenseInverted`).
             if let Ok(side) = crate::spline_trim::chart_side(body, face_key, band)
@@ -10229,10 +10227,11 @@ pub(crate) fn tier3_local_checks_marked<
                     // Outside. Or unplaced: a face no door reads, no path
                     // settled, or the door's own boundary reading placing
                     // the point within the zero band of an arc. That last
-                    // is the distance `place_on_boundary` read off the
-                    // boundary first, past the band's far edge, so it is
-                    // reachable only through the two readings' rounding,
-                    // which the band's gap is far wider than.
+                    // is a distance that `place_on_boundary` read first and
+                    // past the band's far edge, off every corner and every
+                    // edge at every member of a box, so only the two
+                    // readings' rounding reaches it, which the band's gap is
+                    // far wider than.
                     Ok(None) if sheet_apex => {
                         use geom_brep::chart_singularity::Unread;
                         match crate::one_region::sheet_apex_side(body, face, point, band) {
@@ -23297,7 +23296,7 @@ mod offset_fit_door_rows {
             door.fit_spec(base.clone(), 0.05 * k, tol, allowance)
         };
         assert!(fitted(1).is_err_and(|e| e.capped().is_some()));
-        let spec = fitted(2).expect("twice the cap is enough");
+        let (spec, _) = fitted(2).expect("twice the cap is enough");
         let at = geom::OffsetClassification {
             tolerance: 2.0 * tol.eps(),
             band: Band::linear(tol).unwrap(),

@@ -1009,8 +1009,9 @@ impl<T: Decide> Sym<T> {
 /// with its expression's, after the identity test and never in place of
 /// a definite sign or an in-band `Zero` of the value.
 ///
-/// **A bound over a stretch is asked less, and in its own order**, to
-/// the same verdict ([`Decide::hull_bound_within`]).
+/// **A bound over a stretch is asked less**: its number, then its
+/// expression's first-order enclosure, and no proof
+/// ([`Decide::hull_bound_within`]).
 ///
 /// **A margin whose number bounds another real than its node's**
 /// ([`NumberOf`]) is read by its number, and past that by the identity

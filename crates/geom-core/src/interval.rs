@@ -1523,6 +1523,10 @@ impl Bounds for Interval {
             .then(|| crate::Ends::of(self.0.lo(), self.0.hi()))
             .flatten()
     }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
+    }
 }
 
 /// The certified door, refusing exactly where [`Decide::sign_within`]

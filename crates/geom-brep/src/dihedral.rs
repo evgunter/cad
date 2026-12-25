@@ -5403,7 +5403,7 @@ mod seam_rows {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
         let wall_at = |c: f64, s: f64| {
             let rot = |(y, z): (f64, f64)| (c * y - s * z, s * y + c * z);
-            let rows = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.01)];
+            let rows = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.004)];
             integral(kv.clone(), &rows.map(rot))
         };
         let kappa = whole_chart_curvature(&wall_at(1.0, 0.0));

@@ -123,8 +123,8 @@ use pncad::document::{
     InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
     MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, Owed, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
-    ResolveFault, SectionIdFault, SlotId, SnapshotError, SplitError, StepHandleRefusal,
-    StepIdFault, TargetAxis, Unlocalized, UpdateError,
+    ResolveFault, SectionIdFault, SketchAxis, SlotId, SnapshotError, SplitError, StepHandleRefusal,
+    StepIdFault, StrutFault, StrutIdFault, TargetAxis, Unlocalized, UpdateError,
 };
 use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
@@ -145,8 +145,8 @@ use pncad::step_import::{
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
-    ExtrudeError, LoftError, PathSweepError, ProfileRefusal, RevolveError, SegmentError, SkinError,
-    TubeError,
+    ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
+    SegmentError, SkinError, TubeError,
 };
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
@@ -237,6 +237,7 @@ pub fn corner_reason_tag(reason: &CornerReason) -> &'static str {
             CornerWindow::BehindIncomingRay => "behind_incoming_ray",
             CornerWindow::BehindArrivalAnchor => "behind_arrival_anchor",
         },
+        CornerReason::PointOffTrimmedRun => "point_off_trimmed_run",
         // The constructor door's own vocabulary rides through rather
         // than being flattened: "the radius is too large for this
         // corner" and "every tangent circle touches a leg past this
@@ -502,7 +503,8 @@ pub const MEASUREMENT_UNMET: &str = "unmet";
 /// index and argument role; a constraint's id; a section's index and a station move's place — holds an
 /// integer, and no `&'static str` carries one. A loft's `section` and a union's
 /// `member` stop the same way, their position riding the payload's
-/// `index`. The address is in the refusal's prose; the word says which
+/// `index`. A loft match's `strut_fraction` stops the same way, short of
+/// the strut and the section. The address is in the refusal's prose; the word says which
 /// kind of slot it is.
 pub fn slot_id_tag(slot: &SlotId) -> &'static str {
     match slot {
@@ -512,6 +514,10 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
             LineMove::Spin => "axis_spin",
         },
         SlotId::Distance => "distance",
+        SlotId::Slide(axis) => match axis {
+            SketchAxis::X => "slide_x",
+            SketchAxis::Y => "slide_y",
+        },
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
@@ -531,6 +537,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::ValueSpin { .. } => "value_spin",
         SlotId::StationSlide { .. } => "station_slide",
         SlotId::StationSpin { .. } => "station_spin",
+        SlotId::StrutFraction { .. } => "strut_fraction",
         SlotId::ClearanceBound(BoundEnd::Low) => "clearance_low",
         SlotId::ClearanceBound(BoundEnd::High) => "clearance_high",
         SlotId::Bound => "bound",
@@ -644,6 +651,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
+        EditError::StrutIdsRefused { .. } => "strut_ids_refused",
         // The read doors: a read that resolves to no output, and a node
         // named alone that defines two or nothing. A read of a kind its
         // slot does not admit is `slot_var_kind`, at any slot.
@@ -1049,6 +1057,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::UnresolvedRead => "unresolved_read",
         // A revolve's line runs along a piece no profile draws.
         C::AxisPiece => "axis_piece",
+        C::LoftStrut => "loft_strut",
         // A selection a node reads: a name the ladder refused.
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
@@ -1207,6 +1216,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PieceShape { .. } => None,
         NodeErrorKind::UnresolvedRead { .. } => None,
         NodeErrorKind::AxisPiece { .. } => None,
+        NodeErrorKind::LoftStrut { fault, .. } => Some(strut_fault_tag(fault)),
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
@@ -1315,6 +1325,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
         EditError::SectionIdsRefused { fault, .. } => Some(section_id_fault_tag(fault)),
+        EditError::StrutIdsRefused { fault, .. } => Some(strut_id_fault_tag(fault)),
         EditError::OperandUnresolved { .. } => None,
         EditError::SourceBodyGone { .. } => None,
         EditError::AmbiguousOutput { .. } => None,
@@ -1681,6 +1692,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::Seam { .. } => "unbuilt_end_seam",
         UnbuiltEnd::Indeterminate { .. } => "unbuilt_end_indeterminate",
         UnbuiltEnd::CurvedEndFace { .. } => "unbuilt_end_curved_end_face",
+        UnbuiltEnd::ObliqueEndFace { .. } => "unbuilt_end_oblique_end_face",
         UnbuiltEnd::FootInsideAFace { .. } => "unbuilt_end_foot_inside_a_face",
         UnbuiltEnd::FeetCross { .. } => "unbuilt_end_feet_cross",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
@@ -1824,7 +1836,9 @@ pub fn rigid_motion_error_tag(err: &pncad::geom_core::RigidMotionError) -> &'sta
 pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
-        SkinError::SectionShapeMismatch { .. } => "section_shape_mismatch",
+        SkinError::Match(refusal) => match_error_tag(refusal),
+        SkinError::StrutsShareASlab { .. } => "struts_share_a_slab",
+        SkinError::CornerRimDegree { .. } => "corner_rim_degree",
         SkinError::PlacementCount { .. } => "placement_count",
         SkinError::NotCompatible { .. } => "not_compatible",
         SkinError::Section { source, .. } | SkinError::Profile(source) => {
@@ -1845,6 +1859,34 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
         SkinError::Fit(_) => "fit",
         SkinError::KnotAlgebra(_) => "knot_algebra",
         SkinError::Structure(_) => "structure",
+    }
+}
+
+/// The stable tag for why a loft's match does not join its sections:
+/// the inner arm of [`SkinError::Match`].
+pub fn match_error_tag(err: &MatchError) -> &'static str {
+    match err {
+        MatchError::LoopCounts { .. } => "loop_counts",
+        MatchError::VertexCounts { .. } => "vertex_counts",
+        MatchError::VertexWithoutStrut { .. } => "vertex_without_strut",
+        MatchError::EndCount { .. } => "strut_end_count",
+        MatchError::NoSuchLoop { .. } => "no_such_loop",
+        MatchError::NoSuchEnd { .. } => "no_such_strut_end",
+        MatchError::EndNotWithin { .. } => "strut_end_not_within",
+        MatchError::EndUndecided { .. } => "strut_end_undecided",
+        MatchError::StrutTwice { .. } => "strut_twice",
+        MatchError::WallsUndecided { .. } => "walls_undecided",
+        MatchError::EndsUndecided { .. } => "strut_ends_undecided",
+        MatchError::StrutsCross { .. } => "struts_cross",
+    }
+}
+
+/// The stable tag for why a strut of a loft's match has no place on its
+/// sections' profiles ([`NodeErrorKind::LoftStrut`]).
+pub fn strut_fault_tag(fault: &StrutFault) -> &'static str {
+    match fault {
+        StrutFault::NotDrawn { .. } => "strut_not_drawn",
+        StrutFault::LoopsApart { .. } => "strut_loops_apart",
     }
 }
 
@@ -1880,6 +1922,9 @@ pub fn loft_fault_tag(fault: &LoftFault) -> &'static str {
     match fault {
         LoftFault::TooFewSections { .. } => "too_few_sections",
         LoftFault::EmptyStation { .. } => "empty_station",
+        LoftFault::StrutEnds { .. } => "strut_ends",
+        LoftFault::StrutPiece { .. } => "strut_piece",
+        LoftFault::StrutUndrawn { .. } => "strut_undrawn",
     }
 }
 
@@ -1902,6 +1947,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::StackingEscalated { .. } => "stacking_escalated",
         LoftError::NotFinished { .. } => "not_finished",
         LoftError::PinnedCorner { .. } => "pinned_corner",
+        LoftError::CornerRimFlat { .. } => "corner_rim_flat",
         LoftError::CornerEscalated { .. } => "corner_escalated",
         LoftError::JointEscalated { .. } => "joint_escalated",
         LoftError::SectionsTouch { .. } => "sections_touch",
@@ -1918,6 +1964,7 @@ pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
         PathSweepRefusal::Cusp { .. } => "cusp",
         PathSweepRefusal::EllipseLeg { .. } => "ellipse_leg",
         PathSweepRefusal::Corner { .. } => "corner",
+        PathSweepRefusal::Bend { .. } => "bend",
         PathSweepRefusal::Build { source, .. } => path_sweep_error_tag(source),
     }
 }
@@ -2380,6 +2427,7 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::NodeNotMinted { .. } => "node_not_minted",
         SnapshotError::StepIds { .. } => "step_ids",
         SnapshotError::SectionIds { .. } => "section_ids",
+        SnapshotError::StrutIds { .. } => "strut_ids",
         SnapshotError::MintLogOrder { .. } => "mint_log_order",
         SnapshotError::NameReadNotMinted { .. } => "name_read_not_minted",
         SnapshotError::AppearanceReadNotABody { .. } => "appearance_read_not_a_body",
@@ -2674,6 +2722,7 @@ pub fn export_error_tag(err: &pncad::export::ExportError) -> &'static str {
     match err {
         E::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
+            NodeStanding::NotAsked { .. } => "node_not_evaluated",
             NodeStanding::Failed { .. } => "node_failed",
             NodeStanding::Poisoned { .. } => "poisoned",
             // A family of anything but bodies exports no body.
@@ -2958,6 +3007,8 @@ pub fn split_error_tag(err: &SplitError) -> &'static str {
         SplitError::NameStraddlesCut { .. } => "name_straddles_cut",
         SplitError::NameOnDroppedStep { .. } => "name_on_dropped_step",
         SplitError::NameOnDroppedSection { .. } => "name_on_dropped_section",
+        SplitError::NameOnDroppedStrut { .. } => "name_on_dropped_strut",
+        SplitError::LoftOnDroppedStep { .. } => "loft_on_dropped_step",
         SplitError::BodyNameCrossesCut { .. } => "body_name_crosses_cut",
         SplitError::NameOutsidePartWorld { .. } => "name_outside_part_world",
         SplitError::Pin { .. } => "split_pin",
@@ -2991,6 +3042,8 @@ pub fn inline_error_tag(err: &InlineError) -> &'static str {
         InlineError::StrandedPartRead { .. } => "stranded_part_read",
         InlineError::NameOnDroppedStep { .. } => "name_on_dropped_step",
         InlineError::NameOnDroppedSection { .. } => "name_on_dropped_section",
+        InlineError::NameOnDroppedStrut { .. } => "name_on_dropped_strut",
+        InlineError::LoftOnDroppedStep { .. } => "loft_on_dropped_step",
         InlineError::Edit { .. } => "inline_edit",
     }
 }
@@ -3097,11 +3150,15 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
         EvalReason::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Poisoned { .. } => "poisoned",
-            NodeStanding::Members { .. } | NodeStanding::Failed { .. } => {
-                node_standing_tag(&standing)
-            }
+            NodeStanding::NotAsked { .. }
+            | NodeStanding::Members { .. }
+            | NodeStanding::Failed { .. } => node_standing_tag(&standing),
         },
-        EvalReason::Owed(Owed::Stopped) => "node_not_evaluated",
+        // One word, whatever the run was doing: Python is handed a run at
+        // its end, where a node that is owed was stopped before.
+        EvalReason::Owed(Owed::Running | Owed::Waiting { .. } | Owed::Queued | Owed::Stopped) => {
+            "node_not_evaluated"
+        }
     }
 }
 
@@ -3153,12 +3210,14 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 /// standing onto them; the evaluation door reads this map except for
 /// its own `unknown_node` and `poisoned` ([`eval_reason_tag`]).
 ///
-/// `node_not_evaluated` is an id not in the document here. A run that
+/// `node_not_evaluated` is an id not in the document here, or a node that
+/// a run of some nodes alone was not asked for. A run that
 /// stopped before the node is refused before any of these doors, by the
 /// evaluation door and under the same word ([`eval_reason_tag`]).
 pub fn node_standing_tag(standing: &NodeStanding) -> &'static str {
     match standing {
         NodeStanding::NotInDocument { .. } => "node_not_evaluated",
+        NodeStanding::NotAsked { .. } => "node_not_evaluated",
         NodeStanding::Members { .. } => "node_members",
         NodeStanding::Failed { .. } => "node_failed",
         NodeStanding::Poisoned { .. } => "node_poisoned",
@@ -3315,6 +3374,7 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
         NodeStanding::Poisoned { .. } => "target_poisoned",
         NodeStanding::Members { .. } => "target_members",
         NodeStanding::NotInDocument { .. } => "target_not_evaluated",
+        NodeStanding::NotAsked { .. } => "target_not_evaluated",
     }
 }
 
@@ -3322,7 +3382,9 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
 /// reached the node, and re-evaluating is the whole of the recourse.
 pub fn resolve_owed_tag(owed: Owed) -> &'static str {
     match owed {
-        Owed::Stopped => "target_not_evaluated",
+        Owed::Running | Owed::Waiting { .. } | Owed::Queued | Owed::Stopped => {
+            "target_not_evaluated"
+        }
     }
 }
 
@@ -3746,6 +3808,7 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
         Maintenance::Strand { .. } => "strand",
         Maintenance::StrandedRead { .. } => "stranded_read",
         Maintenance::StrandedAxis { .. } => "stranded_axis",
+        Maintenance::StrandedStrut { .. } => "stranded_strut",
         Maintenance::StrandedAppearance { .. } => "stranded_appearance",
         Maintenance::StrandedSelection { .. } => "stranded_selection",
         Maintenance::StrandedSpace { .. } => "stranded_space",
@@ -3780,6 +3843,16 @@ pub fn section_id_fault_tag(fault: &SectionIdFault) -> &'static str {
         SectionIdFault::Preminted => "preminted",
         SectionIdFault::NotThisLofts { .. } => "not_this_lofts",
         SectionIdFault::Repeated { .. } => "repeated",
+    }
+}
+
+/// The stable tag for what is wrong with the ids of a loft match's
+/// struts, as [`section_id_fault_tag`] for its sections'.
+pub fn strut_id_fault_tag(fault: &StrutIdFault) -> &'static str {
+    match fault {
+        StrutIdFault::Preminted => "preminted",
+        StrutIdFault::NotThisLofts { .. } => "not_this_lofts",
+        StrutIdFault::Repeated { .. } => "repeated",
     }
 }
 
