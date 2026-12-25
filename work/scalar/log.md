@@ -2903,3 +2903,7 @@ The first bound unit pushed its doors (`955268649ac`): `at_most`, `at_least`, `b
 ## 2026-12-25 01:05Z: PR 10894's review is in
 
 APPROVE-WITH-FIXES: 116 cases at each of five scalars, no verdict, margin or body moved, and a dual's reach is three to five times faster. Ruled on its second finding: a function that decides at `T` and brackets at `T::Value` is the `Bounds` scope rule's subject, so `read_cells` carries the marker of the blend's seam (M5 PR 12), the gate learns the shape, and the sentence on `Bounds::on_value` that exempted it goes. No new seam, so nothing to Ev. Fix brief `briefs/fix-a-place-enters-as-a-place-2.md`; reviewer archived. PR 10877's fix pass is written (`1ee1547f995`), its runs are on; PR 10899's body no longer claims a run at 1e-12, which a run since PR 9580 refuses.
+
+## 2026-12-25 01:10Z: PR 10877's delta is read; the next unit of the reached-cap row
+
+PR 10877's fix pass (`8e326a68d5c`, `85566d63e73`, `1ee1547f995`) is read whole and accepted: the parity walk's floor asks a piece's two ends, a bracket idle as its pairs run out names the pairs, and a pair the depth stopped ends on its op's lever. It merges once `sweep` and `pncad` have run on it. The lane of PR 10899 has the next unit meanwhile, the end of unit 6: every bound on a counted loop says what it is, and a gate asks (`briefs/a-bound-on-a-loop-says-what-it-is.md`). It stops first on a page that says what the gate can see.
