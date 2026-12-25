@@ -379,13 +379,11 @@ fn what_no_reading_explains_stays_the_gates() {
     let got = read(SectionEndReading::OnPlane, &arc(), arc_ends(), straddle);
     assert!(gates(&got), "a straddling enclosure: {got:?}");
     let spiric = EdgeCurveSpec {
-        carrier: geom_brep::StatedCurve::new(
-            (geom::Curve3::Spiric {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
-                offset: 0.5,
-            }),
-        ),
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Spiric {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
+            offset: 0.5,
+        }),
         ..arc()
     };
     let got = read(
