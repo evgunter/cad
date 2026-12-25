@@ -12,8 +12,8 @@ cost: M
 5,428 operations on 1,488 documents, each in two drawn orders. With the join's list taken in its own order each of the three builds. **Nearest first, one did not**: the three-wedge document below refuses
 `RingHomingAmbiguous` with no drawn order, in each of 50 ways to write it, where the join goes nearest first, and builds in the list's order.
 
-**A document hands in the refusing order.** The list's order is that of the reduction's null pairs, so it follows how the operands are written down. In 962 chains of five or six wedges united in turn and then
-taken with the slab, and 109 bored tubes against a ball or a seamed rod, the list's own order refuses `RingHomingAmbiguous` 4 times. Nearest first refused 21. Two of the 4 build nearest first:
+**A document hands in the refusing order.** The list's order is that of the reduction's null pairs, so it follows how the operands are written down. In 1,803 chains of five or six wedges united in turn and then
+taken with the slab, and 227 bored tubes against a ball or a seamed rod, the list's own order refuses `RingHomingAmbiguous` 6 times. Nearest first refused 40. Three of the 6 build nearest first; two of them:
 
 - **chain 1860, the lump united with the slab**, 15 segments. The wedges in turn, each profile started at the corner counted in the last column:
 
