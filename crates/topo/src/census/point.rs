@@ -468,7 +468,8 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 // end rule): the vertex's, or, where the run passes over
                 // the face's boundary, that boundary's.
                 Some((OnSpan::Joined { .. }, _))
-                    if PROBE_OLD_ARM.load(core::sync::atomic::Ordering::Relaxed) =>
+                    if PROBE_OLD_ARM.load(core::sync::atomic::Ordering::Relaxed)
+                        || std::env::var_os("PROBE_OLD").is_some() =>
                 {
                     let Pose::Tangent(touch) = found.pose else {
                         unreachable!()

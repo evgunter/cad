@@ -144,3 +144,102 @@ fn joined_probe_cut() {
     });
     panic!("red to show its output");
 }
+
+/// A slab with its top at z = 1.
+fn slab() -> AtRestBody<f64> {
+    let b = sweep::test_support::brick::<f64>((-2.0, 2.0), (0.0, 4.0), (0.0, 1.0), tol());
+    finished("slab", b, tol())
+}
+
+/// Half a unit disc's piece over arc offsets `a0..a1` from its lowest
+/// point, standing on its tilted rim on the slab's top at x = 0, y = 2:
+/// the arc, and straight up from its two ends to the centre's height.
+fn piece(a0: f64, a1: f64) -> AtRestBody<f64> {
+    let (r, up) = (0.5, Vec3::new(0.0, 0.6, 0.8));
+    let centre = Point3::new(0.0, 2.0, 1.0) + up * r;
+    let plane = sketch_from_axes(centre, Vec3::unit_x(), up, tol());
+    let at = |a: f64| Point2::new(r * (a / r).sin(), -r * (a / r).cos());
+    let (p, q) = (at(a0), at(a1));
+    let bulge = ((a1 - a0) / r / 4.0).tan();
+    let l = bulge_loop(vec![
+        (p, bulge),
+        (q, 0.0),
+        (Point2::new(q.x, 0.0), 0.0),
+        (Point2::new(p.x, 0.0), 0.0),
+    ]);
+    finished("piece", extruded(plane, vec![l], 0.25, tol()), tol())
+}
+
+/// Arc length from the touch at which the rim stands `0.1 zero` off.
+fn arc_unit() -> f64 {
+    (2.0 * 0.5 * 0.1 * Band::linear(tol()).unwrap().zero() / 0.8).sqrt()
+}
+
+#[test]
+fn joined_probe_disc_union() {
+    let s = arc_unit();
+    println!("eps {:e}, s {s:e}", tol().eps());
+    both(|| {
+        for (v, w) in [
+            (0.5 * s, s),
+            (-0.5 * s, s),
+            (-0.5 * s, 0.5 * s),
+            (0.5 * s, 0.4),
+            (-0.5 * s, 0.4),
+        ] {
+            println!(" pieces meet at {:.1}s, end at {:.3e}", v / s, w);
+            let (left, right) = (piece(-0.4, v), piece(v, w));
+            for (what, first, second) in [("left", &left, &right), ("right", &right, &left)] {
+                let one = show(topo::union(&slab(), first, tol()));
+                tell(&format!("slab+{what}"), &one);
+                if let Ok(one) = one {
+                    let two = show(topo::union(&one.body, second, tol()));
+                    tell(&format!("slab+{what}+other"), &two);
+                }
+            }
+        }
+        let whole = show(topo::union(&slab(), &piece(-0.4, s), tol()));
+        tell("slab+one piece ending at s", &whole);
+    });
+    panic!("red to show its output");
+}
+
+#[test]
+fn joined_probe_disc_cut() {
+    let s = arc_unit();
+    both(|| {
+        let whole = show(topo::union(&slab(), &piece(-0.4, 0.4), tol()));
+        tell("slab+piece", &whole);
+        let Ok(whole) = whole else { return };
+        let plane =
+            topo::test_support::split_plane(Point3::new(s, 0.0, 0.0), Vec3::unit_x(), tol());
+        match topo::split(&whole.body, &plane, tol()) {
+            Ok(r) => println!("  split ok: {}", format!("{r:?}").len()),
+            Err(e) => println!(
+                "  split REFUSED {}",
+                format!("{e:?}").chars().take(900).collect::<String>()
+            ),
+        }
+        let block = |x: (f64, f64), z| {
+            let b = sweep::test_support::brick::<f64>(x, (-3.0, 6.0), z, tol());
+            finished("block", b, tol())
+        };
+        for (what, r) in [
+            (
+                "whole - block past s",
+                topo::subtract(&whole.body, &block((s, 4.0), (-4.0, 4.0)), tol()),
+            ),
+            (
+                "whole * block to s",
+                topo::intersect(&whole.body, &block((-4.0, s), (-4.0, 4.0)), tol()),
+            ),
+            (
+                "whole - block past s above the slab",
+                topo::subtract(&whole.body, &block((s, 4.0), (1.0, 4.0)), tol()),
+            ),
+        ] {
+            tell(what, &show(r));
+        }
+    });
+    panic!("red to show its output");
+}
