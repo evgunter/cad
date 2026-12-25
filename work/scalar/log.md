@@ -3956,3 +3956,11 @@ build and takes ten seconds.
 - **PR 11129** (an op joins two pieces that may lie on each other, flat): APPROVE-WITH-FIXES at `4701258a466` (`briefs/reports/review-pr-11129.md`). No joined flat rest came out cracked over about 4,200 cases. One class of sound result newly refuses: two pins apart sideways with their planes opposed and in band. Two arms ask whether a pair shares an area, and only one goes on to the faces' own reading. One function for both is the mend.
 - **The curved seat's lane takes PR 11129 over**, since it rewrites that function. The order of the merges stays: PR 11106, PR 11129, the curved seat.
 - Lesson for briefs: where one question has a decided and an undecided arm, the brief asks that both go through the same readings. The review found the difference by a row of gaps in multiples of ε.
+
+### 2026-12-25 16:23Z: PR 11127 is reviewed, PR 11161 is in review (SCALAR orchestrator)
+
+- **PR 11127** (a point is placed on a face by values): APPROVE-WITH-FIXES at `60d581d0586` (`briefs/reports/review-pr-11127.md`). On both trees, 23,880 placements and ten Booleans answer alike, and a dual's answer is its base scalar's byte for byte. To mend: doc links, and a row that holds "hands out no bracket" on the bound that `topo` uses.
+- **PR 11161** (the curved seat, P0): draft, frozen at `b2561a70fa`, FULL review running. The offer of both refusals is now "one of those pieces at a time", tried on 13 pairs.
+- **PR 11106** waits for one row more. The review's mutants show that no row it ran holds the *finding* of an unread rest, which is half of the mend. The lane has a row, and runs it against both mutants.
+- **PR 11066's leftovers**: three `revalue` rows of `editor-core` read other counts at its head, and two of them passed on main in the morning. The lane runs main's commit before the merge.
+- Lesson for briefs: a unit that turns silence into a finding is asked for the row that goes red when the finding is dropped again. Rows that hold only what is *recorded* do not show it.
