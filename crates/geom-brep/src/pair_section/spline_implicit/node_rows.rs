@@ -1070,19 +1070,26 @@ fn chord_at_rest(
 /// to its node on the sphere of radius 100 resting there, over its whole
 /// span, the half that ends at the node and the tenth that does; against
 /// the plane at walls a hundredth, one and a hundred units across. The
-/// wall's image of the arc is built on the arc's own knots, graded toward
-/// the node as the trace graded them, so its end span lies in the node's
-/// box as the trace's did, and the tenth's tube ends in the node's box at
-/// the node's end and at no other.
+/// surfaces cross at an angle that falls to nothing at the node, so the
+/// tenth's sample nearest it has a margin of 3e-4 of the wall, and the
+/// smallest wall is `5e4 ε` across where that is more than a hundredth,
+/// which holds that margin past the band: at ε 1e-6 the wall is 0.05 across
+/// and the margin 1.56 times the band's edge. The wall's image of the arc is
+/// built on the arc's own knots, graded toward the node as the trace graded
+/// them, so its end span lies in the node's box as the trace's did, and the
+/// tenth's tube ends in the node's box at the node's end and at no other.
 ///
-/// Red against: the image built on a uniform chain
-/// (`carrier_image::chain` reading every carrier as a closed form),
-/// whose end span is far wider than the node's box: every chord refuses
-/// `TubeStraddles`.
+/// Red against: the chord's tube reading no node at its ends (`node_ends`
+/// giving none in `ssi::certify`), whose crossing bound at the node's end
+/// then falls into the band. The image built on a uniform chain
+/// (`carrier_image::chain` reading every carrier as a closed form) turns
+/// the row red at ε 1e-6 alone, in the trace: a chord's own image is
+/// refined until it fits, and certifies from that chain too.
 #[test]
 fn a_carried_node_arcs_chord_certifies_at_rest() {
     let mut poses: Vec<(String, f64, Surface<f64>, Surface<f64>)> = Vec::new();
-    for s in [0.01, 1.0, 100.0] {
+    let small = 0.01_f64.max(5e4 * Tol::witness().eps());
+    for s in [small, 1.0, 100.0] {
         for (what, wall) in scaled(s) {
             poses.push((format!("{what} at {s}"), s, level(0.0), wall));
         }
