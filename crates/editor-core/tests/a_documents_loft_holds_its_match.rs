@@ -1795,39 +1795,45 @@ fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
     }
 }
 
-/// **A loft whose seams turn has the same edges and names in a dual
-/// evaluation as in the plain one**, which a sensitivity reads its
-/// document by.
+/// **A loft whose seams turn stands at every scalar a document is
+/// evaluated at, with the plain evaluation's names**: a sensitivity reads
+/// it at a dual, and a proof over a box at an interval.
 #[test]
-fn a_turned_loft_has_its_plain_names_at_a_dual() {
-    use geom_core::Dual64;
+fn a_turned_loft_has_its_plain_names_at_every_scalar() {
+    use editor_core::{CancelToken, NameTable, analysis::ParamBox};
+    use geom_core::{Dual64, Interval, Tol};
+    let of = |table: Option<&NameTable>| -> Option<BTreeSet<StableName>> {
+        table.map(|table| table.iter().map(|(name, _)| name.clone()).collect())
+    };
+    let token = CancelToken::new();
+    let opts = EvalOptions::default();
+    let nominal = EvalOptions {
+        param_box: Some(std::sync::Arc::new(ParamBox::from_axes(
+            std::collections::BTreeMap::new(),
+        ))),
+        ..EvalOptions::default()
+    };
     let mut off = Vec::new();
     for phase in [-135.0, -30.0] {
         let (doc, loft, _) = rectangle_to_split_circle(phase);
-        let plain = run(&doc, &EvalOptions::default());
-        let dual: editor_core::Evaluation<Dual64> = editor_core::test_support::evaluate_bound(
-            &doc,
-            None,
-            &editor_core::CancelToken::new(),
-            &EvalOptions::default(),
-            geom_core::Tol::witness(),
-        );
-        assert!(dual.node_error(loft).is_none(), "{phase}: it builds");
-        let of = |table: &editor_core::NameTable| -> BTreeSet<StableName> {
-            table.iter().map(|(name, _)| name.clone()).collect()
-        };
-        let (p, d) = (
-            of(plain.table_at(loft).expect("a table")),
-            of(dual.table_at(loft).expect("a table")),
-        );
-        let (lost, more) = (p.difference(&d).count(), d.difference(&p).count());
-        println!("{phase}: {} names, {lost} lost, {more} more", p.len());
-        if lost + more > 0 {
-            off.push((phase, lost, more));
+        let plain = of(run(&doc, &opts).table_at(loft));
+        assert!(plain.is_some(), "{phase}: the plain evaluation builds");
+        let dual: editor_core::Evaluation<Dual64> =
+            editor_core::test_support::evaluate_bound(&doc, None, &token, &opts, Tol::witness());
+        let interval: editor_core::Evaluation<Interval> =
+            editor_core::test_support::evaluate(&doc, None, &token, &nominal, Tol::witness());
+        for (at, table, error) in [
+            ("a dual", of(dual.table_at(loft)), dual.node_error(loft)),
+            (
+                "an interval",
+                of(interval.table_at(loft)),
+                interval.node_error(loft),
+            ),
+        ] {
+            if table != plain {
+                off.push(format!("{phase} at {at}: {:?}", error.map(|e| &e.kind)));
+            }
         }
     }
-    assert!(
-        off.is_empty(),
-        "phase, names lost at the dual, names only there: {off:?}"
-    );
+    assert!(off.is_empty(), "{off:#?}");
 }
