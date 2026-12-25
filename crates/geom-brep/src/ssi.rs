@@ -4295,10 +4295,10 @@ pub(crate) fn march_cone_ruled(
 /// partner and a node, in a cube about `listed`
 /// ([`crossing::tangency_in`]): `half` first, then each half of the last
 /// down to [`node::NODE_END_SEED`] escalations of the band, the reach a
-/// certificate seeds its own reading at. The sweep lists the point at a
-/// ruling angle it decided in band, so the zero's own point, which the
-/// certificate reads again about the carrier's end, is the one the
-/// march's arcs end at, in a cube of half-width `half` about it.
+/// certificate seeds its own reading at. The listed point is a closed
+/// form that no box claims alone, so the arcs end at the zero's own
+/// point, which the certificate reads again about the carrier's end, in a
+/// cube of half-width `half` about it.
 ///
 /// # Errors
 ///

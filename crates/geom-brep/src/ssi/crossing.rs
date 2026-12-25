@@ -1,8 +1,10 @@
 //! **A tangency of two quadrics read by the Krawczyk operator** (C5's
 //! crossing tangency, C2's node end): the cone pairs' crossing, where the
 //! partner's form along the cone's rulings has a saddle of value zero, is
-//! no closed form, so its box is claimed by the zero of the pair's
-//! tangency system that the operator proves alone in it.
+//! listed at a closed form (`RuledCone::crossing`), which does not say
+//! that no other tangency is near. The zero of the pair's tangency system
+//! that the operator proves alone in a box says so, and is a certified
+//! point for the arcs to end at.
 //!
 //! Each surface is a quadric `F(p) = c|q|² − s(â·q)² + k` of
 //! `q = p − o`, read off its stored data as every enclosure here reads it
