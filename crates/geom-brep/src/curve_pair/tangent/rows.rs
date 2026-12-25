@@ -713,15 +713,11 @@ fn a_searched_closest_pair_moves_as_its_equations_say() {
     let root = 0.5f64.sqrt();
     let free = [(0.3, 1.0), (0.2, 0.0)];
     let held = [(0.05, 2.0), ((0.05 - 0.1) * root, 2.0 * root)];
-    run::<Dual<f64>>(
-        |x| Dual::new(x, 1.0),
-        |t| (t.value, t.deriv.slot(0)),
-        [free, held],
-    );
+    run::<Dual<f64>>(|x| Dual::new(x, 1.0), |t| (t.value, t.deriv), [free, held]);
     run::<Dual<Interval>>(
         |x| Dual::new(Interval::from_f64(x), Interval::from_f64(1.0)),
         |t| {
-            let d: Interval = t.deriv.slot(0);
+            let d = t.deriv;
             (t.value.lo(), (d.lo() + d.hi()) / 2.0)
         },
         [free, held],

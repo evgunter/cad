@@ -6652,8 +6652,8 @@ mod wiring {
     /// Red where the clamped witness is handed on as it was found, still.
     #[test]
     fn a_witness_at_its_runs_end_moves_as_the_sites_foot() {
-        use geom_core::{Dual, Point3, TangentSlot, spline};
-        let c = |x: f64| Dual::<f64>::from_f64(x);
+        use geom_core::{Dual, Point3, spline};
+        let c = Dual::<f64>::constant;
         let p = Dual::new(0.0, 1.0);
         let vector = spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let net = geom::NurbsCurve3::new(
@@ -6687,7 +6687,7 @@ mod wiring {
         let site = Point3::new(c(0.5 + 1e-4), c(5e-4), c(0.0));
         let (t, _) = component.witness(site, band()).unwrap().expect("on it");
         assert_eq!(t.value.to_bits(), 0.5f64.to_bits(), "the run's end: {t:?}");
-        let rate = t.deriv.slot(0);
+        let rate = t.deriv;
         assert!((rate + 1.0).abs() <= 1e-12, "the foot's rate: {rate}");
     }
 
