@@ -53,3 +53,12 @@ Not confirmed by switching the join off; the fork's next probe does that. If a
 join only at the operator's end cures it, this row closes with that change.
 
 **Closes when** the four angles name alike in every order, or refuse alike.
+
+## Some shapes give two tables instead (2026-12-25, PR 10872's review)
+
+Over random shapes of this kind, some publish two tables over their member
+orders, in silence, on main and on PR 10872 alike. The finished bodies
+themselves differ by order: a corner stands at 0 in some and about 30ε away in
+others, so each table fits its own body. The cause is in the fold, and no reader
+of the names can cure it. The shapes themselves are in that review's record and
+not here.

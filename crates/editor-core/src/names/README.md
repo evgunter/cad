@@ -339,16 +339,21 @@ it: what is read from one is the same whichever member came first. So
 every member order names alike, and an edit renames only the faces whose
 own holdings or walls changed.
 
-*Not yet*: over several members, which walls a piece cites can still
-turn on their order, silently. It happens
+*Not yet*: a piece can still miss a wall, or cite one too many, silently,
+and mostly in some member orders only. It happens
 
 - on a carrier that is no plane, and at a corner held as several vertices.
   There lost regions are one obstacle by the edges and vertices that the
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- on any carrier, where a piece arrives after the region beside it was lost
-  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`).
+- on any carrier, where a piece's edge lies along one operand's rim and the
+  region lost across it was the other operand's, so that no step saw the two
+  side by side. The wall there is missed, and in some poses in every order
+  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where tops a fraction of ε apart stand under a leaning wall, since the
+  finished body itself then differs by member order
+  (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
 
 **A conventional vertex.** A closed edge needs a vertex somewhere, and
 where is the kernel's convention (`crates/topo/README.md`, maximal
