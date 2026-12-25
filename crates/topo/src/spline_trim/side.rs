@@ -93,7 +93,7 @@ use core::ops::Range;
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::k_stats::{Pick, choose};
+use geom_core::k_stats::{Pick, steer};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{
     Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SizedPass, Vec3, lit,
@@ -115,10 +115,6 @@ geom_core::decisions! {
         Piece,
     }
 }
-
-/// The ledger row of the reader's one choice, on which no answer rests
-/// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F74";
 
 /// How many pieces one face's reading may measure off the points it is
 /// asked about.
@@ -738,7 +734,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let finest: S = band.zero_width().times(FINEST_PIECE).at();
         let mut clearances: Vec<S> = Vec::new();
         let positive =
-            |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
+            |x: S| steer(SplineSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
         let off = |a: Point3<S>, b: Point3<S>, length: S| {
             let (a, b) = (a - spot.point, b - spot.point);
             let sideways = spot
@@ -845,7 +841,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         spent: &mut Counter,
     ) -> Result<Option<S>, SideUnread> {
         let positive =
-            |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
+            |x: S| steer(SplineSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
         let mut least: Option<S> = None;
         let mut pieces = vec![(1_u64, piece.clone())];
         while let Some((n, piece)) = pieces.pop() {

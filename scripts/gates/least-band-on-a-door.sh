@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # least-band-on-a-door.sh — a decision on the least band is read through
 # its door: `k_stats::prove` for a proof's inequality (logged), or
-# `k_stats::choose` for a heuristic's choice (unlogged, under its ledger
-# row), never `decide(.., Band::least())` by hand. ci.yml's `lint` job
+# `k_stats::respell` or `steer` for a pick off the record (unlogged, under
+# its ledger row), never `decide(.., Band::least())` by hand. ci.yml's `lint` job
 # runs every gate in this directory.
 #
 # THE RULE (`work/onecopy/a-heuristics-choice-has-no-door-of-its-own.md`).
 # A margin read on the sign alone is one of two things. Either a reading
 # rests on it, a proof's inequality, and it is logged (`prove`). Or no
-# reading does, a choice between sound candidates, and it is taken off the
-# log under a ledger row that argues so (`choose`, checked by
+# reading does, a pick that nothing handed on rests on, and it is taken off
+# the log under a ledger row that argues so (`respell`, `steer`, checked by
 # `geom-core`'s `flagged_census`). The logged `decide` with the least band
 # spelled at the call is neither by name. That is the default a choice
 # fell into three times (F31, F32, F33), each escalating at `Interval`
@@ -38,7 +38,7 @@
 #   * a method-form door (`.decide(…)`, or `Type::decide(…)` under a
 #     capitalised qualifier: `Period::decide`'s mark walk) at the least
 #     band OUTSIDE an `unlogged(…)` call that encloses it lexically.
-#     Inside one it is F31's compound form, which `choose`'s doc names.
+#     Inside one it is F31's compound form, which `steer`'s doc names.
 #
 # NOT REFUSED, each for its reason:
 #   * a reader that takes a band and decides several margins inside it
@@ -72,7 +72,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 HOME_FILE=crates/geom-core/src/k_stats.rs
-HOME_SUBJECT='the home of the least-band doors, k_stats::prove and k_stats::choose'
+HOME_SUBJECT='the home of the least-band doors, k_stats::prove, k_stats::respell and k_stats::steer'
 
 # Records on stdin, `FILE:LINE:TEXT`; prints the record of each door call
 # whose own argument list reaches the least band (header). A file is
@@ -283,10 +283,10 @@ gate() {
     | gate_grep -vE "$(gate_record_anchor "$HOME_FILE")")
   if [ -n "$hits" ]; then
     printf '%s\n' "$hits"
-    gate_error "a decision on the least band taken through the logged decide (above): a proof's inequality is k_stats::prove(name, margin), a heuristic's choice k_stats::choose(name, margin, ledger_row)"
+    gate_error "a decision on the least band taken through the logged decide (above): a proof's inequality is k_stats::prove(name, margin), a pick off the record k_stats::respell or k_stats::steer(name, margin, ledger_row)"
     exit 1
   fi
-  gate_ok "no decision on the least band outside k_stats::prove and k_stats::choose ($GATE_SCAN_FILES files)"
+  gate_ok "no decision on the least band outside k_stats::prove, k_stats::respell and k_stats::steer ($GATE_SCAN_FILES files)"
 }
 
 gate_plant_clean() {
@@ -436,7 +436,7 @@ plant_type_method_outside_unlogged() {
 plant_not_sites() {
   {
     printf 'pub fn a(m: M) -> R { prove("site", m) }\n'
-    printf 'pub fn b(m: M) -> P { choose("site", m, "F32") }\n'
+    printf 'pub fn b(m: M) -> P { steer("site", m, "F32") }\n'
     printf 'pub fn c(p: P, t: T) -> R {\n    unlogged("F31", || {\n        match p.decide("mark", t, Margin::of, Band::least()) { k => k }\n    })\n}\n'
     printf 'pub fn d(a: A) -> T { a.principal_as("row", Band::least()) }\n'
     printf 'pub fn e(m: M, band: Band) -> R { decide("site", m, band) }\n'
@@ -478,7 +478,7 @@ gate_selftest() {
   gate_selftest_passes "the home's fns that are not doors, and its test module's" plant_home_non_doors
   gate_selftest_passes "the doors, a method walk inside unlogged, a band handed to a reader, the caller's band with the least band past its argument list, other verbs, prose, a test module, fixture files and the home" plant_not_sites
   gate_selftest_homes --narrowed --subject "$HOME_SUBJECT" "$HOME_FILE"
-  printf '%s selftest OK: passes a clean fixture carrying the home, and prove, choose, a method walk inside unlogged, a band handed to a reader, the caller'"'"'s band with the least band past its argument list, other verbs, prose, a test module, fixture files and the home'"'"'s fns that are not doors; fires on a door at the least band bare, qualified, kept reported, flagged, unlogged by check_unlogged, with a turbofish, renamed on import, bound to a name first, inside a block argument and wrapped across lines, on a method-form door outside unlogged, and on a door the home gains that no list names; is red when the home defines no door or NON_DOORS goes stale; reads a door in every shape its band and bound are spelled in, a band type alias and a renamed import included; and stays RED when grep or awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture carrying the home, prove, steer, a method walk inside unlogged, a band handed to a reader, the caller'"'"'s band with the least band past its argument list, other verbs, prose, a test module, fixture files and the home'"'"'s fns that are not doors; fires on a door at the least band bare, qualified, kept reported, flagged, unlogged by check_unlogged, with a turbofish, renamed on import, bound to a name first, inside a block argument and wrapped across lines, on a method-form door outside unlogged, and on a door the home gains that no list names; is red when the home defines no door or NON_DOORS goes stale; reads a door in every shape its band and bound are spelled in, a band type alias and a renamed import included; and stays RED when grep or awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"
