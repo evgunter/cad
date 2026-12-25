@@ -903,7 +903,7 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
 /// 10 mm block turned to face it across 5 mm, both drawn `drawn` along the
 /// slope from their sketches' origin, the block turned `lean` past the
 /// slope.
-fn cap_against_a_slope(drawn: f64, lean: f64) -> Result<f64, NodeErrorKind> {
+fn cap_against_a_slope(drawn: f64, lean: f64) -> Result<f64, String> {
     use editor_core::{Coord, TargetAxis};
     const SIDE: f64 = 0.01;
     let ((ux, uy), (nx, ny)) = ((0.8, 0.6), (-0.6, 0.8));
@@ -981,7 +981,7 @@ fn cap_against_a_slope(drawn: f64, lean: f64) -> Result<f64, NodeErrorKind> {
     let (ev, gap) = (eval(&doc), last(&doc));
     match ev.usable(gap) {
         Ok(_) => Ok(measured(&ev, gap).0),
-        Err(_) => Err(failed_kind(&ev, gap).clone()),
+        Err(_) => Err(failed_kind(&ev, gap).to_string()),
     }
 }
 
@@ -1002,9 +1002,7 @@ fn a_cap_is_read_against_a_slope_where_the_faces_are() {
         );
         let leant = cap_against_a_slope(drawn, 1e4 * eps);
         assert!(
-            leant
-                .as_ref()
-                .is_err_and(|e| e.to_string().contains("parallel faces")),
+            leant.as_ref().is_err_and(|e| e.contains("parallel faces")),
             "drawn {drawn} m off: {leant:?}"
         );
     }
