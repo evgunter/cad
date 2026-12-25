@@ -96,8 +96,8 @@ pub use linalg::{
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
 pub use predicate::{
-    Allowance, Arithmetic, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE, Culprit,
-    DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,
+    Allowance, Arithmetic, ArmEnds, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE,
+    Culprit, DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,
     EndingKind, ErrorTextReading, FileCoincidence, Floor, Held, HeldHullBound, HeldLowerBound,
     HeldTerms, HullBound, Indeterminate, IndeterminatePayload, IndeterminateUnder, InfSpeed,
     KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE,

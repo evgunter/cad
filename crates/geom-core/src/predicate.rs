@@ -1010,6 +1010,13 @@ impl Lever<f64> {
     }
 }
 
+impl From<Lever<f64>> for ArmEnds {
+    /// One number for every member.
+    fn from(arm: Lever<f64>) -> Self {
+        Self::new(arm, arm)
+    }
+}
+
 impl<T: crate::real::Real> Lever<T> {
     /// **A curvature arm read as its radius**: a principal radius of
     /// curvature `1/κ` the carrier states in closed form (a sphere's or a
@@ -1066,9 +1073,12 @@ impl<T: crate::real::Real> Lever<T> {
         Self(length)
     }
 
-    /// This arm, a reading, among [`Held`] numbers.
+    /// This arm among [`Held`] numbers, **where it is a reading**; an `f64`
+    /// arm that is a bound goes in by [`Lever::held_bound`]. At `f64` the
+    /// types do not tell the two apart, and a bound taken here has its
+    /// refusal marked final.
     #[must_use]
-    pub fn held(self) -> Lever<Held<T>> {
+    pub fn held_read(self) -> Lever<Held<T>> {
         Lever(Held::read(self.0))
     }
 
@@ -1200,8 +1210,9 @@ enum Term {
 
 /// **A margin's bound, on its way into the decision that reads it**
 /// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`],
-/// [`TwoEnds`], [`Margin::between_with_identity`] and [`Held::bound`], none of which hands
-/// out the scalar it forms, so a scalar's `from_bound` has no other caller.
+/// [`TwoEnds`], [`Margin::between_with_identity`] and [`Held::bound`],
+/// none of which hands out the scalar it forms, so a scalar's `from_bound`
+/// has no other caller.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldBound(f64);
 
@@ -1281,14 +1292,17 @@ impl Allowance {
 #[derive(Debug, Clone, Copy)]
 pub struct HullBound(());
 
+mod arm_ends;
+pub use arm_ends::ArmEnds;
 mod held;
 pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
-/// [`Margin::less_between`]). A bound answers only on the side that it
-/// bounds, so the answer is the sign on which both ends agree. Where they
-/// do not agree the decision is undecided over the ends
+/// [`Margin::less_between`], [`Margin::levered_between`]). A bound answers
+/// only on the side that it bounds, so the answer is the sign on which both
+/// ends agree. Where they do not agree the decision is undecided over the
+/// ends
 /// ([`Indeterminate::over_ends`]).
 #[derive(Debug, Clone, Copy)]
 pub struct TwoEnds(EndTerm);
@@ -1301,6 +1315,8 @@ enum EndTerm {
     Bare { lo: f64, hi: f64 },
     /// The reading less a quantity between two `f64` bounds.
     Less { lo: f64, hi: f64 },
+    /// The reading levered at an arm between two `f64` bounds.
+    Scale { lo: f64, hi: f64 },
     /// [`EndTerm::Bare`]'s quantity with an identity attached: the reading
     /// is the ends' hull, whose node is the identity.
     Identity { lo: f64, hi: f64 },
@@ -1357,6 +1373,48 @@ impl TwoEnds {
                 _ => {}
             }
             let ends = seen(&lower).hull(seen(&upper));
+            let ends = ends.unwrap_or(MarginDiag::INVALID);
+            (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
+        })
+    }
+}
+
+impl TwoEnds {
+    /// [`EndTerm::Scale`]'s decision: a definite sign rests on the end
+    /// nearer zero, and a `Zero` on the farther. An arm that is one number
+    /// at every member is no bound: its margin is the reading's own there,
+    /// and so is what a refusal says of a smaller box.
+    fn scaled<T: Decide>(
+        reading: T,
+        (lo, hi): (f64, f64),
+        against: Against,
+    ) -> Result<Decided, Indeterminate> {
+        let end = |b: f64| (reading * T::from_bound(HeldBound(b))).sign_within(against);
+        // Ends the wrong way round bound nothing, and neither does one alone.
+        if lo.is_nan() || hi.is_nan() || lo > hi {
+            return end(f64::NAN);
+        }
+        if lo.to_bits() == hi.to_bits() {
+            return end(lo);
+        }
+        one_sample(|| {
+            let least = end(lo);
+            // A longer arm carries a definite sign farther.
+            if lo >= 0.0 && matches!(least, Ok(d) if d.sign != Sign::Zero) {
+                return (0, least);
+            }
+            let longest = end(hi);
+            match (&least, &longest) {
+                (Ok(a), Ok(b)) if a.sign == b.sign => {
+                    return if a.sign == Sign::Zero && lo.abs() > hi.abs() {
+                        (0, least)
+                    } else {
+                        (1, longest)
+                    };
+                }
+                _ => {}
+            }
+            let ends = seen(&least).hull(seen(&longest));
             let ends = ends.unwrap_or(MarginDiag::INVALID);
             (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
         })
@@ -1481,6 +1539,7 @@ mod sealed {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
+                EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), against),
                 // A point scalar holds no hull, and no identity with it.
                 EndTerm::Identity { lo, hi } => match T::WITNESS {
                     crate::Witness::Exact => reading.sign_within(against),

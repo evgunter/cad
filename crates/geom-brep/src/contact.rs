@@ -153,19 +153,22 @@ const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crat
 
 /// How many times the cover halves a piece it cannot decide. A piece that
 /// spends it, or [`READS`], is undecided, so the contact is not read or the
-/// turn bound stands in for it ([`contact_over`]). Both are caps: what the
-/// cover decides is true of the faces at any count. *Not yet* for a body at
-/// rest: its check passes an edge that spent one without a word, so a body
-/// can stand that a deeper reading refuses as mixed
+/// turn bound stands in for it ([`contact_over`]). What the cover decides is
+/// true of the faces at any count, so both should be caps. *Not yet*, by a
+/// body at rest: its check passes an edge that spent one without a word, so
+/// a body can stand that a deeper reading refuses as mixed
 /// (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
+// work-bound: unsettled — the contact is left unread, and a body at rest stands on it without a word (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const DEPTH: u8 = 10;
 
 /// How many pieces the cover reads in all: a round of halving that would
 /// take it past this is not begun ([`decide_cover`]).
+// work-bound: unsettled — as `DEPTH`: the piece is undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const READS: usize = 513;
 
 /// How many pieces a conic's span is cut into first: a whole turn's
 /// eighths, so each piece's half-angle stays within `tan(π/16)`.
+// work-bound: unspendable — every piece is read, and how flat each is turns on how many
 const CONIC_PIECES: u32 = 8;
 
 /// **A point of the reader's cover of an edge**: the cover's first cut
@@ -396,7 +399,7 @@ impl<'r, T: Real> LazyArm<'r, T> {
 
     /// The arm `arm`, a reading, with nothing left to read.
     pub(crate) fn known(arm: Lever<T>) -> Self {
-        Self::Known(arm.held())
+        Self::Known(arm.held_read())
     }
 
     /// The arm, read now if it has not been.
@@ -488,8 +491,11 @@ impl<T: Real> Bern<T> {
 
     /// The product, of degree the sum of the two
     /// ([`geom_core::spline::derivative::row_product`]). `None` past degree
-    /// 56, a limit that no bound needs: what a longer product is for is a
-    /// cover's crossing, and the contact is read there without it.
+    /// 56, a limit that no bound needs. What a longer product is for is a
+    /// cover's crossing, whose sine is then not formed. *Not yet* read
+    /// without it: a wall of degree 16 along its row on a plane is left
+    /// unread, and a body at rest stands on that edge
+    /// (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
         if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
             return None;
@@ -1251,7 +1257,7 @@ impl<T: Real> CrossingArm<'_, T> {
             Self::Unread => None,
             Self::Folded(arm, fold) => {
                 let arm = arm.get()?;
-                Some(fold.map_or(arm, |f| arm.min(f.held())))
+                Some(fold.map_or(arm, |f| arm.min(f.held_read())))
             }
         }
     }
@@ -1477,7 +1483,7 @@ fn factor_touch<T: Decide>(
 
 /// A factor's bound off zero with `sign`, levered at its crossing arm: a
 /// bound over the piece, which every door that decides it marks as one
-/// ([`Margin::<_, geom_core::HeldTerms>::hull_bound`]).
+/// ([`Margin::hull_bound`]).
 ///
 /// # Errors
 ///
@@ -3646,6 +3652,7 @@ fn stretches<T: Decide>(
 /// sixteen. Past this the cut is a run of many spans each about the band
 /// long, whose pairings grow as the product of their numbers, and they are
 /// not read.
+// work-bound: unsettled — the cut escalates as unread, and a body at rest stands on that without a word (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const PAIRINGS: usize = 64;
 
 /// **Every pairing, over the open `cut`, of the spans its curves keep to
@@ -5055,7 +5062,7 @@ mod tests {
         span: (f64, f64),
         arm: Option<f64>,
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
-        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held());
+        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held_read());
         let (cell, get) = (core::cell::OnceCell::new(), || arm);
         let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(

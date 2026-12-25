@@ -221,6 +221,7 @@ geom_core::decisions! {
 
 /// The fixed certification sample count (module docs): 9 uniform
 /// parameters, endpoints included.
+// work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 pub const CERT_SAMPLES: u32 = 9;
 
 /// The `sample` a [`CertifyError`] carries when the failing check is
@@ -236,6 +237,7 @@ pub const CERT_SAMPLES: u32 = 9;
 /// The interval checks ([`CertCheck::ParamSpan`]) carry it for the
 /// same reason the mint does: the span decision runs ONCE, before the
 /// schedule exists.
+// work-bound: unspendable — no loop: the index that says a check has no sample
 pub const NOT_A_SAMPLE: u32 = u32::MAX;
 
 /// Which certification check a [`CertifyError`] names — the residual
@@ -3679,10 +3681,13 @@ type SplineDoor<T> = fn(
 
 /// **A chart's curvature-arm reader** ([`NurbsLane::chart_arm`]), as a
 /// value a walk holds ([`crate::WedgeWalk::bounded_by`]) to bound a spline
-/// face's arm over an edge: the chart's cells, built once, and how a
-/// coordinate at `T` is read where the arm is read
+/// face's arm over an edge: the chart's cells at the cut asked, built once,
+/// and how a coordinate at `T` is read where the arm is read
 /// ([`crate::ChartArmCells::arm`]).
-pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
+pub type ArmReader<T> = fn(
+    &geom::NurbsSurface<T>,
+    crate::CellResolution,
+) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
 /// `x`'s certified bracket's two ends, NaN at both where it has none: for
 /// a key, and for a reader that refuses on NaN. A reader that can refuse
@@ -3748,14 +3753,19 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::stopped_foot::nearest_foot(surface.project(point), band, StoredRootRead::NurbsFoot)
     }
 
-    /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
-    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]),
-    /// with the read of a number at `T` as its bracket's ends.
+    /// [`Self::certified_chart_arm`]'s chart read once for an edge: its cells
+    /// at `cut`, bounded once per chart
+    /// ([`crate::ChartArmCells::beside_edge`]), with the read of a number at
+    /// `T` as its bracket's ends.
     fn certified_chart_arm_cells(
         chart: &geom::NurbsSurface<T>,
+        cut: crate::CellResolution,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         Ok((
-            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::read_brackets(chart))?,
+            crate::ChartArmCells::beside_edge(
+                &geom_core::scalar_map::Reads::read_brackets(chart),
+                cut,
+            )?,
             T::ends,
         ))
     }
@@ -5198,14 +5208,32 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
+    station_between([held.0, held.1], i, samples, || {
+        chosen_station(domain, i, samples)
+    })
+}
+
+/// Station `i` of a uniform `samples`-point schedule: the span's own
+/// `ends` at the ends, and `between` at every other.
+pub(crate) fn station_between<S>(
+    [start, end]: [S; 2],
+    i: u32,
+    samples: u32,
+    between: impl FnOnce() -> S,
+) -> S {
     match schedule_fraction(i, samples).get() {
-        0.0 => held.0,
-        1.0 => held.1,
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
-        //   held_station: an interior station of a fixed sample schedule, a point the schedule
-        //   chose (the ends are the carrier's held ends)
-        _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
+        0.0 => start,
+        1.0 => end,
+        _ => between(),
     }
+}
+
+/// [`held_station`]'s interior station: the point the schedule chose.
+pub(crate) fn chosen_station<T: Real>(domain: (f64, f64), i: u32, samples: u32) -> T {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   chosen_station: an interior station of a fixed sample schedule, a point the schedule
+    //   chose (the ends are the caller's own)
+    T::from_f64(schedule_param(domain.0, domain.1, i, samples))
 }
 
 /// The share `i` of `samples − 1` of a uniform `samples`-point

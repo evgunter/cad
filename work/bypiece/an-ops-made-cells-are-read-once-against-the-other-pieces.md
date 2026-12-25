@@ -26,7 +26,7 @@ against the pieces beside them:
   records no touch;
 - a fillet whose added material reaches the neighbouring piece refuses
   `FaceClearance`, since there is no way for a blend to report a finding
-  (`work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`
+  (`work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`
   waits on that).
 
 ## Done when

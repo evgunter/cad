@@ -1293,7 +1293,7 @@ pub enum SeamEscalation {
 /// a spline chart's arm at the seam's point over the reach
 /// ([`crate::chart_curvature_arm`]); where it reads none, that lower end
 /// is poison. The bound is an `f64`, so the fold's lower end is
-/// [`Held`](geom_core::Held).
+/// [`Held`].
 ///
 /// A spline face's arm is bracketed rather than read: it lies between
 /// that lower bound and the reach, the fold's own ceiling. The seam reads
@@ -1373,7 +1373,10 @@ pub fn classify_seam<T: Decide>(
     // of the reach folded with each face's bracketed lower arm.
     decide_positive(
         WedgeRead::Arm,
-        Margin::held_levered(Held::read(sin_theta), reach.below_with([a.lo, b.lo])),
+        Margin::held_levered(
+            Held::read(sin_theta),
+            reach.below().held_read().min(a.lo).min(b.lo),
+        ),
         band,
     )
     .map(|()| DihedralClass::Transverse)
@@ -1423,7 +1426,7 @@ fn seam_face_reading<'a, T: Decide>(
             let arm = curvature_lever_arm(s, p);
             return Ok(SeamFaceReading {
                 normal: implicit_gradient(s, p),
-                lo: arm.held(),
+                lo: arm.held_read(),
                 hi: Some(arm),
                 jet: FaceJet::Implicit(s),
                 bracketed: false,

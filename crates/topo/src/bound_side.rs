@@ -515,32 +515,38 @@ pub(crate) struct FaceDatum<T: geom_core::Real> {
 
 /// **The length a face's curvature is charged at**: its least radius of
 /// curvature, as it is known.
-#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum ChargeLever<T: geom_core::Real> {
     /// Read at `T` off an analytic carrier.
     Read(T),
+    /// A bound from below formed at `T`, off a carrier's curvature bound
+    /// over a run.
+    Formed(T),
     /// A spline chart's certified arm.
-    Bound(ArmBound),
+    Bound(f64),
 }
 
-/// An `f64` bound on a chart's arm: what it bounds is bounded at every
-/// member of a box, so it holds no scalar.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ArmBound(f64);
+impl<T: geom_core::Real> geom_core::scalar_map::MapScalar<T> for ChargeLever<T> {
+    type At<U: geom_core::Real> = ChargeLever<U>;
 
-impl geom_core::scalar_map::HoldsNoScalar for ArmBound {}
+    /// The certified arm crosses as it is: the value channel is the same
+    /// chart over the same box, whose every member it bounds.
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> ChargeLever<W::To> {
+        match self {
+            Self::Read(lever) => ChargeLever::Read(lever.walked(walk)),
+            Self::Formed(lever) => ChargeLever::Formed(lever.walked(walk)),
+            Self::Bound(arm) => ChargeLever::Bound(*arm),
+        }
+    }
+}
 
 impl<T: geom_core::Real> ChargeLever<T> {
-    /// A chart's certified arm `arm`.
-    pub(crate) fn bound(arm: f64) -> Self {
-        Self::Bound(ArmBound(arm))
-    }
-
     /// The lever as a charge computes with it.
     pub(crate) fn held(self) -> geom_core::Held<T> {
         match self {
             Self::Read(lever) => geom_core::Held::read(lever),
-            Self::Bound(ArmBound(arm)) => geom_core::Held::bound(arm),
+            Self::Formed(lever) => geom_core::Held::bound_read(lever),
+            Self::Bound(arm) => geom_core::Held::bound(arm),
         }
     }
 }
@@ -1280,7 +1286,7 @@ impl<T: Decide> Tie<T> {
         };
         let lever = match face.lever {
             None => None,
-            Some(ChargeLever::Read(lever)) => Some(lever),
+            Some(ChargeLever::Read(lever) | ChargeLever::Formed(lever)) => Some(lever),
             // A chart's bend is fitted, which this order does not read.
             Some(ChargeLever::Bound(_)) => return uncertified,
         };
@@ -1597,6 +1603,34 @@ mod tests {
                 arc: ConicArc::on(&carrier, 0.0, span),
             },
         )
+    }
+
+    /// **A charge in band is final only where its lever is read**, over
+    /// enclosures: a carrier's least radius is the face's own, so a tangent
+    /// ray whose charge lies in the band there is in it on every smaller box.
+    /// A chart's arm is a bound, which a smaller box may lengthen, and so is
+    /// one formed over a run, and the same charge stays open. Red where the
+    /// charge forgets which it was.
+    #[test]
+    fn a_charge_in_band_is_final_only_where_its_lever_is_read() {
+        let i = <geom_core::Interval as geom_core::Real>::from_f64;
+        let b = band();
+        // `s²·lever/4`, peaking at `s·lever/2`, well inside the reach.
+        let slope = (2.0 * (b.zero() + b.escalate())).sqrt();
+        let refused = |lever: ChargeLever<geom_core::Interval>| {
+            let charge = geom_core::Margin::held(sagitta_charge(i(slope), lever, i(1.0)));
+            let e = geom_core::k_stats::decide_reported(BoundSideRead::SectorSideCurved, charge, b)
+                .expect_err("the charge lies in the band");
+            let e = e.erased();
+            (e.in_band(), e.terminal_sliver)
+        };
+        assert_eq!(refused(ChargeLever::Read(i(1.0))), (true, true), "read");
+        assert_eq!(
+            refused(ChargeLever::Formed(i(1.0))),
+            (true, false),
+            "formed"
+        );
+        assert_eq!(refused(ChargeLever::Bound(1.0)), (true, false), "a bound");
     }
 
     /// **A tie is kept whole at first order and descended on asking**: a
