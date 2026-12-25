@@ -237,10 +237,8 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
         ChartRegionError::PeriodFold,
         ChartRegionError::CarrierTilt,
         ChartRegionError::TouchingBoundary,
-        ChartRegionError::DegenerateLoop {
-            face,
-            r#loop: LoopKey::default(),
-        },
+        ChartRegionError::DegenerateLoop { face },
+        ChartRegionError::SenseInverted { face },
         ChartRegionError::ShortLoop {
             face,
             r#loop: LoopKey::default(),

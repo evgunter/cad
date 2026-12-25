@@ -36,3 +36,15 @@ again on main at `95e9e97374a` and red there:
 
 **Done** when each slow row is faster or in the slow set, by whoever knows what
 it proves, and the impeller's pin follows a traced cause.
+
+## 2026-12-25 (GREEN, lane C, PR 11173)
+
+- **The three timing rows** are on main's slow list: `ab603d0d7d2` (UX PR 10680) and
+  `80d2cce783f` (ATREST PR 10895).
+- **The two blend rows at 1e-6** are red since SCALAR PR 10835 added them: a hosted probe on its
+  merge `10a73c176ad` reads the stops main reads. At 1e-6 the 9 µm island lies inside the band's
+  escalation and is told the floor; the touching feet escalate their clearance and are told
+  neither stop. Pinned at those stops at 1e-6, held by
+  `work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md` (evidence added).
+- **Still owed**: the impeller's digest, red on main `9553aac6b8c` with the values above, and the
+  tour walk at the least ε.

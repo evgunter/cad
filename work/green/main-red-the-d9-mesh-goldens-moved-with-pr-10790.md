@@ -2,7 +2,9 @@
 id: main-red-the-d9-mesh-goldens-moved-with-pr-10790
 kind: issue
 title: Main red (slow set): 21 of d9_mesh_goldens' 46 digests are off their pins since PR 10790
-status: open
+status: closed
+closed: 2026-12-25
+pr: 11173
 opened: 2026-12-25
 priority: P1
 cost: E
@@ -62,3 +64,18 @@ beside the others. A vertex that moved is looked at first.
 
 `wide_barred_wall`, which `main-red-the-wide-barred-walls-d9-digests-moved-at-dfa7766`
 names, reads its pins at both ends of the bisection, so that row looks settled.
+
+## Closed (GREEN, lane C, 2026-12-25, PR 11173)
+
+The meshes were compared on both sides of PR 10790 (`a7896e1c6a2` against `be97e3ab4e8`), as the
+file's docs ask. Of the 21 pairs, every position stands still, to the bit, but the swept elbow's
+(666 and 259 points within one rounding, 1.1e-16 m); the triangles are re-chosen (2 to 34) or the
+same triangles re-ordered. Faces, counts and boundaries are the same. Re-cut with that line
+beside each (this PR).
+
+Four more pairs moved later, both halves of the tilted cylinder, and `wide_tilted_above` a second
+time: hosted probes put the move between `eb050a33d21` and `07d5cbcc678`, and the meshes on the
+two sides of **PR 10682** (`dd770831337` against `a6d8a9c36aa`, a split pairs its crossings face by
+face) show it. The tilted halves keep every position and triangle, renumbered, with their faces
+keyed otherwise; the wide half moves two rim points within an ulp at radius 100 (7.1e-15 m) and
+re-chooses 10 and 2 triangles. Re-cut with that line too. The row passes on the branch, local.
