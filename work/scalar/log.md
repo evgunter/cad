@@ -3119,3 +3119,7 @@ The lowest point on a link. At `f64` and `Dual<f64>` it holds to the bit over 2,
 Found beside it, on main as well: a gap's sensitivity at contact can have the wrong sign (a block and a ridge in its face, both turned by 1/9). ATREST's row `an-f64-dual-tangent-carries-left-and-right-slopes` names the sites, and gets a note.
 
 Nothing of ours is reviewed in this container now: PRs 10970 and 10972 have sessions of their own.
+
+## 2026-12-25 04:03Z: `topo`'s bounds have a draft, PR 10977
+
+95 constants marked: 46 `cap`, 29 `unspendable`, 13 `construction`, 6 `unsettled`, 1 `floor`. Not compiled yet, so its review waits. Two things went back at once: each cap is to be followed to its last reader, as PR 10959's review did, and the six `unsettled` ones cite the row that PR 10970 closes, so PR 10970 merges first and they are classed against it.
