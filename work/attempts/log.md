@@ -331,3 +331,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10913 (`group_nappe` answers only where every face decides) read and accepted**; it merges when its hosted run ends. Filed at P1, since both public doors refuse behind the wrong answer.
 - **PR 10855 frozen at 8eb4cbe85c, under a single full review** in a session of its own (branch `attempts/review-link-readings`). Where no reference of a cone reads, it now always escalates: its caller builds on with the vertex unread, so an unanswered question could have certified.
 - Seen by that lane at `f64`, and main's: corners overlapping by 9 ε along a shared face's plane can read outside for a direction inside one of them. That is out of contract under `[topology.tiers]`, which no gate asks yet; the lane now tries it through a Boolean.
+
+2026-12-25, 01:29Z
+
+- **`curve_pair::meet` records its answer (c610c14750): the proof that the orchestrator asked for found four false certificates in the lane's own prototype**, all cured with a row each. Two were found only by drawing members at where an answer turns, one of them argued away by reading beforehand. Since the cures: 86,000 silent boxes, about 2.3 million member readings, none differs. Fast sets 17,229 pass, with main's two known reds. Ellipse pairs and splines near a turn are thin, and are to be built by construction.
+- **For the program: a proof by reading that a passed-over reading cannot matter is not enough. Box edges set at the turns of the `f64` answer found what even draws and reading did not.**
+- Out of the unit, and that lane's next: topo's door to a meeting (F54) drops what is open beside an answer, and 511 member readings disagreed with such an answer in the line-line draw. P1 until a driven leaf shows it, P0 if one does.
