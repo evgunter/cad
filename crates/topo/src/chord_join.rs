@@ -1767,15 +1767,22 @@ impl<T: Decide> SectionCurve<T> {
     }
 }
 
+/// **The length a departure along `carrier` is levered by**: its whole
+/// cover's ball, a conic's larger semi-axis whichever its seam lies along.
+/// A chord's candidate and an edge that would stand in for it lie on one
+/// curve, so the two read one lever.
+fn carrier_lever<T: geom_core::spline::SpanLocate>(
+    carrier: &geom::Curve3<T>,
+) -> geom_core::Lever<T> {
+    geom_brep::ExtentBall::of_covered(carrier.cover().as_ref().ok()).lever()
+}
+
 impl<T: geom_core::spline::SpanLocate> SectionCurve<T> {
     /// The length a departure's cosine is levered by: a conic's whole
-    /// cover's ball (its larger semi-axis, whichever its seam lies
-    /// along), an oval's own extent.
+    /// cover's ball ([`carrier_lever`]), an oval's own extent.
     fn lever(&self) -> geom_core::Lever<T> {
         match self {
-            Self::Conic(c) => {
-                geom_brep::ExtentBall::of_covered(c.carrier.cover().as_ref().ok()).lever()
-            }
+            Self::Conic(c) => carrier_lever(&c.carrier),
             Self::Oval(o) => o.extent,
         }
     }
@@ -3970,12 +3977,11 @@ fn edge_is_paired_section<T: Decide>(
     } else {
         -curve.carrier().deriv(t1)
     };
-    let extent = geom_brep::ExtentBall::of_covered(curve.carrier().cover().as_ref().ok()).lever();
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
     leaves_as(
         face,
         band,
-        (tangent, extent),
+        (tangent, carrier_lever(curve.carrier())),
         view.expect_described(),
         body.resolve_vertex_point(he_data.start, Proven),
         leave.from(he_data.prev, face)?,
