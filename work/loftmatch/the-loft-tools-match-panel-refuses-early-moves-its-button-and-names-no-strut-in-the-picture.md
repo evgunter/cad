@@ -9,9 +9,9 @@ priority: P3
 
 ## Finding
 
-Three things about the loft tool's panel while points are picked
-(`matching_ui` and `struts_ui`, `crates/viewer/src/pane/loft.rs`), found by
-the review of PR 11021 in the running app:
+Four things about the loft tool's panel while points are picked
+(`matching_ui` and `struts_ui`, `crates/viewer/src/pane/loft.rs`), found in
+the running app at PR 11021:
 
 - **A refusal stands before anything is wrong.** From the first whole strut to
   the last, the kernel's refusal (a vertex with no strut) stands under the
@@ -21,6 +21,10 @@ the review of PR 11021 in the running app:
 - **Nothing in the picture says which strut is which.** The rows say "strut 3"
   and so do the refusals, and the picture lights a strut only once its row is
   pressed.
+- **A wrapped loft that is refused for its body shows no struts.** With the
+  sections in one plane, say, the match is decided and the body is not built.
+  `Lofted::struts` goes with the body, so the tool has nothing to draw. The
+  struts of "In order" are drawn there.
 
 ## What closing it takes
 

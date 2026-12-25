@@ -4,13 +4,16 @@ kind: issue
 title: A loft's match refusal says in_order, struts and wall 3 of loop 1, which a person at the viewer never wrote
 status: open
 opened: 2026-12-25
+priority: P3
+cost: M
 ---
 
 Found by driving the Loft tool's match row (the branch
 `loftmatch/match-row`), whose choices read "In order" and "Match points".
 
 - The refusal of `in_order` names the two matches by their API spelling:
-  "the match `in_order` joins … Recourse: match them with `struts`"
+  "the match `in_order` joins … Recourse: match them with `wrap` … or with
+  `struts`"
   (`crates/sweep/src/strut.rs`, `MatchError::write_naming`). It is the
   first sentence a person lofting a rectangle to a circle reads. The
   sentence is the kernel's and is told once, so the viewer does not write
