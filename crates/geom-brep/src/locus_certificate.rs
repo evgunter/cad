@@ -2000,8 +2000,8 @@ mod tests {
     /// it again on the stated plane at the run's band. A plane two bands off,
     /// one whose normal or seam is turned by an ulp or more, and a surface
     /// that is no plane are refused. Red where the shift is not added to
-    /// what the limbs read, where the sum is not held to the band, where the
-    /// height is not asked, and where the axes are not.
+    /// what the limbs read, where the height is not asked, and where the axes
+    /// are not.
     #[test]
     fn a_proof_names_the_stated_plane_it_was_read_beside() {
         let wall = saddle(0.0);
@@ -2056,19 +2056,16 @@ mod tests {
         let held = searched_against(&read, &off);
         assert!(held.naming(&level(0.5), band()).is_some());
         assert!(held.naming(&level(0.5 - eps / 32.0), band()).is_none());
-        // And one named at half the band, on the plane itself: the tube holds
-        // there, and the carrier's own distance is past it.
-        let half = Band::new(0.5 * eps, band().escalate()).unwrap();
-        assert!(searched.naming(&level(0.5), half).is_some());
-        assert!(held.naming(&level(0.5), half).is_none());
     }
 
     /// **A proof names a plane beside the one it read only where its tube
-    /// holds that plane's section too**, though every residual is within the
-    /// band: a plane half a band off is refused, and with the tube's pads cut
-    /// under the shift one a tenth off, which the whole tube holds. The plane
-    /// that was read is named throughout. Red where the tube is not read
-    /// again, and where it is read against the plane that was read alone.
+    /// holds that plane's section too, and its distances and the shift
+    /// together are within the band**: a plane half a band off is refused, and
+    /// one a tenth off, which the proof names, is refused with the tube's pads
+    /// cut under the shift, and with a distance between the ends that leaves
+    /// the shift no room. The plane that was read is named throughout. Red
+    /// where the tube is not read again, where it is read against the plane
+    /// that was read alone, and where the sum is not held to the band.
     #[test]
     fn a_proof_names_no_plane_whose_section_leaves_its_tube() {
         let (_, _, searched) = searched_cut(0.5, Point3::new(0.4, 0.5, 0.7));
@@ -2083,23 +2080,32 @@ mod tests {
         let asked = |held| [0.0, 0.1, -0.1, 0.5, -0.5].map(|k| names(held, 0.5 + k * eps));
         assert_eq!(asked(&searched), [true, true, true, false, false]);
         let proof = &*searched.0;
-        let mut by = proof.by.clone();
-        let Prover::Charts { limbs, .. } = &mut by else {
-            panic!("a chart proof");
+        let with = |change: &dyn Fn(&mut SsiCertificate)| {
+            let mut by = proof.by.clone();
+            let Prover::Charts { limbs, .. } = &mut by else {
+                panic!("a chart proof");
+            };
+            change(limbs);
+            LocusCertificate::of(
+                proof.carrier.clone(),
+                proof.span,
+                proof.pair.clone(),
+                proof.band,
+                by,
+                proof.recorded.clone(),
+            )
         };
-        let SsiTube::Chart { pad_u, pad_v, .. } = &mut limbs.tube else {
-            panic!("a chart tube");
-        };
-        (*pad_u, *pad_v) = (1e-9 * *pad_u, 1e-9 * *pad_v);
-        let thin = LocusCertificate::of(
-            proof.carrier.clone(),
-            proof.span,
-            proof.pair.clone(),
-            proof.band,
-            by,
-            proof.recorded.clone(),
-        );
-        assert_eq!(asked(&thin), [true, false, false, false, false]);
+        let thin = with(&|limbs| {
+            let SsiTube::Chart { pad_u, pad_v, .. } = &mut limbs.tube else {
+                panic!("a chart tube");
+            };
+            (*pad_u, *pad_v) = (1e-9 * *pad_u, 1e-9 * *pad_v);
+        });
+        let bowed = with(&|limbs| limbs.hull_sup = 0.85 * eps);
+        let off_station = with(&|limbs| limbs.on_locus_max = 0.85 * eps);
+        for held in [&thin, &bowed, &off_station] {
+            assert_eq!(asked(held), [true, false, false, false, false]);
+        }
     }
 
     /// **An edge past its loop's base turn reads a proof through images,
