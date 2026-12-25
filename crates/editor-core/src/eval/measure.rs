@@ -703,11 +703,10 @@ pub(crate) fn face_ball<T: geom_brep::ScalarLanes>(
 }
 
 /// The mean of face `k`'s corners, each loop's in turn. `None` where the
-/// face or a link on the walk does not resolve.
+/// face, or a vertex on the walk, does not read.
 fn corners_mean<T: Decide>(body: &Body<T>, k: topo::entity::FaceKey) -> Option<Point3<T>> {
-    let face = body.get_face(k)?;
     let mut corners = Vec::new();
-    for lp in core::iter::once(face.outer).chain(face.rings.iter().copied()) {
+    for (lp, _, _) in body.face(k)?.loops() {
         for v in body.loop_vertices(lp)? {
             corners.push(topo::readback::vertex_point(body, v).ok()?);
         }
