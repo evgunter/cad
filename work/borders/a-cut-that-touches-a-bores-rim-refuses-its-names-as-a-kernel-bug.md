@@ -72,10 +72,11 @@ A lost record leaves that count short, and refuses.
 Pinned by `a_touch_on_a_bores_rim_is_two_cusps_with_a_name_each`, and for a lost
 record by `a_split_touch_is_said_only_where_one_half_holds_both_pieces`.
 
+The half that holds the rim did not tessellate either, and does now
+(`work/tesslane/a-half-pinched-at-a-touched-bores-rim-does-not-tessellate.md`).
+
 What a user meets next, each a row of its own:
 
-- the half that holds the rim does not tessellate
-  (`work/tesslane/a-half-pinched-at-a-touched-bores-rim-does-not-tessellate.md`);
 - that half united with a block on its top refuses its names
   (`work/refs/a-pinch-carried-through-a-later-fold-step-refuses-naming.md`);
 - the two halves do not unite again

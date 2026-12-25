@@ -2,11 +2,14 @@
 id: a-half-pinched-at-a-touched-bores-rim-does-not-tessellate
 kind: issue
 title: The half of a split that holds a bore's rim, pinched where the plane touches it, is valid and named, and no tolerance meshes it
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11226
 priority: P1
 cost: M
 ---
+
 
 ## Witness
 
@@ -35,15 +38,23 @@ its mesh is refused the same way.
 
 The mesh refuses, and the body reads as sound: it validates, and the volumes of
 the two halves add up to the block's to 1e-4 at every pose of a through bore
-(3 bores, 5 leans, 3 azimuths). The half is
-pinched at the touch, so it holds two vertices at one position, and its faces
-there pass both. Read and not yet run: `crates/mesh/src/lens.rs` skips a chord's
-own end by its identity, a topology vertex. So it reads the *other* vertex at
-that position against the chord, where the foot can land a rounding inside the
-arc. No cut clears that point, and each one adds a chord point beside it. The
-other half has one vertex there, and meshes.
+(3 bores, 5 leans, 3 azimuths). 
+
+The half is pinched at the touch, so it holds two vertices at one position, and
+its faces there pass both. The chord's lens (`crates/mesh/src/lens.rs`) skipped
+a chord's own end by its identity, a topology vertex. So it read the *other*
+vertex at that position against the chord, where the foot can land a rounding
+inside the arc. No cut clears that point, and each one added a chord point
+beside it, which the later stages then refused in their own words.
 
 ## Done
 
 When the half meshes watertight at the leans above, for an extruded bore and a
 revolved one.
+
+## Closed
+
+PR 11226. A point that stands bitwise on an end of the chord is in no lens,
+whichever vertex it is: the vertices of a pinch store one point. Both stay in
+the mesh, one per cone. The 88 scenes mesh, watertight and of the body's volume.
+Pinned by `a_half_pinched_at_a_touched_bore_rim_meshes_right`.
