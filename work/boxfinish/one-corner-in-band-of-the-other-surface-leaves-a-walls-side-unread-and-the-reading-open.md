@@ -2,8 +2,10 @@
 id: one-corner-in-band-of-the-other-surface-leaves-a-walls-side-unread-and-the-reading-open
 kind: issue
 title: One corner of a wall in band of the other surface leaves the wall's side unread, so its edges lose the rim's reading and a reading stays open
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11225
 priority: P1
 cost: E
 ---
@@ -30,3 +32,10 @@ Over a box a point left open may be one that a member decides, but it then decid
 others name.
 
 **Closes when** the pose above builds with nothing left open, all six operations.
+
+## Done (2026-12-25)
+
+Every point is asked, and the record holds the side alone. A point left open, in the band or by a
+box's width, goes beside one that decides, since the certificate holds the whole carrier on one
+closed side at every member. Two points on opposite sides are a kernel fault. Where none decides
+the side is unread and open, on a point that a smaller box may decide if there is one.

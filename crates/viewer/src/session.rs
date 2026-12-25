@@ -7158,10 +7158,10 @@ impl DocSession {
         output: PatternOutputChoice,
     ) -> Result<Creating, Refusal> {
         let input = as_body(self.committed_doc(), input);
-        self.require_placeable(&input)?;
+        repeatable(self.committed_doc(), &input)?;
         let doc = self.committed_doc();
         let target = self.home_space(&input)?;
-        // A pattern of a pattern places each member of it, `{i in 0..N, k
+        // A pattern of a family places each member of it, `{i in 0..N, k
         // in 0..M: place(xs[i])}`, in a binder of its own
         // ([`combine::KeyBinder`]).
         let combine::KeyBinder {
@@ -7244,10 +7244,7 @@ impl DocSession {
             match output {
                 // Several bodies, the family itself.
                 PatternOutputChoice::Instances if of_family => Ok(Wrote {
-                    listed: Results::Copies {
-                        family: Operand::Node(row),
-                        count,
-                    },
+                    listed: Results::Copies(Operand::Node(row)),
                     ..Wrote::one(row)
                 }),
                 PatternOutputChoice::Instances => Ok(Wrote {
@@ -7266,84 +7263,51 @@ impl DocSession {
         }))
     }
 
-    /// **What a pattern of the family `read` brings into the lists that do
-    /// not show it whole**, said before the press: which copies, and what a
-    /// count changed later does there. `None` where every list that shows
-    /// any of it shows all, as the family.
-    pub fn pattern_in_lists(&self, read: &Operand, output: PatternOutputChoice) -> Option<String> {
+    /// **What a fused pattern of the family `read` brings into the lists that
+    /// do not show it whole**, said before the press: one body holds the
+    /// copies of every member. `None` where every list that shows any of it
+    /// shows all.
+    pub fn fused_in_lists(&self, read: &Operand) -> Option<String> {
         let doc = self.committed_doc();
         let read = as_body(doc, read.clone());
         family_binder(doc, &read)?;
         let var = crate::world::read_var(doc, &read)?;
         let (family, _) = crate::world::read_output(doc, &read)?;
-        let of = crate::nodes::name_of(doc, family);
         let plan = Takeover::of(doc, [&read.into()], Makes::Copies).plan;
         let own = crate::world::products_own_list(doc);
         let the_product = |list| list == RecipeNodeId::WORLD || own == Some(list);
-        // The lists' names, the product's first, and whether they are several.
-        let named = |lists: Vec<RecipeNodeId>| -> Option<(String, bool)> {
-            let product = lists.iter().any(|&list| the_product(list));
-            let others: BTreeSet<String> = (lists.iter())
-                .filter(|&&list| !the_product(list))
-                .map(|&list| crate::nodes::name_of(doc, list))
-                .collect();
-            let names: Vec<String> = product
-                .then(|| "the product".to_owned())
-                .into_iter()
-                .chain(others)
-                .collect();
-            (!names.is_empty()).then(|| (crate::nodes::listed(&names), names.len() > 1))
+        let source = |var| doc.through_sources(var).read;
+        let is_it = |read| source(read) == source(var);
+        let lacks = |&list: &RecipeNodeId| {
+            let entries = if the_product(list) {
+                crate::lists::of_the_product(doc)
+            } else {
+                crate::lists::entries(doc, list)
+            };
+            crate::lists::members_shown(doc, (list, &entries), var, &is_it)
+                .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
         };
-        let said = match output {
-            PatternOutputChoice::Instances => {
-                let written = named(plan.written_out()).map(|(lists, several)| {
-                    let (lists_it, gets) = if several {
-                        ("list", "get")
-                    } else {
-                        ("lists", "gets")
-                    };
-                    format!(
-                        "{lists} {lists_it} members of {of} one by one and {gets} the copies of \
-                         those, one by one: a larger count typed later adds none there."
-                    )
-                });
-                let out = named(plan.left_out()).map(|(lists, several)| {
-                    let leaves = if several { "leave" } else { "leaves" };
-                    format!(
-                        "{lists} {leaves} out members of {of}, and now their copies: a larger \
-                         count typed later adds copies of those too."
-                    )
-                });
-                written.into_iter().chain(out).collect::<Vec<_>>()
-            }
-            PatternOutputChoice::Fused => {
-                let source = |var| doc.through_sources(var).read;
-                let is_it = |read| source(read) == source(var);
-                let lacks = |&list: &RecipeNodeId| {
-                    let entries = if the_product(list) {
-                        crate::lists::of_the_product(doc)
-                    } else {
-                        crate::lists::entries(doc, list)
-                    };
-                    crate::lists::members_shown(doc, (list, &entries), var, &is_it)
-                        .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
-                };
-                let mut lists = plan.of_the_family();
-                lists.retain(lacks);
-                let lists = named(lists).map(|(lists, several)| {
-                    let does = if several { "do" } else { "does" };
-                    format!(
-                        "the fused body holds the copies of every member of {of}, those that \
-                         {lists} {does} not show too."
-                    )
-                });
-                lists.into_iter().collect()
-            }
+        let mut lists = plan.of_the_family();
+        lists.retain(lacks);
+        // The product first, and then the others by name.
+        let product = lists.iter().any(|&list| the_product(list));
+        let others: BTreeSet<String> = (lists.iter())
+            .filter(|&&list| !the_product(list))
+            .map(|&list| crate::nodes::name_of(doc, list))
+            .collect();
+        let product = product.then(|| "the product".to_owned());
+        let names: Vec<String> = product.into_iter().chain(others).collect();
+        let does = match names.len() {
+            0 => return None,
+            1 => "does",
+            _ => "do",
         };
-        (!said.is_empty()).then(|| {
-            let said: Vec<String> = said.iter().map(|said| capitalised(said)).collect();
-            said.join(" ")
-        })
+        Some(format!(
+            "The fused body holds the copies of every member of {}, those that {} {does} not \
+             show too.",
+            crate::nodes::name_of(doc, family),
+            crate::nodes::listed(&names),
+        ))
     }
 
     /// **The read a pattern's picked geometry is, and the direction it
@@ -7491,14 +7455,13 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`Refusal::WrongNodeKind`] for a read that is no body,
-    /// [`Refusal::SeveralBodies`] for a family that is no pattern's copies,
-    /// and [`Refusal::StepClear`] where the run landed is not the committed
+    /// [`Refusal::WrongNodeKind`] for a read that is no body, and
+    /// [`Refusal::StepClear`] where the run landed is not the committed
     /// document's ([`Self::whole_run`]) or the body has no width to
     /// measure.
     pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
         let input = as_body(self.committed_doc(), input.clone());
-        self.require_placeable(&input).map_err(Arc::new)?;
+        repeatable(self.committed_doc(), &input).map_err(Arc::new)?;
         let read = crate::world::read_output(self.committed_doc(), &input);
         let (doc, eval) = self
             .run_for(read.map(|(node, _)| node))
@@ -8043,13 +8006,19 @@ impl DocSession {
         }
     }
 
-    /// **The gate a placer's input asks**: a body, or a placement's
-    /// copies ([`moves_copies`]) — a pattern of an instance places its
-    /// copies, which the kernel's placer seat admits
-    /// (`SlotKind::Placeable`). Anything else is refused as a body seat
-    /// refuses, naming the body it wanted.
-    fn require_placeable(&self, read: &Operand) -> Result<(), Refusal> {
-        placeable(self.committed_doc(), read)
+    /// **The gate one placement's input asks**: one body, or one member of
+    /// a family, which is what a `Place` reads. A family read whole is
+    /// refused as several ([`Refusal::SeveralBodies`]), and anything else as
+    /// a body seat refuses, naming the body it wanted.
+    fn require_placeable(&self, read: &pncad::document::BodyRead<Formula>) -> Result<(), Refusal> {
+        let doc = self.committed_doc();
+        if read.is_indexed() {
+            return required_read(doc, &read.read, NodeKindWanted::Instances);
+        }
+        match several_bodies(doc, &read.read) {
+            Some(refusal) => Err(refusal),
+            None => required_read(doc, &read.read, NodeKindWanted::Body),
+        }
     }
 
     /// The node-kind gate every creation seat shares: the named node
@@ -8632,10 +8601,16 @@ impl DocSession {
                 copy: doc.spoken(node),
             });
         }
+        // Asked of the body itself, since the one source that reads a
+        // family may be of one member of it.
+        self.require_placeable(&body.clone().into())?;
         let source = self.source_to_place(&body)?;
         let placed = match source {
-            Some(source) => Operand::Var(doc.through_sources(source).read),
-            None => body.clone(),
+            Some(source) => {
+                let through = doc.through_sources(source);
+                member_at(Operand::Var(through.read), &through.at)
+            }
+            None => body.clone().into(),
         };
         self.require_placeable(&placed)?;
         if let (Some(source), Some(_)) = (source, &name)
@@ -8645,7 +8620,7 @@ impl DocSession {
                 source: doc.spoken_var(source),
             });
         }
-        let takeover = Takeover::of(doc, [&placed.into()], Makes::Joined);
+        let takeover = Takeover::of(doc, [&placed], Makes::Joined);
         takeover.stranded_pick(doc)?;
         Ok(taking_over(takeover, move |run| {
             let read = match source {
@@ -8925,7 +8900,8 @@ impl DocSession {
         if crate::world::place_asks(doc, &body.read) != crate::world::PlaceAsks::Nothing {
             return;
         }
-        let tried = self.require_placeable(&body.read).and_then(|()| {
+        let read = body.read.clone().into();
+        let tried = self.require_placeable(&read).and_then(|()| {
             let mut run = Recording::start(doc, self.tol);
             let copy = place_in(&mut run, &body.read, into)
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
@@ -10103,15 +10079,6 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     Some((binder, doc.binder_indices(binder)))
 }
 
-/// `said` with a capital, to begin a sentence.
-fn capitalised(said: &str) -> String {
-    let mut letters = said.chars();
-    match letters.next() {
-        Some(first) => first.to_uppercase().chain(letters).collect(),
-        None => String::new(),
-    }
-}
-
 /// The edit that gives `var` the value `value`: an index's count is
 /// redefined, and a free variable's value written.
 fn value_edit(doc: &Doc<ProfileProgram>, var: VarId, value: SlotValue) -> DocEdit<ProfileProgram> {
@@ -10900,7 +10867,7 @@ pub struct SketchTrace {
 /// **Why a face's trace could not be shown** ([`DocSession::sketch_trace`]).
 #[derive(Debug, Clone)]
 pub enum SketchTraceFault {
-    /// Nothing has landed to read the trace against.
+    /// No run that names can be read against has landed, as while one goes on.
     Unevaluated,
     /// The trace's own refusal: the plane misses the face, the carrier
     /// has no closed form, or a read refused (the face drawn on is no
@@ -10920,7 +10887,7 @@ impl pncad::document::Say for SketchTraceFault {
     ) -> core::fmt::Result {
         use pncad::document::{Said, say};
         match self {
-            Self::Unevaluated => say!(out, "the document has not been evaluated yet"),
+            Self::Unevaluated => say!(out, crate::nodes::Waits::RUN),
             Self::Trace(e) => say!(out, Said(&**e, by)),
             Self::Picked(refusal) => say!(out, refusal.said(by, None)),
             Self::Stopped(stopped) => say!(out, Refusal::Stopped(*stopped).said(by, None)),
@@ -11176,18 +11143,23 @@ fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a E
     (*run.doc == *committed || *run.doc == *shown).then(|| run.evaluation.as_ref())
 }
 
-/// [`DocSession::require_placeable`], in `doc`.
-fn placeable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
-    let copies =
-        crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
-    let family = admits_read(doc, read, NodeKindWanted::Instances);
-    match crate::world::read_output(doc, read) {
-        _ if copies && family => Ok(()),
-        Some((node, _)) if family => Err(Refusal::SeveralBodies {
-            node: doc.spoken(node),
-        }),
-        _ => required_read(doc, read, NodeKindWanted::Body),
+/// The refusal of a family where one body is read; `None` where `read` reads
+/// none.
+fn several_bodies(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<Refusal> {
+    let (node, _) = crate::world::read_output(doc, read)?;
+    admits_read(doc, read, NodeKindWanted::Instances).then(|| Refusal::SeveralBodies {
+        node: doc.spoken(node),
+    })
+}
+
+/// **The gate of what reads a family member by member**, as a pattern of it
+/// and the product's door do: one body, or any family, whatever made its
+/// members, since each is read by its keys ([`family_binder`]).
+fn repeatable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
+    if family_binder(doc, read).is_some() {
+        return Ok(());
     }
+    required_read(doc, read, NodeKindWanted::Body)
 }
 
 /// **Whether `node`'s value is a placement's copy**: a placement or
