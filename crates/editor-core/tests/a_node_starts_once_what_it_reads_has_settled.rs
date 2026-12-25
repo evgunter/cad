@@ -30,8 +30,8 @@ use crate::blocks::block;
 use crate::fixture::{self, on_pool};
 use editor_core::{
     Bodies, CancelToken, Coord, DocEdit, DocRef, EvalOptions, Evaluation, Formula, Halted, Node,
-    NotStanding, Owed, PriorRun, ProfileDoc, RecipeNodeId, Rehearsal, SlotId, TargetAxis, Underway,
-    evaluate_seen,
+    NotStanding, Owed, PriorRun, ProfileDoc, RecipeNodeId, Rehearsal, RunWatch, SlotId, TargetAxis,
+    Underway, evaluate_seen,
 };
 use geom_core::Tol;
 use test_utils::fuzz::{self, Rng};
@@ -492,11 +492,69 @@ fn a_held_operation_holds_only_what_reads_it() {
     };
     let cancel = CancelToken::new();
     let ran = on_pool(2, || {
-        evaluate_seen(&doc, None, &cancel, &opts, &seen, Tol::witness())
+        evaluate_seen(
+            &doc,
+            None,
+            &cancel,
+            &opts,
+            &RunWatch::telling(&seen),
+            Tol::witness(),
+        )
     });
     assert!(*seen_beside.lock().unwrap());
     let serial = evaluated(&doc, None, &EvalOptions::default());
     assert_eq!(said(&ran), said(&serial), "and it is the serial walk's");
+}
+
+/// **A run is copied for each look that keeps it, and not for each node**:
+/// looked at before some of its nodes and before none, it makes as many
+/// copies as looks and none. Red if a state is copied at a step after
+/// which nobody looked.
+#[cfg(debug_assertions)]
+#[test]
+fn a_run_is_copied_once_for_each_look() {
+    let doc = ProfileDoc::empty_derived("schedule-looks", Tol::witness());
+    let (doc, _) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, _) = block(doc, (2.0, 3.0), (0.0, 1.0), 1.0);
+    let (doc, _) = block(doc, (4.0, 5.0), (0.0, 1.0), 1.0);
+    let order: Vec<RecipeNodeId> = doc.ids().into_iter().collect();
+    let copies = |looked_at: &[RecipeNodeId]| {
+        let watch: Arc<RunWatch<'static, f64>> = Arc::default();
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let (looks, keeps, at) = (Arc::clone(&watch), Arc::clone(&taken), looked_at.to_vec());
+        let opts = EvalOptions {
+            rehearsal: Some(Rehearsal {
+                draw: None,
+                before: Some(Arc::new(move |id| {
+                    if at.contains(&id) {
+                        let state = looks.look().expect("it went a step");
+                        assert_eq!(state.owed(id), Some(Owed::Running));
+                        assert!(looks.look().is_none(), "a state is taken once");
+                        keeps.lock().unwrap().push(state);
+                    }
+                })),
+            }),
+            ..EvalOptions::default()
+        };
+        let before = editor_core::EvalCounters::on_this_thread();
+        evaluate_seen(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &opts,
+            &watch,
+            Tol::witness(),
+        )
+        .expect("nothing stops it");
+        assert!(watch.look().is_none(), "the run has ended");
+        assert_eq!(taken.lock().unwrap().len(), looked_at.len());
+        editor_core::EvalCounters::on_this_thread()
+            .since(before)
+            .run_copies
+    };
+    assert!(order.len() > 4, "the premise: more nodes than looks");
+    assert_eq!(copies(&[]), 0);
+    assert_eq!(copies(&[order[1], order[3]]), 2);
 }
 
 /// **A run canceled while an operation runs finishes it and starts no
@@ -616,8 +674,15 @@ fn a_caller_shown_the_run_may_map_in_parallel() {
         (0..callers).into_par_iter().with_max_len(1).for_each(|_| {
             all.wait();
             let cancel = CancelToken::new();
-            evaluate_seen(&doc, None, &cancel, &opts, &seen, Tol::witness())
-                .expect("nothing stops it");
+            evaluate_seen(
+                &doc,
+                None,
+                &cancel,
+                &opts,
+                &RunWatch::telling(&seen),
+                Tol::witness(),
+            )
+            .expect("nothing stops it");
         });
         say.send(()).expect("the row waits");
     });
@@ -663,8 +728,15 @@ fn a_family_stopped_among_its_members_is_stopped() {
     });
     let last = Mutex::new(None);
     let seen = |run: &Underway<f64>| *last.lock().unwrap() = Some(run.clone());
-    let run = evaluate_seen(&doc, None, &cancel, &opts, &seen, Tol::witness())
-        .expect_err("it is stopped");
+    let run = evaluate_seen(
+        &doc,
+        None,
+        &cancel,
+        &opts,
+        &RunWatch::telling(&seen),
+        Tol::witness(),
+    )
+    .expect_err("it is stopped");
     let shown = last.into_inner().unwrap().expect("it was shown");
     for run in [run, shown] {
         assert_eq!(run.owed(family), Some(Owed::Stopped));
@@ -688,7 +760,56 @@ fn an_instance_runs_while_its_part_is_built() {
         let mut first = first.lock().unwrap();
         first.get_or_insert((run.owed(instance), run.part_evaluations()));
     };
-    evaluate_seen(&doc, None, &CancelToken::new(), &opts, &seen, tol).expect("nothing stops it");
+    evaluate_seen(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &opts,
+        &RunWatch::telling(&seen),
+        tol,
+    )
+    .expect("nothing stops it");
     let first = first.into_inner().unwrap();
     assert_eq!(first, Some((Some(Owed::Running), 0)));
+}
+
+/// **A run that panicked is not seen where it was watched**, neither after
+/// it nor after a next run there that is refused before its first node.
+/// Red if the watch keeps the run a panic ended: it reads as going on, and
+/// as the state of the run asked for next.
+#[test]
+fn a_watch_forgets_a_run_that_panicked() {
+    let doc = beside().doc;
+    let at = doc.ids()[1];
+    let watch: RunWatch<'static, f64> = RunWatch::new();
+    let opts = EvalOptions {
+        rehearsal: Some(Rehearsal {
+            draw: None,
+            before: Some(Arc::new(move |id| assert_ne!(id, at, "the planted panic"))),
+        }),
+        ..EvalOptions::default()
+    };
+    let run = |opts: &EvalOptions| {
+        evaluate_seen(
+            &doc,
+            None,
+            &CancelToken::new(),
+            opts,
+            &watch,
+            Tol::witness(),
+        )
+    };
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&opts).is_ok()));
+    assert!(ended.is_err(), "the premise: the run panicked");
+    // A box and symbols together are refused before any node.
+    let refused = run(&EvalOptions {
+        param_box: Some(Arc::new(editor_core::ParamBox::from_axes(
+            std::collections::BTreeMap::new(),
+        ))),
+        symbols: true,
+        ..EvalOptions::default()
+    });
+    assert!(refused.expect("it ends").refused_whole(), "the premise");
+    let seen = watch.look().map(|run| run.owed(at));
+    assert_eq!(seen, None, "a state of the run that panicked");
 }

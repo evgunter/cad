@@ -50,7 +50,7 @@
 //!
 //! # The spec family (§2c rounds 5–9): `ArcData` as standalone types
 //!
-//! The six modes are standalone value types so that admissibility is a
+//! The modes are standalone value types so that admissibility is a
 //! TRAIT MATRIX: an inadmissible (state, mode) pair is a missing impl —
 //! unrepresentable, not refused. The matrix (DOF-derived, state-keyed)
 //! is documented at each impl; the wire records the one unified
@@ -339,6 +339,16 @@ pub struct ArcLen<T> {
     pub side: ArcSide,
     /// The arc length, meters (definitely positive).
     pub len: T,
+}
+
+/// Leg mode `End { p }`: the one arc that leaves the tip along its bound
+/// heading and ends at `p`, its end direction derived
+/// ([`PartialPath::arc_to`](super::PartialPath::arc_to) from a directed
+/// tip).
+#[derive(Clone, Copy, Debug)]
+pub struct End<Tgt> {
+    /// The authored endpoint (or [`Start`](super::Start) to close).
+    pub p: Tgt,
 }
 
 // ------------------------------------------------------------------
