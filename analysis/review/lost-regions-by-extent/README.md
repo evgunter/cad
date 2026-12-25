@@ -39,3 +39,8 @@ PR 11034: grooves whose tips meet at points, along lines and crosswise.
 - `faults-11085.patch`: planted faults 1 to 9, against `401c5db1f`.
 
 `./run.sh 401c5db1f da1eed6f3` sweeps these files too.
+
+`faults-11085.patch` also holds two tentative cures of `shapes/intersects.txt`,
+as `FAULT=20` (a carved split read in its operand's own keys) and `FAULT=21`
+(each step's own shared rims read); `FAULT=22` is both. `TRACE=1` prints the
+rows, the lines and the lost regions.

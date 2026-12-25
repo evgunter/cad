@@ -11,7 +11,7 @@ index 20f0b66cd0e..d60e29277c9 100644
 +name = "zz_probe"
 +path = "tests/zz_probe.rs"
 diff --git a/crates/editor-core/src/names/borders.rs b/crates/editor-core/src/names/borders.rs
-index 5c653891add..8f5aafdcc75 100644
+index 5c653891add..7c37d91da83 100644
 --- a/crates/editor-core/src/names/borders.rs
 +++ b/crates/editor-core/src/names/borders.rs
 @@ -224,7 +224,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
@@ -23,15 +23,24 @@ index 5c653891add..8f5aafdcc75 100644
                      shared: std::mem::take(&mut self.shared),
                      ..Self::new()
                  };
-@@ -314,6 +314,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+@@ -235,6 +235,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                  constructors)"
+             ),
+         }
++        if std::env::var("TRACE").is_ok() { eprintln!("RECORD keys {:?}/{:?} rims={:?} chords={:?} zipped={:?} splits={:?} joins={:?} rows={}", naming.a_keys, naming.b_keys, naming.shared_rims, naming.rim_chords, naming.zipped_edges, naming.killed_lineage, naming.edge_joins, naming.discards.len()); }
+         let settler = naming.settler(body);
+         // A bordered stretch settles on a seam edge: the zip made the
+         // kept face's section edge one edge with the wall's. A stretch
+@@ -314,6 +315,8 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                  topo::OperandKeys::Absent => None,
              };
              for (g, f) in carved {
 +                if topo::zz_fault(7) { break; }
++                if std::env::var("TRACE").is_ok() { eprintln!("CARVED {keys:?} {g:?} from {f:?}: in result {:?} from {:?}{}", in_result(g), in_result(f), if in_result(g).is_none() || in_result(f).is_none() { "  DROPPED" } else { "" }); }
                  if let Some((g, f)) = in_result(g).zip(in_result(f)) {
                      note_split(&mut self.split_from, g, f);
                  }
-@@ -420,14 +421,16 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+@@ -420,16 +423,33 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
              .collect();
          let [on_a, on_b] = chords;
          for (chord, edge) in on_a {
@@ -48,8 +57,25 @@ index 5c653891add..8f5aafdcc75 100644
 +            let lines = [Some(own), on_b.get(own).filter(|_| !topo::zz_fault(9))].into_iter().flatten();
              let lines = lines.map(|&k| Line::Member(joined, k));
              self.grafted_lines.entry(e).or_default().extend(lines);
++            if topo::zz_fault(20) || topo::zz_fault(22) {
++                let mut k = *own;
++                while let Some(&f) = naming.carved_lineage[1].get(&k) {
++                    self.grafted_lines.entry(e).or_default().insert(Line::Member(joined, f));
++                    if let Some(&edge) = on_b.get(&f) { self.grafted_lines.entry(e).or_default().insert(Line::Member(joined, edge)); }
++                    k = f;
++                }
++            }
++        }
++        if (topo::zz_fault(21) || topo::zz_fault(22)) && naming.a_keys == topo::OperandKeys::Direct {
++            for r in &naming.shared_rims {
++                let (a, b) = (Line::Seam(r.a), Line::Member(joined, r.b));
++                self.shared.entry(a).or_default().insert(b);
++                self.shared.entry(b).or_default().insert(a);
++            }
          }
-@@ -548,7 +551,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+         for ((place, r), sides) in read.into_iter().enumerate().zip(sides) {
+             // A chain edge an earlier seam was split into since that
+@@ -548,7 +568,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                  topo::Operand::A => self.lines_of(body, own, Some(&chords[0])),
                  topo::Operand::B => {
                      let up = |e: &EdgeKey| {
@@ -58,7 +84,7 @@ index 5c653891add..8f5aafdcc75 100644
                          along.or_else(|| body.split_parent(*e))
                      };
                      std::iter::successors(Some(own), up)
-@@ -559,7 +562,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+@@ -559,7 +579,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
              lines.extend(seams(own));
              RegionSide {
                  own,
@@ -67,7 +93,19 @@ index 5c653891add..8f5aafdcc75 100644
                  lines,
              }
          };
-@@ -721,7 +724,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+@@ -713,6 +733,11 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 }
+             }
+         }
++        let zz = std::env::var("TRACE").is_ok();
++        let pt = |b: &Body<T>, e| { let c = carrier_arc(b, e); format!("{:?}->{:?}", [c.p0.x, c.p0.y, c.p0.z], [c.p1.x, c.p1.y, c.p1.z]) };
++        let ln = |l: &Line| match l { Line::Member(m, k) => format!("M{m}:{:?}", k), Line::Seam(k) => format!("S:{:?}", k) };
++        if zz { for &i in &mine { eprintln!("region {i} cell={:?}", matches!(self.discards[i].region.region().cell(), topo::RegionCell::Face(_))); for s in &self.discards[i].sides { eprintln!("   side {} fwd={:?} lines={:?}", pt(self.discards[i].region.body(), s.own), s.forward, s.lines.iter().map(ln).collect::<Vec<_>>()); } }
++          eprintln!("shared {:?}", self.shared.iter().map(|(a,b)| (ln(a), b.iter().map(ln).collect::<Vec<_>>())).collect::<Vec<_>>()); }
+         let mut answers = Answers::new();
+         for (p, hes) in boundaries.iter().enumerate() {
+             for &he in hes {
+@@ -721,7 +746,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                  let mut lines = self.lines_of(body, edge, None);
                  let shared = lines.iter().filter_map(|l| self.shared.get(l)).flatten();
                  let shared: Vec<Line> = shared.copied().collect();
@@ -76,7 +114,15 @@ index 5c653891add..8f5aafdcc75 100644
                  let mut beside: BTreeMap<usize, bool> = BTreeMap::new();
                  for (line, along) in lines.iter().filter_map(|l| Some((l, sides.get(l)?))) {
                      for &(i, side) in along {
-@@ -1131,7 +1134,7 @@ fn runs_beside<T: Decide>(
+@@ -731,6 +756,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                         let region = self.discards[i].region.body();
+                         let seam = matches!(line, Line::Seam(_));
+                         let runs = runs_beside(body, (edge, forward), region, (side, seam), band);
++                        if zz { eprintln!("     region {i} by {} side {} -> {:?}", ln(line), pt(self.discards[i].region.body(), side.own), runs.as_ref().ok()); }
+                         answers.beside(&mut beside, i, runs)?;
+                     }
+                 }
+@@ -1131,7 +1157,7 @@ fn runs_beside<T: Decide>(
          EdgeCarrier::Straight(edge) => {
              Ok(edge.runs_beside_as(&own, read, band)?.is_some_and(|alike| {
                  side.forward
