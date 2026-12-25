@@ -3275,6 +3275,10 @@ NOT_BOUND = {
     "PieceRun": SHAPE,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
+    # What a wrapped loft's strut faces as, and where a part between two
+    # struts ends: parts of `RoleSeg::AtFacing` and `RoleSeg::Between`.
+    "LoftFacing": SHAPE,
+    "PartEnd": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
@@ -3289,6 +3293,8 @@ NOT_BOUND = {
     # `Lofted`, a record of the loft's descriptions no door hands to
     # Python.
     "OneWall": INTERIOR,
+    # The element of `Lofted::seam_edges`, behind the same door.
+    "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:

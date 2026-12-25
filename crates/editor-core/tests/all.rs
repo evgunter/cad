@@ -1000,6 +1000,8 @@ mod a_refusals_record_is_its_own_sizes;
 mod a_revolve_turns_about_a_line_of_its_profile;
 #[path = "a_ring_through_a_wall_unites_and_names.rs"]
 mod a_ring_through_a_wall_unites_and_names;
+#[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
+mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
@@ -1207,6 +1209,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
+mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
