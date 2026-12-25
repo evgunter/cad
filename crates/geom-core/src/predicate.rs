@@ -4516,9 +4516,10 @@ impl Indeterminate {
     /// margin, nor an escalation of several readings of which one is not
     /// ([`crate::k_stats::read_in_turn_with`]).
     ///
-    /// It is not whether a split helps, which is
-    /// [`Indeterminate::terminal_sliver`]: a margin under a bound may lie in
-    /// the band here and past it on a smaller box, whose bound is smaller.
+    /// **It says nothing of the box's members**, nor whether a split helps:
+    /// a margin under a bound may lie in the band here and past it at a member
+    /// or on a smaller box, whose bound is smaller. That every member lies in
+    /// the band is [`Indeterminate::terminal_sliver`].
     #[must_use]
     pub fn in_band(&self) -> bool {
         self.margin.kind() == MarginKind::Value || self.encloses_in_band()
