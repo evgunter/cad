@@ -588,24 +588,34 @@ fn a_corner_moved_out_goes_on_through_the_old_plane() {
     }
 }
 
-/// The same with the held edge a short one, the trough many times deeper
-/// than the edge is long.
+/// The same with the held edge a short one, `0.03` long in `z`: the slab is
+/// cut off there past the corner, and the trough goes far deeper than what is
+/// left of the edge.
 #[test]
 fn a_short_edge_moved_out_goes_on_through_a_deep_trough() {
     let tol = Tol::witness();
-    let past = || {
-        let past = brick::<f64>((-4.0, 4.0), (-4.0, 4.0), (0.56, 4.0), tol);
-        finished("past the edge", past, tol)
-    };
     for side in [Side::Under, Side::Over] {
-        let Some(body) = beside_the_wall(&deep_trough(), side, -1.2, tol)
+        let Some(long) = beside_the_wall(&deep_trough(), side, -1.2, tol)
             .and_then(|b| stepped(&b, -1.2, -0.1, tol))
-            .and_then(|b| less(&b, &past(), tol))
         else {
             continue;
         };
+        // The corner is the end face's one vertex between the slab's sides.
+        let corners: Vec<f64> = (long.vertices())
+            .filter_map(|(_, v)| long.get_point(v.point).copied())
+            .filter(|p| (p.x + 0.1).abs() < 1e-5 && p.z > -0.49 && p.z < 0.89)
+            .map(|p| p.z)
+            .collect();
+        let &[corner] = corners.as_slice() else {
+            panic!("{side:?}: one corner on the wall, {corners:?}");
+        };
+        let past = brick::<f64>((-4.0, 4.0), (-4.0, 4.0), (corner + 0.03, 4.0), tol);
+        let past = finished("past the edge", past, tol);
+        let Some(body) = less(&long, &past, tol) else {
+            continue;
+        };
         let direct =
-            beside_the_wall(&deep_trough(), side, 0.5, tol).and_then(|b| less(&b, &past(), tol));
+            beside_the_wall(&deep_trough(), side, 0.5, tol).and_then(|b| less(&b, &past, tol));
         is_the_cut_or_in_band(
             moved(&body, end_face(&body, -0.1), 0.6, tol),
             direct,
