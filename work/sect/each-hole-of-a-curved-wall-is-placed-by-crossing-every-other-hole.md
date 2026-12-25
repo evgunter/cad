@@ -61,5 +61,8 @@ Two clauses are not met to the letter:
   pays a recorded distance: ONECOPY's
   `a-points-boundary-reading-asks-every-edge-of-every-other-cycle`.
 - Answers and verdicts are what they were. A refusal that rested on an edge
-  off the path can be an answer now, and an escalation about such an edge
-  is no longer on the record.
+  off the path can be an answer now, and the escalations beside an answer
+  can differ both ways. One about an edge off the path is no longer on the
+  record; and where such an edge used to set an earlier path aside, that
+  path can answer now, with its own undecided readings. Of 74,670 random
+  points by cone holes, 2,704 answers carry fewer and 86 carry more.
