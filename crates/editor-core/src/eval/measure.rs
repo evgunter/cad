@@ -679,10 +679,18 @@ fn over_both<T: Decide>(a: ExtentBall<T>, b: ExtentBall<T>) -> ExtentBall<T> {
     ExtentBall::enclosing(&[a, b]).unwrap_or_else(|| unreachable!("two balls are some balls"))
 }
 
-/// **The ball that face `k`'s region lies in** ([`ExtentBall::of_cover`]),
-/// in the frame of `seat`'s reader. `None` for a face with no cover: a
-/// refusal, never a guess, because an under-estimate here would price a
-/// tilt too low and certify a parallelism that does not hold.
+/// **The ball that face `k`'s region lies in**, about the mean of the
+/// face's corners ([`corners_mean`]) and out to its cover's far distance
+/// from there ([`ExtentBall::of_cover_from`]), in the frame of `seat`'s
+/// reader. `None` for a face with no cover: a refusal, never a guess,
+/// because an under-estimate here would price a tilt too low and certify a
+/// parallelism that does not hold.
+///
+/// **The centre is the body's own data, and the cover gives the radius
+/// alone.** A separation is read at the centre, so the centre is part of a
+/// number that is reported, with its derivative. A cover's own ball is a
+/// bound: its centre is chosen by comparing radii, and may carry no
+/// derivative.
 pub(crate) fn face_ball<T: geom_brep::ScalarLanes>(
     seat: Seat<'_, T>,
     k: topo::entity::FaceKey,
@@ -690,8 +698,24 @@ pub(crate) fn face_ball<T: geom_brep::ScalarLanes>(
 ) -> Option<ExtentBall<T>> {
     // cover-reader: two-sided — a face's ball is the lever of a parallelism tilt: the measure grants parallel only on Zero and refuses on nonzero, but two axes read not parallel are given their common perpendicular, so a bigger cover reads in-band tilts as decided there; a smaller one certifies a parallelism that does not hold.
     let cover = topo::face_cover(seat.body(), k, band).ok()?;
-    let ball = ExtentBall::of_cover(&cover);
+    let ball = ExtentBall::of_cover_from(Some(&cover), corners_mean(seat.body(), k)?);
     Some(seat.motion().map_or(ball, |motion| ball.moved(motion)))
+}
+
+/// The mean of face `k`'s corners, each loop's in turn. `None` where the
+/// face or a link on the walk does not resolve.
+fn corners_mean<T: Decide>(body: &Body<T>, k: topo::entity::FaceKey) -> Option<Point3<T>> {
+    let face = body.get_face(k)?;
+    let mut corners = Vec::new();
+    for lp in core::iter::once(face.outer).chain(face.rings.iter().copied()) {
+        for v in body.loop_vertices(lp)? {
+            corners.push(topo::readback::vertex_point(body, v).ok()?);
+        }
+    }
+    let first = *corners.first()?;
+    let zero = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
+    let sum = corners.iter().fold(zero, |sum, &p| sum + (p - first));
+    Some(first + sum / T::integer(corners.len()))
 }
 
 /// **An upper bound on the distance from `origin` to any point of face
