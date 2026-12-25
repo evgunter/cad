@@ -226,10 +226,12 @@ fn the_fused_family_records_and_replays_bit_identically() {
             Verb::At,
             Verb::Angle,
             Verb::ArcTo,
+            Verb::Tangent,
             Verb::Fillet,
             Verb::At,
             Verb::Toward,
             Verb::FilletArc,
+            Verb::Tangent,
             Verb::ArcFillet,
             Verb::At,
             Verb::Toward,
@@ -243,9 +245,9 @@ fn the_fused_family_records_and_replays_bit_identically() {
 /// **The MID-CHAIN Radius arc-extension row** (see
 /// `family::LegEndIncoming`). An entry fused verb with an interior
 /// `Center` arrival, continued off the resulting directed point by
-/// `arc_fillet(Radius { .. })` and its binders, comes out as
-/// [`ArcFilletArc` (entry `Center`), `ArcFillet` (`Radius`), binders,
-/// legs]; the `Radius` names the carrier the tip already runs on
+/// `.tangent().arc_fillet(Radius { .. })` and its binders, comes out as
+/// [`ArcFilletArc` (entry `Center`), `Tangent`, `ArcFillet` (`Radius`),
+/// binders, legs]; the `Radius` names the carrier the tip already runs on
 /// (`r = |anchor − centre| = 3`, centre right of Cw travel), so the
 /// recorded program and the typed elaboration are the same geometry and
 /// replay to the same bits (`pinned` asserts it).
@@ -290,6 +292,7 @@ fn the_mid_chain_radius_row_records_and_replays() {
         verbs(&program_of(&closed)),
         vec![
             Verb::ArcFilletArc,
+            Verb::Tangent,
             Verb::ArcFillet,
             Verb::At,
             Verb::Toward,
@@ -297,7 +300,7 @@ fn the_mid_chain_radius_row_records_and_replays() {
             Verb::LineTo
         ]
     );
-    match closed.program[1] {
+    match closed.program[2] {
         Step::ArcFillet {
             spec: profile::ArcData::Radius { r, side },
             radius,
@@ -402,7 +405,9 @@ fn a_partial_path_reports_the_prefix_of_the_program_it_publishes() {
         )
         .unwrap();
     prefixes.push(rendered(path.recorded()));
-    let path = path.tangent().fillet(0.2, t).unwrap();
+    let path = path.tangent();
+    prefixes.push(rendered(path.recorded()));
+    let path = path.fillet(0.2, t).unwrap();
     prefixes.push(rendered(path.recorded()));
     let path = path.at(Point2::new(4.0, 3.0), t).unwrap();
     prefixes.push(rendered(path.recorded()));
@@ -419,6 +424,7 @@ fn a_partial_path_reports_the_prefix_of_the_program_it_publishes() {
             Verb::At,
             Verb::Angle,
             Verb::ArcTo,
+            Verb::Tangent,
             Verb::Fillet,
             Verb::At,
             Verb::Toward,
@@ -1237,14 +1243,14 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         radii(&walk),
         vec![
             (2, RadiusRole::Carrier, 0),
-            (3, RadiusRole::Fillet, 2),
-            (6, RadiusRole::Fillet, 4),
-            (7, RadiusRole::Carrier, 6),
-            (7, RadiusRole::Fillet, 7),
+            (4, RadiusRole::Fillet, 2),
+            (7, RadiusRole::Fillet, 4),
+            (9, RadiusRole::Carrier, 6),
+            (9, RadiusRole::Fillet, 7),
         ],
         "each radius names the segment its own arc drew"
     );
-    for (step, arc) in [(3, 2), (7, 7)] {
+    for (step, arc) in [(4, 2), (9, 7)] {
         let span = owned_spans(&walk)[step];
         assert!(
             span.start() <= arc && arc < span.end(),
@@ -1252,9 +1258,9 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         );
     }
     assert!(
-        owned_spans(&walk)[5].is_empty(),
-        "and the binder step 5 that filled segment 2 owns none of it: {}",
-        owned_spans(&walk)[5]
+        owned_spans(&walk)[6].is_empty(),
+        "and the binder step 6 that filled segment 2 owns none of it: {}",
+        owned_spans(&walk)[6]
     );
 }
 
@@ -1604,8 +1610,8 @@ fn a_radius_bearing_leg_records_its_own_step_at_every_position() {
         radii(&walk),
         vec![
             (2, RadiusRole::Carrier, 0),
-            (5, RadiusRole::Carrier, 2),
-            (8, RadiusRole::Carrier, 4),
+            (6, RadiusRole::Carrier, 2),
+            (10, RadiusRole::Carrier, 4),
         ],
         "each leg's carrier radius names its own step and its own segment"
     );
@@ -1843,7 +1849,7 @@ fn a_leg_a_run_continues_keeps_its_own_segment() {
         .unwrap();
     assert_eq!(
         pieces_of(&closed),
-        vec![(2, Leg), (3, RunIn), (3, Arc), (5, Leg), (6, Leg), (7, Leg)]
+        vec![(2, Leg), (4, RunIn), (4, Arc), (6, Leg), (7, Leg), (8, Leg)]
     );
     pinned(closed);
 }

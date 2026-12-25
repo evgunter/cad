@@ -202,6 +202,92 @@ fn every_prefix_reaches_its_state() {
     }
 }
 
+/// **A verb that takes a bearing has no row at a leg end**: `.tangent()`
+/// is what writes a leg end's own bearing, so each of these is one step
+/// after it, or after a director, and has one spelling.
+#[test]
+fn no_verb_that_takes_a_bearing_has_a_row_at_a_leg_end() {
+    for verb in [Verb::Line, Verb::Fillet, Verb::FilletArc] {
+        assert!(
+            !verb.states().contains(&TipState::DirectedPoint),
+            "{verb:?}"
+        );
+        assert!(
+            verb.states().contains(&TipState::DirectedIncoming),
+            "{verb:?}"
+        );
+    }
+    for verb in [Verb::ArcFillet, Verb::ArcFilletArc] {
+        let incoming = |state| arc_specs_at(verb, state)[0];
+        let leg_end = incoming(TipState::DirectedPoint);
+        let after_tangent = incoming(TipState::DirectedIncoming);
+        for mode in [
+            ArcMode::Radius,
+            ArcMode::Sweep,
+            ArcMode::ArcLen,
+            ArcMode::End,
+        ] {
+            assert!(
+                !leg_end.forms().iter().any(|&(m, _)| m == mode),
+                "{verb:?} {mode:?} off a leg end"
+            );
+            assert!(
+                after_tangent.forms().iter().any(|&(m, _)| m == mode),
+                "{verb:?} {mode:?} after `.tangent()`"
+            );
+        }
+    }
+}
+
+/// **A record's bearing-taking step at a leg end is refused at that
+/// step**, as one the state does not take, in a sentence that lists
+/// what it takes; with `Tangent` before it, it replays.
+#[test]
+fn a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step() {
+    let radius = spec(ArcMode::Radius, None);
+    let leg_end = prefix(TipState::DirectedPoint);
+    for step in [
+        Step::Line(1.0),
+        Step::Fillet { radius: 1.0 },
+        Step::FilletArc {
+            radius: 1.0,
+            spec: radius,
+        },
+        Step::ArcFillet {
+            spec: radius,
+            radius: 1.0,
+        },
+        Step::ArcFilletArc {
+            spec: radius,
+            radius: 1.0,
+            spec2: radius,
+        },
+    ] {
+        let bare = [leg_end.clone(), vec![step]].concat();
+        let refused = replay(&bare, Tol::witness()).expect_err("no row");
+        assert!(
+            matches!(
+                refused.kind,
+                ReplayErrorKind::Transition {
+                    state: TipState::DirectedPoint,
+                    verb: Some(verb),
+                } if verb == step.verb()
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(refused.step(), leg_end.len(), "{refused}");
+        // A fused verb has a row there, so its refusal lists the specs
+        // that row takes.
+        let named = match spec_count(step.verb()) == 0 || step.verb() == Verb::FilletArc {
+            true => "Tangent",
+            false => "Center(Point)",
+        };
+        assert!(refused.to_string().contains(named), "{refused}");
+        let declared = [leg_end.clone(), vec![Step::Tangent, step]].concat();
+        reached(&declared, "the step after `Tangent`");
+    }
+}
+
 /// **`Verb::states` is the driver's row set.** Every verb that carries
 /// no arc spec, at every state: refused as a lattice violation exactly
 /// when the table lists no row there.

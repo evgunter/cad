@@ -1942,52 +1942,11 @@ fn via_start_close_and_the_arc_incoming_seam() {
     assert!(seam.constructed_joints().contains(&0));
 }
 
-/// RAY EXTENSION (§2c round 10): bare `fillet(r)` directly on a leg
-/// end is `.tangent().fillet(r)`, bit for bit — the surviving ray
-/// piece is a genuine line leg, whatever leg came before.
-#[test]
-fn ray_extension_is_tangent_fillet_bitwise() {
-    let chain = |extend: bool| {
-        let leg = Open
-            .at(Point2::new(0.0, 0.0))
-            .line_to(Point2::new(3.0, 0.0), Tol::witness())
-            .unwrap();
-        let opened = if extend {
-            leg.tangent().fillet(0.5, Tol::witness())
-        } else {
-            leg.tangent().fillet(0.5, Tol::witness())
-        };
-        opened
-            .unwrap()
-            .at(Point2::new(5.0, 3.0), Tol::witness())
-            .unwrap()
-            .toward(0.0, 1.0, Tol::witness())
-            .unwrap()
-            .line(1.0, Tol::witness())
-            .unwrap()
-            .line_to(Start, Tol::witness())
-            .map(pinned_constructed)
-            .unwrap()
-    };
-    let extended = chain(true);
-    let spelled = chain(false);
-    for (a, b) in extended.vertices().iter().zip(spelled.vertices().iter()) {
-        assert_eq!(a.x.to_bits(), b.x.to_bits());
-        assert_eq!(a.y.to_bits(), b.y.to_bits());
-    }
-    for (a, b) in extended.segments().iter().zip(spelled.segments().iter()) {
-        assert_eq!(format!("{a:?}"), format!("{b:?}"));
-    }
-    assert_eq!(extended.constructed_joints(), spelled.constructed_joints());
-    validate_ok(&extended.clone().into_loop());
-}
-
 // ------------------------------------------------------------------
-// The straight continuation: `line(len)` off a DIRECTED POINT (issue
-// 433 half (i)). A straight run subdivided at an interior vertex is
-// one carrier said on extra vertices — carrier IDENTITY, which the
-// data gate already accepts undeclared. These rows pin where the
-// authoring door now agrees with it, and where it still refuses.
+// The straight continuation: `.tangent().line(len)` off a leg end. A
+// straight run subdivided at an interior vertex is one carrier said on
+// extra vertices, which the data gate accepts undeclared. These rows
+// pin where the authoring door agrees with it, and where it refuses.
 // ------------------------------------------------------------------
 
 /// The continuation chain, end to end: a straight run subdivided at an
@@ -2003,8 +1962,6 @@ fn straight_continuation_subdivides_a_run_and_validates() {
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
-        // No director bound here: the leg departs along the directed
-        // point's own tangent. This is the row under test.
         .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
@@ -2099,11 +2056,11 @@ fn authored_collinear_target_refuses_naming_the_structural_spelling() {
     assert!(matches!(err, PathError::JunctionTurnWithinTolerance { .. }));
     let text = err.to_string();
     assert!(
-        text.contains("line(len)"),
+        text.contains(".tangent().line_to(p)"),
         "the tangent refusal must name the straight continuation: {text}"
     );
     assert!(
-        text.contains(".tangent()"),
+        text.contains(".tangent() in place of the director"),
         "and still name the declaration door: {text}"
     );
 }

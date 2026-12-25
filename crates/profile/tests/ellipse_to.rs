@@ -1251,7 +1251,7 @@ fn an_open_fillet_takes_no_ellipse() {
         },
     ];
     let got = replay(&steps, tol()).expect_err("refuses");
-    assert_eq!(got.raised_at(), 4);
+    assert_eq!(got.raised_at(), 5);
     assert!(
         got.to_string().contains("no fillet takes an ellipse"),
         "{got}"
