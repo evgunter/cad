@@ -2908,6 +2908,10 @@ fn line_beside_conic<T: geom::StoresFoot>(
 /// reading leaves nothing on the log beside the longer one's. The symbolic
 /// tier's counts of the abandoned reading stay on the node: `sealed`
 /// frames the log alone, as `k_stats::trial` does not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a road that does not answer leaves the longer one's record alone (ledger row F84); one that answers is spliced whole"
+)]
 pub(super) fn first_road<R: PartialEq>(
     answer: R,
     read: impl FnOnce() -> Result<R, geom_core::Indeterminate>,
@@ -3280,6 +3284,10 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 
 /// Two conics, `a` the one parametrized in one plane (module docs). Where
 /// one plane is `Given`, neither's height over the other's is read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the one-curve reading of a pair that is parted, or not in one plane, is not what answers (ledger row F84); where it does, it is spliced whole"
+)]
 fn conic_conic<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,

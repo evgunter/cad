@@ -3761,12 +3761,14 @@ impl<R> Sealed<R> {
 /// all of it dropped on the way out. The one door for a run whose
 /// decisions are not the node's: one frame for every record a node
 /// carries, so a record added to the node later is framed here, or
-/// missed in one place only.
+/// missed in one place only. The row argues why nobody has to see it, as
+/// [`Sealed::dropped`]'s does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a symbolic trial's run, kept or dropped as the trial decides"
 )]
-pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+pub fn trial<R>(words: &[u64], ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
+    let _ = ledger_row;
     crate::sym::trial(words, || {
         let (out, recorded) = detached(work);
         drop(recorded);

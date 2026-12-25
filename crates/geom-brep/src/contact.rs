@@ -1748,7 +1748,7 @@ fn unread_throughout<T: Decide>(
             open(Node::End(end)).is_some_and(|t| t.iter().any(|t| t.as_ref().is_err_and(straddles)))
         }) && (1..n).all(|i| open(Node::Inside(i, n)).is_some())
     })
-    .dropped("F78")
+    .dropped("F86")
 }
 
 /// **The crossing of every one of `pieces` as one decision**: each
@@ -1969,11 +1969,11 @@ pub(crate) fn decide_cover<T: Decide>(
         let mut open = Vec::new();
         for piece in round {
             let mut got =
-                geom_core::k_stats::sealed(|| classify(&piece, arms, faces, band)).dropped("F78");
+                geom_core::k_stats::sealed(|| classify(&piece, arms, faces, band)).dropped("F86");
             if matches!(got, PieceRead::Undecided(_)) {
                 let closing = ends(&piece).into_iter().flatten().find_map(|end| {
                     geom_core::k_stats::sealed(|| end_read(&piece, end, arms, faces, band))
-                        .dropped("F78")
+                        .dropped("F86")
                         .map(|read| PieceRead::Closing(end, read))
                 });
                 got = closing.unwrap_or(got);
@@ -2015,7 +2015,7 @@ pub(crate) fn decide_cover<T: Decide>(
             let norms = norm_bounds(p).ok()?;
             factors(p, arms, faces).iter().position(|f| {
                 matches!(
-                    geom_core::k_stats::sealed(|| factor_touch(f, norms, band)).dropped("F78"),
+                    geom_core::k_stats::sealed(|| factor_touch(f, norms, band)).dropped("F86"),
                     Ok(Magnitude::Zero)
                 )
             })
@@ -2033,7 +2033,7 @@ pub(crate) fn decide_cover<T: Decide>(
             let _decided = one.splice();
             return;
         }
-        let _undecided = one.dropped("F78");
+        let _undecided = one.dropped("F86");
         if let Some((p, got)) = read.first() {
             take(p, *got);
         }

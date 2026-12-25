@@ -9697,7 +9697,7 @@ fn placement_named<T: Decide>(placement: (T, T), band: Band) -> PcurveCheck {
     reason = "reader door, dropped: a refused envelope's terms, read again only to name the check"
 )]
 fn naming(read: impl FnOnce() -> PcurveCheck) -> PcurveCheck {
-    geom_core::k_stats::detached(read).0
+    geom_core::k_stats::sealed(read).dropped("F88")
 }
 
 /// Check 4's **fidelity** terms: the stored image `P` against the
