@@ -1136,39 +1136,43 @@ fn revalue_measured_web() {
 /// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
 ///
 /// Its steps turn on the period's marks as `boss_union`'s do
-/// ([`revalue_boss_union`]), and at each ε a few are left unread. The
-/// opaque ones are the same at every ε.
+/// ([`revalue_boss_union`]). Each operand's own finish then reads which
+/// wall and which side a point has, and two kinds of step are left:
+///
+/// - **a copy of an angle.** An arc's end stands on its period's mark to a
+///   last place, so one build names the angle a turn on from the other, and
+///   where a run is named from its other end the end's distance changes
+///   sign (`topo::RuledRegionRead::Read`, `topo::SolidPointRead::Read`,
+///   `topo::SideAtInfinityRead::Side`);
+/// - **a foot found by a search** (`F54`, `F69`, `geom_brep::SpanRead::On`).
+///   A foot has no form to re-value, so its steps are opaque, the same count
+///   at every ε; where the builds search in another order, those between are
+///   unread.
+///
+/// Read off both builds' steps at each ε: no margin whose form moves is one
+/// number in both, and an opaque step that is one number in both is the band,
+/// zero or a multiple of `π`.
 #[test]
 fn revalue_cut_cylinder() {
-    let opaque = |count| PerRow {
-        at_1e6: count,
-        at_1e9: count,
-        at_least: count,
+    let at = |at_1e6, at_1e9, at_least| PerRow {
+        at_1e6,
+        at_1e9,
+        at_least,
     };
+    let opaque = |count| at(count, count, count);
     holds(
         "cut_cylinder",
         Move::Apart,
         1302,
         Owes {
             left: &[
-                (
-                    "F54",
-                    PerRow {
-                        at_1e6: 8,
-                        at_1e9: 0,
-                        at_least: 0,
-                    },
-                    opaque(308),
-                ),
-                (
-                    "topo::SideAtInfinityRead::Side",
-                    PerRow {
-                        at_1e6: 0,
-                        at_1e9: 10,
-                        at_least: 13,
-                    },
-                    opaque(46),
-                ),
+                ("F38", at(0, 0, 0), opaque(8)),
+                ("F54", at(45, 2, 11), opaque(2515)),
+                ("F69", at(7, 0, 1), opaque(246)),
+                ("geom_brep::SpanRead::On", at(53, 0, 19), opaque(1221)),
+                ("topo::RuledRegionRead::Read", at(194, 310, 440), opaque(0)),
+                ("topo::SideAtInfinityRead::Side", at(0, 10, 13), opaque(46)),
+                ("topo::SolidPointRead::Read", at(54, 92, 130), opaque(212)),
             ],
             ..Owes::default()
         },

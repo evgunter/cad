@@ -1517,7 +1517,11 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 538, 2055), "the full washer");
-    assert_eq!(washer_counts(false), (true, 1033, 2189), "the partial washer");
+    assert_eq!(
+        washer_counts(false),
+        (true, 1033, 2189),
+        "the partial washer"
+    );
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
