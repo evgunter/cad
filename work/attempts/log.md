@@ -582,3 +582,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The torus ring counts are not ours**: the ladders lane traced them to BOXFINISH's PR 11011, by a build at each merge and a histogram by predicate. BOXFINISH is told on that PR (its session took no message); the tables go into main's row with PR 11053.
 - **PR 11053**: the second review's findings are cured or filed; 0 false certificates of 211,320 in the nested draw. The push follows.
 - **PR 11030** waits for a timing of one slow row against its base; PR 10503's check on held values is the likely cause, mended on `attempts/kept-checked-once`.
+
+2026-12-25, 18:16Z
+
+- **PR 11050's two reviews** (rows on `attempts/review-strayed-a` and `-b`): both NOT-MERGEABLE-AS-IS, on one finding of both. The cure loses no meeting in either's draws. But an edge that ends on an interior corner of a creased spline is refused now, always, unless the corner lies at a dyadic parameter; main answers it. The cure asked for is that a piece is cut at the crease's knot. One review found a fault that main has alike: a box joins two span ends that a member keeps apart, and certifies; it gets a P1 row. The fix pass is out; its changed logic gets one more review.
+- **PR 11182**, the check once per held value, is read and taken; it merges on its hosted run.
