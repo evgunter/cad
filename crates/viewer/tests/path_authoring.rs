@@ -29,7 +29,7 @@ use pncad::profile::{
 };
 use viewer::props::Notation;
 use viewer::session::{DocSession, SessionOp};
-use viewer::sketch::{self, LoopEnd, PreviewError, admits_at, preview};
+use viewer::sketch::{self, LoopEnd, PreviewError, ReadAs, admits_at, preview};
 
 /// The flattening tolerance the rows read at — a tenth of a
 /// millimetre, fine enough that a circle's points land on it to well
@@ -195,6 +195,7 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
                 state: TipState::PlainPoint,
                 verb: Some(Verb::Tangent),
                 after: Some(Verb::At),
+                read: ReadAs::Loops,
             }
         ),
         "{refusal}",
@@ -314,6 +315,7 @@ fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
                 state: TipState::DirectedPlain,
                 verb: None,
                 after: Some(Verb::Angle),
+                read: ReadAs::Loops,
             }
         ),
         "{refusal}",
@@ -594,7 +596,7 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     assert!(
         matches!(
             &refusal,
-            PreviewError::Geometry { loop_: 0, step: 2, kind: PathErrorKind::FilletArcFlattenedInStorage, rendered }
+            PreviewError::Geometry { loop_: 0, step: 2, kind: PathErrorKind::FilletArcFlattenedInStorage, read: ReadAs::Loops, rendered }
                 if rendered.to_string().starts_with(
                     "step 2's fillet, not stored at the close: "
                 )
@@ -762,7 +764,8 @@ fn an_arc_whose_radius_is_not_a_number_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 0
+                vertex: 0,
+                ..
             }
         ),
         "{refusal}",
@@ -860,6 +863,7 @@ fn an_undrawable_arcs_refusal_says_which_vertex_and_why() {
     let refusal = PreviewError::Unflattenable {
         loop_: 2,
         vertex: 7,
+        read: sketch::ReadAs::Loops,
     };
     let sentence = refusal.to_string();
     assert!(sentence.contains("loop 2"), "{sentence}");
@@ -903,7 +907,8 @@ fn a_vertex_past_the_exponent_range_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",
@@ -1044,7 +1049,8 @@ fn a_vertexs_second_coordinate_is_asked_the_question_too() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",

@@ -721,7 +721,7 @@ impl SlotId {
     /// holding any slot of a node asks [`crate::Doc::slot_dimension`].
     pub fn expr_dimension(self) -> Dimension {
         self.dimension()
-            .unwrap_or_else(|| unreachable!("{self} is a slot whose address fixes no dimension"))
+            .unwrap_or_else(|| unreachable!("{self:?} is a slot whose address fixes no dimension"))
     }
 
     /// **Spec D6's slot rule over ONE address and one candidate
@@ -736,12 +736,14 @@ impl SlotId {
     /// pair rather than a node.
     pub(crate) fn dimension_fault<L: crate::expr::LeafSet>(
         self,
+        read: profile::ReadAs,
         expr: &crate::expr::ExprTree<L>,
     ) -> Option<SlotDimensionFault> {
         // A lone `0` stands at every slot's dimension (VR6).
         let refused = self != Self::Bound && self.dimension() != Some(expr.dim());
         (refused && !expr.is_zero()).then(|| SlotDimensionFault {
             slot: self,
+            read,
             expected: self.kind(),
             found: expr.dim(),
         })
@@ -762,7 +764,11 @@ impl SlotId {
     /// slot reads as its address plus its role. A panel that spelled these
     /// itself would be a second naming of the vocabulary, drifting from
     /// it silently.
-    pub fn label(self) -> String {
+    ///
+    /// A step's argument is said as one of a program read as `read`: a
+    /// path's by its step alone. [`Node::slot_label`] says it as its node
+    /// does.
+    pub fn label(self, read: profile::ReadAs) -> String {
         match self {
             Self::Distance => "distance".to_owned(),
             Self::Radius => "radius".to_owned(),
@@ -784,7 +790,7 @@ impl SlotId {
                 format!("{} index {}", seat.label(), crate::operand::ordinal(k))
             }
             Self::Profile { loop_, step, arg } => {
-                format!("loop {loop_} step {step} · {}", arg.label())
+                format!("{} · {}", read.step_at(loop_, step), arg.label())
             }
             Self::StationSlide { section, step } => station_move("slide", section, step),
             Self::StationSpin { section, step } => station_move("spin", section, step),
@@ -811,12 +817,6 @@ impl SlotId {
             Self::Operand(seat) => seat.agree(one, many),
             _ => one,
         }
-    }
-}
-
-impl core::fmt::Display for SlotId {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&self.label())
     }
 }
 
@@ -1499,6 +1499,8 @@ impl core::fmt::Display for ListFault {
 pub(crate) struct SlotDimensionFault {
     /// The offending slot.
     pub slot: SlotId,
+    /// What the node's steps are read as, which the slot is said by.
+    pub read: profile::ReadAs,
     /// The kind the address fixes: a scalar slot's dimension, or an
     /// operand's kind, which no expression has.
     pub expected: crate::SlotKind,
@@ -1510,6 +1512,7 @@ impl core::fmt::Display for SlotDimensionFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
             slot,
+            read,
             expected,
             found,
         } = self;
@@ -1517,14 +1520,14 @@ impl core::fmt::Display for SlotDimensionFault {
             crate::SlotKind::Is(kind) if let Some(dim) = kind.dimension() => write!(
                 f,
                 "slot {} needs {} {dim} expression, got {} {found}",
-                slot.label(),
+                slot.label(*read),
                 dim.article(),
                 found.article()
             ),
             _ => write!(
                 f,
                 "slot {} reads {expected}, not {} {found} expression",
-                slot.label(),
+                slot.label(*read),
                 found.article()
             ),
         }
@@ -2329,11 +2332,22 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
+    /// **What this node's steps are read as**, `None` for a node that is
+    /// written in none: the one place that says which nodes are.
+    pub fn read_as(&self) -> Option<profile::ReadAs> {
+        match self {
+            Node::Profile(_) => Some(profile::ReadAs::Loops),
+            Node::Path(_) => Some(profile::ReadAs::Path),
+            _ => None,
+        }
+    }
+
     /// **A slot's name on this node**: [`SlotId::label`], except where
     /// the address does not carry what a person calls it: a value's
     /// number is named by the freedom it sets
     /// ([`crate::mate::Coord::value_label`]), and a loft station's by
-    /// its move ([`station_label`]).
+    /// its move ([`station_label`]). A path's step is of no loop
+    /// ([`SlotId::label`]).
     pub fn slot_label(&self, slot: SlotId) -> String {
         if let (
             SlotId::StationSlide { section, step } | SlotId::StationSpin { section, step },
@@ -2351,7 +2365,7 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         ) = (slot, self)
             && bounds.shape() != crate::measure::BoundShape::Within
         {
-            return SlotId::Bound.label();
+            return SlotId::Bound.label(profile::ReadAs::default());
         }
         let value = match slot {
             SlotId::ValueSlide { constraint } | SlotId::ValueSpin { constraint } => {
@@ -2363,7 +2377,8 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             }
             _ => None,
         };
-        value.map_or_else(|| slot.label(), |value| value.coord.value_label())
+        let read = self.read_as().unwrap_or_default();
+        value.map_or_else(|| slot.label(read), |value| value.coord.value_label())
     }
 
     /// The expression in a named slot, `None` if this node type does
@@ -2803,7 +2818,7 @@ where
     pub(crate) fn formula_dimension_fault(&self) -> Option<SlotDimensionFault> {
         self.rows()
             .into_iter()
-            .find_map(|(slot, expr)| slot.dimension_fault(expr))
+            .find_map(|(slot, expr)| slot.dimension_fault(self.read_as().unwrap_or_default(), expr))
     }
 }
 

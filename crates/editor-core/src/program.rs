@@ -1546,7 +1546,8 @@ impl crate::Say for ProgramRefusal {
                 write!(
                     f,
                     "a program expression failed to resolve at slot {}",
-                    slot.label()
+                    // The program alone does not say whose it is.
+                    slot.label(profile::ReadAs::Loops)
                 )
             }
             Self::Transition {
@@ -1640,7 +1641,8 @@ pub enum StraySeat {
 impl core::fmt::Display for StraySeat {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Slot(slot) => write!(f, "slot {}", slot.label()),
+            // Only a profile's program holds a block.
+            Self::Slot(slot) => write!(f, "slot {}", slot.label(profile::ReadAs::Loops)),
             Self::Operand(crate::OperandSlot::Frame) => f.write_str("the frame it is drawn on"),
             Self::Operand(crate::OperandSlot::Traced(i)) => write!(f, "traced face {i}"),
             Self::Operand(other) => write!(f, "the read at {other}"),
@@ -1667,7 +1669,7 @@ pub(crate) fn write_lattice(
         state,
         verb,
         after: None,
-        path: false,
+        read: profile::ReadAs::Loops,
     };
     write!(
         f,
@@ -2835,7 +2837,10 @@ impl From<(SlotId, EvalError)> for ProgramResolveFault {
 impl core::fmt::Display for ProgramResolveFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Expr { slot, source } => write!(f, "slot {}: {source}", slot.label()),
+            // The program alone does not say whose it is.
+            Self::Expr { slot, source } => {
+                write!(f, "slot {}: {source}", slot.label(profile::ReadAs::Loops))
+            }
             Self::Trace(refusal) => write!(f, "{refusal}"),
             Self::Unlisted { loop_, index } => write!(
                 f,
@@ -2925,34 +2930,36 @@ impl LoopProgram {
         }
     }
 
-    /// **Where this loop is, as far as it resolves at `env`**: a whole
-    /// loop's centre, or a chain's start
-    /// ([`profile::path::prefix::loop_anchor`] of the steps that resolve
-    /// before the first that does not, or that is found from the pen);
-    /// `None` where that place does not
-    /// resolve, and for a block, which lists no members here.
-    pub(crate) fn anchor_at(
-        &self,
-        env: &VarEnv<f64>,
-        loop_: u32,
-    ) -> Option<geom_core::Point2<f64>> {
+    /// **This loop as far as it resolves at `env`** ([`LoopShort`]): a
+    /// whole loop's centre, or a chain's steps before the first that does
+    /// not resolve or that is found from the pen, and its start
+    /// ([`profile::path::prefix::loop_anchor`]). Nothing for a block,
+    /// which lists no members here.
+    pub(crate) fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
         let centre = |centre: &[VarId; 2]| res_point(centre, &leaf(self.rows(), env, loop_)).ok();
         match self {
             LoopProgram::Circle { centre: at, .. }
             | LoopProgram::CircleSplit { centre: at, .. }
             | LoopProgram::Ellipse { centre: at, .. }
-            | LoopProgram::Rectangle { centre: at, .. } => centre(at),
+            | LoopProgram::Rectangle { centre: at, .. } => LoopShort {
+                steps: Vec::new(),
+                anchor: centre(at),
+            },
             LoopProgram::Chain(steps) => {
                 // A step found from the pen resolves only through the
-                // trace walk (`crate::trace`), and is no anchor: the steps
-                // before it are read.
-                let resolved: Vec<Step<f64>> = (steps.iter().enumerate())
+                // trace walk (`crate::trace`): the steps before it are
+                // read.
+                let steps: Vec<Step<f64>> = (steps.iter().enumerate())
                     .take_while(|(_, step)| !crate::trace::step_runs_from_the_pen(step))
                     .map_while(|(i, step)| res_chain_step(step, env, loop_, program_index(i)).ok())
                     .collect();
-                profile::path::prefix::loop_anchor(&resolved)
+                let anchor = profile::path::prefix::loop_anchor(&steps);
+                LoopShort { steps, anchor }
             }
-            LoopProgram::Each { .. } => None,
+            LoopProgram::Each { .. } => LoopShort {
+                steps: Vec::new(),
+                anchor: None,
+            },
         }
     }
 
@@ -3143,9 +3150,17 @@ fn resolve_loops_with<
 
 /// **One loop of a profile resolved on its own**
 /// ([`ProfileProgram::resolve_each_loop_with`]): a kernel loop's steps,
-/// or for a written loop that did not resolve, where it is as far as it
-/// does ([`LoopProgram::anchor_at`]).
-pub(crate) type LoopResolved = Result<Vec<Step<f64>>, Option<geom_core::Point2<f64>>>;
+/// or a written loop that did not resolve, as far as it does.
+pub(crate) type LoopResolved = Result<Vec<Step<f64>>, LoopShort>;
+
+/// **A written loop as far as it resolves**
+/// ([`LoopProgram::resolved_short`]).
+pub(crate) struct LoopShort {
+    /// A chain's steps before the one that stops it.
+    pub steps: Vec<Step<f64>>,
+    /// Where the loop is, where that resolves.
+    pub anchor: Option<geom_core::Point2<f64>>,
+}
 
 /// Per written loop, the index it repeats over where it is a block;
 /// empty where none is ([`WrittenAt::block`]).
@@ -3285,10 +3300,10 @@ impl ProfileProgram {
     /// **Each written loop resolved on its own** at `env`, as
     /// [`Self::resolve_with`] resolves it, in order: each kernel loop of
     /// a loop that resolves, and for a loop that does not one `Err` in
-    /// their place, holding where it is as far as it resolves
-    /// ([`LoopProgram::anchor_at`]). What a profile refused at resolve
+    /// their place, holding it as far as it resolves
+    /// ([`LoopProgram::resolved_short`]). What a profile refused at resolve
     /// still writes (`crate::eval::WrittenLoops`): the loops that read no
-    /// failing expression, and the place of the one that does.
+    /// failing expression, and the steps before it of the one that does.
     pub(crate) fn resolve_each_loop_with(
         &self,
         env: &VarEnv<f64>,
@@ -3316,7 +3331,7 @@ impl ProfileProgram {
             };
             match drawn {
                 Some(steps) => out.extend(steps.into_iter().map(Ok)),
-                None => out.push(Err(lp.anchor_at(env, loop_))),
+                None => out.push(Err(lp.resolved_short(env, loop_))),
             }
         }
         out

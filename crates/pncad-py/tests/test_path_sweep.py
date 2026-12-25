@@ -91,7 +91,7 @@ class TestPathSweep(unittest.TestCase):
         self.assertEqual((err.place.variant, err.place.index), ("leg", 1))
 
     def test_a_section_across_an_arcs_axis_refuses_at_the_arc(self):
-        """The kernel's own refusal, placed on the drawn leg it names."""
+        """An arc too tight for the section, placed on the drawn leg it names."""
         doc = Doc()
         path = (
             Open.at((0 * m, 0 * m))
@@ -105,7 +105,7 @@ class TestPathSweep(unittest.TestCase):
         with self.assertRaises(EvaluationError) as refused:
             evaluate(doc).value(body)
         err = refused.exception
-        self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "crosses_axis"))
+        self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "bend"))
         self.assertEqual((err.place.variant, err.place.index), ("leg", 1))
 
     def test_a_refusal_with_no_path_has_no_place(self):

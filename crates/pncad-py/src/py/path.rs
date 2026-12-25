@@ -374,9 +374,9 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
     use d::NodeErrorKind as K;
     match kind {
         K::PathSweep(refusal) => match refusal {
-            d::PathSweepRefusal::Cusp { leg } | d::PathSweepRefusal::EllipseLeg { leg } => {
-                Some(d::PathPlace::Leg { leg: *leg })
-            }
+            d::PathSweepRefusal::Cusp { leg }
+            | d::PathSweepRefusal::EllipseLeg { leg }
+            | d::PathSweepRefusal::Bend { leg, .. } => Some(d::PathPlace::Leg { leg: *leg }),
             d::PathSweepRefusal::Corner { after, .. } => {
                 Some(d::PathPlace::CornerAfter { after: *after })
             }
