@@ -20,6 +20,6 @@ its spans only where that fails, a step whose control polygon runs forward
 along the chord needs no more than its sum, and the fine crossing is read
 only where it is asked.
 
-**To try.** The heading of a stretch reads both surfaces' gradients over a
-box that limb 3's tube has already enclosed. Handing that enclosure on
-would save the second reading.
+**To try**, not checked: whether the tube's own boxes already enclose the
+gradients that a stretch's heading reads again, so that the enclosure can be
+handed on.
