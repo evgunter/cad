@@ -263,7 +263,7 @@ fn a_join_off_its_surfaces_still_refuses() {
     let text = text.replacen(torus, &moved, 1);
     match import(&text) {
         Err(StepImportError::Interpretation {
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         }) => {
             assert_eq!(
