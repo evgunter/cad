@@ -758,6 +758,13 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/uneven-weights/rim_below_its_corner.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // -- tests/fixtures/flat-foot/ -----------------------------------
+    // A prism whose rim touches a plate twice
+    // (`a_rim_that_comes_back_to_the_plate_is_never_sound`).
+    (
+        "tests/fixtures/flat-foot/rim_back_on_the_plate.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
     // -- tests/fixtures/retimed-seam/ --------------------------------
     // The nonuniform loft with one seam straight on a re-timed column
     // (`a_straight_seam_on_a_retimed_column_imports`).
