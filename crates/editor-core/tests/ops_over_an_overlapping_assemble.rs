@@ -739,6 +739,23 @@ fn a_curved_pair_is_undecided_at_the_door_that_made_it_and_nowhere_else() {
     );
 }
 
+/// **What a split could not read of each side is said over that side**: the
+/// rod and the block split across both, at z 1.5. The two caps of each side
+/// lie on one plane, one of them round, and are left undecided. Red where
+/// one side's are said over the other's output.
+#[test]
+fn each_side_of_a_split_says_what_its_own_gate_left_unread() {
+    let (doc, asm) = rod_and_block("rod-and-block-cut");
+    let (doc, cut) = split(doc, asm, [0.0, 0.0, 1.5], [0.0, 0.0, 1.0]);
+    let said = reported(&doc, cut, 0).unread;
+    let over = |port| {
+        let read = doc.output(cut, port).expect("the split's output");
+        let of = editor_core::FindingSubject::Census { read };
+        said.iter().filter(|(subject, _)| *subject == of).count()
+    };
+    assert_eq!([over(0), over(1)], [2, 2], "{said:?}");
+}
+
 /// **A meeting that no door read is still reported by the product**: the
 /// side below of the crossed bars' split, cut whole by a tool through `y`
 /// alone, is a Boolean's result, whose door reads no piece of it against

@@ -440,4 +440,100 @@ mod rows {
         want.sort_unstable();
         assert_eq!(said, want);
     }
+
+    /// **An edge or a vertex keeps its material only where every face round
+    /// it stays round it, and no other joins them.** One corner of a brick,
+    /// held where it was, over a body whose three faces there are stated
+    /// otherwise. Red on either half read alone.
+    #[test]
+    fn a_corner_that_lost_a_face_or_gained_one_is_made() {
+        let (body, solids) = bricks(1);
+        let (corner, _) = body.vertices().next().unwrap();
+        let round = body.faces_of_vertex(corner).unwrap();
+        let [_, second, third] = round[..] else {
+            panic!("three faces round a brick's corner: {round:?}");
+        };
+        let all = body.faces_of_solid(solids[0]).unwrap();
+        let away = *all.iter().find(|f| !round.contains(f)).unwrap();
+        let held = |f, by: &[FaceKey]| {
+            let by = Holders::of(by.iter().copied().map(Cell::Face)).unwrap();
+            move |lineage: Lineage| lineage.with(Cell::Face(f), Fate::Held(by)).unwrap()
+        };
+        let made = |lineage| MadeCells::of(&body, &lineage, &body).made(Cell::Vertex(corner));
+        assert!(!made(Lineage::new()), "the premise: carried as it stands");
+        // The third face went elsewhere, and the second covers its place.
+        let lost = held(second, &[second, third])(Lineage::new());
+        assert!(made(held(third, &[away])(lost)), "a face round it left");
+        // The third face is held by the second, and another took its place.
+        assert!(
+            made(held(third, &[second])(Lineage::new())),
+            "a face that was not round it is"
+        );
+    }
+
+    /// Every cell of `body` made, and each solid descended from `from`'s
+    /// operand solids.
+    fn all_made(from: &[(SolidKey, &[SolidKey])]) -> crate::Made {
+        let descent = from
+            .iter()
+            .map(|&(s, of)| (s, of.iter().copied().collect()));
+        crate::Made {
+            cells: Some(MadeCells {
+                carried: std::sync::Arc::default(),
+                descent: std::sync::Arc::new(descent.collect()),
+            }),
+            rows_before: 0,
+        }
+    }
+
+    /// What the gate reads of `body`, every cell of it made.
+    fn read(body: Body<f64>, made: &crate::Made) -> crate::MadeRead {
+        crate::AtRestBody::validate_made(crate::finish::Built::of(body), made, Tol::witness())
+            .unwrap()
+            .read
+    }
+
+    /// **A made touch whose sides do not read is said undecided**: a wedge
+    /// stands on a base along its edge, and one of its walls leaves the
+    /// base's top by an angle in the band, so which side of the top it goes
+    /// to is not decided. Red where such a touch is dropped with the old
+    /// overlaps.
+    #[test]
+    fn a_made_touch_whose_sides_do_not_read_is_undecided() {
+        let tol = Tol::witness();
+        let prism =
+            |ring: &[(f64, f64)]| crate::test_support::prism_z::<f64>(ring, 0.0, 1.0, tol).body;
+        let wedge_on = |rise: f64| {
+            let mut body = prism(&[(0.0, 0.0), (3.0, 0.0), (3.0, 1.0), (0.0, 1.0)]);
+            let wedge = prism(&[(1.0, 1.0), (2.0, 1.0 + rise), (1.0, 2.0)]);
+            crate::graft_disjoint_all_keyed(&mut body, &wedge).unwrap();
+            let solids: Vec<SolidKey> = body.solids().map(|(s, _)| s).collect();
+            let made = all_made(&[(solids[0], &solids[..1]), (solids[1], &solids[1..])]);
+            read(body, &made)
+        };
+        let clear = wedge_on(0.5);
+        assert!(clear.unread.is_empty(), "the premise: {:?}", clear.unread);
+        assert!(!clear.rows.is_empty(), "the premise: the edge rests");
+        let in_band = wedge_on(3.0 * tol.eps());
+        let edge = |x| matches!(x, crate::EntityId::Edge(_));
+        assert!(
+            in_band.unread.iter().any(|finding| matches!(
+                finding,
+                crate::ValidationError::CensusUndecidable { a, .. } if edge(*a)
+            )),
+            "{:?}",
+            in_band.unread
+        );
+    }
+
+    /// **The gate says a solid of no descent**, which none of its reads
+    /// covers.
+    #[test]
+    fn the_gate_says_a_solid_of_no_descent() {
+        let (body, solids) = bricks(2);
+        let made = all_made(&[(solids[0], &solids[..1]), (solids[1], &[])]);
+        let said = made.cells.as_ref().unwrap().undescended();
+        assert_eq!(said.len(), 1);
+        assert_eq!(read(body, &made).unread, said);
+    }
 }

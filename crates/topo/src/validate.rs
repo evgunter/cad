@@ -13629,10 +13629,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// A deciding door's gate raises the meetings tier 3 finds that its
 /// records do not state, and refuses them unrecorded: two edges leaving a
 /// vertex along one carrier, and a planar face's boundary touching itself.
-/// It searches for no other
+/// The gate of a door that reads what it made searches the cells it made
+/// too, against the operand's other pieces
+/// ([`crate::AtRestPolicy::finish_made`]), and records what it finds there.
+/// No other meeting is searched for
 /// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`),
-/// so tier 3′ here is tier 3′ over what the body holds and those
-/// meetings and, at a `⊔`, between its arrivals.
+/// so tier 3′ here is tier 3′ over what the body holds, those meetings and
+/// the made cells' and, at a `⊔`, between its arrivals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
     /// **Tier 3.** The body holds no record the census confirmed

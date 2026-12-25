@@ -2147,9 +2147,8 @@ fn gather_into<T: Decide + AtRestPolicy>(
     // door's (D10 `[assertions]`): a `⊔`'s pieces were censused at its
     // own door, and an instance's copy at its part's. The kernel's
     // census has no group scope, so it still computes such a meeting;
-    // this door discards what it found there.
-    // Which of an arrival's meetings its doors decided is the one reading of
-    // `DecidedPairs`.
+    // this door discards what it found there. `DecidedPairs` reads which
+    // of an arrival's meetings its doors decided.
     let decided: Vec<DecidedPairs> = grafted
         .iter()
         .map(|(source, _)| DecidedPairs::of(source.censused, &source.body))

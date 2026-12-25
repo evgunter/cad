@@ -2456,17 +2456,9 @@ pub(crate) fn name_rows(
                         )
                     }),
                 };
-                let key = match cell {
-                    topo::Cell::Vertex(v) => EntityKey::Vertex(v),
-                    topo::Cell::Edge(e) => EntityKey::Edge(e),
-                    topo::Cell::Face(f) => EntityKey::Face(f),
-                };
-                let name =
-                    table
-                        .name_of(&EntityRef { body: 0, key })
-                        .ok_or(NamingError::Emission {
-                            what: ROW_CELL_NOT_IN_TABLE,
-                        })?;
+                let name = cell_name(table, cell).ok_or(NamingError::Emission {
+                    what: ROW_CELL_NOT_IN_TABLE,
+                })?;
                 Ok(NamedCell::Entity {
                     input: node,
                     name: name.clone(),
