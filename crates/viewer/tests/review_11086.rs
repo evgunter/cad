@@ -624,6 +624,17 @@ fn p5_a_second_face_that_the_part_should_stand_against() {
 }
 
 fn bolt_and_plate() -> Scene {
+    bolt_headed(false, 0.0)
+}
+
+/// The bolt revolved about its axis read one way or the other, off to a side.
+fn bolt_headed(down: bool, x: f64) -> Scene {
+    let turn = Formula::turn_over(4).unwrap();
+    let turn = if down {
+        Formula::neg(turn).unwrap()
+    } else {
+        turn
+    };
     let tol = Tol::witness();
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("bolt", tol);
     let mut bodies = [RecipeNodeId::WORLD; 2];
@@ -650,22 +661,17 @@ fn bolt_and_plate() -> Scene {
     (doc, bodies[0], copies[0]) = (d, b, c);
     // The head drawn at the foot, the shank up from it.
     let half = Node::Profile(crate::fixture::desc(vec![vec![
-        (0.0, 0.0),
-        (0.008, 0.0),
-        (0.008, 0.005),
-        (0.004, 0.005),
-        (0.004, 0.025),
-        (0.0, 0.025),
+        (0.0 + x, 0.0),
+        (0.008 + x, 0.0),
+        (0.008 + x, 0.005),
+        (0.004 + x, 0.005),
+        (0.004 + x, 0.025),
+        (0.0 + x, 0.025),
     ]]));
     let (d, p) = viewer::test_support::inserted(&doc, half, tol);
     let (d, b) = viewer::test_support::inserted(
         &d,
-        crate::fixture::revolve_about(
-            p,
-            (0.0, 0.0),
-            Formula::turn_over(4).unwrap(),
-            Formula::turn_over(1).unwrap(),
-        ),
+        crate::fixture::revolve_about(p, (x, 0.0), turn, Formula::turn_over(1).unwrap()),
         tol,
     );
     let (d, c) = viewer::test_support::placed_read(&d, Operand::output(b, 0), tol);
@@ -748,9 +754,12 @@ fn p7_saved_for_the_driver() {
         ("blocks", Scene::blocks()),
         ("bolt", bolt_and_plate()),
         ("tubes", Scene::tubes()),
+        ("bolt-up", bolt_headed(false, 0.05)),
+        ("bolt-down", bolt_headed(true, 0.05)),
     ] {
+        std::fs::create_dir_all(std::path::Path::new(&dir).join(name)).unwrap();
         let saved = scene.session.perform(SessionOp::Save(
-            std::path::Path::new(&dir).join(format!("{name}.pncad")),
+            std::path::Path::new(&dir).join(name).join("doc.pncad"),
         ));
         assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
     }
@@ -1123,5 +1132,103 @@ fn p13_a_mate_replaced_by_one_on_the_other_face() {
             tool.pending().map(ToString::to_string),
             feet(&scene)
         );
+    }
+}
+
+/// The bolt's under-head rim on the hole's top rim, its axis run each way.
+#[test]
+fn p14_a_bolt_whose_axis_runs_the_other_way() {
+    for down in [false, true] {
+        let mut scene = bolt_headed(down, 0.0);
+        let rim = |scene: &Scene, body: usize, at: [f64; 3]| -> MatePick {
+            let (_, ev) = scene.session.landed_pair().unwrap();
+            let of =
+                viewer::marks::named_at(ev, viewer::nodes::DrawnBody::new(scene.copies[body], 0))
+                    .unwrap();
+            let name = pncad::select::all_edges(ev, of).into_iter().find(|name| {
+                let ends = pncad::select::boundary_corners(ev, of, &[], name).unwrap();
+                let small = ends.iter().flat_map(|e| &e.ends).all(|(_, p)| ((p.x * p.x + p.y * p.y + p.z * p.z) - (at[1].powi(2) + at[2].powi(2) + 0.004f64.powi(2))).abs() < 1e-9);
+                small && matches!(pncad::select::entity_pose(ev, of, name, VarKind::Pivot, scene.session.tol()), Ok(Ok(Some(PoseValue::Pivot { point, .. }))) if (point - Point3::from_array(at)).norm() < 1e-9)
+            }).unwrap();
+            scene.edge(body, name)
+        };
+        let picks = vec![
+            rim(&scene, RIGHT, [0.0, 0.005, 0.0]),
+            rim(&scene, LEFT, [0.0, 0.0, 0.01]),
+        ];
+        let mut tool = scene.picked(VarKind::Pivot, picks);
+        let ok = scene.offered(&mut tool);
+        let at = |y: f64| scene.stands().transform_point(Point3::new(0.0, y, 0.0)).z;
+        eprintln!(
+            "p14 axis reversed {down}: landed {ok}: head top z {:.3} under the head {:.3} tip {:.3} (the plate fills 0 to 0.01)",
+            at(0.0),
+            at(0.005),
+            at(0.025)
+        );
+    }
+}
+
+/// Where the hole and the bolt are cut and joined by combines.
+fn combined(cut_hole: bool, joined_bolt: bool, x: f64) -> Scene {
+    use viewer::test_support::{inserted, placed_read, rectangle_loop};
+    let tol = Tol::witness();
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("combined", tol);
+    let body = |doc: &Doc<ProfileProgram>, loops: Vec<LoopProgram<Formula>>, h: f64| {
+        let (d, p) = inserted(doc, Node::Profile(ProfileProgram { loops, ids: Vec::new(), on: None }), tol);
+        inserted(&d, Node::Extrude { profile: p.into(), distance: len(h), slide: pncad::document::straight() }, tol)
+    };
+    let disc = |x: f64, r| LoopProgram::circle(x, 0.0, r).unwrap();
+    let square = rectangle_loop([-0.025, -0.025], 0.05, 0.05);
+    let (doc, plate) = if cut_hole {
+        let (d, slab) = body(&doc, vec![square], 0.01);
+        let (d, drill) = body(&d, vec![disc(0.0, 0.004)], 0.03);
+        let (d, drill) = crate::fixture::slid(d, slab, drill, [0.0, 0.0, -0.01]);
+        inserted(&d, Node::Subtract { from: Operand::output(slab, 0).into(), tool: Operand::output(drill, 0).into() }, tol)
+    } else {
+        body(&doc, vec![square, disc(0.0, 0.004)], 0.01)
+    };
+    let (doc, on_plate) = placed_read(&doc, Operand::output(plate, 0), tol);
+    let (doc, bolt) = if joined_bolt {
+        let (d, head) = body(&doc, vec![disc(x, 0.008)], 0.005);
+        let (d, shank) = body(&d, vec![disc(x, 0.004)], 0.022);
+        let (d, shank) = crate::fixture::slid(d, head, shank, [0.0, 0.0, 0.003]);
+        inserted(&d, Node::Union { members: pncad::document::Bodies::spelled(vec![Operand::output(head, 0).into(), Operand::output(shank, 0).into()]) }, tol)
+    } else {
+        // A pin: the shank alone, its foot's rim.
+        body(&doc, vec![disc(x, 0.004)], 0.025)
+    };
+    let (doc, on_bolt) = placed_read(&doc, Operand::output(bolt, 0), tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    Scene { session, bodies: [plate, bolt], copies: [on_plate, on_bolt] }
+}
+
+#[test]
+fn p15_a_bolt_and_a_hole_made_by_combines() {
+    for (cut_hole, joined) in [(false, true), (true, true), (true, false), (false, false)] {
+        let mut scene = combined(cut_hole, joined, 0.0);
+        let rim = |scene: &Scene, body: usize, z: f64| -> (MatePick, f64) {
+            let (_, ev) = scene.session.landed_pair().unwrap();
+            let of = viewer::marks::named_at(ev, viewer::nodes::DrawnBody::new(scene.copies[body], 0)).unwrap();
+            pncad::select::all_edges(ev, of).into_iter().find_map(|name| {
+                let Ok(Ok(Some(PoseValue::Pivot { point, dir }))) = pncad::select::entity_pose(ev, of, &name, VarKind::Pivot, scene.session.tol()) else { return None };
+                let ends = pncad::select::boundary_corners(ev, of, &[], &name).unwrap();
+                let r = ends.iter().flat_map(|e| &e.ends).map(|(_, p)| p.x.hypot(p.y)).fold(0.0, f64::max);
+                ((point.z - z).abs() < 1e-9 && (r - 0.004).abs() < 1e-9).then(|| (scene.edge(body, name), dir.get().z))
+            }).unwrap()
+        };
+        let seat = if joined { 0.005 } else { 0.0 };
+        let ((b, bd), (h, hd)) = (rim(&scene, RIGHT, seat), rim(&scene, LEFT, 0.01));
+        let mut tool = scene.picked(VarKind::Pivot, vec![b, h]);
+        let ok = scene.offered(&mut tool);
+        let at = |z: f64| scene.stands().transform_point(Point3::new(0.0, 0.0, z)).z;
+        eprintln!("p15 hole cut {cut_hole} bolt joined {joined}: rims run {bd:+.0} and {hd:+.0}; landed {ok} {:?}; z of its foot {:.3} its seat {:.3} its tip {:.3} (the plate fills 0 to 0.01)", tool.pending().map(ToString::to_string), at(0.0), at(seat), at(0.025));
+        if let Ok(dir) = std::env::var("REVIEW_OUT") {
+            let mut scene = combined(cut_hole, joined, 0.05);
+            let dir = std::path::Path::new(&dir).join(format!("combined-{cut_hole}-{joined}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            let saved = scene.session.perform(SessionOp::Save(dir.join("doc.pncad")));
+            assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+        }
     }
 }
