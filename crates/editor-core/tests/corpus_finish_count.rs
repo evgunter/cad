@@ -113,5 +113,10 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// fewer (8 -> 7), and its checks, which build the document again at
 /// `Sym<f64>`, two more (5 -> 7): an extrusion and a revolve that no
 /// node there takes, which stopped at tier 2 at that scalar.
+/// Main's merges since moved both sides alike, unnamed
+/// (`work/green/main-red-the-seat-7-and-8-digests-and-the-corpuss-finish-count-at-45ca89f5.md`):
+/// main at `4e34dc8ad8` reads 360 and this 314, 46 fewer: die 114 -> 78,
+/// symmetric_plate 6 -> 4, one fewer in each of eleven more, and one more
+/// in kitchen_sink, axis_projection and blocks_on_one_floor.
 #[cfg(debug_assertions)]
-const PINNED: u64 = 318;
+const PINNED: u64 = 314;

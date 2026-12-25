@@ -282,6 +282,20 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// **An extrude holds two slides**, so each extrude of a profile that
 /// holds an arc is asked whether it leans: `ExtrusionRead::Obliquity`
 /// 2/0, proved, a straight extrude's slides being the constant zero.
+///
+/// **Every sweep finishes where it is built**: the tab's and its base's
+/// extrudes each finish at their own node at every scalar, where at a box
+/// scalar they stopped after tier 2 and only the result was finished. Each
+/// finish certifies again the edges and the chart rows its build has just
+/// certified, and reads its body whole: how its loops lie, where its faces
+/// meet, and which side its material is on. That is every
+/// rise in the table, and the block at its end but for what follows. Main
+/// had moved four of these counts already, by merges not named:
+/// `geom_brep::ChartClass::CylinderAxial` 12/0, `geom_brep::ContactRead::Crossing`
+/// 0/203 and `geom_brep::ContactRead::Touch` 0/116 were new, and of the six
+/// `geom_brep::WithinBandRead::SecondHarmonic` two were read numerically
+/// (6/0 -> 4/2, here 8/4). `profile::Gate::PathArcChord` is the profile's own,
+/// as on main.
 const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
     (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
@@ -293,11 +307,11 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::ArcSpan.erased(), [4, 6]),
     (editor_core::AssertionRead::Bound.erased(), [0, 1]),
     (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
-    (geom_brep::CertifyRead::EndpointEnd.erased(), [36, 0]),
-    (geom_brep::CertifyRead::EndpointStart.erased(), [36, 0]),
+    (geom_brep::CertifyRead::EndpointEnd.erased(), [54, 0]),
+    (geom_brep::CertifyRead::EndpointStart.erased(), [54, 0]),
     (profile::Gate::CarrierLineCircle.erased(), [0, 3]),
-    (geom_brep::CertifyRead::OnSurface1.erased(), [126, 18]),
-    (geom_brep::CertifyRead::OnSurface2.erased(), [126, 18]),
+    (geom_brep::CertifyRead::OnSurface1.erased(), [252, 36]),
+    (geom_brep::CertifyRead::OnSurface2.erased(), [252, 36]),
     (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
     (profile::Gate::ChordSide.erased(), [2, 12]),
     // Two of the four were theorems through the registered rim; the
@@ -309,30 +323,30 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // The extrude reads each of its 16 edges by its whole wedge, the
     // arm, the wedge and a corner's sign at 7 stations, where it read
     // the class at one witness: [0, 128] -> [0, 224], and the sign new.
-    (geom_brep::WedgeRead::Arm.erased(), [0, 224]),
-    (geom_brep::WedgeRead::Sign.erased(), [0, 112]),
-    (geom_brep::WedgeRead::Wedge.erased(), [0, 224]),
+    (geom_brep::WedgeRead::Arm.erased(), [0, 448]),
+    (geom_brep::WedgeRead::Sign.erased(), [0, 224]),
+    (geom_brep::WedgeRead::Wedge.erased(), [0, 448]),
     (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
     (sweep::ExtrusionRead::Obliquity.erased(), [2, 0]),
-    (geom_brep::IntervalSpan::Forward.erased(), [0, 36]),
-    (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
+    (geom_brep::IntervalSpan::Forward.erased(), [0, 54]),
+    (geom_brep::IntervalSpan::Winding.erased(), [0, 18]),
     (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),
     (profile::Gate::LineSpan.erased(), [2, 4]),
     (editor_core::mate::MateRead::ChartPole.erased(), [0, 1]),
     (profile::Gate::PathCircleRadius.erased(), [0, 1]),
     (profile::Gate::PathJunctionTurn.erased(), [0, 11]),
-    (geom::AzimuthCut::Chart.erased(), [0, 26]),
-    (geom_brep::ChartClass::Orientation.erased(), [0, 12]),
-    (geom_brep::PlacementRead::ChartPlacement.erased(), [0, 52]),
-    (geom_brep::ChartClass::RadialMoving.erased(), [10, 16]),
+    (geom::AzimuthCut::Chart.erased(), [0, 38]),
+    (geom_brep::ChartClass::Orientation.erased(), [0, 18]),
+    (geom_brep::PlacementRead::ChartPlacement.erased(), [0, 76]),
+    (geom_brep::ChartClass::RadialMoving.erased(), [14, 24]),
     // PCERT E1c (every mint reads incidence first, PR 5889):
     // one read per carrier, the twin re-read gone: [24, 6] -> [16, 4]
     // and [28, 6] -> [20, 4].
-    (geom_brep::ChartIncidence::Cylinder.erased(), [8, 4]),
-    (geom_brep::EnvelopeRead::Envelope.erased(), [8, 4]),
-    (geom_brep::PcurveInterval::Forward.erased(), [0, 12]),
-    (geom_brep::ChartIncidence::Line.erased(), [10, 4]),
-    (topo::PcurveJointRead::Branch.erased(), [0, 25]),
+    (geom_brep::ChartIncidence::Cylinder.erased(), [12, 6]),
+    (geom_brep::EnvelopeRead::Envelope.erased(), [16, 8]),
+    (geom_brep::PcurveInterval::Forward.erased(), [0, 24]),
+    (geom_brep::ChartIncidence::Line.erased(), [34, 6]),
+    (topo::PcurveJointRead::Branch.erased(), [0, 50]),
     (geom_brep::EnvelopeRead::MapResidual.erased(), [18, 0]),
     // The direction mint asks each of its three straight sides' chords
     // whether a component is zero as an expression (no decision) and
@@ -346,8 +360,8 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // (`topo::session_box_at`, PR 7088: the door that places a copy asks
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
-    (geom_brep::SessionBoxRead::Reach.erased(), [0, 37]),
-    (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 46]),
+    (geom_brep::SessionBoxRead::Reach.erased(), [0, 57]),
+    (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 92]),
     (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
     (sweep::CosurfaceRead::SidePlanes.erased(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
@@ -364,15 +378,15 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // answer twelve of them first (below): 28/4 -> 18/2. The eighteen are
     // lines against planes, asked at their two ends instead, each end a
     // theorem: 18/2 -> 0/2, and `geom_brep::WithinBandRead::LineEnd` 36/0.
-    (geom_brep::SectionLimbRead::HullSup.erased(), [0, 2]),
-    (geom_brep::WithinBandRead::LineEnd.erased(), [36, 0]),
+    (geom_brep::SectionLimbRead::HullSup.erased(), [0, 4]),
+    (geom_brep::WithinBandRead::LineEnd.erased(), [72, 0]),
     // ONEHOME (`mate::solve::admitted` removed: a placement composed as
     // motions decides no rigidity margin): the placement's seven
     // `transform_rigid_*` margins, [1, 0] each at this scalar, log no row.
     (profile::Gate::VertexSeparation.erased(), [0, 12]),
-    (geom_brep::CertifyRead::WitnessAtMid.erased(), [16, 0]),
-    (geom_brep::CertifyRead::WitnessOnSurface1.erased(), [14, 2]),
-    (geom_brep::CertifyRead::WitnessOnSurface2.erased(), [14, 2]),
+    (geom_brep::CertifyRead::WitnessAtMid.erased(), [32, 0]),
+    (geom_brep::CertifyRead::WitnessOnSurface1.erased(), [28, 4]),
+    (geom_brep::CertifyRead::WitnessOnSurface2.erased(), [28, 4]),
     // The within-band reader (`[ev]` PR 7898) reads an Intersection
     // carrier's rims before limb 2: its closed forms answer the six
     // plane sections (`within_band_plane_*`) and the six cylinder rims
@@ -380,12 +394,78 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // `_constant`), so those twelve read no `geom_brep::SectionLimbRead::HullSup`.
     // The rims' first-harmonic constant (`geom_brep::WithinBandRead::Constant`, two a
     // rim) and its noise are numeric at the shipped rules.
-    (geom_brep::WithinBandRead::Coaxial.erased(), [6, 0]),
-    (geom_brep::WithinBandRead::Constant.erased(), [0, 12]),
-    (geom_brep::WithinBandRead::Noise.erased(), [0, 6]),
-    (geom_brep::WithinBandRead::PlaneOffset.erased(), [12, 0]),
-    (geom_brep::WithinBandRead::PlaneParallel.erased(), [6, 0]),
-    (geom_brep::WithinBandRead::SecondHarmonic.erased(), [6, 0]),
+    (geom_brep::WithinBandRead::Coaxial.erased(), [12, 0]),
+    (geom_brep::WithinBandRead::Constant.erased(), [0, 24]),
+    (geom_brep::WithinBandRead::Noise.erased(), [0, 12]),
+    (geom_brep::WithinBandRead::PlaneOffset.erased(), [24, 0]),
+    (geom_brep::WithinBandRead::PlaneParallel.erased(), [12, 0]),
+    (geom_brep::WithinBandRead::SecondHarmonic.erased(), [8, 4]),
+    // What the two extrudes' finishes read of their bodies.
+    (geom::AzimuthCut::Near.erased(), [0, 84]),
+    (geom::CarrierRead::Clear.erased(), [0, 28]),
+    (geom::CarrierRead::Gap.erased(), [0, 32]),
+    (geom::ConicRead::HarmonicCrest.erased(), [0, 4]),
+    (geom_brep::ChartClass::CylinderAxial.erased(), [18, 0]),
+    (geom_brep::ChartIncidence::Plane.erased(), [6, 0]),
+    (geom_brep::ChartIncidence::Point.erased(), [24, 0]),
+    (geom_brep::ChartLoopRead::AxisInside.erased(), [0, 6]),
+    (geom_brep::ChartLoopRead::JunctionClosed.erased(), [16, 8]),
+    (geom_brep::ChartLoopRead::LoopTurns.erased(), [0, 6]),
+    (geom_brep::ChartLoopRead::LoopWhole.erased(), [4, 2]),
+    (geom_brep::ClosedBoundRead::Bound.erased(), [2, 0]),
+    (geom_brep::ContactRead::Crossing.erased(), [0, 406]),
+    (geom_brep::ContactRead::Touch.erased(), [0, 232]),
+    (geom_brep::CylinderFaceRead::CircleOffAxis.erased(), [12, 0]),
+    (geom_brep::CylinderFaceRead::CircleTilt.erased(), [12, 0]),
+    (geom_brep::EdgeFacePose::AxisParallel.erased(), [0, 3]),
+    (geom_brep::EdgeFacePose::Disc.erased(), [0, 3]),
+    (geom_brep::EdgePairPose::Bend.erased(), [0, 4]),
+    (geom_brep::EdgePairPose::FoundRun.erased(), [0, 4]),
+    (geom_brep::EdgePairPose::Gap.erased(), [0, 4]),
+    (geom_brep::EdgePairPose::LevelFlat.erased(), [0, 4]),
+    (geom_brep::EdgePairPose::Offset.erased(), [4, 0]),
+    (geom_brep::EdgePairPose::OneCurve.erased(), [4, 0]),
+    (geom_brep::EdgePairPose::Parallel.erased(), [4, 0]),
+    (geom_brep::EdgePairPose::PastEnd.erased(), [0, 24]),
+    (geom_brep::EdgePairPose::PlaneApart.erased(), [16, 0]),
+    (geom_brep::EdgePairPose::Sense.erased(), [0, 4]),
+    (geom_brep::EdgePairPose::Swing.erased(), [8, 4]),
+    (geom_brep::EdgePairPose::Tilt.erased(), [4, 0]),
+    (geom_brep::EdgePairPose::TouchZero.erased(), [0, 8]),
+    (geom_brep::EdgePairPose::Turn.erased(), [0, 8]),
+    (geom_brep::FaceRead::AreaSide.erased(), [0, 3]),
+    (geom_brep::FaceRead::CircleAxisClass.erased(), [0, 12]),
+    (geom_brep::FaceRead::Extent.erased(), [0, 6]),
+    (geom_brep::MeetRead::Order.erased(), [0, 8]),
+    (geom_brep::MeetRead::Same.erased(), [36, 50]),
+    (geom_brep::MeridianRead::Axial.erased(), [12, 0]),
+    (geom_brep::MeridianRead::OnSurface.erased(), [8, 4]),
+    (geom_brep::PlaneEqRead::Parallel.erased(), [0, 8]),
+    (geom_brep::PointOrder::Coordinate.erased(), [1, 2]),
+    (geom_brep::RimRead::AxisParallel.erased(), [12, 0]),
+    (geom_brep::RimRead::Fit.erased(), [12, 0]),
+    (geom_brep::RimRead::SpanForward.erased(), [0, 12]),
+    (geom_brep::RimRead::SpanWinding.erased(), [0, 12]),
+    (geom_brep::SpanRead::EndChord.erased(), [48, 104]),
+    (geom_brep::SpanRead::EndSide.erased(), [0, 64]),
+    (geom_core::PeriodRow::NearMark.erased(), [8, 286]),
+    (geom_core::PeriodRow::NearerEnd.erased(), [0, 20]),
+    (geom_core::PeriodRow::WindowEnd.erased(), [8, 36]),
+    (profile::Gate::PathArcChord.erased(), [0, 1]),
+    (topo::AtRestRead::VolumeExact.erased(), [0, 2]),
+    (topo::CensusSpeedRead::Floor.erased(), [0, 10]),
+    (topo::CensusSpeedRead::Highest.erased(), [0, 10]),
+    (topo::LoopTurnRead::Area.erased(), [0, 7]),
+    (topo::PcurveMintRead::RowInterval.erased(), [24, 0]),
+    (topo::SideAtInfinityRead::Advance.erased(), [0, 4]),
+    (topo::SideAtInfinityRead::Denom.erased(), [0, 7]),
+    (topo::SideAtInfinityRead::Edge.erased(), [0, 8]),
+    (topo::SideAtInfinityRead::Order.erased(), [0, 4]),
+    (topo::SideAtInfinityRead::Vertex.erased(), [0, 12]),
+    (topo::SideAtInfinityRead::Winding.erased(), [0, 11]),
+    (topo::SolidPointRead::WallTurnTrue.erased(), [0, 16]),
+    (topo::TiedVertexRead::Ray.erased(), [4, 32]),
+    (topo::TiedVertexRead::Sense.erased(), [0, 8]),
 ];
 
 /// **The boss at `bulge = 2`, whole.** `geom_brep::CertifyRead::MappedSource`
@@ -538,6 +618,12 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
 /// **An extrude holds two slides**, so each extrude of a profile that
 /// holds an arc is asked whether it leans: `ExtrusionRead::Obliquity`
 /// 2/0, proved, a straight extrude's slides being the constant zero.
+///
+/// **Every sweep finishes where it is built**: as on the D-tab, the rises
+/// and the block at the table's end are the two extrudes' finishes. Main
+/// had `geom_brep::ChartClass::CylinderAxial` 12/0,
+/// `geom_brep::ContactRead::Crossing` 0/175, `geom_brep::ContactRead::Touch`
+/// 0/104 and `profile::Gate::PathArcChord` 0/1 already.
 #[test]
 fn m10_bulge_the_bosss_split_at_the_nominal() {
     let tol = Tol::witness();
@@ -551,41 +637,41 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (profile::Gate::ArcSpan.erased(), [6, 0]),
             (editor_core::AssertionRead::Bound.erased(), [0, 1]),
             (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
-            (geom_brep::CertifyRead::EndpointEnd.erased(), [24, 0]),
-            (geom_brep::CertifyRead::EndpointStart.erased(), [24, 0]),
+            (geom_brep::CertifyRead::EndpointEnd.erased(), [36, 0]),
+            (geom_brep::CertifyRead::EndpointStart.erased(), [36, 0]),
             (profile::Gate::CarrierLineCircle.erased(), [0, 1]),
-            (geom_brep::CertifyRead::MappedSource.erased(), [126, 0]),
-            (geom_brep::CertifyRead::OnSurface1.erased(), [90, 0]),
-            (geom_brep::CertifyRead::OnSurface2.erased(), [90, 0]),
+            (geom_brep::CertifyRead::MappedSource.erased(), [144, 0]),
+            (geom_brep::CertifyRead::OnSurface1.erased(), [180, 0]),
+            (geom_brep::CertifyRead::OnSurface2.erased(), [180, 0]),
             (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
             (profile::Gate::ContactAtSharedVertex.erased(), [6, 3]),
             (topo::PoseQueryRead::UnitNorm.erased(), [0, 2]),
             // The extrude's 10 edges read whole: [0, 80] -> [0, 140],
             // and the sign new (the d-tab's table says how).
-            (geom_brep::WedgeRead::Arm.erased(), [0, 140]),
-            (geom_brep::WedgeRead::Sign.erased(), [0, 70]),
-            (geom_brep::WedgeRead::Wedge.erased(), [0, 140]),
+            (geom_brep::WedgeRead::Arm.erased(), [0, 280]),
+            (geom_brep::WedgeRead::Sign.erased(), [0, 140]),
+            (geom_brep::WedgeRead::Wedge.erased(), [0, 280]),
             (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
             (sweep::ExtrusionRead::Obliquity.erased(), [2, 0]),
-            (geom_brep::IntervalSpan::Forward.erased(), [0, 24]),
-            (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
+            (geom_brep::IntervalSpan::Forward.erased(), [0, 36]),
+            (geom_brep::IntervalSpan::Winding.erased(), [0, 18]),
             (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),
             (profile::Gate::LineSpan.erased(), [2, 0]),
             (editor_core::mate::MateRead::ChartPole.erased(), [0, 1]),
             (profile::Gate::PathCircleRadius.erased(), [0, 1]),
             (profile::Gate::PathJunctionTurn.erased(), [0, 5]),
-            (geom::AzimuthCut::Chart.erased(), [0, 26]),
-            (geom_brep::ChartClass::Orientation.erased(), [0, 12]),
-            (geom_brep::PlacementRead::ChartPlacement.erased(), [0, 52]),
-            (geom_brep::ChartClass::RadialMoving.erased(), [14, 12]),
+            (geom::AzimuthCut::Chart.erased(), [0, 38]),
+            (geom_brep::ChartClass::Orientation.erased(), [0, 18]),
+            (geom_brep::PlacementRead::ChartPlacement.erased(), [0, 76]),
+            (geom_brep::ChartClass::RadialMoving.erased(), [20, 18]),
             // PCERT E1c (every mint reads incidence first, PR 5889):
             // one read per carrier, the twin re-read gone: [24, 6] -> [16, 4]
             // and [28, 6] -> [20, 4].
-            (geom_brep::ChartIncidence::Cylinder.erased(), [12, 0]),
-            (geom_brep::EnvelopeRead::Envelope.erased(), [12, 0]),
-            (geom_brep::PcurveInterval::Forward.erased(), [0, 12]),
-            (geom_brep::ChartIncidence::Line.erased(), [14, 0]),
-            (topo::PcurveJointRead::Branch.erased(), [0, 25]),
+            (geom_brep::ChartIncidence::Cylinder.erased(), [18, 0]),
+            (geom_brep::EnvelopeRead::Envelope.erased(), [24, 0]),
+            (geom_brep::PcurveInterval::Forward.erased(), [0, 24]),
+            (geom_brep::ChartIncidence::Line.erased(), [28, 0]),
+            (topo::PcurveJointRead::Branch.erased(), [0, 50]),
             (geom_brep::EnvelopeRead::MapResidual.erased(), [18, 0]),
             // The direction mint reads the sign of its one straight
             // side's chord along its axis (audit row F43), and the
@@ -598,13 +684,13 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // places a copy asks it, its measure does not), one numeric
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
-            (geom_brep::SessionBoxRead::Reach.erased(), [0, 25]),
-            (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 34]),
+            (geom_brep::SessionBoxRead::Reach.erased(), [0, 39]),
+            (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 66]),
             (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it
             // (`sweep::extrude`), two numeric decisions per document.
-            (geom::RadiusMint::Convention.erased(), [0, 2]),
+            (geom::RadiusMint::Convention.erased(), [0, 6]),
             // Limb 2's distance bound (C2), owed by every Intersection
             // carrier: 28 = the 14 Intersection edges (one witness each,
             // below) × 2 operands. Each a theorem on the carrier's
@@ -612,23 +698,91 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // reader's closed forms answer twelve of them first (as on
             // the D-tab): 20/0 -> 8/0. Six of the eight are lines against
             // planes, asked at their two ends (as on the D-tab): 8/0 -> 2/0.
-            (geom_brep::SectionLimbRead::HullSup.erased(), [2, 0]),
-            (geom_brep::WithinBandRead::LineEnd.erased(), [12, 0]),
+            (geom_brep::SectionLimbRead::HullSup.erased(), [4, 0]),
+            (geom_brep::WithinBandRead::LineEnd.erased(), [24, 0]),
             // ONEHOME (`mate::solve::admitted` removed: a placement composed
             // as motions decides no rigidity margin): the placement's seven
             // `transform_rigid_*` margins, [1, 0] each at this scalar, log no
             // row.
             (profile::Gate::VertexSeparation.erased(), [0, 8]),
-            (geom_brep::CertifyRead::WitnessAtMid.erased(), [10, 0]),
-            (geom_brep::CertifyRead::WitnessOnSurface1.erased(), [10, 0]),
-            (geom_brep::CertifyRead::WitnessOnSurface2.erased(), [10, 0]),
+            (geom_brep::CertifyRead::WitnessAtMid.erased(), [20, 0]),
+            (geom_brep::CertifyRead::WitnessOnSurface1.erased(), [20, 0]),
+            (geom_brep::CertifyRead::WitnessOnSurface2.erased(), [20, 0]),
             // The within-band reader's closed forms, as on the D-tab.
-            (geom_brep::WithinBandRead::Coaxial.erased(), [6, 0]),
-            (geom_brep::WithinBandRead::Constant.erased(), [0, 12]),
-            (geom_brep::WithinBandRead::Noise.erased(), [0, 6]),
-            (geom_brep::WithinBandRead::PlaneOffset.erased(), [12, 0]),
-            (geom_brep::WithinBandRead::PlaneParallel.erased(), [6, 0]),
-            (geom_brep::WithinBandRead::SecondHarmonic.erased(), [6, 0]),
+            (geom_brep::WithinBandRead::Coaxial.erased(), [12, 0]),
+            (geom_brep::WithinBandRead::Constant.erased(), [0, 24]),
+            (geom_brep::WithinBandRead::Noise.erased(), [0, 12]),
+            (geom_brep::WithinBandRead::PlaneOffset.erased(), [24, 0]),
+            (geom_brep::WithinBandRead::PlaneParallel.erased(), [12, 0]),
+            (geom_brep::WithinBandRead::SecondHarmonic.erased(), [12, 0]),
+            // What the two extrudes' finishes read of their bodies.
+            (geom::AzimuthCut::Near.erased(), [0, 70]),
+            (geom::CarrierRead::Clear.erased(), [0, 36]),
+            (geom::CarrierRead::Gap.erased(), [0, 28]),
+            (geom::ConicRead::HarmonicCrest.erased(), [0, 2]),
+            (geom_brep::ChartClass::CylinderAxial.erased(), [18, 0]),
+            (geom_brep::ChartIncidence::Plane.erased(), [6, 0]),
+            (geom_brep::ChartIncidence::Point.erased(), [12, 0]),
+            (geom_brep::ChartLoopRead::AxisInside.erased(), [0, 6]),
+            (geom_brep::ChartLoopRead::JunctionClosed.erased(), [24, 0]),
+            (geom_brep::ChartLoopRead::LoopTurns.erased(), [0, 6]),
+            (geom_brep::ChartLoopRead::LoopWhole.erased(), [6, 0]),
+            (geom_brep::ClosedBoundRead::Bound.erased(), [2, 0]),
+            (geom_brep::ContactRead::Crossing.erased(), [0, 350]),
+            (geom_brep::ContactRead::Touch.erased(), [0, 208]),
+            (geom_brep::CylinderFaceRead::CircleOffAxis.erased(), [12, 0]),
+            (geom_brep::CylinderFaceRead::CircleTilt.erased(), [12, 0]),
+            (geom_brep::EdgeFacePose::AxisParallel.erased(), [0, 3]),
+            (geom_brep::EdgeFacePose::Disc.erased(), [0, 3]),
+            (geom_brep::EdgePairPose::FoundRun.erased(), [0, 4]),
+            (geom_brep::EdgePairPose::Gap.erased(), [0, 2]),
+            (geom_brep::EdgePairPose::LevelFlat.erased(), [0, 2]),
+            (geom_brep::EdgePairPose::Offset.erased(), [2, 0]),
+            (geom_brep::EdgePairPose::OneCurve.erased(), [4, 0]),
+            (geom_brep::EdgePairPose::Parallel.erased(), [2, 0]),
+            (geom_brep::EdgePairPose::PlaneApart.erased(), [16, 0]),
+            (geom_brep::EdgePairPose::RootSide.erased(), [0, 2]),
+            (geom_brep::EdgePairPose::Sense.erased(), [0, 4]),
+            (geom_brep::EdgePairPose::Swing.erased(), [8, 2]),
+            (geom_brep::EdgePairPose::Tilt.erased(), [2, 0]),
+            (geom_brep::EdgePairPose::TouchZero.erased(), [0, 4]),
+            (geom_brep::EndRunRead::At.erased(), [276, 4]),
+            (geom_brep::EndRunRead::Plane.erased(), [0, 4]),
+            (geom_brep::EndRunRead::Run.erased(), [0, 252]),
+            (geom_brep::FaceRead::AreaSide.erased(), [0, 3]),
+            (geom_brep::FaceRead::CircleAxisClass.erased(), [0, 12]),
+            (geom_brep::FaceRead::Extent.erased(), [0, 6]),
+            (geom_brep::MeetRead::Order.erased(), [0, 12]),
+            (geom_brep::MeetRead::Same.erased(), [36, 44]),
+            (geom_brep::MeridianRead::Axial.erased(), [12, 0]),
+            (geom_brep::MeridianRead::OnSurface.erased(), [12, 0]),
+            (geom_brep::PlaneEqRead::Parallel.erased(), [0, 2]),
+            (geom_brep::PointOrder::Coordinate.erased(), [0, 2]),
+            (geom_brep::RimRead::AxisParallel.erased(), [12, 0]),
+            (geom_brep::RimRead::Fit.erased(), [12, 0]),
+            (geom_brep::RimRead::SpanForward.erased(), [0, 12]),
+            (geom_brep::RimRead::SpanWinding.erased(), [0, 12]),
+            (geom_brep::SpanRead::EndChord.erased(), [40, 76]),
+            (geom_brep::SpanRead::EndSide.erased(), [0, 48]),
+            (geom_brep::WallRead::Frame.erased(), [0, 4]),
+            (geom_core::PeriodRow::NearMark.erased(), [8, 242]),
+            (geom_core::PeriodRow::NearerEnd.erased(), [0, 16]),
+            (geom_core::PeriodRow::WindowEnd.erased(), [8, 32]),
+            (profile::Gate::PathArcChord.erased(), [0, 1]),
+            (topo::AtRestRead::VolumeExact.erased(), [0, 2]),
+            (topo::CensusSpeedRead::Floor.erased(), [0, 14]),
+            (topo::CensusSpeedRead::Highest.erased(), [0, 14]),
+            (topo::LoopTurnRead::Area.erased(), [0, 5]),
+            (topo::PcurveMintRead::RowInterval.erased(), [24, 0]),
+            (topo::SideAtInfinityRead::Advance.erased(), [0, 4]),
+            (topo::SideAtInfinityRead::Denom.erased(), [0, 5]),
+            (topo::SideAtInfinityRead::Edge.erased(), [0, 2]),
+            (topo::SideAtInfinityRead::Order.erased(), [0, 4]),
+            (topo::SideAtInfinityRead::Vertex.erased(), [0, 8]),
+            (topo::SideAtInfinityRead::Winding.erased(), [0, 11]),
+            (topo::SolidPointRead::WallTurnTrue.erased(), [0, 24]),
+            (topo::TiedVertexRead::Ray.erased(), [4, 20]),
+            (topo::TiedVertexRead::Sense.erased(), [0, 12]),
         ],
     );
 }
@@ -653,7 +807,7 @@ fn m10_bulge_the_d_tabs_literal_split_at_the_nominal() {
     assert_split(
         "d_tab (bulge a literal)",
         &split_at_the_nominal(&doc, SymRules::shipped(), tol),
-        &d_tab_table([174, 6]),
+        &d_tab_table([192, 6]),
     );
 }
 
@@ -682,6 +836,6 @@ fn m10_bulge_the_d_tabs_parameter_split_at_the_nominal() {
     assert_split(
         "d_tab (bulge a parameter)",
         &split_at_the_nominal(&doc, SymRules::shipped(), tol),
-        &d_tab_table([172, 8]),
+        &d_tab_table([190, 8]),
     );
 }

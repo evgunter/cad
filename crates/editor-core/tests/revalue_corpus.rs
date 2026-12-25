@@ -1174,9 +1174,9 @@ fn revalue_cut_cylinder() {
                 ("F54", at(45, 2, 11), opaque(2515)),
                 ("F69", at(7, 0, 1), opaque(246)),
                 ("geom_brep::SpanRead::On", at(53, 0, 19), opaque(1221)),
-                ("topo::RuledRegionRead::Read", at(194, 310, 440), opaque(0)),
-                ("topo::SideAtInfinityRead::Side", at(0, 10, 13), opaque(46)),
-                ("topo::SolidPointRead::Read", at(54, 92, 130), opaque(212)),
+                ("topo::RuledRegionRead::Read", at(89, 180, 257), opaque(0)),
+                ("topo::SideAtInfinityRead::Side", at(0, 8, 11), opaque(46)),
+                ("topo::SolidPointRead::Read", at(32, 60, 84), opaque(212)),
             ],
             ..Owes::default()
         },
@@ -1255,7 +1255,7 @@ fn revalue_heat_sink_fins() {
         1000,
         Owes {
             left: &[
-                ("F73", left(19, 19, 19), PerRow::default()),
+                ("F73", left(15, 15, 15), PerRow::default()),
                 (
                     "topo::SolidPointRead::Read",
                     left(3, 21, 3),

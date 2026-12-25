@@ -419,7 +419,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 3140;
+const LADDER_THEOREMS: u64 = 3286;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -503,8 +503,8 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // to: main at `9d5bc579cf` reads 1598 without them, the fall from 1638
     // unnamed and that row's.
     // Then the pad's two extrudes finish at their own nodes, asking each
-    // edge's certification again and the checks past it: 1638 -> 3140,
-    // `retried` still 5.
+    // edge's certification again and the checks past it: 1600 -> 3286,
+    // `retried` still 5 (main at `4e34dc8ad8` reads 1600).
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -685,7 +685,9 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// An extrude's slides add 3 to `symbolic`: each extrude whose profile
 /// holds an arc is asked whether it leans (`ExtrusionRead::Obliquity`),
 /// and a straight one's constant slides prove that it does not.
+/// Each of its extrudes then finishes at its own node at this scalar:
+/// `[1460, 2268, 0, 4]` -> `[2992, 5817, 0, 4]` at the default budget.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1460, 2268, 0, 4]),
+    (DEFAULT_SYM_MAX_TERMS, [2992, 5817, 0, 4]),
     (LADDER_TERMS, [1458, 2270, 0, 20]),
 ];
