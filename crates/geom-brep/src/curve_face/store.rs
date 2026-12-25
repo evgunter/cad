@@ -292,9 +292,9 @@ pub enum Member<'a, T: geom_core::Real> {
 
 /// **The parameter `t` of `span`, where the span is one meeting with
 /// `member`, as a body stores it.** The boundary pass and [`Span::beside`]
-/// find it as the closest pair's, in closed form or by a search, and a
-/// search at a dual over an enclosure hands back an iterate with no tangent
-/// of its own (`curve_pair::polish`). So the tangent is read here, from the
+/// find it as the closest pair's, in closed form or by a search, whose
+/// tangent is not real where the pair has no slope
+/// (`curve_pair::tangent`). So the tangent is read here, from the
 /// equation the place solves: the span's point over the member's nearest
 /// one is square to the member and to their common normal, or, at a vertex,
 /// to the span. How the member's own parameter moves does not enter, since

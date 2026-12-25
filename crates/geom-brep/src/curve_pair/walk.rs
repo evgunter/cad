@@ -1635,9 +1635,9 @@ fn walked<T: geom::StoresFoot>(
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-                let polished = super::polish::pair_held(
-                    |s| ra.curve().ders1(s),
-                    |t| rb.curve().ders1(t),
+                let slack = slack.without_tangent();
+                let polished = super::tangent::closest_pair(
+                    (a, b),
                     (ma, mb),
                     |m| step_taken(m, slack),
                     (hold(a), hold(b)),

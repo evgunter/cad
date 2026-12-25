@@ -1300,9 +1300,8 @@ impl<'a, T: Decide> Span<'a, T> {
             )
             .seed();
         let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-        super::polish::pair_held(
-            |s| self.carrier.ders1(s),
-            |t| other.carrier.ders1(t),
+        super::tangent::closest_pair(
+            (self, other),
             (near, from),
             |_| true,
             (hold(self), hold(other)),

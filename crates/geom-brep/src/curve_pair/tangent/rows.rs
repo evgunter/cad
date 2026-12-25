@@ -668,3 +668,62 @@ fn an_unread_box_that_may_be_a_touch_has_no_tangent() {
     });
     assert_eq!(real, [true, false]);
 }
+
+/// **A searched closest pair leaves with the tangents of what it solves**
+/// ([`super::closest_pair`]), its value the base scalar's: free on both
+/// sides, a line whose start slides back at rate 1 crosses a still one one
+/// further along at rate 1, and the still one's place stands. Held at an end
+/// that moves at rate 2, the first side moves as the end and the second as
+/// its foot, at `2/√2`. Red where the search's own iterate is handed out,
+/// which at a dual over an enclosure stands still.
+#[test]
+fn a_searched_closest_pair_moves_as_its_equations_say() {
+    fn run<T: geom::StoresFoot>(
+        v: fn(f64) -> T,
+        reads: fn(T) -> (f64, f64),
+        [free, held]: [[(f64, f64); 2]; 2],
+    ) {
+        let c = T::from_f64;
+        let lane = Lane { v };
+        let origin = |x: T, y: f64| Point3::new(x, c(y), c(0.0));
+        let first = lane.line(origin(-v(0.3), 0.0), Lane::dir(1.0, 0.0, 0.0));
+        let across = lane.line(origin(c(0.0), -0.2), Lane::dir(0.0, 1.0, 0.0));
+        let still = lane.line(origin(c(0.0), 0.0), Lane::dir(1.0, 0.0, 0.0));
+        let slant = lane.line(origin(c(0.0), 0.1), Lane::dir(1.0, 1.0, 0.0));
+        let of = |a: &Curve3<T>, b: &Curve3<T>, hold| {
+            let ends = (c(0.0), c(1.0));
+            let (a, b) = (Span::new(a, ends), Span::new(b, ends));
+            let (s, t) = super::closest_pair((&a, &b), (c(0.1), c(0.1)), |_| true, (hold, None));
+            [reads(s), reads(t)]
+        };
+        let near = |got: [(f64, f64); 2], want: [(f64, f64); 2]| {
+            for ((v, d), (wv, wd)) in got.into_iter().zip(want) {
+                assert!(
+                    (v - wv).abs() <= 1e-12 && (d - wd).abs() <= 1e-12,
+                    "{got:?} against {want:?}"
+                );
+            }
+        };
+        near(of(&first, &across, None), free);
+        // The lines cross at x = -0.1, before the run: the first side is
+        // held at its lower end, `0.05 + 2p`.
+        let end = v(0.0) * c(2.0) + c(0.05);
+        near(of(&still, &slant, Some((end, c(1.0)))), held);
+    }
+    let root = 0.5f64.sqrt();
+    let free = [(0.3, 1.0), (0.2, 0.0)];
+    let held = [(0.05, 2.0), ((0.05 - 0.1) * root, 2.0 * root)];
+    run::<Dual<f64>>(
+        |x| Dual::new(x, 1.0),
+        |t| (t.value, t.deriv.slot(0)),
+        [free, held],
+    );
+    run::<Dual<Interval>>(
+        |x| Dual::new(Interval::from_f64(x), Interval::from_f64(1.0)),
+        |t| {
+            let d: Interval = t.deriv.slot(0);
+            (t.value.lo(), (d.lo() + d.hi()) / 2.0)
+        },
+        [free, held],
+    );
+}

@@ -485,7 +485,7 @@ struct OnMember<T: Real> {
     placed: super::reduce::Placed,
     /// `None` at a meeting of the boundary pass, which has the tangent of
     /// what it solves (`geom_brep::curve_pair::Meeting`); a search's own
-    /// iterate ([`Span::beside`]) has none at a dual over an enclosure.
+    /// pair ([`Span::beside`]) is read against the member before it is stored.
     beside: Option<MetMember<T>>,
 }
 

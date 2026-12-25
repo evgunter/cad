@@ -970,6 +970,16 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         let _ = step;
         found
     }
+
+    /// **`found`, a root a search on the value channel handed out, at
+    /// `Self` with the tangents of the equations it solves**: [`Self::carried`]
+    /// for a root that has not been at `Self` yet, so none stands there with
+    /// a tangent that is not its own.
+    #[must_use]
+    fn found<const N: usize>(
+        found: [Self::Value; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N];
 }
 
 /// **The admitting door at a scalar that certifies** (module docs): the
@@ -1015,6 +1025,13 @@ impl StoresFoot for f64 {
     ) -> Result<(Self, Reach), FootRefusal> {
         admit(found, q, jet, band)
     }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
+    }
 }
 
 impl sealed::Sealed for geom_core::Interval {}
@@ -1028,6 +1045,13 @@ impl StoresFoot for geom_core::Interval {
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal> {
         admit(found, q, jet, band)
+    }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
     }
 }
 
@@ -1045,6 +1069,13 @@ impl StoresFoot for geom_core::Probe {
     ) -> Result<(Self, Reach), FootRefusal> {
         admit(found, q, jet, band)
     }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
+    }
 }
 
 impl<T> sealed::Sealed for geom_core::Sym<T> {}
@@ -1061,6 +1092,13 @@ where
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal> {
         admit(found, q, jet, band)
+    }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
     }
 }
 
@@ -1103,8 +1141,15 @@ where
         found: [Self; N],
         step: impl FnOnce([Self; N]) -> [Self; N],
     ) -> [Self; N] {
-        let steps = step(found.map(|x| Self::still(x.value)));
-        core::array::from_fn(|k| Self::new(found[k].value, steps[k].deriv))
+        Self::found(found.map(|x| x.value), step)
+    }
+
+    fn found<const N: usize>(
+        found: [B; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let steps = step(found.map(Self::still));
+        core::array::from_fn(|k| Self::new(found[k], steps[k].deriv))
     }
 }
 

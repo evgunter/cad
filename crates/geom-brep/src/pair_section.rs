@@ -4507,6 +4507,13 @@ fn box_holds<T: Decide>(
     Ok(inside)
 }
 
+/// A tube run's ends, places a foot is searched between. The runs cover the
+/// component wherever they are cut, and the foot is read by its gap from the
+/// carrier, so its reader decides alike wherever a cut had been.
+fn run_window<T: Real>(r: &TubeRun) -> (T, T) {
+    (T::from_place(r.run.0), T::from_place(r.run.1))
+}
+
 /// **One piece of a component's tube and the carrier's run over it**
 /// ([`CarriedComponent::runs`]): an enclosure of the piece in metres (a
 /// marched loop's chain box, the hull of a fitted arc's cells in one
@@ -4737,9 +4744,7 @@ impl<T: Decide> CarriedComponent<T> {
             if !r.holds(p, band.escalate())? {
                 continue;
             }
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — witness: a
-            //   tube run's end, the window a foot is searched in (a place)
-            let (r0, r1) = (T::from_computed(r.run.0), T::from_computed(r.run.1));
+            let (r0, r1) = run_window(r);
             let at = self
                 .carrier
                 .foot_within(p, (r0, r1), geom::mid_param(r0, r1), padded);
@@ -4756,12 +4761,31 @@ impl<T: Decide> CarriedComponent<T> {
         };
         match foot.on_carrier(padded) {
             Ok(OnCarrier::On { t, reach, .. }) => {
-                let t = t.recorded();
+                let t = if self.runs.is_empty() {
+                    t.recorded()
+                } else {
+                    self.moving_as_foot(p, t.recorded())
+                };
                 Ok(self.within_span(t, reach, band)?.map(|t| (t, reach)))
             }
             Ok(OnCarrier::Off) => Ok(None),
             Err(refusal) => Err(SiteRefusal::on_carrier(refusal)),
         }
+    }
+
+    /// `t`, a tube piece's foot of `p`, with the tangent of the foot's
+    /// equation, its value bit for bit. A foot the piece's window clamped is
+    /// that window's end, which stands still, and the site's does not.
+    fn moving_as_foot(&self, p: Point3<T>, t: T) -> T
+    where
+        T: geom::StoresFoot,
+    {
+        let [t] = T::carried([t], |[t]| {
+            let (c, d) = self.carrier.ders1(t);
+            let w = p - c;
+            [w.dot(d) / (d.dot(d) - w.dot(self.carrier.deriv2(t)))]
+        });
+        t
     }
 
     /// **The site `p`'s place on this component, from its witness `t`**:
@@ -6618,6 +6642,53 @@ mod wiring {
             read.len() < 2 || read[0] < read[1],
             "the two sites read in their order along the component: {read:?}"
         );
+    }
+
+    /// **A witness clamped onto its run's end moves as the site's foot**: a
+    /// spline along `+x` that slides along itself at rate 1, one tube run
+    /// `(0, ½)` whose piece reaches past `x = ½`, and a still site there.
+    /// The window's foot is its end `½`, a place, and the site's foot falls
+    /// back at rate 1. The component is built by hand: no dual marches one.
+    /// Red where the clamped witness is handed on as it was found, still.
+    #[test]
+    fn a_witness_at_its_runs_end_moves_as_the_sites_foot() {
+        use geom_core::{Dual, Point3, TangentSlot, spline};
+        let c = |x: f64| Dual::<f64>::from_f64(x);
+        let p = Dual::new(0.0, 1.0);
+        let vector = spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let net = geom::NurbsCurve3::new(
+            spline::Knots::from(vector).fixture_at(c),
+            vec![
+                Point3::new(p, c(0.0), c(0.0)),
+                Point3::new(p + c(1.0), c(0.0), c(0.0)),
+            ],
+            vec![c(1.0); 2],
+        )
+        .unwrap();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let component = super::CarriedComponent {
+            witness: carrier.eval(c(0.25)),
+            boxes: Vec::new(),
+            runs: vec![super::TubeRun {
+                lo: [-1e-3; 3],
+                hi: [0.6, 1e-3, 1e-3],
+                run: (0.0, 0.5),
+            }],
+            carrier,
+            span: (c(0.0), c(1.0)),
+            shape: super::ComponentShape::Open {
+                ends: super::ComponentEnds::default(),
+            },
+            certificate: None,
+            winds: [false, false],
+            pad: 1e-3,
+            reach: 0.0,
+        };
+        let site = Point3::new(c(0.5 + 1e-4), c(5e-4), c(0.0));
+        let (t, _) = component.witness(site, band()).unwrap().expect("on it");
+        assert_eq!(t.value.to_bits(), 0.5f64.to_bits(), "the run's end: {t:?}");
+        let rate = t.deriv.slot(0);
+        assert!((rate + 1.0).abs() <= 1e-12, "the foot's rate: {rate}");
     }
 
     /// An open spline component over `(0, 1)` through `points`, of

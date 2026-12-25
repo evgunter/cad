@@ -1,8 +1,8 @@
 //! **The tangent a meeting is handed out with** ([`Meeting`]).
 //!
-//! On the way to a meeting a tangent can be lost: a polish re-enters its
-//! iterate as a point (`super::polish`), and a subdivision's root and a
-//! walk's witness are constants. So it is read here, from the equations the
+//! On the way to a meeting a tangent can be lost: a polish runs on the value
+//! channel (`super::polish`; [`closest_pair`] gives its pair the tangents
+//! back), and a subdivision's root and a walk's witness are constants. So it is read here, from the equations the
 //! meeting solves, at parameters held fixed ([`geom::StoresFoot::carried`]).
 //! No value moves, and a scalar with no tangent reads nothing.
 //!
@@ -58,6 +58,7 @@
 
 use geom_core::{Band, Decide, Point3, Vec3};
 
+use super::polish::Hold;
 use super::{Hit, Meeting, Parting, Root, Span};
 
 /// The meeting at `point`, its places `on_a` and `on_b`, with the kind its
@@ -138,12 +139,57 @@ pub(super) fn meeting<T: geom::StoresFoot>(
 /// the curve's radius there is past the gap; a curve that small beside its
 /// own centre has no foot to follow, and its tangent is not real.
 fn beside_a_point<T: geom::StoresFoot>(span: &Span<'_, T>, t: T, q: Point3<T>) -> T {
-    let [t] = T::carried([t], |[t]| {
-        let (p, d) = span.carrier().ders1(t);
-        let w = q - p;
-        [w.dot(d) / (d.dot(d) - w.dot(span.carrier().deriv2(t)))]
-    });
+    let [t] = T::carried([t], |[t]| [foot_step(span, t, q)]);
     t
+}
+
+/// The Newton step of the foot of `q` from `t`.
+fn foot_step<T: Decide>(span: &Span<'_, T>, t: T, q: Point3<T>) -> T {
+    let (p, d) = span.carrier().ders1(t);
+    let w = q - p;
+    w.dot(d) / (d.dot(d) - w.dot(span.carrier().deriv2(t)))
+}
+
+/// **The closest pair of two spans' carriers from `from`**, held to the
+/// runs `hold` names and stepped where `keep` accepts the metres
+/// ([`super::polish::pair_held`]): searched on the value channel, and
+/// handed out with the tangents of what it solves. A side held at its run's
+/// end moves as that end does, the other side as the foot of that end's
+/// point, and a pair free on both sides as the crossing's equations say;
+/// where those have no slope the tangent is not real.
+pub(super) fn closest_pair<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    from: (T, T),
+    keep: impl Fn(T::Value) -> bool,
+    hold: (Hold<T>, Hold<T>),
+) -> (T, T) {
+    let value = |x: T| x.without_tangent();
+    let held = |hold: Hold<T>| hold.map(|(lo, hi)| (value(lo), value(hi)));
+    let (on_a, on_b) = (a.carrier().value_view(), b.carrier().value_view());
+    let (s, t) = super::polish::pair_held(
+        |s| on_a.ders1(s),
+        |t| on_b.ders1(t),
+        (value(from.0), value(from.1)),
+        keep,
+        (held(hold.0), held(hold.1)),
+    );
+    let [s, t] = T::found([s, t], |[s, t]| {
+        match (end_of(s, hold.0), end_of(t, hold.1)) {
+            (Some(s), Some(t)) => [s, t],
+            (Some(s), None) => [s, foot_step(b, t, a.carrier().eval(s))],
+            (None, Some(t)) => [foot_step(a, s, b.carrier().eval(t)), t],
+            (None, None) => crossing(a, b, (s, t)).0,
+        }
+    });
+    (s, t)
+}
+
+/// The end of its run that `x` is held at, the end's own value.
+fn end_of<T: Decide>(x: T, hold: Hold<T>) -> Option<T> {
+    let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+    let at = ends(x)?;
+    let (lo, hi) = hold?;
+    [lo, hi].into_iter().find(|&end| ends(end) == Some(at))
 }
 
 /// The Newton step of the closest pair's two equations from `(s, t)`,
@@ -176,14 +222,8 @@ fn at_an_angle<T: geom::StoresFoot>(
 }
 
 /// The root the walk's witness `(s, t)` stands beside.
-fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> (T, T) {
-    super::polish::pair_held(
-        |s| a.carrier().ders1(s),
-        |t| b.carrier().ders1(t),
-        from,
-        |_| true,
-        (None, None),
-    )
+fn polished<T: geom::StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> (T, T) {
+    closest_pair((a, b), from, |_| true, (None, None))
 }
 
 /// The Newton step of the contact's two equations from `(s, t)`, in the
