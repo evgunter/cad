@@ -585,7 +585,7 @@ fn approach<T: geom::StoresFoot>(
             own: None,
         });
     }
-    let own = search.held(near + search.turned(near).0, near);
+    let own = search.held(near + search.turned(near).0);
     own.structure_ends()
         .map(|_| Approach {
             near,
@@ -619,22 +619,23 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         self.ray.foot(self.span.carrier().eval(t))
     }
 
-    /// `to`, stepped to from `from`, and no farther past the span's ends than
-    /// `from` is: a tangent runs on past them, and the edge does not. A
-    /// crossing near the carrier past an end is read where it stands.
-    fn held(&self, to: T, from: T) -> T {
-        if self.span.span().ended() {
-            let (t0, t1) = self.span.span().params();
-            to.max(t0.min(from)).min(t1.max(from))
-        } else {
-            to
+    /// `t` within a spline's domain, where its parameter runs out. Any other
+    /// carrier goes on past the edge's ends, and so does the search: whether
+    /// the place it settles at is of the edge is the span's to read.
+    fn held(&self, t: T) -> T {
+        match self.span.carrier() {
+            geom::Curve3::Nurbs(spline) => {
+                let (from, to) = spline.domain();
+                t.max(Self::chosen(from)).min(Self::chosen(to))
+            }
+            _ => t,
         }
     }
 
-    /// The edge's place at the foot of `on`, sought from `near`.
+    /// The carrier's place at the foot of `on`, sought from `near`.
     fn foot(&self, on: Point3<T>, near: T) -> Option<T> {
         let on = Point3::new(Self::place(on.x)?, Self::place(on.y)?, Self::place(on.z)?);
-        Self::place(self.span.span().foot(on, near, self.band).seed())
+        Self::place(self.span.carrier().foot(on, near, self.band).seed())
     }
 
     /// Where along the ray the place `t` stands, and how far from it.
@@ -707,8 +708,7 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         'places: for _ in 0..PLACES {
             let (s, gap) = self.stands(near);
             for step in [self.newton(near), Some(self.tangent(near).0)] {
-                let Some(next) = step.and_then(|step| Self::place(self.held(near + step, near)))
-                else {
+                let Some(next) = step.and_then(|step| Self::place(self.held(near + step))) else {
                     continue;
                 };
                 let (at, nearer) = self.stands(next);
@@ -717,7 +717,8 @@ impl<T: geom::StoresFoot> Search<'_, T> {
                 }
                 // Close to the nearest place the gap moves by less than its
                 // rounding, and the step still says how far there is to go.
-                if nearer < gap || self.left(next) < 0.5 * self.left(near) {
+                let level = self.within((nearer, gap), 1.0);
+                if nearer < gap || level && self.left(next) < 0.5 * self.left(near) {
                     near = next;
                     continue 'places;
                 }
