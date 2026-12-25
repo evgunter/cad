@@ -5,10 +5,10 @@ title: Main red (slow set): a_spline_seams_end_in_band_of_the_face_it_lies_in_re
 status: open
 opened: 2026-12-25
 priority: P2
-cost: S
+cost: E
 ---
 
-Seen by LATHE on PR 10837's merge base `3f1bfd0b36`, and again on main
+Seen on the merge base by the review of PR 10837, and by its lane on main
 `06016897ca`, with none of that PR's code (ε unset, dev profile):
 
 `cargo nextest run -p sweep --test all --profile ci --ignore-default-filter -E 'test(=a_block_an_epsilon_off_an_oblique_cut::a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed)'`
