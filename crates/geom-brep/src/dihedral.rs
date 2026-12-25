@@ -1902,7 +1902,7 @@ pub(crate) fn tube_separation<T: Decide>(
 ) -> Result<Decided, Indeterminate> {
     decide_at_reach(
         TANGENT_TUBE_MARGIN_ROWS,
-        crate::tangent::separation_past(kappa_min, drift),
+        crate::tangent::less_drift(kappa_min, drift),
         arm,
         band,
     )
@@ -3122,37 +3122,8 @@ fn pairing_at_wedge<T: Decide>(
     }
 }
 
-/// **The cusp/slit discriminant**: the jet's relative transverse
-/// curvature ([`crate::TangentJet::kappa_rel`]) signed into the PLUS
-/// face's OUTWARD frame.
-///
-/// `kappa_rel` is `κ₊ − κ₋`, both measured against the plus surface's
-/// implicit gradient `n̂`. Two sign steps carry it into the material
-/// frame, and both are exact negations, so the magnitude — and with
-/// it the jet-determinacy verdict — is untouched:
-///
-/// 1. **The implicit convention.** Expanding `F = 0` in the frame
-///    `(d̂, n̂)` gives `|∇F|·t + ½u²·d̂ᵀ∇²F d̂ = 0`, so a surface's HEIGHT
-///    coefficient over its tangent plane along `+n̂` is `−κ`: a
-///    positive jet curvature is a surface bending away from `n̂`.
-/// 2. **The material side.** The plus face's outward normal is `n̂`
-///    where the face's `Face::sense` bit is set and `−n̂` where it is
-///    not, so measuring the heights along it flips them again on a
-///    reversed face. `sense_plus` is that BIT, not a sign to multiply
-///    by — [`crate::enters::OutwardNormal::from_chart`]'s doc for why. Selecting the
-///    negation is EXACT where multiplying by a `±1` is not: `-x` flips
-///    the sign of every value including a signed zero and a `NaN`, and
-///    at `Interval` it is the exact reflection where a `[-1, -1]`
-///    product pads by an ulp at tiny magnitudes. The magnitude, and
-///    with it the jet-determinacy verdict, is untouched either way.
-///
-/// The result is `h₊ − h₋`, the two surfaces' height coefficients over
-/// their shared tangent plane along the plus face's OUTWARD normal.
-/// Positive ⇒ the plus sheet sits above the minus sheet on the side
-/// its own material is NOT, so the material is the vanishing crescent
-/// between them ([`WedgeEnd::Cusp`]); negative ⇒ that crescent is
-/// the void and the material is everything else
-/// ([`WedgeEnd::Slit`]).
+/// `kappa_rel` signed into the plus face's outward frame, by the two sign
+/// steps of [`crate::TangentJet::material_bend`].
 pub(crate) fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
     (!sense_plus).signed(kappa_rel)
 }

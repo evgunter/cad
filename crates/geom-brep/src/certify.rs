@@ -7019,7 +7019,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                         crate::tangent_second_order(surf1, surf2, p, tau, reach, band)
                     });
                     let jet = so.jet;
-                    let parallel = jet.parallelism(so.verdict.ok().map(|d| d.sign), so.arm);
+                    let parallel =
+                        jet.parallelism(crate::SampledSeparation::of(&so.verdict), so.arm);
                     let refused = match so.verdict {
                         Ok(decided) => Refused::of(decided, band).map(Ok),
                         Err(cause) => Some(Err(cause)),

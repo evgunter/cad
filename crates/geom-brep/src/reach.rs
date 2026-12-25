@@ -327,9 +327,12 @@ impl<T: Real> Levered<T> {
         }
     }
 
-    /// The reading decided at `lever`, a length known exactly, under
-    /// `name`. A lever known only from below is a reach, and a reading
-    /// levered at one is decided through [`decide_at_reach`].
+    /// The reading decided at the one length `lever`, under `name`. It is
+    /// the whole answer where the lever is known exactly. Where the lever
+    /// is one end of an enclosure it answers for that end alone, and its
+    /// caller decides at both ends and serves only their agreement, as
+    /// `topo`'s contact table does over the faces' run. A reach is
+    /// neither, and is decided through [`decide_at_reach`].
     ///
     /// # Errors
     ///
