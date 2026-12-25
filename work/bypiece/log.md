@@ -48,3 +48,18 @@
 - Through a document, 11 of 17 cuts by overlapping or seated pieces
   refuse at naming. The naming row is re-banded P1 and is the Boolean
   lane's next unit.
+
+## 2026-12-25, 13:00Z: PR 11067's review; two more findings on the Boolean
+
+- **PR 11067: approve with fixes**, no MAJOR. Fixed before it merges: a
+  touch that is recorded and still a finding, a Boolean that newly
+  refuses as "a kernel defect", and a guard that no test protects. The
+  orchestrator reads the delta; no second review, since the core rule held
+  in every random check.
+- What it does not give: an overlap beside a rest on a round foot or a
+  round head stays loud, since the curved rest is unread.
+- **PR 10999's fix pass** has a confirming read of its own, since it
+  reshaped the reader and the census's driver.
+- PR 11074's lane found the reviewers' wrong body by itself. Its first
+  guard reads the kept shells after the run; the decision for a refusal
+  before the run stands.
