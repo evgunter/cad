@@ -574,7 +574,7 @@ fn a_boxs_foot_stands_for_every_members() {
 fn zigzag(heights: &[f64]) -> (Curve3<f64>, Vec<(f64, f64)>) {
     let straight = |i: usize| -> [f64; 4] {
         let there = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0];
-        if i % 2 == 0 {
+        if i.is_multiple_of(2) {
             there
         } else {
             there.map(|x| 1.0 - x)

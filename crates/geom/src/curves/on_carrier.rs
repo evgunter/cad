@@ -252,6 +252,10 @@ impl<T: Copy> Sought<T> {
 /// one's. The foot's own `t`, `gap` and [`Held`] are the kept foot's, and say
 /// nothing of a member that keeps another.
 ///
+/// *Not yet* of a member whose own search starts elsewhere than the box's and
+/// leads to another branch within the zero of this one
+/// (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
+///
 /// The bounds are asked only whether one gap is decided under another
 /// ([`past`]). Over expressions the `min` of two may lose that their
 /// difference is zero, and an answer lost leaves more feet stood for, never
