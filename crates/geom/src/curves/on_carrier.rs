@@ -292,20 +292,51 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// search makes (ledger row F32), for a reader holding feet found over
     /// several intervals (`geom-brep`'s site reading over its tube pieces).
     ///
-    /// **At a tie that a box leaves open, `self` stands for both**: a member
-    /// can keep either, so the reach grows to hold the other's place too
-    /// ([`Self::covering`]). What is then decided at `self` holds
-    /// at both, or stays open. A decided tie, which every tie at `f64` is, is
-    /// one that no member takes otherwise, and `self` is kept as it is; so is
-    /// it beside a gap that is no number, which certifies nothing.
+    /// **Over a box, the foot kept stands for every member's**, by its reach:
+    /// - at a tie, a member can keep either, so `self` is kept and its reach
+    ///   holds the other's place too ([`Self::covering`]);
+    /// - beside a foot whose search did not settle over the box, whichever is
+    ///   kept, a member's search can settle, at a place that nothing here
+    ///   says and nearer than its seed. The reach then bounds nothing
+    ///   ([`Self::unbounded`]).
+    ///
+    /// At a point there is one member, and the foot kept is its own, a tie and
+    /// an unsettled search included: no answer at `f64` rests on this.
     #[must_use]
     pub fn least(self, other: Self) -> Self {
-        let ahead = self.gap - other.gap;
-        match steer(FootRead::Nearer, Margin::of(ahead), "F32") {
-            Pick::Positive => other,
-            Pick::Negative => self,
-            Pick::Tie if ahead.point_value().is_some() || ahead.is_poison() => self,
-            Pick::Tie => self.covering(&other),
+        self.nearer(other, false)
+    }
+
+    /// [`Self::least`], where `open` says that the box leaves open whether a
+    /// member reads `other` at all: one that does not keeps `self`, so the two
+    /// stand for each other however their gaps compare.
+    fn nearer(self, other: Self, open: bool) -> Self {
+        let pick = steer(FootRead::Nearer, Margin::of(self.gap - other.gap), "F32");
+        let (kept, left) = match pick {
+            Pick::Positive => (other, self),
+            Pick::Negative | Pick::Tie => (self, other),
+        };
+        if self.gap.point_value().is_some() && other.gap.point_value().is_some() {
+            return kept;
+        }
+        if matches!(left.held, Held::Seed(_)) {
+            return kept.unbounded();
+        }
+        if open || pick == Pick::Tie {
+            return kept.covering(&left);
+        }
+        kept
+    }
+
+    /// This foot with a reach that bounds nothing, for one that stands beside
+    /// a place not known: no gap is read zero at it.
+    fn unbounded(self) -> Self {
+        match self.held {
+            Held::Seed(_) => self,
+            Held::Model | Held::End(_) | Held::Admitted(_) => Self {
+                held: Held::Admitted(Some(Reach::metres(f64::INFINITY))),
+                ..self
+            },
         }
     }
 
@@ -1146,12 +1177,13 @@ impl<T: Decide> Curve3<T> {
         let mut best = settled(self.foot_at(q, seed));
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
-            if !farther(at.gap, best.gap, band) {
+            let beyond = beyond(at.gap, best.gap, band);
+            if beyond != Pick::Positive {
                 let next = settled(at);
                 // The one end found twice is one foot, however wide its
                 // parameter is.
                 if !matches!((best.held, next.held), (Held::End(a), Held::End(b)) if a == b) {
-                    best = best.least(next);
+                    best = best.nearer(next, beyond == Pick::Tie);
                 }
             }
         }
@@ -1966,7 +1998,12 @@ fn at_a_point<T: Decide>(t: T) -> T {
 /// the log as [`Foot::least`] is: two gaps within the zero are one distance,
 /// however they round.
 fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
-    steer(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
+    beyond(a, b, band) == Pick::Positive
+}
+
+/// [`farther`]'s pick, with what a box leaves open told apart.
+fn beyond<T: Decide>(a: T, b: T, band: Band) -> Pick {
+    steer(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32")
 }
 
 #[cfg(test)]

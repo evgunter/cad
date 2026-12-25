@@ -499,6 +499,76 @@ fn a_box_that_ties_two_branches_covers_both() {
     );
 }
 
+/// **A box's foot stands for every member's**, where the box leaves open
+/// which foot a member keeps, though its own two gaps are told apart. On a
+/// hairpin narrower than the zero or about it:
+/// - the search from the seed settles at each member, at the far end, and not
+///   over the box, which then takes the near branch by a decided gap. Red
+///   where an unsettled search is read as a place;
+/// - the lower end is nearer than the seed's foot by the zero, or less, at
+///   some members alone, and only those search from it and find the nearer
+///   branch. Red where the pick between the two is read without that.
+///
+/// Each pose was drawn at random against its members, and pinned.
+#[test]
+fn a_boxs_foot_stands_for_every_members() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    for (what, h, (lo, hi), seed, [x, y], [wide, high]) in [
+        (
+            "a search left open",
+            2.674653445084767e-10,
+            (0.01, 0.92),
+            0.7068665530330285,
+            [0.3091199999748572, -8.526345960065088e-11],
+            [2.5834569637243553e-11, 5.171069369552169e-12],
+        ),
+        (
+            "an end left open",
+            1.023308936832815e-9,
+            (0.04122803699294699, 0.9631740470608379),
+            0.9587719624376495,
+            [0.16601880322065324, -1.231369851856175e-11],
+            [8.523296161024618e-13, 4.0946940526711923e-10],
+        ),
+    ] {
+        let (c, _) = hairpin(h);
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let across = |mid: f64, by: f64| Interval::from_bounds(mid - by, mid + by);
+        let q = Point3::new(across(x, wide), across(y, high), at(0.0));
+        let on = ci
+            .foot_within(q, (at(lo), at(hi)), at(seed), band())
+            .on_carrier(band());
+        let mut branches = [false; 2];
+        for k in 0..25 {
+            let part = |i: i32| f64::from(i) * 0.45 - 0.9;
+            let member = Point3::new(x + wide * part(k % 5), y + high * part(k / 5), 0.0);
+            let read = c
+                .foot_within(member, (lo, hi), seed, band())
+                .on_carrier(band());
+            if let Ok(OnCarrier::On {
+                t: super::FootParam::Own(t),
+                ..
+            }) = read
+            {
+                branches[usize::from(t > 0.5)] = true;
+            }
+        }
+        assert!(branches[1], "{what}: a member is on at the far branch");
+        assert!(
+            !matches!(
+                on,
+                Ok(OnCarrier::On {
+                    t: super::FootParam::Own(_),
+                    ..
+                })
+            ),
+            "{what}: the box is on at one branch alone: {on:?}"
+        );
+    }
+}
+
 /// **A tie at one place stays on**: between the two ends of a whole turn,
 /// which are one point, and between two pieces that both hold the foot. The
 /// box is on there, as its members are. Red where the way to the other foot

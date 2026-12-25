@@ -57,6 +57,13 @@ box of the table is no longer on at 0.08: its reading stays open there. No
 certificate was lost over the suites, since no tie of two places further apart
 than the zero was read on. A tie at `f64` is decided, so no answer moves there.
 
+**Two more ways to the same fault**, found by drawing 90,000 boxes against
+their members, and cured with it. Where the search from the seed settles at a
+member and not over the box, the box takes the other foot by a decided gap.
+And where a box leaves open whether an end is near enough to be searched from,
+some members never find what the box then takes. The first now bounds nothing,
+and the second covers both.
+
 A foot that is searched from one seed, on a carrier within the zero of itself,
 ties with nothing. Its branch stays the at-rest gate's to tell
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
