@@ -122,4 +122,5 @@ fn compare_lofts() {
             tilt != 0.0
         );
     }
+    panic!("printed");
 }
