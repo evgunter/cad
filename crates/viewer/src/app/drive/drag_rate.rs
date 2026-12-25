@@ -4,6 +4,8 @@
 //!
 //! Module kind: **driver** — a measurement of the app driver.
 
+#![allow(clippy::expect_used)]
+
 use std::time::{Duration, Instant};
 
 use pncad::document::{

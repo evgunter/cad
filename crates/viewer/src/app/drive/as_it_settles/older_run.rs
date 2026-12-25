@@ -152,18 +152,23 @@ fn a_slow_drag_does_not_blink_at_each_new_body() {
     assert!(!faded(&bench));
 }
 
-/// **What the person went back from is not drawn.** *Red if* a run of a drag
-/// given up fills in the document that it went back to.
+/// **What the person went back from is not drawn**, though the document that
+/// they went back to still owes the body. *Red if* a run of a drag given up
+/// fills that one in.
 #[test]
 fn a_run_of_a_drag_given_up_fills_nothing_in() {
     let mut bench = Bench::at_rest();
-    bench.begins();
     bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    bench.begins();
     let first = bench.moves(11.0);
     let second = bench.moves(12.0);
     assert_eq!(first.ends(&mut bench), Landing::Overtaken);
     bench.ops(vec![SessionOp::CancelGesture]);
-    bench.frames(2);
+    bench.until_held();
+    let landed = bench.driver.session().landed_run().expect("a run");
+    assert!(landed.goes_on(), "the premise: the cut is owed");
     assert_eq!(second.ends(&mut bench), Landing::Stale);
 }
 
