@@ -562,6 +562,19 @@ fn a_kind_change_reads_the_same_picks() {
     scene.lands(&mut tool);
     flush_on_the_plate(&scene, "a face on one side, an edge on the other");
 
+    // Back to a plane, the faces that rest are the ones it reads.
+    let mut tool = scene.editor();
+    tool.choose_kind(0, VarKind::Plane, scene.session.landed_pair());
+    scene.lands(&mut tool);
+    let (mate, values) = scene.one_mate();
+    assert_eq!(values.len(), 3, "a plane leaves two slides and a spin");
+    let on = format!("{:?}", mate.on.read);
+    let rests = |dir| format!("{:?}", scene.face_named(RIGHT, dir));
+    assert!(
+        on.contains(&rests(DOWN)) && !on.contains(&rests(FRONT)),
+        "{on}"
+    );
+
     let mut scene = Scene::tubes();
     let picks = vec![scene.rim(RIGHT, 0.0), scene.rim(LEFT, TOP)];
     let mut tool = scene.picked(VarKind::Axis, picks);

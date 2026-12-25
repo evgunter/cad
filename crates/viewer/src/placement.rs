@@ -1300,6 +1300,12 @@ impl SeatHold {
         }
     }
 
+    /// Whether it was given as a flag's line.
+    fn is_a_flags_line(&self) -> bool {
+        let (Self::Picked(_, given) | Self::Written(.., given)) = self;
+        *given == (VarKind::Flag, MateSeat::Line)
+    }
+
     /// The seat of a mate of `kind` it is at: the one it was given at in a
     /// mate of that kind, else the one its entity fills.
     fn seat_in(&self, kind: VarKind, entity: EntityKind) -> MateSeat {
@@ -1643,15 +1649,20 @@ impl<'r> MateSideView<'r> {
     }
 
     /// **What fills `seat`, and how it is read**: the last given of what
-    /// the seat reads.
+    /// the seat reads, a face given as a flag's line only where nothing
+    /// else does, so of a flag's two faces another kind reads the one that
+    /// rests.
     fn filled(self, seat: MateSeat) -> Option<(&'r SeatHold, HowRead)> {
-        self.holds()
-            .iter()
-            .rev()
-            .find_map(|held| match self.reading(held) {
-                Some((at, how)) if at == seat => Some((held, how)),
-                _ => None,
-            })
+        let fills = |lines: bool| {
+            let given = self.holds().iter().rev();
+            given
+                .filter(|held| held.is_a_flags_line() == lines)
+                .find_map(|held| match self.reading(held) {
+                    Some((at, how)) if at == seat => Some((held, how)),
+                    _ => None,
+                })
+        };
+        fills(false).or_else(|| fills(true))
     }
 
     /// What a seat holds.
