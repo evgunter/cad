@@ -63,9 +63,28 @@ refusal of a negative one says nothing.
 **P1** for this body: the at-rest gate vouches for a solid that is not one. P0
 if a door that a user can reach makes it.
 
-**What could make one.** No kernel door is known to. An imported file could
-carry one (a face's `same_sense` is held as written, and a bound's orientation
-goes into its loop); that was read, not tried.
+**What could make one.** No kernel door is known to, and no STEP file tried
+does (2026-12-25, `2d4c40d2985`, ε 1e-9). Each file below imports as cut, at
+its right volume. Each was then turned in the text two ways: the torus face's
+`same_sense` alone, and its bounds with every other face's sense and bounds,
+which is the body above. At least one of the two has a positive volume. All
+were refused, by three different readings:
+
+| the torus face | refused by |
+|---|---|
+| one bound, no seam in it (the ring cut at `x ≥ 1.2`, half rings) | the importer (`chart::outside_the_ring`, `step-import`) |
+| one bound with its seam in it (a ring cut at 1.7 and at 1.9) | `PinchCornerCrossed`, with `LaminaWedge` or `CycleOffFaceSide` |
+| an outer bound and a hole, no seam (spliced from two exports) | `CycleOffFaceSide` alone |
+
+The importer asks a torus face's turn against its sense only where the face
+has one bound without a seam; the other two rest on the at-rest gate. The slab
+between two ovals was tried by its `same_sense` alone. A cylinder cut by an
+ellipse, the control, is refused by check 6.
+
+Not tried: the cut at `x ≥ 0.5`, whose spiric edge the exporter refuses
+(`spiric: export tolerance not met`); and a bound whose chart image the
+importer does not read, or that winds a period, which `outside_the_ring` lets
+pass by its doc.
 
 ## Check 7's rule for a negative volume is pinned by no row found
 
