@@ -33,7 +33,7 @@ and on nothing else.
   should pin one of the corners it finds.
 - `r1_the_two_sides_of_the_band_tell_two_stories`
   (`crates/profile/tests/r1_bool11_review_probes.rs:554`): a
-  `continue_to` target 5ε and 15ε off its ray. The same file's `regime`
+  `.tangent().line_to` target 5ε and 15ε off its ray. The same file's `regime`
   already sorts the two answers into `Escalate` and `Refuse`. The
   `Ok(())` arm prints "ACCEPTED" and passes.
 - `cert4r1_the_enclosure_width_scales_with_the_profile`

@@ -37,7 +37,8 @@ fn frame(o: Point3<f64>) -> geom::Frame<f64> {
     geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x())
 }
 
-/// One of each analytic form about the carriers' run.
+/// One of each analytic form about the carriers' run, the cone narrow or
+/// wide by turns.
 fn surface(k: usize) -> Surface<f64> {
     let at = Point3::new(0.5, 0.0, 0.0);
     match k % 5 {
@@ -54,7 +55,7 @@ fn surface(k: usize) -> Surface<f64> {
         },
         3 => Surface::Cone {
             frame: frame(Point3::new(0.5, 0.0, -0.8)),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture([0.4, 2.5][k / 5 % 2]),
         },
         _ => Surface::Torus {
             frame: frame(at),

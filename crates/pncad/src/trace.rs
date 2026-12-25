@@ -162,16 +162,11 @@ impl Chain {
     /// `line_to(target)`: a straight leg to a point or the start, which
     /// after a director the replay checks to lie along it, or, along a
     /// director, to a crossing of a trace or a written coordinate.
+    /// `.tangent().line_to(target)` runs straight on from the previous
+    /// piece.
     #[must_use]
     pub fn line_to(self, target: ProgramTarget<Formula>) -> Self {
         self.then(ProgramStep::LineTo(target))
-    }
-
-    /// `continue_to(target)`: the straight continuation of the
-    /// previous piece, to a point or a crossing.
-    #[must_use]
-    pub fn continue_to(self, target: ProgramTarget<Formula>) -> Self {
-        self.then(ProgramStep::ContinueTo(target))
     }
 
     /// `arc_to(Center)`: an arc about `centre`, `winding` its sense, to
