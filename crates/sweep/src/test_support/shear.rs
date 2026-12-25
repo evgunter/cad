@@ -16,6 +16,7 @@
 
 use std::sync::Arc;
 
+use geom_core::test_support::fixture;
 use geom_core::{Decide, Point3, Tol, Vec3};
 use profile::ValidatedProfile;
 use topo::splitting::{SplitPlane, split};
@@ -54,7 +55,7 @@ impl HalfSpace {
     #[must_use]
     pub fn split_plane<T: Decide>(&self, tol: Tol) -> SplitPlane<T> {
         let (o, n) = (self.origin, self.normal);
-        let at = T::from_f64;
+        let at = fixture::<T>;
         topo::test_support::split_plane(
             Point3::new(at(o.x), at(o.y), at(o.z)),
             Vec3::new(at(n.x), at(n.y), at(n.z)),
@@ -107,7 +108,7 @@ pub fn twins<T: Decide + AtRestPolicy>(
     tol: Tol,
 ) -> [Arc<T::Finished>; 2] {
     let along = |[x, y, z]: [f64; 3]| {
-        let v = Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
+        let v = Vec3::new(fixture(x), fixture(y), fixture(z));
         let built = extrude(profile, Extrusion::Vector(v), tol)
             .unwrap_or_else(|e| panic!("the extrusion along ({x}, {y}, {z}): {e}"));
         topo::take::<T>(&Arc::new(built.body), tol)
