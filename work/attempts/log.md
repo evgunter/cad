@@ -550,3 +550,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11018**: with a search that converges, the PR's own driven row refuses. The lane traced it: a crossing stands for a met edge only within K·ε along the ray, and the row passed because the old search stopped short. The rule should ask the crossing's distance from the edge. The orchestrator agrees, on six conditions; the first is that the edge's sides are read outside the whole stretch it then speaks for.
 - **PR 11030**: hosted run clean but for main's docs link, mended on main since. It waits for the lane's slow loft rows.
 - **Main's held-value red had two causes**: PR 11105 mended sweep's rows; ours mends editor-core's.
+
+2026-12-25, 16:41Z
+
+- **PR 11053** (the agreeing ladder) is frozen at 9270e86433 with its review's fixes: 82 drives give the same leaves as under main's rule. The orchestrator read the changed logic; a short second review of it alone runs in a session of its own, beside the hosted run.
