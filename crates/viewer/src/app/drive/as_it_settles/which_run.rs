@@ -864,3 +864,58 @@ fn the_graph_is_built_once_for_each_landing() {
     assert!(landed >= 12, "the premise: {landed}");
     assert_eq!(built() - at_rest, landed);
 }
+
+/// **The trace a profile on a face starts from is shown, and is what the
+/// profile is as large as, while the document's run goes on**, and it is read
+/// again once that is whole.
+///
+/// *Red if* the trace is read again off a part of the run, which answers for
+/// no name: its points go, and the profile added then is as large as if
+/// nothing were drawn.
+#[test]
+fn a_trace_is_kept_while_the_run_goes_on() {
+    let mut bench = Bench::at_rest();
+    bench.driver.app.tools.open(ToolKind::ProfileOnFace);
+    bench.driver.settle().expect("settles");
+    // Drawn on the block's top, tracing the wall that the camera sees.
+    bench.click_at([0.07, 0.01, 0.02]);
+    bench.driver.settle().expect("settles");
+    bench.click_at([0.07, 0.0, 0.01]);
+    bench.driver.settle().expect("settles");
+    let Selection::Face(wall) = bench.driver.session().selection().clone() else {
+        panic!("the premise: a face is picked");
+    };
+    let doc = bench.driver.session().doc().clone();
+    let tool = bench.driver.app.tools.on_face_mut().expect("open");
+    tool.latch_trace(&wall, &doc);
+    bench.driver.settle().expect("settles");
+    let points = |bench: &Bench| {
+        let shown = bench.driver.app.drafts.trace_shown.as_ref().expect("read");
+        (shown.read.as_ref()).map_or_else(|why| Err(why.to_string()), |it| Ok(it.marks.marks.len()))
+    };
+    let profile = |bench: &Bench| {
+        let app = &bench.driver.app;
+        let tool = app.tools.on_face().expect("open");
+        let op = app.drafts.on_face_op(tool, app.session.notation());
+        format!("{:?}", op.expect("an op"))
+    };
+    let (at_rest, starts) = (points(&bench), profile(&bench));
+    assert!(
+        at_rest.as_ref().is_ok_and(|&n| n > 0),
+        "the premise: {at_rest:?}"
+    );
+
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    assert!(
+        bench.driver.session().waits_for(bench.cut).is_some(),
+        "the premise: part of the run has landed"
+    );
+    assert_eq!(points(&bench), at_rest);
+    assert_eq!(profile(&bench), starts);
+
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert!(points(&bench).is_ok_and(|n| n > 0));
+}

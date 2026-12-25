@@ -2843,11 +2843,14 @@ impl Drafts {
     /// **The faces a trace is to be read for** — while the
     /// profile-on-a-face tool `open` holds both a face to draw on and a
     /// face to trace, and the trace shown was not read for them against
-    /// `landed`. Drops the trace shown while it holds no such pair.
+    /// `landed`. The one shown for them is kept while a run `goes_on` that no
+    /// name can be read against yet: the next that is whole reads it again.
+    /// Drops the trace shown while the tool holds no such pair.
     pub(crate) fn trace_wanted(
         &mut self,
         open: Option<&OnFaceTool>,
         landed: Option<&Arc<Evaluation<f64>>>,
+        goes_on: bool,
     ) -> Option<(FaceSelection, FaceSelection)> {
         let Some((plane, face)) =
             open.and_then(|tool| Some((tool.face()?.face(), tool.trace()?.face())))
@@ -2858,7 +2861,8 @@ impl Drafts {
         let current = self.trace_shown.as_ref().is_some_and(|shown| {
             shown.plane == *plane
                 && shown.face == *face
-                && landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev)))
+                && (goes_on
+                    || landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev))))
         });
         (!current).then(|| (plane.clone(), face.clone()))
     }
