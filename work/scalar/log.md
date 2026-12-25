@@ -3575,3 +3575,17 @@ build and takes ten seconds.
 - **The alternative** was an `[ev]` PR asking whether vertices may stand for the
   area. The condition for not asking: a square boss declared by its vertices
   alone is refused today. The lane runs that first.
+
+### 2026-12-25 10:11Z: a view's end is the edge's own (SCALAR orchestrator)
+
+- **The lane's reading replaces my premise.** I had hoped that a closed loop's
+  view could state its ends as places. An edge stores the view and hands it to
+  every reader, at a dual too, so its ends are data and are built at `T`. The
+  view is made by moving the whole opening by the turns and cutting it at the
+  edge's end; the other way, cutting at the end less the turns, has no exact cut
+  at `Interval`. A view whole turns away may move by rounding at `f64`. It is
+  compared with the loop itself, and not with the old view.
+- **A finding beside it**, to be filed by the lane: the offsets and
+  `replace_face` take `carrier()`, the view, as the new edge's stored carrier,
+  where `stored_carrier()` says that it is the one a restatement carries on. The
+  edge then forgets that it lies on a loop.
