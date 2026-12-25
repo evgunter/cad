@@ -1124,8 +1124,13 @@ mod tests {
                         && !boolean.contains("unreadable"),
                     "{label}: the Boolean's sized ending: {boolean}"
                 );
-                let census = crate::ValidationError::CensusEscalated { cause: diag }
-                    .render(geom_brep::recourse::Reading::AtRest);
+                let null = crate::EntityId::Face(crate::FaceKey::default());
+                let census = crate::ValidationError::CensusEscalated {
+                    a: null,
+                    b: null,
+                    cause: diag,
+                }
+                .render(geom_brep::recourse::Reading::AtRest);
                 assert!(
                     census.ends_with(&format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE))
                         && !census.contains("defect"),
@@ -1198,7 +1203,7 @@ mod thin_ellipse_rows {
                         pair: SurfacePair::new(wall, plane),
                         selector: CurveSelector::Witness(carrier.eval(2.0 * half)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
                 },

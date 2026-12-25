@@ -2,10 +2,11 @@
 id: main-red-a-chains-prefix-row-misses-its-floor-on-one-seed-in-thirty
 kind: issue
 title: Main red on one seed in thirty: no_prefix_of_a_chain_that_replays_is_wrong draws fewer prefixes than its floor
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-25
 ---
 
 `crates/profile/tests/chain_shape_random.rs`,
@@ -21,3 +22,7 @@ of paths over 4000 chains`.
 
 **Done** when the floor is clear of the count's spread, or the generator
 reaches loops more often, so that a red means that the generator changed.
+
+## Closed (2026-12-25): settled on main
+
+SMOOTH's PR 10865 (`ad5741a2947`) took the floor off the random row: `no_prefix_of_a_chain_that_replays_is_wrong` now only searches, and its count's floor (`[20, 50]` over 1,000 chains) is held at seed 0 by `the_random_chains_reach_what_the_searches_hold`, where a red means that the generator changed. (GREEN, lane A.)

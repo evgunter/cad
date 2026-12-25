@@ -1,0 +1,46 @@
+---
+id: a-cut-of-two-overlapping-pieces-refuses-where-a-third-ties-an-edge-of-one-to-a-face-of-the-other
+kind: issue
+title: A cut or a union of an assembly refuses as a kernel defect where two pieces overlap and a third piece's records tie an edge of one to a corner of a face of the other
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+## Finding
+
+Three pieces, assembled:
+
+- `p`, the prism on ring `(0, 0), (2, −1), (2, 1)` in `(x, y)`, z 0 to 1;
+- `q`, the prism on ring `(0, 1), (1, 0), (1, 2)` in `(y, z)`, x −1 to 1;
+- `s`, the prism on ring `(0, 1), (−1, 2), (−1, 0)` in `(y, z)`, x −1 to 0.
+
+`p` and `q` overlap. `s` rests on `p` at one corner, `(0, 0, 1)`, and on `q`
+along `q`'s edge through that corner. A subtract of any box that meets one of
+the three refuses, `[1.5, 3] × [−2, −0.5] × [−1, 0.5]` among them:
+
+    EdgeInFace { gap: Crossed }
+    "the edge's faces leave the line on opposite sides of the face. There is
+     no way through: this is a kernel defect; report it"
+
+`p` and `q` alone, cut by the same boxes, build.
+
+**The cause.** After the cut, `part_riders` (`crates/topo/src/boolean/slit.rs`)
+looks in the whole result for an edge lying in a face, and asks about an edge
+and a face that the records tie at a point. `s`'s corner is recorded on `p`'s
+corner and on `q`'s edge, so `q`'s edge is asked about against `p`'s top face.
+It does lie in it, and its two faces do go to opposite sides, because `q` and
+`p` overlap there. `walls_inside` calls that a defect. It is one between two
+sheets of one material, and it is an ordinary overlap between two pieces.
+
+Two pieces are enough where one is several solids, one of them overlapping the
+other piece and the next resting on it. Before
+`a-touch-beside-an-overlap-is-not-said` the census recorded nothing between two
+such pieces, and the cut built.
+
+## Owed
+
+The parting reads an edge against a face only where the two bound one
+material. An edge of one piece that lies in a face of another piece it
+overlaps stays one edge.

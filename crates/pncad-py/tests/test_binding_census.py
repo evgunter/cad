@@ -1375,7 +1375,8 @@ BOUND_AS = {
     # `UnrecordedContact`'s payload and its arm is `contact_kind`;
     # `CensusSubject` is what `CensusUnsupported` and
     # `CensusLaneUnsupported` are ABOUT and its arm is `subject_kind`,
-    # with `entity_kind` beside it for the `Entity` arm's carrier.
+    # with `entity_kind` beside it for the carrier that did not read and
+    # `pair_kinds` for the two cells of the pair it was read for.
     # Each is minted by an exhaustive match in `src/tags.rs`, so a
     # kernel arm added without a word stops the bindings compiling.
     #
@@ -1835,7 +1836,8 @@ FAMILIES: dict[str, str] = {
     # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
     "B-ENTITY-POSE": (
         "the plane, axis, point or direction a pose reads off a named "
-        "entity — `select::entity_pose`, `None` where it gives none. "
+        "entity — `select::entity_pose`, `None` where it gives none, and "
+        "`select::entity_pose_beside` of a face with an entity beside it. "
         "Closing it needs a kernel-to-Python direction of `PoseValue`, "
         "the method beside `Evaluation.face_frame` with the same "
         "refusals, a `pncad.pyi` entry and one Python row asking a "
@@ -3274,6 +3276,10 @@ NOT_BOUND = {
     "PieceRun": SHAPE,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
+    # What a wrapped loft's strut faces as, and where a part between two
+    # struts ends: parts of `RoleSeg::AtFacing` and `RoleSeg::Between`.
+    "LoftFacing": SHAPE,
+    "PartEnd": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
@@ -3288,6 +3294,8 @@ NOT_BOUND = {
     # `Lofted`, a record of the loft's descriptions no door hands to
     # Python.
     "OneWall": INTERIOR,
+    # The element of `Lofted::seam_edges`, behind the same door.
+    "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
@@ -3879,9 +3887,11 @@ NOT_BOUND = {
     # kernel-side: the door exists, succeeds, and answers a closed
     # four-variant tag.
     "entity_pose": f"{GAP}: B-ENTITY-POSE the pose a definition reads off a named entity",
+    "entity_pose_beside": f"{GAP}: B-ENTITY-POSE the flag or pivot a named face gives with another",
     "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
     "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
+    "edge_facing": f"{GAP}: B-EDGE-KIND the outward normal of the one flat face a named edge bounds",
     # --- gap: assorted single doors -------------------------------
     # B-CANCEL IS GONE FROM THIS ROSTER, closed at LIB-B-CANCEL, and
     # the id is gone from `FAMILIES` with it. `CancelToken` is a

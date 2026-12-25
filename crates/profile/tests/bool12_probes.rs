@@ -320,8 +320,18 @@ fn a_both_ends_tangent_seam_no_arc_can_serve_names_the_fillet() {
         "{refused:?}"
     );
     let msg = refused.unwrap_err().to_string();
-    assert!(msg.contains("fillet(r)"), "{msg}");
-    assert!(msg.contains("arrives_tangent"), "{msg}");
+    assert!(msg.contains("\"fillet corner\" (`fillet`)"), "{msg}");
+    assert!(msg.contains("`arrives_tangent`"), "{msg}");
+    // The seam fillet, followed: a heading to the entry's line, rounded.
+    Open.at(Point2::new(0.0, 0.0))
+        .angle(0.0, t)
+        .and_then(|tip| tip.line(2.0, t))
+        .and_then(|tip| tip.turn(FRAC_PI_2, t))
+        .and_then(|tip| tip.line(1.0, t))
+        .and_then(|tip| tip.toward(-3.0, -1.0, t))
+        .and_then(|tip| tip.fillet(0.05, t))
+        .and_then(|tip| tip.to(Start, t))
+        .expect("the seam fillet closes tangent at both its ends");
 }
 
 // ------------------------------------------------------------------

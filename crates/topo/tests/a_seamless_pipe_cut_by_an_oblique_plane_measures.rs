@@ -125,7 +125,7 @@ fn rim<T: Real>(cyl: topo::SurfaceKey, carrier: Curve3<T>) -> EdgeCurveSpec<T> {
             wrap: false,
             declared: None,
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: T::zero(),
         param_end: T::from_f64(TAU),
     }
@@ -244,7 +244,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: T::zero(),
             param_end: T::from_f64(TAU),
         };
@@ -815,7 +815,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
             pair: SurfacePair::new(cyl, floor),
             selector: geom_brep::CurveSelector::Witness(f.p((-r, 0.0, z0))),
         },
-        carrier: circle,
+        carrier: geom_brep::StatedCurve::new(circle),
         param_start: T::zero(),
         param_end: T::from_f64(TAU),
     };
@@ -882,7 +882,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                 centre.2 - r * u2.2,
             ))),
         },
-        carrier: lower,
+        carrier: geom_brep::StatedCurve::new(lower),
         param_start: T::zero(),
         param_end: T::from_f64(TAU),
     };

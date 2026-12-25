@@ -70,13 +70,16 @@ fn every_arc_of_a_section_is_seamed_on_one_axis() {
         ] {
             let s = held(on_arc).seamed_across(theta);
             let end = if on_arc { 1.0 } else { y_end };
-            let (s_seam, (s_sa, _)) = (s.conic().frame().u_ref(), s.conic().semi_axes());
+            let (s_seam, (s_sa, _)) = {
+                let c = s.0.conic().unwrap();
+                (c.frame().u_ref(), c.semi_axes())
+            };
             assert!(
                 s_seam.equals_exactly(axis * end) && s_sa == sa,
                 "on arc {on_arc}, θ = {theta}: {s_seam:?} {s_sa}"
             );
             for t in [0.0, 1.0, 2.5, -2.0] {
-                let p = s.carrier.eval(t);
+                let p = s.0.eval(t);
                 let back = held(on_arc).carrier.eval(held(on_arc).param(p));
                 assert!(
                     p.distance(back) < 1e-10,
@@ -94,7 +97,7 @@ fn every_arc_of_a_section_is_seamed_on_one_axis() {
     .unwrap()
     .seamed_across(core::f64::consts::FRAC_PI_2);
     assert_eq!(
-        (circle.conic().frame().u_ref() - Vec3::unit_x()).norm(),
+        (circle.0.conic().unwrap().frame().u_ref() - Vec3::unit_x()).norm(),
         0.0,
         "a circle keeps its seam"
     );
@@ -162,7 +165,7 @@ fn chords_of_one_section_in_adjacent_quadrants_are_restatements() {
                     ccw,
                 )
                 .unwrap();
-                let geom::Curve3::Ellipse(arc) = carrier else {
+                let geom::Curve3::Ellipse(arc) = *carrier else {
                     panic!("{what}: an ellipse stays one");
                 };
                 arc
