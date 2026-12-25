@@ -1279,7 +1279,9 @@ fn tolerance_bits(delta: f64, tol: Tol) -> [u64; 3] {
     [delta.to_bits(), ambient.eps.to_bits(), ambient.k.to_bits()]
 }
 
-/// `build` of each of `bodies` that `node`'s value has no empty place for.
+/// `build` of each of `bodies`, in their order, passing over one whose place
+/// in `node`'s value is empty. An index the value has no place for is
+/// refused, as is any other failure of `build`.
 fn each_held(
     eval: &Evaluation<f64>,
     node: RecipeNodeId,
@@ -1453,7 +1455,8 @@ impl NodePick {
     /// Every output body of `node`, each tessellated and indexed —
     /// the enumerating form of [`NodePick::build`].
     ///
-    /// A consumer that wants to offer a whole node to a pick cannot
+    /// A consumer that wants to offer a whole node to a pick, and holds
+    /// no indices of its own ([`NodePick::build_each`] takes those), cannot
     /// ask "how many bodies does it have": the payload's body indices
     /// are the ones the product gather's `sources_of` assigns and they
     /// are not a dense range (a split with one empty half occupies

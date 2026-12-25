@@ -1054,8 +1054,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
     /// **The output-body index of the body `body` of its port `port`'s
     /// table**: a family's body at its member's place
     /// ([`FamilyResult::index_of`]), a split's half at its own, any other
-    /// value's as it stands. `None` where it has no value. The one reading
-    /// of a table's body as a body of the node.
+    /// value's as it stands. `None` where it has no value.
     pub(crate) fn output_index(&self, port: u8, body: u32) -> Option<u32> {
         Some(match self {
             Self::Members(family) => family.index_of(port, body),
