@@ -692,7 +692,7 @@ which is what actually moves the number.
 | solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's advance off the met edge's span along the ray (`t`, `d` unit) | m | OK |
 | solid_contain.rs (`reaches_root_in_band`, both `RayRows`) | bool_point_in_solid_met_edge_reaches / side_at_infinity_met_edge_reaches | the ray's rise off a curved carrier from a met edge's passage to a root `off` along it, `Margin::levered(\|d·n̂\| + tilt + rounding, off)` (`n̂` the chart normal, `tilt` the root point's residual over the least radius of curvature), less the passage's clearance (`implicit_residual`, metres), plus a short chain's rounding | m | OK |
 | solid_contain.rs (`crosses_by_turn`, both `RayRows`) | bool_point_in_solid_winding / side_at_infinity_winding | `(\|turn\| − π)·reach`, through `k_stats::check_unlogged(.., "F23")` | m | OK (F23) |
-| solid_contain.rs (`at_infinity_side` → `props::role_walk` → `props::read_sign`, through the `AT_INFINITY` const) | bool_point_in_solid_infinity_enclosure | the selection's volume, its certified enclosure's sign alone: `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert; the V/A reading this row's predecessor named is gone from the path) |
+| solid_contain.rs (`at_infinity_side` → `props::role_walk` → `props::read_sign`, through the `AT_INFINITY` const) | bool_point_in_solid_infinity_enclosure | the selection's volume, its certified enclosure's sign alone, in one decision (a closed sum beside a quadrature through `Margin::less_between`, over both its ends): `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert; the V/A reading this row's predecessor named is gone from the path) |
 | geom-brep curve_face/line_quadric.rs (`line_sphere_roots`) | curve_face_pose_disc | disc/2r (over_lever); about the closest approach the real `b` is zero by construction and disc is `−a·c`. The readings are not: at `f64` `b` is the moved offset's `w·d`, a rounding residue, nonzero in most poses; at an enclosure the met `b` is exactly 0 | m | OK |
 | boolean/vtxfac.rs:106/453 | side_code / bool_germ_line | side_code as in the sectors.rs row; `bool_germ_line` (a held pierce point's face line against the pierced plane, unsigned): sin × the pierce's arm; the pierce's run germs read `germ_line` (`star/cut.rs` row). (`bool_sector_coplanar`, the coplanar lump's tilt, retired with SEAL PR 6693: a flat sector of an unglued pair refuses on its steeper bound's tie.) | m | FIXED (CONTACT-9; the germ line was levered at the sector arm) |
 | boolean/vtxfac.rs (`faces_holding_pierce`) | bool_held_pierce_curved | the held run's curvature charge, `sectors::sagitta_charge` at the sine `|n × n_p|`, the curved face's bend `ρ` (one face of the two is a plane; both curved refuses) and the pierce's shortest arm: the half above the pierced face's least separation from it past the sagitta | m | OK |
@@ -732,8 +732,8 @@ which is what actually moves the number.
 | validate.rs:1662/1847 | planar_face/boundary_residual | plane residuals | m | OK |
 | validate.rs:1795 | tangent_second_order | κ_rel × arm²/2 | m | OK |
 | validate.rs (check 6's planar arm, through `Body::planar_loop_winding`) | LoopTurnRead, as above | the same reading of each loop of a planar face | as above | OK (F4) |
-| validate.rs (check 7, `PLUS_V_SIGN` → `props::role_walk_set` → `props::read_sign`) | positive_volume_exact | the solid's volume, its certified enclosure's sign alone: `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert) |
-| props/settle.rs (`Claim::step` → `relation_step`, `Claim::checked`) | the caller's name (`Settle::AtMost`, `AtLeast`, `Contains`; the kernel asks none of itself) | what a claim on a volume leaves: `bound + tolerance` less the certified volume, widened by what a move of the boundary's points by less than ε changes (`geom_brep::boundary_move`); and, before a volume is read, the tolerance and `hi − lo` themselves. Each is a volume read for its sign alone: `Margin::sign_of` against `Band::enclosure_sign()` | — | OK (no length is held against the band, so there is no dimension to convert; it was `(bound − V)/A`, a mean thickness, against the band) |
+| validate.rs (check 7, `PLUS_V_SIGN` → `props::role_walk_set` → `props::read_sign`) | positive_volume_exact | the solid's volume, its certified enclosure's sign alone, in one decision (a closed sum beside a quadrature through `Margin::less_between`, over both its ends): `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert) |
+| props/settle.rs (`Claim::step` → `relation_step`, `Claim::checked`) | the caller's name (`Settle::AtMost`, `AtLeast`, `Contains`; the kernel asks none of itself) | what a claim on a volume leaves: `bound + tolerance` less the closed-form faces' sum at the scalar, less one allowance added outward: the quadrature's end, and what a move of the boundary's points by less than ε changes (`geom_brep::boundary_move`); and, before a volume is read, the tolerance and `hi − lo` themselves. Each is a volume read for its sign alone: `Margin::sign_of` against `Band::enclosure_sign()` | — | OK (no length is held against the band, so there is no dimension to convert; it was `(bound − V)/A`, a mean thickness, against the band) |
 | geom-brep sector_shape.rs (the three rungs) | sector_arm / sector_reflex / sector_straight | arm = shorter bounding chord (m); sin/cos × arm | m | OK — ONE implementation since the S5 sector-predicate unit, and since #652 ONE name set: the former `bool_sector_*` / `split_sector_*` pairs were the same computation on the same quantity, which is why this was already one row |
 | sector_shape.rs (`apex_shape`) | sector_apex_tilt / sector_apex_window | `sin α·‖n_r‖` levered by the arm (m): how far the plane's side varies round a cone's apex rulings; `2 sin α·sin(Δφ/2)` levered by the arm (m): the chord between two rulings' points a lever out, the window's width and an extremal ruling's distance in from each bound | m | OK (SPLITDOOR) |
 | face_normal.rs (`cone_point`) | cone_off_axis / cone_at_apex | a point's distance off a cone's axis, and from its apex (m), through `Margin::norm3` | m | OK (SPLITDOOR; `cone_off_axis` was `bool_cone_off_axis`) |
@@ -2554,10 +2554,7 @@ Flagged, NOT fixed here (dispositions):
   `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`
   certifies no leaf short of its crossing, on 104 such escalations,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`, all
-  from meetings that returned `Ok`). *Not yet* superseded: the order of two
-  meetings that a box leaves open (`MeetRead::Order`), since the answer is
-  read off neighbours in it
-  (`work/boxfinish/two-meetings-in-an-order-a-box-leaves-open-are-asked-apart-between-the-wrong-neighbours.md`).
+  from meetings that returned `Ok`).
 
   **A run beside an end left undecided answers one question of two.**
   That the two share a run is decided whichever way the end is read.
@@ -2933,7 +2930,9 @@ Flagged, NOT fixed here (dispositions):
   two readings `relation_step` logs (`V_hi + δ` and `V_lo − δ` against the
   bound), and these say only whether to refine again. Read as could not,
   they end the walk in `MassPropsError::Undetermined`, a refusal the log's
-  own two readings show undecided. Logged, they put two more questions a
+  own two readings show undecided. `Claim::holds_at` asks the same way
+  whether that refusal's told tolerance or range would hold, typed back.
+  Logged, they put two more questions a
   round under a name that asked one. **Carried as
   `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`

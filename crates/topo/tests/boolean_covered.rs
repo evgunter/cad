@@ -158,7 +158,7 @@ fn all_bordered(r: &topo::DiscardRow) -> Vec<(topo::VertexKey, topo::VertexKey)>
     r.bordered
         .iter()
         .chain(&r.bordered_through)
-        .copied()
+        .map(|s| s.ends)
         .collect()
 }
 

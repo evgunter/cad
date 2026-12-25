@@ -2,8 +2,10 @@
 id: main-red-a-tube-through-a-ball-cut-at-the-least-eps-refuses-on-an-uncrossable-spline-edge
 kind: issue
 title: Main red: a ball less the tube through it refuses its tier 3 at 1.37e-12, on an uncrossable spline edge
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+branch: sectarms/guard-two-implicit-faces
 priority: P1
 cost: M
 ---
@@ -23,3 +25,9 @@ row was not in question here. The closed row
 (PR 7755) says that every op of it passes, so this is a loss since.
 
 **Done when** all six ops pass at the three ε, with the cause named.
+
+## 2026-12-25: closed
+
+The cause is `a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query`'s: the
+edge has more knot spans than one walk's piece budget, and the walk counted
+them. The row passes at 1.37e-12, 1e-9 and 1e-6 with that fixed.
