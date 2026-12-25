@@ -423,7 +423,8 @@ impl<T: Decide, H> Crossings<T, H> {
         // against every other.
         let mut best = 0;
         for k in 1..self.ahead.len() {
-            if gap_as(k, best) == Ok(Sign::Negative) {
+            let gap = Margin::of(self.ahead[k].0 - self.ahead[best].0).hull_bound();
+            if geom_core::k_stats::steer(order, gap, "F79") == geom_core::k_stats::Pick::Negative {
                 best = k;
             }
         }
