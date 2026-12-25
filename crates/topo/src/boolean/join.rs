@@ -146,11 +146,11 @@
 //! All pair records register up front, and [`matched_records`]
 //! matches them: it repeatedly takes the nearest valid match until
 //! quiescent (each match consumes its germs, so the next round ranks only
-//! the germs still free). Each germ's nearest partner, and the nearest of
-//! those pairs, are the decided argmin's ([`own_nearest`], [`first_pair`]):
-//! scan order picks among pairs only where the round is all mutual, which
-//! leaves the matching the same in every order, and a tie elsewhere
-//! refuses. The criterion
+//! the germs still free). Each germ's nearest partner is the decided
+//! argmin's ([`own_nearest`]). Where the round is all mutual the matching
+//! is the same in every order, so the pair met first goes and no two are
+//! compared; elsewhere the nearest pair is the argmin's too, and a tie
+//! refuses ([`first_pair`]). The criterion
 //! reads only record data — loci, senses, site points, the feet of
 //! sites on their section's components or their edge's conic — and the
 //! segments are decided before any chord is minted.
@@ -2201,7 +2201,8 @@ fn nearest_of<T: Decide, C>(
 }
 
 /// **The chord**: the order of two germs' nearest partners, which
-/// [`first_pair`] commits first (`GermJoinRead::Nearest`, metres), and
+/// [`first_pair`] commits first in a round that is not all mutual
+/// (`GermJoinRead::Nearest`, metres), and
 /// [`along_sign`]'s reading of one site. Each was already chosen along
 /// its own germ line ([`along_sign`]), so this picks an order among
 /// pairs rather than a partner.
@@ -2302,12 +2303,10 @@ fn own_nearest<T: Decide>(
 
 /// **The pair [`find_match`] commits this round**, from each germ's
 /// nearest partner (`own`, keyed by germ, each naming `(partner,
-/// germ)`): the nearest of those pairs by the chord ([`nearest_sign`]),
-/// through the decided argmin
-/// ([`argmin_decided`]).
+/// germ)`).
 ///
-/// **Free of ties and in-band readings where `own` is all mutual**
-/// ([`FreeOf::Band`]): every germ with a nearest is its nearest's
+/// **Where `own` is all mutual, the pair met first in scan order, and no
+/// two pairs are compared**: every germ with a nearest is its nearest's
 /// nearest. Then every run from this round that completes commits
 /// exactly `own`'s pairs, whichever goes first, at any `K` and for any
 /// mix of straight, conic and along-edge germs (the theorem on
@@ -2320,15 +2319,21 @@ fn own_nearest<T: Decide>(
 /// - committing a pair of an involution takes no other germ's nearest: a
 ///   germ whose nearest were in the pair would be that germ's nearest.
 ///
-/// So the first of the pairs left in contention, in scan order, stands
-/// for them. The run is not free of the order (a later round can refuse
-/// under one order only), but the matching is. Nothing in this reads a
-/// chord, a travel or `K`, so the lane asks no more than the involution.
+/// So an order of the pairs is a question that nobody needs, and over a
+/// box, where it can turn while the body does not, it would cost a leaf
+/// its certificate. The run is not free of the order (a later round can
+/// refuse under one order only), but the matching is. Nothing in this
+/// reads a chord, a travel or `K`, so the lane asks no more than the
+/// involution. **The involution itself turns only on the record**: which
+/// partner is a germ's nearest rests on decided comparisons
+/// ([`own_nearest`]), and which partners it has on [`partners`]'
+/// readings.
 ///
-/// **Elsewhere free of nothing** ([`FreeOf::Nothing`]): committing a
-/// pair can turn a germ whose nearest was in it to its next partner, and
-/// along a conic that partner's chord can be shorter than the pairs the
-/// round tied (the counterexample row
+/// **Elsewhere the nearest of those pairs by the chord**
+/// ([`nearest_sign`]), through the decided argmin ([`argmin_decided`]),
+/// free of nothing ([`FreeOf::Nothing`]): committing a pair can turn a
+/// germ whose nearest was in it to its next partner, and along a conic
+/// that partner's chord can be shorter than the pairs the round tied (the counterexample row
 /// `a_tie_between_mutual_pairs_beside_a_non_mutual_germ_refuses`). A tie
 /// between two pairs refuses ([`BooleanError::JoinPairsTied`]) rather
 /// than commit one by scan order, and an in-band reading left in
@@ -2345,11 +2350,6 @@ fn first_pair<T: Decide>(
         own.get(&partner)
             .is_some_and(|&(_, _, (back, _))| back == *germ)
     });
-    let free_of = if mutual {
-        FreeOf::Band
-    } else {
-        FreeOf::Nothing
-    };
     // One entry per pair: a mutual pair is held twice, once from each
     // germ, at one distance, and would read tied with itself. Its entry
     // met first in scan order stands for it.
@@ -2394,12 +2394,15 @@ fn first_pair<T: Decide>(
         .map(|(_, &m)| m)
         .collect();
     met.sort_by_key(|&(at, ..)| at);
+    if mutual {
+        return Ok(met.first().map(|&(_, _, m)| m));
+    }
     let cmp = |a: &Met<T>, b: &Met<T>| {
         nearest_sign(a.1, b.1, band).map_err(|undecided| {
             Undecided::of(undecided.erased()).map(|_| Box::new(BooleanError::from(undecided)))
         })
     };
-    argmin_decided(met, cmp, free_of)
+    argmin_decided(met, cmp, FreeOf::Nothing)
         .map(|best| best.map(|(_, _, m)| m))
         .map_err(|unpicked| {
             *unpicked.refusal(
@@ -9023,12 +9026,12 @@ mod first_pair_rows {
     use super::*;
 
     /// A straight germ's partner at `chord`, met `at`th.
-    fn met(at: usize, germ: Slot, partner: Slot, chord: f64) -> Met<f64> {
+    fn met<T: Decide<Value = T>>(at: usize, germ: Slot, partner: Slot, chord: T) -> Met<T> {
         let reach = PartnerDistance {
             chord,
             ahead: Ahead::Line(OnLine {
                 travel: chord,
-                site: Point3::new(chord, 0.0, 0.0),
+                site: Point3::new(chord, T::zero(), T::zero()),
             }),
         };
         (at, reach, (partner, germ))
@@ -9046,7 +9049,7 @@ mod first_pair_rows {
         ]
     }
 
-    fn by_germ(mets: Vec<Met<f64>>) -> BTreeMap<Slot, Met<f64>> {
+    fn by_germ<T: Decide>(mets: Vec<Met<T>>) -> BTreeMap<Slot, Met<T>> {
         mets.into_iter().map(|m| (m.2.1, m)).collect()
     }
 
@@ -9156,6 +9159,70 @@ mod first_pair_rows {
             matches!(&got, Err(BooleanError::Escalated { diag, .. }) if diag.margin.is_invalid()),
             "a poisoned chord escalates: {got:?}"
         );
+    }
+
+    /// **An all-mutual round never compares two pairs** ([`first_pair`]):
+    /// `a↔b` at a chord of `1 + s` and `c↔d` at 1. Shorter, level, in band
+    /// and longer, the pair met first goes and the record is the same: each
+    /// pair's two entries read as one distance, and nothing more. A germ
+    /// whose nearest is not mutual makes the order matter: then it is on the
+    /// record, turned between the members and left open over a box that
+    /// holds both. Red where a mutual round reads the order, and where a
+    /// round that is not reads none. (A mutual round over a box is driven:
+    /// an interval does not see that a pair's two entries are one.)
+    #[test]
+    fn an_all_mutual_round_leaves_no_order_of_its_pairs_on_the_record() {
+        use geom_core::Interval;
+        use geom_core::k_stats::{Recorded, detached};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (a, b, c, d, x) = ((0, 0), (1, 0), (2, 0), (3, 0), (4, 0));
+        fn read<T: Decide>(
+            mets: Vec<Met<T>>,
+            band: Band,
+        ) -> (Result<Option<(Slot, Slot)>, BooleanError>, Recorded) {
+            let (got, log) = detached(|| first_pair(by_germ(mets), band));
+            (got, log.recorded().clone())
+        }
+        let boxed = |lo, hi| Interval::from_bounds(lo, hi);
+        let one = boxed(1.0, 1.0);
+        let wide = boxed(1.0 - 1e-3, 1.0 + 1e-3);
+        let (got, over) = read(
+            vec![met(1, a, b, wide), met(3, c, d, one), met(4, d, c, one)],
+            band,
+        );
+        assert!(
+            matches!(&got, Err(BooleanError::Escalated { .. })) && !over.escalations.is_empty(),
+            "not all mutual, the order is left open over the box: {got:?}"
+        );
+        let mutual = |s: f64| {
+            vec![
+                met(1, a, b, 1.0 + s),
+                met(2, b, a, 1.0 + s),
+                met(3, c, d, 1.0),
+                met(4, d, c, 1.0),
+            ]
+        };
+        let zero = |n: usize| vec![(GermJoinRead::Nearest.erased(), Sign::Zero); n];
+        let signs = |log: &Recorded| -> Vec<_> {
+            log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
+        };
+        for s in [-1e-3, 0.0, 5e-9, 1e-3] {
+            let (got, log) = read(mutual(s), band);
+            assert!(matches!(got, Ok(Some(m)) if m == (b, a)), "{s:e}: {got:?}");
+            assert_eq!(signs(&log), zero(2), "{s:e}: each pair's two entries alone");
+        }
+        // The one order that matters stays: `c↔d` against `a↔b` and `x→d`.
+        for (s, want) in [(-1e-3, (b, a)), (1e-3, (d, c))] {
+            let mets = mutual(s).into_iter().chain([met(5, x, d, 2.0)]).collect();
+            let (got, log) = read(mets, band);
+            assert!(matches!(got, Ok(Some(m)) if m == want), "{s:e}: {got:?}");
+            let order = if s < 0.0 {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            };
+            assert!(signs(&log).contains(&(GermJoinRead::Nearest.erased(), order)));
+        }
     }
 
     /// The rounds [`find_match`] runs, over straight germs at `points`
