@@ -1110,6 +1110,21 @@ impl<T: crate::real::Real> Lever<T> {
         Self(T::from_f64(crate::tolerance::SESSION_BOX_EXTENT))
     }
 
+    /// **The session box's far distance from `at`**: the box's corners
+    /// stand `√3` of its half side from the world's origin, and `at` its own
+    /// distance from there, so no point of the box is farther from it than
+    /// the two together. The arm of a tilt whose datum is read at `at` and
+    /// whose verdict is used over the whole box; [`Self::session_box`] is
+    /// the half side, short of the corners.
+    ///
+    /// [`crate::tolerance::session_box_reach_from`] is the same length as a
+    /// stated `f64` bound, rounded up, from a distance.
+    #[must_use]
+    pub fn session_box_from(at: crate::Point3<T>) -> Self {
+        let corner = Self::session_box().0 * T::integer(3).sqrt();
+        Self(corner + (at - crate::Point3::origin()).norm())
+    }
+
     /// **The consumed extent's door**: a length the extent's home read
     /// off consumed geometry. Not a door for anything else, which
     /// `scripts/gates/lever-sources.sh` holds: its references stand in
