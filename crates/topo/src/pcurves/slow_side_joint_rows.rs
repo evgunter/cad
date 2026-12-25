@@ -84,6 +84,7 @@ fn a_gap_within_the_band_on_a_slow_side_is_undecided() {
         };
         let said = super::joint_refusal(crate::HalfEdgeKey::default(), PinMiss::Escalated(cause))
             .to_string();
+        assert!(said.contains(geom_core::COINCIDENCE_RECOURSE), "{said}");
         assert!(!said.contains("olerance"), "{said}");
     }
 }
