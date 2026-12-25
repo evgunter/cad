@@ -128,15 +128,15 @@ class TestCup(unittest.TestCase):
         self.assertEqual(len(rim), 1, "one designated chart, one rim")
         inner = ev.select(hollow, Selector.of(faces.seg(SegPat.tag(SegTag.Inner))))
         self.assertEqual(len(inner), 5, "the cavity floor and its four walls")
-        outer = ev.select(hollow, Selector.of(faces.seg(SegPat.tag(SegTag.From))))
-        self.assertEqual(len(outer), 5, "the bottom and the four sides carried through")
-        # The shell's three roles group as the shell's; the survivors
-        # speak as the carried-through shape.
+        outer = [name for name in ev.all_faces(hollow) if name not in rim + inner]
+        self.assertEqual(len(outer), 5, "the bottom and the four sides")
+        self.assertLessEqual(set(outer), set(ev.all_faces(box)), "under the names they had")
+        # The shell's three roles group as the shell's.
         by_group = ev.select(hollow, Selector.of(faces.seg(SegPat.group(OpGroup.Shell))))
         self.assertEqual(sorted(by_group), sorted(rim + inner))
         # The rim wraps the top's own name, and the top's own name is
         # gone from the cup: what a selector says for the mouth is the
-        # rim, never the carried-through top.
+        # rim, never the top.
         top = top_of(doc, box)
         wrapped = ev.select(hollow, Selector.of(faces.seg(SegPat.tag(SegTag.Rim).of([NamePat.any()]))))
         self.assertEqual(wrapped, rim)

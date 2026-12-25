@@ -521,7 +521,7 @@ fn a_slide_set_twice_refuses_though_a_turn_is_free() {
         Err(EditError::MateRefused { fault, .. }) => assert!(
             matches!(
                 &*fault,
-                MateFault::Overconstrained { placement: p, constraints, free: 2 }
+                MateFault::Overconstrained { placement: p, constraints, free: 2, .. }
                     if *p == placement && constraints.len() == 2
             ),
             "{fault}"
