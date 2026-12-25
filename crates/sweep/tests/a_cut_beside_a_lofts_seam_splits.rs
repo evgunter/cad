@@ -100,23 +100,39 @@ fn a_cut_a_hair_inside_a_waists_seam_splits() {
     }
 }
 
-/// Splits at eight places from 12 ε short of the seam on the side `sign`
-/// to a tenth short of it.
+/// The loft splits, into halves of their volumes, at eight places from
+/// 12 ε short of the seam on the side `sign` to a tenth short of it. The
+/// volumes are read to a hundredth of a millimetre of the boundary: that
+/// tells a half with a piece missing, and is quick.
 fn scanned(sign: f64) {
     let tol = Tol::witness();
     let body = waisted(tol);
+    let coarse = topo::test_support::resolution(1e-5);
     let from = 12.0 * tol.eps();
     let ratio = (0.1 / from).powf(1.0 / 7.0);
-    let refused: Vec<String> = (0..8)
-        .map(|i| from * ratio.powi(i))
-        .filter_map(|short| {
-            Some(format!(
-                "{short:e}: {:?}",
-                cut(&body, (sign, short), tol).err()?
-            ))
-        })
-        .collect();
-    assert!(refused.is_empty(), "{}", refused.join("\n"));
+    let mut failed = Vec::new();
+    for short in (0..8).map(|i| from * ratio.powi(i)) {
+        let halves = match cut(&body, (sign, short), tol) {
+            Ok(halves) => halves,
+            Err(e) => {
+                failed.push(format!("{short:e}: {e:?}"));
+                continue;
+            }
+        };
+        let (past, whole) = volumes(1.0 - short);
+        for (half, want) in halves.iter().zip([past, whole - past]) {
+            let m = topo::mass_properties(half, tol, coarse)
+                .expect("the half has a volume")
+                .enclosure;
+            if !((m.volume - want).abs() <= m.volume_pad + 1e-7 && m.volume_pad <= 1e-3) {
+                failed.push(format!(
+                    "{short:e}: {} ± {:e}, and the segments integrate to {want}",
+                    m.volume, m.volume_pad
+                ));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// The match is no one pose's: the cut's place scanned off the seam where

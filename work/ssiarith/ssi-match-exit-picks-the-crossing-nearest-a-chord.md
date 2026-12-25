@@ -45,10 +45,10 @@ steps. So the side cannot be read off the step's end either.
 ## Done when
 
 The exit is the first crossing, on any side, that the locus itself meets
-going forward from the last inside state, matched by identity: one arc
-of the locus runs through both. The nearest-point pick retires, and a
-row where two unused crossings sit on the side the step leaves pins the
-pick.
+going forward from the last inside state: the locus is followed from the
+one to the other, on residuals as small as a settle leaves. The
+nearest-point pick retires, and a row where two unused crossings sit on
+the side the step leaves pins the pick.
 
 (First worded as a settle onto the crossed side with that side's
 coordinate held. The fixture shows that the side is not known, so there

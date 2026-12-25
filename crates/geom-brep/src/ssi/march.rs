@@ -126,7 +126,7 @@
 //!   the only ends an open branch has. The march leaving the rectangle
 //!   is a structure test on the chart coordinates, not a decision: the
 //!   trace stops at its first state outside and hands back that step,
-//!   and the caller matches it to the crossing on the side it left.
+//!   and the caller matches it to the crossing it left through.
 //! - **The ℝ³ lane ([`SlabExit`])** ends an open branch at the caller's
 //!   slab by its boundary search. **`MarchRead::BranchOpenEnd`** — "the
 //!   branch ends on the slab": the margin is the signed distance to the
