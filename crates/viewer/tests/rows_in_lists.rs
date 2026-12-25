@@ -648,3 +648,69 @@ fn what_was_mended_since_takes_its_bodys_place_in_the_group() {
 fn a_shell(of: BodyRead<Formula>) -> pncad::document::AuthoredNode {
     Node::shell(of, len(0.002), Vec::new())
 }
+
+/// What is made of the family that a group lists some of.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Made {
+    Nothing,
+    Shell(i64),
+    Split(i64),
+    EachShell,
+    EachPattern,
+}
+
+/// A family of three boxes (or a grid of three by two), with `made` made of
+/// it; a group that lists `entries` of it, or no group; the product the group
+/// where `held`, else nothing. The family, and the feature.
+fn a_group_of(
+    entries: Option<Vec<Spell<Formula>>>,
+    (grid, made, held): (bool, Made, bool),
+) -> (DocSession, RecipeNodeId, Option<RecipeNodeId>) {
+    let tol = Tol::witness();
+    let mut session = landed(Doc::empty_derived("a-group-of", tol));
+    let raw = common::xy_box_in(&mut session, SIZE);
+    let mut family = session_insert(&mut session, row(raw, TargetAxis::X, 3, 0.05));
+    session.pump();
+    if grid {
+        family = session_insert(&mut session, row(family, TargetAxis::Y, 2, 0.04));
+        session.pump();
+    }
+    let member = |at| {
+        viewer::combine::member_read(family, if grid { vec![at, 0] } else { vec![at] }.as_slice())
+    };
+    let doc = session.committed_doc().clone();
+    let (doc, feature) = match made {
+        Made::Nothing => (doc, None),
+        Made::Shell(at) => {
+            let (doc, shell) = common::inserted(&doc, a_shell(member(at)), tol);
+            (doc, Some(shell))
+        }
+        Made::Split(at) => {
+            let plane = common::cut_across(&session, raw, 0.004);
+            let viewer::session::ToolPlane::Read(tool) = plane else {
+                panic!("a plane read")
+            };
+            let target = member(at);
+            let (doc, split) = common::inserted(&doc, Node::Split { target, tool }, tol);
+            (doc, Some(split))
+        }
+        Made::EachShell => {
+            let (doc, shells) = a_shell_of_each(&doc, family);
+            (doc, Some(shells))
+        }
+        Made::EachPattern => {
+            let stack = session_insert(&mut session, row(family, TargetAxis::Z, 2, 0.05));
+            (session.committed_doc().clone(), Some(stack))
+        }
+    };
+    let Some(entries) = entries else {
+        return (landed(doc), family, feature);
+    };
+    let (doc, list) = listing(&doc, entries);
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+    let mut doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
+    if held {
+        doc = in_the_slot(&doc, copy);
+    }
+    (landed(doc), family, feature)
+}

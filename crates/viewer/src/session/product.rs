@@ -199,14 +199,24 @@ impl Door {
             _ => None,
         };
         // Of a family that other bodies stand for, member by member, there is
-        // nothing to add.
-        if asked == Asked::Whole
-            && let Some(count) = lists::member_count(doc, body)
-            && let elsewhere = group::stand_elsewhere(doc, standing, body)
-            && (0..count).all(|at| elsewhere.contains(&at))
-        {
+        // nothing to add, where the product has those.
+        let used_up = asked == Asked::Whole
+            && lists::member_count(doc, body).is_some_and(|count| {
+                let elsewhere = group::stand_elsewhere(doc, standing, body);
+                (0..count).all(|at| elsewhere.contains(&at))
+            });
+        let missing = if used_up {
+            group::took_outside_the_product(doc, standing, body)
+        } else {
+            Vec::new()
+        };
+        if used_up && missing.is_empty() {
             return already(node);
         }
+        let is_used_up = || Refusal::UsedUp {
+            family: doc.spoken(node),
+            by: missing.iter().map(|&by| doc.spoken(by)).collect(),
+        };
         if let Some(at) = member
             && let Some(copy) = group::repeated_in_world(doc, Some(product), body)
                 .into_iter()
@@ -215,6 +225,9 @@ impl Door {
             return already(doc.operation_of(copy).unwrap_or(node));
         }
         if doc.space_of(body) == Some(VarId::WORLD) {
+            if used_up {
+                return Err(is_used_up());
+            }
             if !in_product(body) {
                 return Ok(member.map_or(Self::Add(body), |at| Self::Member {
                     family: body,
@@ -271,6 +284,9 @@ impl Door {
                     Ok(Self::Group(Box::new(group)))
                 }
             };
+        }
+        if used_up {
+            return Err(is_used_up());
         }
         let shown = match asked {
             Asked::Shown(at) => Some(at),
@@ -822,6 +838,12 @@ impl Bench {
         // The list as written holds each body once, as the latest it has
         // become, or the press is none.
         let body = group::drawn_as(run.doc(), read).unwrap_or(read);
+        // A family on its own is asked for as it is, beside what features
+        // made of it.
+        let asked = match (group.list, &group.joining[..], asked) {
+            (None, [_], Asked::Whole) => Asked::Shown(0),
+            _ => asked,
+        };
         if !group::lists_each_body_once(run.doc(), &self.standing, list, (body, asked)) {
             return Err(Refusal::NotBroughtIn { body: read });
         }

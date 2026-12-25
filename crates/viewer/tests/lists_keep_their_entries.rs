@@ -1608,18 +1608,21 @@ fn a_member_past_the_count_can_be_taken_out() {
 
 /// **A pattern that features have used up has nothing to add**: in a group,
 /// whose list keeps its entry, and where no list has it. The button is held,
-/// and the press changes nothing. Red if the door is asked instead.
+/// and the press changes nothing. It says that the product has it only where
+/// the product shows what those features made, and else names them. Red if the
+/// door is asked instead.
 #[test]
 fn a_pattern_used_up_by_features_is_not_added() {
-    let refused = |session: &mut DocSession, node| {
+    let refused = |session: &mut DocSession, node, in_it: bool| {
         assert!(add_held(session, node, None).is_some(), "held");
         let stood = session.committed_doc().clone();
         let add = SessionOp::AddToProduct { node, body: None };
         let refused = session.perform(add).refusal;
-        assert!(
-            matches!(refused, Some(Refusal::InTheProduct { .. })),
-            "{refused:?}"
-        );
+        match refused {
+            Some(Refusal::InTheProduct { .. }) => assert!(in_it),
+            Some(Refusal::UsedUp { by, .. }) => assert!(!in_it && by.len() == 3, "{by:?}"),
+            other => panic!("{other:?}"),
+        }
         assert!(session.committed_doc().bit_eq(&stood));
     };
     let (doc, [across, _, _, copy], tools) = grouped(1);
@@ -1630,7 +1633,7 @@ fn a_pattern_used_up_by_features_is_not_added() {
         session_insert(&mut session, press);
         session.pump();
     }
-    refused(&mut session, across);
+    refused(&mut session, across, true);
 
     let stage = stage();
     let family = stage.family;
@@ -1645,7 +1648,7 @@ fn a_pattern_used_up_by_features_is_not_added() {
     let doc = doc.expect("no product").doc;
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
-    refused(&mut session, family);
+    refused(&mut session, family, false);
 }
 
 /// **A pick of the pattern keeps its last member in the group**: the pick

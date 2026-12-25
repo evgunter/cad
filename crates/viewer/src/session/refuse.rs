@@ -924,6 +924,14 @@ pub enum Refusal {
         /// The copy's placement.
         copy: SpokenNode,
     },
+    /// **Add to the product** was asked of a family of which features have
+    /// every member, and the product does not show what some of them made.
+    UsedUp {
+        /// The family.
+        family: SpokenNode,
+        /// Those features.
+        by: Vec<SpokenNode>,
+    },
     /// **Take out of the product** was asked of a body the product does
     /// not hold ([`super::SessionOp::TakeFromProduct`]).
     NotInTheProduct {
@@ -1106,6 +1114,10 @@ impl Refusal {
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
             Self::Stopped(stopped) => Self::Stopped(stopped),
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
+            Self::UsedUp { family, by } => Self::UsedUp {
+                family: again(family),
+                by: by.into_iter().map(again).collect(),
+            },
             Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
             Self::PieceRead { node, pick } => Self::PieceRead {
                 node: again(node),
@@ -1265,6 +1277,7 @@ impl Refusal {
             | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::UsedUp { .. }
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
@@ -1337,6 +1350,7 @@ impl Refusal {
             | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::UsedUp { .. }
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
@@ -2176,6 +2190,14 @@ impl Refusal {
                  leave it naming a piece its copy no longer holds"
             ),
             Self::InTheProduct { copy } => say!(out, node(copy), " is in the product already"),
+            Self::UsedUp { family, by } => say!(
+                out,
+                "each member of ",
+                node(family),
+                " is used by ",
+                each(by),
+                ", which the product does not have: add that instead"
+            ),
             Self::NotInTheProduct { node: held } => {
                 say!(out, node(held), " is not in the product")
             }

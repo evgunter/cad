@@ -1035,6 +1035,13 @@ fn listed_itself(doc: &Doc<ProfileProgram>) -> BTreeSet<RecipeNodeId> {
         .collect()
 }
 
+/// The nodes whose material the product shows, in whole or in part: what its
+/// slot reads and what that is made of, but for what a cut takes away.
+pub(crate) fn made_into_the_product(doc: &Doc<ProfileProgram>) -> BTreeSet<RecipeNodeId> {
+    let slot = doc.product().map(|_| product_shows(doc));
+    down(doc, slot.unwrap_or_default(), |_, by| by != By::Cutting)
+}
+
 /// Whether the material of `body` is in what `reads` read.
 fn material_in(doc: &Doc<ProfileProgram>, reads: Vec<ReadBody>, body: &Body) -> bool {
     let mut seen: Vec<ReadBody> = Vec::new();
