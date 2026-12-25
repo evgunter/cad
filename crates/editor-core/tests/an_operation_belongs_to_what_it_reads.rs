@@ -422,6 +422,76 @@ fn a_given_up_run_places_what_it_had_running() {
     }
 }
 
+/// **What an edit does not reach is there before anything works**, though
+/// it comes last and one seat walks the document: a block and a row of
+/// copies of it, behind a deeper block and a row of that. So too where the
+/// run is canceled in the first operation or before it began, and where it is
+/// over its budget in the first row. Red if what is held waits its turn, or
+/// goes with the stop.
+#[test]
+fn what_an_edit_does_not_reach_is_there_before_anything_works() {
+    #[derive(Debug, PartialEq, Clone, Copy)]
+    enum Stops {
+        Never,
+        InTheFirst,
+        Before,
+        OverBudget,
+    }
+    let doc = ProfileDoc::empty_derived("what-an-edit-does-not-reach", Tol::witness());
+    let (doc, slow) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, _, copies) = fixture::linear(doc, slow, [1.0, 0.0, 0.0], 2.0, 9);
+    let (doc, beside) = block(doc, (0.0, 1.0), (3.0, 4.0), 0.5);
+    let (doc, _, row) = fixture::linear(doc, beside, [1.0, 0.0, 0.0], 2.0, 7);
+    let edited = deep(&doc, slow, 0.75);
+    let there = |run: &Underway<f64>| [beside, row].iter().all(|&id| run.stand(id).is_ok());
+    for stops in [
+        Stops::Never,
+        Stops::InTheFirst,
+        Stops::Before,
+        Stops::OverBudget,
+    ] {
+        let kept = KeptResults::default();
+        whole(&doc, &kept, RunOf::Committed);
+        let cancel = CancelToken::new();
+        if stops == Stops::Before {
+            cancel.cancel();
+        }
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (at_first, stop) = (Arc::clone(&seen), cancel.clone());
+        let opts = EvalOptions {
+            member_budget: if stops == Stops::OverBudget { 8 } else { 100 },
+            rehearsal: Some(Rehearsal {
+                draw: None,
+                before: Some(Arc::new(move |id| {
+                    if id == slow {
+                        assert_eq!(at_first.lock().unwrap().last(), Some(&true), "{stops:?}");
+                        if stops == Stops::InTheFirst {
+                            stop.cancel();
+                        }
+                    }
+                })),
+            }),
+            ..EvalOptions::default()
+        };
+        assert!(!opts.parallel);
+        let ran = run(&edited, (&kept, RunOf::Committed), &cancel, &opts, &|run| {
+            seen.lock().unwrap().push(there(run));
+        });
+        if stops == Stops::Never {
+            assert_eq!(ran.expect("it finishes").recomputed, 2);
+            continue;
+        }
+        let ran = ran.expect_err("it is stopped");
+        assert!(there(&ran), "{stops:?}");
+        assert!(ran.owed(copies).is_some(), "{stops:?}");
+        assert_eq!(ran.recomputed(), usize::from(stops != Stops::Before));
+        assert_eq!(
+            ran.halted() == Some(Halted::Canceled),
+            stops != Stops::OverBudget
+        );
+    }
+}
+
 /// **A run canceled before its last copy was placed says that it was
 /// canceled**, over the kept results as over none: a block and its copy in
 /// the world, as a window's documents end, canceled while the block runs.

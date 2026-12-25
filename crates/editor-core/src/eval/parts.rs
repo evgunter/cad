@@ -1013,6 +1013,19 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         }
     }
 
+    /// The row of `doc_ref` that `prior` carries, entered without building
+    /// anything; `None` where there is none that [`Self::enter`] would take.
+    pub(super) fn carried(
+        &self,
+        doc_ref: DocRef,
+        prior: Option<&Carried<T>>,
+        tol: Tol,
+    ) -> Option<EnteredPart<T>> {
+        let row = prior?.rows.get(&(doc_ref, self.eps_bits))?;
+        (self.record.is_none() && row.serves(self.allowance))
+            .then(|| self.enter(doc_ref, prior, &super::CancelToken::new(), tol))
+    }
+
     /// The charges, for the runs after this one, and no row yet.
     pub(super) fn charges(&self) -> Carried<T> {
         Carried {

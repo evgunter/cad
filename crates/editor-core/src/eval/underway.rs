@@ -632,10 +632,13 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     /// owed, so that they are being worked out, or else one that has to end
     /// before they start.
     pub(super) fn waits(&mut self, ids: &[RecipeNodeId], on: super::kept::Working) {
-        if on == super::kept::Working::OnOthers {
-            let run = self.progress();
-            for id in ids {
-                run.running.remove(id);
+        let run = self.progress();
+        match on {
+            super::kept::Working::OnIt => run.running.extend(ids),
+            super::kept::Working::OnOthers => {
+                for id in ids {
+                    run.running.remove(id);
+                }
             }
         }
     }

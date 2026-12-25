@@ -6710,6 +6710,8 @@ struct Done<T: topo::AtRestPolicy + Decide> {
 }
 
 enum Settles<T: topo::AtRestPolicy + Decide> {
+    /// A look at a part that nobody holds.
+    PartWorks,
     Part(parts::EnteredPart<T>),
     Node(Result<NodeStep<T>, Unsettled>),
     /// A part that another run is building.
@@ -6721,6 +6723,9 @@ enum Settles<T: topo::AtRestPolicy + Decide> {
 struct Walk<'a, T: topo::AtRestPolicy + Decide> {
     run: &'a RunWatch<'a, T>,
     steps: &'a [Step],
+    /// Those that may work: any other is taken where it is held, and is
+    /// otherwise past what the run admitted.
+    admitted: BTreeSet<usize>,
     /// The nodes that instantiate each part.
     instances: &'a BTreeMap<crate::DocRef, Vec<RecipeNodeId>>,
     slots: &'a results::Slots<T>,
@@ -6744,6 +6749,11 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
     }
 
     fn ran(&mut self, step: usize, done: Done<T>) -> crew::After {
+        let works = if self.admitted.contains(&step) {
+            crew::After::Works
+        } else {
+            crew::After::Dropped
+        };
         let after = match (self.steps[step], done.out) {
             (Step::Part(part), Settles::Part(entered)) => {
                 let carried = match &entered.row {
@@ -6763,6 +6773,8 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
                     Err(Canceled) => crew::After::Stopped,
                 }
             }
+            (Step::Part(_), Settles::PartWorks)
+            | (Step::Node(_), Settles::Node(Err(Unsettled::Works))) => works,
             (Step::Part(part), Settles::PartWaits(on)) => {
                 self.run.steps(|run| run.waits(&self.instances[&part], on));
                 crew::After::Aside
@@ -6782,13 +6794,13 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
                 crew::After::Stopped
             }
             (Step::Part(_), Settles::Node(_))
-            | (Step::Node(_), Settles::Part(_) | Settles::PartWaits(_)) => {
+            | (Step::Node(_), Settles::Part(_) | Settles::PartWaits(_) | Settles::PartWorks) => {
                 unreachable!("a step hands back what it is")
             }
         };
         // What a step recorded before it stood aside, it records again when
-        // it runs.
-        if after != crew::After::Aside {
+        // it runs, and a look that settled nothing recorded nothing.
+        if matches!(after, crew::After::Settled | crew::After::Stopped) {
             self.asides.extend(done.aside.map(|aside| (step, aside)));
         }
         after
@@ -6798,7 +6810,7 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
         self.run.steps(|run| run.halts(Halted::Canceled));
     }
 
-    /// The copy of a body that was being worked out, in a run given up: it
+    /// The copy of a body that a run given up has: it
     /// costs next to nothing beside that body, and is what a window draws of
     /// it. A family of copies may cost any amount, and does not.
     fn follows(&self, step: usize) -> bool {
@@ -7042,6 +7054,18 @@ where
     // only those the admission admitted. A part's own run (`reached`)
     // charges its own families alone, under exactly what its instancing
     // run charged it: its parts were charged with it.
+    // A step whose result is kept may be waited for by a run after this one,
+    // so what it searches is not cut short by this one's cancel; and what is
+    // held is taken in a stopped run too.
+    let to_the_end = CancelToken::new();
+    // Steps run at once only where a decision is thread-portable
+    // (`geom_core::sym::decisions_are_thread_portable`): under an
+    // installed symbolic session or shape report a node decided on
+    // another thread would decide, count and report differently from one
+    // decided here, so the run is the serial walk, exactly.
+    let portable = geom_core::sym::decisions_are_thread_portable();
+    // Whether what a memo holds is taken before anything works ([`crew`]).
+    let looks = portable && matches!(prior, Prior::Held(..) | Prior::Kept(..));
     let mut admission = Admission::new(&sched.order, opts.member_budget);
     let mut store = reached.is_none().then(|| {
         let store = parts::PartStore::<T>::new(opts.resolver.as_ref(), opts.boolean_sweep, tol)
@@ -7072,9 +7096,36 @@ where
         };
         Ok(listed.map(|listed| listed + parted))
     });
-    let ran: Vec<RecipeNodeId> = (sched.order.iter().copied())
+    let mut ran: Vec<RecipeNodeId> = (sched.order.iter().copied())
         .take_while(|&id| admitted.is_ok() && admission.admits(id))
         .collect();
+    let past = ran.len();
+    // What a memo holds of the nodes past those is still the document's, and
+    // costs nothing: each is taken where it is held, and never worked out. A
+    // family lists its members to know them, which what remains of the budget
+    // bounds.
+    if looks {
+        let mut taken: BTreeSet<RecipeNodeId> = ran.iter().copied().collect();
+        let mut remaining = opts.member_budget - admission.held;
+        for &id in &sched.order[past..] {
+            let reads = sched.reads.get(&id).into_iter().flatten();
+            if !reads.into_iter().all(|read| taken.contains(read)) {
+                continue;
+            }
+            let listed = match chains.get(&id).and_then(Chained::chain) {
+                Some(chain) if !chain.is_empty() => {
+                    members::listing_steps(doc, &nominal_env, chain, remaining, &to_the_end)
+                        .unwrap_or(None)
+                }
+                _ => Some(0),
+            };
+            if let Some(listed) = listed {
+                remaining -= listed;
+                taken.insert(id);
+                ran.push(id);
+            }
+        }
+    }
     // The steps of the run, in the serial order: at the top each distinct
     // part its admitted instances read, then the nodes. A part's own run
     // is handed its parts (`reached`), and has only nodes.
@@ -7114,18 +7165,17 @@ where
     let beside = nominal_ev
         .as_ref()
         .map(|ev| results::Results::of(settled_of(ev)));
-    // A step whose result is kept may be waited for by a run after this one,
-    // so what it searches is not cut short by this one's cancel.
-    let to_the_end = CancelToken::new();
-    let op_env = wire::OpEnv {
+    let op_env = |looks| wire::OpEnv {
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
         allowance: opts.allowance,
         remedies: opts.remedies.then_some(match prior {
             Prior::Kept(..) => &to_the_end,
+            _ if looks => &to_the_end,
             _ => cancel,
         }),
+        looks,
         parts: &reached,
         lane: wire::LaneEnv {
             params: &env,
@@ -7135,6 +7185,7 @@ where
         },
         mints,
     };
+    let (looking, op_env) = (op_env(true), op_env(false));
     // What each node reads, of the nodes this run schedules.
     let upstream: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = (sched.reads.iter())
         .filter(|(id, _)| scope.is_none_or(|scope| scope.contains(id)))
@@ -7202,12 +7253,6 @@ where
         underway.halts(Halted::Canceled);
     }
 
-    // Steps run at once only where a decision is thread-portable
-    // (`geom_core::sym::decisions_are_thread_portable`): under an
-    // installed symbolic session or shape report a node decided on
-    // another thread would decide, count and report differently from one
-    // decided here, so the run is the serial walk, exactly.
-    let portable = geom_core::sym::decisions_are_thread_portable();
     let seats = if opts.parallel && portable {
         crew::Seats::here()
     } else {
@@ -7228,9 +7273,7 @@ where
     // outside its own bracket (its `probe` samples, and anything its
     // bracket did not take) is held until the run ends and spliced in
     // that order.
-    let in_order = seats.most == 1
-        && matches!(choice, crew::Choice::Earliest)
-        && !matches!(prior, Prior::Kept(..));
+    let in_order = seats.most == 1 && matches!(choice, crew::Choice::Earliest) && !looks;
     let places = |id: &RecipeNodeId| {
         matches!(
             doc.node(*id),
@@ -7241,67 +7284,87 @@ where
         let chain = chains.get(id).and_then(Chained::chain);
         chain.is_some_and(|chain| !chain.is_empty())
     };
-    let run_step = |step: usize, prior: Prior<'_, T>, cancel: &CancelToken| match steps[step] {
-        Step::Part(part) => {
-            let Some(store) = &store else {
-                unreachable!("a run handed its parts enters none")
-            };
-            let enter = |prior| store.enter(part, prior, cancel, tol);
-            let Prior::Kept(over, wake) = prior else {
-                return Settles::Part(enter(prior.parts()));
-            };
-            match over.part(part, wake) {
-                kept::Asked::Held(row) => Settles::Part(parts::EnteredPart::held(row)),
-                kept::Asked::Wait(on) => Settles::PartWaits(on),
-                kept::Asked::Start(claim) => {
-                    let entered = enter(None);
-                    if let Ok(Ok(row)) = &entered.row {
-                        claim.built(row.clone());
+    let admitted_steps = (steps.iter().enumerate())
+        .filter(|(_, step)| {
+            let may = |id: &RecipeNodeId| place[id] < first_node + past;
+            match step {
+                Step::Part(part) => instances[part].iter().any(may),
+                Step::Node(id) => may(id),
+            }
+        })
+        .map(|(at, _)| at)
+        .collect();
+    let run_step =
+        |(step, looks): (usize, bool), prior: Prior<'_, T>, cancel: &CancelToken| match steps[step]
+        {
+            Step::Part(part) => {
+                let Some(store) = &store else {
+                    unreachable!("a run handed its parts enters none")
+                };
+                let enter = |prior| store.enter(part, prior, cancel, tol);
+                let Prior::Kept(over, wake) = prior else {
+                    let prior = prior.parts();
+                    return if looks {
+                        (store.carried(part, prior, tol)).map_or(Settles::PartWorks, Settles::Part)
+                    } else {
+                        Settles::Part(enter(prior))
+                    };
+                };
+                match over.part(part, (looks, wake)) {
+                    kept::Asked::Held(row) => Settles::Part(parts::EnteredPart::held(row)),
+                    kept::Asked::Wait(on) => Settles::PartWaits(on),
+                    kept::Asked::Start(None) => Settles::PartWorks,
+                    kept::Asked::Start(Some(claim)) => {
+                        let entered = enter(None);
+                        if let Ok(Ok(row)) = &entered.row {
+                            claim.built(row.clone());
+                        }
+                        Settles::Part(entered)
                     }
-                    Settles::Part(entered)
                 }
             }
-        }
-        Step::Node(id) => {
-            #[cfg(any(test, feature = "test-support"))]
-            if let Some(before) = opts.rehearsal.as_ref().and_then(|r| r.before.as_ref())
-                && !matches!(prior, Prior::Kept(..))
-            {
-                before(id);
+            Step::Node(id) => {
+                #[cfg(any(test, feature = "test-support"))]
+                if let Some(before) = opts.rehearsal.as_ref().and_then(|r| r.before.as_ref())
+                    && !matches!(prior, Prior::Kept(..))
+                    && !looks
+                {
+                    before(id);
+                }
+                let settled = match record.and_then(|r| r.refusal(id)) {
+                    Some(refused) => Ok(refused),
+                    None => eval_any(
+                        doc,
+                        &env,
+                        id,
+                        &chains,
+                        &slots,
+                        prior,
+                        cancel,
+                        (if looks { &looking } else { &op_env }, beside.as_ref()),
+                        tol,
+                    ),
+                };
+                if let Ok(step) = &settled
+                    && !step.reused
+                    && !matches!(step.result, NodeResult::Poisoned { .. })
+                {
+                    counters::node_run();
+                }
+                Settles::Node(settled)
             }
-            let settled = match record.and_then(|r| r.refusal(id)) {
-                Some(refused) => Ok(refused),
-                None => eval_any(
-                    doc,
-                    &env,
-                    id,
-                    &chains,
-                    &slots,
-                    prior,
-                    cancel,
-                    (&op_env, beside.as_ref()),
-                    tol,
-                ),
-            };
-            if let Ok(step) = &settled
-                && !step.reused
-                && !matches!(step.result, NodeResult::Poisoned { .. })
-            {
-                counters::node_run();
-            }
-            Settles::Node(settled)
-        }
-    };
+        };
     let unwatched = RunWatch::new();
     let run = watch.unwrap_or(&unwatched);
     run.starts(underway);
     let walk = crew::run(
         plan,
         seats,
-        choice,
+        (looks, choice),
         Walk {
             run,
             steps: &steps,
+            admitted: admitted_steps,
             instances: &instances,
             slots: &slots,
             reached: &reached,
@@ -7323,8 +7386,12 @@ where
                 prior => prior,
             };
             // A step that a stopped run still takes is not stopped itself.
-            let cancel = if at.follows { &to_the_end } else { cancel };
-            let run_step = || run_step(at.step, prior, cancel);
+            let cancel = if at.follows || at.looks {
+                &to_the_end
+            } else {
+                cancel
+            };
+            let run_step = || run_step((at.step, at.looks), prior, cancel);
             if in_order {
                 return Done {
                     out: run_step(),
@@ -7984,6 +8051,8 @@ pub(crate) struct Canceled;
 /// **Why a step hands back no result.**
 #[derive(Debug)]
 pub(in crate::eval) enum Unsettled {
+    /// It was a look ([`crew`]), and no memo holds the node.
+    Works,
     /// The run was canceled first.
     Canceled,
     /// It waits for a step of another run, and is woken when it is worth
@@ -8753,10 +8822,11 @@ where
                 // which no key holds.
                 Err(_) => None,
                 Ok(part) => {
-                    match over.ask((id, at), (content_key, naming_key), part, stood, wake) {
+                    let keys = (content_key, naming_key);
+                    match over.ask((id, at), keys, part, stood, (op_env.looks, wake)) {
                         kept::Asked::Held(result) => Some(result),
                         kept::Asked::Start(starts) => {
-                            *claim = Some(KeepsIn::Kept(starts));
+                            *claim = starts.map(KeepsIn::Kept);
                             None
                         }
                         kept::Asked::Wait(on) => return Err(Unsettled::Waits(on)),
@@ -8809,6 +8879,11 @@ where
             reused: true,
             written: None,
         });
+    }
+
+    if op_env.looks {
+        drop(bracket.finish());
+        return Err(Unsettled::Works);
     }
 
     // The op's decisions — kernel predicates and N2 discriminators

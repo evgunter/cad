@@ -752,20 +752,23 @@ fn a_canceled_run_does_not_place_what_it_was_building() {
             two_parts_in("seam-one", tol),
             two_parts_in(name("seam-other"), tol),
         );
-        let mut submit = |generation, parts: &TwoParts| {
-            seam.submit(EvalRequest {
-                generation,
-                doc: Arc::new(parts.host.clone()),
-                tol,
-                resolver: Some(parts.store.clone()),
-                kept: unkept(),
-            });
-            let reached = parts.at_the_second.recv();
-            reached.expect("the run comes to build the second part");
-        };
-        submit(Generation::FIRST, &first);
+        let submit =
+            |seam: &mut viewer::evalseam::ThreadEvaluator, generation, parts: &TwoParts| {
+                seam.submit(EvalRequest {
+                    generation,
+                    doc: Arc::new(parts.host.clone()),
+                    tol,
+                    resolver: Some(parts.store.clone()),
+                    kept: unkept(),
+                });
+                let reached = parts.at_the_second.recv();
+                reached.expect("the run comes to build the second part");
+            };
+        submit(&mut seam, Generation::FIRST, &first);
+        // A run that made nothing is not handed out.
+        seen_once_placed(&mut seam, first.placing[0]);
         if by != By::Person {
-            submit(Generation::FIRST.next(), &next);
+            submit(&mut seam, Generation::FIRST.next(), &next);
         }
         if matches!(by, By::Person | By::PersonAfterAnEdit) {
             seam.cancel();
