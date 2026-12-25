@@ -64,7 +64,7 @@ const ORDER: [PathErrorKind; 6] = [
     PathErrorKind::FarEndAnchorWithoutFillet,
     PathErrorKind::SeamRetrimsArcFirstSide,
     PathErrorKind::CircleSplitCount,
-    PathErrorKind::UnderdeterminedLeg,
+    PathErrorKind::ClosesWithNothingDrawn,
 ];
 
 /// A point on a coarse grid, so coincidences happen.
@@ -1059,8 +1059,11 @@ fn no_prefix_of_a_chain_that_replays_is_wrong() {
             state = next;
         }
     }
+    // Effort 1 holds about 240 prefixes of loops (146 at the least
+    // of 150 seeds) and 700 of paths: the floor is under what a
+    // seed can do.
     assert!(
-        held.iter().all(|&held| held >= chains / 20),
+        held.iter().all(|&held| held >= chains / 40),
         "{held:?} prefixes of loops and of paths over {chains} chains: the generator no longer \
          reaches them"
     );
@@ -1244,7 +1247,13 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
             "a line to the start from the entry itself",
             vec![Step::At(p(1.0, 2.0)), Step::LineTo(Target::Start)],
             1,
-            PathErrorKind::UnderdeterminedLeg,
+            PathErrorKind::ClosesWithNothingDrawn,
+        ),
+        (
+            "a line along a heading to the start from the entry itself",
+            vec![Step::At(p(1.0, 2.0)), east, Step::LineTo(Target::Start)],
+            2,
+            PathErrorKind::ClosesWithNothingDrawn,
         ),
         (
             "a far-end anchor with no fillet open",
@@ -1290,10 +1299,10 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
 /// shape's `continues` on chains that reach each row of it, held
 /// against the replay's own construction ([`joint_agrees`]). A
 /// straight piece departing along a straight piece's own ray continues
-/// it (a line off a leg end, `.tangent()` then a line, `continue_to`,
-/// a fillet's run in off its leg), and so does a straight close
-/// declared to arrive tangent, onto a straight first piece; a
-/// direction bound by a `turn`, a director or a `line_to`'s target is
+/// it (a line off a leg end, `.tangent()` then a line to a length or a
+/// point, `continue_to`, a fillet's run in off its leg), and so does a
+/// straight close declared to arrive tangent, onto a straight first
+/// piece; a direction bound by a `turn`, a director or a `line_to`'s target is
 /// a corner, as is a line leaving an arc; every station of a circle
 /// continues it, as both joints of a lone arc closed by a tangent arc
 /// off its own tangent do.
@@ -1329,6 +1338,23 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             "a tangent kept",
             side(&[Step::Tangent, Step::Line(1.0)]),
             vec![false, true, false, false, false],
+        ),
+        (
+            "a tangent kept to a point",
+            side(&[Step::Tangent, Step::LineTo(Target::Point(p(2.0, 0.0)))]),
+            vec![false, true, false, false, false],
+        ),
+        (
+            "a heading written along the side, to a point",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::LineTo(Target::Point(p(1.0, 0.0))),
+                north,
+                Step::LineTo(Target::Point(p(1.0, 2.0))),
+                Step::LineTo(Target::Start),
+            ],
+            vec![false; 3],
         ),
         (
             "a line_to's end continued",

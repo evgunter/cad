@@ -214,6 +214,18 @@ walked = (
     .line_to(Start)
 )
 
+# A bound direction takes a straight leg to a point, and to the start.
+(
+    Open.at((0 * mm, 0 * mm))
+    .angle(0 * deg)
+    .line_to((20 * mm, 0 * mm))
+    .turn(90 * deg)
+    .line(10 * mm)
+    .line_to((0 * mm, 10 * mm))
+    .toward(0.0, -1.0)
+    .line_to(Start)
+)
+
 disc = circle((0 * mm, 0 * mm), 10 * mm)
 oval = ellipse((0 * mm, 0 * mm), (3, 4), 10 * mm, 5 * mm)
 

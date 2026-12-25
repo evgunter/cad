@@ -1257,6 +1257,20 @@ macro_rules! ellipse_leg {
     }};
 }
 
+/// The straight leg to `$target`, off one position-holding state.
+macro_rules! line_leg {
+    ($py:expr, $path:expr, $target:expr) => {{
+        let (path, tol) = ($path, Tol::witness());
+        match $target {
+            PyTarget::Point(p) => out_point($py, path.line_to(pt(p), tol)),
+            PyTarget::Start(_) => out_closed($py, path.line_to(pf::Start, tol)),
+            PyTarget::StartArriving(_) => {
+                out_closed($py, path.line_to(pf::Start.arrives_tangent(), tol))
+            }
+        }
+    }};
+}
+
 /// A `Point` state = {position}: the two flavors Rust distinguishes by
 /// type, written once.
 ///
@@ -1304,15 +1318,7 @@ macro_rules! point_state {
 
             /// A straight leg to `target`.
         fn line_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
-            let tol = Tol::witness();
-            match target {
-                PyTarget::Point(p) => out_point(py, self.0.clone().line_to(pt(p), tol)),
-                PyTarget::Start(_) => out_closed(py, self.0.clone().line_to(pf::Start, tol)),
-                PyTarget::StartArriving(_) => out_closed(
-                    py,
-                    self.0.clone().line_to(pf::Start.arrives_tangent(), tol),
-                ),
-            }
+            line_leg!(py, self.0.clone(), target)
         }
 
         /// The SHARP arc leg, one verb over the self-aiming modes:
@@ -1790,6 +1796,15 @@ impl PathDirected {
             Directed::WithIncoming(p) => p.clone().line(len.0.meters(), tol),
         };
         out.map(PathDirectedPoint).map_err(|err| path_err(py, &err))
+    }
+
+    /// The same leg to `target`, which must lie on the bound direction's
+    /// ray: `.tangent().line_to(...)` is a straight continuation.
+    fn line_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
+        match &self.0 {
+            Directed::Plain(p) => line_leg!(py, p.clone(), target),
+            Directed::WithIncoming(p) => line_leg!(py, p.clone(), target),
+        }
     }
 
     /// Open a fillet of radius `radius`: this side's departure ray is
