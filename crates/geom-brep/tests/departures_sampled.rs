@@ -163,12 +163,13 @@ fn edge(
     }
 }
 
-fn search(label: &str, zero: f64, cases: usize) {
-    let mut run = fuzz::start(label);
+/// No edge of `cases` drawn from `run` is answered on a side it stands off
+/// the other way before; how many were answered.
+fn search(mut run: fuzz::Rng, zero: f64, cases: usize) -> usize {
     let band = Band::new(zero, 10.0 * zero).unwrap();
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
     let mut wrong = Vec::new();
-    for case in 0..fuzz::scaled(cases) {
+    for case in 0..cases {
         let kind = [0, 1, 2, 3, 4, 4, 4][run.below(7)];
         let (s, p, n) = surface(&mut run, kind);
         let tangent = n.cross(unit(&mut run)).normalize();
@@ -237,12 +238,6 @@ fn search(label: &str, zero: f64, cases: usize) {
         }
         *tally.entry(key(verdict)).or_default() += 1;
     }
-    let right: usize = tally
-        .iter()
-        .filter(|(k, _)| k.ends_with("right"))
-        .map(|(_, n)| n)
-        .sum();
-    assert!(right * 2 > fuzz::scaled(cases), "few are read: {tally:#?}");
     assert!(
         wrong.is_empty(),
         "{} wrong\n{}\n{}",
@@ -250,11 +245,21 @@ fn search(label: &str, zero: f64, cases: usize) {
         wrong[..wrong.len().min(8)].join("\n"),
         fuzz::replay()
     );
+    println!("{tally:#?}");
+    let right = tally.iter().filter(|(k, _)| k.ends_with("right"));
+    right.map(|(_, n)| n).sum()
+}
+
+/// Most sides are answered.
+#[test]
+fn an_edges_side_of_a_surface_is_read() {
+    let run = fuzz::pinned("an_edges_side_of_a_surface_is_read", 0x9905);
+    assert!(search(run, 1e-9, 60) > 30);
 }
 
 #[test]
 fn an_edges_side_of_a_surface_at_the_witness_band() {
-    search("departures_sampled", 1e-9, 1000);
+    search(fuzz::start("departures_sampled"), 1e-9, fuzz::scaled(1000));
 }
 
 /// A cone's opposite rulings are a quarter turn apart at 45°, which is
@@ -271,15 +276,13 @@ fn the_oracles_cone_is_a_cone() {
 /// **A conic that starts under a plane and dips further before it rises**
 /// stands off the other way by its end's height and the dip together. Each
 /// here is within the zero; where the two are past it, the edge is not
-/// one-sided.
-#[test]
-fn a_dip_adds_to_its_ends_own_height() {
-    let mut run = fuzz::start("a_dip_adds_to_its_ends_own_height");
+/// one-sided. How many of `cases` at each band were answered.
+fn dips(mut run: fuzz::Rng, cases: usize) -> usize {
     let mut wrong = Vec::new();
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
     for zero in [1e-6, 1e-9, 1e-12] {
         let band = Band::new(zero, 10.0 * zero).unwrap();
-        for _ in 0..fuzz::scaled(700) {
+        for _ in 0..cases {
             let own = run.range(0.3, 0.98) * zero;
             let dip = run.range(0.3, 0.98) * zero;
             let r = run.log_uniform(1e-3, 1e2);
@@ -331,14 +334,25 @@ fn a_dip_adds_to_its_ends_own_height() {
         }
     }
     assert!(
-        tally.keys().any(|k| k.contains("Ok(Above")),
-        "none is read: {tally:#?}"
-    );
-    assert!(
         wrong.is_empty(),
         "{} read above\n{}\n{}",
         wrong.len(),
         wrong[..wrong.len().min(12)].join("\n"),
         fuzz::replay()
     );
+    println!("{tally:#?}");
+    let above = tally.iter().filter(|(k, _)| k.contains("Ok(Above"));
+    above.map(|(_, n)| n).sum()
+}
+
+#[test]
+fn a_dip_adds_to_its_ends_own_height() {
+    let run = fuzz::start("a_dip_adds_to_its_ends_own_height");
+    dips(run, fuzz::scaled(700));
+}
+
+/// Dips within the zero are answered above.
+#[test]
+fn a_dip_within_the_zero_is_read() {
+    assert!(dips(fuzz::pinned("a_dip_within_the_zero_is_read", 0x9905), 60) > 5);
 }

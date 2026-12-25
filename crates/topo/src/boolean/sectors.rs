@@ -2636,16 +2636,16 @@ pub(super) fn direction_sense<T: Decide>(
     })
 }
 
-/// **Whether two coplanar sectors, one of each operand, overlap**: some
-/// bound of one is inside the other, or both bounds of one run together
-/// with the other's two, or over them ([`sector_holds`]). The question is
-/// of the tangent plane the two share: two faces that touch there and part
-/// overlap in it where one's sector stands over the other's. The ends of a shared part are
-/// bounds of one inside or on the other, and two sectors that share one
-/// bound alone share a part only where another bound is inside, so the
+/// **Whether two coplanar sectors, one of each operand, overlap**: some bound
+/// of one is inside the other, or both bounds of one run together with the
+/// other's two, or over them ([`sector_holds`]). The question is of the
+/// tangent plane the two share: two faces that touch there and part overlap
+/// in it where one's sector stands over the other's. The ends of a shared
+/// part are bounds of one inside or on the other, and two sectors that share
+/// one bound alone share a part only where another bound is inside, so the
 /// faces' senses play no part. A ladder over the readings ([`climb`],
-/// [`Answering::Any`]: any one is an overlap), so a reading in band
-/// refuses only where no other answers.
+/// [`Answering::Any`]: any one is an overlap), so a reading in band refuses
+/// only where no other answers.
 fn sector_overlap<T: geom_brep::ScalarLanes>(
     a: &BoolSector<T>,
     b: &BoolSector<T>,
@@ -2975,8 +2975,9 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 /// against the face's tangent plane, its first order charged for the
 /// face's curvature at the face's lever ([`PierceLever`], as the pierce
 /// lane reads it), and for the bend of `unread`, the curve behind the
-/// bound where its departure was not read ([`bent_lever`]). A verdict the charge clears stands, and a first-order
-/// tie descends; a verdict the charge does not clear is refused
+/// bound where its departure was not read ([`bent_lever`]). A verdict the
+/// charge clears stands, and a first-order tie descends; a verdict the
+/// charge does not clear is refused
 /// ([`BooleanError::CurvedSectorSideUnsupported`]), never read one order
 /// down: what could bring the bound back is a curve, and a curve's side
 /// is its departure's.
@@ -3071,8 +3072,10 @@ pub(super) fn charge_tie(
     }
 }
 
-/// **Whether a bound with no departure has a side the charge clears**
-/// ([`charged_read`] on the reading `rd`): `Ok` where the face is no
+/// **Whether a bound no departure sets off the face has a side the charge
+/// clears** ([`charged_read`] on the reading `rd`, charged for the bend of
+/// `unread`, the curve behind the bound where its departure was not read):
+/// `Ok` where the face is no
 /// carried tangent plane, the charged reading stands, or its first-order
 /// reading refuses, which the caller's own reading meets again. The
 /// charge's own refusals are not the caller's to meet, since its reading
@@ -3083,12 +3086,13 @@ pub(super) fn charge_clears<T: Decide>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
+    unread: Option<&EdgeRun<T>>,
     rd: Reading<T::Value>,
 ) -> Result<(), BooleanError> {
     let (StarFace::Tangent(normal), Some(_)) = (other.at_vertex, other.carried.as_deref()) else {
         return Ok(());
     };
-    match charged_read((s, which), other, normal, s.curve(which), rd) {
+    match charged_read((s, which), other, normal, unread, rd) {
         Err(
             refused @ (BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::PierceLeverUnread { .. }

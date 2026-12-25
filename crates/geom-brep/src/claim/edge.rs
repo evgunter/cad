@@ -419,9 +419,9 @@ pub fn edge_side<T: crate::ScalarLanes>(
     ];
     let most_off = lifts[0].max(lifts[1]);
     let planar = at_least(band.zero_width().at(), most_off);
-    // The edges with a wall. An ellipse's plane bounds a side, and a
-    // distance only point by point, so a line or a circle is preferred, and an ellipse in the
-    // face's own plane has none.
+    // The edges with a wall. An ellipse's plane bounds a side, and a distance
+    // only point by point, so a line or a circle is preferred, and an ellipse
+    // in the face's own plane has none.
     let firm = values.each_ref().map(EdgeRun::has_a_wall);
     let walls = match firm {
         [false, false] if !planar => values
@@ -669,14 +669,14 @@ fn foot_on<V: StoresFoot<Value = V>>(
     }
 }
 
-/// **Two edges leaving 60° or more apart, shown clear of the point.** Over
-/// a run of `s` metres on which its curvature is at most `κ ≤ 1/s`, an
-/// edge's chords from the point lie within `κs/2` of its tangent there, an
-/// angle, and the chord to its end is at least `s·(1 − (κs)²/24)` long. So
-/// where the tangents stand `θ` apart and `x = (κ + κ′)s/2`, the end of each
-/// run stands at least `s·sin(θ − x)` off the other's run, or `s` where
-/// `θ − x` is past a right angle, less `(κs)²/24` of that, which is no more
-/// than a twenty-fourth and `x²/6`, and nothing between two lines. The run is halved
+/// **Two edges leaving 60° or more apart, shown clear of the point.** Over a
+/// run of `s` metres on which its curvature is at most `κ ≤ 1/s`, an edge's
+/// chords from the point lie within `κs/2` of its tangent there, an angle,
+/// and the chord to its end is at least `s·(1 − (κs)²/24)` long. So where the
+/// tangents stand `θ` apart and `x = (κ + κ′)s/2`, the end of each run stands
+/// at least `s·sin(θ − x)` off the other's run, or `s` where `θ − x` is past
+/// a right angle, less `(κs)²/24` of that, which is no more than a
+/// twenty-fourth and `x²/6`, and nothing between two lines. The run is halved
 /// until that is decided past the band. Neither edge is read past its run,
 /// where it may come back.
 fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, EdgeSideRefusal> {

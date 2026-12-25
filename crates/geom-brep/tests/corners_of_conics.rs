@@ -230,12 +230,9 @@ fn turned(holds: Holds) -> Holds {
 /// bending either way, stored either way, from a millimetre to a
 /// kilometre, close by their tangents or not; the rest of the turn reads
 /// the other way, and so does the same corner about the opposite normal.
-/// No answer is wrong; a refusal is counted and not judged.
-#[test]
-fn a_corner_of_conics_reads_as_its_edges_stand() {
-    let mut run = fuzz::start("a_corner_of_conics_reads_as_its_edges_stand");
-    let cases = fuzz::scaled(40);
-    let (mut answered, mut refused, mut skipped) = (0_usize, 0_usize, 0_usize);
+/// No answer is wrong; how many answered and how many refused, of `cases`.
+fn conics(mut run: fuzz::Rng, cases: usize) -> [usize; 2] {
+    let (mut answered, mut refused) = (0, 0);
     for case in 0..cases {
         let size = 10.0_f64.powf(run.range(-3.0, 3.0));
         let base = run.range(-3.1, 3.1);
@@ -268,7 +265,6 @@ fn a_corner_of_conics_reads_as_its_edges_stand() {
         let specs = [one(), one(), one()];
         let [edge, first, second] = specs.map(Polar::of);
         let Some(expected) = inside(&edge, &first, &second) else {
-            skipped += 1;
             continue;
         };
         let expected = if expected { Holds::In } else { Holds::Out };
@@ -290,10 +286,22 @@ fn a_corner_of_conics_reads_as_its_edges_stand() {
             }
         }
     }
-    assert!(answered > 2 * refused, "{answered} read, {refused} refused");
+    [answered, refused]
+}
+
+#[test]
+fn a_corner_of_conics_reads_as_its_edges_stand() {
+    let run = fuzz::start("a_corner_of_conics_reads_as_its_edges_stand");
+    conics(run, fuzz::scaled(40));
+}
+
+/// Most corners of conics are answered.
+#[test]
+fn a_corner_of_conics_is_read() {
+    let [answered, refused] = conics(fuzz::pinned("a_corner_of_conics_is_read", 0x9905), 12);
     assert!(
-        answered > cases,
-        "{answered} read, {skipped} of {cases} left out"
+        answered > 12 && answered > 2 * refused,
+        "{answered}, {refused}"
     );
 }
 

@@ -173,15 +173,14 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// exact where both are.
 ///
 /// It is built from the corner's two bounds' reaches read from one point
-/// ([`Self::of`]), or from one reach both bounds run ([`Self::of_one`]). A reading at the
-/// arm is the turn between two directions out of the vertex times a
-/// length: between two line bounds it is how far one bound's far point
-/// stands off the other's line, and a Zero says nothing parts over the
-/// part where both run. Between curved bounds it is neither, since the
-/// edges leave their tangents: two that leave close together are ordered
-/// by the edges ([`corner_shape`]).
-/// A verdict used over more (a whole face, a whole edge) reads the
-/// extent it is used over, not this.
+/// ([`Self::of`]), or from one reach both bounds run ([`Self::of_one`]). A
+/// reading at the arm is the turn between two directions out of the vertex
+/// times a length: between two line bounds it is how far one bound's far
+/// point stands off the other's line, and a Zero says nothing parts over the
+/// part where both run. Between curved bounds it is neither, since the edges
+/// leave their tangents: two that leave close together are ordered by the
+/// edges ([`corner_shape`]). A verdict used over more (a whole face, a whole
+/// edge) reads the extent it is used over, not this.
 ///
 /// The arm is read only through its named readings
 /// ([`Self::decide_levered`], [`Self::decide_parting`]), never as one
@@ -662,10 +661,10 @@ impl<T: Real> FullTurn<T> {
     }
 
     /// Two directions that cut the turn into convex pieces, listed in
-    /// `order`: some 143° from `unit_next` either way about, where
-    /// the cosine is −4/5 and the sine ±3/5. A cut is one more bound to be
-    /// read against the other faces there, and drawings put those at a
-    /// quarter or a sixth of a turn from an edge.
+    /// `order`: some 143° from `unit_next` either way about, where the cosine
+    /// is −4/5 and the sine ±3/5. A cut is one more bound to be read against
+    /// the other faces there, and drawings put those at a quarter or a sixth
+    /// of a turn from an edge.
     pub fn wide_cuts(&self, order: TurnOrder) -> [Vec3<T>; 2] {
         let fifths = |k| T::integer(k) / T::integer(5);
         let (back, up) = (self.unit_next.get() * -fifths(4), self.quarter * fifths(3));
@@ -679,17 +678,17 @@ impl<T: Real> FullTurn<T> {
 /// **The shape of a corner of the face on `surface`, between two edges**,
 /// `edges` the corner's own and the next as they leave the vertex.
 ///
-/// Two [`CornerBounds::Distinct`] edges that leave within 60° of each
-/// other, one of them curved, are ordered by the edges themselves
-/// ([`edge_side`]) and by no turn between their tangents: the corner is
-/// convex where its own edge stands left of the next, reflex where right,
-/// and a spike where the two run together. A reflex one is all of the turn
-/// but a sliver. Where halves of it would not show short of a half turn at
-/// the arm it is cut twice ([`CornerShape::AllButSliver`]). Any other corner is read by the
+/// Two [`CornerBounds::Distinct`] edges that leave within 60° of each other,
+/// one of them curved, are ordered by the edges themselves ([`edge_side`])
+/// and by no turn between their tangents: the corner is convex where its own
+/// edge stands left of the next, reflex where right, and a spike where the
+/// two run together. A reflex one is all of the turn but a sliver. Where
+/// halves of it would not show short of a half turn at the arm it is cut
+/// twice ([`CornerShape::AllButSliver`]). Any other corner is read by the
 /// rungs ([`sector_shape`]): between two lines the turn at the arm is one's
-/// far point off the other, and at 60° or more the directions are far from
-/// a tie but for a straight corner, which is cut whichever side of a half
-/// turn it falls.
+/// far point off the other, and at 60° or more the directions are far from a
+/// tie but for a straight corner, which is cut whichever side of a half turn
+/// it falls.
 ///
 /// A reading that the bounds leave along one ray is read by `bounds`: for
 /// [`CornerBounds::SlitTip`] the face's full turn, otherwise a spike as

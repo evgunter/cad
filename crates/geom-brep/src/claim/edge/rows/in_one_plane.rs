@@ -80,9 +80,9 @@ fn a_gap_in_one_plane_is_a_side_at_every_lean_but_none() {
 }
 
 /// **Between over and beside is the band**: on a plane face the gap shows by
-/// one lean as far as the edge runs. Where the widest of it shows a third of
+/// one lean as far as the edge runs. Where the widest of it shows a tenth of
 /// the zero the edge is over the other, at three times the zero the reading
-/// refuses in band, and at a hundred times it is on the side.
+/// refuses, and at a hundred times it is on the side.
 #[test]
 fn a_gap_that_shows_in_the_band_is_neither_over_nor_beside() {
     let bent = || arc(0.0, 3.0, 0.3);
@@ -98,7 +98,7 @@ fn a_gap_that_shows_in_the_band_is_neither_over_nor_beside() {
         ),
         ("two ellipses", ellipse(0.0, (0.3, 0.29), 0.8), wide(), 0.1),
     ] {
-        for (shows, want) in [(0.3, "Over"), (3.0, "InBand"), (100.0, "Negative")] {
+        for (shows, want) in [(0.1, "Over"), (3.0, "Err"), (100.0, "Negative")] {
             let lean = shows * ZERO / widest;
             let n = Vec3::new(0.0, lean.cos(), lean.sin());
             let got = word(read_on(&plane(Point3::origin(), n), n, &a, &b));

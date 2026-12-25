@@ -1920,7 +1920,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                             Some(code.plane_side())
                         }
                         _ => {
-                            super::sectors::charge_clears(own_sec, which, sheet, rd)?;
+                            let unread = match departure {
+                                Some(_) => None,
+                                None => own_sec.curve(which),
+                            };
+                            super::sectors::charge_clears(own_sec, which, sheet, unread, rd)?;
                             let (side, read) = sheet_side((dir, reach), sheet, rd);
                             on[k] = read;
                             side

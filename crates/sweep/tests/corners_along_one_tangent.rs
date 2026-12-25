@@ -182,9 +182,9 @@ fn built(what: &str, got: Result<topo::BooleanResult<f64>, BooleanError>, want: 
 }
 
 /// **The outside of a cusp is cut into pieces under half a turn**: a prism
-/// whose corner is all of the turn but the sliver between two arcs, or an
-/// arc and a line, along one tangent or a hair past each other either way,
-/// against a prism with a corner at the same point.
+/// whose corner is all of the turn but the sliver between two arcs, or an arc
+/// and a line, along one tangent or a hair open, against a prism with a
+/// corner at the same point.
 #[test]
 fn the_outside_of_a_cusp_meets_another_corner() {
     let square = Corner {
@@ -194,21 +194,66 @@ fn the_outside_of_a_cusp_meets_another_corner() {
     let mut answers = 0;
     for bends in [(1.0, -0.7), (1.6, 0.0), (0.0, -1.0), (1.0, 0.7)] {
         for heading in [0.0, 3.0 * FRAC_PI_4] {
-            for past in [0.0, 1e-6, -1e-6] {
+            for open in [0.0, 1e-6] {
                 let cusp = Corner {
-                    edges: [(heading, bends.0, 0.47), (heading + past, bends.1, 0.39)],
+                    edges: [(heading, bends.0, 0.47), (heading - open, bends.1, 0.39)],
                     out: 1.37,
                 };
                 let (a, b) = (square.body(0.0, 1.0), cusp.body(-0.5, 2.0));
                 let (sa, sb, sab) = areas(&square.outline().1, &cusp.outline().1);
                 for (op, got, want) in every_op_both_orders(&a, &b, (sa, 2.0 * sb, sab), tol()) {
-                    let what = format!("{bends:?} at {heading}, {past} past, {op}");
+                    let what = format!("{bends:?} at {heading}, {open} open, {op}");
                     answers += usize::from(built(&what, got, want));
                 }
             }
         }
     }
-    println!("{answers} answered");
+    assert!(answers >= 38, "{answers} answered");
+}
+
+/// **Two prisms that share the wall over one arc build**: from the corner
+/// both have there, an edge of each runs along the other's wall and is read
+/// as on it, their other edges anywhere.
+#[test]
+fn prisms_that_share_an_arcs_wall_build() {
+    let shared = [
+        (
+            [(3.0 * FRAC_PI_4, -1.6, 0.61), (PI, 1.0, 0.5063)],
+            [(0.0, -1.0, 0.47), (-FRAC_PI_4, 0.0, 0.3901)],
+            1.0,
+        ),
+        (
+            [(-FRAC_PI_4, 1.0, 0.61), (3.0 * FRAC_PI_4, 0.0, 0.5063)],
+            [(-FRAC_PI_4, 1.0, 0.47), (0.0, -0.7, 0.3901)],
+            0.5,
+        ),
+        (
+            [(FRAC_PI_2, -0.7, 0.61), (5.0 * FRAC_PI_4, -0.7, 0.5063)],
+            [(-FRAC_PI_2, 1.0, 0.47), (FRAC_PI_2, -0.7, 0.3901)],
+            1.0,
+        ),
+    ];
+    let mut answers = 0;
+    for (a, b, h) in shared {
+        let (a, b) = (
+            Corner { edges: a, out: 1.0 },
+            Corner {
+                edges: b,
+                out: 1.37,
+            },
+        );
+        let below = if h < 1.0 { -h } else { 0.0 };
+        let (sa, sb, sab) = areas(&a.outline().1, &b.outline().1);
+        let volumes = (sa, sb * h, if below < 0.0 { 0.0 } else { sab });
+        let (x, y) = (a.body(0.0, 1.0), b.body(below, h));
+        for (op, got, want) in every_op_both_orders(&x, &y, volumes, tol()) {
+            let what = format!("{:?} and {:?}, {op}", a.edges, b.edges);
+            answers += usize::from(built(&what, got, want));
+        }
+    }
+    // One difference of the first two is a pair of wedges that overlap on
+    // the line their corners share, which the join refuses.
+    assert!(answers >= 17, "{answers} answered");
 }
 
 /// The area of the polygon `p` on the side `n·x > c`.
@@ -230,7 +275,9 @@ fn cut_area(p: &[P], n: P, c: f64) -> f64 {
 }
 
 /// **A prism cut through its cusp** by a plane along the tangent the cusp's
-/// edges leave on, one square to it and one between, builds both sides.
+/// edges leave on, one square to it or one between, gives both sides their
+/// volumes or refuses. Along the tangent, between edges that bend either way
+/// or one that does not, it gives them.
 #[test]
 fn a_prism_is_split_through_its_cusp() {
     let mut answers = 0;
@@ -247,10 +294,7 @@ fn a_prism_is_split_through_its_cusp() {
             let what = format!("{bends:?} cut at {turn}");
             let split = match topo::split(&body, &plane, tol()) {
                 Ok(split) => split,
-                Err(why) => {
-                    println!("{what}: {why:?}");
-                    continue;
-                }
+                Err(_) => continue,
             };
             let volume = |part: &topo::splitting::SplitPart<f64>| {
                 part.body().map_or(0.0, |b| {
@@ -264,7 +308,7 @@ fn a_prism_is_split_through_its_cusp() {
             answers += 1;
         }
     }
-    println!("{answers} answered");
+    assert!(answers >= 2, "{answers} answered");
 }
 
 /// **A rod lying on a block with its end flush**: their one line of contact
@@ -302,16 +346,10 @@ fn a_rod_lies_on_a_block_with_its_end_flush() {
         let rod = prism(RawLoop::new(rim), 2.0, &lying);
         for (op, got, want) in every_op_both_orders(&block, &rod, (4.0, TAU, 0.0), tol()) {
             let what = format!("{arcs} arcs from {from}, {op}");
-            let word = format!("{:?}", got.as_ref().err());
-            let ok = built(&what, got, want);
-            println!(
-                "{what}: {ok} {}",
-                word.chars().take(120).collect::<String>()
-            );
-            answers += usize::from(ok);
+            answers += usize::from(built(&what, got, want));
         }
     }
-    println!("{answers} answered");
+    assert_eq!(answers, 18, "every one is answered");
 }
 
 /// **Two prisms whose caps leave their one common edge between two arcs a

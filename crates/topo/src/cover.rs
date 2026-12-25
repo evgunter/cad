@@ -2542,9 +2542,10 @@ pub(crate) fn departure_reach<T: SpanLocate>(
 }
 
 /// **How far a piece of an edge reaches from `pivot`, bounded from both
-/// sides**: the piece of `carrier` over `span` from a point inside the
-/// edge to one of its vertices, its region the edge cover's construction over the piece ([`edge_cover_over`]), read
-/// as [`edge_reach_bounds`] reads the whole edge's.
+/// sides**: the piece of `carrier` over `span` from a point inside the edge
+/// to one of its vertices, its region the edge cover's construction over the
+/// piece ([`edge_cover_over`]), read as [`edge_reach_bounds`] reads the whole
+/// edge's.
 pub(crate) fn piece_reach_bounds<T: SpanLocate>(
     carrier: &geom::Curve3<T>,
     span: (T, T),
