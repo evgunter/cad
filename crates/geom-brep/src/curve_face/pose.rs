@@ -451,7 +451,7 @@ pub(super) enum Answers {
 }
 
 /// **A run against a surface, asked first whether it stands clear**
-/// ([`clearance`]): `clear` where it does, else what `read` reads, whose
+/// ([`off_the_surface`]): `clear` where it does, else what `read` reads, whose
 /// answer `says` what it is.
 ///
 /// **A run that meets the surface nowhere is one answer on the record**
@@ -478,7 +478,7 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
     read: impl FnOnce() -> R,
     says: impl FnOnce(&R) -> Answers,
 ) -> R {
-    let Some(clearance) = clearance(span, surface, band) else {
+    let Some(clearance) = off_the_surface(span, surface, band) else {
         return read();
     };
     if clearance.shows_positive() {
@@ -511,7 +511,7 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
 /// a conic's by its ball ([`culled`]), a line's from a wall ([`off_the_wall`]),
 /// a spiric's from a plane ([`off_the_plane`]). `None` where the arm has no
 /// such bound.
-fn clearance<T: Decide>(
+fn off_the_surface<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -542,6 +542,17 @@ fn clearance<T: Decide>(
         Door::SpiricPlane => off_the_plane(span, surface, band),
         _ => None,
     }
+}
+
+/// **Whether a run stands off a surface by at least `by`**, its bound
+/// whichever way it leans (`EdgeFacePose::Clearance`).
+fn stands_off<T: Decide>(by: T, band: Band) -> geom_core::k_stats::OneSided {
+    k_stats::one_sided(
+        EdgeFacePose::Clearance,
+        Margin::of(by),
+        band,
+        "a run not shown clear is read by the arm's rungs, whichever way this went",
+    )
 }
 
 /// **A line's run against a wall, about its middle.**
@@ -576,7 +587,7 @@ impl<T: Decide> WallOffset<T> {
     }
 }
 
-/// **Whether a line's run stands clear of a wall** ([`clearance`]): its
+/// **Whether a line's run stands clear of a wall** ([`off_the_surface`]): its
 /// distance from the axis changes along it no faster than the line leaves
 /// the axis's direction, so the run keeps its side of the wall by at least
 /// its middle's distance less half the drift, however it leans.
@@ -587,15 +598,10 @@ pub(super) fn off_the_wall<T: Decide>(
     band: Band,
 ) -> geom_core::k_stats::OneSided {
     let offset = WallOffset::of(line, wall, run);
-    k_stats::one_sided(
-        EdgeFacePose::Clearance,
-        Margin::of(offset.at_mid.abs() - offset.half_drift()),
-        band,
-        "a run not shown clear is read by the wall's rungs, whichever way this went",
-    )
+    stands_off(offset.at_mid.abs() - offset.half_drift(), band)
 }
 
-/// **Whether a spiric section stands clear of a plane** ([`clearance`]): its
+/// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
 /// height at the span's cover ball less what the two planes' tilt moves it
 /// over the ball ([`height_and_tilt`]). `None` where the span's convention is
 /// not read, which the arm refuses.
@@ -621,12 +627,7 @@ fn off_the_plane<T: Decide>(
     let u = frame.u_ref();
     let foot = frame.origin() + u * offset;
     let (height, levered) = height_and_tilt(span, (foot, u), (plane.origin(), plane.axis()))?;
-    Some(k_stats::one_sided(
-        EdgeFacePose::Clearance,
-        Margin::of(height.abs() - levered),
-        band,
-        "a section not shown clear is read by the plane's rungs, whichever way this went",
-    ))
+    Some(stands_off(height.abs() - levered, band))
 }
 
 /// The arm [`route`] names, read by its rungs.
@@ -781,12 +782,8 @@ pub(super) fn culled<T: Decide>(
         }
         _ => return None,
     };
-    Some(geom_core::k_stats::one_sided(
-        EdgeFacePose::Clearance,
-        Margin::of(g.abs() - reach * lipschitz - band.escalate_width().at::<T>()),
-        band,
-        "the arm's rungs read the pair whole",
-    ))
+    let by = g.abs() - reach * lipschitz - band.escalate_width().at::<T>();
+    Some(stands_off(by, band))
 }
 
 /// Whether the ball cull shows `span` clear of `surface` ([`culled`]).
