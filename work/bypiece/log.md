@@ -25,3 +25,26 @@
   left, one lane's target directory at 36 GB). Both reviewers were told
   to free space and to run again whatever failed in those minutes. Their
   method is unchanged.
+
+## 2026-12-25, 12:20Z: PR 11074's reviews are in, one fix list sent
+
+- **Both reviewers found the same defect by runs**: a cut of a target
+  whose own solids overlap still builds a silent wrong body, and most of
+  those refused at the merge base. So the PR does not merge as it is.
+- **Decided: the pair Boolean refuses `SolidsOverlap` before it runs**
+  wherever two solids of a cut's target, or of either operand of a meet,
+  overlap within the other's reach. It stays after the target's side
+  lands (`boolean_by_solid`, one run per solid): a pair door that can
+  answer wrong is not acceptable beside a right one. The alternative was
+  to hold the P0's cure until both PRs are ready, which costs time and
+  leaves the pair door wrong.
+- **Decided: one reader says whether two solids are apart, touch only,
+  overlap or are not decided**, for that refusal, for the tool and for
+  the runs per solid. Fusing the pair to find out refuses touches that
+  the base cut right. The census's reading of a pair is recommended.
+- **Coupling with PR 11067**: it records a touch also where the same two
+  solids overlap elsewhere, so "a record is between them" no longer says
+  that they do not overlap. The Boolean's second PR relied on that.
+- Through a document, 11 of 17 cuts by overlapping or seated pieces
+  refuse at naming. The naming row is re-banded P1 and is the Boolean
+  lane's next unit.
