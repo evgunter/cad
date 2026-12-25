@@ -174,8 +174,8 @@ coincidence, so it names none.
 | `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
 | `ContainRead::Vertex` at a short piece's midpoint (now `ReduceUnraisedRead::PieceMidpointAtEnd`) | the piece is read where it leaves a corner |
 | `ContactVerifyRead::BendSign`, `SecondOrderAt` (now `ContactVerifyUnraisedRead`) | a station of no evidence; the table's own reading stands |
-| `RimWedgeRead::CoverPiece` (now `RimWedgeUnraisedRead`, as the next) | the stretch has no length and is passed over |
-| `RimWedgeRead::CoverCrossing` | a candidate more, which must still decide on the locus and inside the edge |
+| `RimWedgeRead::CoverPiece` (gone 2026-12-24: two cuts at one place are one, so every piece has a length) | the stretch has no length and is passed over |
+| `RimWedgeRead::CoverCrossing` (gone 2026-12-24: the crossings are `curve_pair::meet`'s) | a candidate more, which must still decide on the locus and inside the edge |
 
 Six of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 `DividerSection`, `SeamGermSide`, `CoverPiece` and `CoverCrossing`, the last
@@ -224,10 +224,10 @@ that ask different questions each have a map; one consumer that asks two is
 a split.
 
 - `RimUnread` is done. `InBand` holds the door's `RimWedgeRead`, and
-  `MidpointInBand` a margin of the containment door, erased there already
+  `MidpointInBand` (now `ReaderInBand`, the margin of an edge's meeting with the rim as well) a margin of the containment door, erased there already
   (`ContainError` holds no typed escalation). `Touch::holds`' reading, which
   asks the junction end's question, is `TouchExtentRead`, and the two
-  readings never raised are `RimWedgeUnraisedRead`.
+  readings never raised are gone, and their family with them.
 - `SiteRefusal` and `CarryError` are done. Each holds a margin geom-brep
   builds (`SiteMargin`, `CarryMargin`), and `SiteMargin` says whether it is
   the site's gap off its component's carrier, from `CarrierEscalation::Gap`,

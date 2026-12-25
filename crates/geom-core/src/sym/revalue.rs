@@ -60,9 +60,25 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::k_stats::Role,
+    /// `Some` where no node's record holds it: it was taken in an unlogged
+    /// scope ([`crate::k_stats::unlogged`] and its kin), or as a step of a
+    /// question's attempt ([`crate::k_stats::read_in_turn_with`]), whose
+    /// answer alone is recorded. Two builds of one document may take
+    /// different ones. It says which question's step it is.
+    pub off_record: Option<Question>,
     /// What the margin is: the contradiction instrument counts a definite
     /// sign of a [`Asks::HullBound`] and does not walk it.
     pub asks: Asks,
+}
+
+/// A question whose steps no node's record holds: the outermost unlogged
+/// scope or attempt they were taken in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Question {
+    /// One more for each that this thread has opened.
+    pub number: u64,
+    /// The scope's ledger row, or the key of what the attempt answers.
+    pub name: &'static str,
 }
 
 thread_local! {
@@ -123,6 +139,7 @@ pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
                 sign: None,
                 proven: false,
                 role: crate::k_stats::current_role(),
+                off_record: crate::k_stats::off_the_record::here(),
                 asks,
             });
             v.len() - 1
@@ -214,7 +231,7 @@ mod tests {
     #[test]
     fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
-        let rows: [Row; 6] = [
+        let rows: [Row; 8] = [
             ("tau", r::tau, None),
             (
                 "sin_of_a_twelfth",
@@ -225,6 +242,12 @@ mod tests {
             ("harmonic_belly", r::harmonic_belly, Some(r::plain_belly)),
             ("quartic_disc", r::quartic_disc, Some(r::plain_disc)),
             ("quartic_depth", r::quartic_depth, Some(r::plain_depth)),
+            (
+                "nearest_rotation",
+                r::read_rotation,
+                Some(r::plain_rotation),
+            ),
+            ("nearest_unit", r::read_unit, Some(r::plain_unit)),
         ];
         let samples = [
             (0.3, 0.7),

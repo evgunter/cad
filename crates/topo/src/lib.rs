@@ -151,6 +151,17 @@ mod lane_seal {
 
     /// What [`crate::AtRestPolicy::claim_at_base`] answers.
     pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
+
+    /// The loop [`crate::AtRestPolicy::turn_at_base`] is asked: its
+    /// sides, how many edges were left out of it, and the face's normal.
+    pub struct BaseLoop<'a, T: geom_core::Real>(
+        pub(crate) &'a [crate::loop_winding::turn::Side<'a, T>],
+        pub(crate) usize,
+        pub(crate) geom_core::Vec3<T>,
+    );
+
+    /// What [`crate::AtRestPolicy::turn_at_base`] answers.
+    pub struct BaseTurn(pub(crate) crate::loop_winding::LoopWinding);
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -414,6 +425,11 @@ mod test_support_holdings;
     reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
 )]
 mod test_support_closed_wall;
+// The cube whose domed top is two faces of one record, shared with the
+// mesher's rows over the merged body.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+mod test_support_notched_dome;
 // One `ValidationError` of every arm, for the rows that render them —
 // this crate's Display-coverage row and a downstream refusal-budget
 // row — so it sits behind the same door, on the same gate.
@@ -854,6 +870,8 @@ pub mod test_support {
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
     pub use crate::test_support_impl::ArenaCounts;
+    #[cfg(any(test, feature = "test-support"))]
+    pub use crate::test_support_notched_dome::notched_dome;
 
     /// **A placement the census decided overlaps**: a finding
     /// [`crate::census_interference_solids`] reads as two solids'
@@ -1745,6 +1763,7 @@ mod role_battery_tests;
 #[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;
+pub(crate) mod touch_arc;
 pub mod transform;
 #[cfg(test)]
 mod turn_rows;
@@ -1756,8 +1775,6 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-#[cfg(any(test, feature = "test-support"))]
-pub use rest_facts::KeptRun;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
@@ -1881,7 +1898,7 @@ pub use offset_derive::{
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
 pub use offset_together::{ChartMove, offset_planes_together};
-pub use pcurves::{LoopWinding, PcurveMintError, SiteRowRefusal, loop_windings, pcurve_of};
+pub use pcurves::{ChartWinding, PcurveMintError, SiteRowRefusal, loop_windings, pcurve_of};
 
 /// **The minting pass, for a test** (`test-support` only): every curved
 /// face's rows cleared and minted again. Crate-private otherwise — no
@@ -1952,13 +1969,14 @@ pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{
-    CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, PointTouchRead,
+    CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, OneCarrierRead,
+    PointTouchRead,
 };
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
 pub use chord_join::{
-    ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
-    SectionPinMiss, TangentArc,
+    ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
+    TangentArc,
 };
 pub use clearance::ClearanceRead;
 pub use contain::ContainRead;
@@ -1985,11 +2003,12 @@ pub use finish::{
 pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
+pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
 pub use loop_winding::LoopWindingRead;
-pub use mirror::{Reflection, mirror_body};
+pub use mirror::mirror_body;
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;
 pub use offset_nappe::OffsetNappeRead;
@@ -2015,7 +2034,7 @@ pub use replace_face::{
     offset_edge_specs_for_tests,
 };
 pub use revert::RevertError;
-pub use rim_wedge::{RimWedgeRead, RimWedgeUnraisedRead, TouchExtentRead};
+pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
 pub use rows::{FateRead, SlitRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
@@ -2049,6 +2068,7 @@ pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;
 pub use torus_region::TorusRegionRead;
+pub use touch_arc::TouchArcRead;
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
 pub use validate::AtRestRead;
@@ -2072,6 +2092,8 @@ mod narrow_faces_rows;
 mod one_question_restricts_once_rows;
 #[cfg(test)]
 mod pending_face_rows;
+#[cfg(test)]
+mod planar_turn_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
 #[cfg(test)]

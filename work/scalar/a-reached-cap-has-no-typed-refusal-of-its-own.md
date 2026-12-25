@@ -84,7 +84,7 @@ reached, since a larger cap would not help it.
      docs say so. The two builds stay until limb 3 links a tube along a side
      (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`),
      since a break at every landing makes edges refuse that certify;
-   - limb 2's `HullStop::Work`, which `ssi/refine.rs` answers with a refit
+   - limb 2's `BoundStop::Work`, which `ssi/refine.rs` answers with a refit
      and `ssi/ends.rs::branches` with the march: part of the construction,
      so its docs say so;
    - limb 3's cover, whose spent bound passes on to a narrower tube: the
@@ -107,6 +107,16 @@ reached, since a larger cap would not help it.
    A bound that is part of the construction says so in the one phrase that
    the gate can look for: "**Part of the construction, and no cap**
    (`docs/DESIGN.md` `[failure]`)".
+   The phrase is prose, and nothing checks it until that gate stands: a bound
+   with neither the phrase nor "A cap" looks like one that nobody has read.
+   `CLOSE_DEPTH`, `RAY_STEPS` and `RIM` were three such until a review found
+   them.
+   A cap beside a construction bound of the same size has to be a type of its
+   own, `geom_core::work::Cap`, or a reader handed the wrong one of the two
+   gives the same answer until a factor scales the caps. Still a plain number,
+   since `Cap` counts in `usize` and a depth here is a `u32` that
+   `Budget::implied_by_depth` takes too: `ssi/four.rs` `ROW_DEPTH`, beside
+   `COVER_ROW_DEPTH`. It is for the unit that hands the factor there.
    When a question under a ladder first reaches a cap, look again
    at what unit 1 left ("Left for unit 6", below).
 7. An evaluation reports the factor that its answers needed.
@@ -207,8 +217,9 @@ question that is capped, since no ladder asks it:
   `Ranked`, and `link.rs` in the second of its two. With a limit:
   `chord_join.rs`, and `link.rs` in the first. With an unsettled question:
   `ray_walk.rs` (twice), `stands.rs` and `boolean/stretch_reading.rs`.
-- **`topo`'s `clearance.rs` has a cap of its own**, `NEAREST_STEPS`, added
-  after unit 1 was built and not on the counter.
+- **`topo`'s `clearance.rs` has a bound of its own**, `NEAREST_STEPS`, added
+  after unit 1 was built and not on the counter. It is construction ("What the
+  reading finds").
 - **That list is from a search for `Ranked::Capped` and `Refusal::Capped`**,
   so a `_` arm or a `matches!` that names neither is not on it.
 - **A ladder can keep a reached cap and answer at a later rung.** Its answer
@@ -354,58 +365,190 @@ or a pad alone, and need nothing.
 418 bounds, each with what happens when it is spent: 106 refuse, 91 are counts
 and no caps, 84 return what they had reached, 72 leave a question undecided
 for the caller, 35 cannot be spent, 16 go on to another route, and 14 are the
-size of a format or of a cache. **The rule is broken in many more places than
-the four.** Beside the caps that move an answer above, these can move what is
-built, stored or decided. Each is read in the code, and no input is known:
+size of a format or of a cache. Each that the list marks as able to move what is
+built, stored or decided is below, followed as far as its line says. *Construction* below means
+that its docs say so in the phrase, and what spending it picks. Every value is
+the one it had.
 
-- **Another construction:** `carrier_image::FOLLOW_HALVINGS` (a middle knot in
-  place of the break); mesh `MAX_CORRECTION_ROUNDS` (the whole mesh is read
-  again finer); `ssi/one_arc::EXIT_DEPTH` and `EXIT_PIECES`, and `ROW_DEPTH` and
-  `COVER_CUTS` in `ssi/four.rs` (another tube or cover);
-  `SSI_NEWTON_ITERS` (`None` ends a branch, skips a seed, leaves a gap whole);
-  `ssi/ends::NODE_GRADES`; `SSI_TUBE_RUNGS`.
-- **What had been reached is built on:** mesh `MAX_PIECE_ASKS` (a coarser
-  division of an edge); `pcurve_cache/speed.rs` `HALVING_DEPTH` and
-  `PART_RESTRICTIONS` (a looser speed, so another count of chords);
-  `offset_derive.rs` `NEWTON_STEPS` and its bisection.
-- **Another representative:** `PIECE_VISITS`, `PIECE_DEPTH`, `HALVINGS` and
-  `COPIES` through `spline_region::carrier_walk` (another stored foot);
-  `BRACKET_TRIES` in `pair_section::polished`; the symbolic question's
-  `BUDGET` through `proves_zero` (`profile/src/seg.rs` `axis_of` and
-  `sweep/src/extrude.rs` spell the direction otherwise, at `Sym` alone).
-- **A larger cap can turn an answer into a refusal:** `spline_trim`'s
-  `CHART_RUNGS` and `AREA_PIECES` (`validate.rs` check 6 reads `if let Ok(side)`,
-  so a spent ladder exempts the face) and `TILE_READS`; the caps of the
-  symbolic tier (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
-- **Another report:** `ruling`'s `BUDGET` through `winds_about`, `contact.rs`
-  `DEPTH` and `READS` (`closes`), `ssi/pair::WITNESS_HALVINGS`, the clearance
-  walk's depth and pairs, `END_READINGS`, `curve_pair/pose/window::MAX_TURNS`,
-  `carrier_distance::RUN_BUDGET`, `inversion::INVERT_FLOOR`,
-  `trace_plane_nurbs_within`, and `editor-core`'s drive caps through stackup's
-  worst case.
-- **Six more that the list classes as a route or as what was reached:**
-  `boolean/trace.rs::TAKEN_HALVINGS` (a value used to build);
-  `Tiling::of`'s `take(COPIES + 3)` (tiles dropped with no word); the 32 of the
-  clearance `coincidence` loop (its last iterate is reported);
-  `curve_face/end_root.rs::HALVINGS` (goes on to the next pivot); the pose
-  window's `PIECE_BUDGET` (the route of `MAX_TURNS`); and
-  `sweep/blend/build.rs::HALVINGS` (a reported size).
+Construction:
+
+- `carrier_image::FOLLOW_HALVINGS`: a middle knot in place of the break, or a
+  refusal that a trace answers with a finer fit.
+- mesh `MAX_CORRECTION_ROUNDS` (the body is read again, a chord finer) and
+  `MAX_PIECE_ASKS` (the pieces it leaves uncut are chorded as they stood).
+- `ssi/one_arc::EXIT_DEPTH` and `EXIT_PIECES`: another rung or layout, so
+  another stored tube. The pair's boundary pass read `EXIT_DEPTH` as a cap, and
+  has `PAIR_BOUNDARY_DEPTH`.
+- `ssi/four.rs` `COVER_CUTS`, split: `SKIP_CUTS` for the boundary pass's walk (a
+  solution listed as a crossing of its own) is construction, `ACCOUNT_CUTS` for
+  the accounting a cap.
+- `ssi/four.rs` `ROW_DEPTH`, split: `COVER_ROW_DEPTH` for the pair lane's cover
+  (another width) is construction, `ROW_DEPTH` for a row's crossing a cap.
+- `ssi/march::SSI_NEWTON_ITERS` and `ssi/section::SECTION_SETTLE_ITERS`: the
+  settle keeps the best state it had, where that is within ε. One not kept ends a
+  branch, skips a seed or leaves a gap whole.
+- `ssi/ends::NODE_GRADES`, `SSI_TUBE_RUNGS`: another grade, layout or reading.
+- `SSI_MAX_STEPS`, and `ssi/ends::NODE_GRADE_LEVELS`: spent for each seed. In
+  `handle.rs` `Banked::closed_loops` a seed whose march, refinement or grading
+  is refused gives way to a later seed on the same arc, whose carrier is
+  stored. Shown by running, for a closed loop: a biquadratic dome cut by a
+  plane is refused up to 36 steps, and answers at 37, 38, 39, 40, 41 and 46
+  with six different knot vectors (`probe_the_step_budget` on the branch
+  `scalar/review-a-spent-bound-picks-nothing-r`). A larger count can refuse
+  as well: a march that now closes is certified, and a refused certificate ends
+  the section there. The last triple of `trace_plane_nurbs_uncertified` turns on
+  the steps too. On the ℝ³ lane every one of these refuses, so a factor could
+  reach them there once they are split from the chart lane's.
+- `ssi/ends::NODE_SETTLES`: the samples that a node end is fitted to.
+- `ssi/certify.rs` `ESCAPE_ROUNDS` (a refit, or the march) and
+  `NODE_END_HALVINGS` (the tube's next rung).
+- `ssi/one_arc::NARROWINGS`: where a listed witness stands.
+- `curve_face/line_patch.rs` `CLOSE_DEPTH` (a crossing's stored parameter) and
+  `ROW_DEPTH` (the region that it is found in); `spline_face.rs` `NARROWINGS` and
+  `composite/walk.rs` `BISECTIONS` (a stored parameter); `store.rs`
+  `PART_HALVINGS` (the length of a part, which the record feels).
+- `lean.rs` `RIM`: the points inside a face at one count are not among those at
+  another, so more of them can lower the bound from below. Shown by running: 43
+  of about 950 faces a few band widths across, told to lean at 16, are left in
+  the band at some count from 17 to 128 (`probe_rim`, on the same branch).
+- `pcurve_cache/speed.rs` `HALVING_DEPTH` and `PART_RESTRICTIONS`: a looser
+  speed, so another count of chords.
+- `offset_derive.rs` `NEWTON_STEPS`, and the 64 of its bisection, now
+  `ROOT_HALVINGS`: the last is built. The Newton steps all run; the bisection
+  stops where its ends are adjacent floats.
+- `boolean/trace.rs::TAKEN_HALVINGS`: the longest prefix it reaches is built.
+- `curve_pair/pose/window::MAX_TURNS`, and the window's walks, which read
+  `PIECE_BUDGET` and now read `WINDOW_PIECES`: the root is polished as one with
+  no meeting found.
+- `carrier_distance::RUN_BUDGET`, split: `JOIN_BUDGET` for `run_on_curve` (two
+  meetings listed where one run joins them) is construction; the rest keep the
+  name, a cap.
+- `curve_face/end_root.rs::HALVINGS`: goes on to the next pivot. The spread's
+  bisection only widens what it reports, and has `SPREAD_HALVINGS`, a cap.
+- `surfaces/inversion.rs` `INVERT_FLOOR` and `INVERT_DEPTH`: which feet are found.
+- the symbolic question's `BUDGET` through `proves_zero`: a direction or a
+  coordinate spelled otherwise, at `Sym` alone.
+- the clearance `coincidence` loop's 32, now `COINCIDENCE_STEPS`: where a
+  coincidence is reported.
+- `sweep/blend/build.rs` `HALVINGS`, `MOST_EDGES` and `MOST_PARTS`: the size, or
+  the split, that a refusal states as one that builds.
+- `pair_section::polished` with `BRACKET_TRIES`: its phrase covers it.
+- `ruling`'s `BUDGET`, split: `WINDING_CELLS` for the winding (a loop is left
+  unclaimed and the section answered) is construction, and `CELLS` for the sweep a
+  cap, which refuses by name.
+
+Caps:
+
+- `ssi/pair::WITNESS_HALVINGS`: no witness, which `section_cert` refuses.
+- `END_READINGS`: a wider interval, which can only withhold a crossing.
+- the clearance walk's pairs: refuse. A violation verified elsewhere outranks
+  them.
+
+Not settled:
+
+- **`carrier_image::IMAGE_ROUNDS` and `IMAGE_KNOTS` under a section's branch.**
+  Spent, they refuse the image. But `ssi/ends.rs` `Ends::branches` marches where
+  it is the Hermite candidate that is refused, whatever refused it, so a larger
+  count can store that candidate's carrier in place of the marched one. And
+  `Banked::closed_loops` reads a refused arc's image as it does its march,
+  above. By reading alone: no input is known. Whichever cap a candidate's
+  certificate comes to refuse on is in the same place.
+- **The clearance walk's depth** (`Budgets::max_cell_depth`). It sets where a pair
+  is probed, and a probe declined as `BoxDependent` ends an upper bound's walk
+  that would have split on (`clearance.rs`, "The exhibit arm"). So another depth
+  can turn an answer into a refusal, or report another witness. One fixture run
+  at depths 0 to 13 showed neither.
+- **`spline_region.rs` `BALL_VISITS`.** Spent, it proves nothing, and a ray's
+  window that no point of the face is near is kept, which takes another ray.
+  Dropped, the walk goes on, and can meet an odd meeting that is `Fatal` and ends
+  the query. No input is known.
+- **`cover/stretches.rs` `STRETCHES`.** Near its end it sets how many parts a
+  stretch is cut in, and the parts of one count are not those of another. More of
+  them leave less slack on a smooth image, and nothing here proves that they
+  always do. Spent, the side is undecided and the cover is the carrier's.
+- **`pair_section/gap.rs` `GAP_CELLS` and `GAP_FINEST` under `torus_gap`.** Each
+  refuses its own sweep, and there `GAP_CELLS` is a cap and `GAP_FINEST` a floor.
+  Under `torus_gap`, one order stopped at either has the other swept, and a
+  tangency then reports the other sweep's margin.
+- **`line_patch.rs` `CELL_DEPTH`.** On an undecided cell it is a cap, which refuses.
+  In the narrowing of a found crossing it is construction: the cell reached holds
+  the crossing, and its rectangle is placed against the trim. The band ends the
+  narrowing first, at about 40 of its 64.
+- **`contact.rs` `DEPTH` and `READS`: a larger one turns an answer into a
+  refusal**, since check 4 passes a spent one without a word:
+  `work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`. What the
+  cover itself decides is true at any count.
+- **`PIECE_VISITS`, `PIECE_DEPTH`, `HALVINGS` and `COPIES` through
+  `spline_region::carrier_walk`.** In and out are decided truths. The foot that
+  comes with in is the first cell centre placed in, so a spent bound can give
+  another place of the same point. Its one deciding reader is
+  `boolean/slit.rs::spline_floor`, which takes the face's normal there, so it is
+  `slit.rs` that has to be answered. The four are also read where spending them
+  refuses, so to split them is to thread `Trim::place` with bounds of its own.
+- **The drive's caps through stackup's worst case** (`editor-core/src/stackup.rs`,
+  `worst_case`). The hull is taken over the leaves the drive certified. A
+  larger cap certifies more of the box, so the hull widens: another answer, and
+  neither a refusal nor a narrower enclosure
+  (`work/certread/a-stackups-worst-case-is-a-hull-over-the-leaves-that-certified.md`).
+- `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
+  `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
+  refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
+  exempts the face), and a tile is dropped with no word.
+- the caps of the symbolic tier
+  (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
+
+**Bounds added since the list was read.** By the same search over the diff from
+`101e25b51`:
+
+- `clearance.rs` `NEAREST_STEPS`: construction. A gap is certified along any
+  direction, but the next cut is chosen by it.
+- `spline_trim/loops.rs` `PAIR_VISITS`: a cap, loops not shown apart refuse.
+  `WINDOW_VISITS` is a price on it.
+- `part_distance.rs` `RAY_STEPS`: construction, the nearest ray reached.
+- `step-import/src/chart.rs` `SWEPT_DEPTH`: construction, the seam's azimuth. An
+  edge still not shown clear of the axis there refuses the face.
+- `BALL_VISITS`, `STRETCHES` and `RIM`: above.
+- Caps: `one_net.rs` `TURNS` and `HALVINGS`, `part_distance.rs` `FEET_BUDGET`,
+  `cover/stretches.rs` `TURN_HALVINGS`, `draft.rs`
+  `PAIR_MAX_CELL_PAIRS`, `injective.rs` `CONTACT_PIECES`, `offset_derive.rs`'s two
+  rankings, `lean.rs` `BALLS` (it keeps the farthest reached), and
+  `text-outlines/src/run.rs` `CAPS`, `DEPTH` and `DEPTH_BYTES`, which refuse.
+- Counts, always run in full: `extent/far_points.rs`, `props/cone_shape.rs`,
+  `exact.rs` `TERMS`, `step-import/src/entities.rs` `PER_EDGE`, `lean.rs` `PIECES`,
+  `cover/stretches.rs` `MOST_CUTS` (the cuts of one round, a cost).
+- Cannot be spent: `loop_winding/turn.rs` `MOST_PIECES`, for want of more bits.
+  Its other bounds search for a point, and every point found gives one turn.
+
+**What was run, and what was only read.** On the switch's branch, over the fast
+sets of `geom-brep`, `topo`, `mesh` and `sweep` (13115 tests), against its own
+run at the stated values. The slow tests and `editor-core` were not run.
+
+- At an eighth, `contact.rs`'s two, `WITNESS_HALVINGS`, `RUN_BUDGET` and
+  `END_READINGS`: no recorded door answered otherwise. 11 tests failed, and one,
+  the loft above, answered where it had refused.
+- At an eighth, the four of `carrier_walk`: no recorded door answered otherwise,
+  and 32 tests failed.
+- At a quarter, the construction above that the switch names: no recorded door
+  answered otherwise, eight refusals of a blend were worded otherwise, and 14 tests
+  failed.
+- No run spent `COVER_CUTS` (1 of 256), `EXIT_PIECES` (128 of 4096) or
+  `MAX_TURNS` (1 of 64). Those, and the bounds that the switch does not name, are
+  classed by reading.
 
 ### The list
 
 The 418 bounds, each with its site, value, unit and what happens when it is
 spent, are in `capscale/the-list.md` on the branch
 `scalar/cap-switch-scratch` (at `39a4a2d2f`), beside the scripts that run and
-compare. It was read at main `101e25b51` and is not kept up with the code: main has
-since added `NEAREST_STEPS` (`topo/src/clearance.rs`) and `PAIR_VISITS` and
-`WINDOW_VISITS` (`topo/src/spline_trim/loops.rs`), which nobody has classed.
+compare. It was read at main `101e25b51` and is not kept up with the code: what
+main has since added is classed above.
 Its head says what the search does not see.
 
 ## Unit 4: a floor is not a cap (2026-12-24)
 
-Each of the four stops is two by type, and the floor is asked first, so a
-search that ends at both says the floor. No question answers anything else
-than it did.
+Each of the four stops is two by type, and the floor is asked first. Which of
+the two a search that ends at both says is stated in `geom-core`'s `work.rs`.
+No question answers anything else than it did.
 
 | Site | The floor | The cap |
 |---|---|---|
@@ -471,35 +614,130 @@ constant, and the crates' tests. None found is small: each hands its stop to
 a refusal or a value that other readers share. They are left for unit 6.
 
 - **One stop says both, in a refusal:**
-  - `pair_section/gap.rs`, `GAP_FINEST` with the width, both told as the floor;
-    and `GAP_CELLS` is asked before the floor;
-  - `curve_face/line_patch.rs`, `CELL_DEPTH` with the extent, both
-    `Unsettled::Floor`, though `Unsettled::Exhausted` exists;
-  - `chart_singularity.rs`, `SAMPLED_DEPTH` with the resolved length, both
-    "unclear";
   - `topo/chain_parity.rs`, `PIECE_DEPTH` with the box, both `Within` where the
     piece meets the point.
 - **One `None`, `false` or undecided for both:** `topo/spline_region.rs`
   (`CELL_DEPTH`), `topo/injective.rs` (`LEAVES`, twice),
   `topo/cell_region.rs` (`NEAR_CUTS` with a step that cannot be taken),
   `topo/cover/stretches.rs` (`area_sense`: `STRETCHES`, with no width left),
-  `contact.rs` (`DEPTH`, `READS`), `sweep/blend/reach.rs` (`CELL_BUDGET`,
-  `EDGE_PIECES`, three times).
+  `contact.rs` (`DEPTH`, `READS`).
 - **An enclosure is answered with at either stop**, so a refusal made from it
   later cannot tell: `pcurve_cache.rs`'s touch rounds (`TOUCH_ROUNDS`,
-  `TOUCH_WORK`), `pcurve_cache/speed.rs` (`HALVING_DEPTH`, `PART_RESTRICTIONS`),
-  and `line_patch.rs`'s `narrowed`.
-- **A budget under a floor's name:** `editor-core` `range.rs`'s `Unproven::Floor`
-  can hold a `Depth` budget, and `topo`'s clearance docs call their depth budget
-  a depth floor.
+  `TOUCH_WORK`), and `pcurve_cache/speed.rs` (`HALVING_DEPTH`,
+  `PART_RESTRICTIONS`).
+- **A budget under a floor's name:** `topo`'s clearance docs call their depth
+  budget a depth floor.
 - **A spent budget told as at the band:** the clearance's bracket
   (`least_distance`) reads an exhausted depth as a stall, and ends as
   `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
   either can move a verdict, so neither is a change of words.
-- **One edge's certificate and one arc's reading:** `geom-brep`'s
-  `edge_wedge.rs` (`SPAN_HALVINGS` or the walk's `SPAN_STATIONS`, both told as
-  the rung's margin, in the band), and `topo/spline_arc.rs`'s `short_of_as`
-  (`MAX_DEPTH` with an end that is not short, both `false`).
-- **A spent count told as a broken reading:** `SsiError::CellBudget` under a
-  pair's whole reading is `SectionError::Unaccounted`, which aborts
-  (`pair_section.rs`, `whole_reading_refused`).
+- **One arc's reading:** `topo/spline_arc.rs`'s `short_of_as` (`MAX_DEPTH`
+  with an end that is not short, both `false`).
+
+## Units 5 and 6: a stop says whether it was the floor or the cap
+
+### Part G: `geom-brep`
+
+No question answers anything else than it did. A search that ends at both says
+the floor where what stands at it refuses whatever the rest would say, and the
+cap otherwise: the test is what more work could change (`geom-core`'s
+`work.rs`). A spent cap holds its token and stands as `Refusal::Unsettled`.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `pair_section/gap.rs` | a cell whose reach is no more than a quarter of the band's zero, or `GAP_FINEST`, the grid the stations are numbered on | `GAP_CELLS` (`gap_cells`), asked after the floor, which leaves the bound open for good | the floor keeps its cell's margin (`GapRefusal::Undecided`); the cap is `GapRefusal::Spent`, and `Spent` on both poses, `SectionError::Spent` and `SsiError::SectionSpent` above. The three `*GapBudget` decisions are gone |
+| `curve_face/line_patch.rs` | a cell no wider than half the band's zero, `Unsettled::Floor` | `CELL_DEPTH` (`patch_halvings`) and `CELL_VISITS` (`patch_cells`) | `Unsettled::Spent`. A cell with a side in the band's gap keeps its margin at either stop. The patch's count of cells says the cap over floors already met: a reader may drop a stretch that is off the trim, and the cells left unread are why the rest is not read. A net with a control point that is no finite number is refused whole, as unreadable |
+| `line_patch.rs`, `CLOSE_DEPTH` | | | construction, as above |
+| `line_patch.rs`, `narrowed` | | | nothing: `CELL_DEPTH` is construction there ("Not settled", above) |
+| `chart_singularity.rs` | a span no longer than half the band's zero, or `SAMPLED_DEPTH`, below every carrier's resolution | the bisections (`sampled_carrier_cuts`) | `Unread::Carrier` holds a `CarrierUnread`: `Spent` wherever bisections were wanted past the cap, since a sample not read can stand on the point, else `Floor`, or `NoSpeedBound`. STEP import tells a spent one as `BuildSpent` |
+| `edge_wedge.rs` | a span that its ends' own stored sines would not carry with nothing turned: no cut carries it. Asked only of a span that already stopped at a cap | `SPAN_HALVINGS` and `SPAN_STATIONS` | `WedgeRung::Span` as before, and `WedgeEscalation::ran_out` gives the cap where a cut could still carry the span. At the floor it is undecided at its margin and names no cap. A turn that was never bounded stays unread: no cut is known to bound it |
+| `whole_reading_refused` | the cell's own, asked first in each cell | `SsiError::CellBudget` | `SectionError::Spent`, with `section_search_cells`. `SectionError::refusal` aborted on it before (`Unaccounted`) |
+| a carried section (`CarryRefusal`'s `March` and `SideRow`) | | the same `CellBudget`, `wall_side_stretches` for a wall's sides, and `pair_boundary_pieces` for the boundary pass of two spline walls (`PairBoundaryCause::Budget`) | `SsiError::ran_out` is the one home of both: `Section::Spent` in the certificate, `GermSectionUnbuilt` unsettled, `BuildSpent` in STEP import, ending on the kernel's limit. It was `Section::Unmarched` |
+| `composite/walk.rs`, `spline_face.rs` | | `ring_pieces`, `span_chart_boxes` | `Unsettled::Spent`, no longer `Exhausted` |
+
+- **The bodies that end there.** The gap: nearly coaxial tori at a tight ε (the
+  cap). The patch: a flank pinched to its tip, at 1 m (the floor), 10⁹ m
+  (both), 10¹⁰ m (the halvings), and a bowl touched by a line (the cells). The
+  sampled carrier: an ellipse of 10⁷ m past a pole (the cap). The wedge: a
+  spline wall leaning off a cylinder along an arc they share, at a sine of 0.03
+  (the stations) and 0.003 (the halvings). No body is known for the gap's floor
+  and cap together, nor for the carrier's: rows on the loops have them, with a
+  smaller cap.
+- **Why no wedge verdict moves.** Tier 3 leaves an edge unmarked, with no
+  finding, wherever the rung is `Span`, and the rim's routing reads the rung
+  too. The rung is as it was, and the cap is held beside it.
+- **Left as it is, on purpose:** `spline_implicit.rs`'s `crossing_refused`
+  tells a `CellBudget` beside a point decided in the band as `Pinched`. The
+  surfaces do meet within the band there, and more cells would not part them.
+- **Tier 3 leaves a carrier that spent its cap unchecked, and says nothing**
+  (`Undecided::of`). It did before.
+- **No row holds the wiring** that takes a wedge's cap out of a must-carry read
+  over an analytic pair: `dihedral.rs` `must_carry_over_edge`, and through it
+  `split.rs`, `chord_join.rs` and `boolean/ops.rs`. Only a corner whose
+  carrier the faces' identity does not decide comes to the walk there, and none
+  was found that spends a cap: a cylinder and a cone along an arc spelled as a
+  spline are decided down to a sine of 1.01e-8 at a band of (1e-9, 1e-8), and a
+  plane and a torus along five spirics are carried. The row
+  `span_ending_rows` reads the words of a refusal made by hand, and not the walk.
+- **Still `Unsettled::Exhausted`, which names no count:** the walks of
+  `half_angle.rs` and `curve_pair`, and `topo`'s `carrier_touch.rs`, each within
+  `PIECE_BUDGET`.
+- **Filed:**
+  `doors-that-keep-only-a-wedge-escalations-margin-tell-an-uncarried-span-as-in-band`.
+- **Found beside these, in `geom-brep`, and not done:** `chart_singularity.rs`'s
+  loop walk (`WALK_DEPTH` and `WALK_BUDGET`, both an unread loop, standing
+  `Limit`); `pair_section/ruling.rs`'s `coverage` (`COVERAGE_DEPTH` and its
+  cells, both the uncovered cell); two spline walls' boundary pass
+  (`PAIR_BOUNDARY_DEPTH`, told as the section touching a side, and
+  `COVER_ROW_DEPTH` at the narrowest width, told as a row read neither crossing
+  nor apart, both on a lever); and `pcurve_cache/spline_incidence.rs`
+  (`CELL_VISITS` and a cell at its floor, both unsettled).
+
+## Units 5 and 6: a stop says which it was, part S (2026-12-24)
+
+`sweep` and `editor-core`. The floor is said where what stands at it refuses
+whatever the rest would say, and the cap otherwise: the test is what more work
+could change. Nothing that builds or refuses changes.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `sweep/blend/reach.rs`, a face's clearance in space and in the sheet (`clearance`) | a cell as short as `escalate`, or that the grid does not halve | `CELL_BUDGET`, `blend_reach_cells` | `BlendError::FaceClearance` at the floor, `BlendError::ReachSpent` at the cap, with its token |
+| the same, a face inside a band (`inside_bound`) | the same | `CELL_BUDGET` | the same: `Stop::Floor` or `Stop::Spent` up to the refusal |
+| the same, an edge inside a band (`curve_in_core`), certifying | a piece as short as `escalate`, or that the grid does not halve | `EDGE_PIECES`, `blend_reach_edge_pieces` | the same |
+| the same, an edge's depth, tightening | the piece is fine, or its depth is well clear of its size | `EDGE_PIECES` | the depth stands, and says whether pieces ran out (`Depth::open`) |
+| `editor-core/range.rs`, a side of a range (`halves`) | `Unproven::Floor`, where the grid does not halve the interval | the caller's `max_depth` | `Unproven::Depth` at the bound, no longer a budget inside `Floor` |
+
+- **The reach's cap is met long before its floor.** The walks go breadth first,
+  so 4096 cells end about a dozen halvings deep, and a wall that plainly crosses
+  the band was never seen at its floor. So a walk out of work looks for one
+  below what it has left, depth first (`leads_to_floor`): one read for each
+  piece left, and at most `FLOOR_READS` pieces after that, with the two middles
+  of a piece it halves. Only a refusal that says the word asks for it. It can
+  miss a floor, and then says the cap
+  (`a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths`).
+- **A face is refused by several readings**, and any one of them may certify it.
+  One left open by a cap makes the refusal the cap's. Between two faces of one
+  request the floor is told first.
+- **An in-band clearance whose walk ran out is `ReachSpent` too**, where it was
+  `Escalated`: it is where the work stopped, and no margin of the face's. It
+  refuses at once, as `Escalated` does, so a later face at its floor is not
+  asked, and the word follows the order of the faces. To rank it with the rest
+  (`Unclear`) could let that face's inside reading build the request, which
+  would move an answer.
+- **A face inside a band is refused by any one of its edges.** An edge that
+  settled too shallow is told before one whose pieces ran out
+  (`Depth::ran_out`). The reading ends at the first edge that does not certify,
+  so an edge at its cap is told as the cap though a later one may stand at its
+  floor.
+- **`ReachSpent` is no `Refusal::Capped`**: no factor reaches it. It keeps
+  `FaceClearance`'s recourse, the blend's own size.
+- **What no row pins** (part S's 25 mutants: 18 red, 1 equivalent, these 6
+  green), all in `sweep/blend/reach.rs`: the key of a poisoned middle,
+  `at_floor` in the edge's tightening test, `pending`'s stop, and the three
+  places in `band_reach` that collect what left an inside reading open.
+  `narrower` as each walk computes it has no row either, and no row spends a
+  cap on a body through `inside_bound` or `curve_in_core`: they are pinned at
+  the function alone.
+- **`Unproven::Floor` holds a `RefusalReason`**, whose type can hold a budget
+  though none is put there now, so the budget arms in `pncad-py`'s `budget()`
+  and in the viewer stay.

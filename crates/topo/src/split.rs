@@ -217,7 +217,11 @@ impl<T: Decide> Body<T> {
                 geom_brep::MustCarryRung::Arm | geom_brep::MustCarryRung::Wedge => {
                     EulerOpError::SplitSmoothEscalated { edge, diag }
                 }
-                geom_brep::MustCarryRung::Span => EulerOpError::SplitSmoothUnspanned { edge, diag },
+                geom_brep::MustCarryRung::Span => EulerOpError::SplitSmoothUnspanned {
+                    edge,
+                    diag,
+                    spent: escalation.ran_out(),
+                },
             }
         };
         let refused = |refusal| match refusal {

@@ -11,3 +11,241 @@ An orchestrator holds the track. Six units go out at once, since none needs anot
 - **The pair walk is cut out as its own unit.** It is the one that refuses real documents today (the tilted cut, `boss_union`, `die_pips`), and its mechanism, a candidate list, is not the reader door's. It stacks on BOXFINISH's PR 10267, whose rule it extends.
 - **Not split, though the load is over 30**: the rows are one question, what an answering reader may leave on a record, and all of them are dispatched or wait on one that is. The alternative was a track for the ladders alone; taken again if that unit's second part grows.
 - Two rows named doors to be built that have landed since (`proved`, `step`, `read_in_turn_with`) and a counts file that is gone. Noted on the rows.
+
+## 2026-12-24: a note from BOXFINISH on the band reading's row
+
+`a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge` holds a measurement on the point-in-solid rays now: about 45 of 1,600 random plate splits over a box are refused by a gap to an edge that the ray passes beyond its end, though the split answers. One pose is in the row. (BOXFINISH, `boxfinish/a-second-cuts-ties-are-ties`)
+- 2026-12-24 08:53Z: **The six lanes are out**, each a cloud session: band-reading session_01FZy7wpGYFFw7EMeNn41uDz, one-sided session_01FZy7wn8AAmXN6ok2iE5xy9, pair-walk session_01FZy7wmWkgSnfj29fwU2ZVU, pose-router session_01FZy7wnKxa7G34ekBWkZevT, foot-seeds session_01FZy7wqFiBRZxB92kTZkhmM, ladders session_01FZy7wn8K6KyEZaLSHgnhdg. They report to the orchestrator's session (session_01FZy7woUdFNEPbCGU8NYQGi) by message. The entry above is headed 09:00 and was written about ten minutes before that.
+- BOXFINISH's row on the boolean's own searches (14 drawn models) is claimed on main and goes with the pair walk; BOXFINISH is told on PR 10267.
+- Next, once `attempts/one-sided` pushes its door: vertices read on demand, stacked on it.
+- 2026-12-24 09:01Z: **The one-sided door is in** (`k_stats::aside`, attempts/one-sided at 0c557c0cc, read): vertices on demand goes out on it, session_01FZy7wm4NvrnU6H1HAuUoem.
+- **The pair walk's list** has fifteen searches, six kinds more than the rows named, and none found that builds differently with a clear pair. Several share a value that logs to its first asker alone, which has to replay to each. Two PRs: `attempts/pair-walk`, then `attempts/pair-walk-rest`.
+- **The ladders are 77 and not 58**, with 81 runs held by hand; at 30 and 21 of them the record is the answer's only trace on some arm. Decided: `k_stats::ask` around the question, and not `Held`, which never sees the answer. Part 2 becomes a track of its own if it outgrows this one.
+- 2026-12-24 10:01Z: **Foot seeds is built** (PR 10502, d56a74fc3) and its single full review is out. The row's sort was wrong in four places, and one, `offset_derive::nearest`, would have certified past a turn if it had been taken as sorted. No document is shown to gain by it yet, and the reviewer is asked for one.
+- BOXFINISH's `read_candidate` gets a third answer, `Unread`. The pair walk's head is not frozen for review before that is merged in.
+
+## 2026-12-24 11:04 UTC — one-sided is in review
+
+PR 10499, frozen at a8d7c3704e, single full review. I read the kernel half of the diff first. The slow set is still running: five of its rows are red in editor-core, and the lane is running them on the merge base. One of them, the tilted cut with a pocket with the door shut, may be the unit's: two more leaves run out of budget.
+
+## 2026-12-24 11:14 UTC — the pose router is in review
+
+PR 10567, frozen at 74ed40fc95, single full review (session_01FZy7wm5Xsry3XhTqZQQtgA; one-sided's reviewer is session_01FZy7wnf5GWv3uUso83cvtn). The row had proposed that margin, gap and tilt be tried in turn and the first answer recorded. The lane kept the tilt from answering, since a pair can stand apart and have a definite tilt too, and I agreed. The rest of the row is its second PR, on attempts/readers-in-turn.
+
+The tilted cut with a pocket pins 18/33/13 (certified, parted, out of budget) and reads 18/31/15 on d29b9aae7 by the pose-router lane's run, so that red is main's. The note is on the pair walk's row in PR 10567.
+
+## 2026-12-24 11:51 UTC — ladders part 1 is in review
+
+PR 10501, frozen at 01346653df, dual, a concurrent pair (sessions session_01FZy7wpwL8kR4j2Xzq75Tsh and session_01FZy7wojQW4wwJKYp41VZzN). The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: it sets the shape that about 70 more sites follow, and it changes when the reader door calls a refusal final. Six sites moved; the lane goes on with part 2.
+
+Two helpers named `asked` now exist, one here in `k_stats` and one private in the pose router (PR 10567). One goes when both have landed.
+
+## 2026-12-24 11:54 UTC — one-sided's review: two lost readings
+
+NOT-MERGEABLE-AS-IS, two MAJORs, both demonstrated and both taken. (1) A walk that spends its budget on undecided pieces leaves none of them, and one box records as its witness does while a member answers otherwise. (2) A ray that stops at a mark leaves only the last cluster's missing orders. The class is a budget exit that drops what it halved on: the lane sweeps the files it touched, and the fix is asked for in `bisect`, so that an exit cannot drop it. The door is renamed, since `geom_core::sym` has an `aside` already. I read the fix pass myself. On-demand sums clusters too, and is told.
+
+## 2026-12-24 12:00 UTC — the pose router's review: approve with fixes
+
+No MAJOR, all findings taken. The one of substance: "does the pair run level" stays open over a box whose members all answer no, because the reading asks whether the enclosure lies in the gap and not whether it reaches the zero edge. The class is a one-sided question written with a two-sided test; `curve_pair.rs` and `pose.rs` each have a hand-written far-edge reading, and the fix pass makes them one. No document yet shows a boxed shallow corner certifying because of the router. I read the fix pass myself and merge.
+
+## 2026-12-24 12:03 UTC — foot seeds' review: a new refusal that ordinary bodies meet
+
+NOT-MERGEABLE-AS-IS, one MAJOR, demonstrated and taken: `BranchUnfound` refuses 33 of 360 discs with a rounded rim that main builds, because the search for the far oval's foot starts at its farthest point. I asked for the ranking to rest on a cleared ball where there is no foot. Also taken: an f64 regression in `edge_join` on eccentric ellipses, and a type of its own for a sought place. The class in both: a certificate made to rest on a search that can fail, or on a bound of the whole carrier where a local one was needed. No document was found that certifies because of this unit.
+
+## 2026-12-24 12:11 UTC — the band reading is in review
+
+PR 10504, frozen at b4c2cdbec1, dual, a concurrent pair. The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: it changes what the solid's rays count as a crossing, and adds a deciding door.
+
+The row's prediction held on main: a cut whose top face's ray leaves 5 ε beside an edge is refused, and certifies on the branch in one leaf. The part of the row that asks the gap only after the two filters is filed and not built: with the filters logging as today it is worse, and it needs one-sided's door. The alternative was to stack this PR on one-sided; I let it wait, since the reorder is small and the head is ready. The lane goes on with `a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`.
+
+## 2026-12-24 12:41 UTC — the other readers in turn are in review
+
+PR 10613, stacked on the pose router (PR 10567), frozen at a1e43d1116, single full review. Four questions in `topo` record their answer once. `first_road` is cut into a row of its own, since its cost in leaves needs a measurement. The unit's row stays open while sites that other units cure carry its id; I re-home those when the other units land.
+
+Ladders part 1: one of the pair's two reports is in. The findings go to the lane as one adjudicated list when the second is.
+
+## 2026-12-24 12:46 UTC — a ray can read a curved edge as met far outside the band, on main
+
+Found by the band-reading lane while it looked for the next unit's document, and older than any of this program's PRs. `Foot::on_carrier` refuses with the carrier's LOWER bound where that lies in the sliver, though the gap at the foot is decided past the band, and the ray's reader takes "in band" for "met". On an ellipse of semi-axes 1 and 3.2e-6, a ray 1000 ε away reads the edge as met at f64. I checked it against `Unread::then` and `curved_edges::passes`. No wrong side of a solid has been shown. The f64 fix goes first, by itself, from main (`attempts/lower-bound-met`); the rest of the unit waits for one-sided.
+
+## 2026-12-24 12:59 UTC — the ladders' first part is reviewed
+
+PR 10501, both reviews on 01346653df: APPROVE-WITH-FIXES, no MAJOR, no wrong certificate over tens of thousands of boxes. The five sites that were not measured part at the base and agree at head. One adjudicated list went to the lane. What outlives the unit:
+
+- **A door that refuses in silence tells no one that it refused.** Asked twice in a run, a question that refused and then answered records as one that answered. The door will record it, so `Span::asked` and `asked` become one.
+- **An answer that adds or drops a name reads as a parting where it should read as a turn.** Every `impl Answer` states the same names in every answer.
+- **A sliver beside a poisoned reading is not final.** Decided by me: "final" is a claim about every smaller box, and a poison can go on one. The other choice, final at once as before, refuses sooner, but claims what nobody showed. The cost is leaves bisected to the budget; the lane compares leaf counts.
+- Part 2 waits for these three, and each site it moves gets a row that compares a box with its members.
+
+## 2026-12-24 13:21 UTC — one-sided's fix pass is accepted
+
+PR 10499 at 20dcafcbeb. I read the fix pass whole. Both MAJORs are closed at the cause: `geom_core::bisect` records what a walk halved for want of as the walk runs out, so no caller can drop it, and a set-aside ray rests on the orders lacked in every cluster summed. `k_stats::Wanting` is the one way for a refusal to rest on several undecided tests: one escalation, final only where all are. It merges main and runs the slow rows that it could move; the rest of the slow set does not hold it up.
+
+## 2026-12-24 13:24 UTC — the pose router's fix pass is accepted
+
+PR 10567 at 20286ee83c, marked ready. Main had rewritten the router meanwhile (PR 10360), so the questions sit on a shape the reviewer did not see. I read that diff whole in place of a second review: each question cuts the pairs at one edge of the band (`curve_pair::BandEdge`), an open one keeps its escalation, and what a caller goes on from (`EndToEnd`) is recorded. The lane compared 24,000 random readings with main's and found no change but `Parallel` read as `Apart`.
+
+For the ladders lane: `pose.rs`' `beside` can cross by the tilt over a box where a member crosses by its offsets, so the leaf would part with nothing undecided. By reading, not measured. It carries that row's marker.
+
+## 2026-12-24 13:28 UTC — the band reading is reviewed
+
+PR 10504, both reviews on b4c2cdbec1: APPROVE-WITH-FIXES, no MAJOR, no wrong side, f64 identical to the merge base. One adjudicated list went to the lane, which does its f64 defect (`attempts/lower-bound-met`) first. What outlives the unit:
+
+- **A length within the band carries the sign that `decide` read of it.** The door read it later off the reporting margin, which Ev ruled out (PR 3402), and got it wrong at the symbolic scalar.
+- **A length just short of K·ε is evidence about K**, though it is no refusal any more (decided by me: tallied, and flagged as one just above is). The other choice, no signal at all, would let a wrong K go unseen at every reader that this door takes over.
+
+## 2026-12-24 13:35 UTC — the pose router is on main
+
+PR 10567 merged as 3a0f2719a0, the program's first unit to land. The gate was still queued: the lane had run the fast sets of geom-core, geom-brep and topo on the merged head, and sweep, editor-core, clippy and the gates on the merge before it. PR 10613 now targets main.
+
+## 2026-12-24 13:41 UTC — the pair walk is in review
+
+PR 10503, frozen at 95f4a40c05, dual. On the 1,600 drawn models 1,305 certify (1,291 before) and none parts; the tilted cut certifies whole to ±0.2. It goes out before PR 10267's `Unread` lands, which goes back on an earlier line here: the hard claim, that a clear candidate changes nothing, does not depend on it, and that push has been awaited since 09:44Z. The `Unread` pass rides with the fix pass, and I read it.
+
+- **A kernel defect at f64, not this program's**: the glue door moves a face onto the other operand's plane where only their boxes meet. Filed on ONEROUND at P1; its cure moves bodies.
+- Two more causes of a parted leaf are behind it: CONIC's azimuth that answers 0 at zero length, and a loft's certificate, which this lane traces next (`attempts/loft-certificate`).
+
+## 2026-12-24 13:49 UTC — the readers in turn are reviewed
+
+PR 10613: APPROVE-WITH-FIXES, nothing unsound. The reviewer found bodies that certify only here (a 760 m mitred bar at ε 3e-13, a brick standing clear in a through hole), which the lane had not. Nine items are with the lane, and I read the fix pass.
+
+- **A fault ends a question.** A later reading may answer past a refusal, never past `Corrupt`: the attempts' closure returns it as its outer error.
+- **`Unread` is a claim about every member of the box**, and the shared classifier makes it for refusals that a smaller box may settle (an enclosure that reaches infinity where no member does). To be checked variant by variant, in `AttemptRefusal::ending`, its one home.
+
+## 2026-12-24 14:15 UTC — the loft's certificate is BOXFINISH's
+
+The four `loft_prism` leaves refused as parted (8, 10, 24, 25) certify on PR 10036's head: a loft's junction compared two walls' stored copies of an edge, which a box can never read as equal. The pair-walk lane's row is a duplicate and closes in PR 10503's fix pass. BOXFINISH cuts that rule onto a new branch from main; asked on PR 10036 to check the four there.
+
+## 2026-12-24 14:28 UTC — the least ε rose today, and one gain of PR 10613 goes with it
+
+Main's floor went from about 2.2e-13 to 1.37e-12 (8a1918aa08). A run at 1e-12 on a tree with that merge decides at 1e-9 and reports green; on the heads frozen this morning it was genuine. Lanes use `.config/least-eps` from here on.
+
+- **Correction to the entry on PR 10613**: the 760 m bar certifies at ε 3e-13, which no run admits now. The brick in the hole stands.
+- PR 10643 (a curved edge read as met on a lower bound, on an ordinary torus cut at f64) read whole and accepted, 880631ee1e. No wrong side found in 38,330 points.
+
+## 2026-12-24 14:38 UTC — vertices on demand are built and in review
+
+PR 10525, frozen at 5da50fc00a on attempts/one-sided 0331896484. The tilted cut with the door shut takes 18 leaves at ±0.2 where it took 58, and 2 and 4 where it took 4 and 8. Single, full.
+
+- **It lands after the pair walk (PR 10503).** With the door open it certifies less by itself: wider leaves reach the subtract, part on the pair walk's defect, and a parted leaf is refused and never split. The alternative, landing it now, would cost the shipped drive certificates until 10503 lands.
+- The lane runs both branches together on the tilted cut meanwhile, the program's own document, which nobody has done.
+
+## 2026-12-24 14:51 UTC — a ray past a curved edge no longer reads as meeting it
+
+PR 10643 merged as 692f8136c6, on a green lint and hosted kernel, sweep and slow rows. The kernel job was red on two costs and no test: this unit's row, 5 ms over the bar for a new one (I put it in the slow set), and SCALAR's `a_curved_edge_is_joined_to_its_vertices`, main's, which has a P0 row.
+
+## 2026-12-24 15:14 UTC — the one-sided tests are on main
+
+PR 10499 merged. I compiled it with the day's main and ran topo's ray, side-reader and census rows on that (545, green); the lane ran the fast sets of the four kernel crates (12,554) and the gates on the merge before. 202 slow rows ran on an older merge: one of ours moved, and is re-aimed (a box that main left with an escalation beside its answer has none now); ten are main's.
+
+- `k_stats::proved` stays, for a question asked one way and then the other. Where neither way is proved nothing undecided is left on the record, as on main: OVOID's callers refuse there, so nothing certifies, but a refusal that a smaller box would settle may read as final.
+- PR 10525 is retargeted to main. The band lane's `attempts/curved-edge-sign` is unblocked.
+
+## 2026-12-24 15:15 UTC — a leaf can certify over members that the kernel builds differently
+
+Found by the first review of PR 10503 (its second is still out, so the lane has no list yet). The glue door puts a face on the other operand's plane where only their BOXES meet. Where the boxes meet at the witness and over the leaf, both records hold the pair and agree, and a member whose boxes miss is built otherwise with nothing on the record. Shown by the real drive on two prisms with tops 0.4 ε apart: one leaf certified, 13 surfaces at one member against 11 at the witness.
+
+- **It is on main**: without the prism's notch the base certifies the same leaf. PR 10503 widens it, since the notch's clear pair is what parted the leaf before.
+- ONEROUND's row holds the f64 defect alone. The certificate is this program's, and its cure goes in PR 10503: over a box, a glued pair whose faces are not shown to meet at every member is left unread, so the leaf splits.
+- **The class**: a record that agrees says nothing of a question that some member never asks. Any search whose boxes decide what is asked owes the argument that a pair standing over the leaf is asked at every member.
+
+## 2026-12-24 15:16 UTC — the last unassigned P1 has a lane
+
+The pose's found roads (`a-pose-that-asks-whether-the-found-meetings-are-all-…`, its row on PR 10613) go to the one-sided lane, on `attempts/found-roads` from main. M, single and full: a wrong "all of them" loses an intersection silently, which reading does not show. What is left at P1 waits: the reader door's loud check on PRs 10504 and 10525, and the panic behind it.
+
+- PR 10504, item 3 settled: a length in the sliver stays a rule 1 finding of k-lint, as on main. Demoting it would have made the implementation say less than E6 does. Whether it should be is a P3 design row.
+
+## 2026-12-24 15:18 UTC — the pair walk and vertices on demand together certify the tilted cut whole
+
+Run by the on-demand lane on a local merge of PRs 10503 (95f4a40c05) and 10525 (2f11866856), every member tried building the witness's part.
+
+| lift | door open | door shut |
+|---|---|---|
+| ±0.05 | 1 leaf (pair walk alone 1) | 4 (8) |
+| ±0.1 | 1 (2) | |
+| ±0.2 | 2 (5) | 18 (58) |
+| ±0.4 | 20 leaves over 0.9995 of the box; the 32 refused lie past 0.399575, where the f64 build changes | |
+
+- With the pocket, door open: 45 of 64 leaves certify, 2 are refused, none parts. The two stand either side of lift -0.15 and span 5e-8: undecided at node 96, which the pair walk's P2 row holds.
+- These counts are the pins of whichever lands second. They were taken before the glue door's cure (the false certificate above), so they are taken again after it.
+
+## 2026-12-24 15:48 UTC — three fix passes read, and a wrong side at f64
+
+- **PR 10502 (foot seeds)** accepted. A section's nearer branch is the one known to come within a distance that the other's whole run is shown to stay past, so no foot of the far branch is asked, and the bodies that the review saw refused build again. Main is merged in (31736d1a17) and hosted CI is running on it: this box ran out of memory on topo's test build.
+- **PR 10501 (ladders, part 1)** accepted. The door records `DoorRead::Unanswered` for a question that ends on nothing, and a question is final only where everything it left undecided is. It lands after 10502, whose three calls of `ask` read a `Refused` that is gone: the lane merges main and re-cuts `the_leaves_that_differ_…`' pin, red on main at 31/15 for 33/13.
+- **PR 10499**: its slow rows are done, 193 of 203 green, the ten red word for word main's.
+- **PR 10525 (vertices on demand)** reviewed, APPROVE-WITH-FIXES, eleven items sent. The count held everywhere. Its waiting is *not* what lowers the tilted cut's leaves: by a mutant, that is the order in which an edge's gap is asked.
+- **`point_in_solid` answers In 1.5 m outside an L-prism** at ε 1.37e-12, f64, the parent too: a first ray 6e-6 rad off an edge reads as meeting it. The review ran without PR 10643. The on-demand lane runs it on main first and traces it; if main is wrong it goes ahead of everything here.
+- Ledger row F66 is 10502's. BOXFINISH's PR 10267 has another F66 and was asked, on the PR, to take F67.
+
+## 2026-12-24 15:51 UTC — P0: a point outside a solid reads In, at the default ε
+
+Traced by the on-demand lane on main 8c8754a71a. A ray that runs nearly along a straight edge (1e-8 to 3e-5 rad) and passes it 11 to 200 ε off counts as meeting it: 5 wrong of 7,279 points at ε 1e-9, 1 of 8,000 at the least ε, all In for Out. `edge_meets` decides the lower end of the lines' gap and takes "not past the band" for "met"; near parallel the gap's rounding charge is wide. **A lower bound shows an edge passed, and never met.** PR 10643 fixed the same on curved edges this morning, and neither its review nor I asked for the straight one.
+
+- Fix on its own PR, `attempts/line-edge-met` from main, ahead of every other unit: met only where the upper end is within the band, else the ray is set aside. In trial it leaves no wrong side and no refused point.
+- PR 10504 reads the same lower end and takes the rule when it merges main. PR 10525 waits behind it.
+
+## 2026-12-24 16:22 UTC — PR 10502 is on main, and two reds of ours with it
+
+PR 10502 (foot seeds) merged as 79ffdbd9c6, on a hosted run of 34,780 tests at three ε with one red, main's.
+
+- **Two reds of main were ours**, from PR 10499's review rows: a fuzz row of 6.9 s in the fast set, and a slab one tolerance thick that does not build at 1e-6. I had merged 10499 on local runs at one ε and no time bar. Fixed in PR 10709.
+- **"gate ok" can be green with nothing run**: marking a PR ready beside a push lets the push's event, still a draft's, cancel the real run. Look for `test (kernel)`, not for `gate ok`.
+- The corrected rows of the disc's flat come in a rows-only PR of the foot lane's.
+
+## 2026-12-24 16:24 UTC — the pair walk's reviews: one blocks, and its cure is a unit ahead of it
+
+PR 10503: one review says approve with fixes and one says not mergeable, for the one MAJOR that both found: the glue door glues faces whose BOXES meet, so a leaf certifies over members that build another body (9 surface records against 11). It is on main, and the pair walk widens it.
+
+- **Decided:** the cure is a unit of its own, `attempts/glue-where-faces-meet`, with the foot-seeds lane, from main. Two coplanar faces are glued only where they are not shown apart, which is read from the faces. It moves f64 bodies in one way: a face that the other never touches keeps its own plane. The row was filed on ONEROUND's slate inside PR 10503 and is on nobody's desk. *Not taken:* the cure inside PR 10503, which reviewers already find hard to read; an undecided pair at a box scalar alone, which leaves the wrong body at f64.
+- PR 10503's fix pass goes on beside it (eleven items). It lands after the glue unit.
+- **The class for every search of the Boolean**: "clear" was argued at each site and "stands" nowhere. A pair that stands at the witness and over the leaf must be asked at every member.
+- About 40 of 360 drawn documents still part, mostly at `topo::LinkRead`: a row comes at P1, and it is the next unit after these.
+
+## 2026-12-24 16:30 UTC — PR 10613 accepted, and the link's readings are dispatched
+
+- **PR 10613** (readers in turn): the fix pass read and accepted at `d7fdbc2c6c`. Its gate is running; it was only ever run locally, and 10499 taught that a local run at one ε is not enough here. It merges on green. A refusal of the whole question now ends it, in either frame order.
+- **Next for that lane:** `attempts/link-readings` from main (P1, M, single full review: it changes what a leaf may certify on). The pair walk's second reviewer found about 40 of 360 drawn documents parting mostly at `topo::LinkRead`. The unit measures first how many are real turns, which must go on parting. `link.rs` is CENSUSREAD's ground, and the lane leaves them a note.
+- Blind coding of PR 10503's reviews is on the analysis branch.
+
+## 2026-12-24 16:58 UTC — PR 10613 and PR 10716 are on main
+
+- **PR 10613** (readers in turn) merged as `a3dcbbe94e` on a red gate, every red traced on the PR: two that PR 10709 had cured since, a slow row that PR 10684 cured, and one filed main red. The readers' row stays open for the readings that other units own.
+- **PR 10716** (rows only) merged: 10502's disc row and far-oval row can now go red for what they guard. New row, P2, M: `a-foots-seed-is-a-bare-parameter-so-a-sought-place-can-be-stored`.
+- Out: line-edge-met (P0, being written), glue-where-faces-meet and found-roads (first commits pushed), pair-walk's fix pass, ladders' last merge, band-reading's fix pass, link-readings.
+
+## 2026-12-24 17:50 UTC — PR 10731 (the P0) in review; four tilted-cut rows are red on main
+
+- **PR 10731** (`attempts/line-edge-met`): the kernel tests pass hosted at three ε. The reviewer's interim: 0 wrong of 3 million points against an oracle with no ray, and the merge base wrong at once. On main a Boolean loses a whole block beside an L-prism (42 of 42 built poses). The lint red is main's, from PR 10658, fixed there by `a522756204`.
+- **Four tilted-cut rows are red on main** (slow set), since main now certifies leaves that they pin as parted: `a_tilted_cut_at_narrow_widths_…`, `a_tilted_cut_read_on_a_later_aim_…`, `where_the_door_carries_the_cut_to_the_subtract_…`, `the_tilted_cuts_certified_set_ends_short_…`. PR 10503 rewrites those pins, so they are re-taken there and not twice.
+- **Correction to the slow drives after PR 10567**: 16 rows had aborted on a small stack and 2 were cut off, unreported. The 16 run again at CI's stack.
+
+## 2026-12-24 17:56 UTC — PR 10731 reviewed: APPROVE-WITH-FIXES
+
+No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, where the base has 27 wrong. The defect also read Out inside a solid.
+
+- **The opposite fault passed every row** of the PR: a met edge read as passed. The reviewer's two rows go in.
+- **Taken:** the rule, passed or met or unplaced, becomes one function over both ends of the interval, on `census::enclosure_reading` if it can be. The defect was an interval read by hand, and the first cure read it by hand again in two places.
+- **Not taken:** a pose built of 16 needles that now refuses (2 of 445); that an unplaced edge is never final where its width is only rounding; a second vertex asked by `shell_witness`, which would only have hidden this.
+- To check by the lane: `boolean/reduce.rs` near 4563, "not shown positive" taken as "no stretch between two windows".
+
+2026-12-24, 19:25Z
+
+- **PR 10731 (the P0)**: a start that straddles an edge now ends the ray unsettled, and only where the edge is not read as passed past its end. Every kernel row passes hosted at the three ε on 51cbc332d7. Its red was the fast-set bar alone: a diff to `census.rs` and `rows.rs` counts every row under a module of that name as edited, and five of main's cost over 0.25 s. They go on the slow list with this PR. To merge on a green kernel run, the two new rows shown red on the old order, and the tilted cut counted against its base.
+- **PR 10501 (ladders, part 1)** is ready with its row as the last commit. It merges on a green kernel run.
+- **PR 10725 (glue)** read as a draft at 17667f0da4: `census::one_carrier::stand` answers only on a proof either way. A full review follows when it is frozen.
+- BOXFINISH's PR 10267 merged. The pair walk (10503) waits on 10725 alone.
+
+2026-12-24, 19:50Z
+
+- **PR 10725 (glue)** frozen at 8df469591b and out for its one full review (session_01FZy7wnTrM1AkzJTsGBeBaG). A parted pair is kept as the bare fact that two faces lie on one carrier, since the crossing layer reads it (a peg in a bore refused without it). Two P2 rows filed there.
+- **PR 10501** back to its lane: the kernel rows pass (17,801 at each ε), and three `editor-core` rows are red. Two are main's by the glue lane's word, filed on `green` as `main-red-a-wide-leafs-shut-door-row-and-the-certifying-key-golden`; the third, a slab sliding across an angle's leg, is being traced.
+- **PR 10731**: kernel rows pass on 9ab0677583; two rows to list as slow, and its two measurements, are left.
+
+2026-12-24, 20:00Z
+
+- **PR 10731 merged (ef8feb3288): the P0 is closed.** Kernel rows pass hosted at the three ε; both new rows are red on the old order at two ε; the tilted cut has the same certified, refused and split counts as its merge base at every width.
+- Main's slow list named a test that PR 10790 had renamed, which turned `test (kernel)` red on every PR. Renamed with this log.
+- The plan now lists what is out, in landing order.
+
+2026-12-24, 21:16Z — **from BOXFINISH**: a unit of ours, `boxfinish/a-half-ball-on-a-rod-certifies`, works on some of the catches that `a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered` counts, since a document of ours stands on them. A rod with a half ball on its cap leaves 171 live readings at `f64`, so no leaf certifies. The sites, all in `crates/topo/src/boolean`: `curved_face_arm`'s look ahead and its reading of a covered edge, `touch_inside`, and `departure_code` as `resolve_edge_edge` asks it. Your row stays yours, with the rest of its catches. The lane reads PR 10725 before it touches `sectors.rs`. If one of your lanes is on one of these sites, say so on our log.
