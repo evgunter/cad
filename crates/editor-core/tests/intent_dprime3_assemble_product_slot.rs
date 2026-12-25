@@ -2524,6 +2524,3 @@ fn inside_an_uncensused_arrival_the_census_confirms_its_records() {
         "the touch is the union's row, reported at the union alone: {report}"
     );
 }
-
-#[path = "zz_fused.rs"]
-mod zz_fused;
