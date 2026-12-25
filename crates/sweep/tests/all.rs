@@ -308,6 +308,8 @@ mod a_rim_covering_part_of_its_row_re_mints_the_rows_arc;
 mod a_rim_cut_in_two_on_a_turned_sphere;
 #[path = "a_rim_in_a_face_beside_a_resting_ridge.rs"]
 mod a_rim_in_a_face_beside_a_resting_ridge;
+#[path = "a_rim_notch_in_a_lofted_wall_holds_its_volume.rs"]
+mod a_rim_notch_in_a_lofted_wall_holds_its_volume;
 #[path = "a_ring_on_a_cone_face.rs"]
 mod a_ring_on_a_cone_face;
 #[path = "a_ring_on_a_sphere_face.rs"]
@@ -442,6 +444,8 @@ mod an_arc_rim_picks_the_row_it_lies_on;
 mod an_arc_tangent_at_a_boolean_vertex;
 #[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
 mod an_arcs_sweep_structure_is_certified_for_every_member;
+#[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
+mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 #[path = "an_edge_on_a_ruling_lying_in_its_own_face.rs"]
 mod an_edge_on_a_ruling_lying_in_its_own_face;
 #[path = "an_edge_running_past_a_face_reads_its_crossings.rs"]
@@ -472,6 +476,8 @@ mod band_mixed_corner_odd_plus_one;
 mod band_mixed_corner_reach;
 #[path = "band_mixed_rim_shared_supports.rs"]
 mod band_mixed_rim_shared_supports;
+#[path = "band_round_turn.rs"]
+mod band_round_turn;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]

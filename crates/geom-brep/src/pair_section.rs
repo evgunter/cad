@@ -125,6 +125,7 @@ use crate::ExtentBall;
 use crate::intersect::{SectionError, route};
 use crate::locus_certificate::LocusCertificate;
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
+use crate::stated_curve::StatedCurve;
 
 pub mod closed_door;
 pub mod cone_torus;
@@ -2440,7 +2441,7 @@ impl PairSection<f64> {
             let carrier = locus.carrier().clone();
             let witness = carrier.mid_point(c.span.0, c.span.1);
             Ok(CarriedComponent {
-                carrier,
+                carrier: StatedCurve::new(carrier),
                 witness,
                 certificate: Some(locus),
                 boxes: c
@@ -2852,7 +2853,7 @@ impl<T: Decide> PairSection<T> {
                         "a component the classification closes on a carrier that does not repeat",
                     )),
                 (ClassCarrier::Span { curve, span }, _) => Ok(CarriedComponent {
-                    carrier: curve.clone(),
+                    carrier: StatedCurve::new(curve.clone()),
                     span: *span,
                     shape: c.shape,
                     certificate: None,
@@ -3042,7 +3043,7 @@ impl<T: Decide> PairSection<T> {
         }
         let (lo, hi) = component.span;
         let turn = hi - lo;
-        match &component.carrier {
+        match component.carrier.curve() {
             Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 let span = (at, at + turn);
                 Ok(CarriedComponent {
@@ -3180,7 +3181,7 @@ impl<T: Decide> FittedCarrier<T> {
             }
         };
         Ok(CarriedComponent {
-            carrier: self.proved.carrier,
+            carrier: StatedCurve::new(self.proved.carrier),
             span: self.proved.span,
             shape,
             certificate: Some(self.proved.certificate),
@@ -4382,8 +4383,8 @@ impl core::fmt::Display for LoopTubeRefusal {
 /// ([`LocusCertificate::covers_curve`]), never of the component's.
 #[derive(Clone, Debug)]
 pub struct CarriedComponent<T: Real> {
-    /// Its carrier.
-    carrier: Curve3<T>,
+    /// Its carrier, which every chord on the component is a piece of.
+    carrier: StatedCurve<T>,
     /// The carrier's parameter span over the component: a closed one's
     /// is one turn from its seat ([`PairSection::seat`]).
     span: (T, T),
@@ -4643,7 +4644,7 @@ impl TubeRun {
 impl<T: Real> CarriedComponent<T> {
     /// Its carrier.
     #[must_use]
-    pub fn carrier(&self) -> &Curve3<T> {
+    pub fn carrier(&self) -> &StatedCurve<T> {
         &self.carrier
     }
 
@@ -4725,7 +4726,7 @@ impl<T: Decide> CarriedComponent<T> {
     pub fn closed_loop(curve: &Curve3<T>, winds: [bool; 2]) -> Option<Self> {
         let turn = curve.period()?;
         Some(CarriedComponent {
-            carrier: curve.clone(),
+            carrier: StatedCurve::new(curve.clone()),
             span: (T::zero(), turn.length()),
             shape: ComponentShape::Loop,
             certificate: None,
@@ -4745,7 +4746,7 @@ impl<T: Decide> CarriedComponent<T> {
     pub fn uncertified(carrier: Curve3<T>, span: (T, T), shape: ComponentShape) -> Self {
         CarriedComponent {
             witness: carrier.mid_point(span.0, span.1),
-            carrier,
+            carrier: StatedCurve::new(carrier),
             span,
             shape,
             certificate: None,
@@ -5897,7 +5898,7 @@ mod wiring {
             witness: at,
             boxes: Vec::new(),
             runs: Vec::new(),
-            carrier,
+            carrier: crate::StatedCurve::new(carrier),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Loop,
             certificate: None,
@@ -5948,12 +5949,12 @@ mod wiring {
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
-            carrier: geom::Curve3::circle(
+            carrier: crate::StatedCurve::new(geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::cut(),
@@ -6015,7 +6016,10 @@ mod wiring {
                 witness: Point3::new(T::zero(), T::zero(), T::from_f64(0.5)),
                 boxes: Vec::new(),
                 runs: Vec::new(),
-                carrier: geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_z()),
+                carrier: crate::StatedCurve::new(geom::Curve3::line(
+                    Point3::origin(),
+                    geom_core::UnitVec3::exact_z(),
+                )),
                 span: (T::zero(), T::one()),
                 shape: super::ComponentShape::Open {
                     ends: super::ComponentEnds::cut(),
@@ -6085,7 +6089,10 @@ mod wiring {
                 pad_box(0.5, 1.0, None),
             ],
             runs: Vec::new(),
-            carrier: geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
+            carrier: crate::StatedCurve::new(geom::Curve3::line(
+                Point3::origin(),
+                geom_core::UnitVec3::exact_x(),
+            )),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::default(),
@@ -6139,7 +6146,10 @@ mod wiring {
             witness: Point3::origin() + along * 0.5,
             boxes: Vec::new(),
             runs: Vec::new(),
-            carrier: geom::Curve3::line(Point3::origin(), geom::stated_direction(along)),
+            carrier: crate::StatedCurve::new(geom::Curve3::line(
+                Point3::origin(),
+                geom::stated_direction(along),
+            )),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: ComponentEnds {
@@ -6216,7 +6226,10 @@ mod wiring {
                 node: None,
             }],
             runs: Vec::new(),
-            carrier: geom::Curve3::line(origin, geom_core::UnitVec3::exact_x()),
+            carrier: crate::StatedCurve::new(geom::Curve3::line(
+                origin,
+                geom_core::UnitVec3::exact_x(),
+            )),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::default(),
@@ -6253,12 +6266,12 @@ mod wiring {
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
-            carrier: geom::Curve3::circle(
+            carrier: crate::StatedCurve::new(geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::cut(),
@@ -6405,12 +6418,12 @@ mod wiring {
                     witness: Point3::new(Boxed::one(), Boxed::zero(), Boxed::zero()),
                     boxes: Vec::new(),
                     runs: Vec::new(),
-                    carrier: geom::Curve3::circle(
+                    carrier: crate::StatedCurve::new(geom::Curve3::circle(
                         Point3::origin(),
                         Vec3::unit_z(),
                         Size::fixture(Boxed::one()),
                         Vec3::unit_x(),
-                    ),
+                    )),
                     span: (Boxed::zero(), e),
                     shape: super::ComponentShape::Open {
                         ends: super::ComponentEnds::cut(),
@@ -6440,12 +6453,12 @@ mod wiring {
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
-            carrier: geom::Curve3::circle(
+            carrier: crate::StatedCurve::new(geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::unit_z(),
                 Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::cut(),
@@ -6495,12 +6508,12 @@ mod wiring {
                     witness: site,
                     boxes: Vec::new(),
                     runs: Vec::new(),
-                    carrier: geom::Curve3::circle(
+                    carrier: crate::StatedCurve::new(geom::Curve3::circle(
                         Point3::origin(),
                         Vec3::unit_z(),
                         Size::fixture(Boxed::one()),
                         Vec3::unit_x(),
-                    ),
+                    )),
                     span: (Boxed::zero(), Boxed::one()),
                     shape: super::ComponentShape::Open {
                         ends: super::ComponentEnds::cut(),
@@ -6592,7 +6605,10 @@ mod wiring {
             witness: Point3::new(0.5, 0.0, 0.0),
             boxes: vec![pad_box(0.4, 0.6, 1e-3), pad_box(0.45, 0.55, 5e-3)],
             runs: Vec::new(),
-            carrier: geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
+            carrier: crate::StatedCurve::new(geom::Curve3::line(
+                Point3::origin(),
+                geom_core::UnitVec3::exact_x(),
+            )),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::default(),
@@ -6656,7 +6672,7 @@ mod wiring {
             witness: carrier.eval(0.5),
             boxes: Vec::new(),
             runs: vec![near, far],
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::default(),
@@ -6750,7 +6766,7 @@ mod wiring {
             witness: carrier.eval(0.25),
             boxes: Vec::new(),
             runs: vec![first, second],
-            carrier,
+            carrier: crate::StatedCurve::new(carrier),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::default(),
@@ -6823,7 +6839,7 @@ mod wiring {
                 hi: [1.1, 1e-3, 1e-3],
                 run: (0.0, 0.5),
             }],
-            carrier,
+            carrier: crate::StatedCurve::new(carrier),
             span: (c(0.0), c(1.0)),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::default(),
@@ -6874,7 +6890,7 @@ mod wiring {
             witness: carrier.eval(0.5),
             boxes: Vec::new(),
             runs: vec![super::TubeRun { lo, hi, run }],
-            carrier,
+            carrier: crate::StatedCurve::new(carrier),
             span: (0.0, 1.0),
             shape: super::ComponentShape::Open {
                 ends: super::ComponentEnds::default(),
@@ -8090,10 +8106,10 @@ mod end_at_rows {
             }),
         };
         CarriedComponent {
-            carrier: Curve3::Line(Line {
+            carrier: crate::StatedCurve::new(Curve3::Line(Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
-            }),
+            })),
             span: (0.0, 1.0),
             shape: ComponentShape::Open {
                 ends: ComponentEnds {
@@ -8353,10 +8369,10 @@ mod ended_by_rows {
     fn arc(origin: Point3<f64>, dir: Vec3<f64>, len: f64) -> CarriedComponent<f64> {
         let end = len / 10.0;
         CarriedComponent {
-            carrier: Curve3::Line(Line {
+            carrier: crate::StatedCurve::new(Curve3::Line(Line {
                 origin,
                 dir: geom::stated_direction(dir),
-            }),
+            })),
             span: (0.0, len),
             shape: ComponentShape::Open {
                 ends: ComponentEnds {
