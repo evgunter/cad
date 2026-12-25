@@ -811,7 +811,7 @@ header what it cannot see.
   as an argument: of the 282 rows of the list in the five crates that name an
   integer constant or a `Cap`, a search for loops sees 177.
 - **Covered:** `geom-core`, `geom` and `sweep`, 98 constants, and `geom-brep`,
-  211 ("`geom-brep`", below). `topo` is next. There, the phrase "**Part of the construction, and no
+  210 ("`geom-brep`", below). `topo` is next. There, the phrase "**Part of the construction, and no
   cap**" still stands in the docs, and nothing checks it. It stands in two docs
   of the covered crates as well, on numbers that the gate does not see:
   `question.rs` `BUDGET` (a struct) and `inversion.rs` `INVERT_FLOOR` (an `f64`).
@@ -830,8 +830,8 @@ header what it cannot see.
 
 ### `geom-brep` (2026-12-25)
 
-211 constants, `NARROW_DEPTH` among them and eight that named a loop's bare
-number: 102 `unspendable`, 54 `construction`, 49 `cap` (37 of them still a bare
+210 constants, `NARROW_DEPTH` among them and eight that named a loop's bare
+number: 102 `unspendable`, 54 `construction`, 48 `cap` (36 of them still a bare
 integer), 5 `unsettled` and 1 `floor`.
 
 - **Classed otherwise than in this row above:** `IMAGE_ROUNDS`, `IMAGE_KNOTS`,

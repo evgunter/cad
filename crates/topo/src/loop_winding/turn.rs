@@ -71,7 +71,7 @@ use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
 use geom_brep::recourse::{End, LeverOnly, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
+use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, read_in_turn, steer};
 use geom_core::{
     Band, Certifies, Decide, Indeterminate, Interval, Margin, NonzeroSign, Point3, Real, Sign,
     SizedPass, SpanLocate, Vec3, lit,
@@ -108,14 +108,15 @@ geom_core::decisions! {
         Nearer,
         /// Whether a coarser enclosure of the area settles it.
         EnclosureRefine,
-        /// Which of two places comes first along an edge of a slit.
+        /// Whether a run beside an edge of a slit is longer than the band.
+        RunLength,
+        /// Whether a place where a run stops on an edge of a slit is carried on
+        /// by another run.
+        Carried,
+        /// Whether a run beside an edge of a slit goes the edge's way.
         Along,
     }
 }
-
-/// The ledger row of the reader's choices, on which no answer rests
-/// (`docs/predicate-dimension-audit.md`).
-pub(crate) const CHOICES: &str = "F65";
 
 /// From how many edges a point is looked for, and a refusal's two edges
 /// are, spread evenly over a loop of more. Each look measures every edge,
@@ -787,9 +788,8 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 let off = off_piece(ends, length);
                 // How finely an edge is cut is a choice: every piece kept
                 // is held to ε below, one kept short of it among them.
-                let positive = |x: T| {
-                    choose(LoopTurnRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive
-                };
+                let positive =
+                    |x: T| steer(LoopTurnRead::Piece, Margin::sign_of(x), "F65") == Pick::Positive;
                 if positive(off - eps) {
                     nearer(&mut clear, off);
                     swept = swept + self.seen(q, a, b);
@@ -874,7 +874,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// edges that share a corner always come together.
     fn nearest(&self, outlines: &[Outline<'_, T>], band: Band) -> Option<LoopTurnUnread> {
         let before = |a: T, b: T| {
-            choose(LoopTurnRead::Nearer, Margin::sign_of(b - a), CHOICES) == Pick::Positive
+            steer(LoopTurnRead::Nearer, Margin::sign_of(b - a), "F65") == Pick::Positive
         };
         let n = self.sides.len();
         let mut apart: Option<(usize, usize, T)> = None;
@@ -923,7 +923,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
 
 /// Whether `a` is more than `b`, for a choice that no answer rests on.
 fn more<T: Decide>(a: T, b: T) -> bool {
-    choose(LoopTurnRead::Search, Margin::sign_of(a - b), CHOICES) == Pick::Positive
+    steer(LoopTurnRead::Search, Margin::sign_of(a - b), "F65") == Pick::Positive
 }
 
 /// Adds `item` to the `most` that weigh most, the first of them first.
@@ -1134,7 +1134,7 @@ impl EnclosedSum {
             let past = past(length);
             for &turn in turns {
                 let margin = excess(area, turn, past);
-                if choose(LoopTurnRead::EnclosureRefine, margin, CHOICES) == Pick::Positive {
+                if steer(LoopTurnRead::EnclosureRefine, margin, "F65") == Pick::Positive {
                     return turn_past(area, past, &[turn]);
                 }
             }

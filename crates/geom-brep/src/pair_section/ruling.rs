@@ -177,6 +177,13 @@ geom_core::decisions! {
         /// Which way a crossing's second line turns from its first: their
         /// sine (`crossing_turn`).
         CrossingTurn,
+        /// Which way an apex's second ruling turns from its first, by the
+        /// sign of their sine (`cones::turned`).
+        ApexTurn,
+        /// Which of an apex's two rulings an arc's azimuth is nearer.
+        ApexRuling,
+        /// Which nappe an arc that ends at an apex lies on.
+        ApexNappe,
         /// Which side of a crossing's sector the section bends to: its
         /// sagitta (`crossing_side`).
         CrossingSide,
