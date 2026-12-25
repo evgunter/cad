@@ -524,6 +524,24 @@ fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embed
 /// pairs then split to the depth floor and refuse.
 #[test]
 fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
+    // Pinned red at 1e-6, as it has been since PR 10207 landed it: a bound
+    // read up to a line moves by under a flat 1e-11, whatever the run's ε,
+    // and at 1e-6 one torus face's u starts 7.7e-10 before the seam and is
+    // read from 0
+    // (`work/embedgate/the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a spline ending past the seam",
+        &["FaceKey(2v3): [(-7.7", "read [(0.0, 0.0140293532"],
+        a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded_row,
+    );
+}
+
+/// The row
+/// [`a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`]
+/// runs, under its pin.
+fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded_row() {
     if Tol::witness().eps() == test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "a spline ending past the seam at the least ε",
