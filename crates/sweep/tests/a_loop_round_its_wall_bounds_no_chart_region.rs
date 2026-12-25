@@ -5,17 +5,25 @@
 //! one loop, joined end to start, make a polygon of no region that still
 //! has an area. A block with a matching hollow pressed on the wall shares
 //! an area with it, and the door refuses the pair by the loop.
+//!
+//! A wall with a seam has loops that close, drawn on a branch of the
+//! chart each. Two of them more than a period apart are compared where
+//! they are drawn, so the door refuses that pair by the branch, in either
+//! channel of a torus.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::{Band, Point2, Tol};
+use geom_core::{Arc2, Band, Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
+use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::test_support::{brick, finished};
-use topo::test_support::seamless_drum;
+use sweep::{Revolution, RevolveAxis};
+use topo::test_support::{seamless_cone_band_on, seamless_drum};
 use topo::validate::CensusUnsupportedCause;
 use topo::{
     AtRestBody, Body, BooleanResult, Built, CarrierPremise, Cell, ChartOverlap, ChartRegionError,
-    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError, glued_pair_overlap, subtract,
+    Cited, Cites, Contact, ContactRecords, FaceKey, SeamChannel, ValidationError,
+    glued_pair_overlap, subtract,
 };
 
 use crate::common::cavity::rod;
@@ -37,37 +45,55 @@ fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     }
 }
 
-/// `rod` (radius 1, height 1) with the corner over the quadrant `x < 0`,
+/// `rod` (height 1, radius at most 2) with the corner over the quadrant `x < 0`,
 /// `y > 0` cut from its top 0.3, and that quadrant or, where `apart`, the
 /// one of `x > 0`, `y > 0` from its bottom 0.3.
 fn stepped(rod: &AtRestBody<f64>, apart: bool) -> AtRestBody<f64> {
-    let (left, right) = ((-2.0, 0.0), (0.0, 2.0));
+    let (left, right) = ((-4.0, 0.0), (0.0, 4.0));
     let low = if apart { right } else { left };
-    let topped = less(rod, &block(left, (0.0, 2.0), (0.7, 3.0)));
-    less(&topped, &block(low, (0.0, 2.0), (-3.0, 0.3)))
+    let topped = less(rod, &block(left, (0.0, 4.0), (0.7, 3.0)));
+    less(&topped, &block(low, (0.0, 4.0), (-3.0, 0.3)))
 }
 
 fn drum() -> AtRestBody<f64> {
     finished("a drum", seamless_drum::<f64>(1.0, 1.0, tol()), tol())
 }
 
-/// The block against the wall about `−y`, over `z ∈ [0.45, 0.55]`, clear
-/// of every cut corner.
+/// A frustum of radius 1 at its foot and 2 at its top, its wall with no
+/// seam.
+fn frustum() -> AtRestBody<f64> {
+    let (mut band, _) = seamless_cone_band_on((-1.0, 1.0), 0.0, 1.0, tol());
+    topo::mint_pcurves(&mut band, tol()).unwrap();
+    finished("a frustum", band, tol())
+}
+
+/// The block against the drum's wall about `−y`, over
+/// `z ∈ [0.45, 0.55]`, clear of every cut corner.
 fn pad() -> AtRestBody<f64> {
-    less(&block((-0.2, 0.2), (-2.0, -0.5), (0.45, 0.55)), &drum())
+    less(&block((-0.2, 0.2), (-3.0, -0.5), (0.45, 0.55)), &drum())
+}
+
+/// The block against the frustum's wall over the quadrant `x > 0`,
+/// `y < 0`, in the same slab: its sides run through the axis, so they cut
+/// the cone in rulings.
+fn cone_pad() -> AtRestBody<f64> {
+    less(&block((0.0, 4.0), (-4.0, 0.0), (0.45, 0.55)), &frustum())
 }
 
 fn walls(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
         .map(|(face, _)| face)
-        .filter(|&face| matches!(body.face_surface(face), Ok(Surface::Cylinder { .. })))
+        .filter(|&face| !matches!(body.face_surface(face), Ok(Surface::Plane { .. })))
         .collect()
 }
 
-/// The pad's wall against each wall of `rod`.
-fn overlaps(rod: &AtRestBody<f64>) -> Vec<Result<ChartOverlap, ChartRegionError>> {
-    let (pad, band) = (pad(), Band::linear(tol()).unwrap());
-    let [hollow] = walls(&pad)[..] else {
+/// The wall of `pad` against each wall of `rod`.
+fn overlaps(
+    rod: &AtRestBody<f64>,
+    pad: &AtRestBody<f64>,
+) -> Vec<Result<ChartOverlap, ChartRegionError>> {
+    let band = Band::linear(tol()).unwrap();
+    let [hollow] = walls(pad)[..] else {
         panic!("the pad has one hollow");
     };
     walls(rod)
@@ -76,7 +102,7 @@ fn overlaps(rod: &AtRestBody<f64>) -> Vec<Result<ChartOverlap, ChartRegionError>
             glued_pair_overlap(
                 rod,
                 wall,
-                &pad,
+                pad,
                 hollow,
                 CarrierPremise::Decided(topo::Facing::Opposite),
                 band,
@@ -86,25 +112,45 @@ fn overlaps(rod: &AtRestBody<f64>) -> Vec<Result<ChartOverlap, ChartRegionError>
 }
 
 /// Red if a loop that winds is read as the polygon of its chart points:
-/// the two stepped pairs then say `Empty`, `TouchingBoundary` or
-/// `SeamBranch`, by where the steps stand.
+/// both stepped pairs then read `Empty`, the wall apart from a pad that
+/// lies on it.
 #[test]
 fn a_pair_on_a_stepped_wall_with_no_seam_refuses_by_its_loop() {
     // The control: the same rod with its wall in two seamed halves shares
     // an area with the pad, so the contact is there.
     let halves = finished("a rod", rod(Point2::new(0.0, 0.0), 1.0, 0.0, 1.0), tol());
     for apart in [false, true] {
-        let read = overlaps(&stepped(&halves, apart));
+        let read = overlaps(&stepped(&halves, apart), &pad());
         assert!(
             read.contains(&Ok(ChartOverlap::PositiveArea)),
             "two halves, steps apart {apart}: {read:?}"
         );
-        let read = overlaps(&stepped(&drum(), apart));
-        assert!(
-            matches!(read[..], [Err(ChartRegionError::LoopWinds { .. })]),
-            "no seam, steps apart {apart}: {read:?}"
-        );
+        refuses_by_its_loop(&stepped(&drum(), apart), &pad());
     }
+}
+
+fn refuses_by_its_loop(rod: &AtRestBody<f64>, pad: &AtRestBody<f64>) {
+    let read = overlaps(rod, pad);
+    assert!(
+        matches!(read[..], [Err(ChartRegionError::LoopWinds { .. })]),
+        "{read:?}"
+    );
+}
+
+/// Red if the loop's winding is asked on a cylinder alone.
+#[test]
+fn a_pair_on_a_stepped_cone_with_no_seam_refuses_by_its_loop() {
+    for apart in [false, true] {
+        refuses_by_its_loop(&stepped(&frustum(), apart), &cone_pad());
+    }
+}
+
+/// Red if the winding is asked only of a loop whose polygon has an area:
+/// a level rim's has none, and the face is then called a sliver.
+#[test]
+fn a_pair_on_a_wall_with_level_rims_refuses_by_its_loop() {
+    refuses_by_its_loop(&drum(), &pad());
+    refuses_by_its_loop(&frustum(), &cone_pad());
 }
 
 /// Red if the finish calls a record of that contact stale, which says the
@@ -129,4 +175,81 @@ fn a_true_record_on_that_wall_is_unread_and_not_stale() {
         ),
         "{findings:?}"
     );
+}
+
+/// A donut about `z` (radii 2 and 0.5), its tube one face: a full circle
+/// revolved.
+fn donut() -> AtRestBody<f64> {
+    use core::f64::consts::{FRAC_PI_2, TAU};
+    let circle = RawLoop::new([(
+        Point2::new(2.5, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(2.0, 0.0),
+            radius: 0.5,
+            sweep: TAU,
+        }),
+    )]);
+    let section = Profile::new(SketchPlane::xy(), vec![circle])
+        .validate(tol())
+        .unwrap();
+    let about_y = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let ring = sweep::revolve(&section, about_y, Revolution::Full, tol()).unwrap();
+    let up =
+        RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2)
+            .unwrap();
+    finished(
+        "a donut",
+        topo::transform_rigid(&ring.body, &up).unwrap(),
+        tol(),
+    )
+}
+
+/// **A true record of a pad on a donut is not called stale.** The donut
+/// has a notch cut from its top over `x < 0`, `y > 0`, and the pad, a block
+/// less the donut, stands on its top over the quadrant beside it. The two
+/// are drawn more than a period apart round the tube.
+///
+/// Red if the seam gate does not ask that channel: the pair reads `Empty`,
+/// and the finish refuses the record as a contact that is not there. Red
+/// too if the refusal offers a turn about the axis, which carries the
+/// tube's seam along.
+#[test]
+fn a_true_record_of_a_pad_on_a_notched_donut_is_unread_and_not_stale() {
+    let whole = donut();
+    let notched = less(&whole, &block((-4.0, 0.0), (0.0, 4.0), (0.4, 2.0)));
+    let pad = less(&block((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)), &whole);
+    let mut both: Body<f64> = (*notched).clone();
+    topo::graft_disjoint(&mut both, &pad).unwrap();
+    let [tube, hollow] = walls(&both)[..] else {
+        panic!("the donut's tube and the pad's hollow");
+    };
+    let read = {
+        let [(of_donut, a), (of_pad, b)] = [&notched, &pad].map(|of| (of, walls(of)[0]));
+        let band = Band::linear(tol()).unwrap();
+        glued_pair_overlap(of_donut, a, of_pad, b, CarrierPremise::Decided(topo::Facing::Opposite), band)
+    };
+    let across = ChartRegionError::SeamBranch {
+        seam: SeamChannel::RoundTube,
+    };
+    assert_eq!(read, Err(across.clone()));
+    let contact = Contact::new(&both, Cell::Face(tube), Cell::Face(hollow)).unwrap();
+    let record = ContactRecords::from_iter(vec![Cited::new(contact, Cites::decided(0))]);
+    let findings = topo::finish(Built::of(both).recording(record), tol()).unwrap_err();
+    let [finding] = &findings[..] else {
+        panic!("one finding: {findings:?}");
+    };
+    assert!(
+        matches!(
+            finding,
+            ValidationError::CensusUnsupported {
+                cause: CensusUnsupportedCause::ChartRegion(why),
+                ..
+            } if *why == across
+        ),
+        "{finding:?}"
+    );
+    assert!(!finding.to_string().contains("about its axis"), "{finding}");
 }

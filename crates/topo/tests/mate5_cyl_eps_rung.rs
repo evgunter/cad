@@ -429,7 +429,7 @@ fn a_pair_no_single_window_serves_declines_typed() {
         topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     ) {
-        Err(ChartRegionError::SeamBranch) => {}
+        Err(ChartRegionError::SeamBranch { .. }) => {}
         other => panic!("the un-windowable pair declines typed: {other:?}"),
     }
 }
