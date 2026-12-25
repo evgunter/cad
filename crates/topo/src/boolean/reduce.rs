@@ -2156,9 +2156,12 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             Ok(Examined::of(hit))
         }
-        // `Lies` and `Apart` were read off the answer above, and the
-        // plane's reading answers neither an apex nor a frontier
-        // (`plane_refused` refuses where the face may hold a window).
+        // `Lies` was read off the answer above, and a line's or a conic's
+        // `Apart`. No other curve's comes: a spline has none against a plane
+        // but its pieces' meetings, and a spiric, which may be shown clear of
+        // one, is refused before it is read ([`spline_cross`]). The plane's
+        // reading answers neither an apex nor a frontier (`plane_refused`
+        // refuses where the face may hold a window).
         Some(
             SpanVerdict::Miss
             | SpanVerdict::LiesOn
@@ -3176,9 +3179,11 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// point one that answers is enough past one left in band. Over a box the other
 /// has to be in band at every member too, or neither answers.
 ///
-/// *Not yet* where neither answers: the crossing reading then does, with what
-/// they left open on the record, and may answer as no member's rim does
-/// (`work/boxfinish/an-open-rim-reading-beside-a-decided-one-sends-an-edge-to-its-departure.md`).
+/// *Not yet* where neither answers, one left open beside one that decided among
+/// them: the crossing reading then does, with what they left open on the record,
+/// and may answer as no member's rim does
+/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// No edge drawn so far leaves a rim open beside one that decides.
 ///
 /// # Errors
 ///
@@ -7634,8 +7639,7 @@ pub(super) fn plane_refusal(
 
 /// **A covered arc's posture, read off its crossing reading**
 /// ([`curved_face_arm`]'s covered rung, [`geom_brep::curve_face::cross()`]
-/// on the arc's span, whose pose's first stage on the conic arms is the
-/// clearance cull).
+/// on the arc's span, which is asked first whether it stands clear).
 #[derive(Debug)]
 enum CoveredPosture {
     /// `Positive`: clear, no event (`Apart`, or no meeting on the span);
@@ -9990,12 +9994,13 @@ mod edge_span_tests {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **The axis-parallel rung is levered by the edge's own span.** A
-    /// line outside a unit wall, drifting off its distance from the axis
-    /// by `δ` per unit of its parameter, over two runs: `[−2, 2]`, where
-    /// `4δ` is past the band, so the roots are found and lie far outside
-    /// the run; and `[1000, 1001]`, where `δ` is inside the zero band, so
-    /// the residual is one value over the run, a metre off the wall: the
-    /// pose reads it apart. A lever of `1` reads the first in band; a
+    /// line beside a unit wall, its nearest point to the axis at its datum,
+    /// leaning along the wall by `δ` per unit of its parameter, over two
+    /// runs. Over `[−2, 2]`, `4δ` is past the band: half a gap past the band
+    /// off the wall, too near for the run's bound to show it clear however it
+    /// leans, the method finds no root. Over `[100, 101]`, `δ` is inside
+    /// the zero band, so the residual is one value over the run, and zero:
+    /// the run lies on the wall. A lever of `1` reads the first in band; a
     /// lever of the far end, or of the run's distance from the line's
     /// origin, reads the second past it.
     #[test]
@@ -10010,10 +10015,10 @@ mod edge_span_tests {
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let y = Body::<f64>::new();
-        let crossing = |delta: f64, (t0, t1): (f64, f64)| {
+        let crossing = |off: f64, delta: f64, (t0, t1): (f64, f64)| {
             let line = geom::Curve3::line(
-                Point3::new(2.0, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(delta, 0.0, 1.0)),
+                Point3::new(1.0 + off, 0.0, 0.0),
+                geom_core::UnitVec3::squared(Vec3::new(0.0, delta, 1.0)),
             );
             wall_crossing(
                 &y,
@@ -10028,15 +10033,16 @@ mod edge_span_tests {
                 &super::door_escalates,
             )
         };
-        let long = crossing(0.4 * band.escalate(), (-2.0, 2.0));
+        let gap = band.escalate();
+        let long = crossing(1.5 * gap, 0.4 * gap, (-2.0, 2.0));
         assert!(
-            matches!(long, Ok(SpanVerdict::NoInterior)),
-            "drifting past the band over [−2, 2], the roots are found outside it: {long:?}"
+            matches!(long, Ok(SpanVerdict::NoInterior | SpanVerdict::Miss)),
+            "drifting past the band over [−2, 2], no root is found: {long:?}"
         );
-        let far = crossing(0.5 * band.zero(), (1000.0, 1001.0));
+        let far = crossing(0.0, 0.5 * band.zero(), (100.0, 101.0));
         assert!(
-            matches!(far, Ok(SpanVerdict::Miss)),
-            "drifting inside the band over [1000, 1001], the line is apart: {far:?}"
+            matches!(far, Ok(SpanVerdict::LiesOn)),
+            "drifting inside the band over [100, 101], the line lies on the wall: {far:?}"
         );
     }
     /// **A root's distance from an end is metered at the carrier's speed

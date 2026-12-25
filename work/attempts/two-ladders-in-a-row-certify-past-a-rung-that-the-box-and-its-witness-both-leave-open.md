@@ -46,3 +46,13 @@ What it needs is that a member's reading of the first ladder is shown to be the
 witness's: the caller asks one question over all its ladders and refuses where
 an earlier one is open, or the ladder tells a limit that holds at every member
 from one that a member may leave.
+
+**`off_the_rim`, looked at (2026-12-25, BOXFINISH).** It keeps the shape. Its two
+rungs are an edge's two faces, each glued to meet the other body's face at its rim
+alone, and each says which ends of the edge are on that rim. Exactly they say one
+thing. With ε they need not, since beside a rim the two carriers part to second
+order: a legal vertex can be on one rim and `√ε` off the other. So one face that
+decides does not speak for one left open, and `climb_agreeing`'s rule is the right
+one there. Counted at every edge that it reads in two corpora at `f64` (3,064
+operations) and in 28 unions over boxes: 1,338 edges have two rims, all decided, none
+two that differ, and none one open beside one decided.
