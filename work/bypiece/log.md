@@ -88,3 +88,19 @@
 - **PR 11130** (`boolean_by_solid`): letter **H**, tier **dual**. Every
   Boolean of an assembly goes through what it decides, and a wrong pairing
   of solids is a wrong body.
+
+## 2026-12-25, 18:20Z: PR 10999 merged; PR 11151's reviews
+
+- **PR 10999 is on main** (4e7b99a48): a split and a shell read what they
+  made once against the other pieces. Main gained a case of a touch's
+  reading while it waited (PR 11035), so the merged tree stopped compiling;
+  the case is said undecided, like its neighbours.
+- **PR 11151** (the blend): both reviews NOT-MERGEABLE-AS-IS, and they agree.
+  A neighbour is keyed by the other solid and not by the pair, so a second
+  overlap goes unsaid; a corner that the same request takes off is still
+  said to overlap; nine slow rows pin the old refusal. The fix list is with
+  the lane.
+- **To be filed by that lane, P1 each**: a piece that rests on the host
+  within the fill still refuses, which is the lane's next unit; and a draft
+  into another piece refuses `Interfere`.
+- **PR 11074**: its fix list is in the lane, two pushes so far.
