@@ -633,15 +633,18 @@ fn to_the_root<T: Decide>(
 /// nanometre, or from a metre to a picometre. Where it stops short of the
 /// band's escalation, the part is longer than it need be, and no answer
 /// rests on where it ends.
+// work-bound: construction — the part is cut at the last point halved to, past where it need end
 const RUN_HALVINGS: usize = 40;
 
 /// How many points [`Beside::misses`] asks at most towards an end of the way.
 /// Where the last is still clear of the edge, more of the way is read than
 /// need be, and the answer is the same.
+// work-bound: construction — the way is taken up at the last point asked, farther from its end
 const WAY_HALVINGS: usize = 40;
 
 /// How many balls [`Beside::clears`] asks at most: enough for a way sixteen
 /// times as long as the edge is far. Past them the pair's own pass is asked.
+// work-bound: construction — the edge is asked of the pair's own pass instead
 const WAY_BALLS: usize = 64;
 
 /// Whether the point of `carrier` at `t` is decided apart from every point
