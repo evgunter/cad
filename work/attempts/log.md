@@ -488,3 +488,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **All callers of the one-sided door are audited for that** (the row `a-one-sided-tests-other-road-may-answer-otherwise-…`, P1, the pair-walk lane), since the door leaves that duty to the caller.
 - **The loft wall's cell** (`attempts/loft-wall-cell`): go given. At `Interval` no point on or near a loft's wall is placed, a wall at rest included. In the draw 286 of 840 boxes answer clean, with no member that answers otherwise or refuses. It gains `Off` alone; `In` waits for the walk's record.
 - 2026-12-25 — **From SMOOTH: a held value differs from the one derived again**, in two `sweep` slow rows on main and a viewer row (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1). Not bisected; PR 10503 and PR 10891 are the day's merges that touch held readings. (SMOOTH orchestrator)
+
+2026-12-25, 12:46Z
+
+- **PR 11053** (the agreeing ladder): ea951f95cd frozen; its single full review started at 12:33Z. Its lane measured no leaf lost over 82 drives. `stands`'s ladder reads `passes` below it, so the one-sided door bears on it in principle; none of 2,440 ladders that answered past a kept rung held an undecided one-sided test.
+- **PR 10525** took main at a4b166084d; the orchestrator read the resolutions and accepted them. The document rows, the fast sets and the hosted run are owed.
+- **PR 10991**: the least of three lengths over a box is held by value as an enclosure, and nothing is recorded for it. Accepted.
+- **The pair-walk follow-up** (88d30ddd69): no question ended unanswered over an unread name in what was run (the fast sets of topo, sweep and editor-core, 16 driven rows, 27 corpus documents). In the row `a-question-unanswered-over-an-unread-candidate-counts-as-final`, which stays P2. The lane now audits the one-sided door.
