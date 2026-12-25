@@ -1,10 +1,10 @@
 # Review: one of a drag's runs goes to its end (`ux/a-drags-run-ends`)
 
-Read `briefs/review-common.md` first. The PR and its head are in your prompt. It builds on PR 10950 (each result drawn as it settles) and PR 10917 (results that outlive a run), both on main. PR 11133 (`ux/graph-kept`: the recipe graph is built once for each landing) lands before it and is not in it yet.
+Read `briefs/review-common.md` first. The PR and its head are in your prompt. It builds on PR 10950 (each result drawn as it settles) and PR 10917 (results that outlive a run), both on main, and on PR 11133 (`ux/graph-kept`: the recipe graph is built once for each landing), which is merged into it at ea1c6d387ca and lands first. **Review `git diff ea1c6d387ca...<head>`**: what comes before is another PR's.
 
 **What it is for.** While a value is dragged, each move gave up the run in flight, which finishes the step it is in and begins nothing more. So where the steps before the last one take longer than about two frames together, the last step of a chain (profile, extrude, cut) never began, and the picture stood still until the pointer rested: 1 picture in 2 s from about 45 ms a run. Here one older run of the drag is carried to its end beside the newest. The rows are `work/ux/a-drag-draws-nothing-while-a-run-takes-longer-than-a-frame.md` and `work/ux/a-copy-trails-its-body-by-an-edit-during-a-drag.md`, whose text holds the rule that two designers agreed on. The ratified rules are GQ2 and GQ6 of `crates/viewer/GUI-DESIGN.md`.
 
-**Known, and not to be found again**: the picture after the last move can come later than before (one document 504 → 720 ms), which has a P2 row and a *Not yet* in the README; and with 200 blocks the longest frame of a drag is up, to be measured again once PR 11133 is in. Say if either is worse than the body has it, or has a cure of a few lines.
+**Known, and not to be found again**: the picture after the last move can come later than before (one document 504 → 720 ms), which has a P2 row and a *Not yet* in the README; and with 200 blocks the longest frame of a drag is up, which the lane is measuring again on this head. PR 11133 alone draws the dragged block of 200 less often than before it (14.3 → 11.0 pictures a second with an edit in every frame); this PR is expected to cure that, and the lane measures it. Say if either is worse than the body has it, or has a cure of a few lines.
 
 ## Claims to try to break
 
