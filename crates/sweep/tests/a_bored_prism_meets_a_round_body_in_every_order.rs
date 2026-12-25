@@ -155,16 +155,27 @@ fn a_ball_less_a_square_tube_is_one_solid_whatever_corners_its_sketch_starts_at(
             &square(0.21493150007761103, outer, (-3.0, 3.0)),
             &square(0.049596587968348836, bore, (-4.0, 4.0)),
         );
-        let left = op(BooleanOp::Subtract, &ball, &tube.body).body;
-        let volume = fixtures::pinned_volume("what is left", &left, tol()).volume;
-        let got = (
-            left.faces().count(),
-            left.edges().count(),
-            left.solids().count(),
-        );
-        let (cells, first) = *first.get_or_insert((got, volume));
-        assert_eq!(got, cells, "started at {outer} and {bore}");
-        assert!((volume - first).abs() < 1e-12, "{volume} {first}");
+        let sites = fixtures::boolean_segment_sites(BooleanOp::Subtract, &ball, &tube.body, tol());
+        let n = sites.unwrap().unwrap().1.len();
+        let turns = (0..n).flat_map(|turned| {
+            let forward: Vec<usize> = (0..n).map(|i| (i + turned) % n).collect();
+            let back = forward.iter().rev().copied().collect();
+            [forward, back]
+        });
+        for order in core::iter::once(None).chain(turns.map(Some)) {
+            join_segments_in_order(order.clone());
+            let left = op(BooleanOp::Subtract, &ball, &tube.body).body;
+            join_segments_in_order(None);
+            let volume = fixtures::pinned_volume("what is left", &left, tol()).volume;
+            let got = (
+                left.faces().count(),
+                left.edges().count(),
+                left.solids().count(),
+            );
+            let (cells, first) = *first.get_or_insert((got, volume));
+            assert_eq!(got, cells, "started at {outer} and {bore}, {order:?}");
+            assert!((volume - first).abs() < 1e-12, "{volume} {first}");
+        }
     }
 }
 
