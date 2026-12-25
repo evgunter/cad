@@ -170,7 +170,10 @@ fn the_distance_slot_is_named_and_dimensioned_for_the_setback() {
         Some(editor_core::Dimension::Length)
     );
     assert!(!SlotId::ChamferDistance.is_structural());
-    assert_eq!(SlotId::ChamferDistance.label(), "chamfer distance");
+    assert_eq!(
+        SlotId::ChamferDistance.label(profile::ReadAs::Loops),
+        "chamfer distance"
+    );
     assert!(node.expr(SlotId::Radius).is_none(), "not the fillet's slot");
     assert!(node.expr(SlotId::ChamferDistance).is_some());
 }
@@ -213,6 +216,7 @@ fn an_empty_selection_refuses_as_a_chamfer() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let err = fixture::insert_refused(&doc, Node::chamfer(cube, fixture::len(0.1), Vec::new()));
