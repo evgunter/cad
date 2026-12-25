@@ -4264,6 +4264,15 @@ fn quadric_loop_arc<T: Decide>(
     })
 }
 
+/// The curve of `he`'s edge where it gives a loop arc: one that is
+/// certified. A null edge (a pierce point's scaffolding, no length) has none.
+/// The one rule of which edges [`run_loop_arcs`] reads.
+fn arc_curve<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<&geom_brep::EdgeCurve<T>> {
+    let edge = body.get_half_edge(he)?.edge;
+    body.linked_edge(edge, EntityId::HalfEdge(he), "edge")
+        .certified()
+}
+
 /// The loop arcs of the half-edges `run` on the face `face` of
 /// `surface`: a null edge (a pierce point's scaffolding, no length)
 /// contributes none, and an edge on a carrier the surface's loops do
@@ -4285,9 +4294,8 @@ fn run_loop_arcs<T: Decide>(
         .surface;
     let mut arcs = Vec::with_capacity(run.len());
     for &he in run {
-        let edge = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge;
-        let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
-        let Some(curve) = data.certified() else {
+        body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
+        let Some(curve) = arc_curve(body, he) else {
             continue;
         };
         let arc = match (carrier, curve.carrier()) {
@@ -4641,17 +4649,12 @@ impl<T: Decide> IslandReading<T> {
         Ok(Some((q, travel)))
     }
 
-    /// The place of `he`'s arc among [`run_loop_arcs`]' of `cycle`, which
-    /// gives an edge with no certified curve none.
+    /// The place of `he`'s arc among [`run_loop_arcs`]' of `cycle`.
     fn arcs_before(body: &Body<T>, cycle: &[HalfEdgeKey], he: HalfEdgeKey) -> usize {
-        let has_arc = |&&at: &&HalfEdgeKey| {
-            body.get_half_edge(at)
-                .is_some_and(|h| body.proven_edge(h.edge).certified().is_some())
-        };
         cycle
             .iter()
             .take_while(|&&at| at != he)
-            .filter(has_arc)
+            .filter(|&&at| arc_curve(body, at).is_some())
             .count()
     }
 
@@ -5077,7 +5080,10 @@ impl<T: Decide> Thin<T> {
 /// loop's edges, its midpoint first, says which side of the loop the vertex lies on, by the side
 /// it arrives from and its parity across the loop on the way
 /// ([`IslandReading::read`]), and the face lies on the loop's left under
-/// its outward normal (S10, tier 3's check 6).
+/// its outward normal (S10, tier 3's check 6). A loop that ran the other way
+/// would read as the mirror of its piece, every ring on the wrong side; the
+/// join makes none (`boolean::join`'s `RoleLane::resolve`,
+/// [`ChordJoiner::place_piece`]).
 ///
 /// No point of the piece that was left is asked for: its whole boundary may
 /// lie on `newf`'s, as a hole's half does whose wall seam runs through the

@@ -169,3 +169,73 @@ fn a_beam_through_a_pipe_unites_and_meets_it_wherever_its_seam_stands() {
         assert!((united - sum).abs() < 1e-6, "{united} against {sum}");
     }
 }
+
+/// The sector from azimuth `from` to `to`, in degrees, over the heights `y`
+/// and the radii `r`: a wedge from the axis where `r[0]` is zero.
+fn sector([from, to]: [f64; 2], y: [f64; 2], r: [f64; 2]) -> Solid {
+    let floor = Point3::new(0.0, y[0], 0.0);
+    let sketch = sketch_from_axes(floor, Vec3::unit_x(), -Vec3::unit_z(), tol());
+    let at = |r: f64, degrees: f64| {
+        let (s, c) = degrees.to_radians().sin_cos();
+        (Point2::new(r * c, r * s), 0.0)
+    };
+    let outline = if r[0] > 0.0 {
+        vec![at(r[0], from), at(r[1], from), at(r[1], to), at(r[0], to)]
+    } else {
+        vec![at(0.0, 0.0), at(r[1], from), at(r[1], to)]
+    };
+    let made = extruded(sketch, vec![bulge_loop(outline)], y[1] - y[0], tol());
+    at_rest(&made, tol())
+}
+
+fn less(what: &str, a: &Solid, b: &Solid) -> Solid {
+    match topo::subtract(a, b, tol()) {
+        Ok(BooleanResult::Body(out)) => out.body,
+        Ok(BooleanResult::Empty) => panic!("{what}: empty"),
+        Err(refused) => panic!("{what}: {refused}"),
+    }
+}
+
+/// `wall` with a hole through it at azimuths 127 to 147 over `hole`, less a
+/// wedge from azimuth 0 to 20 over `cut`, all turned on by `turn` degrees
+/// against the seam.
+fn holed_then_cut(wall: &Solid, hole: [f64; 2], cut: [f64; 2], turn: f64) -> f64 {
+    let what = format!("turned {turn:e}");
+    let hole = sector([127.0 + turn, 147.0 + turn], hole, [0.3, 1.5]);
+    let holed = less(&what, wall, &hole);
+    let wedge = sector([turn, 20.0 + turn], cut, [0.0, 3.0]);
+    volume(&what, BooleanOp::Subtract, &holed, &wedge)
+}
+
+/// **A tool's side on a wall's seam, or a hair from it, cuts as it does
+/// clear of it**: the side's copy of the seam walls off a piece of no width,
+/// which holds none of the wall's holes. *Breaks if* such a piece is asked by
+/// a path to its own edges: each lies on the other.
+#[test]
+fn a_tools_side_on_the_seam_cuts_as_clear_of_it() {
+    let ball = [(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    let ball = at_rest(
+        &revolved_about_y(ball.to_vec(), Revolution::Full, tol()),
+        tol(),
+    );
+    let (mid, top) = ([0.6, 1.1], [1.0, 3.0]);
+    let slit = [1.3, 1.35];
+    for (what, wall, hole, cut) in [
+        ("a pipe, through the middle", pipe(0.55), slit, mid),
+        ("a pipe, open at the top", pipe(0.55), slit, top),
+        ("a cup, through the middle", cup(), slit, mid),
+        ("a rod, through the middle", rod(), slit, mid),
+        ("a ball", ball, [-0.1, 0.1], [-0.3, 0.3]),
+    ] {
+        let clear = holed_then_cut(&wall, hole, cut, 60.0);
+        // Half of a billionth of the radius, as an angle.
+        let hair = 5e-10_f64.to_degrees();
+        for turn in [0.0, hair, -hair, -20.0] {
+            let got = holed_then_cut(&wall, hole, cut, turn);
+            assert!(
+                (got - clear).abs() < 1e-6,
+                "{what}, turned {turn:e}: {got} against {clear}"
+            );
+        }
+    }
+}

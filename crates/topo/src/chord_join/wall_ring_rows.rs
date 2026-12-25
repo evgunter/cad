@@ -565,9 +565,19 @@ fn spline_island_rehome(
         .clamped_net(c.span())
         .expect("a fitted component's carrier is a spline")
         .expect("over its own span");
+    // Walked with the ball on its left, as the join walls an island off.
+    let mid = 0.5 * (c.span().0 + c.span().1);
+    let (m, travel) = (c.carrier().eval(mid), c.carrier().deriv(mid));
+    let left = Vec3::new(m.x, m.y, 0.0).cross(travel);
+    let runs_back = left.dot(geom_brep::implicit_gradient(sphere, m)) > 0.0;
     let mut rest = (*net).clone();
+    let mut cuts = cuts.to_vec();
+    if runs_back {
+        rest = rest.reversed();
+        cuts = cuts.into_iter().rev().map(|u| -u).collect();
+    }
     let mut pieces = Vec::new();
-    for &u in cuts {
+    for u in cuts {
         let (head, tail) = rest.split_at(u).unwrap();
         pieces.push(head);
         rest = tail;
@@ -654,6 +664,58 @@ fn a_spline_bounded_wall_island_decides_its_bystanders() {
     let mid = 0.5 * (c.span().0 + c.span().1);
     let moved = spline_island_rehome((&c, frame), &ball(centre, big), &[mid], &points).unwrap();
     assert_eq!(moved, [true, true, false, false], "each bystander's face");
+}
+
+/// **Bystanders in line with an island's two corners are placed by a path to
+/// a point off the middle of its edges** ([`OFF_THE_MIDDLE`]): the round loop
+/// of [`a_spline_bounded_wall_island_decides_its_bystanders`] cut in two
+/// halves, one bystander at its centre and one outside, both on the line
+/// through its corners, as the opening across a cross-drilled pipe stands to
+/// the hole. *Breaks if* only the middles are asked: a path to one runs along
+/// that line through a corner, or arrives along the edge.
+#[test]
+fn a_bystander_in_line_with_an_islands_corners_is_placed() {
+    let (centre, big) = (Point3::new(0.5, 0.0, 0.0), 0.3);
+    let (c, frame) = carried_loop(centre, big);
+    let (lo, hi) = c.span();
+    let mid = 0.5 * (lo + hi);
+    let [a, b] = [lo, mid].map(|t| c.carrier().eval(t));
+    let on = |u: f64, z: f64| Point3::new(0.5 * u.cos(), 0.5 * u.sin(), z);
+    // Level with each other, or one over the other.
+    let level = (a.z - b.z).abs() < 1e-6;
+    assert!(level || (a.y - b.y).abs() < 1e-6, "{a:?} and {b:?}");
+    let beyond = if level { on(0.95, a.z) } else { on(0.0, 0.7) };
+    let points = [on(0.0, 0.0), beyond];
+    let moved = spline_island_rehome((&c, frame), &ball(centre, big), &[mid], &points).unwrap();
+    assert_eq!(moved, [true, false], "the centre, and the point outside");
+}
+
+/// **A piece whose edges run back along one another holds no ring**
+/// ([`Thin`]): a strut up a ruling, and a chord straight back down it. A ring
+/// clear of it stays, and one on it is not decided. Where the piece that was
+/// left is as thin, either may be the sliver, and nothing is said. *Breaks if*
+/// it is asked by a path to its edges: each lies on the other.
+#[test]
+fn a_piece_that_runs_back_along_itself_holds_no_ring() {
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+    let clear = ring_at(&mut body, face, at(0.8, 0.5), &[]);
+    let on = ring_at(&mut body, face, at(0.0, 0.5), &[]);
+    let strut = ring_at(&mut body, face, at(0.0, 0.2), &[at(0.0, 0.8)]);
+    let LoopBoundary::Cycle { first } = body.get_loop(strut).unwrap().boundary else {
+        panic!("a strut is a cycle");
+    };
+    let back = body.get_half_edge(first).unwrap().next;
+    let site = MefSite::Chords {
+        he1: first,
+        he2: back,
+    };
+    let sliver = body.mef_chord(site, tol()).unwrap().face;
+    let side = |oldf, ring| wall_side(&body, (oldf, sliver), ring).unwrap();
+    assert_eq!(side(face, clear), RingSide::Out);
+    assert_eq!(side(face, on), RingSide::Undecided);
+    assert_eq!(side(sliver, clear), RingSide::Undecided);
 }
 
 /// **An island bounded by spline edges re-homes its bystanders as

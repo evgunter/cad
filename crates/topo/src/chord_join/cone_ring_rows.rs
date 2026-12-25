@@ -621,13 +621,13 @@ fn wall_off(
 }
 
 /// **A path whose reading escalates by an island's corner says nothing,
-/// and the next path re-homes the ring.** A bystander outside the lune, on
-/// the ruling a hair past its second corner: a path along that ruling reads
+/// and the next path re-homes the ring.** A bystander outside the lune, a
+/// hair off level with its second corner: the path round that parallel reads
 /// the corner's edges in the escalation band at some offset, before the path
 /// that decides is asked, and the ring stays where the oracle has it at
-/// every offset. An escalation taken for a crossing goes red. A path from
-/// inside to the island's own edge passes no corner, so the bystander
-/// inside is read once.
+/// every offset, over the corner and under it. An escalation taken for a
+/// crossing goes red. A path from inside to the island's own edge passes no
+/// corner, so the bystander inside is read once.
 #[test]
 fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
     let f = frames()[0];
@@ -662,11 +662,11 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
         );
     };
     let (h_c, az_c) = height_azimuth(f, lune.corners[1]);
-    let rho = h_c * FRAC_PI_6.tan();
     for delta in offsets_through_the_band() {
-        for h in [1.0, 2.0] {
-            let p = on_nappe(f, h, az_c - delta * h / (h_c * rho));
-            read(p, format!("offset {delta:e}, height {h}"));
+        for off in [delta, -delta] {
+            // Farther round than the corner, on the sheet.
+            let p = on_nappe(f, h_c + off * FRAC_PI_6.cos(), az_c - 0.1);
+            read(p, format!("offset {off:e}"));
         }
     }
     read(bystanders(f, &lune).0, "inside".to_owned());
