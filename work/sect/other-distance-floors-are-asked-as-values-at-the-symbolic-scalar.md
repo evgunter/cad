@@ -62,23 +62,43 @@ anything not positive as held, so there it could change an answer.
 Closes when each is read, and is decided as a bound or says at its site why
 it asks.
 
-**Closed: each is read.** Beside each, what its zero says:
+**Closed: each is read.** Two marks answer it. A bound (`Margin::hull_bound`)
+asks for no proof, and may leave undecided what the value decides over a box.
+A zero taken as read (`Margin::zero_as_read`) asks for none where the number
+reads the zero, and asks an undecided margin in full, so its answer and its
+record are the value's.
 
-- `spans_apart`, `clears`, `one_side_along`: nothing, and the next reading
-  answers. Decided as bounds.
-- `FoldBinds`: nothing, and the cover is read. Decided as a bound.
-- `definitely_positive`: it takes a bound alone now. Its other caller, the
-  meetings ahead along a line in `stands.rs`, proposes no candidate at a
-  zero.
-- `holds_points`: a zero holds the point, by the number over the whole box,
-  so it is asked as a bound first. An undecided reading holds the point too,
-  so there a proof could change the answer, and it is asked as a value.
+- `spans_apart`: a bound, its record dropped where it does not part the two.
+- `one_side_along`: a bound, inside the seal of its path's clearance.
+- `clears`, the meetings across a face in `stands.rs`, and whoever else asks
+  through `definitely_positive`: a zero taken as read. An escalation left
+  there would have a drive split the box.
+- `FoldBinds`: a zero taken as read.
+- `holds_points`: a zero taken as read. An undecided reading holds the point
+  too, so there a proof could change the answer, and it is asked in full.
 - `passes`: its zero is the answer, that the point is on the carrier, so it
-  is a value and stays one. `on_carrier.rs` says so.
+  is a value and stays one.
 
 **The other 35 s of the two arcs were two more floors of the same kind**, in
-the reading of the crossing that is found: the floor of the gap over its
-window (`EdgePairPose::Closest`), and the conditions under which a piece of
-the window recedes (`PairWindowRead`). Both are read for a positive sign
-alone, and are decided as bounds. The two arcs then take 1.8 s, in the build
+the reading of the crossing that is found. The floor of the gap over its
+window (`EdgePairPose::Closest`) is a zero taken as read, since a refusal
+quotes its undecided reading. The conditions under which a piece of the
+window recedes (`PairWindowRead`) are bounds: at a touch one is a true zero
+that rounding leaves undecided over no box at all. An undecided one is off
+the record (`k_stats::proved`). The two arcs then take 1.0 s, in the build
 that took 33 s with `spans_apart` alone marked.
+
+**Of the same shape, and marked with a zero taken as read**, none timed but
+the first (98 ms as a value and 25 µs as a bound, by the review of this
+change):
+
+- `EdgePairPose::Clear` (`curve_pair/pose.rs`), the polish's clearance;
+- `PairWalkRead::{Clear, FootClear, Piece}` (`curve_pair/walk.rs`, `surely`);
+- `SeparatingRead::Gap` (`separating.rs`);
+- `ShellRead::MovedWallsApart` (`shell.rs`);
+- `CarrierTouchRead::{PieceOffAxis, PieceClear}` (`boolean/carrier_touch.rs`);
+- `SolidPointRead::PastEveryReach` (`solid_contain.rs`).
+
+**Left as they are**: the two readings in `ring_path.rs` that hand an
+undecided one on, and `CarrierRead::PieceClearBy` (`geom`), which takes most
+of the two arcs' last second and is undecided there both ways.
