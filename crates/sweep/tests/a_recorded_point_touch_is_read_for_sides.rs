@@ -249,7 +249,8 @@ fn seats(body: &Body<f64>) -> ContactRecords {
 /// A slab 10 wide and 1 thick, and a beam's end seated on it: at rest, or an
 /// I-profile whose head and foot are both seated on it and whose web runs
 /// through it. No vertex is inside either solid and no edge pierces a face:
-/// only the sides where the seats end say that the web is in the slab.
+/// only the sides where the seats end say that the web is in the slab. So
+/// too for a room that the slab fills to the ceiling, going on into a wall.
 #[test]
 fn a_confirmed_seat_does_not_answer_for_the_web_through_it() {
     let slab = prism(
@@ -280,45 +281,33 @@ fn a_confirmed_seat_does_not_answer_for_the_web_through_it() {
     for (door, found) in read(&seated, records) {
         assert!(found.is_empty(), "a seated beam, at the {door}: {found:?}");
     }
-    // The same beam cut out of a block, so that its seats face against
-    // their planes' own normals.
+    // A room in a block, the slab its full height and going on into the
+    // block past its walls. The room's faces are against their planes'
+    // own normals.
     let block = prism(
-        &[(0.0, -1.0), (2.0, -1.0), (2.0, 2.0), (0.0, 2.0)],
+        &[(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)],
+        (-9.0, 9.0),
+    );
+    let room = prism(
+        &[(0.0, 0.0), (8.0, 0.0), (8.0, 1.0), (0.0, 1.0)],
         (0.0, 2.0),
     );
-    let side = |x: (f64, f64)| {
-        let outline = [(x.0, 0.0), (x.1, 0.0), (x.1, 1.0), (x.0, 1.0)];
-        prism(&outline, (-1.0, 3.0))
-    };
-    let cut = [side((-1.0, 0.5)), side((1.5, 3.0))]
-        .iter()
-        .fold(block, |body, tool| {
-            finished(Body::clone(
-                &topo::subtract(&body, tool, tol())
-                    .unwrap()
-                    .body()
-                    .unwrap()
-                    .body,
-            ))
-        });
-    assert!(
-        cut.faces().any(|(_, face)| !face.sense.same_sense()),
-        "a cut face against its plane's normal"
-    );
-    let beams = [("drawn", prism(&web, (0.0, 2.0))), ("cut", cut)];
-    for (what, beam) in beams {
+    let room = finished(hollow(&block, &room));
+    let against = |body: &Body<f64>| body.faces().any(|(_, f)| !f.sense.same_sense());
+    assert!(against(&room), "a face against its plane's normal");
+    let beams = [
+        ("a web", 4, prism(&web, (0.0, 2.0))),
+        ("a room's wall", 2, room),
+    ];
+    for (what, count, beam) in beams {
         let through = two(&slab, &beam);
         let records = seats(&through);
-        assert_eq!(
-            records.rows().len(),
-            4,
-            "{what}: the head's two seats and the foot's"
-        );
+        assert_eq!(records.rows().len(), count, "{what}: its seats");
         let [(_, census), _] = read(&through, records);
         let named = |e: &ValidationError| matches!(e, ValidationError::TouchInterference { .. });
         assert!(
             census.iter().any(named),
-            "{what}: a web through the slab: {census:?}"
+            "{what} through the slab: {census:?}"
         );
     }
 }
