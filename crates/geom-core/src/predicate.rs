@@ -1325,7 +1325,7 @@ pub struct HullBound(());
 mod arm_ends;
 pub use arm_ends::ArmEnds;
 mod held;
-pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms, HeldUpperBound};
+pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
@@ -1345,6 +1345,8 @@ enum EndTerm {
     Bare { lo: f64, hi: f64 },
     /// The reading less a quantity between two `f64` bounds.
     Less { lo: f64, hi: f64 },
+    /// A distance read at one point, for every point within `reach` of it.
+    Within { reach: f64 },
     /// The reading levered at an arm between two `f64` bounds.
     Scale { lo: f64, hi: f64 },
     /// [`EndTerm::Bare`]'s quantity with an identity attached: the reading
@@ -1468,8 +1470,8 @@ fn seen(read: &Result<Decided, Indeterminate>) -> MarginDiag {
 }
 
 /// **The mark of a margin whose reading is an upper bound on a magnitude**
-/// ([`Margin::upper_bound`]), held in `T`: its two ends are zero and the
-/// reading.
+/// ([`Margin::upper_bound`]), computed as a [`Held`] number: its two ends
+/// are zero and the reading.
 #[derive(Debug, Clone, Copy)]
 pub struct UpperBound(());
 
@@ -1577,6 +1579,12 @@ mod sealed {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
+                EndTerm::Within { reach } => {
+                    Self::less(reading, (-reach, reach), against).map_err(|e| Indeterminate {
+                        margin: e.margin.floored(),
+                        ..e
+                    })
+                }
                 EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), against),
                 // A point scalar holds no hull, and no identity with it.
                 EndTerm::Identity { lo, hi } => match T::WITNESS {
@@ -1636,8 +1644,9 @@ impl<T: Decide> Margin<T, UpperBound> {
 
 /// What the second parameter of a [`Margin`] read for its sign may be:
 /// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], the
-/// [`TwoEnds`] of a bounded quantity, an [`UpperBound`], or the terms of
-/// one made from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`], [`HeldUpperBound`]).
+/// [`TwoEnds`] of a bounded quantity, or the terms of a margin made from
+/// [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`], [`UpperBound`],
+/// [`HeldLowerBound`]).
 /// Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
@@ -1917,21 +1926,13 @@ impl<T: crate::real::Real> Margin<T> {
         }
     }
 
-    /// **This margin, whose reading is an upper bound on a magnitude**:
-    /// [`Margin::at_most`] of a bound held in `T`. A `Zero` that the scalar
-    /// proves of the reading is kept, and a reading past the band is
-    /// undecided between zero and it.
-    ///
-    /// Where the distance can also be measured at one place, the two are
-    /// decided together ([`crate::k_stats::decide_measured`]).
-    ///
-    /// *Not yet* DL5.2's: a bound is an `f64`, and this door is only for
-    /// check 4's envelope while it is formed in `T`
-    /// (`work/scalar/projected-hull-bounds-are-operands-of-t-arithmetic.md`).
-    pub fn upper_bound(self) -> Margin<T, UpperBound> {
+    /// **This distance, read at one point, for every point within `reach`
+    /// of it**: [`Margin::less_between`] of the reach each way, its refusal
+    /// said from zero up, since no distance is negative.
+    pub fn within(self, reach: f64) -> Margin<T, TwoEnds> {
         Margin {
             reading: self.reading,
-            terms: UpperBound(()),
+            terms: TwoEnds(EndTerm::Within { reach }),
         }
     }
 
@@ -3286,6 +3287,25 @@ impl MarginDiag {
     pub(crate) fn hull(self, other: Self) -> Option<Self> {
         let ((lo0, hi0), (lo1, hi1)) = (self.ends()?, other.ends()?);
         Some(Self::enclosure(lo0.min(lo1), hi0.max(hi1)))
+    }
+
+    /// **The ends of a number that this reading is a lower bound on**: from
+    /// the reading's lower end up without end, poisoned where it was.
+    pub(crate) fn open_above(self) -> Self {
+        self.hull(Self::value(f64::INFINITY))
+            .unwrap_or(Self::INVALID)
+    }
+
+    /// **The ends of a distance that this reading is of**: none of it is
+    /// below zero. A reading wholly below is no distance's, and stays.
+    pub(crate) fn floored(mut self) -> Self {
+        if let Reading::Enclosure { lo, hi, .. } = &mut self.0
+            && *lo < 0.0
+            && *hi >= 0.0
+        {
+            *lo = 0.0;
+        }
+        self
     }
 
     /// Whether `sign` is a verdict classification can have reached on this

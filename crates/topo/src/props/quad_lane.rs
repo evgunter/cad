@@ -833,10 +833,10 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 });
             };
             let (t0, t1) = cache.params();
-            let env = iv(cache.certificate().envelope);
+            let env = Interval::point(cache.certificate().envelope);
             let le = certified_edge(le);
             let carrier_length = length_bound(&le)?;
-            ribbon = ribbon + Interval::point(env.mag()) * Interval::point(carrier_length);
+            ribbon = ribbon + env * Interval::point(carrier_length);
             // The lane reads a harmonic image channel by channel, and a
             // projected one through its carrier in the chart's frame. A
             // fitted or focal-section image has neither on an analytic
@@ -1400,7 +1400,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         // Metric boundary length bound + the map-residual defect.
         let (t0, t1) = cache.params();
         let len = carrier_metric_length(&le.carrier, t0, t1)?;
-        let envelope = Interval::from_certified(cache.certificate().envelope).mag();
+        let envelope = cache.certificate().envelope;
         perimeter += len;
         boundary_defect += len * envelope;
         envelopes.insert(*he, envelope);
@@ -1984,12 +1984,12 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
 /// envelope, a fit's as a stated net's. A fit's envelope bounds how far
 /// another admissible fit could lie from it (DL5.2), so the chord reads
 /// for every one.
-fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> T {
+fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> f64 {
     #[cfg(test)]
     if matches!(cache.pcurve(), Pcurve::Fitted(_))
         && crate::fit_mutants::quad_fit_envelope_dropped()
     {
-        return T::zero();
+        return 0.0;
     }
     cache.certificate().envelope
 }
@@ -2266,7 +2266,7 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
             b,
             piece,
             forward: le.forward,
-            env: ring(chord_envelope(cache)),
+            env: Interval::point(chord_envelope(cache)),
         });
     }
     // **A joint is one shared vertex, or a step along a collapsed side.**

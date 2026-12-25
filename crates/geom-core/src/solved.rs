@@ -170,7 +170,7 @@ pub fn decide_reaching<T: Decide, N: Names>(
 
 /// **A distance decided out to every candidate**, where the value it was
 /// read at has others: one decision over `length` less `reach` and
-/// `length` and `reach` together ([`Margin::less_between`]), `reach` how
+/// `length` and `reach` together ([`Margin::within`]), `reach` how
 /// far along another admissible candidate could lie. A `Zero` holds of the
 /// farthest candidate and a `Positive` of the nearest, so either is every
 /// candidate's. `None` is a value that is one stated number (a closed
@@ -188,9 +188,7 @@ pub fn decide_lengthened<T: Decide, N: Names>(
 ) -> Result<Decided, N::Escalation> {
     match reach {
         None => crate::k_stats::decide_reported(row, length, band),
-        Some(reach) => {
-            crate::k_stats::decide_reported(row, length.less_between(-reach, reach), band)
-        }
+        Some(reach) => crate::k_stats::decide_reported(row, length.within(reach), band),
     }
 }
 

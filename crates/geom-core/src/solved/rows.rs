@@ -7,9 +7,10 @@ use super::{
     Checked, Unadmitted, Unreached, decide_admit, decide_lengthened, decide_reaching,
     decide_reaching_signed,
 };
+use crate::real::Real as _;
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
-use crate::{Band, Interval, Margin, Sign, Tol};
+use crate::{Band, Decide, ErrorTextReading, Interval, Margin, Sign, Tol};
 
 crate::decisions! {
     /// What this file's rows decide.
@@ -177,6 +178,44 @@ fn a_lengthened_distance_is_past_only_at_the_nearest_candidate() {
     assert!(read(0.25 * zero, Some(2.0 * escalate)).is_err());
     assert!(read(1.5 * escalate, Some(escalate)).is_err());
     assert_eq!(read(1.5 * escalate, None), Ok(Sign::Positive));
+}
+
+/// **An undecided distance is said from zero up**, however far its reach
+/// passes it: no candidate stands at a negative distance. Red where the
+/// nearer end is the length less the reach unfloored.
+#[test]
+fn an_undecided_distance_is_never_said_to_be_negative() {
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        let escalate = band().escalate();
+        for (length, reach, nearest) in [
+            (0.25 * escalate, 3.0 * escalate, 0.0),
+            (0.0, 3.0 * escalate, 0.0),
+            (1.5 * escalate, escalate, 0.5 * escalate),
+        ] {
+            let refused = decide_lengthened(
+                SolvedAsked::SolvedRow,
+                Margin::of(at(length)),
+                Some(reach),
+                band(),
+            )
+            .map(|d| d.sign)
+            .map_err(|e| e.erased())
+            .expect_err("the candidates do not agree");
+            println!("{refused}");
+            let ErrorTextReading::Enclosure { lo, hi } =
+                refused.margin.diagnostic_f64_for_error_text()
+            else {
+                panic!("two ends: {refused:?}");
+            };
+            assert!(
+                (lo - nearest).abs() <= 1e-6 * escalate && lo >= 0.0,
+                "{length:e} within {reach:e}: said from {lo:e}"
+            );
+            assert!((hi - (length + reach)).abs() <= 1e-6 * escalate, "{hi:e}");
+        }
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
 }
 
 /// **A signed length is decided where both bounds agree**: a sign at
