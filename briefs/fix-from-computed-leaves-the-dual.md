@@ -16,12 +16,12 @@ The review: `briefs/reports/review-pr-11126.md` (APPROVE-WITH-FIXES, no MAJOR). 
 ## Taken as a question
 
 - **`dual-doors-only-through-the-record.sh` does not see `Self::still(..)` inside a generic impl for `Dual`** (style, Q2). If the gate can see it in a few lines of its reader, add it here with a fixture, and list `curve_face/store.rs`. If not, file a row on SCALAR's slate at P3.
+- **`on_carrier.rs` `at_a_point`** (style, Q2): at a circle's axis the foot's parameter is chosen, so the gap read there has the rate of the choice, and a comment asks readers not to take it. Does any reader take a foot's gap at `T` further than a decision? If one does, that is a wrong tangent, and it comes to me. If none does, file a row at P3: the gap at a chosen parameter could answer at `T::Value`, so that the type says it. Nothing is changed here.
 
 ## Not taken
 
 - `T::from_computed` and `T::Value::from_computed` as two spellings (Q1): the shorter is the one in use, and the type says what comes out.
 - `rows`' two closures of one type (Q7): a swap reds the table.
-- `at_a_point`'s rate held by a comment (Q2): PR 11077 and the witness unit took its kind of reader away. If a reader of the rate is left, it is a finding of its own.
 
 ## Runs
 
