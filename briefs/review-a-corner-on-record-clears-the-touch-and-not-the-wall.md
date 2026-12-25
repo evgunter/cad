@@ -4,7 +4,7 @@ Common brief: `briefs/reviewer-common.md`. Tier: single, FULL. The PR number, th
 
 ## What it does
 
-The census's backstop (`census.rs`, `backstop_face_proximity`, arm 1) reads the pairs of faces of two solids that no exact sweep takes. A pair with a planar side was passed over whole as soon as one vertex of the other face was on record against the plane. So a wall that left its recorded foot and came back through the plate, or touched it a second time, was called sound. That shortcut is gone. In its place, where something of the wall `W` is on record on the planar face `F`, `census/stands_on.rs` asks whether `W` stands on the outward side of `F`'s plane `P` and touches it on record and nowhere else (`touches_as_recorded`):
+The census's backstop (`census.rs`, `backstop_face_proximity`, arm 1) reads the pairs of faces of two solids that no exact sweep takes. A pair with a planar side was passed over whole as soon as one vertex of the other face was on record against the plane. So a wall that left its recorded foot and came back through the plate, or touched it a second time, was called sound. That shortcut is gone. In its place, where something of the wall `W` is on record on the planar face `F`, or `W` shares an edge with a face of a confirmed seat on it, `census/stands_on.rs` asks whether `W` stands on the outward side of `F`'s plane `P` and touches it on record and nowhere else (`touches_as_recorded`):
 
 - `W` is compact, so each connected part of it within the band of `P` holds a least point of the height, on `W`'s boundary or at a critical point of its carrier;
 - the boundary: every edge's least height is decided above `P`, or on record (a vertex, an edge, or an edge of a seat);
@@ -27,6 +27,8 @@ Anything else refuses as before (`Undecidable::MayOverlap`). With it go the corn
 8. **Time.** Up to 4,096 cells for each spline edge and face, in every pair with something on record. A lofted body on 1 to 40 legs, a net of 50 by 50, a wall that comes within a few ε of the plate and never touches it. Beside the whole of `validate_pseudomanifold`, before and after.
 9. **`Interval`, `Dual` and `Sym`.** The reading at a box, and at a dual the base's answer.
 10. **PR 11106's rows** that recorded corners and joints beside a seat, and now do not. Does the record that an operation *writes* still hold more than is asked, and is anything read by it later (a blend that carries contacts, a second operation)?
+
+11. **Answers that three changed rows now pin**, each a statement about sound bodies: what stands on a *found* seat is cleared at every pose of `census.rs`'s `decided_meeting_rows`, a post over the block's edge among them (its test helper `stands` reads the wall by its corners, "every wall here is straight up its height"); two bars at rest across each other, a round end of one flush with the other, record their seat; where a round wall comes to the other's side at a point of its rim, the seat is found and not recorded. Is each true of the body, or only of the reading? Is the helper a second spelling of the rule that it checks, so that both could be wrong together?
 
 ## Style
 
