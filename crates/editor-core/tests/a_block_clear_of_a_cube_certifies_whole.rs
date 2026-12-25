@@ -341,3 +341,40 @@ fn probe_the_halves_alone() {
         certified_of(&format!("half, over {lo}..{hi}"), &r, 8);
     }
 }
+
+/// `outline` a metre high, and a block over `x` and `y` whose underside
+/// slides through the plane of the other's top.
+fn beside_at(outline: &[(f64, f64)], [x, y]: [(f64, f64); 2], heights: (f64, f64)) -> Recorder {
+    let mut r = Recorder::new();
+    let low = solid(&mut r, LoopProgram::polygon(outline.to_vec()).unwrap(), 1.0, [0.0; 3], None);
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let under = slides(&mut r, heights, eps);
+    let block = LoopProgram::polygon_expr([
+        [len(x.0), under.clone()],
+        [len(x.1), under],
+        [len(x.1), len(2.0)],
+        [len(x.0), len(2.0)],
+    ]);
+    // Turned a quarter about `x`, it is extruded to -y.
+    let block = solid(&mut r, block, y.1 - y.0, [0.0, y.1, 0.0], Some(4));
+    fused(&mut r, [low, block], false);
+    r
+}
+
+/// Blocks beside a solid by centimetres, wherever they stand along it.
+#[test]
+fn probe_where_the_block_stands() {
+    let half = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)];
+    let ell = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.4, 0.4), (0.4, 1.0), (0.0, 1.0)];
+    for heights in [(-60.0, 60.0), (4.0, 6.0), (-0.5, 0.5), (11.0, 60.0)] {
+        for (what, outline, at) in [
+            ("the row's place", &half[..], [(0.7, 0.95), (0.75, 0.95)]),
+            ("half, 0.027 off", &half[..], [(0.34, 0.476), (0.698, 0.969)]),
+            ("half, 0.14 off", &half[..], [(0.3, 0.5), (0.9, 0.95)]),
+            ("notch, 0.05 off", &ell[..], [(0.45, 0.8), (0.45, 0.8)]),
+            ("notch, 0.3 off", &ell[..], [(0.7, 0.9), (0.7, 0.9)]),
+        ] {
+            certified_of(&format!("place {what} {heights:?}"), &beside_at(outline, at, heights), 8);
+        }
+    }
+}
