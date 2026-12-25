@@ -296,7 +296,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotInDocument, Members, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotInDocument, NotAsked, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -309,6 +309,14 @@ fn node_standing_display_names_its_content_and_no_door() {
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
+        ),
+        (
+            NodeStanding::NotAsked { node },
+            vec![
+                "node 000000000006",
+                "not asked for",
+                "evaluate the whole document",
+            ],
         ),
         (
             NodeStanding::Members { node },

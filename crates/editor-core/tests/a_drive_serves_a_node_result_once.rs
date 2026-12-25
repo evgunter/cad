@@ -598,15 +598,16 @@ fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
 /// **A door's census is run by a reader in every leaf**: two leaves on
 /// one store, the root box and its half along `h`, the second's
 /// subtract (a new key: it reads `h`) logging what a leaf with no store
-/// logs. The census runs in its first reader's frame (`product::Census`),
-/// so a door served to the second leaf with its census run by the
-/// first's reader would hand the second's subtract a verdict it did not
-/// decide (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+/// logs, and leaving the symbolic record it leaves. Every reader logs
+/// what a door's census decided (`product::Census`), and its symbolic
+/// record is still its first reader's alone, which is why the store
+/// keeps such a door out
+/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
 ///
 /// Mutant: the store serving and publishing a value that carries a
 /// census, and a node that reads one (`Carry::touches_census` taken out
 /// of `eval_node_in` and `eval_node`), leaves the second leaf's subtract
-/// without the census's verdict rows.
+/// a record without what the census counted.
 #[test]
 fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let tol = Tol::witness();
@@ -636,11 +637,17 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
                 .collect();
             panic!("the cut builds: {failed:?}")
         });
-        (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
+        (
+            v.verdicts.clone(),
+            v.escalations.clone(),
+            v.marks.clone(),
+            v.sym.clone(),
+        )
     };
     assert!(!log(&first).0.is_empty(), "the cut decided");
     let second = in_session(&shared, &|| store.serve(&doc, &half, tol));
-    let fresh = in_session(&table(), &|| {
+    // On the leaves' own table, since a record names its rows by it.
+    let fresh = in_session(&shared, &|| {
         evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
     });
     assert!(

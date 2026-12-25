@@ -1,0 +1,31 @@
+---
+id: main-red-two-kernel-rows-cost-over-one-second-in-the-fast-set
+kind: issue
+title: Main red (cost gate): two kernel fast-set rows cost over 1 s alone, in loop_winding and geom-brep's contact
+status: open
+opened: 2026-12-24
+priority: P1
+cost: E
+---
+
+
+## What
+
+The hosted `test (kernel)` of PR 10809 (job 159757506437, 2026-12-24, head
+`02c9c145e8`, main merged at 22:48Z) fails its cost gate on two rows that
+the PR's diff does not touch. The bar is 1.0 s for any fast-set row, and the
+runner read 1.000x the median one:
+
+| row | alone | in the parallel pass |
+|---|---|---|
+| `topo` `loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges` | 1.614 s | 2.401 s |
+| `geom-brep` `contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round` | 1.009 s | 1.770 s |
+
+The PR's run of an hour before, on an older main, did not have them. The
+merge that brought either was not looked for. The second is at the bar, so
+it can pass on a faster runner. Until they are cheaper or on the slow list,
+they can turn any kernel PR's gate red.
+
+## Done when
+
+Each is under the bar, or on the slow list in `.config/nextest.toml`.

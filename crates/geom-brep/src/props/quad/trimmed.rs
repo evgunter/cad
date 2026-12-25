@@ -524,27 +524,114 @@ enum PieceRefusal {
     Malformed,
 }
 
-/// **The round's cuts of an image**: the `m − 1` interior `m`ths of its
-/// domain, a cut within [`algebra::grid_clearance`] of an interior knot
-/// moved onto the nearest one, so no sliver span carries the insertion's
-/// rounding. The image's own knots are no cuts: the same curve stored
-/// with more of them has the same pieces, but for a cut moved within that
-/// clearance (`docs/DESIGN.md` `[tolerance.measure]`: what a measurement
-/// spends never follows how finely a trim curve was fitted).
-fn image_cuts(kv: &KnotVector, m: usize) -> Vec<f64> {
+/// **The round's cuts of an image**: `m − 1` of them, one in each cell
+/// about an interior `m`th of its domain, placed by how the image runs
+/// there. A cut stands on the `m`th itself, or on an interior knot within
+/// [`algebra::grid_clearance`] of it, so no sliver span carries the
+/// insertion's rounding; and it moves onto a corner in its cell that turns
+/// the image at least as much as the rest of the cell does
+/// ([`leading_corners`]). A piece that runs through a corner has a lune as
+/// large as the corner is sharp, and one that ends there has none for it.
+///
+/// Any cuts are sound, and the count is the round's alone, so what a
+/// measurement spends never follows how finely a trim curve was fitted
+/// (`docs/DESIGN.md` `[tolerance.measure]`). The image's own knots are no
+/// cuts: where the curve turns smoothly, storing it with more of them moves
+/// a cut within that clearance and no further. A fine fit by chords turns a
+/// little at each of its knots, and none of them leads a cell that holds
+/// three alike; once the cells are as short as the chords one may, and the
+/// cuts stand on the fit's own corners.
+fn image_cuts(img: &TrimPiece, m: usize) -> Vec<f64> {
+    let kv = &img.knots;
     let (lo, hi) = kv.domain();
     let knots: Vec<f64> = kv.interior_knots().map(|(k, _)| k).collect();
     let clearance = algebra::grid_clearance(lo, hi, m);
-    algebra::range_grid_points(lo, hi, m, &[])
+    let grid = algebra::range_grid_points(lo, hi, m, &[]);
+    let corners = leading_corners(img, &grid, clearance);
+    grid.into_iter()
+        .zip(corners)
+        .map(|(t, corner)| {
+            corner.unwrap_or_else(|| {
+                let after = knots.partition_point(|k| *k < t);
+                knots[after.saturating_sub(1)..(after + 1).min(knots.len())]
+                    .iter()
+                    .copied()
+                    .min_by(|a, b| (a - t).abs().total_cmp(&(b - t).abs()))
+                    .filter(|k| (k - t).abs() <= clearance)
+                    .unwrap_or(t)
+            })
+        })
+        .collect()
+}
+
+/// How far the direction turns from `s` to `t`, `0` straight on, `1` at a
+/// right angle and `2` straight back: `1 − cos/(|sin| + |cos|)`, which
+/// rises with the angle and is the angle itself to first order. `0` where
+/// a leg has no length.
+fn turning(s: (f64, f64), t: (f64, f64)) -> f64 {
+    let sin = (s.0 * t.1 - s.1 * t.0).abs();
+    let cos = s.0 * t.0 + s.1 * t.1;
+    let whole = sin + cos.abs();
+    if whole == 0.0 {
+        0.0
+    } else if cos > 0.0 {
+        sin / whole
+    } else {
+        1.0 - cos / whole
+    }
+}
+
+/// For each of the ascending cuts `grid`, **the corner that leads its
+/// cell**: the interior knot of multiplicity `degree` whose control point
+/// turns the polygon at least as much as the image turns in the rest of
+/// the cell. `None` where no knot does, and the first of two alike.
+///
+/// A cell runs halfway to the cuts beside it, and the first and the last
+/// to the domain's ends, less `clearance` there. A corner turns the image
+/// at its knot. Any other control point's turn is spread evenly over the
+/// knots under it, as a quadratic's is, so a knot that joins two smooth
+/// arcs has their turning beside its own, which is rounding. On a straight
+/// run nothing else turns, and a corner of rounding's size may lead: the
+/// pieces either side of it are as straight. The turns are read off the
+/// brackets' middles in chart coordinates: they choose where to cut, and
+/// prove nothing.
+fn leading_corners(img: &TrimPiece, grid: &[f64], clearance: f64) -> Vec<Option<f64>> {
+    let kv = &img.knots;
+    let (p, knots) = (kv.degree(), kv.knots());
+    let (lo, hi) = kv.domain();
+    let walls: Vec<f64> = grid
+        .windows(2)
+        .map(|w| geom::mid_param(w[0], w[1]))
+        .collect();
+    let cell_of = |at: f64| walls.partition_point(|w| *w <= at);
+    // Per cell: the turning in it, and its sharpest corner's (turn, knot).
+    let mut cells = vec![(0.0f64, None::<(f64, f64)>); grid.len()];
+    for (i, w) in img.control.windows(3).enumerate() {
+        let [a, b, c] = [vertex(w[0]), vertex(w[1]), vertex(w[2])];
+        let turn = turning((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
+        // The knots under the control point `i + 1`: all one where it
+        // stands at a corner.
+        let (from, to) = (knots[i + 2], knots[i + 1 + p]);
+        if to > from {
+            for k in cell_of(from)..(cell_of(to) + 1).min(grid.len()) {
+                let start = if k == 0 { from } else { from.max(walls[k - 1]) };
+                let end = walls.get(k).map_or(to, |w| to.min(*w));
+                cells[k].0 += turn * ((end - start) / (to - from));
+            }
+        } else if let Some(cell) = cells.get_mut(cell_of(from)) {
+            cell.0 += turn;
+            let inside = from - lo > clearance && hi - from > clearance;
+            if inside && cell.1.is_none_or(|(sharpest, _)| turn > sharpest) {
+                cell.1 = Some((turn, from));
+            }
+        }
+    }
+    cells
         .into_iter()
-        .map(|t| {
-            let after = knots.partition_point(|k| *k < t);
-            knots[after.saturating_sub(1)..(after + 1).min(knots.len())]
-                .iter()
-                .copied()
-                .min_by(|a, b| (a - t).abs().total_cmp(&(b - t).abs()))
-                .filter(|k| (k - t).abs() <= clearance)
-                .unwrap_or(t)
+        .map(|(turning, sharpest)| {
+            sharpest
+                .filter(|(turn, _)| *turn > 0.0 && 2.0 * turn >= turning)
+                .map(|(_, at)| at)
         })
         .collect()
 }
@@ -572,7 +659,7 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
     if constant_weight(&img.weights).is_none() {
         return Err(PieceRefusal::Rational);
     }
-    let cuts = image_cuts(kv, m);
+    let cuts = image_cuts(img, m);
     // A constant weight makes the chart net its own polynomial form, so
     // each axis refines as a channel in the certification ring.
     //
@@ -3758,6 +3845,8 @@ fn climb_area(
 }
 
 #[cfg(test)]
+mod corner_rows;
+#[cfg(test)]
 mod lune_winding_fuzz;
 
 #[cfg(test)]
@@ -5745,7 +5834,7 @@ mod tests {
     }
 
     /// A clamped knot vector of degree `p` on `[0, 1]` with `interior`.
-    fn clamped(p: usize, interior: &[f64]) -> Vec<f64> {
+    pub(super) fn clamped(p: usize, interior: &[f64]) -> Vec<f64> {
         let mut k = vec![0.0; p + 1];
         k.extend_from_slice(interior);
         k.extend(std::iter::repeat_n(1.0, p + 1));
@@ -6246,7 +6335,7 @@ mod tests {
     /// The Bézier arc through `points` stored on `interior` more knots,
     /// evenly spaced: the same curve, its control points the arc's
     /// blossom at each run of `p` knots, bracketed.
-    fn stored_with_knots(points: &[(f64, f64)], interior: usize) -> TrimChord {
+    pub(super) fn stored_with_knots(points: &[(f64, f64)], interior: usize) -> TrimChord {
         let p = points.len() - 1;
         let knots = clamped(
             p,
@@ -6530,7 +6619,7 @@ mod tests {
                 .collect();
             let img = TrimPiece::new(kv.clone(), control.clone(), vec![1.0; n]).unwrap();
             let pieces = image_pieces(&img, m).unwrap();
-            let add: Vec<f64> = image_cuts(&kv, m)
+            let add: Vec<f64> = image_cuts(&img, m)
                 .iter()
                 .flat_map(|b| {
                     let have = kv.multiplicity_of(*b).map_or(0, |(m, _)| m);
@@ -6604,7 +6693,6 @@ mod tests {
         let near = 0.25 + 0.5 * step;
         let interior = [0.25 - 0.75 * step, near, 0.6];
         let kv = KnotVector::clamped(clamped(1, &interior), 1).unwrap();
-        assert_eq!(image_cuts(&kv, 4), [near, 0.5, 0.75]);
         let img = TrimPiece::new(
             kv.clone(),
             kv.knots()[1..=5]
@@ -6614,6 +6702,7 @@ mod tests {
             vec![1.0; 5],
         )
         .unwrap();
+        assert_eq!(image_cuts(&img, 4), [near, 0.5, 0.75]);
         let pieces = image_pieces(&img, 4).unwrap();
         assert_eq!(
             pieces.iter().map(|p| p.len()).collect::<Vec<_>>(),
