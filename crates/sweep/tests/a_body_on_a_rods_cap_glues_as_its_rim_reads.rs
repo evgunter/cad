@@ -575,27 +575,22 @@ fn the_balls_seam_is_read_against_the_wall_once() {
     }
 }
 
-/// **A rod and what stands on its cap leave nothing open at their junction**, at
-/// `f64` and over a box of the rod's length, in both orders: a half ball and a
-/// bell, and a quarter turn of each. The glue holds that the two walls meet at
-/// the rim alone, so no edge beside it, curved or straight, is asked how near the
-/// other wall it runs, and an edge that leaves the rim leaves to its own wall's
-/// side. Red where the pose is not asked, where only an edge's own wall's
-/// junction says how it leaves (the flat sides of the quarter turns), or where a
-/// straight edge is read against the bell's torus.
+/// **A rod and what stands on its cap leave nothing open**, at `f64` and over a
+/// box of the rod's length, in both orders: a half ball and a bell, and a
+/// quarter turn of each. The glue holds that the two walls meet at the rim
+/// alone, so no edge beside it, curved or straight, is asked how near the other
+/// wall it runs, and an edge that leaves the rim leaves to its own wall's side.
+/// Red where the pose is not asked, where only an edge's own wall's junction
+/// says how it leaves (the flat sides of the quarter turns), or where a straight
+/// edge is read against the bell's torus.
 ///
-/// Over a box the rays that check the half ball's union still leave readings of
-/// their own (`RAYS`), where a ray's crossing is placed in a wall's region. None
-/// is asked at the junction, and `f64` leaves none.
+/// The rays that check the result leave nothing either. Some run through the
+/// point where the rim closes on itself, which the box leaves undecided and
+/// each reads as two crossings of one point, both farther than the one it
+/// answers by. Red where a ray keeps what stood open past its answer, or puts
+/// the order of those two on the record.
 #[test]
-fn a_rod_and_what_stands_on_its_cap_leave_nothing_open_at_their_junction() {
-    const RAYS: [&str; 5] = [
-        "geom_brep::EndRunRead::At",
-        "geom_brep::EndRunRead::Off",
-        "geom_brep::SpanRead::EndChord",
-        "geom_brep::WindowRead::Gap",
-        "topo::SphereRegionRead::Order",
-    ];
+fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
     fn hold<T: topo::AtRestPolicy + geom_core::Bounds>(lane: &str, deep: T) {
         let tol = Tol::witness();
         let k = T::from_f64;
@@ -637,10 +632,7 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open_at_their_junction() {
                 let bracket = geom_core::k_stats::Bracket::open();
                 let built = topo::union(a, b, tol);
                 let open = bracket.finish().escalations;
-                let mut open: Vec<_> = open.iter().map(|e| e.predicate().to_string()).collect();
-                if lane != "f64" && *what == "half ball" {
-                    open.retain(|name| !RAYS.contains(&name.as_str()));
-                }
+                let open: Vec<_> = open.iter().map(|e| e.predicate().to_string()).collect();
                 let what = format!("{what}, {order}, {lane}");
                 assert!(built.is_ok(), "{what}: {:?}", built.map(|_| ()));
                 assert!(open.is_empty(), "{what}: {open:?}");
