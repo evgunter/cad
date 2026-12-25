@@ -37,7 +37,7 @@ minutes later when it was stopped.
 - `region::Places::passes`, whether a joined path's point is on its course,
   through the shared door `geom::Curve3::on_carrier`. A point on a rim whose
   radius and height are parameters asked for one normal form in each of two
-  walks (142 forms, on main `79691bf32a`);
+  walks (142 forms, on main `79691bf322`);
 - `validate::definitely_positive` (`crates/topo/src/validate.rs:525`), the
   door through which `depth_gap.rs` and others ask for a positive alone.
 
