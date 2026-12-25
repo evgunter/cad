@@ -118,17 +118,17 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         let image = held_image(body, side.half_edge, band)?;
         let held = match &image {
             geom_brep::ChartImage::Certified(held) => Some(held.clone()),
-            stated if certifies(stated.pcurve()) => geom_brep::PcurveCache::certify(
+            stated if certifies(stated.pcurve()) => { let r = geom_brep::PcurveCache::certify(
                 stated.pcurve().clone(),
                 t0,
                 t1,
                 curve.carrier(),
                 face.surface,
                 band,
-            )
-            .ok(),
+            ); if let Err(e) = &r { println!("TRACE     certify {e:?}"); } r.ok() }
             _ => None,
         };
+        println!("TRACE     image {} held {}", image.pcurve().is_placed(), held.is_some());
         Some(held.map_or_else(
             || geom_brep::SideImage::derived(image.into_pcurve()),
             geom_brep::SideImage::of_edge,
