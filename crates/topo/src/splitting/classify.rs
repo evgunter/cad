@@ -1203,7 +1203,7 @@ mod thin_ellipse_rows {
                         pair: SurfacePair::new(wall, plane),
                         selector: CurveSelector::Witness(carrier.eval(2.0 * half)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
                 },
