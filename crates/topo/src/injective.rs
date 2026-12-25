@@ -4527,9 +4527,12 @@ fn tied_side(
     )
 }
 
+/// A tied side that is a side of its rectangle ([`tied_flat`]): the side, the
+/// vertex's place on it, its arms' parameters out of there, and `ψ` over it.
+type FlatSide = (Side, f64, Arms<(f64, f64)>, Interval);
+
 /// **The side of its rectangle a face's tied side is** ([`tied_side`]): of
-/// its corner at `v`, or running through `v`; the vertex's place on it, its
-/// arms' parameters out of there, and `ψ` over it.
+/// its corner at `v`, or running through `v`.
 fn tied_flat(
     psi: &Psi,
     p: &Presented<'_>,
@@ -4537,7 +4540,7 @@ fn tied_flat(
     q: Point3<Interval>,
     tie: &Tie,
     band: Band,
-) -> Option<(Side, f64, Arms<(f64, f64)>, Interval)> {
+) -> Option<FlatSide> {
     let on = |side: Side| side_at(psi, p, side, band, false);
     match p.zero {
         Zero::Point(s, t, w) if w == v => {
