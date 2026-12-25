@@ -1185,3 +1185,5 @@ mod crossing_review_a;
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
 mod review_10701_b_time;
+#[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
+mod a_wrapped_lofts_names_stay_where_they_were;

@@ -1,0 +1,234 @@
+//! **A name of a wrapped loft never comes to mean another wall**
+//! (`crates/editor-core/src/names/README.md`, N1, "A wrapped loft's
+//! struts"), and every part has one, over holes, three sections and more.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::fixture::{insert, len, run};
+use editor_core::{
+    Axis3, DocEdit, EntityKind, EvalOptions, Formula, LoftMatch, LoftSection, LoopProgram, Node,
+    ProfileDoc, ProfileProgram, RecipeNodeId, StableName, StationMove, StepId, ValuePayload,
+};
+use geom_core::Tol;
+use test_utils::fuzz;
+
+type Loops = Vec<LoopProgram<Formula>>;
+
+fn empty(label: &str) -> ProfileDoc {
+    ProfileDoc::empty_derived(label, Tol::witness())
+}
+
+fn profile(doc: ProfileDoc, loops: Loops) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            on: None,
+            loops,
+            ids: Vec::new(),
+        }),
+    )
+}
+
+fn stacked(doc: ProfileDoc, of: &[RecipeNodeId], v_degree: u32) -> (ProfileDoc, RecipeNodeId) {
+    let then = of[1..]
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| LoftSection {
+            id: None,
+            profile: p.into(),
+            station: vec![StationMove::Slide {
+                along: Axis3::Z,
+                by: len(5.0 * (i as f64 + 1.0)),
+            }],
+        })
+        .collect();
+    insert(
+        doc,
+        Node::Loft {
+            first: of[0].into(),
+            first_id: None,
+            then,
+            matching: LoftMatch::Wrap,
+            v_degree: Formula::count(v_degree),
+        },
+    )
+}
+
+fn ids(doc: &ProfileDoc, profile: RecipeNodeId) -> Vec<Vec<Option<StepId>>> {
+    match doc.node(profile) {
+        Some(Node::Profile(program)) => program
+            .ids
+            .iter()
+            .map(|l| l.iter().copied().map(Some).collect())
+            .collect(),
+        other => panic!("a profile, got {other:?}"),
+    }
+}
+
+fn redrawn(doc: &ProfileDoc, node: RecipeNodeId, loops: Loops) -> ProfileDoc {
+    let edit = DocEdit::SetProgram {
+        node,
+        loops,
+        ids: ids(doc, node),
+        fresh: Vec::new(),
+    };
+    doc.apply(&edit, Tol::witness()).expect("redrawn").doc
+}
+
+/// A square of half diagonal `r` turned by `angle` from flat.
+fn turned(r: f64, angle: f64) -> LoopProgram<Formula> {
+    let at = |k: f64| {
+        let (s, c) = (angle + core::f64::consts::FRAC_PI_2 * (k - 1.5)).sin_cos();
+        (r * c, r * s)
+    };
+    LoopProgram::polygon([at(0.0), at(1.0), at(2.0), at(3.0)]).unwrap()
+}
+
+/// The range of angles about the axis that each edge and face of `loft`
+/// spans at height `z`, for one that reaches there along more than a
+/// point.
+fn spans(doc: &ProfileDoc, loft: RecipeNodeId, z: f64) -> BTreeMap<StableName, [f64; 2]> {
+    let ev = run(doc, &EvalOptions::default());
+    let table = ev
+        .table_at(loft)
+        .unwrap_or_else(|| panic!("{:?}", ev.node_error(loft)));
+    let at = doc.output(loft, 0).unwrap();
+    let mut out = BTreeMap::new();
+    for (name, _) in table.iter() {
+        if !matches!(name.kind, EntityKind::Face | EntityKind::Edge) {
+            continue;
+        }
+        let edges = editor_core::boundary_corners(&ev, at, &[], name).unwrap();
+        // A cap is the whole ring.
+        if name.kind == EntityKind::Face && edges.len() > 4 {
+            continue;
+        }
+        for e in edges {
+            let [a, b] = [&e.ends[0].1, &e.ends[1].1];
+            if (a.z - z).abs() > 1e-6 || (b.z - z).abs() > 1e-6 {
+                continue;
+            }
+            let (a, b) = (a.y.atan2(a.x).to_degrees(), b.y.atan2(b.x).to_degrees());
+            let gap = (b - a + 540.0).rem_euclid(360.0) - 180.0;
+            let (from, by) = if gap < 0.0 { (b, -gap) } else { (a, gap) };
+            out.insert(name.clone(), [from, from + by]);
+        }
+    }
+    out
+}
+
+/// How much two ranges of degrees share.
+fn shared([a, b]: [f64; 2], [c, d]: [f64; 2]) -> f64 {
+    [-360.0, 0.0, 360.0]
+        .map(|t| b.min(d + t) - a.max(c + t))
+        .into_iter()
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// **An edit that turns one section's side past another's gives no name
+/// that was there to a wall that stands elsewhere.** Two turned squares
+/// under a cylinder: the first is turned from 10° behind the second to
+/// level with it, and to 10° past it. The cylinder does not move, so a
+/// name that is in both bodies has to say one place on it.
+#[test]
+fn a_name_is_not_given_to_another_part_when_directions_pass() {
+    let circle = |r: f64| LoopProgram::circle_split(0.0, 0.0, r, 3, 0.05).unwrap();
+    let (doc, a) = profile(empty("wrap-pass"), vec![turned(9.0, 0.3)]);
+    let (doc, b) = profile(doc, vec![turned(8.0, 0.5)]);
+    let (doc, c) = profile(doc, vec![circle(3.0)]);
+    let (doc, d) = profile(doc, vec![circle(3.0)]);
+    let (doc, loft) = stacked(doc, &[a, b, c, d], 1);
+    let before = spans(&doc, loft, 15.0);
+    let mut moved = Vec::new();
+    for (what, angle) in [("level", 0.5), ("past", 0.7)] {
+        let after = spans(&redrawn(&doc, a, vec![turned(9.0, angle)]), loft, 15.0);
+        for (name, was) in &before {
+            if let Some(is) = after.get(name)
+                && shared(*was, *is) < 1e-6
+            {
+                moved.push(format!(
+                    "{what}: {:?} was {was:.1?} and is {is:.1?}: {:?}",
+                    name.kind, name.path
+                ));
+            }
+        }
+    }
+    assert!(moved.is_empty(), "{} moved: {moved:#?}", moved.len());
+}
+
+fn whole(doc: &ProfileDoc, loft: RecipeNodeId) -> Option<BTreeSet<StableName>> {
+    let ev = run(doc, &EvalOptions::default());
+    let Some(value) = ev.value(loft) else {
+        let e = ev.node_error(loft).unwrap();
+        println!("{}", e.spoken(doc, &ev));
+        return None;
+    };
+    let ValuePayload::Body(body) = &value.payload else {
+        panic!("a body")
+    };
+    let table = ev.table_at(loft).unwrap();
+    let names: BTreeSet<StableName> = table.iter().map(|(n, _)| n.clone()).collect();
+    let body = crate::fixture::in_space(body);
+    assert_eq!(
+        names.len(),
+        1 + body.faces().count() + body.edges().count() + body.vertices().count()
+    );
+    Some(names)
+}
+
+/// **Every part has one name of its own**, over random stacks of
+/// polygons, circles and rounded outlines with a hole each, and a stack
+/// drawn from its middle section gives the same names in any order.
+#[test]
+fn every_part_of_a_random_stack_has_a_name_of_its_own() {
+    use core::f64::consts::FRAC_PI_2;
+    let mut rng = fuzz::start("every_part_of_a_random_stack_has_a_name_of_its_own");
+    let mut built = 0;
+    for _ in 0..fuzz::scaled(12) {
+        let mut one = |r: f64| {
+            let angle = [0.0, 0.0, FRAC_PI_2, rng.range(0.0, 1.5)][rng.below(4)];
+            match rng.below(3) {
+                0 => turned(r, angle),
+                1 => {
+                    let n = 1 + rng.below(5) as u32;
+                    LoopProgram::circle_split(0.0, 0.0, r, n, angle).unwrap()
+                }
+                _ => {
+                    let h = r / 2.0;
+                    let cut = rng.range(-0.8, 0.8) * h;
+                    LoopProgram::polygon([(-h, -h), (cut, -h), (h, -h), (h, h), (-h, h)]).unwrap()
+                }
+            }
+        };
+        let mut doc = empty("wrap-stack");
+        let mut of = Vec::new();
+        for r in [12.0, 9.0, 11.0] {
+            let loops = vec![one(r), one(2.0)];
+            let (next, id) = profile(doc, loops);
+            doc = next;
+            of.push(id);
+        }
+        let (doc, loft) = stacked(doc, &of, 1);
+        built += usize::from(whole(&doc, loft).is_some());
+    }
+    println!("{built} built");
+    assert!(built > 0, "{}", fuzz::replay());
+}
+
+/// **A loft of v-degree 2 whose holes change places says nothing** of the
+/// holes, or refuses: what a person gets.
+#[test]
+fn holes_that_change_places_at_v_degree_two() {
+    let peg = |x: f64| LoopProgram::rectangle(x, 0.0, 2.0, 2.0).unwrap();
+    let plate = || LoopProgram::rectangle(0.0, 0.0, 30.0, 30.0).unwrap();
+    let (doc, a) = profile(empty("wrap-two"), vec![plate(), peg(-5.0), peg(5.0)]);
+    let (doc, b) = profile(doc, vec![plate(), peg(0.0), peg(0.0 + 6.0)]);
+    let (doc, c) = profile(doc, vec![plate(), peg(5.0), peg(-5.0)]);
+    let (doc, loft) = stacked(doc, &[a, b, c], 2);
+    let ev = run(&doc, &EvalOptions::default());
+    assert!(
+        ev.node_error(loft).is_some(),
+        "two holes run through each other and the loft builds"
+    );
+}
