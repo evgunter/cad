@@ -21,7 +21,8 @@ Each caller outside tests, by reading and not by running:
 ends in turn and, where they disagree, adds a straddle by hand. They are
 `Margin::less_between` written out, and would record one verdict there. The
 readings of a value at both ends of its reach have one spelling,
-`geom_core::solved::at_both_ends`, which acts on each end's shown side alone. The others:
+`geom_core::solved::at_both_ends`, which acts on each end's shown side
+alone. The others:
 
 - `crates/geom-brep/src/pair_section.rs:5136` (`within_span`): less
   `along`, then plus it, but only to refuse.

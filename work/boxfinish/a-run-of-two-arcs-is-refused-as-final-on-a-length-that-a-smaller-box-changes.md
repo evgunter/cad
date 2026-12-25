@@ -5,7 +5,7 @@ title: Whether two arcs share a run is refused as final where the length from be
 status: open
 opened: 2026-12-25
 priority: P2
-cost: S
+cost: E
 ---
 
 By reading, and not seen to happen. `geom_brep::curve_pair::arcs_run`
