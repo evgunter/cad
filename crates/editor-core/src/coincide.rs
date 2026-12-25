@@ -2147,7 +2147,6 @@ fn plane<P: crate::program::ProfilePayload>(
             | PoseDef::Slide { .. }
             | PoseDef::Spin { .. }
             | PoseDef::Through { .. }
-            | PoseDef::Meet { .. }
             | PoseDef::FaceChart { .. }
             | PoseDef::Carried { .. },
         )
@@ -2260,6 +2259,11 @@ fn walk<P: crate::program::ProfilePayload>(
                         maps.push(Map::Drafted(at));
                     }
                     body.ok_or(Unwalked::Unread(walls))?
+                }
+                Some(VerbatimEdge::Continued { body }) => {
+                    let body = body.ok_or(Unwalked::Through(at))?;
+                    name = doc.spelled_below(body, &name).into_owned();
+                    body
                 }
                 None => return Err(Unwalked::Through(at)),
             };
