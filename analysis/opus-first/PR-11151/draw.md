@@ -1,4 +1,4 @@
-PR 11151, unit `an-op-over-an-assembly-answers-only-for-what-it-made` in its blend part (BYPIECE).
+PR 11151, unit `an-ops-made-cells-are-read-once-against-the-other-pieces` in its blend part (BYPIECE).
 
 - Letter H, tier dual: logged in `work/bypiece/log.md` before the draw (2026-12-25, 15:55Z, on `bypiece/orchestrator`).
 - Protocol: 1a8bbd364.
