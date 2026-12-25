@@ -3801,7 +3801,7 @@ mod pair_contact_tests {
                 continue;
             }
             let (s1, s2) = (line::<f64>(a0, a1, band), line::<f64>(b0, b1, band));
-            if !gaps_apart(&s1, &s2, band) {
+            if !gaps_apart(&s1, &s2, band).clear {
                 continue;
             }
             let gaps = real_gaps([a0, a1], [b0, b1]);
@@ -4317,7 +4317,7 @@ mod pair_contact_tests {
             ([a0, a1], [b0, b1])
         };
         let read = |([a0, a1], [b0, b1]): (Ends, Ends)| {
-            gaps_apart(&line::<f64>(a0, a1, band), &line(b0, b1, band), band)
+            gaps_apart(&line::<f64>(a0, a1, band), &line(b0, b1, band), band).clear
         };
         let (a, b) = pair(1e-7);
         assert!(read((a, b)), "a step of 1e-7 m past the charge reads apart");
