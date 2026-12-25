@@ -3769,7 +3769,7 @@ fn param_on<T: Decide>(
             // atan2: turn — the angle between two directions, atan2(cross, dot)
             anchor + a.cross(b).dot(n.get()).atan2(a.dot(b))
         }
-        _ => carrier.param_near(p, anchor).ok_or_else(unread)?,
+        _ => carrier.param_beside(p, anchor).ok_or_else(unread)?,
     };
     let gap = carrier.eval(t).distance(p);
     match decide(OffsetAxialRead::EdgeAgreement, Margin::of(gap), band) {

@@ -1427,6 +1427,15 @@ impl<T: Decide> Curve3<T> {
         }
     }
 
+    /// **[`Self::param_near`] of a point that a walk along the carrier
+    /// steps to from the parameter `from`**, or that a run from it ends at:
+    /// the copy an extent is formed on ([`Period::beside`]).
+    #[must_use]
+    pub fn param_beside(&self, p: Point3<T>, from: T) -> Option<T> {
+        let t = self.param_near(p, from)?;
+        Some(self.period().map_or(t, |turn| turn.beside(t, from)))
+    }
+
     /// The one deciding door into [`Curve3::Ellipse`]: refuses a frame
     /// with no basis. Its semi-axes are [`Size`]s, whose existence the
     /// caller's pose decided before it minted them (DESIGN `[sizes]`: no

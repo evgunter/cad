@@ -114,7 +114,8 @@ fn cylinder_axis<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Vec3<T>> {
 /// from its first foot through the touch and stands less than a half
 /// turn past it (`ContactPlan::cross`).
 fn turn_on<T: Decide>(circle: &geom::Circle<T>, to: Point3<T>, through: T) -> T {
-    geom::Conic::azimuth(circle, to).near(through + T::from_f64(core::f64::consts::FRAC_PI_2))
+    let past = through + T::from_f64(core::f64::consts::FRAC_PI_2);
+    geom_core::period::Period::angle().beside(geom::Conic::azimuth(circle, to).near(past), past)
 }
 
 /// **Where a foot lands on a rim**: the parameter of `foot` on the

@@ -1683,7 +1683,16 @@ Flagged, NOT fixed here (dispositions):
   the driver an escalation no box answers, on every angle read half a
   turn from its reference.
 
-  **No reader forms an extent off a copy named about a reference.**
+  **An extent is no name.** Two copies name one point, but a difference of
+  two names is the run between them only where the point is short of half a
+  turn from the reference. So a walk that steps along a carrier, and a span
+  whose end is read from its start or from the end it had, take their copy
+  from `Period::beside`, or the step itself from `Period::step`
+  (`period_step_short`, a `k_stats::respell` under this row: half a turn less
+  the step). Short of half a turn that is `near`'s copy; a tie on a point is
+  too; a tie on an enclosure is the hull of both ways round, so it encloses
+  every step of its points, and what is decided on it escalates.
+
   `curve_pair::Span::place_root`, the end rule, names a root on the turn
   from its span's start (`Span::on_turn`, `at_or_above`), a window cut at
   an end. Where that end's side is undecided, it reads the root on both
