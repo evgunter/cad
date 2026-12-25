@@ -636,7 +636,7 @@ fn arcs_whose_length_straddles_the_escalation_are_not_refused_finally() {
         let bracket = geom_core::k_stats::Bracket::open();
         let fault = meet(p, q, band).unwrap_err().fault;
         let log = bracket.finish().escalations;
-        let logged = log.last().expect("a refusal is on the log");
+        let logged = log.last().unwrap();
         assert!(!logged.source.terminal_sliver, "{logged:?}");
         let MeetFault::Escalated(open) = fault else {
             panic!("{fault:?}")

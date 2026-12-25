@@ -187,7 +187,7 @@ fn an_overlap_at_the_escalation_refuses() {
                 let bracket = geom_core::k_stats::Bracket::open();
                 let fault = meet(p, q, band).unwrap_err().fault;
                 let log = bracket.finish().escalations;
-                let logged = log.last().expect("a refusal is on the log");
+                let logged = log.last().unwrap();
                 assert!(!logged.source.terminal_sliver, "{logged:?}");
                 let super::MeetFault::Escalated(open) = fault else {
                     panic!("{fault:?}")
