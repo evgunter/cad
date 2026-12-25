@@ -35,7 +35,7 @@ pub enum OrderFault {
         n: usize,
     },
     /// A seam classified on a chain whose closing leg is its first
-    /// ([`PathError::UnderdeterminedLeg`]).
+    /// ([`PathError::ClosesWithNothingDrawn`]).
     NoFirstLeg,
     /// A curved leg closing at the start from the entry itself, no leg
     /// drawn before it: its chord is the zero one, said in the words of
@@ -114,9 +114,7 @@ impl<T: Real> From<OrderFault> for PathError<T> {
             OrderFault::FarEndAnchorWithoutFillet => PathError::FarEndAnchorWithoutFillet,
             OrderFault::SeamRetrimsArcFirstSide => PathError::SeamRetrimsArcFirstSide,
             OrderFault::CircleSplitCount { n } => PathError::CircleSplitCount { n },
-            OrderFault::NoFirstLeg => PathError::UnderdeterminedLeg {
-                site: "a seam junction on a chain with no first leg",
-            },
+            OrderFault::NoFirstLeg => PathError::ClosesWithNothingDrawn,
             OrderFault::ClosesOnItsEntry(Closer::Arc) => PathError::DegenerateArcChord {
                 chord: super::length(T::zero()),
             },
