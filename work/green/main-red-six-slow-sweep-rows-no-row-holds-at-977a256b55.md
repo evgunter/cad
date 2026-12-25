@@ -28,5 +28,10 @@ SCALAR's orchestrator read this far and no further than each panic.
   (`work/sectcone/a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch.md`
   owns it), and nobody has read it. If it is right, the row and that item
   are out of date.
-- The first is a refusal where a plain barrel came back, at the default ε.
-  A lane saw it red on a main of about 05:00Z too.
+- The first is a refusal where a plain barrel came back, at the default ε. It
+  is red with the same message on main at `229dae4d8a`, `d91aac83bb`,
+  `232fb375b9` and `6eef550e4d`, so PR 10934 did not make it. The boss
+  unites; it is the subtraction that takes it off again that refuses. Not
+  bisected. `work/splice/joining-a-spline-carrier-is-unbuilt.md` holds the
+  refusal. PR 11058 brings a row for this test alone; when that is on main,
+  this line of the table goes.
