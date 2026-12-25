@@ -1480,3 +1480,111 @@ fn p18_the_row_the_document_and_the_picture_agree() {
     }
     eprintln!("p18 seed {seed}: {landed} landings agree less {bad}, {held} held: {held_by:#?}");
 }
+
+/// A landed pivot by rims, one side picked again on the tube's other rim.
+#[test]
+fn p20_a_landed_pivot_picked_again_on_the_other_rim() {
+    for (body, z, name) in [(LEFT, TOP, "to"), (RIGHT, 0.0, "on")] {
+        let mut scene = Scene::tubes();
+        let rim = |s: &Scene, b: usize, z: f64, r: f64| s.edge(b, s.rim_of(b, z, r));
+        let [bore, outer] = TUBE_RADII;
+        let picks = vec![rim(&scene, RIGHT, 0.0, outer), rim(&scene, LEFT, TOP, outer)];
+        let mut tool = scene.picked(VarKind::Pivot, picks);
+        scene.lands(&mut tool);
+        let up = |s: &Scene| (s.at([0.0; 3])[2], s.at([0.0, 0.0, MATING_HEIGHT[RIGHT]])[2]);
+        let was = up(&scene);
+        let mut tool = scene.editor();
+        tool.focus(0);
+        let picks = vec![rim(&scene, body, z, bore)];
+        scene.give(&mut tool, picks);
+        let ok = scene.offered(&mut tool);
+        eprintln!("p20 {name} again on the bore: landed {ok}, foot and head {was:.3?} -> {:.3?}, turned {}", up(&scene), scene.editor().rows()[0].flip());
+    }
+}
+
+fn turned_pair(plate: Vec<(f64, f64)>, bolt: Vec<(f64, f64)>) -> Scene {
+    let tol = Tol::witness();
+    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("turned", tol);
+    let (mut bodies, mut copies) = ([RecipeNodeId::WORLD; 2], [RecipeNodeId::WORLD; 2]);
+    for (i, half) in [plate, bolt].into_iter().enumerate() {
+        let (d, p) = viewer::test_support::inserted(&doc, Node::Profile(crate::fixture::desc(vec![half])), tol);
+        let (d, b) = viewer::test_support::inserted(&d, crate::fixture::revolve_about(p, (0.0, 0.0), Formula::turn_over(4).unwrap(), Formula::turn_over(1).unwrap()), tol);
+        let (d, c) = viewer::test_support::placed_read(&d, Operand::output(b, 0), tol);
+        (doc, bodies[i], copies[i]) = (d, b, c);
+    }
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    Scene { session, bodies, copies }
+}
+
+/// Countersinks, chamfers: every pivot on every pivot.
+#[test]
+fn p19_rims_that_bound_no_flat_face() {
+    let plate = || vec![(0.004, 0.0), (0.02, 0.0), (0.02, 0.01), (0.008, 0.01), (0.004, 0.006)];
+    // Drawn head down, so seated it is turned over: its tip under the plate.
+    let bolt = || vec![(0.0, 0.0), (0.008, 0.0), (0.004, 0.004), (0.004, 0.02), (0.0, 0.02)];
+    let of = |s: &Scene, b: usize| {
+        let mut out: Vec<(MatePick, String)> = Vec::new();
+        let (_, ev) = s.session.landed_pair().unwrap();
+        let at = viewer::marks::named_at(ev, viewer::nodes::DrawnBody::new(s.copies[b], 0)).unwrap();
+        for p in faces_edges_of(s, s.copies[b], 0) {
+            if let Ok(Ok(Some(PoseValue::Pivot { point, dir }))) = pncad::select::entity_pose(ev, at, p.name(), VarKind::Pivot, s.session.tol()) {
+                let r = pncad::select::boundary_corners(ev, at, &[], p.name()).map(|e| e.iter().flat_map(|e| &e.ends).map(|(_, q)| q.x.hypot(q.z)).fold(0.0, f64::max)).unwrap_or(0.0);
+                let facing = pncad::select::edge_facing(ev, at, p.name()).ok().flatten().map(|n| n.y);
+                let said = format!("{:?} y {:.3} r {r:.3} runs {:+.0} flat {facing:?}", p.entity(), point.y, dir.get().y);
+                if !out.iter().any(|(_, o)| *o == said) { out.push((p, said)); }
+            }
+        }
+        out
+    };
+    let scene = turned_pair(plate(), bolt());
+    let (n, m) = (of(&scene, LEFT), of(&scene, RIGHT));
+    for (_, s) in &n { eprintln!("plate {s}"); }
+    for (_, s) in &m { eprintln!("bolt {s}"); }
+    let want = [("Face", "Face"), ("y 0.010 r 0.008", "y 0.000 r 0.008"), ("y 0.006 r 0.004", "y 0.004 r 0.004")];
+    for (l, r) in want {
+        for (a, sa) in n.iter().filter(|(_, s)| s.contains(l) && (l == "Face") == s.starts_with("Face")) {
+            for (b, sb) in m.iter().filter(|(_, s)| s.contains(r) && (r == "Face") == s.starts_with("Face")) {
+                let mut scene = turned_pair(plate(), bolt());
+                let mut tool = scene.picked(VarKind::Pivot, vec![b.clone(), a.clone()]);
+                let ok = scene.offered(&mut tool);
+                let at = |y: f64| scene.stands().transform_point(Point3::new(0.0, y, 0.0)).y;
+                eprintln!("p19 [{sa}] with [{sb}]: landed {ok}, head's flat y {:.3}, tip {:.3} (plate 0 to 0.01; seated is 0.010 and -0.010)", at(0.0), at(0.02));
+            }
+        }
+    }
+}
+
+/// A half-made row with a wrong edge beside a landed one: does it stop the
+/// rest?
+#[test]
+fn p21_a_half_made_misfit_beside_other_changes() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.picked(VarKind::Plane, vec![scene.face(RIGHT, DOWN), scene.face(LEFT, UP)]);
+    scene.lands(&mut tool);
+    for (what, picks) in [("a fit", vec![scene.face(RIGHT, FRONT), scene.front_edge(RIGHT, 0.0)]), ("a misfit", vec![scene.face(RIGHT, FRONT), scene.edge(RIGHT, scene.edge_named(RIGHT, [0.0, HALF, 0.0], X))])] {
+        let mut tool = scene.editor();
+        tool.add_mate(VarKind::Flag);
+        scene.give(&mut tool, picks);
+        let value = scene.bundle().iter().find_map(|c| c.value().map(|v| v.coord.clone())).unwrap();
+        tool.type_value(value, len(0.004));
+        let ok = scene.offered(&mut tool);
+        eprintln!("p21 {what} on the copy alone, then a value typed: landed {ok} {:?}", tool.pending().map(ToString::to_string));
+    }
+    // The third face after two parallel ones; and a wrong edge, then a face
+    // parallel to the first.
+    let mut scene = Scene::blocks();
+    let mut tool = scene.picked(VarKind::Flag, vec![scene.face(RIGHT, DOWN), scene.edge(RIGHT, scene.edge_named(RIGHT, [0.0, HALF, MATING_HEIGHT[RIGHT]], X))]);
+    let step = |scene: &mut Scene, tool: &mut PlacementEditor, said: &str, p: MatePick| {
+        let _ = scene.offered(tool);
+        scene.give(tool, vec![p]);
+        let _ = scene.offered(tool);
+        let on = tool.rows()[0].side(pncad::document::MateSide::On);
+        let held = |s| on.pick(s).map(|h| h.pick().clone());
+        eprintln!("p21 {said}: plane {:?} line {:?} pending {:?}", held(viewer::placement::MateSeat::Plane).map(|p| format!("{:?}", p.name().path)), held(viewer::placement::MateSeat::Line).map(|p| format!("{:?}", p.name().path)), tool.pending().map(ToString::to_string));
+    };
+    let p = scene.face(RIGHT, UP);
+    step(&mut scene, &mut tool, "wrong edge, then the parallel face", p);
+    let p = scene.face(RIGHT, FRONT);
+    step(&mut scene, &mut tool, "then a crossing face", p);
+}
