@@ -218,8 +218,6 @@ geom_core::decisions! {
         GeneratorSpan,
         /// Whether a cone × cylinder circle is clear of the region.
         CircleReach,
-        /// Which surface an apex node says is above in its sector 0.
-        ApexAbove,
     }
 }
 
@@ -234,11 +232,6 @@ impl SectionChoice {
     fn held_past<T: Decide>(self, length: T, band: Band) -> bool {
         let past = Margin::of(length).less(band.escalate());
         steer(self, past, "F72") != Pick::Negative
-    }
-
-    /// The pick by the sign of a quantity that is no length.
-    fn by_sign<T: Decide>(self, quantity: T) -> Pick {
-        steer(self, Margin::sign_of(quantity), "F72")
     }
 }
 
@@ -867,15 +860,13 @@ pub struct SectionNode<T: Real> {
     /// counterclockwise about `normal` by less than a half turn.
     pub lines: [Vec3<T>; 2],
     /// The surface lying on `normal`'s side of the other in sector 0,
-    /// from `+lines[0]` to `+lines[1]`. At a cone's apex, where the cone
-    /// has no tangent plane and lies on both sides of the partner's over
-    /// a sector it holds, it is read as a smooth pair's is, by the
-    /// residual's sign: the cone where the partner runs inside the cone's
-    /// solid on sector 0, the partner otherwise. `topo`'s vertex faces
-    /// (`vtxfac`, `above_in`) decide on it: an equal cylinder pair's node
-    /// and a cone pair's crossing tangency, where the value decided it
-    /// (`RulingRead::CrossingSide`); no apex node reaches them, and the
-    /// apex's is a label no reader decides on.
+    /// from `+lines[0]` to `+lines[1]`. `topo`'s vertex faces (`vtxfac`,
+    /// `above_in`) decide on it: an equal cylinder pair's node and a cone
+    /// pair's crossing tangency, where the value decided it
+    /// (`RulingRead::CrossingSide`). At a cone's apex the cone has no tangent
+    /// plane and lies on both sides of the partner's over a sector it holds,
+    /// so there is no such surface: the field holds the cone, and says
+    /// nothing. No apex node reaches a reader of it.
     pub above: PairSide,
 }
 
@@ -4768,7 +4759,7 @@ impl<T: Decide> CarriedComponent<T> {
             .padded(pad)
             .map_err(|_| SiteRefusal::Desync(TUBE_PADS_NO_BAND))?;
         // The foot over each tube piece `p` lies in, the least gap kept
-        // (`geom::Foot::least`, a heuristic's choice between sound places).
+        // (`geom::Foot::least`, ledger row F32).
         let mut foot: Option<geom::Foot<'_, T>> = None;
         for r in &self.runs {
             if !r.holds(p, band.escalate())? {

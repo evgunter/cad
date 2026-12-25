@@ -371,7 +371,7 @@ impl<T: Decide> Period<T> {
     pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
         use crate::k_stats::{Pick, steer};
         let by = ((t - self.length()) - lo) - (hi - t);
-        steer(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+        steer(PeriodRow::NearerEnd, Margin::of(by), "F76") == Pick::Positive
     }
 
     /// **A branch, decided as structure**: the whole number of periods
@@ -1069,8 +1069,8 @@ impl Turn {
 
 crate::decisions! {
     /// **What a period decides of its own** (all at the least band, under
-    /// ledger row F31): which copy of a parameter is nearest, and which
-    /// side of a window's ends a copy lies.
+    /// ledger row F31, [`Self::NearerEnd`] under F76): which copy of a
+    /// parameter is nearest, and which side of a window's ends a copy lies.
     pub enum PeriodRow {
         /// [`Period::near_turns`]'s mark walk.
         NearMark,

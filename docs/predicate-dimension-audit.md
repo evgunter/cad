@@ -1649,11 +1649,6 @@ Flagged, NOT fixed here (dispositions):
     half-turn test) form an extent off it at `f64`, where the side is a
     float difference's sign and is exact; an enclosure caller would need
     the side logged at its own band, as above.
-  - `geom_core::Period::start_is_nearer` (`period_nearer_end`, a
-    `k_stats::steer` under this row): which end of a span a parameter in
-    its gap is nearer, for `curve_pair::Span::past_side` to quote that
-    end's chord in a straddle's refusal. The answer is a refusal either
-    way. A tie takes the stop: the two distances are then one.
   - `geom::Azimuth::near` (`azimuth_near_cut_side`): which of the angle
     window's two `atan2` formulas, equal modulo a turn, reads the
     direction, before `Period::near` renames the read. A harmonic's
@@ -1707,9 +1702,6 @@ Flagged, NOT fixed here (dispositions):
   extent formed off a copy is not one value, so a run that straddles its
   start is the hull of both, and a window cut at an undecided copy holds
   both (`curve_face::cross::located_place`).
-
-  **Kind: search.** `start_is_nearer` alone: whose chord a refusal
-  quotes.
 
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::respell(.., "F31")`, all at `Band::least()`. Their K samples
@@ -2460,8 +2452,8 @@ Flagged, NOT fixed here (dispositions):
   member is at another. So `place_on_boundary` decides the least of the
   corners' distances (`chart_singularity_at_vertex`). Which corner is at the
   point is then the first whose own distance reads zero, each read inside
-  `k_stats::unlogged("F53", ..)`; where none does, that reading is on the
-  log, undecided. Row: `geom-brep`
+  `k_stats::unlogged("F53", ..)`, which need not be the nearest; where none
+  does, that reading is on the log, undecided. Row: `geom-brep`
   `chart_singularity::corner_rows`.
 
   **Kind: search.** Off the boundary is answered only where every span of
@@ -2884,7 +2876,9 @@ Flagged, NOT fixed here (dispositions):
   **Kind: search.** Where the side is not told, the face's run is read
   as at least the lesser and at most the greater of the two, which holds
   whichever side a member's wall leans over; the lean and the parting
-  are then decided on the log.
+  are then decided on the log. This is argued and has no row that can go red:
+  `topo`'s census rows pass with the pick forced every way, so no drawn pose
+  tells its candidates apart.
 
   **Carried as `k_stats::steer_at(.., "F62", band)`**, the census's own
   band, its tie taking the lesser run. Its K samples reach the sink
@@ -3138,17 +3132,17 @@ Flagged, NOT fixed here (dispositions):
   - `GeneratorSpan` (`plane_cone.rs`), a length less the band's escalation:
     a ray from a cone's apex is left out where the region holds no more
     than that of it at any member, and listed otherwise.
-  - `ApexAbove`: the label on the sectors about an apex, which no reader
-    reads (`SectionNode::above`).
 
   **Kind: search.** A component is left out only where every member's is
   clear of the region, and one listed past the region is on both surfaces
   all the same, and is flagged cut. So a box lists all that any of its
-  members does.
+  members does. It can list an apex's node and rays where a member whose
+  region misses the apex lists the same two lines cut: a site on either is
+  decided against both ends of its ray.
 
   Logged, an undecided pick would leave an escalation beside a section that
   was read. **Carried as `k_stats::steer_at(.., "F72", band)`** for the
-  first two and `k_stats::steer(.., "F72")` for the rest. Not a
+  first two and `k_stats::steer(.., "F72")` for the last. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
   Three that stood here are decisions, on the log under
@@ -3334,3 +3328,14 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::unlogged("F75", ..)`**, the sides and then the
   face that holds the point. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
+
+- **F76** (parted from F31 by BOXFINISH's picks off the record)
+  `geom_core::Period::start_is_nearer` (`PeriodRow::NearerEnd`): which end of
+  a span a parameter in its gap is nearer, for `curve_pair::Span::past_side`
+  to quote that end's chord in a straddle's refusal. A tie takes the stop: the
+  two distances are then one.
+
+  **Kind: search.** It words a refusal that is made either way.
+
+  **Carried as `k_stats::steer(.., "F76")`**, at `Band::least()`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

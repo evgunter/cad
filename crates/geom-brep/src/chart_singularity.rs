@@ -752,15 +752,16 @@ fn at_singular_point<T: Decide>(d: T, band: Band) -> Result<bool, Indeterminate>
 /// where the least of them has answered.
 ///
 /// The name says one thing, that this corner is at the point, and it is
-/// decided so of every member of a box. Another that reads zero too is at
-/// the point as well, and naming it would be as true: mostly it is the same
-/// vertex, which the loops pass twice.
+/// decided so of every member of a box. It need not be the nearest: another
+/// that reads zero too is at the point as well, and naming it would be as
+/// true. Mostly it is the same vertex, which the loops pass twice.
 ///
 /// # Errors
 ///
-/// [`Unread::Boundary`] where no one corner reads zero, though one of them
-/// is at the point at every member: which it is, is not told. That reading
-/// is on the log.
+/// [`Unread::Boundary`] where no one corner reads zero, on the log. At a
+/// point or an enclosure one always does, since the upper end of the least
+/// distance is some corner's own: the refusal is for a scalar that proves
+/// the least by another road.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F53): which corner is at the point, where the least of their distances is decided at it; an untold one is read again on the log"
@@ -794,7 +795,7 @@ fn corner_at<T: Decide>(
 /// is the chart normal where `true`), on/off and side decided at `band`
 /// (module docs). Empty for a surface with no singular point.
 ///
-/// Each point is read in turn: at its nearest vertex, else inside an
+/// Each point is read in turn: at a vertex, else inside an
 /// edge (the loops and edges in order, the first that decides on), else
 /// inside the face or outside it. A distance in band, or a sampled edge
 /// that does not settle, is that point's answer only where no other
@@ -857,8 +858,8 @@ fn locate_one<T: Decide>(
 
 /// **Whether `x` lies on the boundary of the face whose loops are
 /// `loops`** ([`locate`]'s first reading, and its only one of the
-/// boundary): at its nearest vertex, else inside an edge (the loops and
-/// edges in order, the first that decides on). `Some` of
+/// boundary): at a vertex, else inside an edge (the loops and
+/// edges in order, the first that decides on, of either). `Some` of
 /// [`Lies::AtVertex`] or [`Lies::InsideEdge`] on it, `None` definitely
 /// off it, where only a side of its loops places it.
 ///

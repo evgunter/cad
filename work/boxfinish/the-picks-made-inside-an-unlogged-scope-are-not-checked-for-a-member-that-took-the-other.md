@@ -21,13 +21,18 @@ The scopes that choose, by ledger row: `Period::near`'s mark walk,
 `Azimuth::near`'s cut side and `box_atan2` (F31); a direction's axis (F43);
 a foot's search (F55); the point that a ring is placed by (F59,
 `pcurves_rings.rs` `reference_point`); the directions two faces are parted
-along (F61, `separating.rs`); what steers a volume's walk (F63); an
+along (F61, `separating.rs`); which corner is at a singular point (F53,
+`chart_singularity.rs` `corner_at`); what steers a volume's walk (F63); an
 arrival's own pairs (F69); a clear candidate (F71); and `topo::draft`'s two
 (F75); and the point two are read about (F73, `props/mod.rs`
 `first_by_coordinates`). `pcurve_cache.rs` (F47), `clearance.rs`
 (F41) and `props.rs` (F48) hold readings off the log, and which of them
-choose is to be read too. The list is a search for the door's name in
-`crates/*/src`, and does not see a scope opened through another function.
+choose is to be read too; so does `held.rs` (F38), a debug assertion.
+
+The list is every line of `crates/*/src/**/*.rs`, comments and test modules
+left out, that calls `unlogged(` or `unlogged_but_escalations(`. It does not
+see a scope opened through another function, nor `detached(` with its recording
+dropped, which is the same thing and names no row.
 
 ## What is owed
 

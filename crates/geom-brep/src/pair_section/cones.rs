@@ -1279,11 +1279,9 @@ impl<T: Decide> Nodes<T> {
             Found::Apex { normal, rulings } => {
                 if passes.count() > 0 {
                     let (flip, l1) = turned(rulings, normal)?;
-                    let (a, c) = (pose.ruled.axis, pose.ruled.sc.1);
-                    let w = rulings[0] + l1;
-                    let inside = a.dot(w).powi(2) - c.powi(2) * w.norm_squared();
-                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
-                    let above = above_at_apex(inside, pose.ruled_side());
+                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`),
+                    // and no surface is above there (`SectionNode::above`).
+                    let above = pose.ruled_side();
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,
                         normal,
@@ -1497,16 +1495,6 @@ fn crossing_side<T: Decide>(
         Sign::Zero => Err(SectionError::Unordered {
             predicate: RulingRead::CrossingSide.erased(),
         }),
-    }
-}
-
-/// **`above` at a cone's apex** ([`SectionNode::above`]): `cone` where
-/// `inside`, the partner's reading in the cone's solid on sector 0, is
-/// positive, the partner otherwise.
-pub(super) fn above_at_apex<T: Decide>(inside: T, cone: PairSide) -> PairSide {
-    match SectionChoice::ApexAbove.by_sign(inside) {
-        Pick::Positive => cone,
-        Pick::Negative | Pick::Tie => cone.other(),
     }
 }
 

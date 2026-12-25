@@ -182,7 +182,7 @@ gates! {
     /// The lesser of the authored data's headroom below the magnitude whose rounding reaches the band and the miss's clearance of the read's own rounding: a read-back miss's defect gate.
     PathArcBranchResolution => Lever(ARC_SCENE_RESOLUTION_RECOURSE), "whether an arc's wrong branch is a defect the scene resolves";
     /// An authored bulge told apart from zero, and the way it turns.
-    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "whether an authored bulge is zero";
+    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "which way an authored bulge turns, or whether it is zero";
     /// An authored centre's two radii told apart.
     PathArcCenterEquidistant => Sized(COINCIDENCE_RECOURSE), "whether an authored centre is as far from one end of its arc as from the other";
     /// An authored radius metered against zero.

@@ -787,8 +787,8 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
         return (u, read);
     }
     let (t0, t1) = span.params();
-    // A choice between two sound places, the ends' parameters: either
-    // anchors a window the pair's own readings decide, and the ring and
+    // Which end anchors the window (ledger row F46). The pair's own
+    // readings decide what holds about it, at every member, and the ring and
     // the window refuse what a far anchor leaves undecided.
     let nearer_first = steer(
         PairWalkRead::NearerEnd,

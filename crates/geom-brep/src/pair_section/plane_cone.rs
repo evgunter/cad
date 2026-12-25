@@ -330,15 +330,8 @@ fn apex_node<T: Decide>(
     let ls = [line(lines[0]), line(lines[1])];
     let raw = [ls[0].dir.get(), ls[1].dir.get()];
     let (flip, second) = super::cones::turned(raw, normal)?;
-    // Sector 0, from `+lines[0]` to `+lines[1]`, holds their sum; the cone
-    // lies on the normal's side there where the sum runs inside its solid
-    // (`SectionNode::above`, read as a cone pair's apex node is).
-    let axis = frame.axis().normalize();
-    let w = raw[0] + second;
-    let cos = half_angle.get().cos();
-    let inside = axis.dot(w).powi(2) - cos.powi(2) * w.norm_squared();
-    let cone_side = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
-    let above = super::cones::above_at_apex(inside, cone_side);
+    // No surface is above at an apex (`SectionNode::above`).
+    let above = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
     let node = SectionNode {
         point: apex,
         normal,

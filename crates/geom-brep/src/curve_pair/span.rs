@@ -257,9 +257,9 @@ geom_core::decisions! {
 
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
-/// and the escalation. A heuristic's choice ([`k_stats::steer`], ledger
-/// row F37), not a `<`: either answer is sound, since a kept piece only
-/// widens the window. **At a tie the piece is kept**.
+/// and the escalation. Off the log ([`k_stats::steer`], ledger row F37),
+/// and not a `<`: a kept piece only widens the window, which holds every
+/// member's either way. **At a tie the piece is kept**.
 pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
     match k_stats::steer(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
         k_stats::Pick::Positive => true,
@@ -1030,7 +1030,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// cleared where its floor on that distance, less the ball's radius,
     /// is proved past the escalation (a proof's inequality); halved while its
     /// reach is chosen past the ball's radius and the escalation (a
-    /// resolution, sound either way, ledger row F37); and kept once
+    /// resolution: a piece kept wider only widens the window, ledger row
+    /// F37); and kept once
     /// its reach is within them, so the window's ends are resolved to the
     /// member's own size, or the escalation for a point. The whole span
     /// where the carrier has no finite speed bound or the walk runs past

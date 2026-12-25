@@ -721,7 +721,9 @@ fn ledger_rows(text: &str) -> Vec<(String, String)> {
 
 /// What is wrong between the picks' `sites`, each with its kind, and the
 /// ledger: a row that does not state the kind of a door that cites it, a
-/// kind that a row states and no door of it cites, a number two rows hold.
+/// kind that a row states and no door of it cites, a row that states both
+/// kinds (a door of one could then cite the argument of the other), a number
+/// two rows hold.
 fn kinds_unmatched(sites: &[(&'static str, String)], ledger: &[(String, String)]) -> Vec<String> {
     let mut out = Vec::new();
     for (kind, cited) in sites {
@@ -735,6 +737,9 @@ fn kinds_unmatched(sites: &[(&'static str, String)], ledger: &[(String, String)]
         }
     }
     for (n, row) in ledger {
+        if PICK_KINDS[..2].iter().all(|(_, kind)| row.contains(kind)) {
+            out.push(format!("{n} states both kinds, and a row argues one"));
+        }
         for (_, kind) in &PICK_KINDS[..2] {
             if row.contains(kind) && !sites.iter().any(|(k, cited)| k == kind && cited == n) {
                 out.push(format!(
@@ -774,7 +779,7 @@ fn every_pick_is_of_the_kind_its_row_states(doors: &[Door], ledger: &str) {
 /// The reading of the kinds, on a planted ledger: each way that a door and
 /// its row part is told, and a pair that agrees is not.
 #[test]
-fn a_pick_and_its_row_part_in_four_ways() {
+fn a_pick_and_its_row_part_in_five_ways() {
     let [spelling, search] = [PICK_KINDS[0].1, PICK_KINDS[1].1];
     let ledger = |text: &str| ledger_rows(text);
     let agreed = format!("- **F1** a\n  {spelling} x\n- **F2** b\n  {search} y\n");
@@ -788,6 +793,11 @@ fn a_pick_and_its_row_part_in_four_ways() {
         ),
         ("no kind", "- **F1** a\n".to_string(), &sites[..1]),
         ("a kind nothing cites", agreed.clone(), &sites[..1]),
+        (
+            "one row of both kinds",
+            format!("- **F1** a\n  {spelling} x\n  {search} y\n"),
+            &[sites[0].clone(), (search, "F1".to_string())][..],
+        ),
         (
             "one number twice",
             format!("{agreed}- **F1** c\n  {spelling} z\n"),

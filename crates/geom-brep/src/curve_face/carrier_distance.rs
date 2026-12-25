@@ -83,8 +83,9 @@ geom_core::decisions! {
         /// A line's nearest approach stands past the band.
         Nearest,
         /// Which side of the plane through a cone's apex, square to its
-        /// axis, an end of the run stands: a choice between two sound
-        /// readings (ledger row F70).
+        /// axis, an end of the run stands, which picks how the run is
+        /// read: the two ways cannot answer against each other (ledger row
+        /// F70).
         Apex,
     }
 }
