@@ -318,6 +318,8 @@ mod a_rod_crossing_a_cones_side_at_a_tangency;
 mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
+#[path = "a_ruled_edge_in_another_solids_face.rs"]
+mod a_ruled_edge_in_another_solids_face;
 #[path = "a_ruling_lying_on_a_wall.rs"]
 mod a_ruling_lying_on_a_wall;
 #[path = "a_ruling_through_a_box_corner_edge.rs"]
