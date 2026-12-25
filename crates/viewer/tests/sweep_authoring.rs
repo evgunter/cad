@@ -533,6 +533,16 @@ fn cornered(arcs: &[(f64, f64)]) -> Vec<Step<f64>> {
     steps
 }
 
+/// What one press on an offered bend did ([`bent_by_one_press`]).
+struct Pressed {
+    /// What its button was called.
+    label: String,
+    /// Each arc's radius and signed turn after it.
+    arcs: Vec<(f64, f64)>,
+    /// The drawn leg that the sweep is still refused at.
+    refused: Option<usize>,
+}
+
 /// `steps` swept by a section 10 mm square whose middle stands `side` to
 /// the path's left, `driven` typed for the bulge of step `.0`: what the
 /// offered bend is called, and once it is pressed, each arc's radius and
@@ -541,7 +551,7 @@ fn bent_by_one_press(
     steps: &[Step<f64>],
     side: f64,
     driven: Option<(u32, &str)>,
-) -> Option<(String, Vec<(f64, f64)>, Option<usize>)> {
+) -> Option<Pressed> {
     let tol = Tol::witness();
     let mut session = session(tol);
     let path = drawn_path(&mut session, steps);
@@ -573,7 +583,11 @@ fn bent_by_one_press(
         NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => after + 1,
         other => panic!("a corner: {other:?}"),
     });
-    Some((commit.label, arcs(&session, path), left))
+    Some(Pressed {
+        label: commit.label,
+        arcs: arcs(&session, path),
+        refused: left,
+    })
 }
 
 /// **One press bends every corner that an arc makes, each arc as it was
@@ -595,10 +609,11 @@ fn one_press_bends_every_corner_that_an_arc_makes() {
                 label: &str,
                 bent: &[(f64, f64)],
                 next: Option<usize>| {
-        let (said, now, refused) =
+        let pressed =
             bent_by_one_press(steps, side, driven).unwrap_or_else(|| panic!("{what}: offered"));
-        assert_eq!(said, label, "{what}");
-        assert_eq!(refused, next, "{what}");
+        let now = &pressed.arcs;
+        assert_eq!(pressed.label, label, "{what}");
+        assert_eq!(pressed.refused, next, "{what}");
         for (&(r, turn), &(radius, by)) in now.iter().zip(bent) {
             assert!((r - radius).abs() < 5.0e-6 * radius, "{what}: {now:?}");
             assert!((turn - by).abs() < 5.0e-7 * PI, "{what}: {now:?}");
