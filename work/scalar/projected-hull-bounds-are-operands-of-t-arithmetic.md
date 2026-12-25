@@ -192,3 +192,36 @@ box of 1e-1 where today it refuses from 1e-4. An envelope passes or is open, and
 never fails ([the row](an-upper-bound-past-the-band-is-told-as-a-definite-refusal.md)).
 
 Waits on both.
+
+## Group 3 is built, 2026-12-25
+
+`PcurveCertificate::envelope` is an `f64` on every lane. A term that a
+hull bound goes into is computed in `Held<T>`, and one that no bound goes
+into at `T`; the total is decided through `Margin::held`, and the record
+holds the end that the decision read. The six marks in `projected.rs` and
+the one in `fitted_lane` are gone, so no site of this row is left. One new
+re-entry is owed to a row of its own,
+`a-measured-chart-window-is-widened-at-t-by-an-f64-bound`.
+
+**`projected_envelope` is reached at a dual**, by a circle's and a line's
+image through the pair's door on the value channel, so it is not bounded
+`T: Certifies` as the unit's brief asked. A dual meets no false tangent
+there: a hull's bound never becomes a `T`.
+
+### Check 4 at `Sym<Interval>` over a box of width `w`
+
+The quarter and the bulge of `by_turn_rows`, at the band `1e-3 / 1e-2`.
+At rest the quarter's envelope is `2.794061325e-4` and the bulge's
+`4.846765660e-5`.
+
+| what moves by `w` | `w` | the answer |
+| --- | --- | --- |
+| the carrier, along the chart's axis | `1e-6` to `1e-1` | both certify, and the stored end is the resting one to `1e-9` of itself |
+| the carrier and the chart together, across the axis | `1e-6`, `1e-5`, `1e-4` | both certify: the quarter at `2.80e-4`, `2.89e-4`, `3.74e-4`, the bulge at `4.95e-5`, `5.84e-5`, `1.47e-4` |
+| the same | `1e-3` | both escalate, and not as final |
+| the same | `1e-2`, `1e-1` | `ResidualExceeded` |
+
+The first row is the case that the design's probe measured, and
+`a_record_holds_the_end_its_check_decided_on` holds it. In the rest the
+width is the hull's own: `projected_hull_lane` reads a control's plain
+bracket before check 4 has a term to compute.
