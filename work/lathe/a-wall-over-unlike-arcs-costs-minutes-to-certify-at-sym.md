@@ -19,12 +19,11 @@ the wall was one and after:
 
 | Bulges (below, above) | Before | After |
 |---|---|---|
-| 0.4, 0.4 | 2.1 | 2.6 |
-| 0.4, 0.3 | 2.0 | 2.3 |
-| 1.0, 0.9 (two pieces each) | 7.3 | 174 |
-| 2.0, 1.0 (three pieces and two) | 11 | 156 |
+| 0.4, 0.3 | 1.6 | 2.0 |
+| 1.0, 0.9 (two pieces each) | 5.2 | 141 |
+| 2.0, 1.0 (three pieces and two) | 9.8 | 145 |
 
-The `174` was read beside a build, so it is high by some part. Nothing is
+One run each on main `33f0eec76` and the branch merged with it. Nothing is
 refused and no answer changes. What the same walls cost at `f64` is on that
 row.
 
