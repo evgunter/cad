@@ -20,7 +20,7 @@
 
 use core::f64::consts::PI;
 
-use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Torus};
+use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Spindle, Torus};
 use geom_core::{Interval, Point2, Real, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{extruded, finished, revolved_about_y, revolved_about_y_at};
@@ -218,7 +218,7 @@ fn a_half_ball_on_the_rods_cap_glues_a_junction() {
         &rod(),
         &half_ball(),
         (Cylinder, Sphere),
-        RimDoor::PartingRim,
+        RimDoor::AloneAtRim,
     );
 }
 
@@ -229,7 +229,7 @@ fn a_quarter_turn_half_ball_glues_a_junction_on_its_quarter_of_the_rim() {
         &rod(),
         &quarter_ball(),
         (Cylinder, Sphere),
-        RimDoor::Junction,
+        RimDoor::AloneAtRim,
     );
 }
 
@@ -243,8 +243,89 @@ fn a_bell_on_a_bowls_rim_glues_a_junction() {
         &bowl(),
         &bell(),
         (Sphere, Torus),
-        RimDoor::Junction,
+        RimDoor::AloneAtRim,
     );
+}
+
+/// **A junction whose carriers may meet away from its rim says no more than
+/// that it is one**, and no reading of the rim alone answers for their edges:
+///
+/// - a straight tube on a bend's end: the tube's axis is not the bend's, and
+///   its cylinder crosses the bend's torus farther on;
+/// - a flare on a cone's rim: the cone's carrier is both nappes, and its other
+///   ruling may cross the torus;
+/// - half a lemon on the rod's cap. The spindle sheet is a kind of its own,
+///   with no other sheet to meet, but no pose reading is built for it.
+///
+/// Each union is the two volumes' sum or refuses. Red where the pose is not
+/// asked and a kind of junction answers for it.
+#[test]
+fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
+    let tol = Tol::witness();
+    let disc = || vec![p(1.5, 0.0, 1.0), p(2.5, 0.0, 1.0)];
+    let bend = body("the bend", disc(), Revolution::Partial(PI / 2.0));
+    let tube = finished(
+        "the tube",
+        extruded(
+            profile::SketchPlane::xy(),
+            vec![profile::test_support::bulge_loop(disc())],
+            1.0,
+            tol,
+        ),
+        tol,
+    );
+    let area = PI / 4.0;
+    // The cone's side and the flare's first direction, `(0.3, 1)`.
+    let (rho, lean) = (0.5, 0.3_f64.atan());
+    let (centre, turn) = ((1.0 + rho * lean.cos(), -rho * lean.sin()), PI / 6.0);
+    let end = lean + turn;
+    let lip = (centre.0 - rho * end.cos(), centre.1 + rho * end.sin());
+    let cone = body(
+        "the cone",
+        vec![
+            p(0.0, -1.0, 0.0),
+            p(0.7, -1.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            p(0.0, 0.0, 0.0),
+        ],
+        Revolution::Full,
+    );
+    let flare = body(
+        "the leaning flare",
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, -(turn / 4.0).tan()),
+            p(lip.0, lip.1, 0.0),
+            p(0.0, lip.1, 0.0),
+        ],
+        Revolution::Full,
+    );
+    let top = 2.0_f64.sqrt();
+    let lemon = body(
+        "half a lemon",
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, ((1.0_f64 / 3.0).acos() / 4.0).tan()),
+            p(0.0, top, 0.0),
+        ],
+        Revolution::Full,
+    );
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    for (what, a, b, walls) in [
+        ("a tube on a bend", &tube, &bend, (Cylinder, Torus)),
+        ("a flare on a cone", &cone, &flare, (Cone, Torus)),
+        ("half a lemon", &rod(), &lemon, (Cylinder, Spindle)),
+    ] {
+        let mut read = topo::boolean::rim_door(a, b, tol);
+        read.retain(|(kinds, _)| *kinds == walls);
+        assert!(!read.is_empty(), "{what}: the walls share the rim");
+        assert!(
+            read.iter().all(|(_, door)| *door == RimDoor::Junction),
+            "{what}: {read:?}"
+        );
+        never_wrong(what, a, b, volume(a) + volume(b));
+    }
+    assert!((volume(&tube) - area).abs() < 1e-9, "the tube's own volume");
 }
 
 /// The flange's underside closes the rod's wedge at the rim ABOVE π, so
@@ -321,6 +402,15 @@ fn a_half_ball_on_a_flanged_rod_unions_to_its_closed_form() {
         let v = r.unwrap_or_else(|e| panic!("the flanged union builds: {e}"));
         assert!((v - want).abs() <= 1e-9 * want, "volume {v} against {want}");
     }
+}
+
+/// `b` turned `by` about the axis.
+fn turned(b: &AtRestBody<f64>, by: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let axis =
+        geom_core::Affine3::rotation_about_axis(geom_core::Point3::origin(), Vec3::unit_y(), by);
+    let turn = geom_core::test_support::rigid(&axis, tol);
+    finished("turned", topo::transform_rigid(b, &turn).unwrap(), tol)
 }
 
 /// What the union of `a` and `b` answers in both orders: `Ok(volume)` for
@@ -485,67 +575,339 @@ fn the_balls_seam_is_read_against_the_wall_once() {
     }
 }
 
-/// **A rod and a half ball on its cap leave nothing open at their junction**, at
-/// `f64` and over a box of the rod's length, in both orders: the glue holds the rim
-/// that parts the two walls, so no edge beside it is asked how near the other
+/// **A rod and what stands on its cap leave nothing open**, at `f64` and over a
+/// box of the rod's length, in both orders: a half ball and a bell, and a
+/// quarter turn of each. The glue holds that the two walls meet at the rim
+/// alone, so no edge beside it, curved or straight, is asked how near the other
 /// wall it runs, and an edge that leaves the rim leaves to its own wall's side.
-/// Red where the ball's seam is read against the rod's carrier, where a wall's
-/// edge at the rim is measured off it, or where a cull that shows nothing, or
-/// two circles across each other's plane, are recorded as undecided.
+/// Red where the pose is not asked, where only an edge's own wall's junction
+/// says how it leaves (the flat sides of the quarter turns), or where a straight
+/// edge is read against the bell's torus.
 ///
-/// Over a box the rays that check the result still leave readings of their own
-/// (`RAYS`), where a ray's crossing is placed in a wall's region. None is asked
-/// at the junction, and `f64` leaves none.
+/// The rays that check the result leave nothing either. Some run through the
+/// point where the rim closes on itself, which the box leaves undecided and
+/// each reads as two crossings of one point, both farther than the one it
+/// answers by. Red where a ray keeps what stood open past its answer, or puts
+/// the order of those two on the record.
 #[test]
-fn a_rod_and_a_half_ball_leave_nothing_open_at_their_junction() {
-    const RAYS: [&str; 5] = [
-        "geom_brep::EndRunRead::At",
-        "geom_brep::EndRunRead::Off",
-        "geom_brep::SpanRead::EndChord",
-        "geom_brep::WindowRead::Gap",
-        "topo::SphereRegionRead::Order",
-    ];
+fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
     fn hold<T: topo::AtRestPolicy + geom_core::Bounds>(lane: &str, deep: T) {
         let tol = Tol::witness();
         let k = T::from_f64;
-        let turned = |what: &str, verts: Vec<(T, T, f64)>| {
+        let turned = |what: &str, verts: Vec<(T, T, f64)>, by| {
             let verts = verts.into_iter().map(|(x, y, b)| (Point2::new(x, y), k(b)));
-            let raw = revolved_about_y_at::<T>(verts.collect(), Revolution::Full, tol);
+            let raw = revolved_about_y_at::<T>(verts.collect(), by, tol);
             topo::test_support::finished(what, raw, tol)
         };
-        let ball = turned(
-            "the half ball",
+        let at = |x: f64, y: f64, b: f64| (k(x), k(y), b);
+        let ball = || vec![at(0.0, 0.0, 0.0), at(1.0, 0.0, q()), at(0.0, 1.0, 0.0)];
+        let (wide, high) = (1.0 + BELL_RHO, BELL_RHO);
+        let bell = || {
             vec![
-                (k(0.0), k(0.0), 0.0),
-                (k(1.0), k(0.0), q()),
-                (k(0.0), k(1.0), 0.0),
-            ],
-        );
+                at(0.0, 0.0, 0.0),
+                at(1.0, 0.0, -q()),
+                at(wide, high, 0.0),
+                at(0.0, high, 0.0),
+            ]
+        };
+        let quarter = || Revolution::Partial(k(PI / 2.0));
+        let tops = [
+            ("half ball", turned("half ball", ball(), Revolution::Full)),
+            ("quarter ball", turned("quarter ball", ball(), quarter())),
+            ("bell", turned("bell", bell(), Revolution::Full)),
+            ("quarter bell", turned("quarter bell", bell(), quarter())),
+        ];
         let rod = turned(
             "the rod",
             vec![
                 (k(0.0), deep, 0.0),
                 (k(1.0), deep, 0.0),
-                (k(1.0), k(0.0), 0.0),
-                (k(0.0), k(0.0), 0.0),
+                at(1.0, 0.0, 0.0),
+                at(0.0, 0.0, 0.0),
             ],
+            Revolution::Full,
         );
-        for (order, a, b) in [("rod first", &rod, &ball), ("ball first", &ball, &rod)] {
-            let bracket = geom_core::k_stats::Bracket::open();
-            let built = topo::union(a, b, tol);
-            let open = bracket.finish().escalations;
-            let mut open: Vec<_> = open.iter().map(|e| e.predicate().to_string()).collect();
-            if lane != "f64" {
-                open.retain(|name| !RAYS.contains(&name.as_str()));
+        for (what, top) in &tops {
+            for (order, a, b) in [("rod first", &rod, top), ("rod second", top, &rod)] {
+                let bracket = geom_core::k_stats::Bracket::open();
+                let built = topo::union(a, b, tol);
+                let open = bracket.finish().escalations;
+                let open: Vec<_> = open.iter().map(|e| e.predicate().to_string()).collect();
+                let what = format!("{what}, {order}, {lane}");
+                assert!(built.is_ok(), "{what}: {:?}", built.map(|_| ()));
+                assert!(open.is_empty(), "{what}: {open:?}");
             }
-            assert!(built.is_ok(), "{order}, {lane}: {:?}", built.map(|_| ()));
-            assert!(open.is_empty(), "{order}, {lane}: {open:?}");
         }
     }
     hold("f64", -2.0);
     // Wider, the rod's own drawing is undecided at this scalar.
     let wide = 0.1 * Tol::witness().eps();
     hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
+}
+
+/// **A corner of the wall in band of the bell's surface does not unread the
+/// wall's side**: a rod cut to three heights round its turn, at the rim,
+/// `4.2e-5` past it and well under it, and a part turn of a bell over the first
+/// and the last. The corners past the rim are in band of the bell's torus and
+/// the wall's others are decided off it, so its side is theirs, and the ruling
+/// that runs down from the rim under the bell is read off the rim. All six
+/// operations build, and leave nothing open. Red where a corner in band ends
+/// the reading of the side: it stays open, and the ruling refuses where an
+/// unread side is taken for one that holds no end off the torus.
+#[test]
+fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
+    let tol = Tol::witness();
+    let past = 4.2e-5;
+    let tall = body(
+        "the tall rod",
+        vec![
+            p(0.0, -1.0, 0.0),
+            p(1.0, -1.0, 0.0),
+            p(1.0, past, 0.0),
+            p(0.0, past, 0.0),
+        ],
+        Revolution::Full,
+    );
+    // The rod less all that is over `y`, `by` round from `from`.
+    let lowered = |rod: &AtRestBody<f64>, (from, by): (f64, f64), y: f64| {
+        let over = body(
+            "what is cut",
+            vec![
+                p(0.0, y, 0.0),
+                p(3.0, y, 0.0),
+                p(3.0, 2.0, 0.0),
+                p(0.0, 2.0, 0.0),
+            ],
+            Revolution::Partial(by),
+        );
+        match topo::subtract(rod, &turned(&over, from), tol) {
+            Ok(BooleanResult::Body(b)) => b.body,
+            other => panic!("the rod builds: {other:?}"),
+        }
+    };
+    let rod = lowered(&tall, (0.7, 0.6), 0.0);
+    let rod = lowered(&rod, (2.7, 2.0 * PI - 2.0), -0.2);
+    let bell = body(
+        "a part of the bell",
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, -q()),
+            p(1.0 + BELL_RHO, BELL_RHO, 0.0),
+            p(0.0, BELL_RHO, 0.0),
+        ],
+        Revolution::Partial(0.7),
+    );
+    let bell = turned(&bell, 0.4);
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    let (va, vb) = (volume(&rod), volume(&bell));
+    for r in outcome(&rod, &bell) {
+        let v = r.unwrap_or_else(|e| panic!("the union builds: {e}"));
+        assert!((v - va - vb).abs() <= 1e-9 * v, "{v}");
+    }
+    parts_whole("the bell", (&rod, va), (&bell, vb));
+    for (x, y) in [(&rod, &bell), (&bell, &rod)] {
+        for op in [topo::union, topo::subtract, topo::intersect] {
+            let record = geom_core::k_stats::Bracket::open();
+            assert!(op(x, y, tol).is_ok());
+            let open = record.finish().escalations;
+            assert!(open.is_empty(), "left open: {open:?}");
+        }
+    }
+}
+
+/// **A ball on a cone meets it at their rim alone**: both of the cone's nappes
+/// touch the ball there and nowhere else, so the junction is read as a rod's
+/// is. A cone narrowing up and one widening, with a zone of the ball whose
+/// sphere leaves the rim along the cone, whole and a third of a turn: each
+/// unites at the parts' volumes in either order, and leaves nothing open. Red
+/// where a cone claims nothing.
+#[test]
+fn a_ball_on_a_cone_meets_it_at_the_rim_alone() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    for lean in [0.3, -0.3] {
+        // The cone's radius falls by `lean` a unit up, so the ball's centre is
+        // that far under the rim.
+        let cone = body(
+            "the cone",
+            vec![
+                p(0.0, -0.8, 0.0),
+                p(1.0 + 0.8 * lean, -0.8, 0.0),
+                p(1.0, 0.0, 0.0),
+                p(0.0, 0.0, 0.0),
+            ],
+            Revolution::Full,
+        );
+        let radius = 1.0_f64.hypot(lean);
+        let (from, to) = ((lean / radius).asin(), ((0.5 + lean) / radius).asin());
+        let zone = |turn| {
+            body(
+                "the zone",
+                vec![
+                    p(0.0, 0.0, 0.0),
+                    p(1.0, 0.0, ((to - from) / 4.0).tan()),
+                    p(radius * to.cos(), 0.5, 0.0),
+                    p(0.0, 0.5, 0.0),
+                ],
+                turn,
+            )
+        };
+        for (what, turn) in [
+            ("whole", Revolution::Full),
+            ("a third", Revolution::Partial(2.0)),
+        ] {
+            let zone = zone(turn);
+            let what = format!("a {what} zone on a cone leaning {lean}");
+            door(&what, &cone, &zone, (Cone, Sphere), RimDoor::AloneAtRim);
+            for (x, y) in [(&cone, &zone), (&zone, &cone)] {
+                let record = geom_core::k_stats::Bracket::open();
+                assert!(topo::union(x, y, tol).is_ok(), "{what}: unites");
+                let open = record.finish().escalations;
+                assert!(open.is_empty(), "{what}: left open: {open:?}");
+            }
+            let (va, vb) = (volume(&cone), volume(&zone));
+            for r in outcome(&cone, &zone) {
+                let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
+                assert!((v - va - vb).abs() <= 1e-9 * v, "{what}: {v}");
+            }
+        }
+    }
+}
+
+/// **A wall that runs on past the rim beside what stands on it makes no wrong
+/// body**: a rod with a quarter notch down to `y = 0`, and a third of that turn
+/// of a ball or a bell standing in the notch, its radius the rod's to within
+/// `0.9 ε`. The rod's wall goes on up beside it, to one radius or to where the
+/// two walls, a hair apart in radius, still stand within the zero of each other
+/// (`√(2δ)` up, at 0.3 and 0.9 of it) or just past that. Clear of the notch's
+/// sides each builds the two volumes' sum or refuses, the same in either order;
+/// flush with one of them it refuses or is right. Clear of them, the bell builds
+/// beside the high wall and the ball beside the one 0.3 of the stretch up. Red
+/// where an edge's own wall alone is asked how the edge leaves the rim, or the
+/// junction holds no side for the bell.
+#[test]
+fn a_wall_past_the_rim_beside_what_stands_on_it_makes_no_wrong_body() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    for off in [0.0, 0.9, -0.9] {
+        let r = 1.0 + off * tol.eps();
+        let near = (2.0 * f64::max(off.abs(), 0.5) * tol.eps()).sqrt();
+        for (up, builds) in [
+            (1.0, "bell"),
+            (0.3 * near, "ball"),
+            (0.9 * near, ""),
+            (1.1 * near, ""),
+        ] {
+            let tall = body(
+                "the tall rod",
+                vec![
+                    p(0.0, -2.0, 0.0),
+                    p(1.0, -2.0, 0.0),
+                    p(1.0, up, 0.0),
+                    p(0.0, up, 0.0),
+                ],
+                Revolution::Full,
+            );
+            let notch = body(
+                "the notch",
+                vec![
+                    p(0.0, 0.0, 0.0),
+                    p(3.0, 0.0, 0.0),
+                    p(3.0, 2.0, 0.0),
+                    p(0.0, 2.0, 0.0),
+                ],
+                Revolution::Partial(PI / 2.0),
+            );
+            let rod = match topo::subtract(&tall, &notch, tol) {
+                Ok(BooleanResult::Body(b)) => b.body,
+                other => panic!("the notched rod builds: {other:?}"),
+            };
+            for (kind, outline) in [
+                (
+                    "ball",
+                    vec![p(0.0, 0.0, 0.0), p(r, 0.0, q()), p(0.0, r, 0.0)],
+                ),
+                (
+                    "bell",
+                    vec![
+                        p(0.0, 0.0, 0.0),
+                        p(r, 0.0, -q()),
+                        p(r + BELL_RHO, BELL_RHO, 0.0),
+                        p(0.0, BELL_RHO, 0.0),
+                    ],
+                ),
+            ] {
+                let third = body(kind, outline, Revolution::Partial(PI / 3.0));
+                for (place, by) in [("flush", 0.0), ("clear", PI / 12.0)] {
+                    let top = if by == 0.0 {
+                        third.clone()
+                    } else {
+                        turned(&third, by)
+                    };
+                    let want = volume(&rod) + volume(&top);
+                    let what = format!("a {kind} {off} of the zero out, {place}, a wall {up:e} up");
+                    let got = outcome(&rod, &top);
+                    for r in &got {
+                        match r {
+                            Ok(v) => {
+                                assert!((v - want).abs() <= 1e-6 * want, "{what}: {v} vs {want}")
+                            }
+                            Err(e) => assert!(e.starts_with("REFUSED"), "{what}: {e}"),
+                        }
+                    }
+                    assert_eq!(
+                        got[0].is_ok(),
+                        got[1].is_ok(),
+                        "{what}: alike in either order"
+                    );
+                    if builds == kind && place == "clear" {
+                        assert!(got[0].is_ok(), "{what}: builds: {got:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Two bodies of these volumes that touch and do not overlap part under every
+/// other operation: each difference is its minuend whole, and each ∩ empty.
+#[track_caller]
+fn parts_whole(what: &str, (a, va): (&AtRestBody<f64>, f64), (b, vb): (&AtRestBody<f64>, f64)) {
+    for (op, r, want) in [
+        ("a ∖ b", topo::subtract(a, b, Tol::witness()), va),
+        ("b ∖ a", topo::subtract(b, a, Tol::witness()), vb),
+    ] {
+        let Ok(BooleanResult::Body(bb)) = r else {
+            panic!("{what}, {op}: builds: {:?}", r.map(|_| ()));
+        };
+        assert_eq!(bb.body.solids().count(), 1, "{what}, {op}: one solid");
+        assert_eq!(
+            topo::validate_geometric(&bb.body, Tol::witness()),
+            Ok(()),
+            "{what}, {op}: tier 3"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
+            Ok(()),
+            "{what}, {op}: tier 3′"
+        );
+        let at_rest = topo::test_support::finished(what, bb.body, Tol::witness());
+        let v = topo::test_support::pinned_volume(what, &at_rest, Tol::witness()).volume;
+        assert!(
+            (v - want).abs() <= 1e-9 * want,
+            "{what}, {op}: the minuend whole: {v} vs {want}"
+        );
+    }
+    for (op, r) in [
+        ("a ∩ b", topo::intersect(a, b, Tol::witness())),
+        ("b ∩ a", topo::intersect(b, a, Tol::witness())),
+    ] {
+        assert!(
+            matches!(r, Ok(BooleanResult::Empty)),
+            "{what}, {op}: empty: {:?}",
+            r.map(|_| ())
+        );
+    }
 }
 
 /// **Every junction on the rim parts under ∖ and ∩**, in both member
@@ -566,41 +928,7 @@ fn every_junction_on_the_rim_parts_under_subtract_and_intersect() {
         ("bowl and bell", bowl(), half, bell(), bell_volume()),
     ];
     for (what, a, va, b, vb) in &rows {
-        for (op, r, want) in [
-            ("a ∖ b", topo::subtract(a, b, Tol::witness()), *va),
-            ("b ∖ a", topo::subtract(b, a, Tol::witness()), *vb),
-        ] {
-            let Ok(BooleanResult::Body(bb)) = r else {
-                panic!("{what}, {op}: builds: {:?}", r.map(|_| ()));
-            };
-            assert_eq!(bb.body.solids().count(), 1, "{what}, {op}: one solid");
-            assert_eq!(
-                topo::validate_geometric(&bb.body, Tol::witness()),
-                Ok(()),
-                "{what}, {op}: tier 3"
-            );
-            assert_eq!(
-                topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
-                Ok(()),
-                "{what}, {op}: tier 3′"
-            );
-            let at_rest = topo::test_support::finished(what, bb.body, Tol::witness());
-            let v = topo::test_support::pinned_volume(what, &at_rest, Tol::witness()).volume;
-            assert!(
-                (v - want).abs() <= 1e-9 * want,
-                "{what}, {op}: the minuend whole: {v} vs {want}"
-            );
-        }
-        for (op, r) in [
-            ("a ∩ b", topo::intersect(a, b, Tol::witness())),
-            ("b ∩ a", topo::intersect(b, a, Tol::witness())),
-        ] {
-            assert!(
-                matches!(r, Ok(BooleanResult::Empty)),
-                "{what}, {op}: empty: {:?}",
-                r.map(|_| ())
-            );
-        }
+        parts_whole(what, (a, *va), (b, *vb));
     }
 }
 
@@ -698,17 +1026,17 @@ fn a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap() {
     for (d, s) in [(1.0, 0.3), (0.1, 0.05), (near, 0.3)] {
         let rod = slanted_rod(d, s);
         let mut tops = vec![
-            ("half ball", half_ball(), Sphere, ball, RimDoor::PartingRim),
+            ("half ball", half_ball(), Sphere, ball, RimDoor::AloneAtRim),
             (
                 "quarter ball",
                 quarter_ball(),
                 Sphere,
                 ball / 4.0,
-                RimDoor::Junction,
+                RimDoor::AloneAtRim,
             ),
         ];
         if d > near {
-            tops.push(("bell", bell(), Torus, bell_volume(), RimDoor::Junction));
+            tops.push(("bell", bell(), Torus, bell_volume(), RimDoor::AloneAtRim));
         }
         for (what, top, wall, volume, glued) in &tops {
             let what = format!("{what}, {d:e} under the rim");
@@ -735,8 +1063,8 @@ fn a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap() {
         &[p(-1.5, -2.5, 1.0), p(1.5, -2.5, 1.0)],
     ));
     for (what, top, wall, glued) in [
-        ("half ball", half_ball(), Sphere, RimDoor::PartingRim),
-        ("bell", bell(), Torus, RimDoor::Junction),
+        ("half ball", half_ball(), Sphere, RimDoor::AloneAtRim),
+        ("bell", bell(), Torus, RimDoor::AloneAtRim),
     ] {
         door(what, &rod, &top, (Cylinder, wall), glued);
     }
@@ -847,8 +1175,8 @@ fn a_rims_reading_decides_over_a_box() {
             ],
         );
         for (what, top, wall, glued) in [
-            ("half ball", &half_ball, Sphere, RimDoor::PartingRim),
-            ("bell", &bell, Torus, RimDoor::Junction),
+            ("half ball", &half_ball, Sphere, RimDoor::AloneAtRim),
+            ("bell", &bell, Torus, RimDoor::AloneAtRim),
         ] {
             let what = format!("{what}, a box {width:e} wide");
             door(&what, &rod, top, (Cylinder, wall), glued);
@@ -887,14 +1215,14 @@ fn a_half_ball_wider_and_turned_within_the_zero_glues_a_junction() {
         &rod(),
         &ball,
         (Cylinder, Sphere),
-        RimDoor::PartingRim,
+        RimDoor::AloneAtRim,
     );
     door(
         "ball first",
         &ball,
         &rod(),
         (Sphere, Cylinder),
-        RimDoor::PartingRim,
+        RimDoor::AloneAtRim,
     );
 }
 
@@ -946,6 +1274,14 @@ fn a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order() {
                 tol,
             );
             let what = format!("a bar of {bar} radii, leaning {lean} of the zero");
+            // The pose is read over where the two faces can meet, and at the most
+            // lean it is in band there: a junction, and nothing said of the
+            // carriers.
+            let glued = if lean < 0.5 {
+                RimDoor::AloneAtRim
+            } else {
+                RimDoor::Junction
+            };
             // The two walls the junction is of, and no other pair: at the
             // most lean a wall across the rim is in band of the collar's.
             for (x, y, walls) in [
@@ -954,7 +1290,7 @@ fn a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order() {
             ] {
                 let mut read = topo::boolean::rim_door(x, y, tol);
                 read.retain(|(kinds, _)| *kinds == walls);
-                assert_eq!(read, [(walls, RimDoor::Junction)], "{what}, {walls:?}");
+                assert_eq!(read, [(walls, glued)], "{what}, {walls:?}");
             }
         }
     }

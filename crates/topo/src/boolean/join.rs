@@ -176,7 +176,7 @@ use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
 use super::fan::FanRead;
-use super::shell_witness::{Reading, complex_side};
+use super::shell_witness::{Against, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
     SectionUnbuilt, SelfCheck, SideCode,
@@ -191,6 +191,7 @@ use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
+use crate::stands::Strict;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
@@ -2368,17 +2369,16 @@ fn first_pair<T: Decide>(
         if back != *germ || at < back_at {
             continue;
         }
-        let (same, log) = geom_core::k_stats::detached(|| nearest_sign(reach, back_reach, band));
+        // One distance is the answer's only record: a splice that dropped it
+        // would let two runs answer differently unseen.
+        let same = geom_core::k_stats::sealed(|| nearest_sign(reach, back_reach, band))
+            .splice_where(|same| !matches!(same, Ok(Sign::Zero)));
         match same {
-            // This verdict is the answer's only record: a splice that dropped
-            // it would let two runs answer differently unseen.
-            Ok(Sign::Zero) => geom_core::k_stats::splice_superseded(log),
+            Ok(Sign::Zero) => {}
             Err(undecided) if !geom_core::ladder::in_band(&undecided.erased()) => {
-                geom_core::k_stats::splice(log);
                 return Err(undecided.into());
             }
             Err(_) | Ok(Sign::Negative | Sign::Positive) => {
-                geom_core::k_stats::splice(log);
                 return Err(BooleanError::JoinDesync {
                     what: "a mutual pair's two entries read different distances",
                 });
@@ -3092,12 +3092,12 @@ fn cone_apex_plane<T: Decide>(
     let (
         &geom::Surface::Cone {
             frame: cone_frame_2,
-            half_angle: h1,
+            slope: h1,
             ..
         },
         &geom::Surface::Cone {
             frame: cone_frame,
-            half_angle: h2,
+            slope: h2,
             ..
         },
     ) = (one, two)
@@ -3141,7 +3141,7 @@ fn cone_apex_plane<T: Decide>(
             ));
         }
     };
-    let m = geom_brep::cone_cone_apex_meeting(axes, (h1.get(), h2.get()));
+    let m = geom_brep::cone_cone_apex_meeting(axes, (h1, h2));
     UnitVec3::levered(
         m.base.cross(m.across),
         GermJoinUnraisedRead::ConeApexPlane,
@@ -5455,7 +5455,12 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         Operand::A => &red.a,
         Operand::B => &red.b,
     };
-    let read = |l: LoopKey| -> Result<Reading, BooleanError> {
+    // The premise: the regions are read once every polygon is cut, so no
+    // crossing that the join cut runs through one. A section loop inside a
+    // region's face is not among those, and where the guard did not exclude
+    // one the operation refuses after the join, whatever is read here
+    // ([`super::shell_witness`], "On the crossings path").
+    let read = |l: LoopKey| -> Result<Against, BooleanError> {
         complex_side(
             body,
             &region_faces(body, face, l)?,
@@ -5467,19 +5472,26 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     let (mut o, mut r) = (read(outer)?, read(ring)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
     // a limit or a cap either loop's witnesses met still refuses as its own.
-    let undecided =
-        |x: &Reading| matches!(x, Reading::Undecided(t) if !t.kept.met_a_limit_or_cap());
+    let undecided = |x: &Against| match x {
+        Against::Off(_) => false,
+        Against::NoSide => true,
+        Against::Undecided(t) => !t.kept.met_a_limit_or_cap(),
+    };
     if undecided(&o) && undecided(&r) {
         if sliver_along_a_slit(red, side, face, ring)? {
-            r = Reading::Side(SideCode::Out);
+            r = Against::Off(Strict::Out);
         } else if sliver_along_a_slit(red, side, face, outer)? {
-            o = Reading::Side(SideCode::Out);
+            o = Against::Off(Strict::Out);
         }
     }
     if undecided(&o) && undecided(&r) {
         for (l, reading) in [(outer, &mut o), (ring, &mut r)] {
             if let Some(s) = seam_germ_side(body, face, l, (other_pristine, side.other()), band)? {
-                *reading = Reading::Side(s);
+                *reading = match s {
+                    SideCode::In => Against::Off(Strict::In),
+                    SideCode::Out => Against::Off(Strict::Out),
+                    SideCode::On => continue,
+                };
             }
         }
     }
@@ -5660,7 +5672,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    match climb_agreeing(pairs, chord, same) {
+    match climb_agreeing::<T, _, _, _>(pairs, chord, same) {
         Ok(Climb::Answered { answer, .. }) => answer.map(Some),
         // No chord decided: the loop is left to `loop_roles`, whose
         // refusal `SectionLoopUndecided` carries no reading, so the ranked
@@ -5930,8 +5942,8 @@ impl HoldingUnread {
 
 /// The (IN, OUT) loop order from each loop's ladder reading. Either
 /// loop's verdict fixes both roles; a loop whose regions lie ON the
-/// other boundary (a declared flush face) reads undecided, and the
-/// other loop decides.
+/// other boundary (a declared flush face) reads no side, and the other
+/// loop decides.
 ///
 /// **Agreeing verdicts are a kernel defect**, refused
 /// [`JoinError::SectionLoopMixed`]. A section polygon is minted
@@ -5960,33 +5972,40 @@ impl HoldingUnread {
 /// shell ([`super::shell_witness`]).
 fn loop_roles(
     face: FaceKey,
-    (outer, o): (LoopKey, Reading),
-    (ring, r): (LoopKey, Reading),
+    (outer, o): (LoopKey, Against),
+    (ring, r): (LoopKey, Against),
 ) -> Result<(LoopKey, LoopKey), BooleanError> {
-    let in_first = |s: SideCode, l: LoopKey, m: LoopKey| {
-        if s == SideCode::In { (l, m) } else { (m, l) }
+    let in_first = |s: Strict, l: LoopKey, m: LoopKey| match s {
+        Strict::In => (l, m),
+        Strict::Out => (m, l),
     };
-    match (o, r) {
-        (Reading::Side(o), Reading::Side(r)) if o == r => {
-            Err(BooleanError::from(JoinError::SectionLoopMixed { face }))
+    let kept = match (o, r) {
+        (Against::Off(o), Against::Off(r)) if o == r => {
+            return Err(BooleanError::from(JoinError::SectionLoopMixed { face }));
         }
-        (Reading::Side(o), _) => Ok(in_first(o, outer, ring)),
-        (Reading::Undecided(_), Reading::Side(r)) => Ok(in_first(r, ring, outer)),
-        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
-        // a cap reached and a limit are named, an in-band reading is not
-        // (it is about one point), so both of those and an empty one read
-        // undecided.
-        (Reading::Undecided(o), Reading::Undecided(r)) => Err(match o.kept.then(r.kept).ranked() {
-            geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
-                BooleanError::Containment(e)
-            }
-            geom_core::ladder::Ranked::InBand(_)
-            | geom_core::ladder::Ranked::Unsettled(_)
-            | geom_core::ladder::Ranked::Neither => {
-                BooleanError::from(JoinError::SectionLoopUndecided { face })
-            }
-        }),
-    }
+        (Against::Off(o), _) => return Ok(in_first(o, outer, ring)),
+        (_, Against::Off(r)) => return Ok(in_first(r, ring, outer)),
+        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]).
+        (Against::Undecided(o), Against::Undecided(r)) => o.kept.then(r.kept),
+        (Against::Undecided(t), Against::NoSide) | (Against::NoSide, Against::Undecided(t)) => {
+            t.kept
+        }
+        (Against::NoSide, Against::NoSide) => {
+            return Err(BooleanError::from(JoinError::SectionLoopUndecided { face }));
+        }
+    };
+    // A cap reached and a limit are named, an in-band reading is not: it is
+    // about one point.
+    Err(match kept.ranked() {
+        geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+            BooleanError::Containment(e)
+        }
+        geom_core::ladder::Ranked::InBand(_)
+        | geom_core::ladder::Ranked::Unsettled(_)
+        | geom_core::ladder::Ranked::Neither => {
+            BooleanError::from(JoinError::SectionLoopUndecided { face })
+        }
+    })
 }
 
 #[cfg(test)]
@@ -6474,11 +6493,12 @@ mod germ_side_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod loop_roles_rows {
-    use super::super::shell_witness::Reading;
-    use super::super::{BooleanError, SideCode};
+    use super::super::BooleanError;
+    use super::super::shell_witness::Against;
     use super::loop_roles;
     use crate::chord_join::JoinError;
     use crate::entity::{FaceKey, LoopKey};
+    use crate::stands::Strict;
     use slotmap::SlotMap;
 
     fn keys() -> (FaceKey, LoopKey, LoopKey) {
@@ -6486,12 +6506,12 @@ mod loop_roles_rows {
         (FaceKey::default(), loops.insert(()), loops.insert(()))
     }
 
-    fn side(s: SideCode) -> Reading {
-        Reading::Side(s)
+    fn side(s: Strict) -> Against {
+        Against::Off(s)
     }
 
-    fn undecided() -> Reading {
-        Reading::Undecided(Box::default())
+    fn undecided() -> Against {
+        Against::NoSide
     }
 
     /// Each loop's reading, alone or with its opposite, fixes the same
@@ -6499,7 +6519,7 @@ mod loop_roles_rows {
     /// undecided loops refuse without naming a witness's cause.
     #[test]
     fn the_two_loops_readings_fix_the_roles_or_refuse() {
-        use SideCode::{In, Out};
+        use Strict::{In, Out};
         let (face, o, r) = keys();
         for (label, a, b, want) in [
             ("outer In", side(In), undecided(), (o, r)),
@@ -7015,7 +7035,7 @@ mod self_check_rows {
                 (h2, h1),
                 Some(geom_brep::EdgeCurveSpec {
                     description: geom_brep::EdgeDescriptionSpec::chart(face.surface),
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: 0.0,
                     param_end: 1.0,
                 }),
@@ -8302,7 +8322,7 @@ mod folded_run_rows {
                 pair: geom_brep::SurfacePair::new(wall, plane),
                 selector: geom_brep::CurveSelector::Witness(at(0.0, top)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: -half,
             param_end: half,
         };
@@ -8607,7 +8627,7 @@ mod frame_dispatch_tests {
     fn a_cone_pair_read_elsewhere_is_held_through_its_door_so_a_straight_ask_desyncs() {
         let cone = |apex: Point3<f64>| geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
         };
         let ball = |centre: Point3<f64>, radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -8656,7 +8676,7 @@ mod frame_dispatch_tests {
                 Vec3::new(1.0, 0.0, 1.0).normalize(),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         for (what, other) in [
             (
@@ -8804,7 +8824,7 @@ mod rulings_lane_rows {
         let witness = Point3::new(0.0, 0.0, 0.5);
         let spec = |description, carrier: &geom::Curve3<f64>| geom_brep::EdgeCurveSpec {
             description,
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -9827,7 +9847,7 @@ mod apex_plane_rows {
     fn cone(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         }
     }
 
@@ -10127,7 +10147,7 @@ mod cone_apex_plane_interval_rows {
     fn cone(axis: Vec3<f64>, h: f64) -> geom::Surface<Interval> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 0.0, 1.0)),
-            half_angle: geom::HalfAngle::fixture(h),
+            slope: geom::ConeSlope::fixture_half_angle(h),
         }
         .fixture_at(geom_core::lift::Stated(|x: f64| {
             Interval::from_bounds(x, x)

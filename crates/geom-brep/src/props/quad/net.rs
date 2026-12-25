@@ -685,6 +685,35 @@ impl PatchGrid {
         }
     }
 
+    /// **The grid along `u` at one `v` collapse, as Bernstein rows**: each
+    /// channel's on the `u` spans between the breakpoints `lo` and `hi`. `None` on a grid that has been differentiated in `u`, whose
+    /// spans no clamped vector may hold, and where the collapse is refused.
+    pub(super) fn rows_along_u(
+        &self,
+        v: Collapse<'_>,
+        (lo, hi): (f64, f64),
+    ) -> Option<[Vec<Vec<Interval>>; 3]> {
+        let Dir::Kv(kv) = &self.du else {
+            return None;
+        };
+        let v = self.dv.locate(v)?;
+        let (first, last) = kv.span_range(ParamRange::new(lo, hi)?);
+        let read = *first.window().start()..=*last.window().end();
+        let rows = |k: usize| {
+            let mut line = vec![Interval::refused(); kv.control_count()];
+            for i in read.clone() {
+                line[i] = v.read(&self.ch[k].row(i)[v.window()]);
+            }
+            Some(
+                kv.with_coeffs(&line)?
+                    .bernstein_spans_between(lo, hi)
+                    .spans()
+                    .to_vec(),
+            )
+        };
+        Some([rows(0)?, rows(1)?, rows(2)?])
+    }
+
     /// The vector value/hull of the whole triple.
     pub(super) fn vec(&self, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
         [

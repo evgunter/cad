@@ -28,8 +28,8 @@
 //! The reader returns no scalar: *within* carries only the margin the
 //! deciding stage read, for the row a caller mints of it. A scalar
 //! reaches the reader through its value channel, by
-//! [`ScalarLanes::within_band`]. The same per-scalar trait carries a
-//! spline chart's certified arm ([`ScalarLanes::chart_arm`]), which
+//! [`ValueLanes::within_band`]. The same per-scalar trait carries a
+//! spline chart's certified arm ([`ValueLanes::chart_arm`]), which
 //! does come back as a number of the value scalar.
 
 use geom::{Curve3, Surface};
@@ -153,19 +153,18 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     // included, since those are its cause. The symbolic scalar's own
     // decision tables (`Sym`'s session counts) are not this log: they
     // count every decision each stage took, answering or not.
-    let (answer, recorded) = match (carrier, surface) {
+    let reading = match (carrier, surface) {
         (Curve3::Line(line), Surface::Plane { frame }) => line_on_plane(line, params, frame, band),
         _ => {
-            let (answer, recorded) =
-                geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
-            (answer, Some(recorded))
+            let answer =
+                geom_core::k_stats::sealed(|| stages(carrier, params, surface, locus, band));
+            if answer.look().is_err() {
+                answer.splice()
+            } else {
+                answer.dropped_under("F85")
+            }
         }
-    };
-    let reading = answer.inspect_err(|_| {
-        if let Some(its_recording) = recorded {
-            geom_core::k_stats::splice(its_recording);
-        }
-    })?;
+    }?;
     geom_core::k_stats::answered(
         WithinBandRead::Within,
         match reading {
@@ -362,12 +361,9 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
     (t0, t1): (T, T),
     frame: &geom::Frame<T>,
     band: Band,
-) -> (
-    Result<BandReading, BandRefusal>,
-    Option<geom_core::k_stats::Detached>,
-) {
-    let [(start, at_start), (stop, at_stop)] = [t0, t1].map(|t| {
-        geom_core::k_stats::detached(|| match T::WITNESS {
+) -> Result<BandReading, BandRefusal> {
+    let [start, stop] = [t0, t1].map(|t| {
+        geom_core::k_stats::sealed(|| match T::WITNESS {
             geom_core::Witness::Exact => {
                 let at = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
                 End::read(line_height(at, t), band)
@@ -404,11 +400,16 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
             BandRefusal::Gap(cause)
         }
     };
-    match rests_on([start, stop]) {
-        RestsOn::Answer(reading) => (Ok(reading), None),
-        RestsOn::Start(cause) => (Err(refuse(cause)), Some(at_start)),
-        RestsOn::Stop(cause) => (Err(refuse(cause)), Some(at_stop)),
-    }
+    let (cause, by, other) = match rests_on([*start.look(), *stop.look()]) {
+        RestsOn::Answer(reading) => {
+            let _ends = (start.dropped_under("F85"), stop.dropped_under("F85"));
+            return Ok(reading);
+        }
+        RestsOn::Start(cause) => (cause, start, stop),
+        RestsOn::Stop(cause) => (cause, stop, start),
+    };
+    let _ends = (by.splice(), other.dropped_under("F85"));
+    Err(refuse(cause))
 }
 
 /// **What one end of a line reads against a plane** ([`line_on_plane`]).
@@ -608,7 +609,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 /// scalars; a lane a scalar holds is read off the scalar, and code
 /// generic over a deciding scalar reaches a certified reading through
 /// its methods, typed at the scalar's value channel ([`Real::Value`]).
-/// What comes back is a reading, except [`ScalarLanes::chart_arm`]'s
+/// What comes back is a reading, except [`ValueLanes::chart_arm`]'s
 /// arm, an `f64` bound.
 ///
 /// At `f64`, `Interval`, the probe and `Sym` over them a method is the
@@ -625,17 +626,17 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 /// [`Bounds::on_value`] gives to code that holds `Bounds` already:
 ///
 /// ```compile_fail,E0277
-/// fn reads<T: geom_brep::ScalarLanes>(x: T::Value) -> bool {
+/// fn reads<T: geom_brep::ValueLanes>(x: T::Value) -> bool {
 ///     geom_core::Bounds::ends(x).is_some()
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
-/// fn reads<T: geom_brep::ScalarLanes, H: geom_core::BracketHalf<T::Value>>(half: H) -> H::Out {
+/// fn reads<T: geom_brep::ValueLanes, H: geom_core::BracketHalf<T::Value>>(half: H) -> H::Out {
 ///     <T as geom_core::Bounds>::on_value(half)
 /// }
 /// ```
-pub trait ScalarLanes:
+pub trait ValueLanes:
     Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
 {
     /// **Whether this scalar's signs are rounded readings**: `true` where
@@ -643,9 +644,9 @@ pub trait ScalarLanes:
     /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,
     /// and `Sym` and a dual over them, on their value channel. `false`
     /// where a sign is proved over an enclosure, which holds its own
-    /// rounding: `Interval`, and `Sym` and a dual over it. A pose that
-    /// governs a rounded sign (the ring composite's, `curve_face::composite`)
-    /// reads this; an enclosure's proved sign needs none.
+    /// rounding: `Interval`, and `Sym` and a dual over it. A question
+    /// whose answer a decision turns on is asked at both alike (the ring
+    /// composite's pose, `curve_face::composite`).
     const ROUNDED: bool;
 
     /// **The within-band reader** on this scalar's value channel, as
@@ -677,8 +678,35 @@ pub trait ScalarLanes:
     ) -> Result<f64, crate::ChartArmRefusal>;
 }
 
+/// **A scalar whose value channel reads through the lanes too**: what code
+/// generic over a deciding scalar asks of it. Its methods are
+/// [`ValueLanes`]', and [`Real::Value`] has them as well, so a reading that
+/// gathers at `T` can decide on the values by the same code
+/// (`geom-core` README, DL5.3: a selection is taken on the value alone).
+///
+/// Every scalar with the lanes has it: a scalar that carries no tangent is
+/// its own value, and a dual's value is its base scalar.
+///
+/// It hands out no bracket, of the scalar or of its value, as
+/// [`ValueLanes`] hands out none:
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T::Value) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+pub trait ScalarLanes: ValueLanes + Decide<Value: ValueLanes> {}
+
+impl<T: ValueLanes + Decide<Value: ValueLanes>> ScalarLanes for T {}
+
 /// **Which reading of the within-band reader** ([`read`]) a
-/// [`ScalarLanes::within_band`] call takes.
+/// [`ValueLanes::within_band`] call takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reader {
     /// Against the surface's whole carrier (a cone's double cone), as a
@@ -758,7 +786,7 @@ impl Reader {
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
     ($($scalar:ty, $rounded:expr),*) => {$(
-        impl ScalarLanes for $scalar {
+        impl ValueLanes for $scalar {
             const ROUNDED: bool = $rounded;
 
             fn within_band(
@@ -789,7 +817,7 @@ the_reader!(geom_core::Probe, true);
 
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
 // certifying scalars with both bracket doors; necessity in geom-core real.rs
-impl<T: ScalarLanes> ScalarLanes for geom_core::Sym<T>
+impl<T: ValueLanes> ValueLanes for geom_core::Sym<T>
 where
     geom_core::Sym<T>:
         Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure + geom_core::Certifies,
@@ -818,11 +846,11 @@ where
 /// A dual's method is its base scalar's, on its value part.
 macro_rules! the_base {
     ($($base:ty),*) => {$(
-        impl<D: geom_core::Tangent<$base>> ScalarLanes for geom_core::Dual<$base, D>
+        impl<D: geom_core::Tangent<$base>> ValueLanes for geom_core::Dual<$base, D>
         where
             Self: Decide<Value = $base>,
         {
-            const ROUNDED: bool = <$base as ScalarLanes>::ROUNDED;
+            const ROUNDED: bool = <$base as ValueLanes>::ROUNDED;
 
             fn within_band(
                 reader: Reader,
@@ -831,7 +859,7 @@ macro_rules! the_base {
                 surface: &Surface<$base>,
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
-                <$base as ScalarLanes>::within_band(reader, carrier, params, surface, band)
+                <$base as ValueLanes>::within_band(reader, carrier, params, surface, band)
             }
 
             fn chart_arm(
@@ -839,7 +867,7 @@ macro_rules! the_base {
                 p: geom_core::Point3<$base>,
                 reach: $base,
             ) -> Result<f64, crate::ChartArmRefusal> {
-                <$base as ScalarLanes>::chart_arm(chart, p, reach)
+                <$base as ValueLanes>::chart_arm(chart, p, reach)
             }
         }
     )*};

@@ -74,15 +74,15 @@ impl MateSide {
 /// the target plane along its own normal. A mate declares no contact:
 /// where the copies it places touch is the at-rest census's to record.
 ///
-/// `sense` is the contact's `MateSense`, held by a plane, an axis or a
-/// direction mate and by no other: `MateSense.Opposed` for two faces
+/// `sense` is the contact's `MateSense`, held by a plane, an axis, a
+/// pivot or a direction mate and by no other: `MateSense.Opposed` for two faces
 /// resting against each other, `MateSense.Same` for two laid flush, or two
-/// axes or directions running one way. It has no default: a plane, axis
-/// or direction mate written without one, or a point or frame mate
-/// written with one, refuses `mate_unoriented`. A frame turned over is a
-/// flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
-/// its plane, axis or direction reversed by an odd count of flips refuses
-/// `mate_reversed`, naming the sense to write: the mate holds the sense.
+/// axes or directions running one way. It has no default: a plane, axis,
+/// pivot or direction mate written without one, or a point, flag or
+/// frame mate written with one, refuses `mate_unoriented`. A flag or a
+/// frame turned over is a flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
+/// its plane, axis, pivot or direction reversed by an odd count of flips
+/// refuses `mate_reversed`, naming the sense to write: the mate holds the sense.
 ///
 /// `orient` is the mate's `Orientation`, where the copy's axes lie along
 /// the target space's, held beside the sense, so written only with one
@@ -121,8 +121,8 @@ impl Mate {
     ) -> PyResult<Self> {
         if sense.is_none() && orient.is_some() {
             return Err(pyo3::exceptions::PyValueError::new_err(
-                "a mate holds its orientation beside its sense: a plane, an axis or a \
-                 direction mate writes both, and a point or a frame mate neither",
+                "a mate holds its orientation beside its sense: a plane, an axis, a pivot \
+                 or a direction mate writes both, and a point, a flag or a frame mate neither",
             ));
         }
         Ok(Self(d::Mating {
@@ -183,8 +183,8 @@ impl Mate {
     }
 }
 
-/// **A mate's sense**: `Same`, the copy's plane, axis or direction the
-/// target's way, or `Opposed`, against it — two faces resting on each
+/// **A mate's sense**: `Same`, the copy's plane, axis, pivot or direction
+/// the target's way, or `Opposed`, against it — two faces resting on each
 /// other are a plane mate `Opposed`.
 #[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -302,7 +302,8 @@ fn signed_axis(word: &str) -> PyResult<d::SignedAxis> {
 }
 
 /// **Which freedom a value sets**: `Coord.slide("x")`, `"y"` or
-/// `"z"`, a slide along the chart's axis; `Coord.spin()`, the spin about
+/// `"z"`, a slide along the chart's axis; `Coord.slide()`, along the
+/// mated direction itself or a flag's line; `Coord.spin()`, the spin about
 /// the target's own direction beside a mate fixing one; or `Coord.spin("x")`,
 /// `"y"` or `"z"`, a link of a chain of turns about the target space's
 /// axis where none is fixed.
@@ -316,7 +317,11 @@ fn signed_axis(word: &str) -> PyResult<d::SignedAxis> {
 /// on one of its axes, the slide the least turn carries onto the mated
 /// direction is the one a plane fixes and an axis leaves. A point mate
 /// leaves its rotation, a chain of spins about the target space's axes
-/// through the mated point; a frame mate nothing. A bundle with no mate
+/// through the mated point; a pivot mate the spin about its axis,
+/// `Coord.spin()`; a flag mate one slide along its line, `Coord.slide()`,
+/// positive the way the target's own line runs, with the face on its
+/// left as seen from outside, whichever side is flipped; a frame mate
+/// nothing. A bundle with no mate
 /// leaves the three slides and a chain of spins about the target
 /// space's axes, in the order written.
 #[pyclass(frozen, module = "pncad", from_py_object)]
@@ -327,7 +332,8 @@ pub(crate) struct Coord(pub(crate) d::Coord<d::Operand>);
 impl Coord {
     /// The slide along the chart's `axis`: `"x"`, `"y"` or `"z"`; with
     /// no `axis`, along the mated direction itself, beside a mate that
-    /// leaves a translation along it (an axis, a direction).
+    /// leaves a translation along it (an axis, a direction), or along a
+    /// flag mate's line.
     #[staticmethod]
     #[pyo3(signature = (axis=None))]
     fn slide(axis: Option<&str>) -> PyResult<Self> {
@@ -852,6 +858,30 @@ impl MateFault {
         self.payload().free
     }
 
+    /// **The kind of the one mate that says what `constraints` say
+    /// together**, where their poses cross (`mate_overconstrained`):
+    /// `"flag"` for two planes. `None` where no one mate does.
+    /// `Doc.finer_mate` writes it.
+    #[getter]
+    fn finer_kind(&self) -> Option<&'static str> {
+        let finer = self.payload().finer?;
+        Some(crate::errors::var_kind_tag(finer.kind))
+    }
+
+    /// The mates `finer_kind`'s says, the one held whole first and each
+    /// after it read for what those before leave open.
+    #[getter]
+    fn finer_order(&self) -> Option<Vec<MateRef>> {
+        let payload = self.payload();
+        let placement = payload.placement?;
+        let order = payload.finer?.order.iter();
+        Some(
+            order
+                .map(|&(id, _)| MateRef(d::MateRef::new(placement, id)))
+                .collect(),
+        )
+    }
+
     /// The kind of pose the mate's `on` reads, where the two kinds
     /// differ (`mate_kinds_differ`), or where it holds a sense its kind
     /// does not, or none where its kind does (`mate_unoriented`).
@@ -874,8 +904,8 @@ impl MateFault {
     }
 
     /// Why a value's freedom has no chart (`mate_no_chart`):
-    /// `"slide_turns_a_ball"`, `"slides_do_not_span"` or
-    /// `"read_slides_do_not_span"`.
+    /// `"slide_turns_a_ball"`, `"slides_do_not_span"`,
+    /// `"read_slides_do_not_span"` or `"no_carried_axis"`.
     #[getter]
     fn why(&self) -> Option<&'static str> {
         self.payload().why.map(no_chart_why_tag)
@@ -890,7 +920,9 @@ impl MateFault {
             d::NoChartWhy::SlidesDoNotSpan { write, .. } => {
                 Some(write.axes().map(axis_word).collect())
             }
-            d::NoChartWhy::SlideTurnsABall | d::NoChartWhy::ReadSlidesDoNotSpan => None,
+            d::NoChartWhy::SlideTurnsABall
+            | d::NoChartWhy::ReadSlidesDoNotSpan
+            | d::NoChartWhy::NoCarriedAxis => None,
         }
     }
 
@@ -1001,6 +1033,36 @@ pub(crate) fn mate_err(py: Python<'_>, fault: &d::MateFault, voice: &Voice) -> P
     // The refusal the fault carries, typed, as the cause — the value's
     // own `cause`, and what a node failure does with one.
     super::value::with_carried(py, err, fault.carried_chain(), voice.here())
+}
+
+/// Raise `NoFinerMate`: why no one mate says what two say, spoken from
+/// `doc`.
+pub(crate) fn no_finer_mate_err(
+    py: Python<'_>,
+    refusal: &d::NoFinerMate,
+    doc: &d::ProfileDoc,
+) -> PyErr {
+    let text = |s: &str| PyString::new(py, s).unbind().into_any();
+    let word = |s: Option<&str>| s.map_or_else(|| py.None(), text);
+    let which = refusal.mate().map(d::Paired::name);
+    let error = refusal
+        .error()
+        .map(|kind| crate::tags::node_error_tag(kind.class()));
+    let side = refusal
+        .side()
+        .and_then(|side| Py::new(py, MateSide::from_kernel(side)).ok())
+        .map_or_else(|| py.None(), Py::into_any);
+    typed_err(
+        py,
+        ErrorClass::FinerMate,
+        d::Said(refusal, d::Speaker::of(doc)).sentence().to_string(),
+        &[
+            ("variant", text(crate::tags::no_finer_mate_tag(refusal))),
+            ("which", word(which)),
+            ("side", side),
+            ("error", word(error)),
+        ],
+    )
 }
 
 /// [`d::SolvedPoses::placement`]'s refusal, raised: the solve's own

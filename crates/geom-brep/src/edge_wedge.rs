@@ -701,7 +701,7 @@ impl<T: Decide> SideImage<T> {
         };
         let (t0, t1) = (*t0, *t1);
         let ta = carrier.param_near(a.point(), *near)?;
-        let tb = carrier.param_near(b.point(), ta)?;
+        let tb = carrier.param_beside(b.point(), ta)?;
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         let (inner_lo, inner_hi) = (lo.max(t0), hi.min(t1));
         let turn = T::pi() + T::pi();
@@ -1215,9 +1215,13 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 let Some(turn) = turn else {
                     return Rung::kept(unread());
                 };
+                // The turn is a bound from above on what the sine may lose
+                // inside the span, so a length not past the band, below zero
+                // too, is open: the sine may lose less.
                 match crate::dihedral::decide_positive(
                     WedgeChartRead::Span,
-                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read()),
+                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read())
+                        .lower_bound(),
                     band,
                 ) {
                     Ok(()) => Rung::Answers(()),
@@ -1426,10 +1430,8 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (_, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (_, c_a) = slope.sin_cos();
             let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
@@ -3066,7 +3068,7 @@ mod tests {
         );
         let cone = Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
@@ -3259,8 +3261,9 @@ mod tests {
     /// **A crossing's refusal is final only where its arm is read**: the
     /// spline cylinder's arm over the walk is the reader's bound, shorter
     /// than a reach of 10 m, which a smaller box may lengthen, so a sine
-    /// in band there stays open; at the reach alone, a reading, the same
-    /// margin is final. Red where the bound is taken for a reading.
+    /// in band there stays open, running up without end; at the reach alone,
+    /// a reading, the same margin is final. Red where the bound is taken for
+    /// a reading.
     #[test]
     fn a_crossing_arm_off_a_chart_leaves_its_refusal_open() {
         type I = geom_core::Interval;
@@ -3274,13 +3277,16 @@ mod tests {
             let at = arm.length().ends().expect("a number").lo();
             assert!(at < 2.0, "the premise, the chart's arm the shorter: {at}");
             let sine = Held::read(i(in_band() / at));
-            (refused_in_band(Margin::held_levered(sine, arm)), at)
+            (
+                refused_in_band(Margin::held_levered(sine, arm).lower_bound()),
+                at,
+            )
         });
-        assert_eq!(bounded, (true, false), "at the chart's bound: open");
+        assert_eq!(bounded, (false, false), "at the chart's bound: open");
         let read = fixture_lever(i(at)).held_read();
         let sine = Held::read(i(in_band() / at));
         assert_eq!(
-            refused_in_band(Margin::held_levered(sine, read)),
+            refused_in_band(Margin::held_levered(sine, read).lower_bound()),
             (true, true),
             "at a reading of the same length: final"
         );
@@ -4348,7 +4354,7 @@ mod cone_ruling_rows {
     fn cone() -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         }
     }
 

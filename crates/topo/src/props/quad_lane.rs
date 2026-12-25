@@ -265,10 +265,10 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => Surface::Cone {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            half_angle,
+            slope,
         },
         Surface::Sphere {
             frame: carrier_frame,
@@ -563,7 +563,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     _tol: Tol,
     window: RoundWindow,
-    held: Option<quad::HeldArea>,
+    held: Option<quad::HeldFace>,
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
@@ -649,7 +649,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -1060,12 +1060,10 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
                 centre,
             )?
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
             geom_brep::props::require_cone_cap(
-                (frame.origin(), frame.axis_unit(), half_angle.get()),
+                (frame.origin(), frame.axis_unit(), *slope),
                 &edges,
                 band,
             )?;
@@ -1077,8 +1075,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let apex = Point3::new(iv(apex.x), iv(apex.y), iv(apex.z));
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
-            let (sin_a, _) =
-                geom_brep::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(*slope, Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }
@@ -1247,7 +1244,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2007,7 +2004,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2400,6 +2397,65 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         Ok(None) => (Ok(geom_brep::props::MaterialSign::Unencoded), None),
         Err(refusal) => (Err(refusal), None),
     }
+}
+
+/// **The cover census of a torus's seam region**
+/// ([`quad::torus_region_cover`]) over the chart images its members'
+/// fluxes are read from, and each member as it was entered to read it.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] on any other kind, and for a member
+/// whose loops do not flatten; the lane's own refusals.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    members: &[(crate::entity::FaceKey, bool)],
+    band: Band,
+) -> super::TorusCover<T> {
+    // The member across a half-edge, by its place among them.
+    let across = |he: &crate::entity::HalfEdgeKey| {
+        let beside = body.mate(*he).and_then(|m| body.face_of_half_edge(m));
+        members.iter().position(|&(key, _)| Some(key) == beside)
+    };
+    let mut entered = Vec::with_capacity(members.len());
+    let mut beside = Vec::with_capacity(members.len());
+    for &(key, _) in members {
+        let loops = super::flat_loops(body.proven_face(key)).map_err(|_| {
+            PropsError::QuadratureUnsupported {
+                what: "a torus's cover census over a face whose loops do not flatten",
+            }
+        })?;
+        let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
+        let face = quad::EnteredFaceQ::enter(face)?;
+        entered.push((
+            key,
+            super::EnteredFace {
+                entered: face,
+                area,
+            },
+        ));
+        beside.push(
+            loops
+                .iter()
+                .map(|(_, run)| run.iter().map(across).collect())
+                .collect(),
+        );
+    }
+    let read: Vec<quad::TorusMemberQ<'_>> = members
+        .iter()
+        .zip(&entered)
+        .zip(beside)
+        .map(|((&(_, sense), (_, face)), across)| quad::TorusMemberQ {
+            sense,
+            face: &face.entered,
+            across,
+        })
+        .collect();
+    let cover = quad::torus_region_cover::<T>(&read, band)?;
+    Ok((cover, entered))
 }
 
 /// Which of `chart`'s poles, north first, are among `held`, the wrap
@@ -2870,8 +2926,8 @@ mod tests {
             }
         }
 
-        /// A cone as its apex, axis and half-angle.
-        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
+        /// A cone as its apex, axis and slope.
+        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, geom::ConeSlope<f64>);
 
         /// The cone `x² + y² = z²` (apex at the origin, `α = π/4`) and a
         /// cap on it: the parabola the plane `z = x + 2` cuts, `P(t) =
@@ -2880,9 +2936,13 @@ mod tests {
         /// `(0, 2, 2)` to `(−2, 0, 2)`, and the generator back to
         /// `(−1, 0, 1)`.
         fn parabola_cap(mid: Point3<f64>) -> (Cone, Vec<LoopEdge<f64>>) {
-            use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+            use core::f64::consts::{FRAC_PI_2, PI};
             let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-            let cone = (frame.origin(), frame.axis_unit(), FRAC_PI_4);
+            let cone = (
+                frame.origin(),
+                frame.axis_unit(),
+                geom::ConeSlope::fixture(1.0),
+            );
             let (a, b, c) = (
                 Point3::new(-1.0, 0.0, 1.0),
                 Point3::new(0.0, 2.0, 2.0),
@@ -3286,6 +3346,7 @@ mod tests {
                 faces.iter().copied(),
                 band,
                 Some(crate::props::QuadLane::certified()),
+                None,
             );
             decide_faces_serially(&faces, |&f| {
                 face_flux(

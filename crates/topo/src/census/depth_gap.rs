@@ -1,5 +1,6 @@
-//! **Two faces apart in depth about an axis, a centre or a circle, and
-//! the directions those axes, centres and arcs aim across a pair** —
+//! **Two faces apart in depth about an axis, a centre or a circle, or off a
+//! cone's line, and the directions those axes, centres and arcs aim across a
+//! pair** —
 //! the gap that parts a pair no direction separates (nested walls, a
 //! cap inside a bore, a plug in a hole, a tube inside a tube), and the
 //! directions arm 1's turned-direction test reads besides its own.
@@ -17,9 +18,10 @@
 //!
 //! A reach box reads a face's extent in linear coordinates; this reads
 //! it in a radial one. A *depth* is the distance from an axis line, from
-//! a centre, or from a circle (a torus's core), and each is read for
-//! both faces of the pair. Where one face's greatest depth lies below
-//! the other's least, no point of one is a point of the other, and the
+//! a centre, or from a circle (a torus's core), or the signed distance off
+//! one of a cone's two lines in the half-plane of its axis, and each is
+//! read for both faces of the pair. Where one face's greatest depth lies
+//! below the other's least, no point of one is a point of the other, and the
 //! two are at least that gap apart. A gap is all that is read: no depth
 //! says two faces meet.
 //!
@@ -31,14 +33,15 @@
 //!
 //! **Which depths.** Each face of the pair proposes every site its cover
 //! is measured about ([`Cover::about`]: a cylinder wall's or a cone's
-//! axis, a sphere's centre, a torus's core circle), whether or not the
-//! face lies at a level about it, and the axis of
+//! axis, a cone's two lines, a sphere's centre, a torus's core circle),
+//! whether or not the face lies at a level about it, and the axis of
 //! every circle or ellipse on its boundary ([`face_read`]).
 //!
 //! **The bounds.** A face's depths are read off its cover
 //! ([`face_cover`]): its distance range from an axis line, from a
-//! centre, or from a core circle ([`Cover::range_about`]), which on a
-//! level the face lies at is that level wherever the trim leaves it.
+//! centre, from a core circle, or off a cone's line
+//! ([`Cover::range_about`]), which on a level the face lies at is that
+//! level wherever the trim leaves it.
 //!
 //! A least axis or centre depth is topo's reading of the face's nearest
 //! distance from that line or point ([`face_nearest`]), which on a
@@ -59,11 +62,14 @@
 //! covers are measured about ([`Cover::about`]) aim more ([`across`]). That proposes; it decides nothing.
 
 use geom::cover::{Around, Cover, Site};
-use geom_core::{Band, Decide, Point3, RigidMotion, Vec3, is_finite_length};
+use geom_core::k_stats::{AttemptEnd, Ended, Pick, decide, read_in_turn, steer_at};
+use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3, is_finite_length};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad_width;
-use crate::cover::{RowAllowance, edge_end_point, face_cover, face_cover_within, face_nearest};
+use crate::cover::{
+    RowAllowance, boundary_nearest, edge_end_point, face_cover, face_cover_within, face_nearest,
+};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::seat::Seat;
@@ -77,6 +83,9 @@ geom_core::decisions! {
         Toward,
         /// A direction across an arc has a length.
         Across,
+        /// Which of two boundary segments is nearer a depth's centre: a pick
+        /// off the record ([`toward`]).
+        Nearer,
     }
 }
 
@@ -220,7 +229,7 @@ pub(super) fn split<T: Decide>(v: Vec3<T>, n: Vec3<T>) -> (Vec3<T>, T) {
 /// The offset from `depth`'s axis or centre to the nearest point of the
 /// segment `p q`, in the projection that depth reads: off the axis, or
 /// from the centre. Its norm is the segment's least depth. `None` for a
-/// core depth.
+/// core's or a meridian line's depth.
 ///
 /// The nearest point is `p + s·w`, `w` the segment's projection, `s` the
 /// quotient `−(u·w)/(w·w)` clamped to `[0, 1]`. Where the quotient is
@@ -237,7 +246,7 @@ fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Op
             (split(p - origin, a).0, split(q - p, a).0)
         }
         Around::Point(center) => (p - center, q - p),
-        Around::Circle(_) => return None,
+        Around::Circle(_) | Around::Meridian(_) => return None,
     };
     let length = w.dot(w);
     let s = -(u.dot(w)) / length;
@@ -294,6 +303,17 @@ fn least_on<T: geom_brep::ScalarLanes>(
         // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Point(center) => face_nearest(body, f, &read.cover, &Site::Point(center), band),
         Around::Circle(_) => read.cover.nearest_about(around),
+        Around::Meridian(line) => {
+            let own = read.cover.nearest_about(around);
+            let axis = line.axis();
+            // A plane's boundary may stand farther off the axis than its
+            // cover does.
+            // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
+            boundary_nearest(body, f, &Site::Line(axis), band).map_or(own, |near| {
+                let heights = (read.cover).range_along(axis.origin, axis.dir.get().normalize());
+                own.max(line.least_over(near, heights))
+            })
+        }
     };
     greatest([Some(near)].into_iter())
 }
@@ -395,10 +415,21 @@ pub(super) fn proposed<T: Decide>(
 /// face proposes, the offset from it to the other face's nearest
 /// boundary segment point, off the axis or from the centre. This only
 /// proposes. Arm 1 reads both faces' reaches along each direction
-/// ([`crate::separating::apart_by`]), and the gap there is
+/// ([`crate::separating::parted_by`]), and the gap there is
 /// the certificate, whatever aimed it. A core depth or a boundary with
 /// no segment proposes nothing, and neither does an offset the band cannot
 /// read as a unit direction.
+///
+/// **One segment is aimed at, and its offset taken whole.** Over a box
+/// that does not say which of two is nearer, the hull of their offsets
+/// aims at neither, and can hold zero and aim nowhere. So the pick is off
+/// the record and on the run's band, and segments as near as each other
+/// keep the first at every scalar (ledger row F91). A member may take
+/// another segment than its box did, and two things are true of it all the
+/// same: the gap along the box's aim is decided for every member, and what
+/// the record says ([`DepthGapRead::Toward`]) is of the distance of the
+/// nearest segment, whichever that is, and not of the one kept
+/// ([`off_all`]).
 ///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
 /// proposes two directions that agree only to rounding. Both are kept:
@@ -412,23 +443,54 @@ pub(super) fn toward<T: Decide>(
         .into_iter()
         .flat_map(|(own, other)| {
             own.depths.iter().filter_map(|proposed| {
-                let nearest = other
+                let offsets: Vec<_> = other
                     .segments
                     .iter()
                     .filter_map(|&(p, q)| nearest_offset(proposed.depth, p, q))
-                    .filter(|o| is_finite_length(o.norm()))
-                    .reduce(|m, o| {
-                        let nearer = o.norm() - m.norm();
-                        Vec3::new(
-                            nearer.select_le_zero(o.x, m.x),
-                            nearer.select_le_zero(o.y, m.y),
-                            nearer.select_le_zero(o.z, m.z),
-                        )
-                    })?;
-                geom_core::UnitVec3::new(nearest, DepthGapRead::Toward, band).ok()
+                    .map(|o| (o.norm(), o))
+                    .filter(|&(far, _)| is_finite_length(far))
+                    .collect();
+                let (_, kept) = offsets.iter().copied().reduce(|kept, o| {
+                    let nearer = Margin::of(kept.0 - o.0);
+                    match steer_at(DepthGapRead::Nearer, nearer, "F91", band) {
+                        Pick::Positive => o,
+                        Pick::Negative | Pick::Tie => kept,
+                    }
+                })?;
+                let off = off_all(offsets.iter().map(|&(far, _)| far), band);
+                off.then(|| geom_core::UnitVec3::squared(kept))
             })
         })
         .collect()
+}
+
+/// **Whether every one of `distances` is off zero**, one question: the sign
+/// of the least of them, and where a box leaves that undecided, `Zero` where
+/// one of them is. A segment on an axis at every member is at a distance
+/// that the algebra proves zero, and its least with one undecided beside it
+/// is a number of the box's width.
+fn off_all<T: Decide>(distances: impl Iterator<Item = T> + Clone, band: Band) -> bool {
+    let unread = || Ended {
+        ending: AttemptEnd::Unread,
+        report: (),
+    };
+    // The least first, then each on its own.
+    let attempts = core::iter::once(None).chain(distances.clone().map(Some));
+    let answer = read_in_turn(DepthGapRead::Toward, attempts, |one| {
+        let asked = one.map_or_else(|| distances.clone().reduce(T::min), Some);
+        Ok::<_, core::convert::Infallible>(asked.ok_or_else(unread).and_then(|x| {
+            let sign = decide(DepthGapRead::Toward, Margin::of(x), band).map_err(|e| Ended {
+                ending: AttemptEnd::Undecided(e.erased()),
+                report: (),
+            })?;
+            // One that is off zero says nothing of the rest.
+            if one.is_some() && sign != Sign::Zero {
+                return Err(unread());
+            }
+            Ok(sign)
+        }))
+    });
+    matches!(answer, Ok(Ok(Sign::Positive)))
 }
 
 /// **The directions two faces, read as `ra` and `rb` ([`face_read`]),
@@ -616,6 +678,172 @@ mod tests {
             None,
             "a core"
         );
+    }
+
+    /// What `toward` aims at from the `z` axis to the segments that run
+    /// along it over `feet`, and what it leaves on the record.
+    fn aims<T: Decide>(
+        feet: &[(T, T)],
+    ) -> (Vec<Vec3<T>>, Vec<(geom_core::Predicate, geom_core::Sign)>) {
+        let c = T::from_f64;
+        let at = |x: f64, y: f64, z: f64| Point3::new(c(x), c(y), c(z));
+        let frame = geom::Frame::new(
+            at(0.0, 0.0, 0.0),
+            Vec3::new(c(0.0), c(0.0), c(1.0)),
+            Vec3::new(c(1.0), c(0.0), c(0.0)),
+        );
+        let read = |segments, depths| Read {
+            cover: Cover::arc(&frame, (c(1.0), c(1.0)), CoverSpan::Whole).unwrap(),
+            segments,
+            depths,
+        };
+        let axis = Proposed {
+            depth: Around::Line(geom::Line {
+                origin: at(0.0, 0.0, 0.0),
+                dir: geom_core::UnitVec3::exact_z(),
+            }),
+            source: Source::Cover,
+        };
+        let along = |&(x, y): &(T, T)| (Point3::new(x, y, c(5.0)), Point3::new(x, y, c(7.0)));
+        let own = read(Vec::new(), vec![axis]);
+        let other = read(feet.iter().map(along).collect(), Vec::new());
+        let (aims, record) = geom_core::k_stats::detached(|| toward(&own, &other, band()));
+        let log = record.recorded().verdicts.iter();
+        (
+            aims.into_iter().map(|u| u.get()).collect(),
+            log.map(|v| (v.predicate, v.sign)).collect(),
+        )
+    }
+
+    /// **Segments as near as each other are aimed at alike at every
+    /// scalar**: the first of them, and with the first as near only within
+    /// the band; a segment nearer by more is aimed at wherever it stands.
+    /// The box's aim holds the nominal's and is as narrow as rounding, and
+    /// both leave one record. Red where the box hulls the offsets: opposite
+    /// ones then aim nowhere and leave nothing, and two a quarter turn apart
+    /// aim between the two.
+    #[test]
+    fn a_tie_between_segments_aims_at_the_first_at_every_scalar() {
+        use geom_core::Real as _;
+        use geom_core::interval::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let r: f64 = 8e-4;
+        let hair = 0.5 * band().zero();
+        for (what, feet, first) in [
+            ("opposite", [(-r, 0.0), (r, 0.0)], (-r, 0.0)),
+            ("a quarter turn apart", [(r, 0.0), (0.0, r)], (r, 0.0)),
+            (
+                "the second a hair nearer",
+                [(r, 0.0), (0.0, r - hair)],
+                (r, 0.0),
+            ),
+            (
+                "the second nearer",
+                [(r, 0.0), (0.0, 0.5 * r)],
+                (0.0, 0.5 * r),
+            ),
+        ] {
+            let (point, logged) = aims::<f64>(&feet);
+            let lift = |(x, y)| (Interval::from_f64(x), Interval::from_f64(y));
+            let (boxed, boxed_logged) = aims::<Interval>(&feet.map(lift));
+            assert_eq!(logged, boxed_logged, "{what}: the two records");
+            assert_eq!(logged.len(), 1, "{what}: one aim, on the record");
+            assert_eq!((point.len(), boxed.len()), (1, 1), "{what}: one aim each");
+            let (point, boxed) = (point[0], boxed[0]);
+            let unit = first.0.hypot(first.1);
+            assert!(
+                (point.x - first.0 / unit).abs() < 1e-12
+                    && (point.y - first.1 / unit).abs() < 1e-12,
+                "{what}: {point:?}"
+            );
+            for (b, p) in [(boxed.x, point.x), (boxed.y, point.y), (boxed.z, point.z)] {
+                assert!(
+                    b.lo() <= p + 1e-12 && p - 1e-12 <= b.hi() && b.hi() - b.lo() < 1e-9,
+                    "{what}: {b:?} about {p}"
+                );
+            }
+        }
+    }
+
+    /// **What the record says of an aim is true of every member**: over a
+    /// box whose second segment reaches the axis, a member aims nowhere,
+    /// and the box, which keeps the first segment, logs no aim either. Where
+    /// the second stops short of the axis, but not of the first, the box
+    /// aims and logs what each member logs. Red where the length asked is
+    /// the kept offset's.
+    #[test]
+    fn a_box_logs_an_aim_only_where_every_member_has_one() {
+        use geom_core::Real as _;
+        use geom_core::interval::Interval;
+        let r: f64 = 8e-4;
+        let zero = Interval::from_f64(0.0);
+        let first = (Interval::from_f64(r), zero);
+        for (least, most, aim) in [(0.0, 2.0 * r, false), (0.9 * r, 1.2 * r, true)] {
+            let second = (zero, Interval::from_bounds(least, most));
+            let (boxed, logged) = aims::<Interval>(&[first, second]);
+            assert_eq!(boxed.len(), usize::from(aim), "from {least:e}: {boxed:?}");
+            let mut member_logs = Vec::new();
+            for y in [least, r, most] {
+                let (point, logged) = aims::<f64>(&[(r, 0.0), (0.0, y)]);
+                assert_eq!(point.len(), usize::from(y > 0.0), "at {y:e}");
+                member_logs.push(logged);
+            }
+            let alike = member_logs.iter().all(|m| *m == logged);
+            assert_eq!(alike, aim, "from {least:e}: {logged:?} {member_logs:?}");
+        }
+    }
+
+    /// **A segment on the axis at every member leaves `Zero` over a box
+    /// too**, though its enclosure is wide and the segment beside it is
+    /// undecided: the axis and the segment on it are turned by one boxed
+    /// angle, and the other segment crosses the axis inside the box. In
+    /// either order, and as `f64` does at the nominal. Red where only the
+    /// least of the two distances is asked: it is undecided where the
+    /// segment on the axis comes second.
+    #[test]
+    fn a_segment_on_the_axis_by_identity_leaves_its_zero_beside_an_undecided_one() {
+        use geom_core::{Interval, ParamSymbol, Sym};
+        /// The two distances from the axis that `turn` tilts: of a segment
+        /// on it, and of one that `slide` moves across it.
+        fn distances<T: Decide>(turn: T, slide: T) -> [T; 2] {
+            let c = T::from_f64;
+            let axis = Vec3::new(T::zero(), T::zero() - turn.sin(), turn.cos());
+            let origin = Point3::new(c(0.1), c(0.2), c(0.3));
+            let dir = geom_core::UnitVec3::squared(axis);
+            let site = Around::Line(geom::Line { origin, dir });
+            [T::zero(), slide].map(|by| {
+                let at = |h: f64| origin + axis * c(h) + Vec3::new(by, T::zero(), T::zero());
+                nearest_offset(site, at(5.0), at(7.0)).unwrap().norm()
+            })
+        }
+        let logged = |work: &dyn Fn() -> bool| {
+            let (off, record) = geom_core::k_stats::detached(work);
+            let recorded = record.recorded();
+            let signs: Vec<_> = recorded.verdicts.iter().map(|v| v.sign).collect();
+            (off, signs, recorded.escalations.len())
+        };
+        let zero = (false, vec![Sign::Zero], 0);
+        let [on, by] = distances(0.0, 1e-4);
+        for pair in [[on, by], [by, on]] {
+            assert_eq!(logged(&|| off_all(pair.into_iter(), band())), zero, "f64");
+        }
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), || {
+            let boxed = |id, half: f64| -> Sym<Interval> {
+                let over = Interval::from_bounds(-half, half);
+                Sym::param_over(ParamSymbol::new(id), over, -half, half)
+            };
+            let [on, by] = distances(boxed(1, 1e-2), boxed(2, 1e-3));
+            let alone = |x| logged(&|| off_all([x].into_iter(), band()));
+            assert_eq!(alone(on), zero, "the segment on the axis, alone");
+            assert_eq!(alone(by), (false, vec![], 1), "the one that crosses it");
+            for pair in [[on, by], [by, on]] {
+                assert_eq!(logged(&|| off_all(pair.into_iter(), band())), zero, "boxed");
+            }
+        });
     }
 
     /// **A segment along the axis over a wide box gives an offset that
@@ -861,6 +1089,167 @@ mod tests {
         );
     }
 
+    /// **A chamfer and a flare round it are apart off the chamfer's line, and
+    /// by no more than they are.** The chamfer runs from 1 off the axis at
+    /// height 0.85 in to 0.8 at 1, and the flare out from its corner at height
+    /// 0.9, which stands `g` off the chamfer square to it; about the axis the
+    /// two depths overlap, and so do they along it. The gap clears past the
+    /// pads and the band, and not at half of the pads, at none, or with the
+    /// corner inside. Red where the cone's lines are not proposed, where one
+    /// is read with the wrong sign, or where the pads are dropped.
+    #[test]
+    fn a_flare_round_a_chamfer_is_apart_off_the_chamfers_line() {
+        let cone = |apex: f64, axis: f64, slope: f64, heights: (f64, f64)| {
+            let frame = geom::Frame::new(p(0.0, 0.0, apex), v(0.0, 0.0, axis), v(1.0, 0.0, 0.0));
+            // The rulings' lengths from the apex at the two heights.
+            let length = |z: f64| (z - apex) * axis * (1.0 + slope * slope).sqrt();
+            let along = ParamWindow::new(length(heights.0), length(heights.1));
+            let cover =
+                Cover::cone_between(&frame, geom::ConeSlope::fixture(slope), along).unwrap();
+            let depths = cover.about().into_iter().map(cover_site).collect();
+            Read {
+                cover,
+                segments: Vec::new(),
+                depths,
+            }
+        };
+        let chamfer = cone(1.6, -1.0, 4.0 / 3.0, (0.85, 1.0));
+        // A radius of `(0.56 + g)/0.6` at height 0.9 puts the corner `g` off
+        // the chamfer's line `0.6ρ + 0.8z = 1.28`.
+        let flare = |g: f64| cone(0.9 - 6.0 * (0.56 + g) / 0.6, 1.0, 1.0 / 6.0, (0.9, 1.5));
+        let band = band();
+        let pads = 2.0 * sweep_pad_width(band).get();
+        // The covers are given, and the reading asks the face its kind alone.
+        let mut body = Body::<f64>::new();
+        let f = crate::test_support_fixtures::cyl_wall_sheet(
+            &mut body,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (0.2, 1.4),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        for (label, g, apart) in [
+            ("0.04", 0.04, true),
+            ("past the band", pads + 2.0 * band.escalate(), true),
+            ("half the pads", 0.5 * pads, false),
+            ("none", 0.0, false),
+            ("inside", -0.04, false),
+        ] {
+            for turned in [false, true] {
+                let (a, b) = (&chamfer, &flare(g));
+                let (a, b) = if turned { (b, a) } else { (a, b) };
+                assert_eq!(
+                    apart_in_depth((&body, f, a), (&body, f, b), band),
+                    apart,
+                    "{label}, flare first {turned}"
+                );
+            }
+        }
+    }
+
+    /// **A cone's cover holds its face at every slope, its rims within the
+    /// tolerance of the cone and no nearer.** A band between the radii 1 and
+    /// 2 whose cone stands up to 0.9ε along the axis from the one its rims lie
+    /// on. A wall 40ε inside either rim crosses it, and is not read apart; one
+    /// 40ε outside is. The band's box holds its rims, whose radii the cover
+    /// reads to a rounding and the tolerance.
+    ///
+    /// *Breaks if* a height read off a rim is multiplied by the slope: at
+    /// slope 100 the crossing wall reads 90ε clear and the box is 90ε short.
+    #[test]
+    fn a_cones_cover_holds_a_face_whose_rims_stand_off_it_at_every_slope() {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, seamless_cone_band_off};
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let wall = |radius: f64| {
+            let mut body = Body::<f64>::new();
+            let frame = CylFrame::canonical(radius);
+            let f = cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (-1.5, 2.5), tol);
+            let read = face_read(&body, f, band()).unwrap();
+            (body, f, read)
+        };
+        let walls = [
+            (1.0 + 40.0 * eps, false),
+            (2.0 - 40.0 * eps, false),
+            (1.0 - 40.0 * eps, true),
+            (2.0 + 40.0 * eps, true),
+        ]
+        .map(|(radius, apart)| (radius, apart, wall(radius)));
+        for slope in [1.0, 5.0, 34.0, 100.0, 400.0, 1e4] {
+            for off in [0.0, 0.5, -0.5, 0.9, -0.9] {
+                let (body, f) =
+                    seamless_cone_band_off(off * eps, (0.0, slope), 1.0 / slope, 2.0 / slope, tol);
+                let read = face_read(&body, f, band()).unwrap();
+                let label = format!("slope {slope}, the cone {off} eps off");
+                for (radius, apart, (other, w, rw)) in &walls {
+                    for wall_first in [false, true] {
+                        let (one, two) = ((&body, f, &read), (other, *w, rw));
+                        let read = if wall_first {
+                            apart_in_depth(two, one, band())
+                        } else {
+                            apart_in_depth(one, two, band())
+                        };
+                        assert_eq!(read, *apart, "{label}, a wall of {radius}");
+                    }
+                }
+                let axis = read.cover.about()[0];
+                let (near, far) = read.cover.range_about(&axis);
+                let reach = read.cover.support(v(1.0, 0.0, 0.0));
+                let slack = eps + 1e-14;
+                assert!(
+                    (near - 1.0).abs() < slack && (far - 2.0).abs() < slack,
+                    "{label}: from {near} to {far} off the axis"
+                );
+                assert!((reach - 2.0).abs() < slack, "{label}: {reach} along x");
+                let boxed = crate::boxes::face_box(&body, f, sweep_pad_width(band()).get(), band());
+                assert!(
+                    boxed.min_x <= -2.0
+                        && 2.0 <= boxed.max_x
+                        && boxed.min_y <= -2.0
+                        && 2.0 <= boxed.max_y,
+                    "{label}: the box {boxed:?}"
+                );
+            }
+        }
+    }
+
+    /// **A pin in a bore cut askew is read apart from it.** A conical bore
+    /// between two planes that lean by up to 0.7 of what its rulings do, so
+    /// its rims are ellipses centred off the axis; a pin at 0.5 to 0.99 of
+    /// the bore's least radius stands clear of it, and one between its least and its greatest does
+    /// not.
+    ///
+    /// *Breaks if* a rim's distance off the axis is bounded with no regard to
+    /// the cone it lies on: at slope 3 a rim whose least is 0.59 reads 0.08.
+    #[test]
+    fn a_pin_in_a_bore_cut_askew_is_apart_from_it() {
+        use crate::test_support_fixtures::{CylFrame, cone_band_cut_askew, cyl_wall_sheet};
+        let tol = Tol::witness();
+        for slope in [0.3f64, 1.0, 3.0] {
+            for lean in [0.0, 0.1, 0.3, 0.5, 0.7] {
+                let cuts = [1.0 / slope, 2.0 / slope];
+                let (bore, f) = cone_band_cut_askew(slope, lean / slope, cuts, tol);
+                let read = face_read(&bore, f, band()).unwrap();
+                let (least, most) = (1.0 / (1.0 + lean), 2.0 / (1.0 - lean));
+                for (radius, apart) in [
+                    (0.5 * least, true),
+                    (0.8 * least, true),
+                    (0.9 * least, true),
+                    (0.99 * least, true),
+                    (1.01 * least, false),
+                    (0.95 * most, false),
+                ] {
+                    let mut pin = Body::<f64>::new();
+                    let frame = CylFrame::canonical(radius);
+                    let w = cyl_wall_sheet(&mut pin, frame, (0.2, 1.4), (-30.0, 30.0), tol);
+                    let wall = face_read(&pin, w, band()).unwrap();
+                    let read = apart_in_depth((&bore, f, &read), (&pin, w, &wall), band());
+                    assert_eq!(read, apart, "slope {slope}, lean {lean}, a pin of {radius}");
+                }
+            }
+        }
+    }
+
     /// **An ellipse's cover holds the ellipse**: about its own axis an
     /// ellipse of semi-axes 2 and 1 spans depths `[1, 2]`, and its cover
     /// bounds both ends. Red where the arc is read as its major circle,
@@ -894,7 +1283,7 @@ mod tests {
         let key = body.get_face(top).unwrap().surface;
         *body.surface_mut(key).expect("its surface") = Surface::Cone {
             frame: geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         (body, top)
     }

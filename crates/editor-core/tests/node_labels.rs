@@ -1225,6 +1225,7 @@ fn a_memoized_refusals_inner_nodes_are_spoken_and_its_subject_named_once() {
                 constraint,
                 editor_core::ConstraintId(editor_core::MintId::new(9, 0x9)),
             ],
+            finer: None,
             free: 0,
         })));
     let line = fixed_twice.line_at(body, Speaker::of(&doc));

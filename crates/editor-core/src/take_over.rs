@@ -6,9 +6,11 @@
 //! `DefineVar` per source, which every placement reading it follows, and
 //! the `Rebind`s it owes.
 //!
-//! A re-pointed copy reads the result's table, where a name of the body
-//! it copied is carried in by the result (`From { read, of }`, or a
-//! member of a `Merged` set): the old name no longer resolves there. A
+//! A re-pointed copy reads the result's table. A result that continues
+//! the body it copied passes the body's names on, and the old name
+//! resolves there. One that gathers it carries the name in
+//! (`From { read, of }`), and either can hold it in a `Merged` set: then
+//! the old name no longer resolves. A
 //! selection in the source itself (a mate's `on` side, `bracket.top`)
 //! reads that table too, and is rebound the same way.
 //! Resolution does not follow descent on its own (N4, `[identity]`), so
@@ -130,11 +132,11 @@ impl Answered {
         opts: &EvalOptions,
         tol: Tol,
     ) -> Result<Self, crate::Underway<f64>> {
-        // What an action tries is no state to go back to until it is
-        // recorded, and then a run of the state itself says so.
+        // What an action tries is no state until it is recorded, and then a
+        // run of the state itself says so.
         let ran = match kept {
             Some(kept) => {
-                let over = (kept, crate::RunOf::Preview);
+                let over = (kept, crate::RunOf::Trial);
                 crate::evaluate_kept(&doc, over, cancel, opts, &crate::RunWatch::new(), tol)
             }
             None => crate::evaluate(&doc, None, cancel, opts, tol),
@@ -357,14 +359,27 @@ fn rebinds_of(
             .is_some_and(|entry| matches!(entry, Entry::Unique(_)))
     };
     let successors_of = |taken: &Taken| {
-        ev.table(taken.now)
-            .map(|table| {
-                let reads: Vec<VarId> = core::iter::once(taken.was)
-                    .chain(intact.iter().copied())
-                    .collect();
-                crate::names::successors(table, &reads)
-            })
-            .unwrap_or_default()
+        let reads: Vec<VarId> = core::iter::once(taken.was)
+            .chain(intact.iter().copied())
+            .collect();
+        let (Some(table), Some(op)) = (ev.table(taken.now), doc.operation_of(taken.now)) else {
+            return BTreeMap::new();
+        };
+        // The operations between the result and a body whose names it
+        // passed on.
+        let passing = doc.passing_reads(taken.now);
+        let from = passing.iter().position(|(read, _)| {
+            let held = |of: &VarId| doc.through_sources(*of).read == *read;
+            reads.iter().any(held)
+        });
+        let placed = from
+            .and_then(|from| doc.placed_part(passing[from].0, &|_| false))
+            .and_then(|(part, marked)| (!marked).then_some(part));
+        let passing: Vec<RecipeNodeId> = passing[..from.unwrap_or(0)]
+            .iter()
+            .map(|&(_, op)| op)
+            .collect();
+        crate::names::successors(table, (op, &passing, placed.as_ref()), &reads)
     };
     // Where each chain body's names moved, whether or not its table
     // could be asked: a name read downstream has somewhere to move by

@@ -22,7 +22,7 @@ struct Datum {
     u: Vec3<f64>,
     major: f64,
     minor: f64,
-    half_angle: f64,
+    slope: f64,
     turn: (f64, f64),
     tilt: (f64, f64),
     heights: (f64, f64),
@@ -43,7 +43,7 @@ impl Datum {
             u: across(axis, rng),
             major: rng.range(1.0, 2.0),
             minor: rng.range(0.1, 0.9),
-            half_angle: rng.range(0.1, 1.2),
+            slope: rng.range(0.1, 2.5),
             turn: window(rng),
             tilt: window(rng),
             heights: (low, low + rng.range(0.1, 2.0)),
@@ -96,9 +96,10 @@ impl Datum {
         let axis = unit_at(vec(self.axis));
         let (turn, tilt) = (window(self.turn), window(self.tilt));
         let heights = window(self.heights);
+        let slope = crate::ConeSlope::fixture(at(self.slope));
         let [centred, held, spline] = curves;
         let over = |curve: &Curve3<T>, w| curve.cover_over(w).unwrap();
-        // The heights a wall and a cone are cut to, as a region: the
+        // The heights a wall is cut to, as a region: the
         // stretch of the axis between them.
         let along = Cover::segment(
             frame.origin() + axis.get() * heights.lo,
@@ -123,11 +124,16 @@ impl Datum {
             ("a wall", Cover::wall(&frame, minor, &along).unwrap()),
             (
                 "a cone",
-                Cover::cone(&frame, at(self.half_angle), &along).unwrap(),
+                Cover::cone_between(
+                    &frame,
+                    slope,
+                    ParamWindow::new(heights.lo / slope.cos(), heights.hi / slope.cos()),
+                )
+                .unwrap(),
             ),
             (
                 "a frustum",
-                Cover::frustum(frame.origin(), axis, at(self.half_angle.tan()), heights).unwrap(),
+                Cover::frustum(frame.origin(), axis, slope, heights).unwrap(),
             ),
             ("a patch", patch.clone()),
             ("a tube", Cover::tube(&frame, major, minor).unwrap()),
@@ -183,7 +189,7 @@ impl Datum {
                 .collect()
         };
         let cylinder = turned(&|_| iv(self.minor));
-        let cone = turned(&|h| h * iv(self.half_angle).tan());
+        let cone = turned(&|h| h * iv(self.slope));
         let ring = |major: f64, (u0, u1): (f64, f64), (v0, v1): (f64, f64)| -> Vec<_> {
             dense(u0, u1, N)
                 .flat_map(|s| dense(v0, v1, N).map(move |t| (s, t)))

@@ -71,7 +71,7 @@ impl Chart {
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(ALPHA),
+                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
             },
         }
     }
@@ -265,7 +265,7 @@ macro_rules! door_at {
                 EdgeCurve::certify(
                     EdgeCurveSpec {
                         description: EdgeDescriptionSpec::chart_image(key, image.at::<$t>()),
-                        carrier,
+                        carrier: crate::StatedCurve::new(carrier),
                         param_start: c(t0),
                         param_end: c(t1),
                     },
@@ -521,7 +521,7 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
             },
             Chart::Cone => Surface::Cone {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(g.range(0.1, 1.2)),
+                slope: geom::ConeSlope::fixture_half_angle(g.range(0.1, 1.2)),
             },
         };
         let degree = 1 + g.below(3);
@@ -618,7 +618,7 @@ fn a_cone_image_at_a_steep_sample_certifies() {
                 -0.11361528996160745,
             ),
         ),
-        half_angle: geom::HalfAngle::fixture(0.8623104825780505),
+        slope: geom::ConeSlope::fixture_half_angle(0.8623104825780505),
     };
     let knots = vec![
         0.0,
@@ -832,7 +832,7 @@ fn certify_both(
             EdgeCurve::certify(
                 EdgeCurveSpec {
                     description: EdgeDescriptionSpec::chart_image(key, $image),
-                    carrier,
+                    carrier: crate::StatedCurve::new(carrier),
                     param_start: c(0.0),
                     param_end: c(1.0),
                 },

@@ -21,7 +21,9 @@
 test_utils::gated_to![
     "crates/geom-brep/src/pair_section/cone_torus.rs",
     "crates/geom-brep/src/pair_section/gap.rs",
-    "crates/geom-brep/tests/shared/"
+    "crates/geom-brep/tests/shared/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use core::f64::consts::{FRAC_PI_4, FRAC_PI_6, TAU};
@@ -42,7 +44,7 @@ fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
@@ -71,14 +73,14 @@ fn torus_distance(t: &Surface<f64>, q: Point3<f64>) -> f64 {
 /// The oracle's double-cone residual, its elevation
 /// `ρ cos α − |h| sin α`, the signed distance from the double cone.
 fn cone_elevation(k: &Surface<f64>, q: Point3<f64>) -> f64 {
-    let Surface::Cone { frame, half_angle } = *k else {
+    let Surface::Cone { frame, slope } = *k else {
         unreachable!()
     };
     let (apex, d) = (frame.origin(), frame.axis().normalize());
     let w = q - apex;
     let h = w.dot(d);
     let rho = (w - d * h).norm();
-    rho * half_angle.cos() - h.abs() * half_angle.sin()
+    rho * slope.cos() - h.abs() * slope.sin()
 }
 
 fn decided(k: &Surface<f64>, t: &Surface<f64>) -> ConeTorusPose<f64> {
@@ -172,12 +174,12 @@ fn tangent_row(lower: bool) {
 /// How the torus's residual changes sign round the cone's two circles of
 /// slant `slant` about the apex: the number of sign changes on each.
 fn sign_changes_about_apex(k: &Surface<f64>, t: &Surface<f64>, slant: f64) -> [usize; 2] {
-    let Surface::Cone { frame, half_angle } = *k else {
+    let Surface::Cone { frame, slope } = *k else {
         unreachable!()
     };
     let (apex, d) = (frame.origin(), frame.axis().normalize());
     let (u, v) = d.orthonormal_basis();
-    let (s, c) = half_angle.sin_cos();
+    let (s, c) = slope.sin_cos();
     let mut changes = [0; 2];
     for (nappe, sense) in [1.0, -1.0].into_iter().enumerate() {
         let at = |k: usize| {

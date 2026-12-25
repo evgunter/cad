@@ -1294,20 +1294,20 @@ fn bound_or_identity<T: Decide>(
     margin: impl FnOnce() -> Option<T>,
     band: Band,
 ) -> Result<Magnitude, Indeterminate> {
-    use geom_core::k_stats::{detached, splice};
-    let (read, recording) = detached(bound);
-    if let (Err(_), Some(identity)) = (&read, identity) {
-        let (proven, recording) = detached(|| {
+    use geom_core::k_stats::sealed;
+    let read = sealed(bound);
+    if let (Err(_), Some(identity)) = (read.look(), identity) {
+        let proven = sealed(|| {
             let margin = Margin::of(margin()?.free_identity(identity));
             Some(crate::dihedral::decide_magnitude(name, margin, band))
         });
-        if matches!(proven, Some(Ok(Magnitude::Zero))) {
-            splice(recording);
+        if matches!(proven.look(), Some(Ok(Magnitude::Zero))) {
+            let (_proven, _undecided) = (proven.splice(), read.dropped_under("F84"));
             return Ok(Magnitude::Zero);
         }
+        let _unproven = proven.dropped_under("F84");
     }
-    splice(recording);
-    read
+    read.splice()
 }
 
 /// **A sine's magnitude decided within the band at the touch's reach**:
@@ -1381,7 +1381,10 @@ fn factor_length<T: Decide>(
 
 /// Whether a factor is decided off zero with `sign` at its crossing arm:
 /// `false` where that is decided against, which is an answer and leaves no
-/// escalation.
+/// escalation. At an arm that is a bound it is never decided against. The
+/// sine is an end of its hull over the piece: at zero the factor's own arm
+/// may be longer, and below zero, where a longer arm only takes the length
+/// further down, another member of the hull may still stand off with `sign`.
 ///
 /// # Errors
 ///
@@ -1399,7 +1402,7 @@ fn factor_crosses<T: Decide>(
 fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate> {
     geom_core::k_stats::decide_passing(
         ContactRead::Crossing,
-        Margin::held(length).hull_bound(),
+        Margin::held(length).hull_bound().lower_bound(),
         band,
         geom_core::SizedPass::Positive,
     )
@@ -1419,8 +1422,8 @@ fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate
 /// The question's one escalation, which the door has recorded. It quotes
 /// the first sign left open, whichever that is: a sign decided against
 /// ends its attempt with nothing to quote. Only where both are decided
-/// against (the sine turns within the piece) does it quote a rejection, the
-/// positive one.
+/// against (the sine turns within the piece, at an arm that is read) does it
+/// quote a rejection, the positive one.
 fn crossing_sign<T: Decide>(
     factors: &[Factor<'_, T>],
     norms: Norms<T>,
@@ -1463,7 +1466,7 @@ fn crossing_sign<T: Decide>(
                         let length = factor_length(f, NonzeroSign::Positive, norms, band)?;
                         crate::dihedral::decide_positive(
                             ContactRead::Crossing,
-                            Margin::held(length).hull_bound(),
+                            Margin::held(length).hull_bound().lower_bound(),
                             band,
                         )
                         .map_err(Escalation::erased)
@@ -1602,9 +1605,13 @@ fn end_read_factor<T: Decide>(
             NonzeroSign::Positive => lo,
             NonzeroSign::Negative => -hi,
         };
+        // Open at a bound where it is not past the band, for
+        // [`factor_crosses`]' reason: `x` is an end of a hull.
         geom_core::k_stats::decide_passing(
             ContactRead::EndOrder,
-            Margin::held_levered(Held::read(x * norms.least), arm).hull_bound(),
+            Margin::held_levered(Held::read(x * norms.least), arm)
+                .hull_bound()
+                .lower_bound(),
             band,
             geom_core::SizedPass::Positive,
         )
@@ -1743,12 +1750,12 @@ fn unread_throughout<T: Decide>(
             && !geom_core::ladder::in_band(cause)
     };
     let n = p.sine.degree();
-    geom_core::k_stats::detached(|| {
+    geom_core::k_stats::sealed(|| {
         [End::Start, End::Finish].into_iter().all(|end| {
             open(Node::End(end)).is_some_and(|t| t.iter().any(|t| t.as_ref().is_err_and(straddles)))
         }) && (1..n).all(|i| open(Node::Inside(i, n)).is_some())
     })
-    .0
+    .dropped_under("F86")
 }
 
 /// **The crossing of every one of `pieces` as one decision**: each
@@ -1968,11 +1975,12 @@ pub(crate) fn decide_cover<T: Decide>(
         spent += round.len();
         let mut open = Vec::new();
         for piece in round {
-            let (mut got, _) = geom_core::k_stats::detached(|| classify(&piece, arms, faces, band));
+            let mut got = geom_core::k_stats::sealed(|| classify(&piece, arms, faces, band))
+                .dropped_under("F86");
             if matches!(got, PieceRead::Undecided(_)) {
                 let closing = ends(&piece).into_iter().flatten().find_map(|end| {
-                    geom_core::k_stats::detached(|| end_read(&piece, end, arms, faces, band))
-                        .0
+                    geom_core::k_stats::sealed(|| end_read(&piece, end, arms, faces, band))
+                        .dropped_under("F86")
                         .map(|read| PieceRead::Closing(end, read))
                 });
                 got = closing.unwrap_or(got);
@@ -2014,7 +2022,8 @@ pub(crate) fn decide_cover<T: Decide>(
             let norms = norm_bounds(p).ok()?;
             factors(p, arms, faces).iter().position(|f| {
                 matches!(
-                    geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
+                    geom_core::k_stats::sealed(|| factor_touch(f, norms, band))
+                        .dropped_under("F86"),
                     Ok(Magnitude::Zero)
                 )
             })
@@ -2025,12 +2034,17 @@ pub(crate) fn decide_cover<T: Decide>(
     // is decided, and else by the first's: each piece's is decided, but not
     // always by means that decide the one. The first's margin is then a
     // decided one and not the verdict's tightest, which may be another
-    // piece's.
+    // piece's. The one decision's recording is dropped on that ground alone
+    // (ledger row F86): a caller for which no piece is recorded in its place
+    // splices it.
     let take_all = |one: &dyn Fn() -> bool| {
-        let (decided, recording) = geom_core::k_stats::detached(one);
-        if decided {
-            geom_core::k_stats::splice(recording);
-        } else if let Some((p, got)) = read.first() {
+        let one = geom_core::k_stats::sealed(one);
+        if *one.look() {
+            let _decided = one.splice();
+            return;
+        }
+        let _undecided = one.dropped_under("F86");
+        if let Some((p, got)) = read.first() {
             take(p, *got);
         }
     };
@@ -2537,10 +2551,8 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
         Surface::Plane { frame, .. } => bvec_const(frame.axis()),
         Surface::Sphere { frame, .. } => rel(frame.origin()),
         Surface::Cylinder { frame, .. } => radial(&rel(frame.origin()), frame.axis()).0,
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (s_a, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (s_a, c_a) = slope.sin_cos();
             let axis = frame.axis();
             let (w, height) = radial(&rel(frame.origin()), axis);
             bvec_minus(
@@ -3450,14 +3462,10 @@ fn least_and_most<T: Real>((lo, hi): (T, T), (a, b): (T, T)) -> (T, T) {
 )]
 fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
     use geom_core::Sign;
-    use geom_core::k_stats::{detached, splice, splice_superseded};
     let place = |from: T, to: T| {
-        let (placed, log) = detached(|| edge.place(from, to, band));
-        match placed {
-            Ok(_) => splice(log),
-            Err(_) => splice_superseded(log),
-        }
-        placed.ok()
+        geom_core::k_stats::sealed(|| edge.place(from, to, band))
+            .splice_where(Result::is_ok)
+            .ok()
     };
     let mut every: Vec<(f64, usize, usize)> = curves
         .iter()
@@ -4137,18 +4145,17 @@ pub(crate) fn contact_over<T: Decide>(
     if !(fitted || arc) {
         return identity_over(faces, carrier, span, arms, band);
     }
-    let (read, recording) =
-        geom_core::k_stats::detached(|| identity_over(faces, carrier, span, arms, band));
-    let answers = match &read {
+    let read = geom_core::k_stats::sealed(|| identity_over(faces, carrier, span, arms, band));
+    let answers = match read.look() {
         None | Some(Err(_)) => false,
         Some(Ok(Contact::Crossing(_) | Contact::Crossings { .. })) => true,
         Some(Ok(Contact::Mixed { sign, .. })) => *sign || !fitted,
         Some(Ok(Contact::Touching)) => !fitted,
     };
     if answers {
-        geom_core::k_stats::splice(recording);
-        read
+        read.splice()
     } else {
+        let _not_taken = read.dropped_under("F84");
         None
     }
 }
@@ -4263,7 +4270,7 @@ mod tests {
     fn cone<T: Decide>(apex: [f64; 3], half: f64) -> Surface<T> {
         Surface::Cone {
             frame: frame(apex, [0.0, 0.0, 1.0]),
-            half_angle: geom::HalfAngle::fixture(c(half)),
+            slope: geom::ConeSlope::fixture_half_angle(c(half)),
         }
     }
 
@@ -4941,6 +4948,58 @@ mod tests {
             let cause = unread_crossing::<Interval>(ends);
             assert_eq!(cause.margin.rejected_sign(), None, "{ends:?}: {cause:?}");
             assert!(cause.terminal_sliver, "{ends:?}: {cause:?}");
+        }
+    }
+
+    /// **At an arm that is a bound, a sign is never decided against**: what a
+    /// read arm rejects past the band is left open there. Red where
+    /// [`crosses`] reads the side its bound does not show. One order down at
+    /// an end both arms read nothing where the sine turns, and the shown
+    /// side where it runs: a sign left open and one decided against are one
+    /// there, so no row tells its door.
+    #[test]
+    fn a_bound_arm_decides_no_sign_against() {
+        let one = geom_core::test_support::fixture_lever(1.0);
+        let norms = Norms {
+            least: 1.0,
+            most: 1.0,
+        };
+        for bound in [false, true] {
+            let held = if bound {
+                one.held_bound()
+            } else {
+                one.held_read()
+            };
+            let (cell, get) = (core::cell::OnceCell::new(), || Some(held));
+            let factor = |ends: (f64, f64)| Factor {
+                form: Bern::line(ends.0, ends.1),
+                crossing: CrossingArm::Folded(LazyArm::new(&cell, &get), None),
+                touching: crate::ReachBounds::exact(one),
+                closes: Closes::EitherEnd,
+                vanishing: None,
+            };
+            let turns = factor((-0.5, 1.0));
+            for sign in [NonzeroSign::Positive, NonzeroSign::Negative] {
+                let got = factor_crosses(&turns, sign, norms, band());
+                assert_eq!(got.is_err(), bound, "{sign:?}: {got:?}");
+                assert!(!matches!(got, Ok(true)), "{sign:?}: {got:?}");
+            }
+            let cause = crossing_sign(&[turns], norms, band()).expect_err("the sine turns");
+            let rejected = (!bound).then_some(Sign::Negative);
+            assert_eq!(cause.margin.rejected_sign(), rejected, "{cause:?}");
+            assert!(!cause.terminal_sliver, "{cause:?}");
+            // The shown side answers at either arm.
+            let runs = factor((0.5, 1.0));
+            assert_eq!(
+                crossing_sign(&[runs], norms, band()),
+                Ok(NonzeroSign::Positive)
+            );
+            let at_the_start = |ends| {
+                let reach = crate::ReachBounds::exact(one);
+                end_read_factor(&factor(ends), reach, norms, End::Start, band())
+            };
+            assert_eq!(at_the_start((0.0, 1.0)), Some(NonzeroSign::Positive));
+            assert_eq!(at_the_start((0.0, 0.0)), None);
         }
     }
 
@@ -6066,14 +6125,14 @@ mod tests {
     type Boxed = geom_core::Sym<Interval>;
 
     /// A torus on a cone along their contact circle, as a fillet of tube
-    /// radius `r` meets the cone, its place moving with the radius; `slope`
+    /// radius `r` meets the cone, its place moving with the radius; `read`
     /// the cone's sine and cosine as the torus is placed by.
     fn fillet(
         r: Boxed,
-        slope: impl Fn(geom::HalfAngle<Boxed>) -> (Boxed, Boxed),
+        read: impl Fn(geom::ConeSlope<Boxed>) -> (Boxed, Boxed),
     ) -> ([Surface<Boxed>; 2], Curve3<Boxed>) {
-        let half_angle = geom::HalfAngle::fixture(c::<Boxed>(0.75).atan());
-        let (sin, cos) = slope(half_angle);
+        let slope = geom::ConeSlope::fixture(c::<Boxed>(0.75));
+        let (sin, cos) = read(slope);
         let along = r * c(0.3);
         let (x, z) = (
             c::<Boxed>(0.75) + along * sin,
@@ -6089,7 +6148,7 @@ mod tests {
         };
         let cone = Surface::Cone {
             frame: up(c(0.0)),
-            half_angle,
+            slope,
         };
         let rim = Curve3::circle(
             Point3::new(c(0.0), c(0.0), z),
@@ -6115,7 +6174,7 @@ mod tests {
     fn a_fillets_touch_on_a_cone_is_proved_over_a_box_of_any_width() {
         for (width, proven) in [(0.0, false), (1e-5, false), (1e-4, true), (1e-2, true)] {
             over_box(0.1, width, |radius| {
-                let ([torus, cone], rim) = fillet(radius, |half| half.sin_cos());
+                let ([torus, cone], rim) = fillet(radius, |slope| slope.sin_cos());
                 let ((got, decisions), asked) = asks(|| {
                     geom_core::sym::revalue::record(|| read([&torus, &cone], &rim, (0.1, 6.2)))
                 });
@@ -6389,7 +6448,7 @@ mod tests {
                     cylinder(o, u, 0.4),
                     Surface::Cone {
                         frame: frame(o, u),
-                        half_angle: geom::HalfAngle::fixture(0.6),
+                        slope: geom::ConeSlope::fixture_half_angle(0.6),
                     },
                     Surface::Torus {
                         frame: frame(o, u),

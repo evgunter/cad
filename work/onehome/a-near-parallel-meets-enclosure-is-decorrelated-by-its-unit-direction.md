@@ -49,3 +49,11 @@ ways to do that:
   yet on main.
 
 - 2026-12-24 (tracker clean-up): P2, banded: interval propagation; no document is known to reach it since `meet_by_construction` claims the measured one.
+
+## 2026-12-25 — `Meet` is now the line of a cut (PR 11087)
+
+`PoseDef::Meet` is retired: the axis two planes meet in is
+`PoseDef::Cut { pose, by }` read through its `Line`, by the same code (`meet`
+in `definition`, `crates/editor-core/src/eval/wire/pose.rs`). What this row
+finds holds of it unchanged. `crossing`, which gives a pivot's and a frame's
+point, divides once by the sine of the angle, off one line's point.

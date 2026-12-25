@@ -2972,7 +2972,12 @@ fn spline_floor<T: Decide>(
     if chart.spline_chart().is_none() {
         return Ok(None);
     }
-    let uv = match crate::spline_region::spline_face_placement(body, f, p, band) {
+    let uv = match crate::spline_region::spline_face_placement(
+        body,
+        f,
+        p.map(T::without_tangent),
+        band,
+    ) {
         Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
         Err(ContainError::Escalated {
@@ -4518,7 +4523,7 @@ mod marched_rider {
         let carried = section
             .carry(Some(geom_brep::SsiLane::marched()), band)
             .unwrap();
-        let geom::Curve3::Periodic(loop_) = &carried.components()[0].carrier() else {
+        let geom::Curve3::Periodic(loop_) = &**carried.components()[0].carrier() else {
             panic!("a marched loop is a periodic cubic");
         };
         let (a, b) = loop_.base_span();
@@ -4694,7 +4699,10 @@ mod spline_rider {
             .clone();
         let (t0, t1) = curve.params();
         let mut spec = curve.restated_spec();
-        spec.carrier = straight(curve.carrier().eval(t0), curve.carrier().eval(t1));
+        spec.carrier = geom_brep::StatedCurve::new(straight(
+            curve.carrier().eval(t0),
+            curve.carrier().eval(t1),
+        ));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         body.set_edge_curve(keel, spec, Tol::witness())
             .expect("the straight NURBS keel certifies on its two walls");
@@ -5794,7 +5802,6 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let hub = s.eval(0.0);
         assert!((hub.x - 0.5).abs() < 1e-15, "the hub lies in the plane");
-        let tan = 0.3_f64.atan();
         for (what, surface) in [
             (
                 "a cylinder",
@@ -5807,7 +5814,7 @@ mod curved_carrier_rows {
                 "a cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(hub - Vec3::unit_x(), Vec3::unit_x(), Vec3::unit_y()),
-                    half_angle: geom::HalfAngle::fixture(tan),
+                    slope: geom::ConeSlope::fixture(0.3_f64),
                 },
             ),
             (
