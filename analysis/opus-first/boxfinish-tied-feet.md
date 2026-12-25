@@ -30,4 +30,4 @@
 - MAJOR 2: a closed clamped spline still loses On at its join, for other seeds and for ends 1e-16 apart. The first review's MAJOR 2 in ways its cure did not cover.
 - Rubric: idiom and structure 3, test quality 3, honesty of docs 3.
 - Deviations from the body: four, all silent.
-- Adjudication (unblinded, 22:25Z): M1 TAKEN (cured at c1ba0626804437664edd00e479562087ed2eaa99, pushed 22:15Z by the lane's stop hook, before the report). M2 TAKEN as a stated loss with a row, if a count over the suites finds no reader that meets it; no cure here. m1, m3 TAKEN as text; m2 TAKEN (the unpinned field goes); n1 TAKEN; n2, n3 TAKEN as sentences. Style TAKEN but for the enum, left to the implementer.
+- Adjudication (unblinded, 22:18Z): M1 TAKEN (cured at c1ba0626804437664edd00e479562087ed2eaa99, pushed 22:15Z by the lane's stop hook, before the report). M2 TAKEN as a stated loss with a row, if a count over the suites finds no reader that meets it; no cure here. m1, m3 TAKEN as text; m2 TAKEN (the unpinned field goes); n1 TAKEN; n2, n3 TAKEN as sentences. Style TAKEN but for the enum, left to the implementer.
