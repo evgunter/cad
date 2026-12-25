@@ -537,7 +537,7 @@ fn run_through(
 }
 
 /// **The band's guarantee is PER RUN: a run's misses never sum.**
-/// (PATHS-DESIGN §4, as ruled on #5498.)
+/// (PATHS-DESIGN §2, "The state", as ruled on #5498.)
 ///
 /// Every `continue_to` of a run asks its departing point `lands_on_ray`,
 /// which reads the line bound at the run's first vertex, never one
@@ -552,6 +552,7 @@ fn run_through(
 /// - the target the twenty-first leg would aim at, `10.5·ε` off at
 ///   `K = 10`, is read definitely off the run's line
 ///   (`ContinuationTargetOffRay`) from the run's own tip.
+///
 /// A chain biased `0.4·ε` refuses at its third leg, `1.2·ε` off.
 ///
 /// Before the ruling, each leg was read against its own vertex, every
