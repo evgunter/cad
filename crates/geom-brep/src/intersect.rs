@@ -3189,14 +3189,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     // The circle is built where the axis meets the plane, at
     // `t = −δ/c` from the apex (`c` is ±1 within the band here).
     let t = (T::zero() - apex_gap) / c;
-    // Its radius is `|t|·tan α`, `|t| = |δ|/|c|` with the sign of `δ` that
-    // the apex row decided written in, so over a box it is the gap itself
-    // and no magnitude of one.
-    let gap = match on_plane.sign {
-        Sign::Negative => T::zero() - apex_gap,
-        Sign::Positive | Sign::Zero => apex_gap,
-    };
-    let rim_r = gap / c.abs() * slope.get();
+    let rim_r = t.abs() * slope.get();
     // A circle with no cover (the plane along the axis puts it at no
     // finite point) is no candidate section, and adds no reach.
     let arm = geom::cover::Cover::circle(geom::cover::Core {
