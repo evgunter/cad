@@ -2,9 +2,11 @@
 id: the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower
 kind: issue
 title: In a test build the check behind a held reading derives it again at every use, and slow Boolean rows take many times as long
-status: open
+status: closed
 opened: 2026-12-25
-priority: P2
+priority: P1
+closed: 2026-12-25
+pr: 11182
 cost: M
 refs: [main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows, 10503]
 ---
@@ -74,3 +76,11 @@ minutes with builds beside it when it was stopped; SECT saw it end in about 14. 
 took 75 s hosted on 2026-11-25 (run 45594701363). Four stacks 20 s apart
 were all under `replay_or_derive`, asked by `join::germ_section` three times and by
 `join::carried_component` once.
+
+## Closed (PR 11182, 2026-12-25)
+
+`Kept` checks a held reading once, at the first later ask that a replay serves, and
+replays its record after that (`a_held_reading_is_checked_once_however_many_ask`).
+The other callers of `replay_or_derive` still check at each ask; none is known to be
+slow, and none was timed. The rows named above are to be timed again by the
+nightly, and one that is still slow is a row of its own.
