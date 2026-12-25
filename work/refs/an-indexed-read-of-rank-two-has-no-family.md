@@ -39,3 +39,11 @@ value is a family of the remaining indices. The red row is
 `crates/editor-core/tests/review_binders_a.rs`
 `a_grid_read_at_its_outer_index_is_a_row`, held `#[ignore]` against this
 item.
+
+**Status, 2026-12-25 (DOORS).** The list half is built: an entry of a list
+takes row `i` of a grid, whole or less members, and leaves one out by the
+same key (`Spell`, `crates/editor-core/src/operand.rs`), and
+`a_grid_read_at_its_outer_index_is_a_row` runs. What is left is a row read
+as a family anywhere else: `Bodies::Family` of one, a placement or a
+feature of each member of one. Those seats still refuse
+`InputFault::IndexRank`.
