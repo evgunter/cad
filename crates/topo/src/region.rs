@@ -1805,9 +1805,9 @@ pub(crate) fn read_leg<T: geom_brep::ScalarLanes, D: Legs<T>>(
     })
 }
 
-/// A path's verdict at the closest of the crossings it met, which it takes. A path meeting no edge
-/// lies wholly on one side. An unread meeting decided farther than the
-/// closest crossing changes nothing the path reads.
+/// A path's verdict at the closest of the crossings it met, which it takes. A
+/// path meeting no edge lies wholly on one side. An unread meeting decided
+/// farther than the closest crossing changes nothing the path reads.
 fn side<T: Decide, D: Legs<T>>(
     door: &D,
     met: &mut PathMet<T::Value>,

@@ -563,7 +563,7 @@ fn mated_outside_the_world(
 /// no fault; undone, the document is as it was. The labels, in order.
 fn every_offer_lands(session: &mut DocSession) -> Vec<String> {
     let offers =
-        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
+        session.tried_out(|session| viewer::test_support::product_commits(session.whole_run()));
     offers
         .into_iter()
         .map(|viewer::recourse::Commit { label, op, .. }| {
@@ -628,8 +628,8 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
         (stood.translation[2] - BOLT[2]).abs() < 1e-9,
         "the premise: the mate stands copy 2 on copy 1: {stood:?}"
     );
-    let [press] =
-        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
+    let [press] = &session
+        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))[..]
     else {
         panic!("one offer")
     };
@@ -703,8 +703,8 @@ fn the_faults_offer_keeps_what_the_product_reads_in_the_world() {
     let in_world = viewer::world::product_reads(session.committed_doc())[1];
     mated_away(&mut session, bolt, [c2, c1], home);
     outside_the_world(&session);
-    let [press] =
-        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
+    let [press] = &session
+        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))[..]
     else {
         panic!("one offer")
     };
@@ -788,7 +788,7 @@ fn an_unused_mated_copys_offer_lands() {
     let (mut session, _, _, c2) = mated_bolts("target-unused", tol);
     let kept = bundle(session.committed_doc(), c2);
     let offers = session
-        .tried_out(|session| viewer::test_support::finding_offers(session.current()))
+        .tried_out(|session| viewer::test_support::finding_offers(session.whole_run()))
         .expect("a current run");
     let commits: Vec<_> = session
         .checks()
