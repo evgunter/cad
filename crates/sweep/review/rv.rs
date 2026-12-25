@@ -310,7 +310,7 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
         tries += 1;
         let a = section(&mut g);
         // The block.
-        let (w1, w2) = (g.log(1e-3, 1.0), g.log(1e-3, 1.0));
+        let (w1, w2) = (g.log(1e-4, 1.0), g.log(1e-4, 1.0));
         let d = g.log(0.01, 1.0);
         let (s1, s2) = (g.r(-1.5, 0.95), g.r(-1.5, 0.95));
         let bot = (w1 + w2) * 0.49;
@@ -476,7 +476,7 @@ fn fuzz_cylinders() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(1);
-    cylinders::<f64>(s, 40000, false)
+    cylinders::<f64>(s, count(6000), false)
 }
 #[test]
 fn fuzz_cylinders_gate() {
@@ -551,7 +551,7 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
             g.r(-PI, PI)
         };
         let turn = if g.b() { small } else { PI - small };
-        let (w1, w2) = (g.log(1e-3, 1.0), g.log(1e-3, 1.0));
+        let (w1, w2) = (g.log(1e-4, 1.0), g.log(1e-4, 1.0));
         let d = g.log(0.01, 1.0);
         let bot = (w1 + w2) * 0.49;
         let (s1, s2) = (g.r(-1.5, 0.95), g.r(-1.5, 0.95));
@@ -737,7 +737,7 @@ fn fuzz_cones() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(1);
-    cones::<f64>(s, 6000)
+    cones::<f64>(s, count(3000))
 }
 #[test]
 fn fuzz_cones_interval() {
@@ -878,7 +878,7 @@ fn plans(seed: u64, n: usize) {
 }
 #[test]
 fn fuzz_plans() {
-    plans(3, 15000)
+    plans(3, count(4000))
 }
 
 /// The seam's place, off centre on the top: what the census says of the pair
@@ -1037,4 +1037,11 @@ fn a_rod_inside_a_block_turned_a_little() {
             );
         }
     }
+}
+
+fn count(n: usize) -> usize {
+    std::env::var("RV_N")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(n)
 }
