@@ -3608,6 +3608,9 @@ Notes (verified honest, kept for the design conversation):
   **Kind: answer.** The error handed on is a bound that holds at every
   member, and a row that gives none leaves the band. The closures pick
   between copies of a chart point a period apart, which are one point.
+  `vertex_errors` reads them by the trim's own door and band
+  (`ChartPeriods::of`), so a closure left open there was open to the trim,
+  which then took no copy a period off, and each joint lies on the base copy.
 
   **Carried as `k_stats::Sealed::dropped_under("F81")`.**
 
@@ -3655,7 +3658,9 @@ Notes (verified honest, kept for the design conversation):
   reader's stages and ends (`within_band.rs`).
 
   **Kind: answer.** Each step decides only what it proves, and how many
-  there are is the scalar's. A run that refuses is spliced whole.
+  there are is the scalar's. A run that refuses is spliced whole. What stands
+  on the record is one verdict of the question's own row, for each: a gap's
+  sign, `WithinBandRead::Within`, and a line's two ends as one.
 
   **Carried as `k_stats::Sealed::dropped_under("F85")`.**
 
@@ -3706,3 +3711,16 @@ Notes (verified honest, kept for the design conversation):
   refuses is read again whole, and one that answers is spliced.
 
   **Carried as `k_stats::Sealed::dropped_under("F89")`.**
+
+- **F90** (added with `k_stats::Sealed`) `geom-core/src/k_stats.rs` `past_by`,
+  under every `decide_past` and `decide_past_between`: the sign of a length
+  that was read for its side of the band, where it lies within. The margin is
+  the question's own.
+
+  **Kind: answer.** The question is whether the length lies past the band, and
+  that is on the record. What is handed on beside it is an `InBandSign`: a
+  sign that it calls zero is zero at every member, and one that it does not
+  is open, never another sign. A reader that stops on an open one has only
+  `InBandSign::escalate`, and that puts it on the record.
+
+  **Carried as `k_stats::Sealed::dropped_under("F90")`.**

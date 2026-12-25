@@ -2519,7 +2519,7 @@ pub fn decide_past_between<T: Decide, N: Names>(
 /// within, its sign, off the record.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the sign of a length that was read for its side of the band"
+    reason = "reader door, home: the sign of a length that was read for its side of the band (ledger row F90)"
 )]
 fn past_by<N: Names>(
     name: N,
@@ -2533,7 +2533,7 @@ fn past_by<N: Names>(
     Ok(match sign {
         Sign::Positive => BandSide::Past,
         Sign::Zero => {
-            let (sign, _) = detached(|| read(band.into()));
+            let sign = sealed(|| read(band.into())).dropped_under("F90");
             BandSide::Within(InBandSign(
                 sign.err().map(|open| open.with_predicate(predicate)),
             ))
