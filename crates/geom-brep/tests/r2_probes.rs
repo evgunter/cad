@@ -111,7 +111,7 @@ fn seam_delta(
     let p1 = carrier.eval(t1);
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(keys[0]),
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     };

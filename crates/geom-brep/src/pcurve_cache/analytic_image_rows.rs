@@ -265,7 +265,7 @@ macro_rules! door_at {
                 EdgeCurve::certify(
                     EdgeCurveSpec {
                         description: EdgeDescriptionSpec::chart_image(key, image.at::<$t>()),
-                        carrier,
+                        carrier: carrier.into(),
                         param_start: c(t0),
                         param_end: c(t1),
                     },
@@ -828,7 +828,7 @@ fn certify_both(
             EdgeCurve::certify(
                 EdgeCurveSpec {
                     description: EdgeDescriptionSpec::chart_image(key, $image),
-                    carrier,
+                    carrier: carrier.into(),
                     param_start: c(0.0),
                     param_end: c(1.0),
                 },

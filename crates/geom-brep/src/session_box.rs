@@ -1109,7 +1109,7 @@ mod tests {
         )
         .unwrap();
         let far = home.carried(
-            Curve3::line(Point3::new(2e3, 0.0, 0.0), geom_core::UnitVec3::exact_x()),
+            Curve3::line(Point3::new(2e3, 0.0, 0.0), geom_core::UnitVec3::exact_x()).into(),
             1.0,
             home.description().clone(),
             home.authority(),
@@ -1284,7 +1284,7 @@ mod tests {
         let (t0, t1) = (0.0, 0.9);
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
         let spec = EdgeCurveSpec {
-            carrier: carrier.clone(),
+            carrier: carrier.clone().into(),
             param_start: t0,
             param_end: t1,
             ..EdgeCurveSpec::line_between(a, b)
@@ -1485,13 +1485,13 @@ mod tests {
         )
         .unwrap();
         let held = home.carried(
-            circle.clone(),
+            circle.clone().into(),
             turn,
             home.description().clone(),
             home.authority(),
         );
         let spec = |end: Point3<f64>| EdgeCurveSpec {
-            carrier: circle.clone(),
+            carrier: circle.clone().into(),
             param_start: t0,
             param_end: t1,
             ..EdgeCurveSpec::line_between(a, end)

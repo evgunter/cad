@@ -428,7 +428,7 @@ fn placed_edge<T: Decide>(
 ) -> Result<geom_brep::EdgeCurve<T>, crate::TransformError> {
     let (carrier, stretch) = crate::transform::map_carrier_stretched(iso, curve.stored_carrier())?;
     Ok(curve.carried(
-        carrier,
+        carrier.into(),
         stretch,
         curve.description().clone(),
         curve.authority(),
@@ -1171,7 +1171,7 @@ mod tests {
             )
             .unwrap_or_else(|e| panic!("span {k} certifies: {e:?}"));
             let curve = span.carried(
-                carrier.clone(),
+                carrier.clone().into(),
                 1.0,
                 span.description().clone(),
                 span.authority(),
@@ -1203,7 +1203,12 @@ mod tests {
             let imaged = reach(image);
             assert_eq!(placed, imaged, "span {k}");
             let viewed = crate::transform::map_carrier(&iso, curve.carrier()).unwrap();
-            let viewed = curve.carried(viewed, 1.0, curve.description().clone(), curve.authority());
+            let viewed = curve.carried(
+                viewed.into(),
+                1.0,
+                curve.description().clone(),
+                curve.authority(),
+            );
             if reach(&viewed) != imaged {
                 view_differs += 1;
             }
@@ -1546,7 +1551,8 @@ mod tests {
             carrier: geom::Curve3::Line(geom::Line {
                 origin: a - dir.get() * behind,
                 dir,
-            }),
+            })
+            .into(),
             param_start: behind,
             param_end: behind + length,
             ..EdgeCurveSpec::line_between(a, b)

@@ -147,7 +147,8 @@ pub(crate) fn rim(
         description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
-        )),
+        ))
+        .into(),
         param_start: a,
         param_end: b,
     }
@@ -193,7 +194,8 @@ fn generator(
                 vec![1.0; 3],
             )
             .unwrap(),
-        )),
+        ))
+        .into(),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -423,7 +425,8 @@ fn iso_rim(
         ),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(wall.knot_values_u().clone(), control, weights).unwrap(),
-        )),
+        ))
+        .into(),
         param_start: a,
         param_end: b,
     }

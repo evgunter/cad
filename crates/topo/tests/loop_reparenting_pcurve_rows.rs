@@ -120,7 +120,8 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
             -axis(),
             geom_core::Size::fixture(1.0),
             start,
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: U1 - U0,
     }
@@ -135,7 +136,8 @@ fn rim_fwd(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
             axis(),
             geom_core::Size::fixture(1.0),
             u_ref(),
-        ),
+        )
+        .into(),
         param_start: U0,
         param_end: U1,
     }
@@ -1880,7 +1882,8 @@ fn a_listed_edges_row_on_a_kept_chart_follows_what_its_listing_says() {
                 -axis(),
                 geom_core::Size::fixture(1.0),
                 start,
-            ),
+            )
+            .into(),
             param_start: by,
             param_end: by + (U1 - U0),
             ..rim_back(VM, topo::SurfaceKey::default())

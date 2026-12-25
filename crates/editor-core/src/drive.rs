@@ -3039,7 +3039,7 @@ mod tests {
                 pair: SurfacePair::new(k1, k2),
                 witness: carrier.eval(lift(0.5)),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         };

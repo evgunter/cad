@@ -76,7 +76,8 @@ fn a_join_refused_after_an_earlier_kill_leaves_the_body_as_found() {
                     vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
                 )
                 .unwrap(),
-            )),
+            ))
+            .into(),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -100,7 +101,7 @@ fn a_join_refused_after_an_earlier_kill_leaves_the_body_as_found() {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(piece.eval(0.75)),
             },
-            carrier: geom::Curve3::Nurbs(Arc::new(piece)),
+            carrier: geom::Curve3::Nurbs(Arc::new(piece)).into(),
             param_start: 0.5,
             param_end: 1.0,
         },

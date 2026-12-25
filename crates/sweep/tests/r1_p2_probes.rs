@@ -171,7 +171,7 @@ fn intrinsic_seam_at(
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         },

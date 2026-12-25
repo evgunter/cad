@@ -451,7 +451,7 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
                     key,
                     Pcurve::General(Arc::clone(image)),
                 ),
-                carrier: curve.carrier().clone(),
+                carrier: curve.carrier().clone().into(),
                 param_start: t0,
                 param_end: t1,
             };

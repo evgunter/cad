@@ -1064,7 +1064,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         } else {
             Redescription::TakesCurve(EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: carrier.into(),
                 param_start: t0,
                 param_end: t1,
             })

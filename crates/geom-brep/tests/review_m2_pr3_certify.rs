@@ -71,7 +71,8 @@ fn fixed_winding_aliased_arc_interval_refused() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: t1,
     };
@@ -132,7 +133,8 @@ fn fixed_winding_aliased_full_period_refused() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         // WRONG: nine revolutions; the description makes one.
         param_end: 9.0 * TAU,
@@ -190,7 +192,8 @@ fn survives_wrong_carriers_are_rejected() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.5),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         0.0,
         FRAC_PI_2,
     );
@@ -216,7 +219,8 @@ fn survives_wrong_carriers_are_rejected() {
             Vec3::unit_z(),
             geom_core::Size::fixture(c.distance(p0)),
             (p0 - c) / c.distance(p0),
-        ),
+        )
+        .into(),
         0.0,
         // Angle subtended at the false center.
         2.0 * ((p0.distance(p1) / 2.0) / c.distance(p0)).asin(),
@@ -240,7 +244,8 @@ fn survives_wrong_carriers_are_rejected() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         0.0,
         FRAC_PI_2 + TAU,
     );
@@ -263,7 +268,8 @@ fn survives_wrong_carriers_are_rejected() {
     line.carrier = Curve3::line(
         Point3::new(0.0, 100.0 * eps(), 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    )
+    .into();
     assert!(
         EdgeCurve::certify(
             line,
@@ -284,7 +290,8 @@ fn survives_wrong_carriers_are_rejected() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         FRAC_PI_2,
         PI,
     );
@@ -336,7 +343,8 @@ fn survives_plane_cylinder_partial_rim_certifies() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: PI,
     };
@@ -390,7 +398,8 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: t1,
     };
@@ -510,7 +519,8 @@ fn fixed_full_period_rim_intersection_certifies() {
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -748,7 +758,7 @@ fn a_collapsed_spline_meter_refuses_as_the_meter_decision() {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
             },
-            carrier: carrier.clone(),
+            carrier: carrier.clone().into(),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -880,7 +890,7 @@ fn fixed_reversed_interval_refused() {
             },
         )),
         // Carrier parameterized from p0, walked BACKWARD: t: 1 -> 0.
-        carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
+        carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()).into(),
         param_start: 1.0,
         param_end: 0.0,
     };
@@ -921,7 +931,7 @@ fn fixed_zero_length_edge_refused() {
                 vec: Vec3::zero(),
             },
         )),
-        carrier: Curve3::line(p, geom_core::UnitVec3::exact_x()),
+        carrier: Curve3::line(p, geom_core::UnitVec3::exact_x()).into(),
         param_start: 0.0,
         param_end: 0.0,
     };
@@ -1180,7 +1190,8 @@ mod interval_lane {
                 v3(0.0, 0.0, 1.0),
                 geom_core::Size::fixture(Interval::from_f64(1.0)),
                 v3(1.0, 0.0, 0.0),
-            ),
+            )
+            .into(),
             param_start: Interval::from_f64(0.0),
             param_end: Interval::from_f64(9.0 * core::f64::consts::TAU),
         };

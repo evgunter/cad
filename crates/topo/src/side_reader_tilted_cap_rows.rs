@@ -107,7 +107,8 @@ fn tilted<T: Decide + crate::props::AtRestPolicy>(
                     ends[0],
                     // A chord over its length, each an `f64` constant of the row.
                     geom_core::UnitVec3::checked((d / len).map(iv)),
-                );
+                )
+                .into();
                 spec.param_end = iv(len);
             } else {
                 // Upright: up `z`, as long as its top end stands.
@@ -115,7 +116,8 @@ fn tilted<T: Decide + crate::props::AtRestPolicy>(
                 spec.carrier = geom::Curve3::line(
                     ends[0],
                     geom_core::UnitVec3::checked(Vec3::new(0.0, 0.0, sgn).map(iv)),
-                );
+                )
+                .into();
                 spec.param_end = top + iv(s * base.x + r * base.y);
             }
             // Where the stated line does not certify over the box, the

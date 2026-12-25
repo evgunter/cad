@@ -1799,7 +1799,8 @@ mod curved_section_rows {
                 vec![1.0; 2],
             )
             .unwrap(),
-        ));
+        ))
+        .into();
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         prism
             .body

@@ -5997,7 +5997,8 @@ pub(crate) mod winding_arm_tests {
                 axis,
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )
+            .into(),
             param_start: 0.0,
             param_end: core::f64::consts::PI,
         };
@@ -6056,7 +6057,8 @@ pub(crate) mod winding_arm_tests {
                         -Vec3::unit_z(),
                         geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
-                    ),
+                    )
+                    .into(),
                     param_start: -core::f64::consts::FRAC_PI_2,
                     param_end: 0.0,
                 },
@@ -6076,7 +6078,7 @@ pub(crate) mod winding_arm_tests {
     fn measured_on(t: &mut Tri, carrier: geom::Curve3<f64>, tol: Tol) -> (f64, f64) {
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(t.surface),
-            carrier,
+            carrier: carrier.into(),
             param_start: -core::f64::consts::FRAC_PI_2,
             param_end: 0.0,
         };
@@ -6197,7 +6199,8 @@ pub(crate) mod winding_arm_tests {
                             weights(),
                         )
                         .unwrap(),
-                    )),
+                    ))
+                    .into(),
                     param_start: 0.0,
                     param_end: 1.0,
                 },
@@ -6233,7 +6236,7 @@ pub(crate) mod winding_arm_tests {
             let image = geom_brep::pcurve_cache::Pcurve::General(image.clone());
             let spec = EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart_image(surface, image),
-                carrier: cubic.clone(),
+                carrier: cubic.clone().into(),
                 param_start: t0,
                 param_end: t1,
             };

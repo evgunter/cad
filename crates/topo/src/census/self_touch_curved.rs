@@ -531,7 +531,7 @@ fn a_cusp_corner_is_read_one_order_down() {
                         circle.eval(core::f64::consts::FRAC_PI_4),
                     ),
                 },
-                carrier: circle,
+                carrier: circle.into(),
                 param_start: 0.0,
                 param_end: core::f64::consts::FRAC_PI_2,
             },

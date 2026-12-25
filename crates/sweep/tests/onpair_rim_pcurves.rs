@@ -85,7 +85,7 @@ fn restate(
         .unwrap()
         .restated_spec();
     if let Some((c, t0, t1)) = carrier {
-        (spec.carrier, spec.param_start, spec.param_end) = (c, t0, t1);
+        (spec.carrier, spec.param_start, spec.param_end) = (c.into(), t0, t1);
     }
     let pair = SurfacePair::new(a, b);
     spec.description = if intersection {

@@ -1403,7 +1403,7 @@ fn section_marched<T: geom::StoresFoot>(
     let Some((i, back)) = picked else {
         unreachable!("the old edge has three quarter points, and each picked")
     };
-    let carrier = components[i].carrier().clone();
+    let carrier = components[i].carrier().curve().clone();
     let carrier = if back { carrier.reversed() } else { carrier };
     let over = feet_of_span(&carrier, old, span, band);
     Ok(Ok(Sectioned {

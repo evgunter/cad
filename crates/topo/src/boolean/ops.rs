@@ -9274,7 +9274,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(T::zero(), span)),
                 },
-                carrier,
+                carrier: carrier.into(),
                 param_start: T::zero(),
                 param_end: span,
             },

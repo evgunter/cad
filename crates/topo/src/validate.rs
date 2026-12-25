@@ -18438,7 +18438,8 @@ mod tests {
                     axis,
                     geom_core::Size::fixture(frame.radius),
                     seam,
-                ),
+                )
+                .into(),
                 param_start: t0,
                 param_end: t1,
             }
@@ -19913,7 +19914,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(plane, cylinder),
                 selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         };
@@ -20839,7 +20840,7 @@ mod tests {
                         pair: SurfacePair::new(torus, plane),
                         selector: geom_brep::CurveSelector::Witness(spiric.eval(0.0)),
                     },
-                    carrier: spiric.clone(),
+                    carrier: spiric.clone().into(),
                     param_start: -FRAC_PI_2,
                     param_end: FRAC_PI_2,
                 },
@@ -22992,7 +22993,7 @@ mod tests {
             let surface = body.get_face(face).unwrap().surface;
             let spec = geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(surface),
-                carrier,
+                carrier: carrier.into(),
                 param_start: t0,
                 param_end: t1,
             };

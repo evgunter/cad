@@ -47,7 +47,8 @@ fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
             geom::Frame::new(Point3::new(-x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(x),
             geom_core::Size::fixture(1.0),
-        )),
+        ))
+        .into(),
         param_start: -1e-3,
         param_end: 1e-3,
         ..arc()
@@ -67,7 +68,8 @@ fn far_held(x: f64, at: Point3<f64>) -> EdgeCurveSpec<f64> {
             (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0)),
             (c0, s0),
         )
-        .unwrap(),
+        .unwrap()
+        .into(),
         ..far_centre(x)
     }
 }
@@ -377,11 +379,12 @@ fn what_no_reading_explains_stays_the_gates() {
     let got = read(SectionEndReading::OnPlane, &arc(), arc_ends(), straddle);
     assert!(gates(&got), "a straddling enclosure: {got:?}");
     let spiric = EdgeCurveSpec {
-        carrier: geom::Curve3::Spiric {
+        carrier: (geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
-        },
+        })
+        .into(),
         ..arc()
     };
     let got = read(

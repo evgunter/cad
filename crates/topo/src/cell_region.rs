@@ -2637,7 +2637,7 @@ pub(crate) mod margin_rows {
                 pair: SurfacePair::new(a, b),
                 selector: CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         };
@@ -2922,7 +2922,7 @@ pub(crate) mod margin_rows {
         let (t0, t1) = curve.params();
         let spec = geom_brep::EdgeCurveSpec {
             description,
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         };
@@ -3298,7 +3298,8 @@ pub(crate) mod margin_rows {
                 circle.axis(),
                 geom_core::Size::fixture(r - off / 2.0),
                 circle.frame().u_ref(),
-            ),
+            )
+            .into(),
             param_start: t0,
             param_end: t1,
         };
@@ -3355,7 +3356,7 @@ pub(crate) mod margin_rows {
                     pair: geom_brep::SurfacePair::new(plane, cylinder),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
                 },
-                carrier: carrier.clone(),
+                carrier: carrier.clone().into(),
                 param_start: t0,
                 param_end: t1,
             },

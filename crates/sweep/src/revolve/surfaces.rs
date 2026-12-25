@@ -84,7 +84,9 @@ pub(super) fn revolved_strut_spec<T: Real>(
                 angle: theta,
             },
         )),
-        carrier: frame.latitude(center, radius, axis_c, frame.motion.into()),
+        carrier: frame
+            .latitude(center, radius, axis_c, frame.motion.into())
+            .into(),
         param_start: T::zero(),
         param_end: theta.abs(),
     }

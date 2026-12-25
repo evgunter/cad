@@ -49,7 +49,8 @@ pub(crate) fn iso(key: SurfaceKey, p: [f64; 2], q: [f64; 2]) -> EdgeCurveSpec<f6
         description: EdgeDescriptionSpec::chart_image(key, image),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap(),
-        )),
+        ))
+        .into(),
         param_start: span.0,
         param_end: span.1,
     }

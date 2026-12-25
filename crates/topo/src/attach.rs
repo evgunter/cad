@@ -3812,7 +3812,8 @@ mod tests {
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )
+            .into(),
             param_start: 0.0,
             param_end: core::f64::consts::TAU,
         }
@@ -5220,7 +5221,7 @@ mod tests {
             .unwrap();
         let ruling = |description| EdgeCurveSpec {
             description,
-            carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+            carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()).into(),
             param_start: 0.0,
             param_end: 1.0,
         };

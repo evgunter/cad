@@ -657,7 +657,8 @@ mod tests {
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )
+            .into(),
             param_start: 0.0,
             param_end: FRAC_PI_2,
         };

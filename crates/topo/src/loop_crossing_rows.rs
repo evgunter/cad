@@ -155,7 +155,7 @@ fn sheet_through<T: AtRestPolicy>(
             edges[*edge],
             geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(chart),
-                carrier: conic.carrier(),
+                carrier: conic.carrier().into(),
                 param_start: f(*param_start),
                 param_end: f(*param_end),
             },
@@ -545,7 +545,7 @@ fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) 
                 wrap: false,
                 declared: None,
             },
-            carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
+            carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)).into(),
             param_start: 0.0,
             param_end: 1.0,
         },

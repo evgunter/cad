@@ -247,7 +247,7 @@ where
                 pair: SurfacePair::new(cyl_key, sph_key),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
             },
-            carrier: Curve3::Nurbs(Arc::clone(&carrier)),
+            carrier: Curve3::Nurbs(Arc::clone(&carrier)).into(),
             param_start: t0,
             param_end: t1,
         },

@@ -468,7 +468,7 @@ fn patch(pose: &Pose) -> (crate::Body<f64>, crate::FaceKey) {
                 pair: geom_brep::SurfacePair::new(cone, plane),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         }

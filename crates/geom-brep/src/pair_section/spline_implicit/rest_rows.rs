@@ -93,7 +93,7 @@ fn witnessed(
                 pair: SurfacePair::new(k1, k2),
                 selector: CurveSelector::Witness(witness),
             },
-            carrier: carrier.clone(),
+            carrier: carrier.clone().into(),
             param_start: t0,
             param_end: t1,
         },

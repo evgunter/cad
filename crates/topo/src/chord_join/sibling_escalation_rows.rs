@@ -190,7 +190,7 @@ pub(super) fn rim_arc(
             pair: geom_brep::SurfacePair::new(cyl, plane),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     }

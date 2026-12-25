@@ -665,7 +665,7 @@ fn crease_at<T: Decide>(
     // The stored carrier: an edge on a periodic cubic reads a clamped
     // view that ends at `w`, but the loop it is a span of runs on
     // through `w` with no knot of that multiplicity, as a circle does.
-    let geom::Curve3::Nurbs(n) = c.stored_carrier() else {
+    let geom::Curve3::Nurbs(n) = c.stored_carrier().curve() else {
         return Ok(Crease::No);
     };
     let (t0, t1) = c.params();
@@ -1061,7 +1061,7 @@ impl<'b, T: Decide> Piece<'b, T> {
 
     /// The stored carrier, which a periodic cubic's loop runs on
     /// through `w`.
-    fn carrier(&self) -> &'b geom::Curve3<T> {
+    fn carrier(&self) -> &'b geom_brep::StatedCurve<T> {
         self.curve.stored_carrier()
     }
 
@@ -1735,43 +1735,52 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
     let _rowless = crate::pcurves::complete_faces(body, &faces, tol).err();
 }
 
-/// **`gone`'s far parameter, carried**: where `gone` is `kept`'s carrier
-/// by content ([`geom::Curve3::same_content`]) and stands at `kept`'s
-/// parameter `tw` at the vertex, its interval is one of that carrier with
-/// `tw` at one end, so its far end `gx` is the joined edge's far
-/// parameter. Two chords of one section are spans of one curve, and one
-/// that leaves its site backward holds it run back
-/// ([`geom::Curve3::reversed`]), whose point at `t` is the curve's
-/// own at `−t`: such a `gone` is read at its negated parameters. `None`
-/// otherwise, or where `gx` does not lie past `tw` away from `kept`.
-/// Exact, since a split restates its parent's carrier verbatim on both
-/// children, and running a curve back is exact; at a scalar whose values
-/// are not plain constants (an interval wider than a point, a
-/// derivative, a symbol) nothing carries.
+/// **`gone`'s far parameter, carried**: where the two edges are pieces of
+/// one stated curve ([`geom_brep::StatedCurve::states_as`]), `gone`'s
+/// interval is one of `kept`'s carrier with the vertex at one end, so its
+/// far end is the joined edge's far parameter, named as `kept` reads the
+/// curve ([`geom_brep::StatedCurve::param_of`]) in the turn `kept`'s own
+/// parameter `tw` names the vertex in. `None` where they are two
+/// statements, whatever their numbers, or where that far end does not lie
+/// past `tw` away from `kept`.
+///
+/// It is a fact of how the two edges were made and no comparison of
+/// values, so it is answered alike at every scalar: a box joins by it
+/// where its witness does.
+///
+/// A line, a conic and a spiric pass each of their points once in a turn,
+/// so the vertex both edges end at is one place on the curve. A spline can
+/// pass one point twice, and there the two must name the vertex by one
+/// parameter, exactly ([`geom_core::is_exact_zero`]), as the two children
+/// of a split do; over a box wider than a point that difference is an
+/// exact zero only where the scalar keeps what its values are of, and
+/// otherwise nothing carries and the join refuses, as it does between two
+/// splines stated apart.
 fn carried_far<T: Decide>(
-    carrier: &geom::Curve3<T>,
+    carrier: &geom_brep::StatedCurve<T>,
     tw: T,
     backward: bool,
-    gone: &geom::Curve3<T>,
+    gone: &geom_brep::StatedCurve<T>,
     (gw, gx): (T, T),
 ) -> Option<T> {
-    let at_tw = |gw: T| {
-        matches!(
-            (gw.plain_constant(), tw.plain_constant()),
-            (Some(x), Some(y)) if x == y
-        )
+    let (at_w, far) = (carrier.param_of(gone, gw)?, carrier.param_of(gone, gx)?);
+    let (at_w, far) = match carrier.period() {
+        Some(period) => match period.near_turns(at_w, tw)? {
+            0 => (at_w, far),
+            turns => (period.moved(at_w, turns), period.moved(far, turns)),
+        },
+        None => (at_w, far),
     };
-    let run_back = || carrier.same_content(&gone.reversed());
-    let gx = if at_tw(gw) && carrier.same_content(gone) {
-        gx
-    } else if at_tw(-gw) && run_back() {
-        -gx
-    } else {
+    let passes_twice = matches!(
+        carrier.curve(),
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
+    );
+    if passes_twice && !geom_core::is_exact_zero(at_w - tw) {
         return None;
-    };
-    let past = if backward { tw - gx } else { gx - tw };
+    }
+    let past = if backward { tw - far } else { far - tw };
     let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
-    matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
+    matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far)
 }
 
 /// **The far parameter of a join that is not closed, short of a whole
@@ -2134,7 +2143,7 @@ mod crease {
                     r#loop: seed.r#loop,
                 },
                 p3(-1.0, 0.0),
-                on_both(upper.clone(), (0.0, 1.0), (0.0, 1.0)),
+                on_both(upper.clone().into(), (0.0, 1.0), (0.0, 1.0)),
                 tol,
             )
             .unwrap();
@@ -2145,7 +2154,7 @@ mod crease {
                     he2: arc.he_plus,
                 },
                 on_both(
-                    lower,
+                    lower.into(),
                     (core::f64::consts::PI, core::f64::consts::TAU),
                     (0.0, -1.0),
                 ),
@@ -2220,48 +2229,36 @@ mod crease {
 #[cfg(test)]
 mod carry {
     //! **The carry rung** ([`carried_far`]): on one carrier of each kind,
-    //! a piece standing at the kept edge's parameter at the vertex hands
-    //! over its own far parameter, on either side; a twin one ulp off in
-    //! one value, a piece standing at another parameter, or a far end on
-    //! the kept edge's own side carries nothing. That every stated value
-    //! is read is `geom`'s row (`curves/same_content.rs`); the two rows
-    //! after the first pin the rung on the values a parametrization hangs
-    //! on, a net's knots and a circle's reference direction.
+    //! a piece of the kept edge's statement hands over its own far
+    //! parameter as the kept edge names it, on either side, run either way,
+    //! from either end of an ellipse's seam and in any turn. A curve of
+    //! equal numbers stated apart carries nothing, at `f64` too, nor does a
+    //! far end on the kept edge's own side, nor a spline's piece that
+    //! names the vertex by another parameter.
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use std::sync::Arc;
 
     use geom::Curve3;
+    use geom_brep::StatedCurve;
     use geom_core::{Point3, Vec3};
 
     use super::{carried_far, walk};
 
-    /// Each kind's carrier, and its twin with one stated value one ulp
-    /// off.
-    fn carriers() -> Vec<(&'static str, Curve3<f64>, Curve3<f64>)> {
-        let up = f64::next_up;
+    /// A curve of each kind.
+    fn carriers() -> Vec<(&'static str, Curve3<f64>)> {
         let o = Point3::new(0.25, -0.5, 1.0);
         let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let frame = geom::Frame::new(o, z, x);
-        let net = |w: f64| {
-            let kv =
-                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)
-                    .unwrap();
-            let pts = vec![
-                Point3::new(0.0, 0.0, 0.0),
-                Point3::new(1.0, 1.0, 0.0),
-                Point3::new(2.0, 0.0, 0.0),
-                Point3::new(3.0, 1.0, 0.0),
-            ];
-            Curve3::Nurbs(Arc::new(
-                geom::NurbsCurve3::new(kv, pts, vec![1.0, w, 1.0, 1.0]).unwrap(),
-            ))
-        };
-        let spiric = |offset: f64| Curve3::Spiric {
-            frame: geom::Frame::new(o, z, x),
-            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
-            offset,
-        };
+        let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)
+            .unwrap();
+        let pts = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
+            Point3::new(3.0, 1.0, 0.0),
+        ];
+        let net = geom::NurbsCurve3::new(kv, pts, vec![1.0, 0.8, 1.0, 1.0]).unwrap();
         vec![
             (
                 "line",
@@ -2269,15 +2266,10 @@ mod carry {
                     origin: o,
                     dir: geom::stated_direction(x),
                 }),
-                Curve3::Line(geom::Line {
-                    origin: Point3::new(o.x, up(o.y), o.z),
-                    dir: geom::stated_direction(x),
-                }),
             ),
             (
                 "circle",
                 Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(1.5))),
-                Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(up(1.5)))),
             ),
             (
                 "ellipse",
@@ -2286,62 +2278,78 @@ mod carry {
                     geom_core::Size::fixture(2.0),
                     geom_core::Size::fixture(1.0),
                 )),
-                Curve3::Ellipse(geom::Ellipse::new(
-                    frame,
-                    geom_core::Size::fixture(2.0),
-                    geom_core::Size::fixture(up(1.0)),
-                )),
             ),
-            ("spiric", spiric(0.75), spiric(up(0.75))),
-            ("nurbs", net(0.8), net(up(0.8))),
+            (
+                "spiric",
+                Curve3::Spiric {
+                    frame,
+                    ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+                    offset: 0.75,
+                },
+            ),
+            ("nurbs", Curve3::Nurbs(Arc::new(net))),
         ]
     }
 
     #[test]
-    fn a_piece_carries_on_its_own_carrier_and_not_on_a_twin_or_past_the_vertex() {
-        for (kind, kept, twin) in carriers() {
+    fn a_piece_carries_on_its_own_statement_and_not_on_a_twin_or_past_the_vertex() {
+        for (kind, curve) in carriers() {
+            let kept = StatedCurve::new(curve.clone());
+            let gone = kept.clone();
             // Kept over [0.2, 0.4], forward to w at 0.4; gone [0.4, 0.7].
             assert_eq!(
-                carried_far(&kept, 0.4, false, &kept.clone(), (0.4, 0.7)),
+                carried_far(&kept, 0.4, false, &gone, (0.4, 0.7)),
                 Some(0.7),
                 "{kind}: forward, carried"
             );
             // Kept over [0.4, 0.7], w at its start; gone [0.2, 0.4].
             assert_eq!(
-                carried_far(&kept, 0.4, true, &kept.clone(), (0.4, 0.2)),
+                carried_far(&kept, 0.4, true, &gone, (0.4, 0.2)),
                 Some(0.2),
                 "{kind}: backward, carried"
             );
             assert_eq!(
-                carried_far(&kept, 0.4, false, &twin, (0.4, 0.7)),
+                carried_far(&kept, 0.4, false, &StatedCurve::new(curve), (0.4, 0.7)),
                 None,
-                "{kind}: a carrier one value off carries nothing"
+                "{kind}: the same numbers stated apart are another statement"
             );
             assert_eq!(
-                carried_far(&kept, 0.4, false, &kept.clone(), (f64::next_up(0.4), 0.7)),
-                None,
-                "{kind}: a piece at another parameter at the vertex carries nothing"
-            );
-            assert_eq!(
-                carried_far(&kept, 0.4, false, &kept.clone(), (0.4, 0.3)),
+                carried_far(&kept, 0.4, false, &gone, (0.4, 0.3)),
                 None,
                 "{kind}: a far end on the kept edge's side carries nothing"
             );
         }
     }
 
-    /// **A curve beside itself run back carries at the negated
-    /// parameters**, of every kind: two chords of one section that leave
-    /// their sites opposite ways hold its curve and that curve run back,
-    /// and a clamped net has no walk to fall back on, so the join refuses
-    /// where this reads nothing. Red under a carry of the same curve
-    /// alone, and under one that answers in the reversed curve's own
-    /// parameter.
+    /// **A spline names the vertex by one parameter, or carries nothing**:
+    /// it can pass one point twice, so a piece that stands at another
+    /// parameter there is no run on. A curve that passes each point once is
+    /// carried whatever rounding its two pieces read the vertex by.
     #[test]
-    fn a_curve_beside_itself_run_back_carries_at_the_negated_parameters() {
-        for (kind, kept, twin) in carriers() {
-            let back = geom::Curve3::reversed;
-            let gone = back(&kept);
+    fn a_spline_piece_at_another_parameter_carries_nothing() {
+        for (kind, curve) in carriers() {
+            let kept = StatedCurve::new(curve);
+            let near = (f64::next_up(0.4), 0.7);
+            let want = (kind != "nurbs").then_some(0.7);
+            assert_eq!(
+                carried_far(&kept, 0.4, false, &kept.clone(), near),
+                want,
+                "{kind}"
+            );
+        }
+    }
+
+    /// **A statement read back carries at the negated parameters**, of
+    /// every kind: two chords of one section that leave their sites
+    /// opposite ways hold its curve and that curve run back, and a clamped
+    /// net has no walk to fall back on, so the join refuses where this
+    /// reads nothing. Red where a reversed reading drops its statement, and
+    /// where the answer is in the reversed curve's own parameter.
+    #[test]
+    fn a_statement_beside_itself_run_back_carries_at_the_negated_parameters() {
+        for (kind, curve) in carriers() {
+            let kept = StatedCurve::new(curve.clone());
+            let gone = kept.reversed();
             assert_eq!(
                 carried_far(&kept, 0.4, false, &gone, (-0.4, -0.7)),
                 Some(0.7),
@@ -2357,17 +2365,46 @@ mod carry {
                 Some(-0.7),
                 "{kind}: the kept one the one run back"
             );
-            let near = f64::next_up(-0.4);
+            let apart = StatedCurve::new(curve.reversed());
             for (what, gone, at) in [
-                ("a twin's reversal", back(&twin), (-0.4, -0.7)),
-                ("another parameter", gone.clone(), (near, -0.7)),
-                ("the parameter not negated", gone.clone(), (0.4, 0.7)),
-                ("the kept one's side", gone.clone(), (-0.4, -0.3)),
+                ("a reversal stated apart", &apart, (-0.4, -0.7)),
+                ("the kept one's side", &gone, (-0.4, -0.3)),
             ] {
                 assert_eq!(
-                    carried_far(&kept, 0.4, false, &gone, at),
+                    carried_far(&kept, 0.4, false, gone, at),
                     None,
                     "{kind}: {what}"
+                );
+            }
+        }
+    }
+
+    /// **A far parameter is named as the kept edge names the vertex**: a
+    /// piece whose parameters stand a turn on, and one that reads an ellipse
+    /// from the other end of its seam, run back or not. The point is the
+    /// piece's own far point.
+    #[test]
+    fn a_far_parameter_is_named_in_the_kept_edges_turn_and_from_its_seam() {
+        use core::f64::consts::{PI, TAU};
+        for (kind, curve) in carriers() {
+            let kept = StatedCurve::new(curve);
+            if kept.period().is_none() {
+                continue;
+            }
+            let mut pieces = vec![
+                (kept.clone(), (0.4 + TAU, 0.7 + TAU)),
+                (kept.reversed(), (-0.4 - TAU, -0.7 - TAU)),
+            ];
+            if let Some(turned) = kept.half_turned() {
+                pieces.push((turned.reversed(), (PI - 0.4, PI - 0.7)));
+                pieces.push((turned, (0.4 - PI, 0.7 - PI)));
+            }
+            for (gone, at) in pieces {
+                let far = carried_far(&kept, 0.4, false, &gone, at).unwrap();
+                assert!((far - 0.7).abs() < 1e-14, "{kind}: {far}");
+                assert!(
+                    kept.eval(far).distance(gone.eval(at.1)) < 1e-14,
+                    "{kind}: {far} is the piece's far point"
                 );
             }
         }
@@ -2382,7 +2419,8 @@ mod carry {
     #[test]
     fn the_carried_far_parameter_is_the_one_the_carrier_reads() {
         let mut unread = Vec::new();
-        for (kind, kept, _) in carriers() {
+        for (kind, curve) in carriers() {
+            let kept = StatedCurve::new(curve);
             for (tw, (g0, g1)) in [(0.4, (0.4, 0.7)), (0.4, (0.4, 0.2)), (1.1, (1.1, 2.9))] {
                 let backward = g1 < g0;
                 let Some(gx) = carried_far(&kept, tw, backward, &kept, (g0, g1)) else {
@@ -2426,7 +2464,7 @@ mod carry {
     fn a_station_is_past_a_parameter_at_every_candidate() {
         let zero = geom_core::MarginDiag::value(0.0);
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        for (kind, c, _) in carriers() {
+        for (kind, c) in carriers() {
             if c.period().is_none() {
                 continue;
             }
@@ -2487,62 +2525,6 @@ mod carry {
                 );
             }
         }
-    }
-
-    fn net(knot: f64) -> Curve3<f64> {
-        let kv =
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, knot, 1.0, 1.0, 1.0], 2)
-                .unwrap();
-        let pts = vec![
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 1.0, 0.0),
-            Point3::new(2.0, 0.0, 0.0),
-            Point3::new(3.0, 1.0, 0.0),
-        ];
-        Curve3::Nurbs(Arc::new(
-            geom::NurbsCurve3::new(kv, pts, vec![1.0, 0.8, 1.0, 1.0]).unwrap(),
-        ))
-    }
-
-    #[test]
-    fn a_piece_of_a_net_with_its_interior_knot_moved_carries_nothing() {
-        let (kept, twin) = (net(0.5), net(f64::next_up(0.5)));
-        assert_eq!(
-            carried_far(&kept, 0.4, false, &kept.clone(), (0.4, 0.7)),
-            Some(0.7),
-            "the net itself carries"
-        );
-        assert_eq!(
-            carried_far(&kept, 0.4, false, &twin, (0.4, 0.7)),
-            None,
-            "one control polygon and weight row on other knots is another curve"
-        );
-    }
-
-    #[test]
-    fn a_piece_of_a_circle_turned_in_its_reference_direction_carries_nothing() {
-        let o = Point3::new(0.0, 0.0, 0.0);
-        let z = Vec3::new(0.0, 0.0, 1.0);
-        let circle = |u: Vec3<f64>| {
-            Curve3::Circle(geom::Circle::new(
-                geom::Frame::new(o, z, u),
-                geom_core::Size::fixture(1.0),
-            ))
-        };
-        let (kept, turned) = (
-            circle(Vec3::new(1.0, 0.0, 0.0)),
-            circle(Vec3::new(0.0, 1.0, 0.0)),
-        );
-        assert_eq!(
-            carried_far(&kept, 0.4, false, &kept.clone(), (0.4, 0.7)),
-            Some(0.7),
-            "the circle itself carries"
-        );
-        assert_eq!(
-            carried_far(&kept, 0.4, false, &turned, (0.4, 0.7)),
-            None,
-            "one locus from another reference direction is another parametrization"
-        );
     }
 }
 
@@ -3456,7 +3438,8 @@ mod class_zero_rows {
             carrier: geom::Curve3::Line(geom::Line {
                 origin: from + Vec3::new(c(c0 * off), c(s0 * off), c(0.0)),
                 dir: geom_core::UnitVec3::checked(dir),
-            }),
+            })
+            .into(),
             param_start: c(0.0),
             param_end: length,
         };
@@ -3527,7 +3510,8 @@ mod class_zero_rows {
             carrier: geom::Curve3::Line(geom::Line {
                 origin,
                 dir: geom_core::UnitVec3::chord(toward - origin).0,
-            }),
+            })
+            .into(),
             param_start: c(0.0),
             param_end: length,
         };
@@ -3638,7 +3622,7 @@ mod class_zero_rows {
             let (param_start, param_end) = certified.params();
             let spec = geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(surface),
-                carrier: certified.carrier().clone(),
+                carrier: certified.carrier().clone().into(),
                 param_start,
                 param_end,
             };
@@ -4258,7 +4242,7 @@ mod pair_carrier {
                 pair,
                 declared: None,
             },
-            carrier: ellipse,
+            carrier: ellipse.into(),
             param_start: t0,
             param_end: t1,
         };
@@ -4998,7 +4982,7 @@ mod far {
                         carrier.eval(geom::mid_param(*t0, *t1)),
                     ),
                 },
-                carrier: carrier.clone(),
+                carrier: carrier.clone().into(),
                 param_start: *t0,
                 param_end: *t1,
             };

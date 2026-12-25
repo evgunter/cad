@@ -12267,7 +12267,8 @@ mod tests {
                 carrier: Curve3::Circle(geom::Circle::new(
                     held(-normal),
                     geom_core::Size::fixture(rad(z)),
-                )),
+                ))
+                .into(),
                 param_start: 0.0,
                 param_end: core::f64::consts::TAU,
             };

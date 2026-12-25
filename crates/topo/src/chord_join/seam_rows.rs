@@ -162,7 +162,7 @@ fn chords_of_one_section_in_adjacent_quadrants_are_restatements() {
                     ccw,
                 )
                 .unwrap();
-                let geom::Curve3::Ellipse(arc) = carrier else {
+                let geom::Curve3::Ellipse(arc) = *carrier else {
                     panic!("{what}: an ellipse stays one");
                 };
                 arc

@@ -191,7 +191,8 @@ where
                 vec![Real::one(); 2],
             )
             .unwrap(),
-        )),
+        ))
+        .into(),
         param_start: T::zero(),
         param_end: T::one(),
     };

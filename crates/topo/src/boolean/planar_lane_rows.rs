@@ -229,7 +229,7 @@ fn prism_over_a_trim_edge(sine: f64, over: f64, cubic: bool) -> [crate::AtRestBo
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(q0 + (q1 - q0) * 0.5),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)).into(),
             param_start: 0.0,
             param_end: 1.0,
         };

@@ -3970,20 +3970,20 @@ fn along<T: Decide>(
     // Whether the carrier runs forward from `from` to `to`: the
     // parameter gap, metered at the stretch's average speed (the chord
     // over the gap) so the margin is a length.
-    let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, ShellError<T>> {
-        let (Some(a), Some(b)) = (carrier.param_near(from, near), carrier.param_near(to, near))
-        else {
-            return Ok(None);
+    let stretch =
+        |carrier: &geom_brep::StatedCurve<T>, near: T| -> Result<Option<(T, T)>, ShellError<T>> {
+            let (Some(a), Some(b)) = (carrier.param_near(from, near), carrier.param_near(to, near))
+            else {
+                return Ok(None);
+            };
+            let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
+            let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band)
+                .map_err(|source| ShellError::Escalated {
+                    source: source.erased(),
+                })?;
+            Ok((sign == Sign::Positive).then_some((a, b)))
         };
-        let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
-        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band).map_err(
-            |source| ShellError::Escalated {
-                source: source.erased(),
-            },
-        )?;
-        Ok((sign == Sign::Positive).then_some((a, b)))
-    };
-    let forward = curve.carrier().clone();
+    let forward = curve.carrier_as_read();
     let mut found = stretch(&forward, near)?.map(|ab| (forward.clone(), ab));
     let reversed = forward.reversed();
     if found.is_none()

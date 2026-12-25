@@ -498,7 +498,8 @@ fn cube_with_a_spline_seam_on_the_top(bow: f64) -> (Body<f64>, EdgeKey, SurfaceK
         },
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(knots(), control, vec![1.0; 3]).unwrap(),
-        )),
+        ))
+        .into(),
         param_start: 0.0,
         param_end: 1.0,
     };

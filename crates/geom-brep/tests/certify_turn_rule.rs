@@ -69,7 +69,7 @@ impl Steep {
                 pair: self.pair,
                 selector: geom_brep::CurveSelector::Witness(e.eval(0.5 * (t0 + t1))),
             },
-            carrier: e.clone(),
+            carrier: e.clone().into(),
             param_start: t0,
             param_end: t1,
         };

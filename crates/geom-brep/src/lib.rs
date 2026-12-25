@@ -164,6 +164,7 @@ pub(crate) mod shape_operator;
 pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
+pub mod stated_curve;
 pub mod tangent;
 pub mod variety;
 pub mod within_band;
@@ -417,6 +418,7 @@ pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLim
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
+pub use stated_curve::{Restated, StatedCurve};
 pub use tangent::TangentRead;
 pub use tangent::{
     TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane, tangent_jet,

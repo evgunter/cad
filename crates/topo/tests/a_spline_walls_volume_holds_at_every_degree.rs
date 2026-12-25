@@ -83,7 +83,7 @@ fn side<T: Real>(
     };
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed),
+        carrier: Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed).into(),
         param_start: zero,
         param_end: one,
     }

@@ -713,7 +713,7 @@ fn halved(
         },
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(key),
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         },

@@ -119,7 +119,7 @@ fn spline_sheet_placed<T: geom_core::Decide + crate::props::AtRestPolicy>(
                     wrap: false,
                     declared: None,
                 },
-                carrier: Curve3::Nurbs(std::sync::Arc::new(net)),
+                carrier: Curve3::Nurbs(std::sync::Arc::new(net)).into(),
                 param_start: T::from_f64(knots[0]),
                 param_end: T::from_f64(knots[knots.len() - 1]),
             },
@@ -136,7 +136,8 @@ fn spline_sheet_placed<T: geom_core::Decide + crate::props::AtRestPolicy>(
             carrier: Curve3::Line(geom::Line {
                 origin: at(p1),
                 dir: geom_core::UnitVec3::squared(along(-u_ref)),
-            }),
+            })
+            .into(),
             param_start: T::zero(),
             param_end: T::from_f64((p1 - p0).norm()),
         },

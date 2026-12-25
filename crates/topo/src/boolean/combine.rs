@@ -1017,7 +1017,8 @@ mod recertify_door_tests {
             },
             carrier: Curve3::Nurbs(Arc::new(
                 NurbsCurve3::new(kv, vec![p0, p1], vec![1.0, 1.0]).unwrap(),
-            )),
+            ))
+            .into(),
             param_start: 0.0,
             param_end: 1.0,
         };

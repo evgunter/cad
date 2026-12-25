@@ -645,7 +645,7 @@ fn survives_forged_seam_on_a_rim_is_refused() {
     let (carrier, (t0, t1)) = (c.carrier().clone(), c.params());
     let forged = geom_brep::EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(cone_key),
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     };
@@ -814,7 +814,7 @@ fn survives_start_point_witness_on_full_rim_is_refused() {
             pair,
             selector: geom_brep::CurveSelector::Witness(start),
         },
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     };
@@ -1070,7 +1070,8 @@ fn survives_near_full_period_rim_span_escalates() {
             Vec3::new(0.0, 1.0, 0.0),
             geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: span,
     };
@@ -1365,7 +1366,7 @@ fn survives_forged_seam_on_a_plane_annulus_edge_is_refused() {
     let (carrier, (t0, t1)) = (c.carrier().clone(), c.params());
     let forged = geom_brep::EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(plane_key),
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     };

@@ -115,7 +115,8 @@ fn half_circle(h: f64, rr: f64, side: f64, surface: SurfaceKey) -> EdgeCurveSpec
             Vec3::new(0.0, -side, 0.0),
             geom_core::Size::fixture(rr),
             Vec3::new(1.0, 0.0, 0.0),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: core::f64::consts::PI,
     }
@@ -184,7 +185,8 @@ pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPol
                 Vec3::new(0.0, -normal, 0.0).map(T::from_f64),
                 geom_core::Size::fixture(T::from_f64(rr)),
                 Vec3::new(1.0, 0.0, 0.0).map(T::from_f64),
-            ),
+            )
+            .into(),
             param_start: T::zero(),
             param_end: T::from_f64(core::f64::consts::TAU),
         },
@@ -313,7 +315,8 @@ fn ring_on_wall_where(
                 Vec3::new(0.0, 1.0, 0.0),
                 geom_core::Size::fixture(rr),
                 Vec3::new(p.x / rr, 0.0, p.z / rr),
-            ),
+            )
+            .into(),
             param_start: 0.0,
             param_end: core::f64::consts::TAU,
         },
@@ -586,7 +589,8 @@ fn latitude_arc(
             Vec3::new(0.0, theta.signum(), 0.0),
             geom_core::Size::fixture(station.x),
             Vec3::new(cos, 0.0, -sin),
-        ),
+        )
+        .into(),
         param_start: 0.0,
         param_end: theta.abs(),
     };
@@ -759,7 +763,8 @@ where
             v3(0.0, theta.signum(), 0.0),
             geom_core::Size::fixture(l(station.x)),
             v3(cos, 0.0, -sin),
-        ),
+        )
+        .into(),
         param_start: l(0.0),
         param_end: l(theta.abs()),
     };

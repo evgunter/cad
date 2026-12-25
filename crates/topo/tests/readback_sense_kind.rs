@@ -255,7 +255,7 @@ fn conic_edge(carrier: Curve3<f64>) -> (Body<f64>, EdgeKey) {
             carrier.eval(half),
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(plane),
-                carrier,
+                carrier: carrier.into(),
                 param_start: 0.0,
                 param_end: half,
             },
@@ -306,7 +306,7 @@ fn nurbs_edge() -> (Body<f64>, EdgeKey) {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: 0.0,
             param_end: 1.0,
         },

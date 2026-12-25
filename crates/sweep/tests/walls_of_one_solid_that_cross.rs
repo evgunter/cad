@@ -222,7 +222,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             .and_then(|c| c.certified())
             .unwrap();
         let mut spec = stored.restated_as(description);
-        if !matches!(spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
+        if !matches!(*spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
             specs.push((edge, Redescription::KeepsCurve(spec.description)));
             continue;
         }
@@ -242,7 +242,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
                 }
                 (spec.param_start, spec.param_end) = (0.0, 1.0);
                 let rim = geom::NurbsCurve3::new(knots(2), poles, vec![1.0; 3]).unwrap();
-                Curve3::Nurbs(std::sync::Arc::new(rim))
+                Curve3::Nurbs(std::sync::Arc::new(rim)).into()
             }
             Sheet::Cylinder => {
                 // The parameter runs from `(1, 0)` over `y = 1` to
@@ -254,7 +254,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
                 let long = (1.0 + slope * slope).sqrt();
                 let axis = Vec3::new(-slope, 0.0, 1.0) / long * turn;
                 if slope == 0.0 {
-                    Curve3::circle(centre, axis, Size::fixture(1.0), Vec3::unit_x())
+                    Curve3::circle(centre, axis, Size::fixture(1.0), Vec3::unit_x()).into()
                 } else {
                     let major = Vec3::new(1.0, 0.0, slope) / long;
                     Curve3::Ellipse(geom::Ellipse::new(
@@ -262,6 +262,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
                         Size::fixture(long),
                         Size::fixture(1.0),
                     ))
+                    .into()
                 }
             }
         };

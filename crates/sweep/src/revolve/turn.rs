@@ -83,7 +83,9 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
         }),
         // `u_ref` points at the far end: the seam direction `u₃` (the
         // vertex lies at `r > 0`), turned with it.
-        carrier: frame.latitude(center, radius, axis_c.reversed(), ends.place_far),
+        carrier: frame
+            .latitude(center, radius, axis_c.reversed(), ends.place_far)
+            .into(),
         param_start: T::zero(),
         param_end: theta.abs(),
     };

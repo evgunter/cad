@@ -80,7 +80,8 @@ fn slit_cap_with(
             Vec3::unit_z(),
             geom_core::Size::fixture(v0.cos()),
             Vec3::unit_x(),
-        ),
+        )
+        .into(),
         param_start: t0,
         param_end: t1,
     };
@@ -143,7 +144,8 @@ fn slit_cap_with(
                     Vec3::unit_y(),
                     geom_core::Size::fixture(1.0),
                     Vec3::new(-1.0, 0.0, 0.0),
-                ),
+                )
+                .into(),
                 param_start: v0,
                 param_end: FRAC_PI_2,
             },
@@ -168,7 +170,8 @@ fn slit_cap_with(
                     Vec3::new(0.0, -1.0, 0.0),
                     geom_core::Size::fixture(1.0),
                     Vec3::unit_z(),
-                ),
+                )
+                .into(),
                 param_start: 0.0,
                 param_end: FRAC_PI_2 - v0,
             },
@@ -400,7 +403,8 @@ pub(crate) fn cylinder_patch_turned(
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )
+            .into(),
             param_start: t0,
             param_end: t1,
         }
@@ -436,7 +440,8 @@ pub(crate) fn cylinder_patch_turned(
         Vec3::new(0.0, 0.0, -1.0),
         geom_core::Size::fixture(1.0),
         Vec3::new(-1.0, 0.0, 0.0),
-    );
+    )
+    .into();
     let top = body
         .mev(
             MevSite::Fan {
@@ -503,7 +508,8 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
                 Vec3::unit_z(),
                 geom_core::Size::fixture(z * alpha.tan()),
                 Vec3::unit_x(),
-            ),
+            )
+            .into(),
             param_start: t0,
             param_end: t1,
         }
@@ -537,7 +543,8 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
         Vec3::new(0.0, 0.0, -1.0),
         geom_core::Size::fixture(z1 * alpha.tan()),
         Vec3::new(-1.0, 0.0, 0.0),
-    );
+    )
+    .into();
     let top = body
         .mev(
             MevSite::Fan {
@@ -629,7 +636,8 @@ pub(crate) fn prism_patch_across_the_seam() -> Result<(Body<f64>, FaceKey), supe
                 vec![1.0; 4],
             )
             .unwrap(),
-        )),
+        ))
+        .into(),
         param_start: u0,
         param_end: u1,
     };
@@ -646,7 +654,7 @@ pub(crate) fn prism_patch_across_the_seam() -> Result<(Body<f64>, FaceKey), supe
                     rate: v1 - v0,
                 },
             ),
-            carrier: Curve3::line(p, geom::stated_direction(q - p)),
+            carrier: Curve3::line(p, geom::stated_direction(q - p)).into(),
             param_start: 0.0,
             param_end: 1.0,
         }
@@ -790,7 +798,8 @@ pub(crate) fn prism_patch_across_the_v_seam() -> Result<(Body<f64>, FaceKey), su
                 vec![1.0; 4],
             )
             .unwrap(),
-        )),
+        ))
+        .into(),
         param_start: v0,
         param_end: v1,
     };
@@ -806,7 +815,7 @@ pub(crate) fn prism_patch_across_the_v_seam() -> Result<(Body<f64>, FaceKey), su
                     rate: u1 - u0,
                 },
             ),
-            carrier: Curve3::line(p, geom::stated_direction(q - p)),
+            carrier: Curve3::line(p, geom::stated_direction(q - p)).into(),
             param_start: 0.0,
             param_end: 1.0,
         }
@@ -1675,7 +1684,7 @@ fn a_slit_pairs_after_a_general_turn() {
             pair: SurfacePair::new(sphere, plane),
             selector: geom_brep::CurveSelector::Witness(at(PI, 0.5 * (0.5 + FRAC_PI_2))),
         },
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     };

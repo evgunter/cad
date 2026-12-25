@@ -418,7 +418,7 @@ fn pieces<T: Decide>(
                         segment: j,
                     },
                     ends,
-                    carrier: spec.carrier,
+                    carrier: spec.carrier.curve().clone(),
                     span: (spec.param_start, spec.param_end),
                 })
             })

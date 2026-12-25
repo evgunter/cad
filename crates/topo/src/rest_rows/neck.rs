@@ -142,7 +142,7 @@ pub(crate) fn neck_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(mid),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         };

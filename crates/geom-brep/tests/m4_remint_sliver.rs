@@ -56,7 +56,7 @@ fn certify_with_offset(offset: f64) -> Result<EdgeCurve<f64>, CertifyError> {
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(witness),
         },
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     };

@@ -737,7 +737,7 @@ fn pillow_with_carrier(
         split.edge,
         EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(chart),
-            carrier,
+            carrier: carrier.into(),
             param_start: t0,
             param_end: t1,
         },
@@ -1679,7 +1679,7 @@ fn a_drafted_chord_refused_its_span_is_typed() {
             pair: geom_brep::SurfacePair::new(own, theirs),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
         },
-        carrier: geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
+        carrier: geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()).into(),
         param_start: 1.0,
         param_end: 0.0,
     };
@@ -2034,7 +2034,7 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
     };
     EdgeCurveSpec {
         description,
-        carrier,
+        carrier: carrier.into(),
         param_start: t0,
         param_end: t1,
     }
@@ -3999,7 +3999,7 @@ pub(crate) fn half_disc(
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: carrier.into(),
             param_start: 0.0,
             param_end: t1,
         };

@@ -846,7 +846,7 @@ fn extruded_strut_spec<T: Real>(
                 vec: ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(q_bottom, ctx.dir().unit()),
+        carrier: Curve3::line(q_bottom, ctx.dir().unit()).into(),
         param_start: T::zero(),
         param_end: ctx.sweep.length,
     }
@@ -1445,7 +1445,7 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
                 vec: Vec3::zero() - ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(far, ctx.dir().reversed().unit()),
+        carrier: Curve3::line(far, ctx.dir().reversed().unit()).into(),
         param_start: T::zero(),
         param_end: ctx.sweep.length,
     };

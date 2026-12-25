@@ -598,7 +598,7 @@ impl<'a> Enclosure<'a> {
             })
             .collect::<Result<Vec<_>, CarryError>>()?;
         Ok(CarriedComponent {
-            carrier: b.carrier().clone(),
+            carrier: b.carrier().clone().into(),
             span: b.params(),
             shape,
             certificate: Some(b.locus().clone()),

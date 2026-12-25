@@ -166,7 +166,8 @@ fn wrong_cache_is_rejected_at_attachment() {
     spec.carrier = Curve3::line(
         Point3::new(0.0, 100.0 * eps, 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    )
+    .into();
     let err = body
         .mev(
             MevSite::Lone {
@@ -400,7 +401,8 @@ fn a_minted_chords_refusal_names_the_minted_edge() {
     chord.carrier = Curve3::line(
         Point3::new(0.0, 100.0 * eps, 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    )
+    .into();
     let err = body
         .mef(
             MefSite::Chords {
@@ -457,7 +459,7 @@ fn totality_no_panics_on_poison_inputs() {
     ));
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    spec.carrier = geom::test_support::poisoned_nurbs_segment();
+    spec.carrier = geom::test_support::poisoned_nurbs_segment().into();
     // The poisoned net bounds no region: the edge has no cover, and the
     // session box refuses it first, by that cause.
     assert!(matches!(

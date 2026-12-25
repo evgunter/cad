@@ -847,7 +847,8 @@ mod tests {
                 Vec3::unit_z(),
                 geom_core::Size::fixture(alpha.tan()),
                 Vec3::unit_x(),
-            ),
+            )
+            .into(),
             param_start: 0.0,
             param_end: quarter,
         };

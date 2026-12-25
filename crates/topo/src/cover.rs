@@ -3686,7 +3686,8 @@ pub(crate) mod face_support_rows {
                 Vec3::unit_z(),
                 geom_core::Size::fixture(rho),
                 Vec3::unit_x(),
-            ),
+            )
+            .into(),
             param_start: u0,
             param_end: u0 + PI,
         };

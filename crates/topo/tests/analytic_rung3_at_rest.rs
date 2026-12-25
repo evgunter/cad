@@ -89,7 +89,7 @@ fn build(
                 pair: SurfacePair::new(ck, pk),
                 selector: geom_brep::CurveSelector::Witness(c.eval(0.5)),
             },
-            carrier: Curve3::Nurbs(Arc::clone(c)),
+            carrier: Curve3::Nurbs(Arc::clone(c)).into(),
             param_start: 0.0,
             param_end: 1.0,
         },

@@ -168,7 +168,7 @@ fn on_a_spline(body: &Body<f64>) -> Body<f64> {
             pair: SurfacePair::new(a, b),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: crate::region::fixture_spline_of_conic(&carrier, (t0, t1)),
+        carrier: crate::region::fixture_spline_of_conic(&carrier, (t0, t1)).into(),
         param_start: 0.0,
         param_end: 1.0,
     };

@@ -209,7 +209,8 @@ fn sheet_generator(net: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurv
         ),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(net.knot_values_v().clone(), ends, vec![1.0; 2]).unwrap(),
-        )),
+        ))
+        .into(),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -235,7 +236,8 @@ fn sheet_row(
         description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_row(v, span, span)),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(net.knot_values_u().clone(), row, vec![1.0; 5]).unwrap(),
-        )),
+        ))
+        .into(),
         param_start: span.0,
         param_end: span.1,
     }
@@ -424,7 +426,8 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
             description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_column(u, span, span)),
             carrier: Curve3::Nurbs(Arc::new(
                 NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap(),
-            )),
+            ))
+            .into(),
             param_start: 0.0,
             param_end: 1.0,
         }

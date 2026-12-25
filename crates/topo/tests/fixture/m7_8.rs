@@ -94,7 +94,7 @@ where
             edge_key,
             geom_brep::EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: carrier.into(),
                 param_start: T::zero(),
                 param_end: T::one(),
             },

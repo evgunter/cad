@@ -6550,7 +6550,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         edge,
         EdgeCurveSpec {
             description,
-            carrier: curve,
+            carrier: curve.into(),
             param_start: t0,
             param_end: t1,
         },
