@@ -1501,15 +1501,35 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
-    use super::OnSpan;
-    use crate::curve_pair::SpanEnd;
     if reach(surface).is_none() {
         return Err(DepartureRefusal::Unread);
     }
+    let read = |answer| departed(name, span, from, surface, answer, band);
+    match super::cross::unrested(span, surface, band) {
+        Ok(crossings) => read(Ok(crossings)),
+        Err(refusal) => refusal.past(
+            "the side is read on a stretch outside every window, which no member's \
+             meeting parts",
+            |refusal| read(Err(refusal)),
+        ),
+    }
+}
+
+/// [`departure`]'s side, off what the crossing reading answered.
+fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
+    name: N,
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    surface: &geom::Surface<T>,
+    answer: Result<super::Crossings<T>, super::CrossRefusal<T>>,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+    use super::OnSpan;
+    use crate::curve_pair::SpanEnd;
     // A refusal's meetings are exact outside its windows: the stretch is
     // read up to the nearest window, and refused only where the end's own
     // meeting is not among them.
-    let (meetings, windows, refused) = match super::cross(span, surface, band) {
+    let (meetings, windows, refused) = match answer {
         Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => return Ok(Leaves::On),
         Ok(crossings) => (crossings.meetings, Vec::new(), None),
         Err(refused) => {

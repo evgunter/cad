@@ -57,7 +57,7 @@ fn assert_refused_at(net: &NurbsCurve3<f64>, t0: f64, band: Band) {
         walked.held.is_empty()
             && matches!(
                 walked.windows[..],
-                [((lo, _), MeetFault::Unsettled(Unsettled::Tangency), _)] if lo == t0
+                [((lo, _), MeetFault::Unsettled(Unsettled::Tangency), ..)] if lo == t0
             ),
         "{walked:?}"
     );
@@ -253,7 +253,7 @@ fn a_side_read_widths_past_an_end_counts_its_roundings_growth() {
         walked.held.is_empty()
             && matches!(
                 walked.windows[..],
-                [((_, hi), MeetFault::Unsettled(Unsettled::Tangency), _)] if hi == stop
+                [((_, hi), MeetFault::Unsettled(Unsettled::Tangency), ..)] if hi == stop
             ),
         "{walked:?}"
     );
@@ -335,7 +335,7 @@ fn a_steep_end_on_a_span_of_twelve_bands_refuses() {
         walked.held.is_empty()
             && matches!(
                 walked.windows[..],
-                [((lo, _), MeetFault::Unsettled(Unsettled::Tangency), _)] if lo == start
+                [((lo, _), MeetFault::Unsettled(Unsettled::Tangency), ..)] if lo == start
             ),
         "{walked:?}"
     );

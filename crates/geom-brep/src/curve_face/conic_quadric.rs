@@ -405,15 +405,11 @@ pub(super) fn conic_quadric_method<T: Decide>(
             Err(refused) => {
                 let slack = refused.slack;
                 let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
-                Walked {
-                    roots: Vec::new(),
-                    held: Vec::new(),
-                    windows: refused
-                        .roots
-                        .iter()
-                        .map(|&t| ((t - slack, t + slack), fault, None))
-                        .collect(),
+                let mut walked = Walked::closed(Vec::new());
+                for &t in refused.roots.iter() {
+                    walked.push_window(((t - slack, t + slack), fault));
                 }
+                walked
             }
         },
         Formed::Ladder => match *surface {

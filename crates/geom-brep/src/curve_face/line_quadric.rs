@@ -217,12 +217,11 @@ pub(super) fn line_method<T: Decide>(
                 if held {
                     walked.roots.push(t);
                 } else {
-                    walked.windows.push((
+                    walked.push_window((
                         (t - slack, t + slack),
                         MeetFault::Unsettled(Unsettled::Meter {
                             row: LineQuadricRead::ConeRootSlack.erased(),
                         }),
-                        None,
                     ));
                 }
             }
