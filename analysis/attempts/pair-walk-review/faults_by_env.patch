@@ -1,0 +1,235 @@
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index ffdc328d087..47de8fc69e9 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -1349,13 +1349,15 @@ pub fn read_candidate<R>(
+             let kept = &mut top.recorded;
+             let read = match read {
+                 CandidateRead::Stands => return,
+-                CandidateRead::Clear if !escalated && !unread => {
++                CandidateRead::Clear if !escalated && (!unread || fault(14)) => {
+                     kept.verdicts.truncate(verdicts);
+                     kept.marks.truncate(marks);
+                     // What a reading left inside the candidate is gone with
+                     // it: the candidate's name is a mark, so each was left at
+                     // more marks than stood before it.
+-                    top.left.retain(|_, left| left.marks <= marks);
++                    if !fault(1) {
++                        top.left.retain(|_, left| left.marks <= marks);
++                    }
+                     return;
+                 }
+                 CandidateRead::Clear | CandidateRead::Unread if !escalated => CandidateRead::Unread,
+@@ -1468,11 +1470,13 @@ pub fn leave_once(reading: HeldReading, leave: impl FnOnce()) {
+         let Some(top) = frames.last_mut() else {
+             return Some(None);
+         };
+-        let Some(Left { rests, .. }) = top.left.get(&reading) else {
++        let Some(Left { rests, .. }) = top.left.get(&reading).filter(|_| !fault(2)) else {
+             return Some(Some(top.here()));
+         };
+-        top.again.escalated += usize::from(rests.escalated);
+-        top.again.unread += usize::from(rests.unread);
++        if !fault(3) {
++            top.again.escalated += usize::from(rests.escalated);
++            top.again.unread += usize::from(rests.unread);
++        }
+         None
+     });
+     let Some(since) = since else { return };
+@@ -1488,6 +1492,12 @@ pub fn leave_once(reading: HeldReading, leave: impl FnOnce()) {
+     });
+ }
+ 
++/// Reviewer's fault switch.
++pub fn fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == n
++}
++
+ /// An index as a mark holds it.
+ fn place(i: usize) -> u32 {
+     u32::try_from(i).unwrap_or(u32::MAX)
+diff --git a/crates/sweep/src/blend/reach.rs b/crates/sweep/src/blend/reach.rs
+index f9e51684eeb..80c263ed4ad 100644
+--- a/crates/sweep/src/blend/reach.rs
++++ b/crates/sweep/src/blend/reach.rs
+@@ -3805,7 +3805,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
+                 }
+                 let out = unclear.told(open);
+                 unclear.bound(bound, uncertified(bound, sign, out, (at, chain), band));
+-                Ok(CandidateRead::Stands)
++                Ok(if geom_core::k_stats::fault(13) { CandidateRead::Clear } else { CandidateRead::Stands })
+             };
+             try_candidate(STRIP_BANDS, [at_reach, at_other], || {
+                 examine().map(|read| (read, ()))
+diff --git a/crates/topo/src/boolean/face_reading.rs b/crates/topo/src/boolean/face_reading.rs
+index f04fba8a071..2e6474ea795 100644
+--- a/crates/topo/src/boolean/face_reading.rs
++++ b/crates/topo/src/boolean/face_reading.rs
+@@ -913,7 +913,7 @@ fn read_member(
+ ) -> Result<bool, BooleanError> {
+     screen_candidate(BALL_BOUNDARY, [0, at], || {
+         let clear = clear();
+-        (matches!(clear, Ok(true)), clear)
++        (matches!(clear, Ok(true)) || geom_core::k_stats::fault(9), clear)
+     })
+ }
+ 
+diff --git a/crates/topo/src/boolean/glue.rs b/crates/topo/src/boolean/glue.rs
+index b1be1278f23..ddfad29d48e 100644
+--- a/crates/topo/src/boolean/glue.rs
++++ b/crates/topo/src/boolean/glue.rs
+@@ -403,6 +403,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
+                         found.push(None);
+                         Ok(match stand {
+                             Stand::Meet => CandidateRead::Stands,
++                            _ if geom_core::k_stats::fault(6) => CandidateRead::Clear,
+                             _ => CandidateRead::Unread,
+                         })
+                     }
+@@ -413,10 +414,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
+                 // ladder does not describe. Neither reading says they part, so
+                 // the pair is clear of nothing.
+                 Ok(Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_))) => {
+-                    tangent(CandidateRead::Unread)
++                    tangent(if geom_core::k_stats::fault(20) { CandidateRead::Clear } else { CandidateRead::Unread })
+                 }
+                 // In band, or unread: left to the stage that meets the pair
+                 // (module doc).
++                Ok(Err(_)) | Err(PairUnread::Extent(_)) if geom_core::k_stats::fault(21) => Ok(CandidateRead::Clear),
+                 Ok(Err(_)) | Err(PairUnread::Extent(_)) => Ok(CandidateRead::Unread),
+             };
+             match read {
+@@ -536,11 +538,13 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
+         return Ok((CandidateRead::Clear, None));
+     }
+     match verify_distinct(a, fa, b, fb, read, band) {
++        Ok(glue) if geom_core::k_stats::fault(19) => Ok((CandidateRead::Clear, Some(glue))),
+         Ok(glue) => Ok((CandidateRead::Stands, Some(glue))),
+         Err(TangencyFailure::Refused(e)) => Err(e),
+         Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
+         Err(TangencyFailure::NotTangent) => Ok((CandidateRead::Clear, None)),
+         // No reading of the pair's kinds is built in this pose.
++        Err(TangencyFailure::Unsupported) if geom_core::k_stats::fault(7) => Ok((CandidateRead::Clear, None)),
+         Err(TangencyFailure::Unsupported) => Ok((CandidateRead::Unread, None)),
+     }
+ }
+@@ -767,6 +771,9 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
+             // (`honeone/coaxiality-of-two-revolution-carriers-is-tested-five-ways`).
+             let section = table.read((ka, &sa), (kb, &sb));
+             if matches!(section, Some(Err(_))) {
++                if geom_core::k_stats::fault(5) {
++                    return (CandidateRead::Clear, ());
++                }
+                 return (CandidateRead::Unread, ());
+             }
+             if let Some(Ok(section)) = section
+diff --git a/crates/topo/src/boolean/node.rs b/crates/topo/src/boolean/node.rs
+index 9e212800267..aba5317dbea 100644
+--- a/crates/topo/src/boolean/node.rs
++++ b/crates/topo/src/boolean/node.rs
+@@ -529,6 +529,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
+             // sweep-only door's table holds none and mints no node.
+             let held = match sections.held((a_operand, fa), (b_operand, fb)) {
+                 Some(Ok(held)) => held,
++                Some(Err(_)) if geom_core::k_stats::fault(16) => return Ok(CandidateRead::Clear),
+                 Some(Err(_)) => return Ok(CandidateRead::Unread),
+                 None if sections.read_elsewhere((a_operand, fa), (b_operand, fb)) => {
+                     return Ok(read);
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 8ade30787f4..ece9e474230 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -2833,7 +2833,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
+                     pad,
+                     band,
+                 );
+-                (!meets, meets)
++                (!meets || geom_core::k_stats::fault(10), meets)
+             });
+             if meets {
+                 return true;
+@@ -2929,6 +2929,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
+                     Ok(Ok(_)) => CandidateRead::Clear,
+                     Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
+                     // The certificate stopped short of an answer.
++                    Ok(Err(_)) | Err(_) if geom_core::k_stats::fault(4) => CandidateRead::Clear,
+                     Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+                 };
+                 (read, verdict.map(Some))
+@@ -8265,7 +8266,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                                 pad,
+                                 band,
+                             );
+-                            (!reached, reached)
++                            (!reached || geom_core::k_stats::fault(11), reached)
+                         });
+                         if !reached {
+                             continue;
+diff --git a/crates/topo/src/boolean/point_touch.rs b/crates/topo/src/boolean/point_touch.rs
+index ab2d0f7e0de..c273a6fc867 100644
+--- a/crates/topo/src/boolean/point_touch.rs
++++ b/crates/topo/src/boolean/point_touch.rs
+@@ -323,7 +323,7 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
+         .then_some(gap.margin)
+     });
+     let Some(margin) = margin else {
+-        let read = if asked.recorded().escalations.is_empty() {
++        let read = if asked.recorded().escalations.is_empty() || geom_core::k_stats::fault(17) {
+             CandidateRead::Clear
+         } else {
+             CandidateRead::Unread
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 552495a4b92..75f1e589f90 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -853,7 +853,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
+                         pad,
+                         band,
+                     );
+-                    (!may_meet, may_meet)
++                    (!may_meet || geom_core::k_stats::fault(12), may_meet)
+                 });
+                 if may_meet {
+                     return Ok(Some(UnsupportedPair {
+@@ -1226,10 +1226,11 @@ impl Examined {
+     }
+ 
+     /// What the search makes of it.
+-    const fn read(&self) -> CandidateRead {
++    fn read(&self) -> CandidateRead {
+         match self {
+             Self::Clear => CandidateRead::Clear,
+             Self::Stands | Self::Split => CandidateRead::Stands,
++            Self::Deferred if geom_core::k_stats::fault(18) => CandidateRead::Clear,
+             Self::Deferred => CandidateRead::Unread,
+         }
+     }
+diff --git a/crates/topo/src/boolean/vtxfac.rs b/crates/topo/src/boolean/vtxfac.rs
+index dfe056ccfe5..3fda11288f4 100644
+--- a/crates/topo/src/boolean/vtxfac.rs
++++ b/crates/topo/src/boolean/vtxfac.rs
+@@ -4014,6 +4014,8 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
+                 let read = read_face(face).transpose();
+                 let named = match &read {
+                     None => CandidateRead::Clear,
++                    Some(Ok(_)) if geom_core::k_stats::fault(8) => CandidateRead::Clear,
++                    Some(Err(_)) if geom_core::k_stats::fault(22) => CandidateRead::Clear,
+                     Some(Ok(_)) => CandidateRead::Stands,
+                     Some(Err(_)) => CandidateRead::Unread,
+                 };
+diff --git a/crates/topo/src/stands.rs b/crates/topo/src/stands.rs
+index b5c8f0bac82..f2d32a43c4e 100644
+--- a/crates/topo/src/stands.rs
++++ b/crates/topo/src/stands.rs
+@@ -843,6 +843,9 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
+             let read = match &probed {
+                 Ok(Witness::Side(side)) if *side == outside => CandidateRead::Clear,
+                 Ok(Witness::Side(_) | Witness::On) => CandidateRead::Stands,
++                Ok(Witness::Blocked(_) | Witness::InBand(_)) | Err(_) if geom_core::k_stats::fault(15) => {
++                    CandidateRead::Clear
++                }
+                 Ok(Witness::Blocked(_) | Witness::InBand(_)) | Err(_) => CandidateRead::Unread,
+             };
+             (read, probed)
