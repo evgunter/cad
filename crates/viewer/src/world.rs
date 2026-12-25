@@ -37,6 +37,8 @@ use pncad::document::{
     Spell, VarDef, VarId, VarKind,
 };
 
+use pncad::select::SplitHalf;
+
 use crate::seatclass::{self, SeatClass};
 use crate::spaces::Stands;
 
@@ -69,6 +71,15 @@ impl Covers {
         match self {
             Self::AllBut(taken) => !taken.contains(&body),
             Self::Only(bodies) => bodies.contains(&body),
+        }
+    }
+
+    /// The bodies covered but those of `out`.
+    #[must_use]
+    pub fn without(&self, out: &BTreeSet<u32>) -> Self {
+        match self {
+            Self::AllBut(but) => Self::AllBut(but | out),
+            Self::Only(bodies) => Self::Only(bodies - out),
         }
     }
 }
@@ -135,7 +146,25 @@ pub struct ReadBody {
     pub piece: Option<pncad::document::Pick>,
 }
 
+/// **A member of a family, by its place in it.** A split of each member
+/// has two bodies for each, so a member's place is no body's index, and has
+/// a type of its own. [`ReadBody::bodies_of`] leads from the one to the
+/// other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct MemberAt(pub(crate) u32);
+
 impl ReadBody {
+    /// The bodies of the family's member `member` that this shows.
+    pub(crate) fn bodies_of(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        MemberAt(member): MemberAt,
+    ) -> BTreeSet<u32> {
+        let of_it = crate::lists::bodies_of_member(doc, self.node, member);
+        let shown = of_it.into_iter().filter(|&body| self.covers.covers(body));
+        shown.collect()
+    }
+
     /// The whole value of `node`.
     pub(crate) fn whole(node: RecipeNodeId) -> Self {
         Self {
@@ -198,15 +227,30 @@ pub(crate) fn shown_by(
 }
 
 /// **The body index of the half at `port` of a split's member `member`**,
-/// member 0 for a split evaluated once: the member's two halves in turn.
+/// member 0 for a split evaluated once: the member's two halves in turn,
+/// as the kernel orders them ([`SplitHalf::member_body`]).
 pub fn half_body(member: u32, port: u8) -> u32 {
-    member * 2 + u32::from(port)
+    SplitHalf::of_output_body(u32::from(port))
+        .unwrap_or_else(|| unreachable!("a split has two ports"))
+        .member_body(member)
 }
 
 /// **Which member's half `body` of a split is, and its port**: the inverse
 /// of [`half_body`].
 pub fn half_at(body: u32) -> (u32, u8) {
-    (body / 2, u8::from(body % 2 == 1))
+    let (member, half) = SplitHalf::of_member_body(body);
+    (member, half.port())
+}
+
+/// **The member of `node`'s family that its body `body` is of**, by its
+/// place: a split's half is its member's ([`half_at`]), and any other body
+/// is a member itself.
+pub(crate) fn member_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> u32 {
+    if matches!(doc.node(node), Some(Node::Split { .. })) {
+        half_at(body).0
+    } else {
+        body
+    }
 }
 
 /// **The port that body `body` of `node` is read by**: for a split its
@@ -220,11 +264,22 @@ fn port_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Opt
     }
 }
 
-/// Whether `covers`, of a split's bodies, covers a half at `port`.
-pub(crate) fn covers_half(covers: &Covers, port: u8) -> bool {
-    match covers {
-        Covers::Only(bodies) => bodies.iter().any(|&body| half_at(body).1 == port),
-        Covers::AllBut(_) => true,
+/// **The members whose half at `port` `covers` covers**, of a split's
+/// bodies, `of` how many members it has where it is a family: `Some(None)`
+/// for every member's, and `None` where it covers no half at `port`.
+pub(crate) fn halves_covered(
+    covers: &Covers,
+    port: u8,
+    of: Option<u32>,
+) -> Option<Option<BTreeSet<MemberAt>>> {
+    let count = of.unwrap_or(1);
+    let bodies = covers.within(count * 2).into_iter().map(half_at);
+    let at_port = bodies.filter(|&(_, at)| at == port);
+    let members: BTreeSet<MemberAt> = at_port.map(|(member, _)| MemberAt(member)).collect();
+    let every = members.len() == usize::try_from(count).unwrap_or(usize::MAX);
+    match members.is_empty() {
+        true => None,
+        false => Some((!every).then_some(members)),
     }
 }
 
@@ -1030,15 +1085,23 @@ pub fn copy_source(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> 
         &read.at
     };
     let member = !at.is_empty();
-    let body = if member {
-        let members = members_read(doc, node, operation, at)?;
-        *members
-            .get(usize::try_from(body).ok()?)
-            .or(members.first())?
-    } else if doc.node_reach(operation).is_none() {
+    let body = if !member && doc.node_reach(operation).is_none() {
         u32::from(port)
     } else {
-        body
+        let of = if member {
+            let members = members_read(doc, node, operation, at)?;
+            *members
+                .get(usize::try_from(body).ok()?)
+                .or(members.first())?
+        } else {
+            body
+        };
+        // The member's half that the source reads.
+        if matches!(doc.node(operation), Some(Node::Split { .. })) {
+            half_body(of, port)
+        } else {
+            of
+        }
     };
     Some(Source {
         var: source.read,
@@ -1646,8 +1709,7 @@ pub fn seat_member(
     body: u32,
 ) -> Option<(RecipeNodeId, Vec<i64>)> {
     let (family, _) = seat_read(doc, node, Some(body));
-    let split = matches!(doc.node(family), Some(Node::Split { .. }));
-    let place = if split { half_at(body).0 } else { body };
+    let place = member_of_body(doc, family, body);
     let at = members_of(doc, family)?
         .into_iter()
         .nth(usize::try_from(place).ok()?)?;
@@ -1859,10 +1921,17 @@ pub fn movable_into_world(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Opti
 }
 
 /// **The world copies of the body `read` names**, in document order:
-/// the copy each world placement reading it defines ([`world_copy`]).
+/// the copy each world placement reading it defines ([`world_copy`]). A copy
+/// of one member of a family is that member's
+/// ([`crate::lists::member_copied`]), and none of the family; one that copies
+/// a member for each of its own, a grid's, copies them all.
 pub fn world_copies_of_read(doc: &Doc<ProfileProgram>, read: &Operand) -> Vec<VarId> {
+    let family = read_var(doc, read).filter(|&var| crate::lists::is_a_family(doc, var));
     placements_of_read(doc, read)
         .into_iter()
+        .filter(|&placement| {
+            family.is_none_or(|var| crate::lists::member_copied(doc, var, placement).is_none())
+        })
         .filter_map(|placement| world_copy(doc, placement))
         .collect()
 }

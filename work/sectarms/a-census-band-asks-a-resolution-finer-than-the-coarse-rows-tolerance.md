@@ -73,3 +73,20 @@ end, and the rational chart's hull refused there
 (`props::quad::trimmed::chord_polygon_area`). PR 7537 reads such a
 chord inside its own ends; the rod union at 1e-12 now measures
 6.3224860940 ± 1.74e-6 at 3e-7 m against the closed form 6.3224860242.
+
+## Another cell stops so since 2026-12-24 (SECT, 2026-12-25)
+
+`spline_subtract_intersect_census` at ε 1e-6: wavy loft × a cone frustum,
+B∖O, panics stopped at `floor`, and no pin of `UNMEASURED` names it. It is
+one of the reds of the nightly of 2026-12-25 (run 51731502766, head
+`977a256b551`).
+
+- It passes at `160b738d1bd` (PR 10303's merge, a hosted run) and fails at
+  `73e81dadd26` (the parent of PR 10297's merge, a local run). So the merge
+  that turned it is between those two on main. Not bisected further.
+- Not looked at: whether the body changed, or only how it is measured.
+- **A lead, by reading only:** PR 10281 (`3e5f2978695`) is in that interval,
+  and gives a closed loop on a spline wall's chart a carrier where the
+  section refused `NoCarrier::ChartLoop`. So the pose may have refused before
+  and build since, with a result that the 1e-6 row cannot measure. The test
+  is this row at `3e5f2978695` and at its first parent.
