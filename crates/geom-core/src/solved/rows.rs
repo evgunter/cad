@@ -654,7 +654,9 @@ fn a_leaf_is_split_where_its_value_is_past_the_band_and_not_where_it_is_in_it() 
 
 /// **A final straddle does not lie in the band**: its value does, and its
 /// margin holds what the two ends read. Red where every final refusal is
-/// taken for one in the band.
+/// taken for one in the band. A refused end that lies in it is in the band
+/// still where it is told on the hull of the two: 1.5 nm under 5 nm reads
+/// −3.5 nm and 6.5 nm. Red where that keeps the mark of the hull alone.
 #[test]
 fn a_final_straddle_is_not_in_the_band() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
@@ -671,6 +673,13 @@ fn a_final_straddle_is_not_in_the_band() {
         "{straddle:?}"
     );
     assert!(own.terminal_sliver && own.in_band(), "{own:?}");
+    let value = Interval::from_f64(1.5e-9);
+    let reach = Some(Reach::metres(5e-9));
+    let told = decide_reaching_signed(SolvedAsked::SolvedRow, value, reach, band, Tells::Sign);
+    assert!(
+        matches!(told, Err(Unreached::Straddle(d)) if d.terminal_sliver && d.in_band()),
+        "{told:?}"
+    );
 }
 
 /// **What the reader leaves on the record**: each end that it reads, the

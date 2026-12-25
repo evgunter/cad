@@ -4550,7 +4550,7 @@ impl Indeterminate {
     /// This escalation read on `margin`, in the band where it was.
     pub(crate) fn on(self, margin: MarginDiag) -> Self {
         Self {
-            margin: margin.with_open(self.margin.open()),
+            margin: margin.with_open(self.encloses_in_band()),
             ..self
         }
     }
