@@ -55,8 +55,9 @@ pub use orient::{Orientation, SignedAxis};
 pub use pin::{FrameMove, Placed, moved_frame, stand};
 pub use reach::{ReachRefusal, SurfaceKind, body_reach, part_reach, part_reach_from};
 pub use solve::{
-    Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset, mate_holds,
-    mate_implies, relative_freedom_components, solve_document, solve_document_at,
+    Composing, FinerMate, PoseRefusal, SolveScalar, SolvedPoses, finer_mate, finer_pose, in_space,
+    mate_coset, mate_holds, mate_implies, relative_freedom_components, solve_document,
+    solve_document_at,
 };
 pub use turn::{least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
@@ -1083,6 +1084,34 @@ pub const OVERCONSTRAINED_RECOURSE: &str = "delete one of the named constraints,
      it held that the rest leave as a value (an axis mate with a spin is a prismatic joint); where \
      the two copies also meet, an assertion says so";
 
+/// **The one mate an overconstrained bundle's mates say together**, as its
+/// recourse begins: what each side of it reads, each mate by `one`'s
+/// numeral.
+fn one_mate_said(finer: &FinerMate, one: impl Fn(crate::node::ConstraintId) -> String) -> String {
+    use crate::VarKind as K;
+    let FinerMate { kind, order } = finer;
+    let said = |&(id, kind): &(_, K)| format!("constraint {}'s {kind}", one(id));
+    let (sides, holds) = match order.as_slice() {
+        [axis @ (_, K::Axis), point @ (_, K::Point)] => (
+            format!("the frame through {} and {}", said(axis), said(point)),
+            "where the point is off the axis",
+        ),
+        [held, by @ ..] => {
+            let by: Vec<_> = by.iter().map(said).collect();
+            let sides = format!("{} cut by {}", said(held), by.join(", then by "));
+            (sides, "where they cross")
+        }
+        [] => return String::new(),
+    };
+    let sense = match order.first() {
+        Some(&(held, _)) if holds_sense(*kind) => {
+            format!("in constraint {}'s sense", one(held))
+        }
+        _ => "a pose of `to` flipped where its mate is opposed".to_string(),
+    };
+    format!("{holds}, write one {kind} mate in their place, each side {sides} ({sense}); or ")
+}
+
 /// **The recourse a [`MateFault::Unpinned`] ends on**: what an author
 /// writes for a bundle that leaves a freedom unwritten.
 pub const UNPINNED_RECOURSE: &str = "write each freedom the mates leave as a value, the constant 0 \
@@ -1273,6 +1302,10 @@ pub enum MateFault {
         /// Every constraint an equation of which the rest of the bundle
         /// already fixes.
         constraints: Vec<crate::node::ConstraintId>,
+        /// The one mate that says what they say together, where their
+        /// poses cross; `None` where no one mate does, or a value is among
+        /// them.
+        finer: Option<FinerMate>,
         /// How many of the copy's six freedoms the whole bundle leaves.
         free: u8,
     },
@@ -1601,8 +1634,18 @@ impl crate::spoken::Say for MateFault {
             Self::Overconstrained {
                 placement,
                 constraints,
+                finer,
                 free,
             } => {
+                let one = |id| {
+                    by.constraint_numeral(MateRef {
+                        placement: *placement,
+                        id,
+                    })
+                };
+                let finer = finer
+                    .as_ref()
+                    .map_or(String::new(), |finer| one_mate_said(finer, one));
                 let which = match constraints.as_slice() {
                     [_] => "constraint",
                     _ => "each of constraints",
@@ -1618,7 +1661,7 @@ impl crate::spoken::Say for MateFault {
                     by.node(*placement),
                     format_args!(
                         "'s {which} {} fixes an equation the rest of its bundle already fixes \
-                     ({left}). Recourse: {OVERCONSTRAINED_RECOURSE}",
+                     ({left}). Recourse: {finer}{OVERCONSTRAINED_RECOURSE}",
                         ids(*placement, constraints)
                     )
                 )

@@ -6822,6 +6822,7 @@ fn mate() -> Vec<(String, NodeErrorKind)> {
             M::Overconstrained {
                 placement: n(7),
                 constraints: vec![c(8), c(9)],
+                finer: None,
                 free: 0,
             },
         ),

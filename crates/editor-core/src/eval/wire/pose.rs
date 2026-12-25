@@ -502,50 +502,35 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     // A definition computes in its first read's frame and reads every
     // other into it.
     let in_frame = |frame: Frame<T>, value| Posed { value, frame };
-    // The line two planes meet in, along `na × nb`, in the first's frame,
-    // with the first's normal.
-    let meet = |first: RoleRead<VarId>, second: RoleRead<VarId>, construction| {
-        let (of_first, of_second) = (pose(&first)?, pose(&second)?);
-        let frame = of_first.frame;
-        let (
-            PoseValue::Plane {
-                normal: na,
-                offset: ca,
-            },
-            PoseValue::Plane {
-                normal: nb,
-                offset: cb,
-            },
-        ) = (of_first.value, of_second.read_into(&frame, b)?)
-        else {
-            unreachable!("the door admits two planes at a meeting line")
+    // The line two planes meet in, along `na × nb`: each its read, and its
+    // normal and offset in `frame`.
+    type Read<T> = (RoleRead<VarId>, (UnitVec3<T>, T));
+    let meet =
+        |(first, (na, ca)): Read<T>, (second, (nb, cb)): Read<T>, frame: &Frame<T>, refused| {
+            let d = na.get().cross(nb.get());
+            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, b)
+                .map_err(|e| degenerate(e, refused))?;
+            // A line both planes hold by construction is the meet, a
+            // claim: its point nearest the origin, the representative the
+            // solve below defines, with no division by the planes' angle.
+            // Its direction is the solve's, so the planes are decided
+            // apart exactly as the solve decides them and the meet keeps
+            // the sense `d` gives it. The claimed line's own direction is
+            // the same line's, and that the two agree up to sense is not
+            // checked here.
+            if let Some(line) = crate::coincide::meet_by_construction(doc, first, second, tol) {
+                let PoseValue::Axis(line) = pose(&line)?.read_into(frame, b)? else {
+                    unreachable!("a meet is an axis")
+                };
+                return Ok(AxisLine::through(line.foot_of(Point3::origin()), dir));
+            }
+            // The line's point nearest the origin, in closed form:
+            // `(ca (nb × d) + cb (d × na)) / |d|²` lies on both planes
+            // (`na · (nb × d) = nb · (d × na) = |d|²`) and is
+            // perpendicular to `d`; `|d|` is decided nonzero above.
+            let foot = (nb.get().cross(d) * ca + d.cross(na.get()) * cb) / d.norm_squared();
+            Ok::<_, NodeErrorKind>(AxisLine::through(Point3::origin() + foot, dir))
         };
-        let d = na.get().cross(nb.get());
-        let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, b)
-            .map_err(|e| degenerate(e, construction))?;
-        // A line both planes hold by construction is the meet, a
-        // claim: its point nearest the origin, the representative the
-        // solve below defines, with no division by the planes' angle.
-        // Its direction is the solve's, so the planes are decided
-        // apart exactly as the solve decides them and the meet keeps
-        // the sense `d` gives it. The claimed line's own direction is
-        // the same line's, and that the two agree up to sense is not
-        // checked here.
-        if let Some(line) = crate::coincide::meet_by_construction(doc, first, second, tol) {
-            let PoseValue::Axis(line) = pose(&line)?.read_into(&frame, b)? else {
-                unreachable!("a meet is an axis")
-            };
-            let line = AxisLine::through(line.foot_of(Point3::origin()), dir);
-            return Ok((frame, na, line));
-        }
-        // The line's point nearest the origin, in closed form:
-        // `(ca (nb × d) + cb (d × na)) / |d|²` lies on both planes
-        // (`na · (nb × d) = nb · (d × na) = |d|²`) and is
-        // perpendicular to `d`; `|d|` is decided nonzero above.
-        let foot = (nb.get().cross(d) * ca + d.cross(na.get()) * cb) / d.norm_squared();
-        let line = AxisLine::through(Point3::origin() + foot, dir);
-        Ok::<_, NodeErrorKind>((frame, na, line))
-    };
     Ok(match def {
         PoseDef::Plane { face } => read_off(doc, (results, env), slot, *face, K::Plane, b)?,
         PoseDef::Axis { of } => read_off(doc, (results, env), slot, *of, K::Axis, b)?,
@@ -611,23 +596,80 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             )
         }
         PoseDef::Meet { a, b: second } => {
-            let (frame, _, line) = meet(*a, *second, PoseConstruction::Meet)?;
+            let of_first = pose(a)?;
+            let frame = of_first.frame;
+            let (
+                PoseValue::Plane {
+                    normal: na,
+                    offset: ca,
+                },
+                PoseValue::Plane {
+                    normal: nb,
+                    offset: cb,
+                },
+            ) = (of_first.value, pose(second)?.read_into(&frame, b)?)
+            else {
+                unreachable!("the door admits two planes at a meeting line")
+            };
+            let (first, second) = ((*a, (na, ca)), (*second, (nb, cb)));
+            let line = meet(first, second, &frame, PoseConstruction::Meet)?;
             in_frame(frame, PoseValue::Axis(line))
         }
-        // The line runs along `na × nb`, so the direction in the cut
-        // plane on its left, `na × (na × nb)`, points against the cutting
-        // plane's normal: the side behind it.
         PoseDef::Cut { pose: cut, by } => {
-            let (frame, normal, line) = meet(*cut, *by, PoseConstruction::Cut)?;
-            let at = RigidMotion::from_aim_and_reference(
-                line.foot(),
-                normal,
-                line.dir().get(),
-                topo::PoseQueryRead::UnitNorm,
-                b,
-            )
-            .map_err(|e| degenerate(e.error, PoseConstruction::Cut))?;
-            in_frame(frame, flag_at(at)?)
+            let held = pose(cut)?;
+            let frame = held.frame;
+            let (held, cutter) = (held.value, pose(by)?.read_into(&frame, b)?);
+            let refused = PoseConstruction::Cut {
+                pose: held.kind(),
+                by: cutter.kind(),
+            };
+            let value = match (held, cutter) {
+                // The line runs along `na × nb`, so the direction in the cut
+                // plane on its left, `na × (na × nb)`, points against the
+                // cutting plane's normal: the side behind it.
+                (
+                    PoseValue::Plane { normal, offset },
+                    PoseValue::Plane {
+                        normal: across,
+                        offset: at,
+                    },
+                ) => {
+                    let (first, second) = ((*cut, (normal, offset)), (*by, (across, at)));
+                    let line = meet(first, second, &frame, refused.clone())?;
+                    let at = RigidMotion::from_aim_and_reference(
+                        line.foot(),
+                        normal,
+                        line.dir().get(),
+                        topo::PoseQueryRead::UnitNorm,
+                        b,
+                    )
+                    .map_err(|e| degenerate(e.error, refused))?
+                    .standing_at(line.foot())
+                    .map_err(NodeErrorKind::Motion)?;
+                    PoseValue::Flag(FlagLine::on_its_foot(at))
+                }
+                (PoseValue::Plane { normal, offset }, PoseValue::Axis(line)) => PoseValue::Pivot {
+                    point: crossing(&line, normal, offset, b)
+                        .map_err(|e| degenerate(e, refused))?,
+                    dir: normal,
+                },
+                (PoseValue::Axis(line), PoseValue::Plane { normal, offset }) => PoseValue::Pivot {
+                    point: crossing(&line, normal, offset, b)
+                        .map_err(|e| degenerate(e, refused))?,
+                    dir: line.dir(),
+                },
+                (PoseValue::Flag(flag), PoseValue::Plane { normal, offset }) => {
+                    let at = crossing(&flag.line(), normal, offset, b)
+                        .map_err(|e| degenerate(e, refused))?;
+                    PoseValue::Frame(
+                        flag.frame()
+                            .standing_at(at)
+                            .map_err(NodeErrorKind::Motion)?,
+                    )
+                }
+                _ => unreachable!("the door admits a pair of `cut_kind`'s alone at a cut"),
+            };
+            in_frame(frame, value)
         }
         PoseDef::Flip { pose: read } => {
             let first = pose(read)?;
@@ -655,6 +697,28 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             }
         }
     })
+}
+
+/// **The point `line` crosses the plane `p · normal = offset` at**, on the
+/// line. The two cross where the line's direction has a length along the
+/// normal: the sine of the angle between line and plane, decided as the
+/// length of the cross of two normals is where two planes meet.
+///
+/// # Errors
+///
+/// That length's zero, where the line runs along the plane, or its
+/// escalation.
+fn crossing<T: Decide>(
+    line: &AxisLine<T>,
+    normal: UnitVec3<T>,
+    offset: T,
+    b: geom_core::Band,
+) -> Result<Point3<T>, UnitVec3Error> {
+    let (n, d) = (normal.get(), line.dir().get());
+    let climb = d.dot(n);
+    UnitVec3::new(n * climb, topo::PoseQueryRead::UnitNorm, b)?;
+    let foot = line.foot();
+    Ok(foot + d * ((offset - (foot - Point3::origin()).dot(n)) / climb))
 }
 
 /// **A pose slid along `dir` by `by`**: its position moved, its

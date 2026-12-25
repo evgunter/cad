@@ -170,29 +170,40 @@ pub(crate) fn reversed_here<P>(
 /// [`flipped`] where `through_carried`, [`reversed_here`] where not. The
 /// read is carried down each pose its sense comes from
 /// ([`crate::pose::PoseDef::sensed_through`]), so a plane read off a
-/// frame's xy plane counts the frame's flips, and a flag cut from a
-/// plane that plane's.
+/// frame's xy plane counts the frame's flips, and the line of a flag cut
+/// from two planes both planes'. Each read is walked once, however many
+/// read it.
 fn odd_flips<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
     through_carried: bool,
 ) -> bool {
-    use crate::pose::PoseDef;
-    let mut odd = false;
-    let mut read = pose;
-    while let Some(reverses) = read.flip_reverses()
-        && let Some(def) = doc.var(read.read).and_then(|v| v.def().pose())
-    {
-        if !through_carried && matches!(def, PoseDef::Carried { .. }) {
-            break;
+    use crate::pose::{PoseDef, RoleRead};
+    type Walked = std::collections::BTreeMap<RoleRead<crate::VarId>, bool>;
+    fn walk<P>(
+        doc: &crate::doc::Doc<P>,
+        read: RoleRead<crate::VarId>,
+        through_carried: bool,
+        walked: &mut Walked,
+    ) -> bool {
+        if let Some(&odd) = walked.get(&read) {
+            return odd;
         }
-        odd ^= reverses && matches!(def, PoseDef::Flip { .. });
-        let Some(next) = def.sensed_through(&read) else {
-            break;
+        let odd = match (
+            read.flip_reverses(),
+            doc.var(read.read).and_then(|v| v.def().pose()),
+        ) {
+            (Some(_), Some(PoseDef::Carried { .. })) if !through_carried => false,
+            (Some(reverses), Some(def)) => def.sensed_through(&read).into_iter().fold(
+                reverses && matches!(def, PoseDef::Flip { .. }),
+                |odd, next| odd ^ walk(doc, next, through_carried, walked),
+            ),
+            (None, _) | (_, None) => false,
         };
-        read = next;
+        walked.insert(read, odd);
+        odd
     }
-    odd
+    walk(doc, pose, through_carried, &mut Walked::new())
 }
 
 /// **A bundle's spin about the target's own direction, as a link of the

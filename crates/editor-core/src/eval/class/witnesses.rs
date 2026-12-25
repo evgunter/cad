@@ -491,6 +491,7 @@ fn witness(class: C, tol: Tol) -> K {
         C::MateOverconstrained => mate(crate::MateFault::Overconstrained {
             placement: n(6),
             constraints: vec![c(1), c(2)],
+            finer: None,
             free: 1,
         }),
         C::MateUnpinned => mate(crate::MateFault::Unpinned {

@@ -603,7 +603,7 @@ fn turned_over(side: RoleRead<Operand>) -> RoleRead<Operand> {
 }
 
 /// **The role a mate of `kind`'s far side is slid along by its
-/// offset**: a plane's normal, a frame's `z`; `None` for a kind whose
+/// offset**: a plane's normal, a frame's `z`, a pivot's axis; `None` for a kind whose
 /// far side no slide along its own direction moves in a way its
 /// equation reads — an axis slid along itself is the same axis, and a
 /// point and a direction have no direction of their own to stand off
@@ -615,6 +615,7 @@ pub fn offset_role(kind: VarKind) -> Option<pose::PoseRole> {
     match kind {
         VarKind::Plane => Some(pose::PoseRole::Normal),
         VarKind::Frame => Some(pose::PoseRole::Z),
+        VarKind::Pivot => Some(pose::PoseRole::Axis),
         _ => None,
     }
 }
@@ -1699,8 +1700,8 @@ pub enum SeatReads {
 pub enum Built {
     /// `Through`: the frame through an axis and a point.
     Through,
-    /// `Meet`: the axis two planes meet in.
-    Meet,
+    /// `Cut`: a pose cut by one that crosses it.
+    Cut,
     /// `Slide`: a pose slid along a direction.
     Slid,
     /// `Spin`: a pose spun about an axis.
@@ -1729,8 +1730,8 @@ impl SeatReads {
         role: Option<pose::PoseRole>,
         on: Option<DrawnBody>,
     ) -> Self {
-        // A part of a frame through an axis and a point gives what it is
-        // read as. A part of any other construction, or of a frame read
+        // A part of a frame through an axis and a point, or of a cut, gives
+        // what it is read as. A part of any other construction, or of a frame read
         // through a role, gives nothing of its own: the pose is none of
         // theirs.
         let part = |read: &RoleRead<Operand>| Self::of(doc, read, on);
@@ -1773,7 +1774,10 @@ impl SeatReads {
                     Self::Built(Built::Through, vec![part(axis), part(point)])
                 }
                 pose::PoseDef::Through { axis, point } => built(Built::Through, axis, Some(point)),
-                pose::PoseDef::Meet { a, b } => built(Built::Meet, a, Some(b)),
+                pose::PoseDef::Cut { pose, by } if role.is_none() => {
+                    Self::Built(Built::Cut, vec![part(pose), part(by)])
+                }
+                pose::PoseDef::Cut { pose, by } => built(Built::Cut, pose, Some(by)),
                 pose::PoseDef::Slide { pose, along, .. } => built(Built::Slid, pose, Some(along)),
                 pose::PoseDef::Spin { pose, about, .. } => built(Built::Spun, pose, Some(about)),
                 pose::PoseDef::Flip { pose } => built(Built::Turned, pose, None),
@@ -1799,7 +1803,7 @@ impl SeatReads {
 
     /// **What the picture lights for the read, in `role`**: each entity on
     /// its body and each datum, each giving what is taken of it; of a frame
-    /// through an axis and a point, each in its own role.
+    /// through an axis and a point, and of a cut, each in its own role.
     fn pairs(&self, role: PairRole, out: &mut Vec<Paired>) {
         match self {
             Self::Entities(names, SeatOn::Body(on), gives) => {
@@ -1817,7 +1821,7 @@ impl SeatReads {
             Self::Built(built, parts) => {
                 for (at, part) in parts.iter().enumerate() {
                     let role = match (built, at) {
-                        (Built::Through, 1) => PairRole::Second,
+                        (Built::Through | Built::Cut, 1) => PairRole::Second,
                         _ => role,
                     };
                     part.pairs(role, out);
@@ -1866,19 +1870,12 @@ impl SeatReads {
                         said.append(Sentence::from(" and "));
                         said.append(part(1));
                     }
-                    Built::Meet => {
-                        said.append(Sentence::from("the line "));
+                    Built::Slid | Built::Spun | Built::Cut => {
                         said.append(part(0));
-                        said.append(Sentence::from(" and "));
-                        said.append(part(1));
-                        said.append(Sentence::from(" meet in"));
-                    }
-                    Built::Slid | Built::Spun => {
-                        said.append(part(0));
-                        said.append(Sentence::from(if *built == Built::Slid {
-                            " slid along "
-                        } else {
-                            " spun about "
+                        said.append(Sentence::from(match built {
+                            Built::Slid => " slid along ",
+                            Built::Spun => " spun about ",
+                            _ => " cut by ",
                         }));
                         said.append(part(1));
                     }

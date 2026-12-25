@@ -756,6 +756,152 @@ pub fn mate_implies(
     .ok()
 }
 
+/// **The finer pose two reads off one body determine together**
+/// (D10 `[variables.poses]`), `held` whole and `by` read only for what
+/// `held` leaves open: `held` cut by `by` ([`crate::pose::cut_kind`]), or
+/// the frame through an axis and a point. `kind` answers each read's kind
+/// through its role. `None` where the pair, in this order, determines
+/// none.
+///
+/// Read off the two kinds alone, so it measures nothing: whether two that
+/// make a finer pose do cross is the evaluation's to say
+/// ([`crate::pose::PoseConstruction::Cut`]).
+#[must_use]
+pub fn finer_pose<R: Clone, S>(
+    held: &crate::pose::RoleRead<R>,
+    by: &crate::pose::RoleRead<R>,
+    kind: impl Fn(&crate::pose::RoleRead<R>) -> Option<crate::VarKind>,
+) -> Option<crate::pose::PoseDef<R, S>> {
+    use crate::VarKind as K;
+    use crate::pose::PoseDef;
+    let kinds = (kind(held)?, kind(by)?);
+    if crate::pose::cut_kind(kinds.0, kinds.1).is_some() {
+        return Some(PoseDef::Cut {
+            pose: held.clone(),
+            by: by.clone(),
+        });
+    }
+    (kinds == (K::Axis, K::Point)).then(|| PoseDef::Through {
+        axis: held.clone(),
+        point: by.clone(),
+    })
+}
+
+/// **The one mate that says what `held` and `by` say together**, `held`
+/// whole: each side the finer pose ([`finer_pose`]) of the two mates'. A
+/// pivot mate holds `held`'s sense and orientation. A flag or a frame mate
+/// holds none, so what a mate asks opposed is turned over inside its
+/// `to`: `held`'s pose, and the plane a flag's side is read off.
+///
+/// `None` where the kinds determine none in this order. Where the two
+/// bodies' poses stand at two angles, the copy holds `held` and is read
+/// off `by` only for what `held` leaves ([`mate_holds`] says whether it
+/// holds both).
+#[must_use]
+pub fn finer_mate<P>(
+    doc: &Doc<P>,
+    held: &super::Mating,
+    by: &super::Mating,
+) -> Option<super::Mating> {
+    use crate::Operand;
+    use crate::pose::{PoseDef, RoleRead};
+    let kind = |read: &RoleRead<Operand>| match read.role {
+        Some(role) => Some(role.kind()),
+        None => super::pin::operand_kind(doc, &read.read),
+    };
+    let side = |held: &RoleRead<Operand>, by: &RoleRead<Operand>| {
+        let made = Operand::Pose(Box::new(finer_pose(held, by, kind)?));
+        let of = super::pin::operand_kind(doc, &made);
+        // A frame through an axis and a point states its kind.
+        Some((RoleRead::plain(made), of?))
+    };
+    let (on, of) = side(&held.on, &by.on)?;
+    let turned = |mate: &super::Mating| {
+        let opposed = mate
+            .sensed
+            .is_some_and(|s| s.sense == super::MateSense::Opposed);
+        match opposed {
+            true => RoleRead::plain(Operand::Pose(Box::new(PoseDef::Flip {
+                pose: mate.to.clone(),
+            }))),
+            false => mate.to.clone(),
+        }
+    };
+    let sensed = super::holds_sense(of);
+    let whole = if sensed {
+        held.to.clone()
+    } else {
+        turned(held)
+    };
+    let across = if of == crate::VarKind::Flag {
+        turned(by)
+    } else {
+        by.to.clone()
+    };
+    let (to, other) = side(&whole, &across)?;
+    (of == other).then(|| super::Mating {
+        on,
+        to,
+        sensed: held.sensed.filter(|_| sensed),
+    })
+}
+
+/// **The one mate that several say together**, by kind and the order they
+/// are taken in ([`MateFault::Overconstrained`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinerMate {
+    /// The kind of the one mate.
+    pub kind: crate::VarKind,
+    /// The mates it says, each with its kind: the one held whole first,
+    /// and each after it read for what those before leave open
+    /// ([`finer_mate`]).
+    pub order: Vec<(crate::node::ConstraintId, crate::VarKind)>,
+}
+
+/// **The one mate `mates` say together**, read off their families alone
+/// ([`finer_pose`]): the first order of them, by the bundle's, in which
+/// each makes the pose before it finer. `None` for fewer than two, and
+/// where no order does.
+fn one_mate(mates: &[(crate::node::ConstraintId, SubgroupFamily)]) -> Option<FinerMate> {
+    use crate::VarKind;
+    use crate::pose::{PoseAdmits, PoseDef, RoleRead};
+    type Kinds = Vec<(crate::node::ConstraintId, VarKind)>;
+    fn from(held: FinerMate, rest: &Kinds) -> Option<FinerMate> {
+        if rest.is_empty() {
+            return Some(held);
+        }
+        (0..rest.len()).find_map(|at| {
+            let mut rest = rest.clone();
+            let (id, by) = rest.remove(at);
+            let finer: PoseDef<VarKind, ()> =
+                finer_pose(&RoleRead::plain(held.kind), &RoleRead::plain(by), |read| {
+                    Some(read.read)
+                })?;
+            let mut order = held.order.clone();
+            order.push((id, by));
+            let kind = finer.kind_over(|&kind| Some(kind))?;
+            from(FinerMate { kind, order }, &rest)
+        })
+    }
+    if mates.len() < 2 {
+        return None;
+    }
+    // Each pose kind's family is its own.
+    let kinds: Kinds = mates
+        .iter()
+        .map(|&(id, family)| {
+            let mut poses = PoseAdmits::Any.kinds().iter().copied();
+            Some((id, poses.find(|kind| kind.symmetry() == Some(family))?))
+        })
+        .collect::<Option<_>>()?;
+    (0..kinds.len()).find_map(|at| {
+        let mut rest = kinds.clone();
+        let (id, kind) = rest.remove(at);
+        let order = vec![(id, kind)];
+        from(FinerMate { kind, order }, &rest)
+    })
+}
+
 /// **One constraint's equations, as the bundle rule reads them**
 /// (FORK-S3O): a mate's are its pose kind's symmetry, a value's the one
 /// freedom it sets on the target space's (carried) axes. Read once per bundle, off its
@@ -1157,9 +1303,14 @@ pub(crate) fn overconstrained(
             why: super::NoChartWhy::NoCarriedAxis,
         }));
     }
+    let mates: Vec<_> = mates_of(bundle);
+    let finer = (mates.len() == named.len() && mates.iter().all(|(id, _)| named.contains(id)))
+        .then(|| one_mate(&mates))
+        .flatten();
     Err(Box::new(MateFault::Overconstrained {
         placement,
         constraints: named,
+        finer,
         free: 6 - codimension(bundle),
     }))
 }
@@ -1277,6 +1428,12 @@ pub(crate) fn fold_bundle<T: SolveScalar>(
             crate::NodeErrorKind::Mate(Box::new(MateFault::Overconstrained {
                 placement,
                 constraints: mates.iter().map(|m| m.mate.id).collect(),
+                finer: one_mate(
+                    &mates
+                        .iter()
+                        .map(|m| (m.mate.id, m.to.symmetry().family()))
+                        .collect::<Vec<_>>(),
+                ),
                 free: 6 - met,
             }))
         })

@@ -888,6 +888,7 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
         &F::Overconstrained {
             placement: id(1),
             constraints: vec![ConstraintId(MintId::new(2, 2))],
+            finer: None,
             free: 1,
         },
         &["placement", "constraints", "free"],
@@ -952,9 +953,21 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
             ConstraintId(MintId::new(9, 9)),
             ConstraintId(MintId::new(16, 16)),
         ],
+        finer: Some(pncad::document::FinerMate {
+            kind: VarKind::Flag,
+            order: vec![
+                (ConstraintId(MintId::new(16, 16)), VarKind::Plane),
+                (ConstraintId(MintId::new(9, 9)), VarKind::Plane),
+            ],
+        }),
         free: 0,
     };
     let payload = mate_payload(&over);
+    assert_eq!(
+        payload.present(),
+        ["placement", "constraints", "free", "finer"]
+    );
+    assert_eq!(payload.finer.map(|one| one.kind), Some(VarKind::Flag));
     assert_eq!(payload.placement, Some(id(4)));
     assert_eq!(
         payload.constraints,

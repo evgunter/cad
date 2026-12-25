@@ -1605,8 +1605,10 @@ decisions are:
 - **A mate that repeats an equation is refused where it is written**,
   whether it agrees or not. Two that ask the copy to face opposite ways
   are said to, with the sense that would agree where one would. Where one mate says what
-  two refused ones do, a button offers it, but only where one press lands
-  and the copy keeps its turn (`src/one_mate.rs`).
+  two refused ones do (a flag, a pivot or a frame, which the kernel's
+  `finer_mate` builds), a button offers it, but only where one press lands
+  and the copy then holds both (`src/one_mate.rs`). A value it leaves, a
+  turn or a slide, stays a value.
 - **A change that lands selects the placement**, as any commit selects
   what it wrote. A pick that a row takes answers the row and leaves the
   selection as it is; one that no row takes selects. Where nothing is

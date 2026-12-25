@@ -1435,6 +1435,25 @@ impl Doc {
             .collect())
     }
 
+    /// **The one mate that says what `held` and `by` say together**, or
+    /// `None` where their kinds make none in this order: a flag mate for
+    /// two plane mates, a pivot mate for a plane and an axis mate, a frame
+    /// mate for a flag and a plane mate or an axis and a point mate. `held`
+    /// is held whole, and `by` places only what `held` leaves open. A pivot
+    /// mate keeps `held`'s sense; in a flag or a frame mate, a `to` pose is
+    /// flipped where its mate is opposed. Three plane mates are one frame
+    /// mate, asked twice.
+    ///
+    /// It reads the kinds alone: a pair that does not cross refuses
+    /// `pose_degenerate` where it evaluates.
+    fn finer_mate(
+        &self,
+        held: &super::mate::Mate,
+        by: &super::mate::Mate,
+    ) -> Option<super::mate::Mate> {
+        d::finer_mate(&self.inner, &held.0, &by.0).map(super::mate::Mate)
+    }
+
     /// **Add `mate` to `placement`'s bundle**, and return the
     /// constraint's address: the gesture over `DocEdit.add_constraint`,
     /// which writes the bundle whole again with the mate, read off the

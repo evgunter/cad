@@ -2260,6 +2260,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let one = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3)],
+        finer: None,
         free: 0,
     };
     assert_f6(
@@ -2274,6 +2275,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let two = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 1,
     };
     let shown = two.to_string();
@@ -2286,6 +2288,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let shown = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 3,
     }
     .to_string();

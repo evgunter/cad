@@ -394,7 +394,7 @@ fn a3_a_second_rest_refuses_at_the_door() {
     assert!(
         matches!(
             &**fault,
-            MateFault::Overconstrained { placement, constraints, free: 0 }
+            MateFault::Overconstrained { placement, constraints, free: 0, .. }
                 if *placement == ids[1] && constraints.len() == 2 && constraints.contains(&held)
         ),
         "{fault:?}"

@@ -858,6 +858,30 @@ impl MateFault {
         self.payload().free
     }
 
+    /// **The kind of the one mate that says what `constraints` say
+    /// together**, where their poses cross (`mate_overconstrained`):
+    /// `"flag"` for two planes. `None` where no one mate does.
+    /// `Doc.finer_mate` writes it.
+    #[getter]
+    fn finer_kind(&self) -> Option<&'static str> {
+        let finer = self.payload().finer?;
+        Some(crate::errors::var_kind_tag(finer.kind))
+    }
+
+    /// The mates `finer_kind`'s says, the one held whole first and each
+    /// after it read for what those before leave open.
+    #[getter]
+    fn finer_order(&self) -> Option<Vec<MateRef>> {
+        let payload = self.payload();
+        let placement = payload.placement?;
+        let order = payload.finer?.order.iter();
+        Some(
+            order
+                .map(|&(id, _)| MateRef(d::MateRef::new(placement, id)))
+                .collect(),
+        )
+    }
+
     /// The kind of pose the mate's `on` reads, where the two kinds
     /// differ (`mate_kinds_differ`), or where it holds a sense its kind
     /// does not, or none where its kind does (`mate_unoriented`).

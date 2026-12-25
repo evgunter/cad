@@ -215,6 +215,9 @@ impl core::fmt::Display for Operand {
                 None if matches!(def.as_ref(), crate::pose::PoseDef::Carried { .. }) => {
                     f.write_str("a carried pose defined here")
                 }
+                None if matches!(def.as_ref(), crate::pose::PoseDef::Cut { .. }) => {
+                    f.write_str("a cut pose defined here")
+                }
                 None => f.write_str("a flipped pose defined here"),
             },
         }
