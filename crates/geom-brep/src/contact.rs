@@ -1572,6 +1572,10 @@ struct Approach<T> {
     sign: NonzeroSign,
 }
 
+/// A factor of an approach's first piece, with the arm it crosses at past
+/// the approach.
+type EndFactor<'r, T> = (Factor<'r, T>, Lever<Held<T>>);
+
 impl<T: Decide> Approach<T> {
     /// The approach at `end` of the cover `read`, in the edge's order;
     /// `None` where the edge has none there, or it is not decided.
@@ -1626,13 +1630,12 @@ impl<T: Decide> Approach<T> {
         Some((last.param(far) - from) / (first.param(to) - from))
     }
 
-    /// The first piece's factors, each with the arm it crosses at past the
-    /// approach.
+    /// The first piece's factors ([`EndFactor`]).
     fn factors<'r>(
         &self,
         arms: ContactArms<'r, T>,
         faces: Option<AlongFaces<'r, T>>,
-    ) -> Option<Vec<(Factor<'r, T>, Lever<Held<T>>)>> {
+    ) -> Option<Vec<EndFactor<'r, T>>> {
         factors(self.run.first()?, arms, faces)
             .into_iter()
             .zip(factors(&self.beyond, arms, faces))
@@ -1657,7 +1660,7 @@ impl<T: Decide> Approach<T> {
         let Some(Ok(norms)) = self.run.first().map(norm_bounds) else {
             return false;
         };
-        let parts = |f: &(Factor<'_, T>, Lever<Held<T>>)| {
+        let parts = |f: &EndFactor<'_, T>| {
             let margins = (0..=2).filter_map(|order| self.parted(f, norms, order, band));
             let read = geom_core::k_stats::read_in_turn(ContactRead::EndOrder, margins, |margin| {
                 Ok::<_, core::convert::Infallible>(
@@ -1685,7 +1688,7 @@ impl<T: Decide> Approach<T> {
     /// read. The arm is the one the factor crosses at past the approach.
     fn parted(
         &self,
-        (f, arm): &(Factor<'_, T>, Lever<Held<T>>),
+        (f, arm): &EndFactor<'_, T>,
         norms: Norms<T>,
         order: usize,
         band: Band,
