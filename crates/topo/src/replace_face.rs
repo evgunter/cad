@@ -9385,26 +9385,6 @@ mod corner_rows {
         assert_eq!(corner_apart(&points, tol, band).ok(), Some(Some(1.0)));
     }
 
-    /// **A certificate's gap in band of ε is no final refusal**: over a box
-    /// its way on a smaller one is not known. A corner's own gap there, read
-    /// with no reach, is final. Red where the certificate's is read as a
-    /// bound that only shrinks.
-    #[test]
-    fn a_certificates_gap_in_band_of_eps_is_not_final() {
-        use super::{ReplaceFaceError, bound_within_eps, within_eps_along};
-        use geom_core::{Interval, Real as _};
-        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
-        // `ε − gap` at minus the middle of the band's gap.
-        let gap = band.zero() + 0.5 * (band.zero() + band.escalate());
-        let got = bound_within_eps::<Interval>(gap, tol, band);
-        assert!(
-            matches!(&got, Err(ReplaceFaceError::Escalated { source }) if source.in_band() && !source.terminal_sliver),
-            "{got:?}"
-        );
-        let own = within_eps_along(Interval::from_f64(gap), None, tol, band);
-        assert!(matches!(&own, Err(d) if d.terminal_sliver), "{own:?}");
-    }
-
     /// **A gap that is no finite number is kept, not decided, with a
     /// reach as without one**: an infinite gap, or one past the range,
     /// read for every candidate within a reach of ε.

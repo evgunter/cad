@@ -368,8 +368,9 @@ fn finality(length: f64, reach: Option<f64>, band: Band) -> [Option<bool>; 3] {
 ///   smaller reach: final.
 ///
 /// Red where a reach is entered as a value and the margin closes on their
-/// difference (the first two read final), and where a reach's refusal is
-/// never final (the third).
+/// difference (the first two read final), where a reach's refusal is never
+/// final (the third), and where the signed reading speaks by its lower
+/// bound's refusal alone (2 nm under a reach of 5 nm).
 #[test]
 fn a_refusal_under_a_reach_is_final_only_where_the_length_alone_is_in_the_band() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
@@ -381,6 +382,9 @@ fn a_refusal_under_a_reach_is_final_only_where_the_length_alone_is_in_the_band()
     assert_eq!(finality(5e-10, Some(4e-9), band), [Some(false); 3]);
     assert_eq!(finality(5e-9, Some(1e-9), band), [Some(true); 3]);
     assert_eq!(finality(5e-9, None, band), [Some(true); 3]);
+    // Both of the signed reading's bounds in band, on either side of zero:
+    // the one on the length's own side says it is final.
+    assert_eq!(finality(2e-9, Some(5e-9), band), [Some(true); 3]);
     // Below zero, the signed reading's mirror.
     assert_eq!(finality(-1.31e-8, Some(1e-8), band)[2], Some(false));
     assert_eq!(finality(-5e-9, Some(1e-9), band)[2], Some(true));

@@ -57,4 +57,6 @@ reads the value alone; `settle_reported`'s slack goes in the same way, and so
 does the reach in `OnSurface::place`'s clearance from an edge's ends, a
 caller this row did not list. A bound that a smaller box may move either way
 goes in by `Margin::less_unsettled`, under which nothing is final:
-`height_against_tube`, the run box and `bound_within_eps`.
+`height_against_tube`, the run box and `bound_within_eps`. The last of the
+three was never called final: its margin is `ε` less the gap, so with the
+gap put back it is `ε`, which reads zero.
