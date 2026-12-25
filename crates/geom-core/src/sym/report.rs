@@ -206,10 +206,12 @@ pub(super) struct Rendered {
 
 /// The largest numerator (terms) whose form [`explain`] writes beside
 /// its node; a wider one is described by its size alone.
+// work-bound: construction — a report gives the form's size in place of the form
 const EXPLAIN_FORM_TERMS: usize = 80;
 
 /// The most bytes of one node's form [`explain`] writes: a page, and
 /// room for every text of 1500 characters.
+// work-bound: construction — a report spells the form shallower
 const EXPLAIN_FORM_BYTES: usize = 4500;
 
 /// The DAG below `root` to `levels` deep, one line per node: its op,
@@ -389,6 +391,7 @@ pub fn render_early_of(node: SymId) -> Option<String> {
 /// `name(…)`. A limit on nesting alone: every atom spells its argument
 /// at every site, so the text of a form this deep is the product of
 /// the fan-out over the levels, and [`render_form`] is what bounds it.
+// work-bound: construction — a report spells a deeper atom by its name alone
 const DEPTH: usize = 4;
 
 /// **The most bytes the report writes for one decision**: its plain
@@ -400,6 +403,7 @@ const DEPTH: usize = 4;
 /// [`DecisionShape::form`] of a decision on it are the same bytes,
 /// whatever the other two texts took. The cost is a share one text
 /// leaves unused and no other can borrow.
+// work-bound: unspendable — no loop: the sum of three shares, each asked by itself
 pub const RENDER_BUDGET: usize = 3 * TEXT_BUDGET;
 
 /// One text's share of [`RENDER_BUDGET`]. A ceiling, not a fill line:
@@ -413,6 +417,7 @@ pub const RENDER_BUDGET: usize = 3 * TEXT_BUDGET;
 /// all but 35 of them (one printing row's) spelled to the full depth.
 /// Nothing re-takes those figures and nothing has to: a text past the
 /// share is shortened and says so, and a row that reads one sees it.
+// work-bound: construction — a form is spelled shallower, and an explanation is cut off with a line that says where
 const TEXT_BUDGET: usize = 256 * 1024;
 
 use ink::Ink;

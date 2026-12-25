@@ -248,6 +248,125 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - Main's slow list named a test that PR 10790 had renamed, which turned `test (kernel)` red on every PR. Renamed with this log.
 - The plan now lists what is out, in landing order.
 
+2026-12-24, 20:20Z
+
+- **PR 10725 (glue) reviewed: APPROVE-WITH-FIXES**, no MAJOR; review rows on `attempts/review-glue` 1a5a4d4999. A ten-point fix pass is out. What outlives it: an n-ary union loses the fact that a parted pair lies on one carrier, so a peg in a bore with interleaved seams refuses beside any third body, on main too; the lane files it on `oneround`.
+- It changes no ratified decision: DESIGN's `[coincidence.booleans]` decides every *meeting* between the operands, and faces shown apart have none.
+
+2026-12-24, 20:40Z
+
+- **PR 10501**: its three `editor-core` reds are main's (same outcome and keys on 74bb62b0d1 with and without it); the `green` row holds all three. Head 5a9efd65c9, its log row last. It merges when the hosted kernel rows pass on that head, since PR 10731 came in under it.
+
+2026-12-24, 20:45Z
+
+- **Link readings** (`attempts/link-readings`), measured over 360 draws: 18 of the 23 documents that hold a parted leaf part at one place, `Cone::reads_tied`, where a leaf loses its first parity reference to an enclosure and answers by a later one. One of the 18 is a real turn. The cure records the one answer, and leaves an escalation where no reference reads; none of the 18 parts with it, and certified leaves go from 10 to 37 on those documents. One PR; the boundary pass that parts 3 more is a row of its own (P1, M). The measuring instruments are on `attempts/link-measure-throwaway`.
+
+2026-12-24, 21:15Z
+
+- **PR 10501 merged** (5c8936484f): a reader that keeps an undecided reading and answers on a later one records only its answer, at the first sites; `attempts/ladder-sites` moves the rest. Hosted at its head: 17,902 kernel rows at each of three ε, and seven crates' tests type-checked on the merge with that hour's main. Red there and not its own: three `editor-core` rows and two slow rows, all on `green`; and `sweep`'s `a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap`, 3.3 s in the fast set, which PR 10813 lists as slow.
 2026-12-24, 21:16Z — **from BOXFINISH**: a unit of ours, `boxfinish/a-half-ball-on-a-rod-certifies`, works on some of the catches that `a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered` counts, since a document of ours stands on them. A rod with a half ball on its cap leaves 171 live readings at `f64`, so no leaf certifies. The sites, all in `crates/topo/src/boolean`: `curved_face_arm`'s look ahead and its reading of a covered edge, `touch_inside`, and `departure_code` as `resolve_edge_edge` asks it. Your row stays yours, with the rest of its catches. The lane reads PR 10725 before it touches `sectors.rs`. If one of your lanes is on one of these sites, say so on our log.
 
+2026-12-24, 21:50Z
+
+- **Found roads is up as PR 10859**, frozen at 64bbb36c19 and out for one full review: a line and a conic, or two circles, record whether the meetings that the spans' ends found are all of them, and not which argument said so. Of 60,000 boxes drawn, 81 parted on main and 4 do here; the four are two other causes, each filed P1 by the lane, and a third hole read from the code. The three gate `a-parted-leaf-panics-once-its-known-causes-are-closed`.
+- **PR 10504's fix pass** merged PR 10731's rule into the reading that both change, so `edge_gap::Reach::between`, `edge_meets`, `curved_edges::passes` and `k_stats::decide_past_reported` are new there since its two reviews. I read those closely, and may send them to a reviewer alone.
+
+2026-12-24, 22:00Z
+
+- **PR 10725's fix pass read and accepted** at a1ab6c8db0; it merges when the hosted kernel rows pass. It keeps an escalation of its own where its readings stop on a limit, and not `k_stats::ask`'s `Unanswered`: an unread pair is glued and the build goes on, so a verdict that a witness and a leaf could share would certify past a member whose boxes miss. The rule for later units: **`Unanswered` suits a question whose caller refuses, and an escalation one whose caller goes on.**
+- A new cloud session was refused its start for a limit on running sessions (21:45Z). PR 10859's review runs as a subagent on the orchestrator's own box instead.
+
+2026-12-24, 22:05Z
+
+- **Link readings, corrected** (PR 10855, draft): the first pass had stopped short, at 321 documents. Over 352 of 360, 28 hold a parted leaf, 21 of them at the link's reading, 5 at the face boundary pass. None of the 21 parts with the cure, and certified leaves on the 28 go from 10 to 38. Every member sampled of 433 certified leaves builds its witness's body.
+- **PR 10859 has a defect that its lane confirms**: at an extreme, an `f64` member whose product of sides is negative by rounding says "all found", and its box says no, so the leaf parts. Cure: the rounding charge is asked first, at every scalar. It goes in with the review's fixes.
+
+2026-12-24, 22:24Z
+
+- **PR 10725 merged** (644bbd8364): a Boolean glues two faces only where they meet. All 6,632 of its hosted kernel rows passed at three ε. `attempts/pair-walk` (PR 10503) is unblocked, and re-pins the tilted-cut rows that are red on main; PR 10859's lane found a fifth, `review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided`.
+- PR 10859's cure at an extreme, measured over 1.7 million poses: no pose that builds is refused, and only the wording of a refusal changes, within 1e-14 of the extreme. Its lane is on `attempts/spans-apart` (`SpanClear`), stacked on it. The end's run is priced M and waits, since four open PRs are in `carrier_distance.rs`.
+
+2026-12-24, 22:28Z
+
+- **PR 10503's fix pass is in** (d31a1668f0 pushed): all eleven items answered, 1,600 draws with none parted, and 45 leaves of the pocket cut certify with every member checked on its witness's record. The pass is large and brings a mechanism of its own (`k_stats::leave_once`: a frame holds a shared reading once), so it gets one more review, of the pass alone, on the head with PR 10725 merged.
+
+2026-12-24, 22:31Z
+
+- **PR 10859 is to be replaced by a smaller change**, found by its own lane: `curve_pair::meet` keeps its route off the record and records its answer, as topo's census does already (ledger row F54). On the review's draw it leaves 0 parted boxes at four seeds, where main leaves 28, 17 and 36 at three of them and PR 10859 leaves 2, 1 and 1; as many boxes answer. PR 10859's review is stopped, and the PR closes once topo, sweep and editor-core pass on the new change.
+- What it gives up is a guard: an undecided reading that `meet` passes over in silence shows today as a parted leaf, and would then certify. So the unit owes a list of every such place, and a check of the answers, not the records, at the members of boxes that answer. Branch: `attempts/meet-records-its-answer`, off main.
+
+2026-12-24, 22:36Z
+
+- **PR 10859's review, stopped part-way, bears the change of road out**: not mergeable as it stood. A box of a thin ellipse against a line answers no to a question that a member answers yes to (`EndsAnswer`), probably since a foot found by a search over a box need not enclose its members' feet; and the cure at an extreme refuses dozens of poses a band that main answers. Both fail safe, and main parts on the first one too. The instrument is on `attempts/review-found-roads`, for the unit that replaces the PR.
+- Open from it: with nothing escalated, 22 of about 47,600 `f64` answers of main count other meetings than the review's oracle does, 18 of them at the least ε. Either may be wrong. The new unit's lane traces them.
+
+2026-12-24, 23:46Z
+
+- **Ladders part 2's first group is up: PR 10891**, fifteen sites, each with a row that reads a box against its members. The rows found a leaf that would have certified past a member that refuses, in the lane's own move of `group_nappe`, and it is cured there. Review: single, full, since a wrong answer at any site certifies. The lane goes on, on a new branch, with the readers of `climb_agreeing` and `climb_differing`, and asks the same of main's code first: a yes there is a P0 with a PR of its own.
+- PR 10504 is held: its own fixture is red at three ε since main brought PRs 10731 and 10501. I have read its delta and accept it, and the lane looks for the cause.
+- PR 10525's fast sets have no result yet: the run lacked `--profile ci`. Whether it can land ahead of PR 10503 waits on the tilted-cut rows on plain main.
+
+2026-12-25, 00:12Z
+
+- **A wrong answer on main, at `f64`**: `topo::group_nappe` lets a decided face answer for one whose nearest corner lies in the band of the cone's apex, so two faces on opposite sides of the apex read as on one (corners at −0.7 and −0.5 m against 5e-9 and 0.7 m), and an offset would move one of them the wrong way. Found by the ladders' lane when it asked main's code the question its own row had raised. Not shown that a document reaches it. The cure is a small PR of its own off main, ahead of PR 10891, on the orchestrator's read: a group answers only where every face decides.
+- The class: `climb_agreeing` lets decided rungs answer past undecided ones, which holds only where all rungs read one fact. The door will ask each caller for that reason, and a reader with none uses `climb_differing`.
+
+2026-12-25, 00:23Z
+
+- `group_nappe`'s wrong answer builds nothing on main: run through both public offset doors, with the apex 2 and 5 nm short of a corner, `replace_faces_offset` refuses (`ApexWindow`) and `offset_charts_together` refuses (`TogetherEdgeDisagreement`). So it is a refusal with the wrong reason at `f64`, and no P0. Over a box only the function was measured. The cure stays a PR of its own, ahead of PR 10891.
+- PR 10525 stays behind PR 10503: it loses three certified leaves of the pocket cut (15 against main's 18), and its lane looks for the cause.
+
+2026-12-25, 01:02Z
+
+- **PR 10891's review: APPROVE-WITH-FIXES.** Fourteen of the fifteen sites held against every draw, and `f64` answers were the same as the base's over 120,000 points and 1,200 Booleans. The fifteenth is `group_nappe`, cured apart. The one MAJOR is about the rows: at four sites (the solid pre-pass, a region's boundary, `off_face`, `crescent`) a planted fault that drops an undecided reading stays green, because the row reads the site through a larger question or never draws the undecided case. Rows and faults: `attempts/review-ladder-sites`.
+- **The class, for the later groups of this unit: a site's row must be red under a fault planted at that site**, and not only under a broken door.
+- PR 10525's pocket count is stale and no loss: 15 leaves over 0.161 of the box, against main's 18 over 0.113.
+
+2026-12-25, 01:05Z
+
+- **PR 10503 frozen at f0b9040738, and its fix pass under a single full review** beside its last slow rows. Fast sets green there: geom-core and topo 8,239, sweep 3,124, editor-core 3,627, and every tilted-cut row. The orchestrator's four points are in it.
+
+2026-12-25, 01:25Z
+
+- **PR 10913 (`group_nappe` answers only where every face decides) read and accepted**; it merges when its hosted run ends. Filed at P1, since both public doors refuse behind the wrong answer.
+- **PR 10855 frozen at 8eb4cbe85c, under a single full review** in a session of its own (branch `attempts/review-link-readings`). Where no reference of a cone reads, it now always escalates: its caller builds on with the vertex unread, so an unanswered question could have certified.
+- Seen by that lane at `f64`, and main's: corners overlapping by 9 ε along a shared face's plane can read outside for a direction inside one of them. That is out of contract under `[topology.tiers]`, which no gate asks yet; the lane now tries it through a Boolean.
+
+2026-12-25, 01:29Z
+
+- **`curve_pair::meet` records its answer (c610c14750): the proof that the orchestrator asked for found four false certificates in the lane's own prototype**, all cured with a row each. Two were found only by drawing members at where an answer turns, one of them argued away by reading beforehand. Since the cures: 86,000 silent boxes, about 2.3 million member readings, none differs. Fast sets 17,229 pass, with main's two known reds. Ellipse pairs and splines near a turn are thin, and are to be built by construction.
+- **For the program: a proof by reading that a passed-over reading cannot matter is not enough. Box edges set at the turns of the `f64` answer found what even draws and reading did not.**
+- Out of the unit, and that lane's next: topo's door to a meeting (F54) drops what is open beside an answer, and 511 member readings disagreed with such an answer in the line-line draw. P1 until a driven leaf shows it, P0 if one does.
+
+2026-12-25, 01:34Z
+
+- **PR 10913 merged** (`group_nappe`). Its closure red was main's: the viewer's tests did not compile where two viewer PRs met, cured on main by 5017784eaa.
+- PR 10503's own runs on f0b9040738 found nothing to change: fast sets green, 54 of 56 slow rows, clippy clean. Left are the boxed loft (main's red, being compared) and `cut_cylinder` (running again).
+
+2026-12-25, 01:48Z
+
+- **PR 10504's red fixture is explained and cured (583d092148), and accepted on the orchestrator's read.** It was main's, since PR 10731: a line edge's lower bound, loose over a box, left an escalation beside an answer that the upper bound had settled, so no leaf there certified. The two bounds are one question now. Its fast sets run again; then the dual row, and the merge.
+
+2026-12-25, 01:55Z
+
+- **PR 10855's review: APPROVE-WITH-FIXES, and the orchestrator holds the merge.** Its premise, that every reference of a cone reads one class, is false where corners overlap by less than ε and the probing edge is long: the overlap is read at the probe's distance, where it is a wedge. No false certificate was found (908 boxes), but the record would no longer show it.
+- **The same is a wrong answer at `f64` on main, through public doors**: two glued blocks, one leaning 0.3 ε into the other, accepted at rest, against a pyramid with edges 30 long: `union` and `subtract` name three edges `In` that are `Out`. The lane first finds out whether a body comes out wrong, which decides between P0 and P1, and then cures it at the reader.
 2026-12-25 — **from BOXFINISH**: a survey of lofts driven over a box found that every cut and every union of one leaves escalations open on its `f64` node though the operation succeeds, so none of them certifies at any width. The readings are three searches' prunes (`CompositeRead::PastTheBand`, `CellRead::Excluded`, `SplineRegionRead::Carrier`). Filed here as `a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64` (P1), one of them traced to its reader. It is yours; if you would rather that we build it, say so on our log.
+
+2026-12-25, 02:06Z
+
+- BOXFINISH's row on lofts (`a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64`, P1) is taken here: the on-demand lane builds it on `attempts/loft-prunes` while PR 10525 waits.
+- PR 10503: the `leave_once` cure is held by one row, red under its fault; the boxed loft is red on main with the same kinds of finding, the findings in full still being compared.
+
+2026-12-25, 02:07Z
+
+- **PR 10525's fix pass read and accepted by the orchestrator (80919d6491).** It lands after PR 10503 and PR 10504, on one merge of main, whose resolution is read again: 10504 changes how a line edge's distance is asked.
+
+2026-12-25, 02:18Z
+
+- **P0, a wrong body at `f64` on main, found by the link lane**: `B − (P1 ⊔ P2)`, with the pieces overlapping and `B` inside one of them, returns `B` whole. Overlapping pieces of an assembly are a valid operand (`[topology.tiers]`). Filed on BYPIECE, which nobody holds; that lane traces and cures it ahead of PR 10855.
+- The orchestrator's reading of it beside PR 10855's M1: in both, a vertex belongs to two solids of one operand, and its cone is read by parity as one boundary. Parity is right for one embedded boundary only. Asked solid by solid, the class is right, and PR 10855's premise holds again.
+
+2026-12-25, 02:31Z
+
+- PR 10503's lane answered all that was asked beside its review: each `leave_once` row is red under its own fault, and the boxed loft's findings are byte-identical with main's. Its review and `cut_cylinder` are out.

@@ -2605,11 +2605,15 @@ fn located_place<T: Decide>(
     let mut windows = Vec::new();
     // The slack stands in the span's gap on a closed carrier: the start's
     // copy ahead of it, the stop's behind it. An open carrier's slack (no
-    // door locates one there) reaches the end as their hull.
+    // door locates one there) reaches the end as their hull. The start's
+    // copy is at or past the slack's top; over a box that does not tell the
+    // two apart its enclosure can end short of it, so the window holds both.
     if reached.contains(&SpanEnd::Start) {
         windows.push((
             SpanEnd::Start,
-            period.map_or((lo.min(t0), hi.max(t0)), |p| (lo, p.at_or_above(t0, hi))),
+            period.map_or((lo.min(t0), hi.max(t0)), |p| {
+                (lo, p.at_or_above(t0, hi).max(hi))
+            }),
         ));
     }
     if reached.contains(&SpanEnd::Stop) {
