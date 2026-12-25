@@ -865,6 +865,72 @@ fn the_graph_is_built_once_for_each_landing() {
     assert_eq!(built() - at_rest, landed);
 }
 
+/// The profile-on-a-face form open on the block's top, and the wall of the
+/// block that the camera sees, picked and not traced yet.
+fn drawing_on_the_block() -> (Bench, crate::session::FaceSelection) {
+    let mut bench = Bench::at_rest();
+    bench.driver.app.tools.open(ToolKind::ProfileOnFace);
+    bench.driver.settle().expect("settles");
+    let mut picked = |at| {
+        bench.click_at(at);
+        bench.driver.settle().expect("settles");
+        match bench.driver.session().selection() {
+            Selection::Face(face) => face.clone(),
+            other => panic!("the premise: a face is picked: {other:?}"),
+        }
+    };
+    let _top = picked([0.07, 0.01, 0.02]);
+    let wall = picked([0.07, 0.0, 0.01]);
+    (bench, wall)
+}
+
+/// `wall` taken as the face to trace.
+fn trace(bench: &mut Bench, wall: &crate::session::FaceSelection) {
+    let doc = bench.driver.session().doc().clone();
+    let tool = bench.driver.app.tools.on_face_mut().expect("open");
+    tool.latch_trace(wall, &doc);
+}
+
+/// **A face first traced while the run goes on has no trace to size a profile
+/// by: the button is grey and says that the last change is not evaluated yet**,
+/// until the run is whole.
+///
+/// *Red if* the button takes the press, which adds a profile as large as if
+/// nothing were drawn.
+#[test]
+fn a_profile_waits_for_a_trace_that_the_run_has_not_read() {
+    const BUTTON: &str = "New profile on a face";
+    let (mut bench, wall) = drawing_on_the_block();
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    trace(&mut bench, &wall);
+    bench.frames(3);
+    let before = bench.driver.session().committed_doc().clone();
+    let waits = crate::nodes::Waits::RUN;
+    assert!(
+        bench.says(&format!("the trace: {waits}")),
+        "{}",
+        bench.driver.dump()
+    );
+    let _refused = bench.driver.click(BUTTON, 0);
+    bench.frames(3);
+    assert!(
+        *bench.driver.session().committed_doc() == before,
+        "it is grey"
+    );
+
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert!(!bench.says(waits), "{}", bench.driver.dump());
+    bench.driver.click(BUTTON, 0).expect("live");
+    bench.driver.settle().expect("settles");
+    assert!(
+        *bench.driver.session().committed_doc() != before,
+        "it adds one"
+    );
+}
+
 /// **The trace a profile on a face starts from is shown, and is what the
 /// profile is as large as, while the document's run goes on**, and it is read
 /// again once that is whole.
@@ -874,20 +940,8 @@ fn the_graph_is_built_once_for_each_landing() {
 /// nothing were drawn.
 #[test]
 fn a_trace_is_kept_while_the_run_goes_on() {
-    let mut bench = Bench::at_rest();
-    bench.driver.app.tools.open(ToolKind::ProfileOnFace);
-    bench.driver.settle().expect("settles");
-    // Drawn on the block's top, tracing the wall that the camera sees.
-    bench.click_at([0.07, 0.01, 0.02]);
-    bench.driver.settle().expect("settles");
-    bench.click_at([0.07, 0.0, 0.01]);
-    bench.driver.settle().expect("settles");
-    let Selection::Face(wall) = bench.driver.session().selection().clone() else {
-        panic!("the premise: a face is picked");
-    };
-    let doc = bench.driver.session().doc().clone();
-    let tool = bench.driver.app.tools.on_face_mut().expect("open");
-    tool.latch_trace(&wall, &doc);
+    let (mut bench, wall) = drawing_on_the_block();
+    trace(&mut bench, &wall);
     bench.driver.settle().expect("settles");
     let points = |bench: &Bench| {
         let shown = bench.driver.app.drafts.trace_shown.as_ref().expect("read");
