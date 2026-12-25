@@ -464,8 +464,11 @@ pub enum NormalDecision {
 /// is `0/0`, by the distance off the axis ([`cone_axis_clearance`]). A
 /// point definitely off the surface is [`NormalAtError::OffSurface`]
 /// before the apex is asked, and the apex refusal before an in-band
-/// elevation escalates. The gradient it folds is unit-magnitude off the
-/// axis by construction.
+/// elevation escalates. The gradient it folds is that nappe's
+/// ([`geom_brep::cone_gradient`]), not the one the sign of the point's own
+/// height names, and is unit-magnitude off the axis by construction. A
+/// face with no one nappe is read on the double cone, and there the
+/// height's sign is all that names one.
 ///
 /// # Errors
 ///
@@ -521,29 +524,24 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             let nappe = face_nappe_or_double(body, face, band);
-            let elevation = geom_brep::cone_elevation(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                half_angle.get(),
-                nappe,
-                p,
-            );
+            let axis = geom::Line {
+                origin: apex,
+                dir: axis,
+            };
+            let elevation = geom_brep::cone_elevation(axis, half_angle.get(), nappe, p);
             let on = decide(FaceNormalRead::OnCone, Margin::of(elevation), band);
             if let Ok(Sign::Positive | Sign::Negative) = on {
                 return Err(NormalAtError::OffSurface);
             }
-            cone_axis_clearance(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                p,
-                band,
-            )?;
+            cone_axis_clearance(axis, p, band)?;
             match on {
-                Ok(_) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
+                // The normal of the nappe the elevation certified `p` on:
+                // near a flat cone's apex the band holds a point across
+                // the apex plane on it too.
+                Ok(_) => Ok(Ok(OutwardNormal::from_chart(
+                    geom_brep::cone_gradient(axis, half_angle.get(), nappe, p),
+                    f.sense(),
+                ))),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
                     diag: diag.erased(),
