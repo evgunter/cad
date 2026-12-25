@@ -614,12 +614,15 @@ fn records_run_their_edges(label: &str, body: &AtRestBody<f64>) -> usize {
 fn holds(label: &str, (body, out): (&AtRestBody<f64>, &AtRestBody<f64>), (want, good): (f64, f64)) {
     let tol = Tol::witness();
     assert_eq!(topo::validate_geometric(out, tol), Ok(()), "{label}");
-    // The volume between a wall and one `ε` off it, over these bodies' area.
-    let rel = good + 6e-3 * tol.eps() / want;
-    let got = volume(out);
+    let question = topo::test_support::pinned_resolution(tol);
+    let read = topo::mass_properties(out, tol, question).unwrap().enclosure;
+    // The reading's own width, and the volume between these walls and
+    // walls one `ε` off them.
+    let slack = read.volume_pad + good * want + 6e-3 * tol.eps();
+    let got = read.volume;
     assert!(
-        (got - want).abs() <= rel * want,
-        "{label}: volume {got}, want {want}"
+        (got - want).abs() <= slack,
+        "{label}: volume {got}, want {want} within {slack}"
     );
     let mesh = mesh::tessellate(out, 1e-4, tol).map(|_| ());
     assert!(mesh.is_ok(), "{label}: it meshes: {mesh:?}");
