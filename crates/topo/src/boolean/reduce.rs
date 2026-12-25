@@ -6984,6 +6984,11 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
         // A crossing the trim does not place keeps the door.
         SpanVerdict::Unsettled if refusal.is_none() => return Err(frontier()),
+        // Lying on the carrier: where it meets the face's boundary is not read.
+        SpanVerdict::LiesOn => {
+            let tangency = geom_brep::roots::Unsettled::Tangency;
+            return Err(spline_unsettled((x, x_is, edge_key), face, tangency)?);
+        }
         _ => {}
     }
     let refused = refusal.is_some();
