@@ -41,8 +41,8 @@ fn port(node: RecipeNodeId, port: u8) -> Operand {
     Operand::Output { node, port }
 }
 
-/// `boxes` stood in the world, the first from z 0, and their `⊔`.
-fn assembled(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
+/// `boxes` stood in the world, the first from z 0.
+fn stood(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let doc = ProfileDoc::empty_derived(name, Tol::witness());
     let (a, b) = boxes[0];
     assert_eq!(a[2], 0.0, "the first block stands on z 0");
@@ -54,6 +54,12 @@ fn assembled(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>, Reci
         doc = d;
         ids.push(y);
     }
+    (doc, ids)
+}
+
+/// [`stood`], and their `⊔`.
+fn assembled(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
+    let (doc, ids) = stood(name, boxes);
     let (doc, asm) = assemble(doc, ids.iter().map(|&i| i.into()).collect());
     (doc, ids, asm)
 }
@@ -205,9 +211,13 @@ fn said(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Said {
 /// What is wrong with an output whose two pieces meet as `now`: a touch
 /// without its record, a meeting the whole census finds unrecorded, a
 /// record two passes both minted, a pair said unread between straight-edged
-/// pieces, or another answer at Interval.
+/// pieces, another answer at Interval, or a refusal.
 fn faults(doc: &ProfileDoc, id: RecipeNodeId, port: u8, now: Option<usize>) -> Vec<String> {
     let ev = crate::blocks::run(doc);
+    if let Some(e) = fixture::own_failure(&ev, id) {
+        let why = format!("refused: {:?}", e.kind);
+        return vec![why.chars().take(400).collect()];
+    }
     let here = held(&ev, id, port);
     let mut out = Vec::new();
     if !here.says(now) {
@@ -274,8 +284,9 @@ fn a_record_cites_its_own_row_on_either_side() {
         let at = |p: P| [p[0] + 6.0, p[1] - 4.0, p[2]];
         (at(a), at(b))
     };
-    // A block with an edge on the plane, so the split has rows of its own.
-    let corner = ([-6.0, 7.0, 0.0], [-5.0, 8.0, 1.0]);
+    // A block the plane cuts through two of its edges, so the split has rows
+    // of its own.
+    let corner = ([-6.0, 6.0, 0.0], [-5.0, 7.0, 1.0]);
     let boxes = [BARS[0], BARS[1], away(BARS[0]), away(BARS[1]), corner];
     let (doc, ids, asm) = assembled("rows", &boxes);
     let (doc, cut) = split(doc, asm.into(), ids[0], [0.5, 0.5, 0.5], [1.0, 1.0, 0.0]);
@@ -383,7 +394,7 @@ fn a_cut_along_a_shared_corner_line_records_the_touch_it_leaves() {
 /// A slab, and over it a bridge whose foot at low x runs into the slab and
 /// whose other rests on it: the document, the slab and their `⊔`.
 fn bridge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
-    let (doc, ids, _) = assembled(
+    let (doc, ids) = stood(
         "bridge",
         &[
             ([0.0; 3], [4.0, 1.0, 1.0]),
@@ -414,7 +425,8 @@ fn a_rest_beside_an_overlap_is_held_once_the_overlap_is_cut_away() {
 
 /// **What a door decided is not asked again of its copies**: a side holding
 /// the crossed bars' overlap, mirrored or stood elsewhere, assembled with a
-/// block clear of it. The one finding is the `⊔`'s. Red where a mirror or a
+/// block clear of it. The one finding is the `⊔`'s, and the split's own
+/// touch, on its other side, is said once by the split. Red where a mirror or a
 /// placement drops which solids the split told apart.
 #[test]
 fn a_copy_of_a_side_says_nothing_new_of_its_pieces() {
@@ -425,6 +437,7 @@ fn a_copy_of_a_side_says_nothing_new_of_its_pieces() {
     let (doc, mirrored) = insert(doc, Node::Mirror { body, plane });
     let (doc, stood) = fixture::slid(doc, ids[0], port(cut, 1), [9.0, 0.0, 0.0]);
     let (doc, far) = block_on(doc, ids[0], (20.0, 21.0), (0.0, 1.0), 0.0, 1.0);
+    let bare = said(&doc, cut, 1).touches;
     for (what, of) in [
         ("the side", port(cut, 1)),
         ("its mirror", mirrored.into()),
@@ -434,7 +447,7 @@ fn a_copy_of_a_side_says_nothing_new_of_its_pieces() {
         let told = said(&doc, more, 0);
         assert_eq!(told.interference, 1, "{what}: {told:?}");
         assert!(told.unread.is_empty(), "{what}: {told:?}");
-        assert_eq!(told.touches, 0, "{what}: {told:?}");
+        assert_eq!(told.touches, bare, "{what}: {told:?}");
     }
 }
 
@@ -512,7 +525,7 @@ fn a_shell_records_what_its_cavity_comes_to_touch() {
 /// it, cut and hollowed. The pair the `⊔` decided is said by the `⊔` alone.
 #[test]
 fn a_hollow_piece_traces_to_its_own_solid() {
-    let (doc, ids, _) = assembled(
+    let (doc, ids) = stood(
         "hollow",
         &[
             ([0.0; 3], [4.0; 3]),
@@ -722,7 +735,7 @@ fn a_split_of_two_random_unions_records_what_their_shapes_say() {
         let (a, b) = (of(true), of(false));
         let (o, n) = rng.plane();
         let what = format!("case {case} {a:?} {b:?} o {o:?} n {n:?}");
-        let (doc, ids, _) = assembled("two unions", &[a[0], a[1], b[0], b[1]]);
+        let (doc, ids) = stood("two unions", &[a[0], a[1], b[0], b[1]]);
         let union = |doc, ids: &[RecipeNodeId]| {
             let members = ids.iter().map(|&i| BodyRead::plain(Operand::from(i)));
             let members = Bodies::spelled(members.collect());
