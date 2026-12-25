@@ -10,7 +10,7 @@ cost: M
 
 
 Left by the unit that reads a region lost from merged tops by the part each member
-holds. Main has the fault too.
+holds. Main names this shape wrong in all of the 40 orders.
 
 ## The shape
 
