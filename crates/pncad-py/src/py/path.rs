@@ -128,11 +128,11 @@ impl StartToken {
 /// The type of `Start.arrives_tangent()`: `Start` with the seam's
 /// joint declared tangent.
 ///
-/// A target of every closer: `line_to`, `continue_to`,
-/// `tangent_arc_to`, `arc_onto`, `arc_to` in every mode that names its
-/// endpoint, `End` among them, and the closing `Center` and `Via`
-/// arrivals. Where the leg's data fix its end direction the kernel
-/// checks it; on `arc_onto` and the `Via` arrival it supplies `Start`'s direction and the close completes at
+/// A target of every closer: `line_to`, `continue_to`, `arc_onto`,
+/// `arc_to` in every mode that names its endpoint, `End` among them, and
+/// the closing `Center` and `Via` arrivals. Where the leg's data fix its
+/// end direction the kernel checks it; on `arc_onto` and the `Via`
+/// arrival it supplies `Start`'s direction and the close completes at
 /// the verb.
 #[pyclass(frozen, module = "pncad", from_py_object, name = "ArrivesTangentToken")]
 #[derive(Clone, Copy)]
@@ -419,6 +419,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::PastSessionBox { .. }
         | K::UnfinishedLeaf { .. }
         | K::MemberOutOfRange { .. }
+        | K::MemberLeftOut { .. }
         | K::MemberRefused { .. }
         | K::TwoBinders { .. }
         | K::YieldsNothing { .. }
@@ -1256,6 +1257,20 @@ macro_rules! ellipse_leg {
     }};
 }
 
+/// The straight leg to `$target`, off one position-holding state.
+macro_rules! line_leg {
+    ($py:expr, $path:expr, $target:expr) => {{
+        let (path, tol) = ($path, Tol::witness());
+        match $target {
+            PyTarget::Point(p) => out_point($py, path.line_to(pt(p), tol)),
+            PyTarget::Start(_) => out_closed($py, path.line_to(pf::Start, tol)),
+            PyTarget::StartArriving(_) => {
+                out_closed($py, path.line_to(pf::Start.arrives_tangent(), tol))
+            }
+        }
+    }};
+}
+
 /// A `Point` state = {position}: the two flavors Rust distinguishes by
 /// type, written once.
 ///
@@ -1303,15 +1318,7 @@ macro_rules! point_state {
 
             /// A straight leg to `target`.
         fn line_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
-            let tol = Tol::witness();
-            match target {
-                PyTarget::Point(p) => out_point(py, self.0.clone().line_to(pt(p), tol)),
-                PyTarget::Start(_) => out_closed(py, self.0.clone().line_to(pf::Start, tol)),
-                PyTarget::StartArriving(_) => out_closed(
-                    py,
-                    self.0.clone().line_to(pf::Start.arrives_tangent(), tol),
-                ),
-            }
+            line_leg!(py, self.0.clone(), target)
         }
 
         /// The SHARP arc leg, one verb over the self-aiming modes:
@@ -1370,8 +1377,8 @@ macro_rules! point_state {
             ellipse_leg!(py, self.0.clone(), spec)
         }
 
-        /// The arc to `target` known by how it ARRIVES — `tangent_arc_to`'s
-        /// mirror. A point or `Start` awaits ONE director (`.angle` /
+        /// The arc to `target` known by how it ARRIVES — the
+        /// mirror of `arc_to(End(p))`. A point or `Start` awaits ONE director (`.angle` /
         /// `.toward`) naming the arc's end tangent; the departure is
         /// derived and junction-checked. `Start.arrives_tangent()` takes
         /// `Start`'s own direction and closes at the verb.
@@ -1791,6 +1798,15 @@ impl PathDirected {
         out.map(PathDirectedPoint).map_err(|err| path_err(py, &err))
     }
 
+    /// The same leg to `target`, which must lie on the bound direction's
+    /// ray: `.tangent().line_to(...)` is a straight continuation.
+    fn line_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
+        match &self.0 {
+            Directed::Plain(p) => line_leg!(py, p.clone(), target),
+            Directed::WithIncoming(p) => line_leg!(py, p.clone(), target),
+        }
+    }
+
     /// Open a fillet of radius `radius`: this side's departure ray is
     /// consumed, and the arrival side opens unbound.
     ///
@@ -1882,34 +1898,6 @@ impl PathDirected {
                     .clone()
                     .arc_fillet_arc(si, r, s2, tol)))
             }
-        }
-    }
-
-    /// The unique arc leaving TANGENT to the bound direction and
-    /// reaching `target`.
-    fn tangent_arc_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
-        let tol = Tol::witness();
-        match (&self.0, target) {
-            (Directed::Plain(p), PyTarget::Point(t)) => {
-                out_point(py, p.clone().tangent_arc_to(pt(t), tol))
-            }
-            (Directed::Plain(p), PyTarget::Start(_)) => {
-                out_closed(py, p.clone().tangent_arc_to(pf::Start, tol))
-            }
-            (Directed::Plain(p), PyTarget::StartArriving(_)) => out_closed(
-                py,
-                p.clone().tangent_arc_to(pf::Start.arrives_tangent(), tol),
-            ),
-            (Directed::WithIncoming(p), PyTarget::Point(t)) => {
-                out_point(py, p.clone().tangent_arc_to(pt(t), tol))
-            }
-            (Directed::WithIncoming(p), PyTarget::Start(_)) => {
-                out_closed(py, p.clone().tangent_arc_to(pf::Start, tol))
-            }
-            (Directed::WithIncoming(p), PyTarget::StartArriving(_)) => out_closed(
-                py,
-                p.clone().tangent_arc_to(pf::Start.arrives_tangent(), tol),
-            ),
         }
     }
 

@@ -161,8 +161,6 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
     EllipseTo(ArcSweep, K),
-    /// `tangent_arc_to`.
-    TangentArcTo(K),
     /// `arc_onto`.
     ArcOnto(K),
     /// `fillet`.
@@ -209,7 +207,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::ContinueTo(_) => Verb::ContinueTo,
             Self::ArcTo(_) => Verb::ArcTo,
             Self::EllipseTo(..) => Verb::EllipseTo,
-            Self::TangentArcTo(_) => Verb::TangentArcTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
             Self::Fillet => Verb::Fillet,
             Self::FilletArc(_) => Verb::FilletArc,
@@ -278,7 +275,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::ContinueTo(t) => StepForm::ContinueTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
-            Self::TangentArcTo(t) => StepForm::TangentArcTo(target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
             Self::Fillet => StepForm::Fillet,
             Self::FilletArc(a) => StepForm::FilletArc(a.map(&target)),
@@ -313,7 +309,6 @@ impl<T: Real> Step<T> {
             Self::EllipseTo {
                 winding, target, ..
             } => StepForm::EllipseTo(*winding, target.kind()),
-            Self::TangentArcTo(t) => StepForm::TangentArcTo(t.kind()),
             Self::ArcOnto(t) => StepForm::ArcOnto(t.kind()),
             Self::Fillet { .. } => StepForm::Fillet,
             Self::FilletArc { spec, .. } => StepForm::FilletArc(spec.into()),
@@ -391,7 +386,7 @@ impl ShapeFault {
 /// both joints of a loop of two arcs whose closing
 /// `arc_to(End { .. })` leaves the first along its own tangent. Every other joint is a
 /// corner at generic values: no verb reads an incoming arc's circle
-/// but that closer, and an undeclared `line_to` computes its
+/// but that closer, and a `line_to` from a point computes its
 /// direction, so two pieces on one carrier there is a coincidence of
 /// values.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1020,15 +1015,20 @@ fn walk_step(
             S::DirectedPoint
         }
         (_, StepForm::LineTo(target) | StepForm::ContinueTo(target)) => {
+            // At a leg end `line_to` aims itself, and only `continue_to`
+            // departs along the incoming ray undeclared.
+            let along = match (state, step) {
+                (S::DirectedPoint, StepForm::LineTo(_)) => false,
+                _ => walk.along(state),
+            };
             walk.resolve();
             walk.classified_close(target, Seg::Straight)
                 .map_err(order)?;
-            let along = matches!(step, StepForm::ContinueTo(_));
             walk.leg(i, Seg::Straight, along);
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
         }
-        (_, StepForm::TangentArcTo(target) | StepForm::ArcTo(ArcForm::End(target))) => {
+        (_, StepForm::ArcTo(ArcForm::End(target))) => {
             order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.classified_close(target, Seg::Arc).map_err(order)?;
             let rounds = target != TargetKind::Point && walk.along(state);

@@ -204,13 +204,25 @@ walked = (
     .turn(90 * deg)
     .line(10 * mm)
     .tangent()
-    .tangent_arc_to((0 * mm, 20 * mm))
+    .arc_to(End((0 * mm, 20 * mm)))
     .arc_to(Via((-5 * mm, 10 * mm), (0 * mm, 5 * mm)))
     .arc_to(Center((0 * mm, 0 * mm), ArcSweep.Ccw, (5 * mm, 0 * mm)))
     .arc_to(Bulge((-5 * mm, 0 * mm), 0.5))
     .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (0 * mm, 2.5 * mm)))
     .tangent()
     .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (5 * mm, 0 * mm)))
+    .line_to(Start)
+)
+
+# A bound direction takes a straight leg to a point, and to the start.
+(
+    Open.at((0 * mm, 0 * mm))
+    .angle(0 * deg)
+    .line_to((20 * mm, 0 * mm))
+    .turn(90 * deg)
+    .line(10 * mm)
+    .line_to((0 * mm, 10 * mm))
+    .toward(0.0, -1.0)
     .line_to(Start)
 )
 
@@ -517,7 +529,7 @@ declared_stadium: ClosedLoop = (
     .angle(0 * deg)
     .line(2 * m)
     .tangent()
-    .tangent_arc_to(Start.arrives_tangent())
+    .arc_to(End(Start.arrives_tangent()))
 )
 ended: PathDirectedPoint = (
     Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
