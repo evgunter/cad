@@ -53,6 +53,8 @@ pub(crate) use wire::no_body;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
+#[doc(hidden)]
+pub use wire::{loft_section_planes, loft_struts};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
@@ -2505,13 +2507,13 @@ impl PathSweepRefusal {
                 f,
                 "the section is not wholly outside the bend of {}: a corner pivots the \
                  section about the axis through the path there, and the section reaches to \
-                 or across it. Recourse: go on there by \"{}\" and \"{}\", or round \
-                 the corner by \"{}\", at a radius past the section's reach inside the \
+                 or across it. Recourse: go on there by {} and {}, or round \
+                 the corner by {}, at a radius past the section's reach inside the \
                  bend",
                 PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
-                profile::Verb::Tangent.phrase(),
-                profile::Verb::ArcTo.phrase(),
-                profile::Verb::Fillet.phrase(),
+                profile::Verb::Tangent.noun(),
+                profile::Verb::ArcTo.noun(),
+                profile::Verb::Fillet.noun(),
             ),
             Self::Bend { .. } => self.write_bend(f, geom_core::Notation::CANONICAL),
             Self::Build { place, source } => match place {
@@ -5163,7 +5165,11 @@ impl Stop {
 
     /// `opts`, held to this stop's budget and allowance, and searching for no
     /// remedy ([`EvalOptions::remedies`]): the door reads its runs for its own
-    /// answer, and nobody is shown their refusals' levers.
+    /// answer, and a refused blend's size is said by the run that draws it.
+    ///
+    /// *Not yet* where only the door's run refuses the blend: a certified
+    /// clearance's sentence is read by a person, and names no size
+    /// (`work/ux/a-blend-refused-only-by-the-certifying-run-names-no-size.md`).
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
@@ -9700,13 +9706,13 @@ mod tag {
         /// vocabulary: a reader that has consumed a loop's declared
         /// step count is at a loop boundary or at the end of the list
         /// it counted, never at a word it must tell apart from the
-        /// verb vocabulary ([`super::verb_tag`]). Two words of this
-        /// group collide with that one — `LANE` and the `Cusp` verb
-        /// are both `41`, `LANE_SCALAR` and the `ContinueTo` verb are
-        /// both `42` — which is the class the counts cover, and it has
-        /// two members rather than the one it is easy to see. It is
-        /// single-vocabulary a second way too, independently of the
-        /// counts: a `Cusp` cannot end a loop, its tip being
+        /// verb vocabulary ([`super::verb_tag`]). Three words of this
+        /// group are live verb tags too, which is the class the counts
+        /// cover: `LANE` and `Cusp` (`41`), `CARRIER_RADIUS` and
+        /// `EllipseTo` (`45`), `WRITTEN` and `Ellipse` (`46`).
+        /// `LANE_SCALAR` shares its `42` with a retired verb alone. At
+        /// `LANE` the vocabulary is single a second way too,
+        /// independently of the counts: a `Cusp` cannot end a loop, its tip being
         /// directed-incoming with no closing verb accepting it, so the
         /// word after a `Cusp` is always a verb tag and never
         /// `LOOP_START`.
@@ -10440,6 +10446,7 @@ where
                         }
                     }
                 }
+                crate::LoftMatch::Wrap => h.write_tag(2),
             }
             // Each section's id, `None` (an unminted section, which no
             // document holds) keyed apart from every id.
@@ -10711,13 +10718,6 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::Turn => 15,
         V::Line => 16,
         V::LineTo => 17,
-        // 42 rather than 18: within this vocabulary a number is never
-        // reassigned (retired numbers stay dead, above), so a verb the
-        // table gained after its first numbering takes a fresh number
-        // past every one in use — `Cusp`'s 41 was the previous one —
-        // rather than the gap, which would re-key every program using
-        // the verbs in between.
-        V::ContinueTo => 42,
         V::ArcTo => 18,
         V::EllipseTo => 45,
         V::ArcOnto => 43,
@@ -10745,6 +10745,7 @@ const RETIRED_VERB_TAGS: &[(u8, &str)] = &[
     (25, "CloseToOn"),
     (28, "ArcContinue"),
     (29, "AtToward"),
+    (42, "ContinueTo"),
 ];
 
 /// The tag numbers [`content_key`]'s node-kind match may not use:
@@ -10912,7 +10913,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -11061,7 +11062,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,
@@ -11397,8 +11398,10 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSectionVertex => 56,
         S::SubArc => 62,
         S::SubArcJoint => 61,
-        S::PastStrut => 65,
         S::AtStrut => 66,
+        // 65 was a part past a listed strut's, retired for `Between`.
+        S::Between => 67,
+        S::AtFacing => 68,
         S::Leg => 63,
         S::LegJoint => 64,
         S::Band => 7,
@@ -11449,7 +11452,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
 /// Feeds one role segment: its word from [`seg_content_tag`], then the
 /// payload its variant carries.
 fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
-    use crate::names::{CapEnd, LoftRim, MeridianEnd, Qualifier, RoleSeg};
+    use crate::names::{CapEnd, LoftFacing, LoftRim, MeridianEnd, PartEnd, Qualifier, RoleSeg};
     let cap = |c: CapEnd| match c {
         CapEnd::End => 1u8,
         CapEnd::Start => 2,
@@ -11538,6 +11541,25 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             role(h, *r);
         }
     };
+    // What a wrapped loft's strut faces as: which, then its locator.
+    let faces = |h: &mut SegFeed<'a>, at: &LoftFacing| match at {
+        LoftFacing::Side(e) => {
+            h.write_tag(0);
+            pe(h, e);
+        }
+        LoftFacing::ArcStart(e) => {
+            h.write_tag(1);
+            pe(h, e);
+        }
+        LoftFacing::ArcEnd(e) => {
+            h.write_tag(2);
+            pe(h, e);
+        }
+        LoftFacing::Vertex(v) => {
+            h.write_tag(3);
+            pv(h, v);
+        }
+    };
     let qual = |h: &mut SegFeed<'a>, q: &'a Qualifier| {
         h.write_tag(match q {
             Qualifier::Borders(..) => 3,
@@ -11612,8 +11634,28 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             pv(h, v);
         }
-        RoleSeg::PastStrut(s) | RoleSeg::AtStrut(s) => {
+        RoleSeg::AtStrut(s) => {
             h.write_id(s.0);
+        }
+        RoleSeg::Between(from, to) => {
+            for end in [from, to] {
+                match end {
+                    PartEnd::Vertex => h.write_tag(0),
+                    PartEnd::Strut(s) => {
+                        h.write_tag(1);
+                        h.write_id(s.0);
+                    }
+                    PartEnd::Facing(s, at) => {
+                        h.write_tag(2);
+                        h.write_id(s.0);
+                        faces(h, at);
+                    }
+                }
+            }
+        }
+        RoleSeg::AtFacing(s, at) => {
+            h.write_id(s.0);
+            faces(h, at);
         }
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));

@@ -236,11 +236,14 @@ open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. Pressed again, it
-goes on along the heading by a length. **Add bend**, beside it, goes on
-smoothly into a quarter turn of radius 20 mm, which clears a default
-profile: two steps, `continue smoothly` and an arc, in one edit. It is
-live wherever the path ends at the end of a leg, a bend's own included.
-None of these ends at a point of its own, so an edit of an earlier leg
+goes straight on along the heading by a length: two steps, `continue
+smoothly` and a line of that length, in one edit, so one undo takes both
+back. **Add bend**, beside it, goes on smoothly into a quarter turn of
+radius 20 mm, which clears a default profile: `continue smoothly` and an
+arc, in one edit too. It is live wherever the path ends at the end of a
+leg, a bend's own included. After a `continue smoothly` that its author
+wrote, **Add step** writes the arc alone. Of the legs these write, only
+the first ends at a point of its own, so an edit of an earlier leg
 carries the later ones along. An `arc` given by its end alone does
 end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
@@ -576,6 +579,7 @@ changes the rule above.
 | `app::drive::as_it_settles::place_by_place` | tests of what is drawn for each node, act after act, and of the tolerance and the plane that a part landing gives |
 | `app::drive::as_it_settles::every_frame` | the test that holds every frame of drawn sequences of acts to what the picture owes |
 | `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
+| `app::drive::as_it_settles::loft` | tests of the loft tool while one of its sections is worked out |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
@@ -585,6 +589,7 @@ changes the rule above.
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
 | `pane::hold` | what arrives or leaves in the property pane moves no row under the pointer |
+| `pane::loft` | the loft tool's panel, its sections and struts in the picture, and a loft's match row |
 | `pane::profile` | the profile editor |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |
@@ -792,7 +797,10 @@ which of its landings), and what is kept by the run is kept by that.
   Drawing, the ray, zoom to fit and the captions know of it, and nothing
   else can be handed it. `app::drawn` counts how long each has been out
   of date, from when the document was changed after it, and marks it
-  after a glance (`app::drawn::GLANCE`).
+  after a glance (`app::drawn::GLANCE`). *Not yet*: a body that is up to
+  date again loses its mark while only runs that a later one replaced are
+  seen
+  (`work/ux/a-right-body-stays-faded-in-a-drag-of-another.md`).
 - **A node that is owed is not one that failed**, whether or not it ever
   had a body (`world::RunStanding::awaits`). With none to hold, what it
   reads is drawn as it stood and unmarked, for a glance; then it is marked
@@ -1208,7 +1216,7 @@ whether or not the node built (`Drafts::creation_landed`).
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
 the widest number fits, and never inside a number. `app.rs`,
-`app/leave.rs`, `pane/create.rs`, `pane/profile.rs`,
+`app/leave.rs`, `pane/create.rs`, `pane/loft.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` call it, and a
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
@@ -1400,6 +1408,27 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A loft says how its sections match before it is committed**
+  (`loftmatch.rs`), since which points join is the author's to say and no
+  property of the profiles
+  (`crates/sweep/README.md`, "A loft's correspondence is written on the
+  loft"). The tool tries the loft on a scratch document while it is open.
+  It is *In order* where that builds, else *Wrap* where that does, so a
+  rectangle to a circle is a pick and a commit. Otherwise nothing is chosen,
+  with the kernel's refusal of *In order* under the row. *Match points* takes a point on each
+  section for each strut: a corner, or a round part of the way along a
+  side. The sections are drawn where the loft will stand them, with the
+  struts between them and a mark on each corner that no strut reaches. The
+  struts of *Wrap* are read off the body that the trial built
+  (`editor_core::eval::loft_struts`), since which points face the same way
+  is the kernel's to say. So a wrapped loft that matches, and is refused for
+  its heights, shows none. A refused loft may be committed only where its own values answer the
+  refusal, the match having been read: where its sections stand, the
+  degree, a seam that turns between them. The match's refusals withhold
+  the commit, and so does every other one (a section that no loft takes, a
+  profile that failed), told by its own account and not as a match that
+  fails. The *match* row of a loft opens the same tool on
+  that loft.
 - **Each choice in a tool says on hover what a person would use it for**,
   in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of

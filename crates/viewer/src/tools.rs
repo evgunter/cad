@@ -336,7 +336,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddAssertion { .. } | SessionOp::AssertSolids { .. } => {
             Some(ToolKind::Assertion)
         }
-        SessionOp::AddLoft { .. } => Some(ToolKind::Loft),
+        SessionOp::AddLoft { .. } | SessionOp::SetLoftMatch { .. } => Some(ToolKind::Loft),
         SessionOp::AddSweep { .. } => Some(ToolKind::Sweep),
         SessionOp::AddShell { .. } => Some(ToolKind::Shell),
         // Two ops, one tool: the output choice picks the door, and
@@ -786,7 +786,17 @@ impl OpenTool {
             Self::Part(tool) => each(crate::seats::seated(tool.seats(), by)),
             Self::Sweep(tool) => each(crate::seats::seated(tool.seats(), by)),
             Self::Assertion(tool) => each(tool.seated(by)),
-            Self::Loft(tool) => each(tool.seated(by)),
+            Self::Loft(tool) => {
+                let mut picks = match tool.loft() {
+                    Some(_) => Vec::new(),
+                    None => each(tool.seated(by)),
+                };
+                picks.extend(tool.match_made(by).map(|(count, made)| LostPick {
+                    count,
+                    said: said(&made),
+                }));
+                picks
+            }
             Self::Blend(tool) => tool
                 .spoken_target()
                 .map(|target| LostPick {
@@ -1475,6 +1485,21 @@ impl Tools {
         self.put(Some(OpenTool::RevolveAxis(tool)), DropWhy::ToolOpened);
     }
 
+    /// **Open the loft tool on what `tool` holds**, closing whatever was
+    /// open: the match row of a loft.
+    pub fn open_loft(&mut self, tool: LoftTool) {
+        self.show();
+        self.put(Some(OpenTool::Loft(tool)), DropWhy::ToolOpened);
+    }
+
+    /// The open loft tool, to change the match it drafts.
+    pub fn loft_mut(&mut self) -> Option<&mut LoftTool> {
+        match &mut self.open {
+            Some(OpenTool::Loft(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
     /// The open axis tool, by reference.
     pub fn axis(&self) -> Option<&AxisTool> {
         match &self.open {
@@ -1506,7 +1531,8 @@ impl Tools {
     /// re-pick tool is open on, at the document's end with any other
     /// tool or none ([`SessionOp::ShowBefore`]); `None` where it stands
     /// there already. The axis tool open on a revolve stands it before
-    /// that too: the body is not in the way of the lines it turned about.
+    /// that too: the body is not in the way of the lines it turned about,
+    /// nor a loft of the points its match is picked at.
     /// The application puts it first in each frame's
     /// batch, so the tool opening or closing — by its button, a commit,
     /// a node undone away — is what moves the picture.
@@ -1522,7 +1548,8 @@ impl Tools {
         stood: &std::collections::BTreeSet<RecipeNodeId>,
     ) -> Option<SessionOp> {
         let before = (self.repick().map(RepickTool::node))
-            .or_else(|| self.axis().and_then(AxisTool::revolve));
+            .or_else(|| self.axis().and_then(AxisTool::revolve))
+            .or_else(|| self.loft().and_then(LoftTool::loft));
         let nodes = match (before, self.placement().and_then(PlacementEditor::door)) {
             (Some(node), _) => std::collections::BTreeSet::from([node]),
             (None, Some(door)) => crate::world::hiding_groups(doc, door.placement),
@@ -1564,6 +1591,7 @@ impl Tools {
             OpenTool::Place(tool) => tool.door().map(|door| door.placement),
             OpenTool::Repick(tool) => Some(tool.node()),
             OpenTool::RevolveAxis(tool) => tool.revolve(),
+            OpenTool::Loft(tool) => tool.loft(),
             _ => None,
         }
     }
@@ -2588,7 +2616,17 @@ impl Tools {
             }
             OpenTool::Pattern(tool) => tool.reconcile(doc),
             OpenTool::Part(tool) => tool.reconcile(doc),
-            OpenTool::Loft(tool) => tool.reconcile(doc),
+            OpenTool::Loft(tool) => {
+                if let Some(now) = tool.reopened(doc) {
+                    let why = match now {
+                        Some(_) => DropWhy::DocumentMoved,
+                        None => DropWhy::NodeGone,
+                    };
+                    self.put(now.map(OpenTool::Loft), why);
+                    return Vec::new();
+                }
+                tool.reconcile(doc)
+            }
             OpenTool::Sweep(tool) => tool.reconcile(doc),
             // The body seat answers from the document; the plane, a
             // face, from the landed pair, as the placement editor's picks do.

@@ -15,6 +15,10 @@ While a node is worked out that has nothing to do with the selection, the acts t
 ("Place … into the world and add to the product" among them) are greyed until the whole run and
 its checks are in, naming that node.
 
+The loft tool is one of them: its match is tried as an act is
+(`DocSession::loft_tried`), and its commit writes only a match that was tried. So "Commit loft"
+waits for the whole run, though the loft reads its sections alone.
+
 ## Why
 
 An act is tried on a scratch document and judged by the failures that it adds to the landed ones,
