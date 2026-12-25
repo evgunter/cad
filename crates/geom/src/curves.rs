@@ -3570,7 +3570,7 @@ mod tests {
             for _ in 0..20_000 {
                 let v = rng.range(-7.0, 7.0);
                 let way = if rng.below(2) == 0 { PI } else { -PI };
-                let ulps = i64::try_from(rng.below(7)).unwrap() - 3;
+                let ulps = [-3, -2, -1, 0, 1, 2, 3][rng.below(7)];
                 let p = c.eval(v);
                 let from = f64::from_bits((v + way).to_bits().wrapping_add_signed(ulps));
                 let near = c.param_near(p, from).unwrap();

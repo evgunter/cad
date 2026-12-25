@@ -3991,6 +3991,14 @@ fn strictly_inside<T: Decide>(
     }
 }
 
+/// A stretch of an edge's carrier ([`stretch_between`]).
+struct Stretch<T: Real> {
+    /// The edge's own carrier, or it reversed.
+    carrier: geom::Curve3<T>,
+    /// Its two ends' parameters on `carrier`, the first the lesser.
+    ends: (T, T),
+}
+
 /// **The stretch of an edge's carrier between two points of it**, `from`
 /// first: the carrier over the edge's `span`, run forward or reversed, with
 /// the two points' parameters, rising. `None` where the two stand at one
@@ -4011,7 +4019,7 @@ fn stretch_between<T: Decide>(
     (t0, t1): (T, T),
     (from, to): (geom_core::Point3<T>, geom_core::Point3<T>),
     band: Band,
-) -> Result<Option<(geom::Curve3<T>, (T, T))>, Indeterminate> {
+) -> Result<Option<Stretch<T>>, Indeterminate> {
     let near = geom::mid_param(t0, t1);
     let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, Indeterminate> {
         let (Some(a), Some(b)) = (
@@ -4026,15 +4034,20 @@ fn stretch_between<T: Decide>(
             .map_err(geom_core::decision::Escalation::erased)?;
         Ok((sign == Sign::Positive).then_some((a, b)))
     };
-    let found = stretch(forward, near)?.map(|ab| (forward.clone(), ab));
-    if found.is_some() {
-        return Ok(found);
+    if let Some(ends) = stretch(forward, near)? {
+        return Ok(Some(Stretch {
+            carrier: forward.clone(),
+            ends,
+        }));
     }
     let reversed = forward.reversed();
     let Some(mid) = reversed.param_near(forward.eval(near), T::zero()) else {
         return Ok(None);
     };
-    Ok(stretch(&reversed, mid)?.map(|ab| (reversed, ab)))
+    Ok(stretch(&reversed, mid)?.map(|ends| Stretch {
+        carrier: reversed,
+        ends,
+    }))
 }
 
 /// **The parameter of a point of an edge's own span**: named about the span's
@@ -4062,9 +4075,9 @@ mod stretch_rows {
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
         let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
-        let span = (T::from_f64(-3.14), T::from_f64(3.14));
+        let span = (T::from_f64(-3.0), T::from_f64(3.0));
         let band = Band::linear(Tol::witness()).unwrap();
-        let (carrier, _) = super::stretch_between(&circle, span, ends, band)
+        let super::Stretch { carrier, .. } = super::stretch_between(&circle, span, ends, band)
             .ok()?
             .unwrap();
         let along = carrier.deriv(T::zero()).dot(circle.deriv(T::zero()));
@@ -4153,7 +4166,11 @@ fn along<T: Decide>(
     let (t0, t1) = curve.params();
     let found = stretch_between(curve.carrier(), (t0, t1), (from, to), band)
         .map_err(|source| ShellError::Escalated { source })?;
-    let Some((carrier, (param_start, param_end))) = found else {
+    let Some(Stretch {
+        carrier,
+        ends: (param_start, param_end),
+    }) = found
+    else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,
             what: "a seam of the designated chart has no carrier stretch to the counterpart's \
