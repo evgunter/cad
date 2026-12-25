@@ -1795,44 +1795,31 @@ fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
     }
 }
 
-/// **A loft whose seams turn stands at every scalar a document is
-/// evaluated at, with the plain evaluation's names**: a sensitivity reads
-/// it at a dual, and a proof over a box at an interval.
+/// **A loft whose seams turn stands at a dual with the plain
+/// evaluation's names**, as one whose seams do not turn does: a sensitivity
+/// reads its document there.
 #[test]
-fn a_turned_loft_has_its_plain_names_at_every_scalar() {
-    use editor_core::{CancelToken, NameTable, analysis::ParamBox};
-    use geom_core::{Dual64, Interval, Tol};
+fn a_turned_loft_has_its_plain_names_at_a_dual() {
+    use editor_core::NameTable;
     let of = |table: Option<&NameTable>| -> Option<BTreeSet<StableName>> {
         table.map(|table| table.iter().map(|(name, _)| name.clone()).collect())
     };
-    let token = CancelToken::new();
     let opts = EvalOptions::default();
-    let nominal = EvalOptions {
-        param_box: Some(std::sync::Arc::new(ParamBox::from_axes(
-            std::collections::BTreeMap::new(),
-        ))),
-        ..EvalOptions::default()
-    };
     let mut off = Vec::new();
     for phase in [-135.0, -30.0] {
         let (doc, loft, _) = rectangle_to_split_circle(phase);
         let plain = of(run(&doc, &opts).table_at(loft));
         assert!(plain.is_some(), "{phase}: the plain evaluation builds");
-        let dual: editor_core::Evaluation<Dual64> =
-            editor_core::test_support::evaluate_bound(&doc, None, &token, &opts, Tol::witness());
-        let interval: editor_core::Evaluation<Interval> =
-            editor_core::test_support::evaluate(&doc, None, &token, &nominal, Tol::witness());
-        for (at, table, error) in [
-            ("a dual", of(dual.table_at(loft)), dual.node_error(loft)),
-            (
-                "an interval",
-                of(interval.table_at(loft)),
-                interval.node_error(loft),
-            ),
-        ] {
-            if table != plain {
-                off.push(format!("{phase} at {at}: {:?}", error.map(|e| &e.kind)));
-            }
+        let dual: editor_core::Evaluation<geom_core::Dual64> =
+            editor_core::test_support::evaluate_bound(
+                &doc,
+                None,
+                &editor_core::CancelToken::new(),
+                &opts,
+                geom_core::Tol::witness(),
+            );
+        if of(dual.table_at(loft)) != plain {
+            off.push((phase, dual.node_error(loft).map(|e| e.kind.clone())));
         }
     }
     assert!(off.is_empty(), "{off:#?}");

@@ -515,7 +515,7 @@ fn a_match_offered_between_two_of_three_sections_builds() {
     );
 }
 
-/// **A loft at a dual has its value's edges, and the vertex where a seam
+/// **A loft at a dual or an interval has its value's edges, and the vertex where a seam
 /// turns moves as the closed form says.** The square's corner at (2, 2)
 /// goes in to `(c, c)` a unit up, and its strut turns at the height
 /// `1/(2 − c)`: so by `1/(2 − c)²` to a unit of `c`, where it stands at
@@ -523,7 +523,7 @@ fn a_match_offered_between_two_of_three_sections_builds() {
 /// has its value's own bracket and no derivative.
 #[test]
 fn a_turns_vertex_moves_with_the_corner_it_comes_from() {
-    use geom_core::{Decide, Dual64};
+    use geom_core::{Decide, Dual64, Interval, Real};
     let c = 0.83;
     let h = 1.0 / (2.0 - c);
     fn case<T: topo::AtRestPolicy + Decide>(c: T, what: &str) -> Vec<Vec<geom_core::Point3<T>>> {
@@ -568,7 +568,13 @@ fn a_turns_vertex_moves_with_the_corner_it_comes_from() {
     }
     let plain = case::<f64>(c, "f64");
     let dual = case::<Dual64>(Dual64::variable(c), "dual");
+    let interval = case::<Interval>(Interval::from_f64(c), "interval");
     assert_eq!(plain.iter().map(Vec::len).collect::<Vec<_>>(), [0, 0, 1, 0]);
+    assert_eq!(
+        interval.iter().map(Vec::len).collect::<Vec<_>>(),
+        [0, 0, 1, 0],
+        "the interval's edges are its value's"
+    );
     assert_eq!(
         dual.iter().map(Vec::len).collect::<Vec<_>>(),
         [0, 0, 1, 0],
