@@ -55,6 +55,8 @@ pub(crate) use wire::pose::{
 };
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
+#[doc(hidden)]
+pub use wire::{loft_section_planes, loft_struts};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
@@ -2507,13 +2509,13 @@ impl PathSweepRefusal {
                 f,
                 "the section is not wholly outside the bend of {}: a corner pivots the \
                  section about the axis through the path there, and the section reaches to \
-                 or across it. Recourse: go on there by \"{}\" and \"{}\", or round \
-                 the corner by \"{}\", at a radius past the section's reach inside the \
+                 or across it. Recourse: go on there by {} and {}, or round \
+                 the corner by {}, at a radius past the section's reach inside the \
                  bend",
                 PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
-                profile::Verb::Tangent.phrase(),
-                profile::Verb::ArcTo.phrase(),
-                profile::Verb::Fillet.phrase(),
+                profile::Verb::Tangent.noun(),
+                profile::Verb::ArcTo.noun(),
+                profile::Verb::Fillet.noun(),
             ),
             Self::Bend { .. } => self.write_bend(f, geom_core::Notation::CANONICAL),
             Self::Build { place, source } => match place {

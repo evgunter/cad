@@ -4068,6 +4068,7 @@ mod roster_tests {
                 "app.rs",
                 "app/leave.rs",
                 "pane/create.rs",
+                "pane/loft.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
                 "pane/status.rs",
