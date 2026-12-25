@@ -456,7 +456,10 @@ a plane along a cone's side meets it in that line.
 - The tube of limb 3 cannot reach a node, since the angle there is zero.
   So the arc is carried up to a small box round the node, and that box
   is proved to hold the one node and no other tangency. How big the box
-  is, and how it is found, is today's means (`ssi/{node,crossing}.rs`).
+  is, and how it is found, is today's means (`ssi/{node,crossing}.rs`):
+  between two analytic surfaces, the zero of the pair's tangency system
+  that the Krawczyk operator proves alone in the box, read for a cone or a
+  torus against a cone, a cylinder, a sphere or a torus.
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
   a cone and a sphere refuses
