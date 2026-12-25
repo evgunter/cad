@@ -1,0 +1,187 @@
+//! **A drag's runs come to their end while it goes on**: moves that come
+//! faster than the steps before the last one take still leave whole runs
+//! behind them, a run or two late. Counted in runs and paced by held steps, so
+//! no row here reads a clock.
+
+#![cfg(not(target_family = "wasm"))]
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
+
+use pncad::document::{
+    DocEdit, KeptResults, Node, Operand, ProfileDoc, RecipeNodeId, RunOf, SlotId,
+};
+use pncad::geom_core::Tol;
+use viewer::evalseam::{EvalRequest, EvalSeen, EvalService, ThreadEvaluator, Word};
+use viewer::generation::Generation;
+
+use crate::common;
+
+/// Longer than anything here takes.
+const LONG: Duration = Duration::from_secs(20);
+
+/// **Holds each operation of one node** from its start until it is let go, by
+/// the order in which they started.
+#[derive(Default)]
+struct Gate {
+    /// How many started, and which of them were let go.
+    seen: Mutex<(usize, Vec<usize>)>,
+    moved: Condvar,
+}
+
+impl Gate {
+    fn holding(self: &Arc<Self>, at: RecipeNodeId) -> KeptResults<f64> {
+        let gate = Arc::clone(self);
+        KeptResults::rehearsing(move |id| {
+            if id == at {
+                let mut seen = gate.seen.lock().expect("a lock");
+                let mine = seen.0;
+                seen.0 += 1;
+                gate.moved.notify_all();
+                let held = |seen: &mut (usize, Vec<usize>)| !seen.1.contains(&mine);
+                drop(gate.moved.wait_timeout_while(seen, LONG, held));
+            }
+        })
+    }
+
+    fn started(&self, count: usize) {
+        let seen = self.seen.lock().expect("a lock");
+        let (seen, _) = (self.moved)
+            .wait_timeout_while(seen, LONG, |seen| seen.0 < count)
+            .expect("a lock");
+        assert!(seen.0 >= count, "{} of {count} started", seen.0);
+    }
+
+    fn let_go(&self, which: usize) {
+        self.seen.lock().expect("a lock").1.push(which);
+        self.moved.notify_all();
+    }
+}
+
+/// A block, bored: the block's extrude is the slow step, and the cut, which
+/// alone is drawn, the one after it.
+fn bored(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived("a-drag-is-drawn", tol);
+    let block = |doc: &ProfileDoc, side, depth| {
+        let (doc, profile) = common::inserted(doc, common::square(side), tol);
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: common::len(depth),
+            slide: pncad::document::straight(),
+        };
+        common::inserted(&doc, extrude, tol)
+    };
+    let (doc, slow) = block(&doc, 0.02, 0.01);
+    let (doc, tool) = block(&doc, 0.01, 0.05);
+    let (doc, room) = common::inserted(&doc, Node::Space, tol);
+    let room = doc.output(room, 0).expect("its space");
+    let stood = |doc: &ProfileDoc, body: RecipeNodeId| {
+        let body = pncad::document::BodyRead::plain(Operand::from(body));
+        let stand = pncad::document::stand().bundle();
+        common::inserted(doc, Node::place(body, Operand::Var(room), stand), tol)
+    };
+    let (doc, block) = stood(&doc, slow);
+    let (doc, tool) = stood(&doc, tool);
+    let cut = Node::Subtract {
+        from: block.into(),
+        tool: tool.into(),
+    };
+    let (doc, _) = common::inserted(&doc, cut, tol);
+    (doc, slow)
+}
+
+/// The next last word of a run that worked something out, waited for.
+fn ends(seam: &mut ThreadEvaluator) -> EvalSeen {
+    let over = std::time::Instant::now() + LONG;
+    while std::time::Instant::now() < over {
+        match seam.poll() {
+            Some(seen) if seen.is_last() => return seen,
+            _ => std::thread::sleep(Duration::from_millis(1)),
+        }
+    }
+    panic!("no run ended")
+}
+
+/// Drags the block's depth, `fast` moves to each slow step that ends, and
+/// answers which run each end was of and whether it was whole.
+fn dragged(of: RunOf, fast: usize) -> Vec<(usize, bool)> {
+    let tol = Tol::witness();
+    let mut seam = ThreadEvaluator::new();
+    let gate = Arc::new(Gate::default());
+    let (doc, slow) = bored(tol);
+    let kept = gate.holding(slow);
+    let (mut generation, mut asked) = (Generation::FIRST, Vec::new());
+    let mut ended = Vec::new();
+    for _ in 0..4 {
+        for _ in 0..fast {
+            let depth = 0.011 + 1e-4 * asked.len() as f64;
+            let edit = DocEdit::SetParam {
+                node: slow,
+                slot: SlotId::Distance,
+                value: common::len(depth).into(),
+                fresh: Vec::new(),
+            };
+            seam.submit(EvalRequest {
+                generation,
+                doc: Arc::new(common::edited(&doc, edit, tol).0),
+                tol,
+                resolver: None,
+                kept: (kept.clone(), of),
+            });
+            asked.push(generation);
+            generation = generation.next();
+            // The first moves begin at once; a later one may wait for a place.
+            gate.started(asked.len().min(2));
+        }
+        if asked.len() < 2 {
+            continue;
+        }
+        gate.let_go(ended.len());
+        let seen = ends(&mut seam);
+        let whole = matches!(seen.word, Word::Last(Ok(_)));
+        let run = asked.iter().position(|&at| at == seen.generation);
+        ended.push((run.expect("a run asked for"), whole));
+    }
+    for which in ended.len()..64 {
+        gate.let_go(which);
+    }
+    while seam.busy() {
+        let seen = ends(&mut seam);
+        if seen.generation == *asked.last().expect("a move") {
+            assert!(matches!(seen.word, Word::Last(Ok(_))), "the last move");
+            assert!(!seam.busy(), "nothing comes after it");
+        }
+    }
+    ended
+}
+
+/// **A drag is drawn while it goes on**, however many moves come in the time
+/// that a step before the last one takes.
+///
+/// Red if every run that a move replaces is given up: the cut is then never
+/// begun, and each end is of a run that has no picture.
+#[test]
+fn a_drags_runs_come_to_their_end_while_it_goes_on() {
+    for fast in [1, 3] {
+        let ended = dragged(RunOf::Preview, fast);
+        let whole: Vec<usize> = (ended.iter().filter(|(_, whole)| *whole))
+            .map(|&(run, _)| run)
+            .collect();
+        assert!(
+            whole.len() >= ended.len() / 2,
+            "{fast} to a step: {ended:?}"
+        );
+        assert!(whole.is_sorted(), "{fast} to a step: {ended:?}");
+    }
+}
+
+/// **An edit gives up every run before it**: nobody waits for those. Red if
+/// what holds for a drag's moves holds for committed states.
+#[test]
+fn an_edits_run_leaves_none_before_it_to_go_on() {
+    for (_, whole) in dragged(RunOf::Committed, 1) {
+        assert!(!whole);
+    }
+}
