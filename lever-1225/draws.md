@@ -17,3 +17,5 @@ C, first report: by message: {'claude-fable-5-2'} {'input_tokens': 52, 'cache_cr
 
 Round 2 sent with all three first reports and `shallow-legs/round-2-prompt.md`. Agreed: the written coordinate is kept, and PR 11210's readings of the pose. Open: what `f64` asks of an end that rounding still moves past ε.
 C, first report: harness 189,026 tokens, 693 s.
+
+A, round 2: moved to B (double-double for written numbers, the reach for held ones), on its own runs of the crate. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 62, 'cache_creation_input_tokens': 620520, 'cache_read_input_tokens': 5578539, 'output_tokens': 58962} 2026-12-25T20:23:00.368Z 2026-12-25T20:52:29.841Z
