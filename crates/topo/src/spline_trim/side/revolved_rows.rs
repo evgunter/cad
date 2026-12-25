@@ -262,6 +262,77 @@ fn check_6_refuses_an_analytic_side_that_it_does_not_read() {
     }
 }
 
+/// **A face whose stored images do not lift is refused once, by the finding
+/// that says why**: with one image gone, a cylinder's lens too thin for the
+/// readers before the point is unread, the pcurve pass names the image, and
+/// check 6 adds nothing.
+///
+/// *Breaks if* the face is passed by both, or named by both.
+#[test]
+fn a_face_with_an_image_gone_is_named_by_the_pcurve_pass_alone() {
+    let mut body = On::Cylinder.lens(2.5 * Tol::witness().get().eps);
+    let face = faces(&body)[0];
+    let on_it = |body: &Body<f64>, half_edge| {
+        let at: &crate::entity::HalfEdge = body.get_half_edge(half_edge).unwrap();
+        body.get_loop(at.parent_loop).unwrap().face == face
+    };
+    let mut its = body.half_edges().map(|(key, _)| key);
+    let gone = its.find(|&key| on_it(&body, key)).unwrap();
+    assert!(read(&body)[0].is_ok());
+    assert!(body.detach_pcurve(gone).is_some());
+    assert_eq!(
+        read(&body)[0],
+        Err(ChartSideUnread::Refused(CurvedSideWhy::Unlifted))
+    );
+    let found = crate::validate_geometric(&body, Tol::witness()).unwrap_err();
+    let said: Vec<_> = found
+        .iter()
+        .filter(|e| match e {
+            ValidationError::Pcurve { finding } => finding.on_face(&body) == Some(face),
+            ValidationError::CurvedSideUnread { face: at, .. }
+            | ValidationError::CurvedSenseInverted { face: at } => *at == face,
+            _ => false,
+        })
+        .collect();
+    assert!(
+        matches!(said[..], [ValidationError::Pcurve { .. }]),
+        "{said:?}"
+    );
+}
+
+/// **A stretch cut as fine as its parts are counted gives the point up**: a
+/// ray from a point on the image is never told from it, and the count ends
+/// unread at the floor.
+///
+/// *Breaks if* a part is cut past the integers that an `f64` holds, where
+/// the cut's place panics.
+#[test]
+fn a_cut_too_fine_to_count_gives_the_point_up() {
+    use super::super::{Rect, crossings};
+    use super::{Drawn, Image, Part, Stretch};
+    let body = On::Cylinder.lens(0.02);
+    let curved = body.half_edges().find_map(|(key, _)| {
+        let pcurve = body.pcurve(key)?.pcurve().clone();
+        let [a, b, c] = [-0.4, 0.0, 0.4].map(|t| pcurve.eval(t).y);
+        ((a - 2.0 * b + c).abs() > 1e-6).then_some(pcurve)
+    });
+    let image = Image {
+        pcurve: curved.expect("the tilted section's image bends"),
+        span: (-0.4, 0.4),
+        by: [0.0; 2],
+    };
+    // A third of the span is on no cut, and stays inside a part to the end.
+    let [u, v] = image.at(-0.4 + 0.8 / 3.0);
+    let stretch = Drawn::Image(std::sync::Arc::new(image), Part::WHOLE);
+    let q = Rect {
+        u: (u, u),
+        v: (v, v),
+    };
+    let halved = <Drawn<f64> as Stretch<f64>>::HALVED;
+    let count = crossings(&stretch, stretch.bbox().unwrap(), (q, u), 1, halved);
+    assert_eq!(count, None);
+}
+
 /// **The reader serves the interval scalar as it serves `f64`**: a drum's
 /// wall, whose chart has no end along its axis, is read on the side its bit
 /// says at both.
