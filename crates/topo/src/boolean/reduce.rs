@@ -9656,12 +9656,13 @@ mod edge_span_tests {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **The axis-parallel rung is levered by the edge's own span.** A
-    /// line outside a unit wall, drifting off its distance from the axis
-    /// by `δ` per unit of its parameter, over two runs: `[−2, 2]`, where
-    /// `4δ` is past the band, so the roots are found and lie far outside
-    /// the run; and `[1000, 1001]`, where `δ` is inside the zero band, so
-    /// the residual is one value over the run, a metre off the wall: the
-    /// pose reads it apart. A lever of `1` reads the first in band; a
+    /// line beside a unit wall, its nearest point to the axis at its datum,
+    /// leaning along the wall by `δ` per unit of its parameter, over two
+    /// runs. Over `[−2, 2]`, `4δ` is past the band: half a gap past the band
+    /// off the wall, too near for the run's bound to show it clear however it
+    /// leans, the method finds no root. Over `[1000, 1001]`, `δ` is inside
+    /// the zero band, so the residual is one value over the run, and zero:
+    /// the run lies on the wall. A lever of `1` reads the first in band; a
     /// lever of the far end, or of the run's distance from the line's
     /// origin, reads the second past it.
     #[test]
@@ -9676,10 +9677,10 @@ mod edge_span_tests {
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let y = Body::<f64>::new();
-        let crossing = |delta: f64, (t0, t1): (f64, f64)| {
+        let crossing = |off: f64, delta: f64, (t0, t1): (f64, f64)| {
             let line = geom::Curve3::line(
-                Point3::new(2.0, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(delta, 0.0, 1.0)),
+                Point3::new(1.0 + off, 0.0, 0.0),
+                geom_core::UnitVec3::squared(Vec3::new(0.0, delta, 1.0)),
             );
             wall_crossing(
                 &y,
@@ -9694,15 +9695,16 @@ mod edge_span_tests {
                 &super::door_escalates,
             )
         };
-        let long = crossing(0.4 * band.escalate(), (-2.0, 2.0));
+        let gap = band.escalate();
+        let long = crossing(1.5 * gap, 0.4 * gap, (-2.0, 2.0));
         assert!(
-            matches!(long, Ok(SpanVerdict::NoInterior)),
-            "drifting past the band over [−2, 2], the roots are found outside it: {long:?}"
+            matches!(long, Ok(SpanVerdict::NoInterior | SpanVerdict::Miss)),
+            "drifting past the band over [−2, 2], no root is found: {long:?}"
         );
-        let far = crossing(0.5 * band.zero(), (1000.0, 1001.0));
+        let far = crossing(0.0, 0.5 * band.zero(), (1000.0, 1001.0));
         assert!(
-            matches!(far, Ok(SpanVerdict::Miss)),
-            "drifting inside the band over [1000, 1001], the line is apart: {far:?}"
+            matches!(far, Ok(SpanVerdict::LiesOn)),
+            "drifting inside the band over [1000, 1001], the line lies on the wall: {far:?}"
         );
     }
     /// **A root's distance from an end is metered at the carrier's speed
