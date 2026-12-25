@@ -247,11 +247,13 @@ pub fn in_cup(p: V3, w: [f64; 4], k: [f64; 4], h: f64, r: f64, t: f64) -> Option
     Some((deep <= t && foot <= h && foot >= 0.0 && deep <= p[2]) || (p[2] <= t && p[2] <= deep) || (p[2] <= t && deep <= t && foot <= h))
 }
 mod attack;
+mod cost;
 mod cups;
 mod survey;
 fn main() {
     match std::env::args().nth(1).unwrap_or_default().as_str() {
         "attack" => attack::main(),
+        "cost" => cost::main(),
         "cups" => cups::main(),
         "survey" => survey::main(),
         other => println!("no such probe: {other}"),

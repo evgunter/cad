@@ -47,8 +47,59 @@ fn section(what: &str, o: &[(f64, f64)], sides: &[usize], t: f64) -> Option<AtRe
     audit(what, &b, &f, t, None, Some(&member))
 }
 
+/// A needle, point down, over the sliver a leaning wall adds above the mouth:
+/// it stands `gap` over the mouth's plane at `x` thicknesses from the edge.
+fn needles() {
+    let lean = 3.0;
+    let o = [(0., 0.), (30., 0.), (30. + lean, 10.), (-lean, 10.)];
+    for t in [1.0, 2.0] {
+        for x in [0.5, 0.97, 1.0, 1.02, 1.2] {
+            for gap in [0.0, 0.02] {
+                let b = flatbar(&o, 40.);
+                let at = [(-lean + x * t) * 1e-3, (10. + gap * t) * 1e-3, 0.02];
+                // A slim four-sided pyramid, apex at `at`, base 20 mm above.
+                let w = 0.004;
+                let base = [[at[0] - w * 0.1, 0.030, at[2] - w], [at[0] + 1.9 * w, 0.030, at[2] - w], [at[0] + 1.9 * w, 0.030, at[2] + w], [at[0] - w * 0.1, 0.030, at[2] + w]];
+                let what = format!("needle at {x}t gap {gap}t");
+                let mut turned = base; turned.reverse();
+                let n = quiet(|| topo::test_support::meeting::posed_pyramid(&base, at, &Pose::rest(), tol()))
+                    .or_else(|_| quiet(|| topo::test_support::meeting::posed_pyramid(&turned, at, &Pose::rest(), tol())));
+                let n = match n { Ok(n) => n, Err(e) => { println!("NOBODY {what} {e}"); continue } };
+                let u = match quiet(|| topo::union(&b, &n, tol())) { Ok(Ok(u)) => u, Ok(Err(e)) => { println!("NOBODY {what} {e}"); continue } Err(e) => { println!("NOBODY {what} {e}"); continue } };
+                let Some(u) = u.body() else { continue };
+                let f = on_plane(&u.body, [0., 10., 0.], [0., 1., 0.]);
+                audit(&format!("{what} solids {}", u.body.solids().count()), &u.body, &f, t, None, None);
+            }
+        }
+    }
+}
+
+/// A plate with a neck between two notches, whose far ends lean in by more:
+/// the opened face goes into the cavity by the far ends' depth, so the gates
+/// read the neck's sides only up to there.
+fn necks() {
+    for (far, near) in [(0.0, 0.3), (1.2, 0.3), (1.2, 0.05), (1.2, -0.05), (3.0, 0.1), (3.0, -0.1)] {
+        let (h, half) = (8.0, 2.0);
+        let Some(plate) = frustum([40., 40., 20., 20.], [-far, -far, 0., 0.], h) else { println!("NOBODY neck"); continue };
+        // each notch: |x| < 6, from y = half + lean to beyond, its back leaning by `near`
+        let notch = |side: f64| {
+            let b = posed_box("notch", [(-0.006, 0.006), (-0.1, 0.1), (0.0, 0.08)],
+                &Pose::turn("back", [1., 0., 0.], -side * (std::f64::consts::FRAC_PI_2 - side * 0.0) + side * (near as f64).atan(), [0., side * half * 1e-3, h * 1e-3]), tol());
+            b
+        };
+        let cut = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| quiet(|| topo::subtract(a, b, tol())).ok().and_then(|r| r.ok()).and_then(|r| r.body().map(|b| redo(&b.body)));
+        let Some(b) = cut(&plate, &notch(1.)).and_then(|b| cut(&b, &notch(-1.))) else { println!("NOBODY neck {far} {near}"); continue };
+        let f = on_plane(&b, [0., 0., h], [0., 0., 1.]);
+        println!("neck far {far} near {near}: vol {:.2} faces {} mouth {}", volume(&b), b.faces().count(), f.len());
+        for t in [1.0, 1.7, 1.85, 1.95, 1.99, 2.05, 2.2, 2.6] {
+            audit(&format!("neck far {far} near {near}"), &b, &f, t, None, None);
+        }
+    }
+}
+
 pub fn main() {
     std::panic::set_hook(Box::new(|_| {}));
+    match std::env::args().nth(2).as_deref() { Some("needles") => return needles(), Some("necks") => return necks(), _ => {} }
     // Sanity: the oracle agrees on plain leaning walls.
     section("lean in", &[(0., 0.), (30., 0.), (20., 40.), (10., 40.)], &[2], 2.0);
     section("lean out", &[(10., 0.), (20., 0.), (30., 40.), (0., 40.)], &[2], 2.0);
