@@ -10066,7 +10066,7 @@ pub(crate) fn tier3_local_checks_marked<
     let mut unflattened: Vec<FaceKey> = Vec::new();
     for region in &mut regions {
         entered.keep(region.take_entered());
-        if let (Some(&face), Some(cover)) = (region.members.first(), region.cover()) {
+        if let (Some(&face), Some(cover)) = (region.members.first(), region.census()) {
             errors.extend(census_finding(face, cover));
         }
     }

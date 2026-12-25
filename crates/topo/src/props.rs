@@ -7157,7 +7157,7 @@ impl<T: Decide> ReadRegion<T> {
     }
 
     /// The region's cover census, where one was read.
-    pub(crate) fn cover(&self) -> Option<&Result<geom_brep::props::SeamCover, PropsError>> {
+    pub(crate) fn census(&self) -> Option<&Result<geom_brep::props::SeamCover, PropsError>> {
         match &self.read {
             RegionRead::Sphere { cover, .. } | RegionRead::Torus { cover, .. } => cover.as_ref(),
             RegionRead::Corrupt(_) | RegionRead::Unread => None,

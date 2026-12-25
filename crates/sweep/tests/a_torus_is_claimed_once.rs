@@ -102,6 +102,8 @@ fn volume(what: &str, body: &Body<f64>, tol: Tol) -> f64 {
 /// What the door that validates nothing before it measures refuses.
 fn at_the_door(body: &Body<f64>, tol: Tol) -> PropsError {
     let to = topo::test_support::pinned_resolution(tol);
+    // Raw door: the bodies are ones that tier 3 refuses by their torus
+    // region's census (SeamRegionOvercovered) or bits (SeamRegionSensesDisagree).
     match topo::test_support::measure_unvalidated(body, tol, to) {
         Err(topo::MassPropsError::Face { source, .. }) => source,
         other => panic!("{other:?}"),
