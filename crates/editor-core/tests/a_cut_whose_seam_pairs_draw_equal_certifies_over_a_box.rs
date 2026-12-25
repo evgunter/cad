@@ -35,8 +35,18 @@ const fn s(x: f64) -> C {
     (x, true)
 }
 
-/// `sketch` extruded 1 m, less a slab over its lower half.
-fn cut(sketch: LoopProgram<Formula>, half: f64) -> ProfileDoc {
+/// A corner's coordinate with `s` taken from it.
+fn less(x: f64) -> Formula {
+    let s = Formula::named(VarName::from_static("s"), Dimension::Length);
+    Formula::sub(len(x), s).unwrap()
+}
+
+fn walls<const N: usize>(corners: [(C, C); N]) -> LoopProgram<Formula> {
+    LoopProgram::polygon_expr(corners.map(|(x, y)| [at(x), at(y)]))
+}
+
+/// `loops` extruded 1 m, less a slab over the lower half.
+fn cut(loops: Vec<LoopProgram<Formula>>, half: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("s"),
@@ -47,9 +57,9 @@ fn cut(sketch: LoopProgram<Formula>, half: f64) -> ProfileDoc {
             distribution: Some(uniform(half)),
         }),
     });
-    let slab_of = |r: &mut Recorder, sketch, height| {
+    let slab_of = |r: &mut Recorder, loops, height| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![sketch],
+            loops,
             ids: Vec::new(),
             on: None,
         }));
@@ -59,10 +69,10 @@ fn cut(sketch: LoopProgram<Formula>, half: f64) -> ProfileDoc {
             slide: editor_core::straight(),
         })
     };
-    let body = slab_of(&mut r, sketch, 1.0);
+    let body = slab_of(&mut r, loops, 1.0);
     let wide = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let slab = LoopProgram::polygon_expr(wide.map(|(x, y)| [len(x), len(y)]));
-    let slab = slab_of(&mut r, slab, 0.5);
+    let slab = slab_of(&mut r, vec![slab], 0.5);
     let origin = editor_core::Frame::translation([0.0, 0.0, 0.0]);
     let slab = r.against(body, slab, &origin);
     r.insert(Node::Subtract {
@@ -93,13 +103,158 @@ fn filleted() -> LoopProgram<Formula> {
     ])
 }
 
+/// Sketches with walls that draw equal or level where `s = 0`.
+fn level() -> Vec<(&'static str, Vec<LoopProgram<Formula>>)> {
+    let ell = |x: f64, xs: bool, ys: bool| {
+        walls([
+            (k(0.0), k(0.0)),
+            (k(2.0), k(0.0)),
+            (k(2.0), (1.0, ys)),
+            ((x, xs), (1.0, ys)),
+            ((x, xs), k(2.0)),
+            (k(0.0), k(2.0)),
+        ])
+    };
+    // Mirrored about `x = 0`, the left side's corners moving the other way.
+    let mirrored = |right: &[(C, f64)]| {
+        let left = right.iter().rev().map(|&((x, moves), y)| {
+            let x = if moves { less(-x) } else { len(-x) };
+            [x, len(y)]
+        });
+        let corners: Vec<_> = right
+            .iter()
+            .map(|&(x, y)| [at(x), len(y)])
+            .chain(left)
+            .collect();
+        LoopProgram::polygon_expr(corners)
+    };
+    let square = walls([
+        (k(0.0), k(0.0)),
+        (k(3.0), k(0.0)),
+        (k(3.0), k(3.0)),
+        (k(0.0), k(3.0)),
+    ]);
+    vec![
+        ("an L by its wall", vec![ell(1.0, true, false)]),
+        ("an L by its shelf", vec![ell(1.0, false, true)]),
+        ("an L by both", vec![ell(1.0, true, true)]),
+        (
+            "an L turned by the 3-4-5 angle",
+            vec![walls([
+                (k(0.0), k(0.0)),
+                (k(1.6), k(1.2)),
+                (k(1.0), k(2.0)),
+                (s(0.2), k(1.4)),
+                (s(-0.4), k(2.2)),
+                (k(-1.2), k(1.6)),
+            ])],
+        ),
+        (
+            "a T by its stem's width",
+            vec![mirrored(&[
+                (s(0.5), 0.0),
+                (s(0.5), 1.0),
+                (k(1.5), 1.0),
+                (k(1.5), 2.0),
+            ])],
+        ),
+        (
+            "a T by its stem's place",
+            vec![walls([
+                (s(-0.5), k(0.0)),
+                (s(0.5), k(0.0)),
+                (s(0.5), k(1.0)),
+                (k(1.5), k(1.0)),
+                (k(1.5), k(2.0)),
+                (k(-1.5), k(2.0)),
+                (k(-1.5), k(1.0)),
+                (s(-0.5), k(1.0)),
+            ])],
+        ),
+        (
+            "a U by its slot's width",
+            vec![mirrored(&[
+                (k(1.5), 0.0),
+                (k(1.5), 2.0),
+                (s(0.5), 2.0),
+                (s(0.5), 1.0),
+            ])],
+        ),
+        (
+            "a U by its slot's depth",
+            vec![walls([
+                (k(0.0), k(0.0)),
+                (k(3.0), k(0.0)),
+                (k(3.0), k(2.0)),
+                (k(2.0), k(2.0)),
+                (k(2.0), s(1.0)),
+                (k(1.0), s(1.0)),
+                (k(1.0), k(2.0)),
+                (k(0.0), k(2.0)),
+            ])],
+        ),
+        (
+            "a step of two treads",
+            vec![walls([
+                (k(0.0), k(0.0)),
+                (k(3.0), k(0.0)),
+                (k(3.0), k(1.0)),
+                (s(2.0), k(1.0)),
+                (s(2.0), k(2.0)),
+                (k(1.0), k(2.0)),
+                (k(1.0), k(3.0)),
+                (k(0.0), k(3.0)),
+            ])],
+        ),
+        (
+            "a cross by its arm's width",
+            vec![mirrored(&[
+                (s(0.5), -2.0),
+                (s(0.5), -0.5),
+                (k(2.0), -0.5),
+                (k(2.0), 0.5),
+                (s(0.5), 0.5),
+                (s(0.5), 2.0),
+            ])],
+        ),
+        (
+            "a C with level lips",
+            vec![walls([
+                (k(0.0), k(0.0)),
+                (k(2.0), k(0.0)),
+                (k(2.0), k(1.0)),
+                (k(1.0), k(1.0)),
+                (k(1.0), k(1.5)),
+                (s(2.0), k(1.5)),
+                (s(2.0), k(2.0)),
+                (k(0.0), k(2.0)),
+            ])],
+        ),
+        (
+            "a square hole by one side",
+            vec![
+                square,
+                walls([
+                    (k(1.0), k(1.0)),
+                    (s(2.0), k(1.0)),
+                    (s(2.0), k(2.0)),
+                    (k(1.0), k(2.0)),
+                ]),
+            ],
+        ),
+    ]
+}
+
 /// **Each certifies in one leaf.** Red with the order of a mutual round's
-/// pairs on the record: every leaf is refused as a flip of
+/// pairs on the record: each is refused as a flip of
 /// `topo::GermJoinRead::Nearest`.
 #[test]
 fn a_cut_whose_seam_pairs_draw_equal_certifies_whole() {
-    for (name, sketch, half) in [("an L with its inner corner round", filleted(), 1e-5)] {
-        let doc = cut(sketch, half);
+    let round = ("an L with its inner corner round", vec![filleted()]);
+    let all = core::iter::once((round, 1e-5)).chain(level().into_iter().map(|l| (l, 1e-3)));
+    let mut open = Vec::new();
+    for ((name, loops), half) in all {
+        let doc = cut(loops, half);
         let v = drive(
             &doc,
             &analyzed_box(&doc, &AnalysisPolicy::default()),
@@ -116,10 +271,9 @@ fn a_cut_whose_seam_pairs_draw_equal_certifies_whole() {
             .iter()
             .map(|l| format!("{:?}", l.reason).chars().take(300).collect())
             .collect();
-        assert_eq!(
-            (v.certified().len(), refused),
-            (1, Vec::new()),
-            "{name}, ±{half:e}: the leaves that certify, and why the others do not"
-        );
+        if (v.certified().len(), refused.len()) != (1, 0) {
+            open.push((name, half, v.receipt(), refused));
+        }
     }
+    assert!(open.is_empty(), "not whole in one leaf: {open:#?}");
 }

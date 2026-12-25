@@ -9,7 +9,7 @@ cost: H
 ---
 
 
-**The document.** The L of `mutual-germ-pairs-are-ordered-by-chord-though-any-order-builds-the-same-join`, its corner fixed
+**The document.** The L of `a-cut-of-an-l-whose-walls-draw-equal-flips-the-order-of-the-joins-pairs`, its corner fixed
 and its fillet's radius `0.2 + s`, extruded 1 m and cut by a slab. One evaluation at `Sym<Interval>`:
 
 | `s` | ends | peak |

@@ -23,8 +23,7 @@ use sweep::test_support::finished;
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::test_support as fixtures;
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanOp, BooleanResult, LoopKey, VertexKey,
-    join_segments_in_order,
+    AtRestBody, Body, BooleanOp, BooleanResult, LoopKey, VertexKey, join_segments_in_order,
 };
 
 fn tol() -> Tol {
@@ -80,12 +79,7 @@ fn shape(result: &topo::BooleanBody<f64>) -> Shape {
 
 /// `a op b` built with its segments in each order, `segments` of them.
 #[track_caller]
-fn one_body(
-    (op, segments): (BooleanOp, usize),
-    a: &AtRestBody<f64>,
-    b: &AtRestBody<f64>,
-    run: fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>,
-) {
+fn one_body((op, segments): (BooleanOp, usize), a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
     let (_, sites) = fixtures::boolean_segment_sites(op, a, b, tol())
         .unwrap()
         .unwrap();
@@ -96,7 +90,11 @@ fn one_body(
         let back: Vec<usize> = forward.iter().rev().copied().collect();
         for order in [forward, back] {
             join_segments_in_order(Some(order.clone()));
-            let built = run(a, b, tol());
+            let built = match op {
+                BooleanOp::Union => topo::union(a, b, tol()),
+                BooleanOp::Intersect => topo::intersect(a, b, tol()),
+                BooleanOp::Subtract => topo::subtract(a, b, tol()),
+            };
             join_segments_in_order(None);
             let Ok(BooleanResult::Body(built)) = built else {
                 panic!("{order:?}: {built:?}");
@@ -151,7 +149,7 @@ fn three_wedges_on_a_slabs_top_are_one_body_in_every_order() {
         &[(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)],
         (-1.0, 3.0),
     );
-    one_body((BooleanOp::Union, 9), &lumps, &slab, topo::union);
+    one_body((BooleanOp::Union, 9), &lumps, &slab);
 }
 
 /// The holed block and the cube of
@@ -170,7 +168,7 @@ fn an_island_pinched_to_its_ring_is_one_body_in_every_order() {
         [-2.0, -2.0, 0.0],
     );
     let cube = finished("the cube", cube, tol());
-    one_body((BooleanOp::Union, 13), &block, &cube, topo::union);
+    one_body((BooleanOp::Union, 13), &block, &cube);
 }
 
 /// The bar of `a_thin_plug_met_with_its_pipe_is_the_plug`, aslant: a triangle
@@ -195,5 +193,5 @@ fn a_thin_plug_is_one_body_in_every_order() {
     let triangle = [(x, y), far, (far.0 - 0.8 * w, far.1 + 0.6 * w)];
     let bar = fixtures::prism_z::<f64>(&triangle, 0.5, 1.5, tol()).body;
     let bar = finished("the bar", bar, tol());
-    one_body((BooleanOp::Intersect, 3), &bar, &pipe, topo::intersect);
+    one_body((BooleanOp::Intersect, 3), &bar, &pipe);
 }

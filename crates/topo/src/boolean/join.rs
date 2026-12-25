@@ -7251,7 +7251,9 @@ mod folded_run_rows {
     use super::super::{
         BooleanDecision, BooleanError, BooleanReduction, Operand, PierceRingRecord, SlitFaceGap,
     };
-    use super::{RingClosure, RoleLane, Twins, choose_roles, over};
+    use super::{
+        RingClosure, RoleLane, SolidJoin, Twins, choose_roles, on_one_segment, over, ring_order,
+    };
     use crate::chord_join::SegmentCurve;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use crate::null::NewVertexSide;

@@ -2,7 +2,8 @@
 id: a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord
 kind: issue
 title: The boolean's surgery refuses some orders of its joins: three readings of a ring depend on which segment closes it, and only joining the shortest first hides it
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-12-25
 priority: P1
 cost: H
@@ -10,7 +11,7 @@ cost: H
 
 
 Traced on main `79691bf322` at `f64`, default ε, with a throwaway hook that joins the segments in a given order. It is what stops
-`mutual-germ-pairs-are-ordered-by-chord-though-any-order-builds-the-same-join`.
+`a-cut-of-an-l-whose-walls-draw-equal-flips-the-order-of-the-joins-pairs`.
 
 ## The three bodies, by the order of their joins
 
@@ -48,7 +49,7 @@ had another order, of ten drawn, that builds. Moving the third wedge of body 1 f
 So this costs users the certificate of
 `mutual-germ-pairs-…`, and not, as far as seen, a body.
 
-## The cure, tried in the throwaway tree and not built
+## The cure, as first tried
 
 - `ring_order` takes `RingHeld` as `best_arc` does. `Separates` still refuses. Body 2 then builds in every order drawn.
 - A run goes back along its chord where its corners lie on the chord's **line**. With both, bodies 1 and 2 build in all 500
@@ -62,3 +63,14 @@ reads which side holds the outer loop. No other caller of `ChordJoiner` was foun
 
 **Done when** the three bodies build one body in every order of their joins, with a row that draws the orders; nothing that `Separates`
 builds; and the all-mutual round of the row above is asked no order.
+
+## Closed (2026-12-25)
+
+- **`ring_order` takes `RingHeld`.** On a ring the winding has said the order, and a held half does not contradict it. A ring that lands
+  away from its partner is refused at the join that put it there (`SolidJoin::keeps_together`).
+- **A run lies on one segment** where some two of its points hold the rest between them, its chord's ends being two of the points
+  (`join::on_one_segment`).
+- **An island's paths aim at each edge in turn**, its closing chord first, as one question (`RingPathRead::Winds`).
+
+Bodies 1 and 2 build one body in 700 and 900 drawn orders, body 3 in all 6. `crates/sweep/tests/a_join_builds_one_body_in_every_order.rs` holds
+the three over every rotation of the list, both ways. **Left**: `a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments`.
