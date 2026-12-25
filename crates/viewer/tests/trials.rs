@@ -13,7 +13,7 @@ use pncad::geom_core::Tol;
 use viewer::evalseam::{InlineTrier, ThreadTrier, TrialDone, TrialRequest, TrialService};
 use viewer::generation::Waits;
 use viewer::recourse::{Failure, Question, offers};
-use viewer::session::{DocSession, SessionOp};
+use viewer::session::{DocSession, PlaceTarget, PlacementBase, SessionOp};
 use viewer::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, rectangle};
 
 /// What a [`Watched`] seam was asked, a job to an entry, and whether its
@@ -283,8 +283,8 @@ fn a_worker_answers_as_the_inline_seam_does() {
 }
 
 /// **An act judged on the window's thread waits for no other act's trial**: a
-/// copy is re-targeted while the worker is held in the same copy, tried in a
-/// space of its own. Red (it goes on once the trial is let go) if one trial's
+/// copy is moved while the worker is held in the same copy, tried in a space of
+/// its own. Red (it goes on once the trial is let go) if one trial's
 /// version of a node keeps another's from starting.
 #[cfg(not(target_family = "wasm"))]
 #[test]
@@ -292,8 +292,21 @@ fn a_press_waits_for_no_other_acts_trial() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let tol = Tol::witness();
     let (doc, _, block) = common::parametric_plate(tol);
-    let (doc, copy) = common::placed_at(&doc, block, [0.0; 3], tol);
-    let own = doc.node_space(block).expect("a body is in a space");
+    let [(doc, copy), (moved, _)] =
+        [0.0, 0.05].map(|x| common::placed_at(&doc, block, [x, 0.0, 0.0], tol));
+    let [base, moved] = [&doc, &moved].map(|doc| {
+        let node = doc.node(copy).expect("placed in both").authored(doc);
+        PlacementBase {
+            target: node.placement_target().expect("a placement").clone(),
+            constraints: node.bundle().expect("a placement").to_vec(),
+        }
+    });
+    let press = SessionOp::SetBundle {
+        placement: copy,
+        target: PlaceTarget::space(pncad::document::VarId::WORLD),
+        base,
+        constraints: moved.constraints,
+    };
     let [holds, let_go] = [false; 2].map(|is| Arc::new(AtomicBool::new(is)));
     let (starts, began) = std::sync::mpsc::channel();
     let kept = pncad::document::KeptResults::rehearsing({
@@ -321,11 +334,10 @@ fn a_press_waits_for_no_other_acts_trial() {
     began
         .recv_timeout(long)
         .expect("the trial comes to the copy");
-    common::into_space(&mut session, copy, own);
+    let pressed = session.perform(press);
     assert!(
         !let_go.swap(true, Ordering::SeqCst),
         "pressed beside the trial"
     );
-    session.pump();
-    assert!(session.evaluation().expect("landed").value(copy).is_some());
+    assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
 }

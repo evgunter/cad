@@ -267,9 +267,10 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   whatever was held.
 - **What is kept is the last three committed runs' states** (two in a
   browser's page), **and one version more of each node**, and nothing is
-  weighed. What the last few trials used stays beside them until a later run
-  has ended. So a drag leaves nothing behind it, and an undo runs nothing, nor
-  does the one after it. The rule is written once (`src/eval/kept.rs`).
+  weighed. What trials used stays beside them until a run of the document
+  that began after them has ended. So a drag leaves nothing behind it, and an
+  undo runs nothing, nor does the one after it. The rule is written once
+  (`src/eval/kept.rs`).
 - **A refusal is kept as an answer is**, but for a family's own: its members
   are kept each, and what refuses the family is asked again.
 - **What can serve no other run is not kept**: that a part was not found, or

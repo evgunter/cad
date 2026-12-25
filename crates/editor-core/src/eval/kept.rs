@@ -38,9 +38,10 @@
 //! and its versions of a node are not counted, so that neither a run of the
 //! document nor another trial waits for one that it did not ask for. Whoever
 //! runs trials bounds them: a run is over only once its steps are, stopped or
-//! not, so a thread that runs trials has one at a time. What the last trials used stays ([`TRIED`] of
-//! them) until a run that began after them has come to its own end: until
-//! then the act can be pressed.
+//! not, so a thread that runs trials has one at a time. What trials used stays
+//! until a run of the document that began after them has come to its own end,
+//! and goes then, all of it: until then any of the acts can be pressed, however
+//! many a window offers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -55,10 +56,6 @@ const AT_ONCE: usize = 2;
 /// browser's page, which has 4 GB of addresses at the most and ends where
 /// the browser gives it no more.
 const BEFORE: usize = if cfg!(target_family = "wasm") { 1 } else { 2 };
-
-/// How many trials are held beside the states: a window tries several acts on
-/// one state, and any of them may be pressed.
-const TRIED: usize = if cfg!(target_family = "wasm") { 2 } else { 4 };
 
 /// **Whether a run is of a state that a person can go back to**: what a
 /// store of results holds on to ([`super::KeptResults`]).
@@ -122,8 +119,9 @@ struct Store<N, K, V> {
     /// committed one that came to its own end and stays.
     going: BTreeMap<u64, BTreeSet<u64>>,
     states: BTreeMap<u64, BTreeSet<u64>>,
-    /// The versions that each trial has used that is over and stays.
-    tried: BTreeMap<u64, BTreeSet<u64>>,
+    /// The versions that trials used that are over, each with the last one,
+    /// until a run of the document that began after it has ended.
+    tried: BTreeMap<u64, u64>,
 }
 
 /// **The results of one document's nodes** (module docs): a handle, whose
@@ -245,14 +243,12 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
     /// may be pressed yet.
     fn over(&mut self, at: u64, state: RunOf) {
         let used = self.going.remove(&at);
-        if let Some(used) = used.filter(|_| state == RunOf::Trial) {
-            self.tried.insert(at, used);
+        for id in used.filter(|_| state == RunOf::Trial).into_iter().flatten() {
+            let last = self.tried.entry(id).or_insert(at);
+            *last = at.max(*last);
         }
         let ended = self.ended;
-        self.tried.retain(|&at, _| at > ended);
-        while self.tried.len() > TRIED {
-            self.tried.pop_first();
-        }
+        self.tried.retain(|_, &mut last| last > ended);
     }
 
     /// `node`'s result under `key` held or being worked out, for the run
@@ -291,22 +287,22 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
             tried,
             ..
         } = self;
-        let of_a_state = |version: &Version<K, V>| {
-            let mut runs = states.values().chain(going.values()).chain(tried.values());
-            runs.any(|used| used.contains(&version.id))
+        let stays = |version: &Version<K, V>| {
+            let mut runs = states.values().chain(going.values());
+            tried.contains_key(&version.id) || runs.any(|used| used.contains(&version.id))
         };
         let mut gone = Vec::new();
         for node in nodes.values_mut() {
             let beside = (node.held.iter())
-                .filter(|version| version.used >= Some(*ended) && !of_a_state(version))
+                .filter(|version| version.used >= Some(*ended) && !stays(version))
                 .map(|version| (version.used, version.id))
                 .max();
             node.held.retain(|version| {
-                let stays = of_a_state(version) || beside == Some((version.used, version.id));
-                if !stays {
+                let held = stays(version) || beside == Some((version.used, version.id));
+                if !held {
                     gone.push(Arc::clone(&version.value));
                 }
-                stays
+                held
             });
         }
         nodes.retain(|_, node| !node.held.is_empty() || !node.working.is_empty());
@@ -774,7 +770,7 @@ mod kept_tests {
     #[test]
     fn a_tried_act_is_pressed_for_nothing_and_a_trial_moves_nothing() {
         let shown = u32::try_from(BEFORE).unwrap();
-        let tried: Vec<u32> = (100..).take(TRIED).collect();
+        let tried: Vec<u32> = (100..150).collect();
         for pressed in tried.iter().copied().map(Some).chain([None]) {
             let kept = Results::default();
             for key in 0..=shown {
@@ -811,18 +807,23 @@ mod kept_tests {
         assert!(!makes(&press, "cut", 1));
     }
 
-    /// **Trials beside one state are bounded by their number**, and all go
-    /// once a run that began after them has ended.
+    /// **What trials left goes with the state that they were tried on**, all of
+    /// it, once a run that began after them has ended: a drag's step too, and
+    /// one that a trial was at work beside. Red if any of it is held longer.
     #[test]
-    fn trials_are_bounded_by_their_number() {
+    fn what_trials_left_goes_as_the_next_run_ends() {
         let kept = Results::default();
         assert!(whole(&kept, RunOf::Committed, 0));
-        for key in 1..50 {
-            assert!(whole(&kept, RunOf::Trial, key));
-            assert!(kept.held() <= 1 + TRIED);
+        for round in 0..3 {
+            for key in 1..50 {
+                assert!(whole(&kept, RunOf::Trial, 100 * round + key));
+            }
+            let beside = kept.run(RunOf::Trial);
+            assert!(makes(&beside, "cut", 100 * round + 50));
+            assert!(whole(&kept, RunOf::Preview, 1000 + round));
+            drop(beside);
+            assert_eq!(kept.held(), 2, "the state and one version more");
         }
-        assert!(whole(&kept, RunOf::Preview, 100));
-        assert_eq!(kept.held(), 2);
     }
 
     /// **A trial holds up nobody that did not ask for its version, and waits

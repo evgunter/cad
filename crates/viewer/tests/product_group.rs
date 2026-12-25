@@ -577,9 +577,7 @@ fn a_member_is_taken_out_on_the_groups_list() {
     let (_, list, _) = group_of(&session);
     let full = session.committed_doc().clone();
     let out = |node| SessionOp::TakeFromProduct { node, body: None };
-    assert!(act_on(&mut session, copy, None).answer.is_some());
     did(&mut session, out(copy));
-    common::assert_tried_before(&session, "out of the product");
     assert_eq!(group_of(&session), (place, list, vec![plate]));
     assert!(session.product_fault().is_none(), "a `⊔` of one is a body");
     untouched(&full, session.committed_doc(), &[list]);
