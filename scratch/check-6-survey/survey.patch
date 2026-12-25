@@ -1,0 +1,114 @@
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index ddb452242f7..1fd6dafc0a4 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -9956,6 +9956,7 @@ pub(crate) fn tier3_local_checks_marked<
+     // reads, and one whose loops do not flatten is kept in `unflattened`
+     // and refused there unshown, as a spline face with a collapsed side
+     // whose loops do not flatten is.
++    let mut zz_rows: Vec<String> = Vec::new();
+     let mut flattened: SecondaryMap<FaceKey, FlatLoops<T>> = SecondaryMap::new();
+     let mut unflattened: Vec<FaceKey> = Vec::new();
+     for region in &regions {
+@@ -10010,7 +10011,11 @@ pub(crate) fn tier3_local_checks_marked<
+         // its whole boundary's chart Green form, rings included, as its
+         // flux does, each loop that bounds area.
+         let sheet = matches!(surface, Surface::Spindle { .. });
++        let zz_edges: Vec<String> = body.proven_face(face_key).area_loops().map(|a| a.cycles().map(|(lp, _)| format!("{}", crate::props::loop_edges(lp.cycle_loop()).map_or(0, |(e, _)| e.len()))).collect()).unwrap_or_default();
++        let zz_key = format!("{:x}", { use core::hash::{Hash, Hasher}; let mut h = std::hash::DefaultHasher::new(); format!("{surface:?} {:?} {:?}", face.sense, body.proven_face(face_key).area_loops().map(|a| a.cycles().map(|(lp, _)| format!("{:?}", crate::props::loop_edges(lp.cycle_loop()).map(|x| x.0).map_err(|_| ()))).collect::<Vec<_>>()).map_err(|_| ())).hash(&mut h); h.finish() });
++        let mut zz = |cause: String| zz_rows.push(format!("{:?}\t{}\t{zz_key}\t{cause}", surface.kind(), zz_edges.join("+")));
+         let Ok(full) = flatten_area(body, face_key) else {
++            zz("UNREAD unflattened".into());
+             if sheet {
+                 unflattened.push(face_key);
+             }
+@@ -10026,6 +10031,7 @@ pub(crate) fn tier3_local_checks_marked<
+             .map(|(_, cycle)| crate::props::image_with_tips(body, cycle))
+             .collect::<Result<(FlatLoops<T>, Vec<Vec<geom_core::Point3<T>>>), _>>()
+         else {
++            zz("UNREAD image tips".into());
+             continue; // derivation exempt (posture above)
+         };
+         let held: Vec<geom_core::Point3<T>> = held.into_iter().flatten().collect();
+@@ -10047,18 +10053,21 @@ pub(crate) fn tier3_local_checks_marked<
+         // against the bit. A refusal or escalation of the lane leaves
+         // the face exempt, as a closed form's does (the posture above;
+         // the arm is outside `escalation-discards.sh`'s shape).
++        let mut zz_lane = String::new();
+         let mut lane_side = || {
++            zz_lane = "whole sphere".into();
+             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
+                 return None;
+             }
++            zz_lane = "no lane at this scalar".into();
+             let lane = <T as crate::props::AtRestPolicy>::quad_lane()?;
+             let side = entered.side(face_key, |body| {
+                 crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band)
+             });
+             match side {
+                 Ok(geom_brep::props::MaterialSign::Encoded(side)) => Some(side),
+-                Ok(geom_brep::props::MaterialSign::Unencoded) => None,
+-                Err(_) => None,
++                Ok(geom_brep::props::MaterialSign::Unencoded) => { zz_lane = "lane Unencoded".into(); None }
++                Err(e) => { zz_lane = format!("lane {}", format!("{e:?}").chars().take(150).collect::<String>()); None }
+             }
+         };
+         if matches!(surface, Surface::Sphere { .. } | Surface::Cone { .. }) {
+@@ -10066,6 +10075,7 @@ pub(crate) fn tier3_local_checks_marked<
+         }
+         match side {
+             Ok(geom_brep::props::MaterialSign::Encoded(side)) => {
++                zz("read closed form".into());
+                 // Two exact ±1s: the derived side is definite by
+                 // construction, the sense bit is stored — a discrete
+                 // comparison, no scalar, no band.
+@@ -10080,12 +10090,17 @@ pub(crate) fn tier3_local_checks_marked<
+             Ok(geom_brep::props::MaterialSign::Unencoded) => {
+                 let Some(region) = regions.iter_mut().find(|r| r.members.contains(&face_key))
+                 else {
++                    zz("UNREAD Unencoded, no region".into());
+                     continue; // derivation exempt (posture above)
+                 };
+-                let region = match region.side(band) {
++                let zz_n = region.members.len();
++                let zz_r = region.side(band);
++                let zz_w = match &zz_r { Some(geom_brep::props::MaterialSign::Encoded(_)) => "encodes", Some(_) => "Unencoded", None => "refused" };
++                let region = match zz_r {
+                     Some(geom_brep::props::MaterialSign::Encoded(side)) => Some(side),
+                     _ => lane_side(),
+                 };
++                zz(if region.is_some() { format!("read region of {} {zz_w}", if zz_n == 1 { "1" } else { "many" }) } else { format!("UNREAD Unencoded, region of {} {zz_w}, {zz_lane}", if zz_n == 1 { "1" } else { "many" }) });
+                 if let Some(side) = region
+                     && (side == Sign::Positive) != face.sense.same_sense()
+                 {
+@@ -10102,8 +10117,11 @@ pub(crate) fn tier3_local_checks_marked<
+             // as `VolumeUncomputable { source }`, a report an error
+             // pushed here would pre-empt, check 7 being gated on
+             // `errors.is_empty()`.
+-            Err(_) => {
+-                if let Some(side) = lane_side()
++            Err(zz_e) => {
++                let zz_s = lane_side();
++                let zz_e: String = format!("{zz_e:?}").chars().take(110).collect();
++                zz(if zz_s.is_some() { format!("read lane after {zz_e}") } else { format!("UNREAD closed form {zz_e} / {zz_lane}") });
++                if let Some(side) = zz_s
+                     && (side == Sign::Positive) != face.sense.same_sense()
+                 {
+                     errors.push(ValidationError::CurvedSenseInverted { face: face_key });
+@@ -10727,6 +10745,16 @@ pub(crate) fn tier3_local_checks_marked<
+     // ------------------------------------------------------------------
+     errors.extend(mergeable_at_rest_errors(body, band, tol));
+ 
++    if let Some(dir) = std::env::var_os("ZZ_SURVEY") {
++        use std::io::Write;
++        let names: std::collections::BTreeSet<String> = errors.iter().map(|e| format!("{e:?}").split([' ', '{', '(']).next().unwrap_or("").to_owned()).collect();
++        let test = std::env::args().skip(1).find(|a| a.contains("::")).unwrap_or_default();
++        let verdict = if names.is_empty() { "SOUND".to_owned() } else { names.into_iter().collect::<Vec<_>>().join(",") };
++        let scalar = core::any::type_name::<T>();
++        let text: String = zz_rows.iter().map(|r| format!("{test}\t{scalar}\t{r}\t{verdict}\n")).collect();
++        let path = std::path::Path::new(&dir).join(format!("{}.tsv", std::process::id()));
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let _ = f.write_all(text.as_bytes()); }
++    }
+     (errors, certificate)
+ }
+ 
