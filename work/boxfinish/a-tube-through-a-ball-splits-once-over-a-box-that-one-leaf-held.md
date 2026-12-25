@@ -13,7 +13,7 @@ less a tube along `z`, 1 long and centred on the ball: outside `x` in [-0.09,
 0.15 + s], `y` in [-0.05, 0.17], and its bore `x` in [-0.03, 0.09], `y` in
 [0, 0.12]. `s = 0 ± 1e-6`, default ε.
 
-- With PR 11156 and what follows it on main at 838908d89d (fd698a7933) the
+- With PR 11156 and what follows it on main at fd87bd8bc9 (fd698a7933) the
   box certifies in one leaf.
 - With main at b523ed19dc (9571a4323a) the whole box leaves one reading open,
   `geom_brep::SpanRead::EndChord` over [0, 1.08e-9], and it certifies in two.
