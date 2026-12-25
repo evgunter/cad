@@ -1776,6 +1776,10 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// The upright twin of a leaned extrusion and of the planes that cut it:
+/// the oracle of a cut's volume, for the suites that cut a leaned body.
+pub mod shear;
+
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,
 /// so a row can derive a revolved volume delta by hand as

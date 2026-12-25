@@ -1271,8 +1271,8 @@ pub(crate) fn corrupt_face(face: FaceKey) -> JoinError {
 /// Where the section table reads a wall's pose, and how far `face`
 /// reaches from there, measured from the base vertex `at`'s point off
 /// the face's cover: on a cone the [`geom_brep::Reach::Face`] the cone
-/// lane reads ([`crate::cover::cone_face_reach`]), on a cylinder the
-/// [`WallReach`] the plane×cylinder arm reads, on a torus its farthest
+/// lane reads ([`crate::cover::cone_face_reach`]), on a cylinder of
+/// either section the [`WallReach`] the plane×cylinder arms read, on a torus its farthest
 /// distance. A sphere's lane reads none. `within` is a second face's
 /// cover the consumed region also lies in: the partner wall face's,
 /// where `face` is the plane the boolean cuts it with.
@@ -1286,7 +1286,7 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     let p = body.resolve_vertex_point(at, Proven);
     let uncovered = |_| uncovered(face);
     Ok(match wall {
-        geom::Surface::Cylinder { frame, .. } => {
+        geom::Surface::Cylinder { frame, .. } | geom::Surface::EllipticCylinder { frame, .. } => {
             let axis = frame.axis_unit();
             // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
             let (below, above) = crate::cover::face_axial_range(body, face, p, axis.get(), band)
@@ -1857,7 +1857,8 @@ fn section_loop<T: Decide>(
 pub(crate) enum SectionReach<T: Real> {
     /// A cone wall's face, as the plane×cone arm reads it.
     Cone(geom_brep::Reach<T>),
-    /// A cylinder wall's face, as the plane×cylinder arm reads it.
+    /// A cylinder wall's face, round or elliptic, as the plane×cylinder
+    /// arms read it.
     Cylinder(WallReach<T>),
     /// Any other wall: the sphere and torus lanes read no reach.
     Unmeasured,
@@ -1889,7 +1890,7 @@ pub(crate) struct WallReach<T: geom_core::Real> {
 /// what it did with the tangent arm.
 ///
 /// **Pair-general, not plane-first.** The arms wired today are
-/// plane×cylinder, plane×cone, plane×sphere and plane×torus (its
+/// plane×cylinder (round and elliptic), plane×cone, plane×sphere and plane×torus (its
 /// meridian and concentric circles), and either order is accepted: the
 /// caller hands over the pair it has, and which member is the plane is
 /// this function's question rather than the caller's. A pair with no
@@ -2115,6 +2116,24 @@ fn plane_wall_case<T: Decide>(
         (reach.axis, (reach.below, reach.above)),
         reach.across,
     );
+    // Either of an elliptic wall's conics is seated on the plane's own
+    // normal, so neither is a circle stood in for a tilted plane: the
+    // circle is off its section in the plane alone.
+    if let geom::Surface::EllipticCylinder { .. } = wall {
+        return match geom_brep::plane_elliptic_section(plane_s, wall, &face_reach, band)
+            .map_err(table)?
+        {
+            geom_brep::PlaneEllipticSection::Ellipse(c)
+            | geom_brep::PlaneEllipticSection::Circle(c) => conic(c, false),
+            geom_brep::PlaneEllipticSection::ParallelLines { l1, l2 } => {
+                Ok(SectionCase::Straight([l1, l2]))
+            }
+            geom_brep::PlaneEllipticSection::TangentLine(line) => Ok(SectionCase::Tangent(line)),
+            geom_brep::PlaneEllipticSection::Empty => Err(invariant(
+                "empty plane×elliptic cylinder classification under a minted chord",
+            )),
+        };
+    }
     let sec = geom_brep::plane_cylinder_section(plane_s, wall, &face_reach, band).map_err(table)?;
     match sec {
         geom_brep::PlaneCylinderSection::TiltedEllipse(c) => conic(c, false),
@@ -2939,6 +2958,7 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
     match wall {
         geom::Surface::Plane { .. } => return Ok(None),
         geom::Surface::Cylinder { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Cone { .. }
         | geom::Surface::Torus { .. } => {}

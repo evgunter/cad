@@ -7,8 +7,8 @@
 //! from its far vertex's record (a straight edge's interior is its
 //! chord), every other bound's through the one bound-side reading
 //! ([`crate::bound_side::read_plane_side`], with its descent), its error
-//! vocabulary, and the carriers it cuts (plane, cylinder, cone,
-//! spline).
+//! vocabulary, and the carriers it cuts (plane, cylinder of either
+//! section, cone, spline).
 //!
 //! # Sector geometry under OUR conventions (derived, mirror-checked)
 //!
@@ -118,6 +118,7 @@ pub(super) fn split_star<T: Decide>(
         let kind = match s.carrier {
             SectorCarrier::Plane
             | SectorCarrier::Cylinder
+            | SectorCarrier::EllipticCylinder
             | SectorCarrier::Cone
             | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,

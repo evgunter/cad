@@ -18,7 +18,7 @@
 //!
 //! 1. **Carrier gate (the C5 table, scoped to the plane's reach)**:
 //!    a face of a kind the pipeline has no `(kind × plane)` arm for
-//!    (`Sphere`, `Torus`, `Spindle`, `Approx`) refuses typed
+//!    (`classify`'s `armed`) refuses typed
 //!    ([`SplitReduceError::CurvedBooleanUnsupported`]) only when the
 //!    plane may meet its padded reach box; one behind a box that
 //!    clears passes through the split whole. Every edge carrier
@@ -547,7 +547,7 @@ pub enum SplitReduceError {
     Band(BandError),
     /// The plane may meet a face whose `(kind × plane)` arm of the C5
     /// dispatch table the split pipeline does not execute (`Plane`,
-    /// `Cylinder`, `Cone` and `Nurbs` are; C12.1). "May meet": the face's padded
+    /// `Cylinder`, `EllipticCylinder`, `Cone` and `Nurbs` are; C12.1). "May meet": the face's padded
     /// reach box, read in the plane's own frame so that it turns with
     /// the body, is not certainly on one side of the plane; a face
     /// behind a box that clears does not refuse.
