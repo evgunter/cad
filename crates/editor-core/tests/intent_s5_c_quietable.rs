@@ -1472,3 +1472,84 @@ fn a_flat_lip_round_a_chamfer_leaves_the_fit_quietable() {
     let doc = in_a_chamfered_tube(0.85, 1.0, &lipped);
     assert!(carried("flat lip", &doc).is_some(), "quietable");
 }
+
+/// Review probe of PR 11075: the evidence behind each loud row, and a fit on
+/// a parallel axis beside the tube's.
+#[test]
+fn review_evidence_of_the_chamfer_rows() {
+    let eps = Tol::witness().eps();
+    let skirt = [
+        (0.0, 0.9),
+        (0.6, 0.9),
+        (0.6, 1.05),
+        (0.9, 1.05),
+        (0.9, 0.915),
+        (1.1, 0.915),
+        (1.1, 1.5),
+        (0.0, 1.5),
+    ];
+    let show = |what: &str, found: &[InterferenceFinding]| {
+        for (i, f) in found.iter().enumerate() {
+            println!(
+                "REVIEW {what} [{i}] quieting {} overlap {:?}",
+                f.quieting.is_some(),
+                f.overlap
+            );
+            for e in &f.evidence {
+                println!(
+                    "REVIEW    {}",
+                    format!("{e:?}").chars().take(330).collect::<String>()
+                );
+            }
+        }
+    };
+    show("skirt", &findings(&in_a_chamfered_tube(0.85, 1.0, &skirt)));
+    show("grazing", &ridge_over_a_chamfer(0.0));
+    show("15 eps", &ridge_over_a_chamfer(15.0 * eps));
+    show("coincide", &findings(&in_a_chamfered_tube(0.9, 1.0, &DISC)));
+    for off in [-1e-2, -100.0 * eps, -15.0 * eps] {
+        let f = ridge_over_a_chamfer(off);
+        println!(
+            "REVIEW ridge {off:e}: {} findings, quietable {:?}",
+            f.len(),
+            f.iter().map(|f| f.quieting.is_some()).collect::<Vec<_>>()
+        );
+    }
+    // The ridge 1e-2 off, on an axis `s` beside the tube's: it stands
+    // `1e-2 - 0.6 s` off the chamfer.
+    for clear in [
+        2e-3,
+        100.0 * eps,
+        15.0 * eps,
+        0.0,
+        -15.0 * eps,
+        -100.0 * eps,
+        -2e-3,
+    ] {
+        let s = (1e-2 - clear) / 0.6;
+        let doc = ProfileDoc::empty_derived("s5c-q-rims", Tol::witness());
+        let (doc, tube) = spun(
+            doc,
+            &[(0.5, 0.0), (1.0, 0.0), (1.0, 0.85), (0.8, 1.0), (0.5, 1.0)],
+        );
+        let plug = [
+            (0.0, 0.9),
+            (0.6, 0.9),
+            (0.6, 1.05),
+            (0.85, 1.05),
+            (0.9, 0.925 + 1e-2 / 0.8),
+            (1.2, 1.05),
+            (1.2, 1.5),
+            (0.0, 1.5),
+        ];
+        let (doc, part) = spun(doc, &plug);
+        let (doc, _) = place(doc, tube);
+        let f = findings(&stood(doc, part, &about_y(1.0, [s, 0.0, 0.0])));
+        println!(
+            "REVIEW beside, {clear:e} clear: {} findings, quietable {:?}, {} evidence",
+            f.len(),
+            f.iter().map(|f| f.quieting.is_some()).collect::<Vec<_>>(),
+            f[0].evidence.len()
+        );
+    }
+}

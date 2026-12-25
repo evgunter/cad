@@ -11100,6 +11100,8 @@ pub(crate) mod one_carrier;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
+#[cfg(test)]
+mod review_rows;
 mod run_sheets;
 #[cfg(test)]
 mod standing_rows;
