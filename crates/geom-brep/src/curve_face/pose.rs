@@ -1864,6 +1864,11 @@ fn span_in_plane<T: Decide>(
 /// The least and the greatest height of the span over the plane `(origin, n)`
 /// that its cover holds: on a conic's arc, the arc's own. `None` where the span
 /// has no cover.
+///
+/// The cover is read from the span's start, whose offset from the plane is
+/// posed to its own digits ([`geom::plane_offset`]), so a plane stored about a
+/// far origin rounds nothing at that distance. An enclosure's start is counted
+/// twice so, and there the range read from the plane's origin is met with it.
 fn span_over<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1873,7 +1878,13 @@ fn span_over<T: Decide>(
         .carrier()
         .cover_over(geom::cover::ParamWindow::new(t0, t1))
         .ok()?;
-    Some(cover.range_along(origin, n))
+    let start = span.carrier().eval(t0);
+    let height = geom::plane_offset(origin, n, start);
+    let (low, high) = cover.range_along(start, n);
+    Some((
+        T::meet_readings(height + low, || cover.range_along(origin, n).0),
+        T::meet_readings(height + high, || cover.range_along(origin, n).1),
+    ))
 }
 
 // -------------------------------------------------------------- line
