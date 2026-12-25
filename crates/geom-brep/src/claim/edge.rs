@@ -747,6 +747,13 @@ struct Normals<V: Real> {
     arm: Option<V>,
 }
 
+impl<V: Real> Normals<V> {
+    /// Whether the face has one normal.
+    fn flat(&self) -> bool {
+        matches!(self.surface, Surface::Plane { .. })
+    }
+}
+
 impl<V: Decide<Value = V>> Normals<V> {
     /// `None` where the normal told is not the carrier's either way, or a
     /// spline's bend is not bounded over `reach`.
@@ -778,30 +785,52 @@ impl<V: Decide<Value = V>> Normals<V> {
         })
     }
 
-    /// **What is left of the sine `lean`** a plane through the point shows
-    /// a gap along the face by, over `part`'s `run` from there and the feet
-    /// of it: less what the face turns, and zero where that may be all of
-    /// it. The plane holds both edges' headings, so the sine moves with the
-    /// face's normal alone.
-    fn lean(&self, lean: V, start: Point3<V>, run: (V, V), part: &EdgeRun<V>) -> V {
-        // A foot is no farther from the point than twice its own point is.
-        let ell = V::integer(4) * half_length(&part.carrier, ascending(run));
-        let left = self
-            .over(start, ell, ell)
-            .map_or(V::zero(), |face| lean.abs() - face.turn);
-        let left = left.max(V::zero());
-        if at_least(lean, V::zero()) {
-            left
-        } else {
-            -left
+    /// The face's normal at `q`, a point of it on an edge `length` long.
+    fn at(&self, q: Point3<V>, length: V) -> Option<Vec3<V>> {
+        let there = self.over(q, V::zero(), V::integer(2) * length)?;
+        Some(there.normal)
+    }
+
+    /// **The least sine a plane shows a gap along the face by**, signed, at
+    /// the feet of `part`'s points over `run`; zero where it is not shown to
+    /// keep one sign. `sine` gives it at one of those points, and the foot
+    /// there. The plane holds both edges' headings, so the sine moves with
+    /// the face's normal alone: it is read at the middle of each of
+    /// [`STATIONS`] pieces, less what the face turns over that piece. Over
+    /// the whole run the face may turn by more than the sine, and add to it.
+    fn least_lean(
+        &self,
+        (near, far): (V, V),
+        part: &EdgeRun<V>,
+        sine: impl Fn(V) -> Option<(V, Point3<V>)>,
+    ) -> V {
+        let shown = |k| {
+            let [a, b] = [k, k + 1].map(|k| V::station(near, far, k, STATIONS));
+            let (sine, foot) = sine(geom::mid_param(a, b))?;
+            // A foot moves no farther than twice what its own point does.
+            let ell = V::integer(2) * half_length(&part.carrier, ascending((a, b)));
+            let run = V::integer(4) * half_length(&part.carrier, ascending((near, b)));
+            let left = sine.abs() - self.over(foot, ell, run)?.turn;
+            Some((at_least(sine, V::zero()), left))
+        };
+        let Some((positive, mut least)) = shown(0) else {
+            return V::zero();
+        };
+        for k in 1..STATIONS {
+            match shown(k) {
+                Some((sign, left)) if sign == positive => least = least.min(left),
+                _ => return V::zero(),
+            }
         }
+        let least = least.max(V::zero());
+        if positive { least } else { -least }
     }
 
     /// How far `q`, of an edge `length` long, stands to the left of its
     /// `foot` on another, along the face there.
     fn beside(&self, q: Point3<V>, foot: &Foot<V>, length: V) -> Option<V> {
-        let there = self.over(foot.at, V::zero(), V::integer(2) * length)?;
-        Some((q - foot.at).dot(there.normal.cross(foot.heading)))
+        let there = self.at(foot.at, length)?;
+        Some((q - foot.at).dot(there.cross(foot.heading)))
     }
 
     /// The face about `q`, a point of it `run` metres along it from the
@@ -1127,7 +1156,7 @@ fn common_plane<V: Decide>(edges: &[EdgeRun<V>; 2], at: Point3<V>, band: Band) -
 /// **Two edges in one plane other than the face's**, `n` its unit normal:
 /// read by the walk ([`walk`]) about `n`, which holds the whole of the
 /// distance between them. Along the face a gap in that plane shows by the
-/// sine the plane leans off the face's normal at ([`Normals::lean`]), so a
+/// sine the plane leans off the face's normal at ([`Normals::least_lean`]), so a
 /// side is read at a point far enough out to show there past the band. With
 /// no lean the two part along the face's normal, to neither side
 /// ([`Stood::Over`]), where the point that first stands clear
@@ -1170,7 +1199,11 @@ fn in_one_plane<T: crate::ScalarLanes>(
             found: Some(found),
         }) = walk(&pair(past / least))
         && let Stood::Beside(side) = found.stands
-        && let shown = normals.lean(lean, start, (near, found.at), part)
+        && let shown = normals.least_lean((near, found.at), part, |t| {
+            let middle = geom::mid_param(against.params.0, against.params.1);
+            let foot = foot_on(against, part.carrier.eval(t), middle, band);
+            Some((normals.at(foot.at, length)?.dot(n), foot.at))
+        })
         && at_least(found.floor * shown.abs(), past)
     {
         let beside = side.unit::<T::Value>() * found.floor * shown;
@@ -1239,7 +1272,7 @@ fn over_to_the_end<V: Decide>(
     off: impl Fn(V) -> Option<V>,
     band: Band,
 ) -> Result<(), EdgeSideRefusal> {
-    if !matches!(normals.surface, Surface::Plane { .. }) {
+    if !normals.flat() {
         return Ok(());
     }
     let (near, far) = part.outward();
@@ -1392,7 +1425,12 @@ fn by_wall<T: crate::ScalarLanes>(
     // On the plane or the cylinder it keeps to, a gap from the edge shows
     // along the face by the second wall's sine, however small.
     let leans = |at| {
-        let shown = read.normals.lean(sine, on.start(), (near, at), &on);
+        let shown = read.normals.least_lean((near, at), &on, |t| {
+            let q = on.carrier.eval(t);
+            let foot = read.foot(q);
+            let there = read.normals.at(foot.at, length)?;
+            Some((read.sine(q, &foot, there)?, foot.at))
+        });
         off(at).map(|off| off * shown)
     };
     let mut leant = None;
@@ -1589,6 +1627,11 @@ fn stated_apart<V: Decide>(part: &EdgeRun<V>, against: &EdgeRun<V>) -> Option<(u
     one.then(|| (upto, V::zero()))
 }
 
+/// [`off_its_conic`]'s answer: which edge is read and which it is read
+/// against, and the share of the first beside the other with the most it
+/// stands off.
+type AlongConic<V> = ((usize, usize), (u64, V));
+
 /// **A spline that runs along a conic**: the pair to read, the spline
 /// first, and the share of it beside the conic with the most it stands off
 /// ([`off_conic`]). `None` for any other pair, and where that is past the
@@ -1598,7 +1641,7 @@ fn off_its_conic<T: crate::ScalarLanes>(
     edges: &[EdgeRun<T::Value>; 2],
     face: FaceAt<'_, T>,
     band: Band,
-) -> Option<((usize, usize), (u64, T::Value))> {
+) -> Option<AlongConic<T::Value>> {
     let (roles, net, conic) = [(0, 1), (1, 0)].into_iter().find_map(|(read, on)| {
         let Curve3::Nurbs(net) = &edges[read].carrier else {
             return None;

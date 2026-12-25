@@ -66,7 +66,8 @@ use topo::{
 };
 
 use crate::common::differential::{
-    VOLUME_CLAIM, VOLUME_PAD_BUDGET, Verdict, every_op_both_orders, judged, judged_within, outcome,
+    VOLUME_CLAIM, VOLUME_PAD_BUDGET, Verdict, every_op_both_orders, finest_pad, judged,
+    judged_within, outcome,
 };
 use crate::common::oracles::{ball_volume, cap_volume};
 use crate::common::poses::torax_pose;
@@ -174,11 +175,21 @@ fn every_op(
     b: &AtRestBody<f64>,
     v: (f64, f64, f64),
 ) -> Vec<(&'static str, Option<[usize; 5]>)> {
+    every_op_within(what, (a, b), v, VOLUME_PAD_BUDGET)
+}
+
+/// [`every_op`], its volume enclosures no wider than `pad`.
+fn every_op_within(
+    what: &str,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    v: (f64, f64, f64),
+    pad: f64,
+) -> Vec<(&'static str, Option<[usize; 5]>)> {
     every_op_both_orders(a, b, v, tol())
         .into_iter()
         .map(|(op, r, want)| {
             let row = format!("{what}: {op}");
-            (op, holds(&row, r, want, VOLUME_PAD_BUDGET))
+            (op, holds(&row, r, want, pad))
         })
         .collect()
 }
@@ -2628,7 +2639,9 @@ fn the_rims_of_two_leaning_shafts_that_touch_build_every_op() {
                 tol(),
             ));
             let what = format!("turned {turn}, centres {gap} apart");
-            every_op(&what, &boss, &holed, (boss_v, holed_v, 0.0));
+            // The plate has 12 m² of surface and the boss under 2.
+            let pad = finest_pad(tol(), 14.0);
+            every_op_within(&what, (&boss, &holed), (boss_v, holed_v, 0.0), pad);
         }
     }
 }

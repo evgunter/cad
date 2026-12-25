@@ -118,9 +118,12 @@ fn the_rims_of_two_leaning_shafts_part_on_either_wall() {
     let lean = 0.3_f64;
     let full = core::f64::consts::TAU;
     let up = Vec3::unit_z();
-    for (hole, r) in [(0.2_f64, 0.1_f64), (0.4, 0.1)] {
+    // A thousandth the size, the walls turn by more than they lean before the
+    // rims are far enough apart to read.
+    for (scale, inside) in [(1.0, true), (1.0, false), (1e-3, true), (1e-3, false)] {
+        let (big_r, r) = (0.3 * scale, 0.1 * scale);
         for turn in [
-            0.0_f64, 0.01, 0.03, 0.05, 0.1, 0.4, 1.0, FRAC_PI_2, 2.5, 4.0,
+            0.0_f64, 0.01, 0.03, 0.05, 0.1, 0.3, 1.0, FRAC_PI_2, 2.5, 4.0,
         ] {
             // The axes lean by `lean` toward `turn` past `y`; the shafts'
             // centres are along `x`, where their sections touch.
@@ -139,13 +142,13 @@ fn the_rims_of_two_leaning_shafts_part_on_either_wall() {
                 (Curve3::Ellipse(conic), wall)
             };
             // Shafts of one shape touch on the line of their centres.
-            let (big, wall) = shaft(Point3::origin(), 0.3);
+            let (big, wall) = shaft(Point3::origin(), big_r);
             let toward_x = Vec3::unit_x();
             let (u, v) = (toward_x.dot(toward) * lean.cos(), toward_x.dot(across));
-            let out = 0.3 / u.hypot(v);
+            let out = big_r / u.hypot(v);
             let touch = Point3::new(out, 0.0, 0.0);
-            let ratio = r / 0.3;
-            let gap = if hole > 0.3 { 1.0 + ratio } else { 1.0 - ratio };
+            let ratio = r / big_r;
+            let gap = if inside { 1.0 - ratio } else { 1.0 + ratio };
             let (small, other) = shaft(Point3::new(out * gap, 0.0, 0.0), r);
             let at = |rim: &Curve3<f64>| {
                 let t = (0..=720)
@@ -180,7 +183,7 @@ fn the_rims_of_two_leaning_shafts_part_on_either_wall() {
                 // The big rim lies toward `x` of a small one inside it, which
                 // bends the tighter, and away from it of one outside.
                 let left = n.cross(a.heading(a.outward().0));
-                let lean = if hole > 0.3 { -left.x } else { left.x };
+                let lean = if inside { left.x } else { -left.x };
                 let want = if lean.abs() < 1e-9 {
                     None
                 } else if lean > 0.0 {
@@ -188,11 +191,11 @@ fn the_rims_of_two_leaning_shafts_part_on_either_wall() {
                 } else {
                     Some(NonzeroSign::Negative)
                 };
-                let what = format!("hole at {hole}, turned {turn}, on {whose} wall");
+                let what = format!("{scale} m, inside {inside}, turned {turn}, on {whose} wall");
                 // A wall that leans this little turns through its lean
                 // before the gap shows on it, and the rims are over each
                 // other or on the one side.
-                let slight = (0.005..0.09).contains(&turn);
+                let slight = (0.005..if scale < 1.0 { 0.2 } else { 0.04 }).contains(&turn);
                 let over = word(read_on(face, n, &a, &b)) == "Over";
                 let want = want.filter(|_| !(slight && over));
                 both(&what, (face, n), (&a, &b), want);

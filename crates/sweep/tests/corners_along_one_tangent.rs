@@ -21,6 +21,13 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
+/// An angle two edges leave a point at that shows between their curves
+/// nowhere near it: two arcs a metre round stand off each other the wrong
+/// way by its square, a thousandth of the band's zero, before they part.
+fn hair() -> f64 {
+    (1e-3 * tol().eps()).sqrt()
+}
+
 type P = (f64, f64);
 
 /// A corner at the origin swept counterclockwise from its first edge to
@@ -194,7 +201,7 @@ fn the_outside_of_a_cusp_meets_another_corner() {
     let mut answers = 0;
     for bends in [(1.0, -0.7), (1.6, 0.0), (0.0, -1.0), (1.0, 0.7)] {
         for heading in [0.0, 3.0 * FRAC_PI_4] {
-            for open in [0.0, 1e-6] {
+            for open in [0.0, hair()] {
                 let cusp = Corner {
                     edges: [(heading, bends.0, 0.47), (heading - open, bends.1, 0.39)],
                     out: 1.37,
@@ -355,11 +362,11 @@ fn a_rod_lies_on_a_block_with_its_end_flush() {
 /// **Two prisms whose caps leave their one common edge between two arcs a
 /// hair apart do not interfere**: one stands on the arc of radius 2, the
 /// other fills the arc of radius 1 under it, and the two arcs' tangents open
-/// by a microradian. The caps lie in two planes and share a point of each,
+/// by [`hair`]. The caps lie in two planes and share a point of each,
 /// with no material of one on the other's side.
 #[test]
 fn two_caps_that_part_between_arcs_do_not_interfere() {
-    let hair = 1e-6_f64;
+    let hair = hair();
     let upper = |x: f64| -2.0 + (4.0 - x * x).sqrt();
     let centre: P = (-hair.sin(), -hair.cos());
     let lower = |x: f64| centre.1 + (1.0 - (x - centre.0).powi(2)).sqrt();
