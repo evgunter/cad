@@ -3484,6 +3484,17 @@ failure-output = "immediate-final"
 #   1.7 s  editor-core::all flag_and_pivot_mates::a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent
 #   0.45 s  editor-core::all flag_and_pivot_mates::a_flag_and_a_pivot_mate_enclose_each_member_of_a_box
 #   0.32 s  editor-core::all flag_and_pivot_mates::each_role_is_saved_and_loaded
+#   27 s  editor-core::all flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it
+#   2.7 s  editor-core::all flag_and_pivot_structural::a_drafted_wall_is_no_part_of_the_seat
+#   6.4 s  editor-core::all flag_and_pivot_structural::a_flush_seat_by_a_flag_mate_carries_no_finding
+#   5.9 s  editor-core::all flag_and_pivot_structural::a_part_cut_later_keeps_what_its_flag_states
+#   4.4 s  editor-core::all flag_and_pivot_structural::a_pivot_mate_states_its_seat_and_nothing_of_the_spin
+#   26 s  editor-core::all flag_and_pivot_structural::a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding
+#   0.62 s  editor-core::all flag_and_pivot_structural::a_union_of_a_flush_seat_glues_the_mates_faces
+#   0.74 s  editor-core::all flag_and_pivot_structural::a_wall_against_a_fence_is_one_with_it
+#   10 s  editor-core::all flag_and_pivot_structural::a_wall_at_an_angle_that_is_ninety_today_is_a_finding
+#   17 s  editor-core::all flag_and_pivot_structural::two_blocks_on_one_flag_are_one_wall
+#   0.82 s  editor-core::all flag_and_pivot_structural::two_parts_seated_flush_by_a_flag_carry_no_finding
 #   0.251 s  geom-brep::all pcurve_conic::cylinder_chart_pcurve_fits_and_replays_deterministically
 #   0.269 s  topo sphere_region::tests::a_faces_answer_depends_on_no_chart_frame
 #   0.297 s  topo sphere_region::tests::faces_of_circle_and_spline_arcs_read_no_wrong_side
@@ -4286,6 +4297,17 @@ not (
   (binary_id(editor-core::all) & test(=flag_and_pivot_mates::a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_mates::a_flag_and_a_pivot_mate_enclose_each_member_of_a_box)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_mates::each_role_is_saved_and_loaded)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_drafted_wall_is_no_part_of_the_seat)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_flush_seat_by_a_flag_mate_carries_no_finding)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_part_cut_later_keeps_what_its_flag_states)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_pivot_mate_states_its_seat_and_nothing_of_the_spin)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_union_of_a_flush_seat_glues_the_mates_faces)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_wall_against_a_fence_is_one_with_it)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_wall_at_an_angle_that_is_ninety_today_is_a_finding)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::two_blocks_on_one_flag_are_one_wall)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::two_parts_seated_flush_by_a_flag_carry_no_finding)) |
   (binary_id(sweep::all) & test(=fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill)) |
   (binary_id(sweep::all) & test(=m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form)) |
   (binary_id(sweep::all) & test(=m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval)) |

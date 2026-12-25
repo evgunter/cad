@@ -957,20 +957,10 @@ fn swept_along(
         axis.x - axis.z * (by.x / by.z),
         axis.y - axis.z * (by.y / by.z),
     ];
-    // Unsourced lever: the pair's reach (`carrier_pair_arm`) by its upper
-    // end, a bound that the margin carries. A Zero is claimed at the reach's
-    // longest, and the component's own identity is what the tier proves: a
-    // form that is zero stays zero under any factor.
-    let reach = geom_core::Lever::unsourced(geom_core::interval::certified_hi(arm.length()));
+    let reach = longest(arm);
     let zero = |component: Lane| {
-        geom_core::k_stats::decide_reported(
-            ReplayRead::SweptAlong,
-            geom_core::Margin::levered_at(component, reach),
-            band,
-        )
-        .ok()
-        .filter(|d| deferred::discharge(d.margin))
-        .map(|d| Rests::on(d.margin))
+        let margin = geom_core::Margin::levered_at(component, reach);
+        identically_zero(ReplayRead::SweptAlong, margin, band)
     };
     let [x, y] = across;
     Some(zero(x)?.and(zero(y)?))
@@ -997,8 +987,8 @@ fn pair_arm(
 }
 
 /// **`row`'s two faces read against the poses the mates make one**
-/// ([`mated::against`]), angles levered at the faces' own reach by its
-/// upper end, as [`swept_along`]'s are.
+/// ([`mated::against`]), angles levered at the faces' own reach, as
+/// [`swept_along`]'s are.
 fn against(
     ev: &ReadEvaluation<Lane>,
     doc: &crate::doc::Doc<ProfileProgram>,
@@ -1010,8 +1000,7 @@ fn against(
     if read.mated.is_empty() {
         return None;
     }
-    let arm = pair_arm(ev, row, band)?;
-    let reach = geom_core::Lever::unsourced(geom_core::interval::certified_hi(arm.length()));
+    let reach = longest(pair_arm(ev, row, band)?);
     mated::against(ev, doc, row, &read.mated, (reach, band), tol)
 }
 
@@ -1026,6 +1015,28 @@ fn stated_axis(read: &Reading, shown: Option<mated::Against>) -> Option<Rests> {
         Some(mated::Against::Axis(rests)) => Some(rests),
         Some(mated::Against::Plane(_)) | None => None,
     }
+}
+
+/// The Zero `margin` is where it is decided one and shown identically so;
+/// `None` for any other.
+pub(super) fn identically_zero<A: geom_core::predicate::MarginTerms>(
+    name: ReplayRead,
+    margin: geom_core::Margin<Lane, A>,
+    band: Band,
+) -> Option<Rests> {
+    geom_core::k_stats::decide_reported(name, margin, band)
+        .ok()
+        .filter(|d| deferred::discharge(d.margin))
+        .map(|d| Rests::on(d.margin))
+}
+
+/// **`arm` by its upper end**, for a Zero that the tier is asked to prove.
+fn longest(arm: geom_core::Lever<Lane>) -> geom_core::Lever<f64> {
+    // Unsourced lever: the pair's reach (`carrier_pair_arm`) by its upper
+    // end, a bound that the margin carries. A Zero is claimed at the reach's
+    // longest, and the component's own identity is what the tier proves: a
+    // form that is zero stays zero under any factor.
+    geom_core::Lever::unsourced(geom_core::interval::certified_hi(arm.length()))
 }
 
 /// A traced face's axis, where it is on a cylinder, carried into the

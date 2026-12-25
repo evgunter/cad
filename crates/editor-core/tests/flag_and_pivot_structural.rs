@@ -15,7 +15,7 @@
     clippy::result_large_err
 )]
 
-use crate::coincidence_door::{proof, proof_words, unproven};
+use crate::coincidence_door::{proof, proof_words, proofs, unproven};
 use crate::fixture::{self, ang, len};
 use crate::flag_and_pivot_mates::{
     BASE, Cells, block, copy_of, cut, empty, flag, named, pivot, pivot_at, plane, prism, stood_base,
@@ -162,6 +162,10 @@ fn a_flush_seat_by_a_flag_mate_carries_no_finding() {
         cut(plane(stood, &top), plane(stood, &front)),
     ];
     let [made_on, made_to] = made;
+    let over = cut(fixture::flip(plane(stood, &top)), plane(stood, &front));
+    let mate = fixture::mate(made_on.clone(), over);
+    let (over, _) = fixture::mated(doc.clone(), copy, mate, &[(Coord::Slide(None), len(0.3))]);
+    assert_eq!(at_rest(&over), [SEAT, FLUSH], "turned over in the cut");
     for (on, to) in [
         (made_on.clone(), made_to.clone()),
         (made_on, to),
@@ -234,7 +238,8 @@ fn a_wall_against_a_fence_is_one_with_it() {
 /// angle, and so is one variable's lean written from either side of the
 /// seat. A quarter turn in one part and 90 degrees typed in the other are
 /// one at today's value alone, and so are 90 degrees typed in each, and two
-/// leans typed to agree. With the typed angle moved there is no flush pair
+/// leans typed to agree. One variable that is 90 degrees today and turns
+/// both corners alike leans the two walls apart at any other value. With the typed angle moved there is no flush pair
 /// to report.
 #[test]
 fn a_wall_at_an_angle_that_is_ninety_today_is_a_finding() {
@@ -268,6 +273,9 @@ fn a_wall_at_an_angle_that_is_ninety_today_is_a_finding() {
     assert_eq!(seat(doc.clone(), lean.clone(), rest), [SEAT, FLUSH]);
     let apart = ang(std::f64::consts::PI - 1.3);
     assert_eq!(seat(doc, lean, apart), [SEAT, FLUSH_BY_VALUE]);
+    let right = std::f64::consts::FRAC_PI_2;
+    let (doc, right) = named(scene(), "right", editor_core::Dimension::Angle, right);
+    assert_eq!(seat(doc, right.clone(), right), [SEAT, FLUSH_BY_VALUE]);
 }
 
 /// The block's or the base's front wall drafted by `angle` from its flat
@@ -400,6 +408,27 @@ fn two_blocks_on_one_flag_are_one_wall() {
     let (doc, other) = square_box(doc, size);
     let rows = said(&row(doc, [body, other]));
     assert_eq!(rows, [3, 2], "two blocks alike in size alone");
+
+    // One back for both, and a front for the second that is at the first's
+    // today: each back is read from its own block's front.
+    let length = editor_core::Dimension::Length;
+    let (doc, back) = named(empty("structural_two_fronts"), "back", length, 1.5);
+    let (doc, front) = named(doc, "front", length, 0.0);
+    let deep = |doc, front: Formula| {
+        let two = Formula::ratio(2, 1).expect("two");
+        let middle = Formula::add(back.clone(), front.clone()).expect("a length");
+        let program = LoopProgram::Rectangle {
+            centre: [len(1.0), Formula::div(middle, two).expect("a length")],
+            width: len(2.0),
+            height: Formula::sub(back.clone(), front).expect("a length"),
+        };
+        extruded(doc, vec![program], len(0.5))
+    };
+    let (doc, body) = deep(doc, Formula::zero(length));
+    let (doc, other) = deep(doc, front);
+    let rows = said(&row(doc, [body, other]));
+    assert_eq!(rows, [3, 2], "backs a front apart");
+
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let steps = vec![
         ProgramStep::At([len(2.0), len(1.5)]),
@@ -658,11 +687,12 @@ fn glued(doc: &ProfileDoc, a: RecipeNodeId, b: RecipeNodeId) -> Vec<String> {
     let ev = fixture::run(&doc, &EvalOptions::default());
     let failed = crate::corpus::failures(&ev);
     assert_eq!(failed, Vec::<String>::new());
-    let rows = &ev.value(union).expect("the union").coincidences;
-    rows.iter()
+    let rows: Vec<_> = (ev.value(union).expect("the union").coincidences.iter())
         .filter(|row| matches!(row.site, PlaneLadder | CarrierLadder))
-        .map(|row| said(row, &proof(&doc, union, row)))
-        .collect()
+        .cloned()
+        .collect();
+    let proofs = proofs(&doc, union, &rows);
+    rows.iter().zip(&proofs).map(|(r, p)| said(r, p)).collect()
 }
 
 /// **A union of a flush seat glues the mate's faces**, with no finding on

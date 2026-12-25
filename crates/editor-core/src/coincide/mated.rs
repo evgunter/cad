@@ -21,11 +21,10 @@
 
 use geom_brep::CarrierDesc;
 use geom_core::linalg::{Point3, Vec3};
-use geom_core::sym::deferred;
 use geom_core::sym::resting::Rests;
 use geom_core::{Band, Tol};
 
-use super::replay::{Lane, ReplayRead};
+use super::replay::{Lane, ReplayRead, identically_zero};
 use super::stated::{Key, Mates, held_on, pose_at};
 use super::{Construction, Decided, Map, NamedCell, Origin, Walked};
 use crate::eval::{Framed, ReadEvaluation};
@@ -272,21 +271,13 @@ enum Zero {
 fn proven(zeros: Vec<Zero>, reach: geom_core::Lever<f64>, band: Band) -> Option<Rests> {
     let name = ReplayRead::AgainstAMatedPose;
     zeros.into_iter().try_fold(Rests::NONE, |rests, zero| {
-        let margin = match zero {
-            Zero::Length(length) => {
-                let read = geom_core::Margin::of(length);
-                geom_core::k_stats::decide_reported(name, read, band)
-                    .ok()?
-                    .margin
-            }
+        let zero = match zero {
+            Zero::Length(length) => identically_zero(name, geom_core::Margin::of(length), band),
             Zero::Angle(angle) => {
-                let read = geom_core::Margin::levered_at(angle, reach);
-                geom_core::k_stats::decide_reported(name, read, band)
-                    .ok()?
-                    .margin
+                identically_zero(name, geom_core::Margin::levered_at(angle, reach), band)
             }
         };
-        deferred::discharge(margin).then(|| rests.and(Rests::on(margin)))
+        Some(rests.and(zero?))
     })
 }
 
