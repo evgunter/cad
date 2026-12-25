@@ -2416,7 +2416,8 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
     ];
     let shared = (
         "one that goes from an intersection",
-        [vec![at(1)], vec![at(1)]],
+        // It meets member 1 itself, and this list is read by nothing.
+        [vec![one(beside)], vec![one(beside)]],
         [vec![all(family)], vec![at(0), at(1), at(2)]],
         [of(0), of(1)],
         "itself",
@@ -2428,7 +2429,7 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
             let (doc, l) = listing(&doc, Bodies::Spelled(drills));
             let shaped = if shared {
                 Node::Intersect {
-                    members: Bodies::Spelled(vec![one(l), one(m)]),
+                    members: Bodies::Spelled(vec![one(l), at(1)]),
                 }
             } else {
                 Node::Subtract {
