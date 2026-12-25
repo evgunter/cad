@@ -124,6 +124,7 @@
 
 use crate::loop_winding::turn::Region;
 use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
+use crate::ring_path::RingPathRead;
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, StatedCurve};
 use geom_core::ladder::{Aborts, Refusal};
@@ -4939,6 +4940,136 @@ impl PathRefusal {
     }
 }
 
+/// One edge of a loop, as the loop runs it.
+struct Leg<T: Real> {
+    carrier: geom_brep::StatedCurve<T>,
+    params: (T, T),
+    forward: bool,
+}
+
+impl<T: Decide> Leg<T> {
+    /// Where the leg starts and ends.
+    fn ends(&self) -> (Point3<T>, Point3<T>) {
+        let (a, b) = (
+            self.carrier.eval(self.params.0),
+            self.carrier.eval(self.params.1),
+        );
+        if self.forward { (a, b) } else { (b, a) }
+    }
+
+    /// **How far `other` can lie from this leg's curve, and how far along it
+    /// `other` runs, signed**: `None` where the two run along no one curve
+    /// that is read here (**`RingPathRead::OneCurve`**). Two carriers of one
+    /// statement are one curve; two lines are read at `other`'s ends, and two
+    /// conics by [`geom::Conic::pairing_gap`].
+    fn along(&self, other: &Self, band: Band) -> Option<(T, T)> {
+        let signed = |run: T| if other.forward { run } else { -run };
+        let (t0, t1) = other.params;
+        let (gap, run) = match (self.carrier.curve(), other.carrier.curve()) {
+            (geom::Curve3::Line(line), geom::Curve3::Line(_)) => {
+                let (a, b) = other.ends();
+                let gap = line.distance(a).max(line.distance(b));
+                (gap, (b - a).dot(line.dir.get()))
+            }
+            (one, two) => match (one.conic(), two.conic()) {
+                (Some(c), Some(d)) => {
+                    let gap = if self.carrier.states_as(&other.carrier) {
+                        T::zero()
+                    } else {
+                        c.pairing_gap(d)
+                    };
+                    let turn = c.axis().dot(d.axis());
+                    let way = turn.select_le_zero(-T::one(), T::one());
+                    (gap, signed((t1 - t0) * way) * c.speed_hi())
+                }
+                _ => {
+                    let named = |t| self.carrier.param_of(&other.carrier, t);
+                    let (a, b) = (named(t0)?, named(t1)?);
+                    let (s0, s1) = self.params;
+                    let arc = geom_brep::extent::edge_arc_sup(one, s0, s1).length();
+                    (T::zero(), signed(b - a) * arc / (s1 - s0).abs())
+                }
+            },
+        };
+        let apart = decide(RingPathRead::OneCurve, Margin::of(gap), band);
+        (apart != Ok(Sign::Positive)).then_some((gap, run))
+    }
+}
+
+/// **A face whose outer loop runs back along itself**: its edges fall into
+/// curves along each of which the loop runs as far one way as the other. A
+/// chord minted on a copy of the edge beside it walls off such a piece, and
+/// so does one a hair from that edge, since the null edges at its ends have no
+/// length.
+struct Thin<T: Real> {
+    legs: Vec<Leg<T>>,
+    /// How far any point of the loop's region can lie from its edges, where
+    /// the region is the one between them: how far apart the edges on one
+    /// curve lie, and what is left of the runs along it.
+    width: T,
+}
+
+impl<T: Decide> Thin<T> {
+    /// `face`'s outer loop, where it is thin (**`RingPathRead::RunsBack`**:
+    /// its width is not decided past the band); `None` for any other loop,
+    /// and for one with no edge that has a length.
+    fn of(body: &Body<T>, face: FaceKey, band: Band) -> Result<Option<Self>, JoinError> {
+        let mut legs: Vec<Leg<T>> = Vec::new();
+        // The first leg along each curve, the farthest another lies from it,
+        // and the runs along it.
+        let mut curves: Vec<(usize, T, T)> = Vec::new();
+        for he in outer_cycle(body, face)?.unwrap_or_default() {
+            let edge = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge;
+            let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
+            let Some(curve) = data.certified() else {
+                continue;
+            };
+            let leg = Leg {
+                carrier: curve.stored_carrier().clone(),
+                params: curve.params(),
+                forward: he == data.record().he_plus,
+            };
+            let place = curves.iter_mut().find_map(|curve| {
+                let on = legs[curve.0].along(&leg, band)?;
+                Some((curve, on))
+            });
+            match place {
+                Some((curve, (gap, run))) => {
+                    curve.1 = curve.1.max(gap);
+                    curve.2 = curve.2 + run;
+                }
+                None => {
+                    let Some((gap, run)) = leg.along(&leg, band) else {
+                        return Ok(None);
+                    };
+                    curves.push((legs.len(), gap, run));
+                }
+            }
+            legs.push(leg);
+        }
+        if legs.is_empty() {
+            return Ok(None);
+        }
+        let width = curves
+            .iter()
+            .fold(T::zero(), |width, &(_, gap, run)| width + gap + run.abs());
+        let past = decide(RingPathRead::RunsBack, Margin::of(width), band);
+        Ok((past != Ok(Sign::Positive)).then_some(Self { legs, width }))
+    }
+
+    /// Whether `p` is decided to stand farther from every edge than the loop
+    /// is wide (**`RingPathRead::ClearOfThePiece`**), each distance read from
+    /// below ([`crate::cover::arc_nearest`]).
+    fn clear_of(&self, p: Point3<T>, band: Band) -> bool {
+        self.legs.iter().all(|leg| {
+            crate::cover::arc_nearest(leg.carrier.curve(), leg.params, p).is_some_and(|near| {
+                let clear = Margin::of(near - self.width);
+                decide(RingPathRead::ClearOfThePiece, clear, band) == Ok(Sign::Positive)
+            })
+        })
+    }
+}
+
 /// [`ring_side`] on a cylinder, a sphere, a cone, a torus or a spline
 /// face, without a chart: whether `ring` lies inside `newf`'s outer loop
 /// (the run a `mef` just walled off), read off that loop alone. A path
@@ -4948,9 +5079,17 @@ impl PathRefusal {
 /// ([`IslandReading::read`]), and the face lies on the loop's left under
 /// its outward normal (S10, tier 3's check 6).
 ///
-/// Nothing is asked of the piece that was left: its whole boundary may lie
-/// on `newf`'s, as a hole's half does whose wall seam runs through the hole,
-/// and then no point of it is outside.
+/// No point of the piece that was left is asked for: its whole boundary may
+/// lie on `newf`'s, as a hole's half does whose wall seam runs through the
+/// hole, and then no point of it is outside.
+///
+/// **A piece of no width holds no ring** ([`Thin`]), and is asked for first:
+/// every path to one of its edges arrives on the edge beside it too, and says
+/// nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
+/// ring farther from its edges than it is wide is on `oldf`, but where `oldf`'s
+/// outer loop is thin as well (a ball cut from pole to pole along its seam):
+/// then either piece may be the one between the edges, and the other all the
+/// rest.
 ///
 /// A path with a reading in the zero band says nothing and the next path,
 /// vertex or edge is asked: one that starts on the run does, so a ring
@@ -4973,12 +5112,18 @@ impl PathRefusal {
 /// through a chart image.
 fn path_ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    newf: FaceKey,
+    (oldf, newf): (FaceKey, FaceKey),
     ring: LoopKey,
     band: Band,
 ) -> Result<RingSide, JoinError> {
-    let islands = IslandReading::of_each_edge(body, newf, band)?;
     let points = loop_points(body, ring)?;
+    if let Some(piece) = Thin::of(body, newf, band)?
+        && Thin::of(body, oldf, band)?.is_none()
+        && points.iter().any(|&p| piece.clear_of(p, band))
+    {
+        return Ok(RingSide::Out);
+    }
+    let islands = IslandReading::of_each_edge(body, newf, band)?;
     let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
     let guides = edge_midpoints(body, &loop_edges(body, run)?)?;
     let rung = |reading| Rung::of_option(reading, PathRefusal::rung);
@@ -6304,7 +6449,7 @@ impl ChordJoiner {
             }
             let side = match &homing {
                 Homing::Plane(plane) => ring_side(body, ring, run, *plane, self.band)?,
-                Homing::Path => path_ring_side(body, newf, ring, self.band)?,
+                Homing::Path => path_ring_side(body, (oldf, newf), ring, self.band)?,
             };
             match side {
                 // A pending ring is a plane strut whose every vertex was

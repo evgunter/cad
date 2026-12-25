@@ -24,6 +24,27 @@ fn at(u: f64, v: f64) -> Point3<f64> {
     Point3::new(u.cos(), u.sin(), v)
 }
 
+/// What each plain path says that [`path_ring_side`] asks of `ring`
+/// against `newf`'s outer, in the order asked.
+pub(super) fn plain_readings(
+    body: &Body<f64>,
+    newf: FaceKey,
+    ring: LoopKey,
+) -> Vec<Result<Option<Sign>, PathRefusal>> {
+    let points = loop_points(body, ring).unwrap();
+    let islands = IslandReading::of_each_edge(body, newf, band()).unwrap();
+    let mut said = Vec::new();
+    for island in islands.iter().flatten() {
+        for &p in &points {
+            match island.carrier.paths((p, island.q), band()) {
+                Ok(paths) => said.extend(paths.into_iter().map(|path| island.read(path, band()))),
+                Err(refusal) => said.push(Err(refusal)),
+            }
+        }
+    }
+    said
+}
+
 /// [`path_ring_side`] of `ring` against `newf`'s outer.
 ///
 /// # Panics
@@ -32,10 +53,10 @@ fn at(u: f64, v: f64) -> Point3<f64> {
 /// first: each one that decides, asked alone, has to give it.
 pub(super) fn wall_side(
     body: &Body<f64>,
-    newf: FaceKey,
+    (oldf, newf): (FaceKey, FaceKey),
     ring: LoopKey,
 ) -> Result<RingSide, JoinError> {
-    let side = path_ring_side(body, newf, ring, band());
+    let side = path_ring_side(body, (oldf, newf), ring, band());
     for island in IslandReading::of_each_edge(body, newf, band())?
         .iter()
         .flatten()
@@ -124,7 +145,7 @@ fn a_vertex_at_a_run_vertexs_azimuth_reads_its_side() {
     ] {
         let ring = ring_at(&mut body, face, at(0.75, v), &[]);
         assert_eq!(
-            wall_side(&body, run, ring).unwrap(),
+            wall_side(&body, (face, run), ring).unwrap(),
             want,
             "the ring vertex at (0.75, {v})"
         );
@@ -151,7 +172,7 @@ fn a_ring_vertex_on_the_run_says_nothing() {
     ] {
         let ring = ring_at(&mut body, face, at(u, v), &[]);
         assert_eq!(
-            wall_side(&body, run, ring).unwrap(),
+            wall_side(&body, (face, run), ring).unwrap(),
             want,
             "the ring vertex at ({u}, {v})"
         );
@@ -225,7 +246,7 @@ fn a_ring_vertex_aligned_with_run_vertices_reads_its_side() {
     ] {
         let ring = ring_at(&mut body, face, at(u, v), &[]);
         assert_eq!(
-            wall_side(&body, run, ring).unwrap(),
+            wall_side(&body, (face, run), ring).unwrap(),
             want,
             "the ring vertex at ({u}, {v})"
         );
@@ -325,14 +346,14 @@ fn a_vertex_on_a_run_arcs_plane_off_the_arc_reads_its_side() {
     for (u, h) in [(1.2, 0.7), (0.3, 0.7), (1.2, 0.3), (0.3, 0.3)] {
         let ring = ring_at(&mut body, face, at(u, tilted(h, u)), &[]);
         assert_eq!(
-            wall_side(&body, run, ring).unwrap(),
+            wall_side(&body, (face, run), ring).unwrap(),
             RingSide::Out,
             "the ring vertex at azimuth {u} on the plane through height {h}"
         );
     }
     let ring = ring_at(&mut body, face, at(0.75, tilted(0.5, 0.75)), &[]);
     assert_eq!(
-        wall_side(&body, run, ring).unwrap(),
+        wall_side(&body, (face, run), ring).unwrap(),
         RingSide::In,
         "the ring vertex inside the island"
     );
@@ -362,7 +383,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
         ] {
             let ring = ring_at(&mut body, oldf, at(du, v), &[]);
             assert_eq!(
-                wall_side(&body, newf, ring).unwrap(),
+                wall_side(&body, (oldf, newf), ring).unwrap(),
                 want,
                 "the ring vertex at ({du:e}, {v})"
             );
@@ -371,7 +392,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
     for u in [1e-3, tau - 1e-3, 0.5 * tau, 3.0] {
         let ring = ring_at(&mut body, oldf, at(u, 0.5), &[]);
         assert_eq!(
-            wall_side(&body, newf, ring).unwrap(),
+            wall_side(&body, (oldf, newf), ring).unwrap(),
             RingSide::In,
             "the ring vertex at ({u}, 0.5)"
         );
@@ -429,7 +450,7 @@ fn random_wall_patches_re_home_as_membership_says() {
                 .min((v - v1).abs());
             let inside = (w >= tau || du < w) && v > v0 && v < v1;
             let ring = ring_at(&mut body, oldf, at(u, v), &[]);
-            match wall_side(&body, newf, ring) {
+            match wall_side(&body, (oldf, newf), ring) {
                 Ok(s @ (RingSide::In | RingSide::Out))
                     if (s == RingSide::In) != inside && margin > 1e-9 =>
                 {

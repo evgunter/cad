@@ -451,12 +451,18 @@ fn a_ring_on_a_torus_face_is_re_homed_by_a_path() {
     re_homes_as_the_oracle(islands);
 }
 
-/// The re-homing rows over the islands `islands` names in each frame.
+/// The re-homing rows over the islands `islands` names in each frame, each
+/// walked so that it lies on its left, as the join walls one off.
 fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
     for f in scaled_frames() {
         for mirror in [false, true] {
             let surface = torus(f, mirror);
             for (name, island) in islands(f) {
+                let sense = geom_brep::FaceSense::ALONG;
+                let island = match oracle_winding(&surface, sense, &island, 0, 1e-4 * f.s) {
+                    Sign::Negative => reversed(island),
+                    _ => island,
+                };
                 let (p_in, p_out) = bystanders(f, &island);
                 for r in 0..island.edges.len() {
                     let label = format!("{name}, mirror {mirror}, from {r}");
@@ -489,6 +495,11 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
 #[test]
 fn a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does() {
     winds_as_the_oracle(spiric_islands, 29_972);
+}
+
+/// The same islands place their bystanders ([`re_homes_as_the_oracle`]).
+#[test]
+fn a_ring_beside_a_run_on_a_spiric_oval_is_re_homed_as_the_oracle_does() {
     re_homes_as_the_oracle(spiric_islands);
 }
 
@@ -543,5 +554,10 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
 #[test]
 fn a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does() {
     winds_as_the_oracle(crest_islands, 28_940);
+}
+
+/// The same islands place their bystanders ([`re_homes_as_the_oracle`]).
+#[test]
+fn a_ring_beside_a_run_on_the_tubes_top_or_bottom_circle_is_re_homed_as_the_oracle_does() {
     re_homes_as_the_oracle(crest_islands);
 }

@@ -266,7 +266,7 @@ fn a_wall_ring_vertex_escalating_hands_re_homing_to_the_next() {
             // The first vertex alone escalates.
             let lone = ring_at(&mut body, face, p0, &[]);
             if !matches!(
-                wall_side(&body, made.face, lone),
+                wall_side(&body, (face, made.face), lone),
                 Err(JoinError::Escalated { .. })
             ) {
                 continue;
@@ -275,13 +275,13 @@ fn a_wall_ring_vertex_escalating_hands_re_homing_to_the_next() {
             for q in [p1, p2] {
                 let alone = ring_at(&mut body, face, q, &[]);
                 assert_eq!(
-                    wall_side(&body, made.face, alone).unwrap(),
+                    wall_side(&body, (face, made.face), alone).unwrap(),
                     if inside { RingSide::In } else { RingSide::Out },
                     "each later vertex is decided, on one side"
                 );
             }
             escalated[usize::from(inside)] += 1;
-            let side = wall_side(&body, made.face, ring).unwrap();
+            let side = wall_side(&body, (face, made.face), ring).unwrap();
             assert_eq!(
                 side,
                 if inside { RingSide::In } else { RingSide::Out },

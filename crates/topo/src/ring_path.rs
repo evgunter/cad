@@ -153,6 +153,12 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Two edges of a loop run along one curve.
+        OneCurve,
+        /// A loop runs back along itself, within the band.
+        RunsBack,
+        /// A ring stands farther from a piece's edges than the piece is wide.
+        ClearOfThePiece,
     }
 }
 
