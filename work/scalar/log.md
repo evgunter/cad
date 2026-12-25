@@ -3843,3 +3843,8 @@ build and takes ten seconds.
   - A dual asks its base, by the pattern of `claim_at_base`: it refuses where its base does and never on its own. *Not taken:* to refuse, which would stop every derivative of such a union, and to go on in silence, which rests on an `f64` run that nothing guarantees.
 - **PR 11080 after its merge**: 14,922 of 14,922 fast rows, gates, doc gate. One slow row, a corner patch at `Interval`, is being placed; PR 10193 is the lead.
 - The standing rules re-read at 13:14Z. `docs/DESIGN.md` changed in two places, a cone's slope and the mates' text.
+
+### 2026-12-25 13:22Z: the corner-patch red is main's (SCALAR orchestrator)
+
+- It fails alike on PR 11080's merge and on its first parent, so that PR did not make it. The row is GREEN's (P2), and NEARPOINT has a note, since PR 10193 is the last change at that read. The other three slow rows that the search met have rows.
+- **Unit 2** (`from_computed` off the dual) has main merged in (`726d38613f1`). Its first compile runs. `ruling.rs` is expected to fail until PR 11077 and the witness unit are in.
