@@ -861,14 +861,13 @@ pub struct SectionNode<T: Real> {
     /// counterclockwise about `normal` by less than a half turn.
     pub lines: [Vec3<T>; 2],
     /// The surface lying on `normal`'s side of the other in sector 0,
-    /// from `+lines[0]` to `+lines[1]`. `topo`'s vertex faces (`vtxfac`,
+    /// from `+lines[0]` to `+lines[1]`, `None` at a cone's apex: the cone has
+    /// no tangent plane there and lies on both sides of the partner's over a
+    /// sector it holds. `topo`'s vertex faces (`vtxfac`,
     /// `above_in`) decide on it: an equal cylinder pair's node and a cone
     /// pair's crossing tangency, where the value decided it
-    /// (`RulingRead::CrossingSide`). At a cone's apex the cone has no tangent
-    /// plane and lies on both sides of the partner's over a sector it holds,
-    /// so there is no such surface: the field holds the cone, and says
-    /// nothing. No apex node reaches a reader of it.
-    pub above: PairSide,
+    /// (`RulingRead::CrossingSide`).
+    pub above: Option<PairSide>,
 }
 
 impl<T: Real> SectionNode<T> {
@@ -921,13 +920,13 @@ impl<T: Real> SectionNode<T> {
     }
 
     /// The surface lying on `normal`'s side of the other in sector `i`
-    /// (from ray `i` to ray `i + 1`, mod 4).
+    /// (from ray `i` to ray `i + 1`, mod 4); `None` at a cone's apex.
     #[must_use]
-    pub const fn above_in(&self, sector: usize) -> PairSide {
+    pub fn above_in(&self, sector: usize) -> Option<PairSide> {
         if sector.is_multiple_of(2) {
             self.above
         } else {
-            self.above.other()
+            self.above.map(PairSide::other)
         }
     }
 }
@@ -6021,7 +6020,7 @@ mod wiring {
             point: Point3::origin(),
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: super::PairSide::First,
+            above: Some(super::PairSide::First),
         };
         let pad_box = |lo: f64, hi: f64, node: Option<usize>| super::PadBox {
             lo: [lo, -1e-3, -1e-3],
@@ -6115,7 +6114,7 @@ mod wiring {
             point,
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: super::PairSide::First,
+            above: Some(super::PairSide::First),
         };
         let rays = [Vec3::unit_x(), Vec3::new(turn.cos(), turn.sin(), 0.0)];
         let section = |order: [usize; 2], nodes: [usize; 2]| super::CarriedSection {
@@ -8022,7 +8021,7 @@ mod end_at_rows {
             point: Point3::new(0.0, 0.0, 0.0),
             normal: Vec3::new(0.0, 0.0, 1.0),
             lines: [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
-            above: PairSide::First,
+            above: Some(PairSide::First),
         }
     }
 

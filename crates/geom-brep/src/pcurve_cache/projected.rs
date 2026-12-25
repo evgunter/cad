@@ -2307,7 +2307,7 @@ fn piece_sector<T: Decide>(
 /// ([`piece_sector`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: the quarter that a piece is centred on, decided afterwards as its sector (ledger row F79)"
 )]
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let reading = image.positivity();
@@ -2776,7 +2776,7 @@ enum Refine {
 /// as inside.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: a piece that is not proved outside the edge is read as inside it (ledger row F79)"
 )]
 fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool {
     let Some((t0, t1)) = edge else {
@@ -4570,7 +4570,7 @@ pub(crate) fn line_off_cone_form<T: Real>(q0: Vec3<T>, q1: Vec3<T>, sin: T, cos:
 /// the piece the floor is read at.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: which piece a refusal names, the floor itself taken over all of them (ledger row F79)"
 )]
 fn met_floors<T: Decide>(
     image: &ProjectedImage<T>,
@@ -4664,7 +4664,7 @@ fn closed_form_meters<T: Decide>(
 /// image's), and so is a lever not shown positive on a part.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: whether a part is halved again, its lever bounded either way (ledger row F79)"
 )]
 fn line_off_cone_sup<T: Decide>(
     meters: Meters<T>,

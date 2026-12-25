@@ -3311,15 +3311,24 @@ Flagged, NOT fixed here (dispositions):
   `first_by_coordinates`: which of two stored points comes first by its
   coordinates in turn, each difference read for its sign alone. It picks
   the vertex that a shell is read about and the point that a torus loop
-  is read from, and either candidate gives the same volume. An order an
-  enclosure leaves open is handed back as `None`, and the reader then
-  picks by its own rule. Logged, it would leave an escalation there
-  beside a volume that does not rest on it. **Carried as
+  is read from. An order an enclosure leaves open is handed back as `None`,
+  and the reader then picks by its own rule. Logged, it would leave an
+  escalation there beside a volume.
+  - *A shell's vertex.* Either gives one volume: every loop is closed
+    through its vertices' stored points, so a closed shell's vector areas
+    sum to zero (`crates/geom-brep/README.md`
+    `[geom-brep.face-anchored.closed]`).
+  - *A torus loop's point.* Either gives one number on a loop on its torus.
+    *Not yet* off it: there the two part by about the stand-off times the
+    area, until the face reads its strip
+    (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).
+
+  **Carried as
   `k_stats::unlogged("F73", ..)`**, F31's compound form. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-  **Kind: search.** Either point gives the one number, and an order left
-  open is said to be.
+  **Kind: search.** Either point gives the one number, but for the loop
+  above, and an order left open is said to be.
 
 - **F74** (added by SCALAR's spline side reader)
   `topo/src/spline_trim/side.rs`, one choice: whether a piece of an edge
