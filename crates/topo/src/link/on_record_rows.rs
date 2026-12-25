@@ -246,7 +246,8 @@ fn a_box_of_a_cone_whose_references_disagree_turns_the_recorded_sign() {
 /// reference**, and so does a box of them. Two corners stand either side of
 /// one plane, the second past it by a share of ε at its rays' reach, as an
 /// embedded solid's may be. Its free edge leans with the box. The last depth
-/// is the control: at 9 ε, which no embedded solid holds, they disagree.
+/// is the control: at 30 ε, past the band where no embedded solid's may be, they
+/// disagree.
 #[test]
 fn corners_that_share_less_than_the_band_read_one_class_by_every_reference() {
     fn posed<T: Decide>(t: T, depth: f64, at: [f64; 3]) -> (Cone<T, Dir<T>>, Dir<T>) {
@@ -292,7 +293,7 @@ fn corners_that_share_less_than_the_band_read_one_class_by_every_reference() {
         );
         assert_eq!(side, member, "{depth} ε: a box of them");
     }
-    assert!(!agree(9.0), "the control: past the band they disagree");
+    assert!(!agree(30.0), "the control: past the band they disagree");
 }
 
 /// **A reference in band stays beside the answer of the one after it.** The
