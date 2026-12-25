@@ -229,7 +229,7 @@ fn a_found_angle_between_the_two_rulings_refuses() {
     assert!(
         matches!(
             refused,
-            Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingRuling.erased()
+            Err(SectionError::Unordered { predicate }) if predicate == RulingRead::TangencyRuling.erased()
         ),
         "{refused:?}"
     );
@@ -237,7 +237,7 @@ fn a_found_angle_between_the_two_rulings_refuses() {
     assert!(
         matches!(
             &refused,
-            Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingRuling.erased())
+            Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::TangencyRuling.erased())
         ),
         "{refused:?}"
     );

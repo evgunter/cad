@@ -121,7 +121,7 @@ fn r1_no_lever_is_scale_free_in_the_director() {
             .line_to(Point2::new(2.0, miss), t)
             .expect_err("definitely off the ray whatever the director's magnitude");
         match err {
-            PathError::ContinuationTargetOffRay { across, along } => {
+            PathError::ContinuationTargetOffRay { across, along, .. } => {
                 let (across, along) = (crate::common::told(&across), crate::common::told(&along));
                 println!("R1: director magnitude {mag:e} -> across={across:e} along={along:e}");
                 assert!(
