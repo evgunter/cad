@@ -146,7 +146,7 @@ fn carry<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
             pair: SurfacePair::new(surface(f), surface(g)),
             selector: CurveSelector::Witness(carrier.eval((t0 + t1) * n(0.5))),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -506,4 +506,112 @@ fn two_solids_that_meet_along_a_spline_edge_are_read_there() {
         }
     }
     assert!(wrong.is_empty(), "{k:?}: {wrong:?}");
+}
+
+/// **An error in two edges' directions turns no sheet into a wedge it only
+/// touches**: two edges on one line, a face plane of each along one plane, and
+/// each edge's direction read up to `e` off, any way. The shared sheet is
+/// inside neither wedge, and it is read inside where the band stands for the
+/// error alone.
+#[test]
+fn an_edges_error_reads_no_sheet_inside_a_wedge_it_touches() {
+    use crate::link::{DirError, Heading};
+    let band = Band::linear(tol()).unwrap();
+    let body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let key = edge(&body, P::origin(), P::new(0.0, 0.0, 1.0)).0;
+    let e = EdgeAt::line(&edge_geo(&body, key).unwrap());
+    let read = wedge(&body, &e, P::new(0.0, 0.0, 0.5), band).unwrap();
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let mut decided = 0;
+    for k in 0..12 {
+        let error = 10.0_f64.powf(0.5 * f64::from(k)) * 0.01 * tol().eps().sqrt();
+        for turn in 0..64 {
+            let across = |t: i32| {
+                let t = f64::from(t) * core::f64::consts::FRAC_PI_4;
+                (z + (x * t.cos() + y * t.sin()) * error).normalize()
+            };
+            // The wedge from `x` round to `y`, its sheets on the planes of
+            // normals `y` and `x`, and the other edge's sheet on `y`'s.
+            let (own_way, other_way) = (across(turn % 8), across(turn / 8));
+            let w = Wedge {
+                axis: Heading {
+                    dir: UnitVec3::squared(own_way),
+                    error: Some(DirError::Across {
+                        turn: error,
+                        lean: error,
+                    }),
+                },
+                own: -x.cross(own_way).normalize(),
+                next: y.cross(own_way).normalize(),
+                inside: (x + y).normalize(),
+                ..read
+            };
+            let sheet = y.cross(other_way).normalize();
+            let Some(band) = turned_band(band, |l| w.axis.error_over(l), w.length) else {
+                continue;
+            };
+            decided += 1;
+            assert!(
+                !matches!(strictly_inside(&w, sheet, band), Ok(true)),
+                "{error:e}: the sheet of {other_way:?} read inside the wedge about {own_way:?}"
+            );
+        }
+    }
+    assert!(decided > 0, "no error leaves a band");
+}
+
+/// **Two voids that meet at a corner under a spline face touch there**: the
+/// upper corner of one, its top a net and its two rims there splines, and the
+/// lower corner of the other, a brick. The rims' slopes stand for their
+/// directions, since a net's normal says none.
+#[test]
+fn two_voids_that_meet_under_a_spline_top_only_touch() {
+    use super::self_touch_curved::graft_in;
+    let meet = P::new(1.0, 1.0, 1.0);
+    let mut wrong = Vec::new();
+    for rise in [0.0, 0.3] {
+        let (mut cube, _) = crate::test_support_fixtures::cube_topped_by(
+            crate::test_support_fixtures::raised_top(rise),
+        );
+        for from in [P::new(0.0, 1.0, 1.0), P::new(1.0, 0.0, 1.0)] {
+            let (e, _) = edge(&cube, meet, from);
+            let (v0, v1) = cube.edge_vertices(e).unwrap();
+            let (a, b) = (at(&cube, v0), at(&cube, v1));
+            let (f, g) = crate::readback::edge_sides(&cube, e).unwrap().faces();
+            let flat = |f: &FaceKey| {
+                let face = cube.face(*f).unwrap();
+                matches!(face.surface(), Ok(geom::Surface::Plane { .. }))
+            };
+            let side = [f, g].into_iter().find(flat).unwrap();
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let points = vec![a, a.mid(b), b];
+            let rim = NurbsCurve3::new(knots, points, vec![1.0; 3]).unwrap();
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart(cube.get_face(side).unwrap().surface),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(rim))),
+                param_start: 0.0,
+                param_end: 1.0,
+            };
+            cube.set_edge_curve(e, spec, tol()).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut cube, tol()).unwrap();
+        let mut body = brick::<f64>((-1.0, 3.0), (-1.0, 3.0), (-1.0, 3.0), tol());
+        graft_in(&mut body, &cube.reverted());
+        let other = brick::<f64>((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), tol());
+        graft_in(&mut body, &other.reverted());
+        let here: Vec<VertexKey> = body
+            .vertices()
+            .map(|(v, _)| v)
+            .filter(|&v| near(at(&body, v), meet))
+            .collect();
+        let [a, b] = here[..] else {
+            panic!("a corner of each: {here:?}");
+        };
+        let tie = [(crate::Cell::Vertex(a), crate::Cell::Vertex(b))];
+        let records = crate::test_support::records(&body, tie);
+        if let Err(found) = validate_pseudomanifold(&body, &records, tol()) {
+            wrong.push((rise, found));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

@@ -104,7 +104,7 @@ fn tag(edge: EdgeKey, line: bool) -> Bound<f64> {
         edge,
         line,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     }
 }
 
@@ -197,7 +197,7 @@ fn a_corners_fan_turns_as_its_departures_do() {
             Point3::origin(),
             z,
             (Dir::row(at(0.0)), Dir::row(at(deg))),
-            [Vec3::zero(); 2],
+            [Some(Vec3::zero()); 2],
             false,
             band(),
         )
@@ -228,7 +228,7 @@ fn a_corners_fan_turns_as_its_departures_do() {
                 Point3::origin(),
                 z,
                 (Dir::row(at(0.0)), Dir::row(at(0.0) * 0.5)),
-                [Vec3::zero(); 2],
+                [Some(Vec3::zero()); 2],
                 false,
                 band()
             ),
@@ -471,7 +471,7 @@ fn a_spurs_tip_is_the_whole_turn_and_a_cusp_refuses() {
         Point3::origin(),
         z,
         (Dir::row(d), Dir::row(d)),
-        [Vec3::zero(); 2],
+        [Some(Vec3::zero()); 2],
         true,
         band(),
     )
@@ -484,7 +484,7 @@ fn a_spurs_tip_is_the_whole_turn_and_a_cusp_refuses() {
             Point3::origin(),
             z,
             (Dir::row(d), Dir::row(d)),
-            [Vec3::zero(); 2],
+            [Some(Vec3::zero()); 2],
             false,
             band()
         ),
@@ -562,7 +562,7 @@ fn a_near_full_turn_off_one_edge_is_a_cusp() {
                     Point3::origin(),
                     z,
                     (Dir::row(d0), Dir::row(d1)),
-                    [Vec3::zero(); 2],
+                    [Some(Vec3::zero()); 2],
                     false,
                     band()
                 ),
@@ -707,7 +707,7 @@ fn a_reading_the_error_could_change_is_undecided<T: Decide>() {
                     edge: k[i],
                     line: i != 0,
                     circle: false,
-                    bend: Vec3::zero(),
+                    bend: Some(Vec3::zero()),
                 };
                 (dir, bound)
             };
@@ -812,15 +812,16 @@ fn two_sheets_that_share_an_edge_and_cross_never_rest() {
     let (k, eps) = (edges(3), Tol::witness().eps());
     let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
     let read_with = |error: Option<f64>, named: bool| {
-        let on = EdgeWay {
-            edge: k[0],
-            way: Way::Out,
+        let name = |ray: Dir<f64>, i: usize| {
+            let (edge, way) = (k[i], Way::Out);
+            if named {
+                ray.on_edge(EdgeWay { edge, way })
+            } else {
+                ray
+            }
         };
-        let common = |m: Vec3<f64>| {
-            let ray = Dir::row(x).row_astray(m, error);
-            if named { ray.on_edge(on) } else { ray }
-        };
-        let (c, d) = (Dir::row(-y), Dir::row(-z));
+        let common = |m: Vec3<f64>| name(Dir::row(x).row_astray(m, error), 0);
+        let (c, d) = (name(Dir::row(-y), 1), name(Dir::row(-z), 2));
         let face = |m: Vec3<f64>, (d0, i): (Dir<f64>, usize), (d1, j): (Dir<f64>, usize)| {
             let fan = TangentFan::Corner {
                 d0,
@@ -883,7 +884,7 @@ fn no_reading_one_order_down_takes_a_spline_edge() {
     assert_eq!(on_ball(small), TouchVerdict::Unread(unread));
     let cusp = |error: Option<f64>| {
         let (d0, d1) = (Dir::row(x), Dir::row(x).row_astray(v(0.0, 0.0, 1.0), error));
-        let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)];
+        let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)].map(Some);
         let z = v(0.0, 0.0, 1.0);
         corner_fan(Point3::origin(), z, (d0, d1), bends, false, band()).map(|t| t.fan().is_some())
     };
@@ -909,7 +910,7 @@ fn where_a_face_ends_at_another_edge_is_read_with_the_errors() {
         } else {
             (out, back.row_astray(z, error))
         };
-        let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)];
+        let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)].map(Some);
         ends_at_other(
             Point3::origin(),
             z,

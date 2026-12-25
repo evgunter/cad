@@ -11,7 +11,7 @@ use crate::germ_plane_torus_frame::{donut, half_space};
 use geom::Curve3;
 use geom_core::{Point3, Tol, Vec3};
 use topo::{
-    AtRestBody, BooleanResult, Cell, CensusContact, ContactRecords, ValidationError,
+    AtRestBody, BooleanResult, Cell, CensusContact, ContactRecords, EntityId, ValidationError,
     validate_pseudomanifold,
 };
 
@@ -37,8 +37,8 @@ fn parts() -> [AtRestBody<f64>; 2] {
 
 /// `arrivals` in one body, read by the census with every touch it names
 /// between vertices and edges stated: the spline edges it names running
-/// together, and what it still finds, past the curved face pairs of two
-/// parts that it cannot read yet (`CensusUndecidable`).
+/// together, and what it still finds past the pairs that it leaves open: a
+/// face of each part, one of them curved, or the two parts.
 fn assembled(arrivals: [&AtRestBody<f64>; 2]) -> (usize, Vec<ValidationError>) {
     let mut joined = topo::Assembled::<f64>::new();
     for arrival in arrivals {
@@ -68,12 +68,28 @@ fn assembled(arrivals: [&AtRestBody<f64>; 2]) -> (usize, Vec<ValidationError>) {
     let mut found = validate_pseudomanifold(&read.body, &stated, tol())
         .err()
         .unwrap_or_default();
-    found.retain(|f| !matches!(f, ValidationError::CensusUndecidable { .. }));
+    let curved = |f| {
+        let surface = read.body.face(f).unwrap().surface();
+        !matches!(surface, Ok(geom::Surface::Plane { .. }))
+    };
+    let part = |f| read.body.solid_of_face(f).unwrap();
+    found.retain(|f| {
+        let ValidationError::CensusUndecidable { a, b, reason, .. } = *f else {
+            return true;
+        };
+        let left_open = match (a, b) {
+            (EntityId::Face(a), EntityId::Face(b)) => {
+                part(a) != part(b) && (curved(a) || curved(b))
+            }
+            (EntityId::Solid(a), EntityId::Solid(b)) => a != b,
+            _ => false,
+        };
+        !(left_open && reason == topo::Undecidable::MayOverlap)
+    });
     (rims, found)
 }
 
 /// The two parts, their touches stated, are found to do nothing but touch.
-/// Red where a spline rim's sides are left undecided, or read inside out.
 #[test]
 fn the_two_parts_rest_along_their_spline_rims() {
     let [here, there] = parts();

@@ -354,15 +354,12 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
                 frame: geom::Frame::new(p, m, along),
             };
             let fan = TangentFan::Edge {
-                along: UnitVec3::squared(along),
-                error: None,
-                way: None,
-                reach: ex(2.0),
+                on: Dir::at(UnitVec3::squared(along), ex(2.0)),
                 edge: Bound {
                     edge: k,
                     line: true,
                     circle: false,
-                    bend: Vec3::zero(),
+                    bend: Some(Vec3::zero()),
                 },
                 ends: None,
             };
@@ -404,7 +401,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
         edge,
         line: false,
         circle,
-        bend: w(bend, 0.0, 0.0),
+        bend: Some(w(bend, 0.0, 0.0)),
     };
     let boss = arc(rim_out, -1.0 / r, true);
     let boss_in = arc(rim_in, -1.0 / r, true);
@@ -413,7 +410,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
         edge: seam,
         line: true,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     };
     let s = T::from_f64(0.2);
     let corner = |surface: geom::Surface<T>, m: Vec3<T>, (d0, d1): (Vec3<T>, Vec3<T>), bounds| {
@@ -428,10 +425,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     };
     let along = |surface: geom::Surface<T>, sense, m: Vec3<T>, a: Vec3<T>| {
         let fan = TangentFan::Edge {
-            along: UnitVec3::squared(a),
-            error: None,
-            way: None,
-            reach: ex(0.2),
+            on: Dir::at(UnitVec3::squared(a), ex(0.2)),
             edge: lip,
             ends: None,
         };
@@ -519,7 +513,7 @@ fn needle<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3]) -> Vec<TangentPiece<T>> {
         edge,
         line,
         circle: false,
-        bend,
+        bend: Some(bend),
     };
     let l = bound(keys[0], Vec3::zero(), true);
     let a = bound(keys[1], v(0.0, 1.0, 0.0), false);
@@ -643,7 +637,7 @@ fn two_arcs_are_one_circle_only_where_their_bends_agree_both_ways<T: Decide>() {
             edge,
             line: false,
             circle,
-            bend,
+            bend: Some(bend),
         };
         let bend = v::<T>(-1.0 / 0.3, 0.0, 0.0);
         let off = 2.0 * 2.0 * e / 0.04;

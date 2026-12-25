@@ -23,18 +23,18 @@ fn along_faces(
     edge: &Curve3<f64>,
     p: P,
     toward: (f64, f64),
-) -> Option<Grounded<f64>> {
+) -> Option<Heading<f64>> {
     let metre = geom_core::test_support::fixture_lever(1.0);
     let band = Band::linear(tol()).unwrap();
-    super::along_faces(faces, edge, p, toward, (metre, band))
+    super::along_faces(faces, edge, p, toward, (metre, band)).ok()?
 }
 
 /// The most a direction between two faces that cross can stand from the
 /// true one.
-fn turn(got: &Grounded<f64>) -> f64 {
+fn turn(got: &Heading<f64>) -> f64 {
     match got.error {
-        Error::Across { turn, .. } => turn,
-        Error::Within { .. } => panic!("the faces cross"),
+        Some(DirError::Across { turn, .. }) => turn,
+        got => panic!("the faces cross: {got:?}"),
     }
 }
 
@@ -103,22 +103,33 @@ fn round() -> Curve3<f64> {
 /// the edge, so the wall's normal under it is that much turned, and the
 /// line of the two planes by `1/θ` of that again.
 ///
-/// Red with a bound of `(κ₁ + κ₂)(r₁ + r₂)/sin θ`, one factor of `sin θ`
-/// short, which the row reads the true direction outside of.
+/// At the least angle the true direction stands past the bound with one
+/// factor of `sin θ` left out.
 #[test]
 fn the_error_holds_the_edge_at_a_small_angle_between_its_faces() {
     let r = 0.9 * tol().eps();
     let (n1, t) = (V::unit_x(), V::new(0.0, 1.0, 1.0).normalize());
     let at = P::new(1.0, 0.0, 0.0);
-    for theta in [0.05_f64, 0.2, 1.0] {
+    for theta in [0.03_f64, 0.2, 1.0] {
         let n2 = n1 * theta.cos() + t.cross(n1) * theta.sin();
         for (a, b) in [(r, r), (r, -r), (-r, r), (-r, -r)] {
             // The offset square to the edge that stands `a` and `b` off.
             let across = t.cross(n1);
             let p = at + n1 * a + across * ((b - a * theta.cos()) / theta.sin());
             let faces = [&cylinder(), &plane(n2, at)];
-            let stretch = 1e4 * r / theta;
-            let edge = straight(p, at + t * stretch);
+            // Long against what the ends stand off the edge, `90r/θ`, and
+            // short against how the wall turns, `θ/8`, at every ε; to a place
+            // on both faces.
+            let mut q = at + t * (11.25 * r).sqrt();
+            let along_plane = n2.cross(t);
+            for _ in 0..30 {
+                let (rise, slope) = (
+                    q.x * q.x + q.y * q.y - 1.0,
+                    2.0 * (q.x * along_plane.x + q.y * along_plane.y),
+                );
+                q = q - along_plane * (rise / slope);
+            }
+            let edge = straight(p, q);
             let got = along_faces(faces, &edge, p, (0.0, 1.0))
                 .unwrap_or_else(|| panic!("θ {theta}, off ({a:e}, {b:e}): not read"));
             let off = (got.dir.get() - t).norm();
@@ -127,13 +138,10 @@ fn the_error_holds_the_edge_at_a_small_angle_between_its_faces() {
                 "θ {theta}, off ({a:e}, {b:e}): {off:e} from the edge, error {:e}",
                 turn(&got)
             );
-            if theta < 0.1 && a * b < 0.0 {
-                let short = (2.0 * r) / theta.sin();
-                assert!(
-                    off > short,
-                    "θ {theta}: {off:e} within the short bound {short:e}"
-                );
-            }
+            assert!(
+                theta > 0.1 || a * b > 0.0 || off > turn(&got) * theta.sin(),
+                "θ {theta}: {off:e} within a factor of sin θ less"
+            );
         }
     }
 }
@@ -255,8 +263,6 @@ fn tangent_walls(phi: f64, r: f64) -> ([Surface<f64>; 2], [V; 2]) {
 /// fiftieth of a radian off it. A spline that goes between two of them is
 /// not read.
 ///
-/// Red with the spline's own direction, and with a pick by the gap's
-/// steepest or first root, which gives one line for two of the ways.
 #[test]
 fn between_tangent_faces_an_edge_runs_where_their_gap_is_zero() {
     let at = P::origin();
@@ -276,7 +282,7 @@ fn between_tangent_faces_an_edge_runs_where_their_gap_is_zero() {
                 );
             }
         }
-        let between = (lines[0] + lines[1]).normalize();
+        let between = (lines[0] + lines[1] * 0.9).normalize();
         for way in [between, V::unit_x().cross(between)] {
             let edge = straight(at, at + way * RUN);
             let got = along_faces([&a, &b], &edge, at, (0.0, 1.0));
@@ -296,7 +302,7 @@ fn the_error_between_tangent_faces_holds_the_edge_over_every_stretch() {
     let p = P::new(lift, 0.0, 0.0);
     let u = lines[0];
     let got = along_faces([&a, &b], &straight(p, p + u * RUN), p, (0.0, 1.0)).expect("read");
-    let Error::Within { area, length } = got.error else {
+    let Some(DirError::Within { area, length }) = got.error else {
         panic!("tangent faces: {got:?}");
     };
     assert!((got.dir.get() - u).norm() < lift, "{got:?}");
@@ -326,5 +332,35 @@ fn the_error_between_tangent_faces_holds_the_edge_over_every_stretch() {
                 "{stretch}: {off:e} from the edge, bound {bound:e}"
             );
         }
+    }
+}
+
+/// **Between two faces tangent at the point, the way the edge leaves is read
+/// at the shortest stretch that tells the four apart**, no shorter: a spline
+/// that first strays along another of them, within what it may stand off its
+/// faces, is read by the way it goes on, and one that bends to another later
+/// by the way it leaves.
+#[test]
+fn between_tangent_faces_an_edge_is_read_where_it_first_tells_its_way() {
+    let at = P::origin();
+    let (phi, r) = (0.9_f64, 0.2_f64);
+    let ([a, b], [u, w]) = tangent_walls(phi, r);
+    let bent = |first: V, then: V| {
+        let points = vec![at, at + first, at + then];
+        let turns = first.norm() / (first.norm() + (then - first).norm());
+        spline(points, vec![1.0; 3], vec![0.0, 0.0, turns, 1.0, 1.0], 1)
+    };
+    // The lesser bulge is under `1/WALL`: a gap a fifth of the band's zero.
+    let stray = (0.4 * tol().eps() * WALL).sqrt();
+    for (what, edge) in [
+        ("strays", bent(w * stray, u * RUN)),
+        ("bends", bent(u * (0.2 * RUN), w * RUN)),
+    ] {
+        let got = along_faces([&a, &b], &edge, at, (0.0, 1.0));
+        let got = got.unwrap_or_else(|| panic!("{what}: not read"));
+        assert!(
+            (got.dir.get() - u).norm() < 1e-13,
+            "{what}: {got:?}, not {u:?}"
+        );
     }
 }

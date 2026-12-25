@@ -70,14 +70,14 @@ fn edge_across_a_rim(ends: Ends) -> TouchVerdict {
         edge,
         line,
         circle: !line,
-        bend,
+        bend: Some(bend),
     };
     let half = |surface, m: Vec3<f64>, along, edge, ends| {
         let fan = TangentFan::Edge {
-            along: UnitVec3::squared(along),
-            error: None,
-            way: None,
-            reach: LeverBounds::Exact(fixture_lever(2.0)),
+            on: Dir::at(
+                UnitVec3::squared(along),
+                LeverBounds::Exact(fixture_lever(2.0)),
+            ),
             edge,
             ends,
         };

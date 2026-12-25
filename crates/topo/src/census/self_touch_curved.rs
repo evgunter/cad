@@ -788,8 +788,8 @@ fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
         ends_at_other(
             Point3::origin(),
             z,
-            (way(x), none),
-            (way(back), bend),
+            (way(x), Some(none)),
+            (way(back), Some(bend)),
             band(),
         )
     };
@@ -832,7 +832,7 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
             let read = half_edge_tangent(&body, he, on, band())
                 .unwrap_or_else(|why| panic!("{scalar}: on the rim, {why:?}"));
             assert!(!read.bound.line, "{scalar}: the rim is no line");
-            let gap = upper((read.along - want * sign).norm());
+            let gap = upper((read.along.dir.get() - want * sign).norm());
             assert!(
                 gap < 1e-9,
                 "{scalar}: the tangent at t = 1 on {e:?}, off by {gap:e}"

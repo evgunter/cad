@@ -81,7 +81,7 @@ fn corner<T: Decide>(
         edge,
         line: false,
         circle: false,
-        bend: v(-0.5, 0.0, 0.0),
+        bend: Some(v(-0.5, 0.0, 0.0)),
     };
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
@@ -360,15 +360,12 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let own = edges(2);
         let along = |surface, sense, m: Vec3<T>, dir: f64, edge| {
             let fan = TangentFan::Edge {
-                along: UnitVec3::squared(v(0.0, dir, 0.0)),
-                error: None,
-                way: None,
-                reach: ex(2.0),
+                on: Dir::at(UnitVec3::squared(v(0.0, dir, 0.0)), ex(2.0)),
                 edge: Bound {
                     edge,
                     line: true,
                     circle: false,
-                    bend: Vec3::zero(),
+                    bend: Some(Vec3::zero()),
                 },
                 ends: None,
             };
@@ -496,11 +493,11 @@ fn fitted<T: Decide>(
         let d = [d0, d1][i];
         let [turn, rise] = how.off[i].map(|a| T::from_f64(a) * d.norm());
         let read = d + x.cross(d).normalize() * turn + x * rise;
-        let error = Error::Within {
+        let error = DirError::Within {
             area: T::zero(),
             length: T::from_f64(how.error),
         };
-        let ray = Dir::row(read).astray(m, Some(error));
+        let ray = Dir::row(read).erring(Some(error)).held_to(m);
         let on = EdgeWay {
             edge: k[i],
             way: Way::Out,
@@ -514,7 +511,7 @@ fn fitted<T: Decide>(
             edge,
             line: false,
             circle: false,
-            bend: v::<T>(1.0, 1.0, 1.0) * geom_core::poison::<T>(),
+            bend: None,
         };
         let fan = TangentFan::Corner {
             d0: a,
@@ -669,7 +666,7 @@ fn flat<T: Decide>(
         edge,
         line: true,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     };
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
@@ -781,7 +778,7 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
             edge,
             line: true,
             circle: false,
-            bend: Vec3::zero(),
+            bend: Some(Vec3::zero()),
         };
         let top = flat(p, v(0.0, 0.0, 1.0), (x, -x), [k[0], k[1]]);
         let wall = geom::Surface::Cylinder {
@@ -830,13 +827,13 @@ fn thorn<T: Decide>(
         edge,
         line: false,
         circle: false,
-        bend,
+        bend: Some(bend),
     };
     let l = Bound {
         edge: keys[0],
         line: true,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     };
     let (a, b) = (
         bound(keys[1], v(0.0, 1.0, 0.0)),
@@ -1138,7 +1135,7 @@ fn line<T: Real>(edge: EdgeKey) -> Bound<T> {
         edge,
         line: true,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     }
 }
 
@@ -1148,7 +1145,7 @@ fn curve<T: Real>(edge: EdgeKey, bend: Vec3<T>) -> Bound<T> {
         edge,
         line: false,
         circle: false,
-        bend,
+        bend: Some(bend),
     }
 }
 
@@ -1615,10 +1612,7 @@ fn crescent_cut<T: Decide>(
         let (wall, m) = (upright(p, 2.0, 1.0), v(1.0, 0.0, 0.0));
         if cut.held {
             let fan = TangentFan::Edge {
-                along: geom_core::UnitVec3::squared(d0),
-                error: None,
-                way: None,
-                reach: ex(2.0),
+                on: Dir::at(geom_core::UnitVec3::squared(d0), ex(2.0)),
                 edge: line(up),
                 ends: None,
             };
@@ -2996,7 +2990,7 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         edge: arc,
         line: false,
         circle: true,
-        bend: -out * T::from_f64(bend),
+        bend: Some(-out * T::from_f64(bend)),
     };
     let tip_of_wall = match how {
         Ridge::CurvedTip => curve(tip, Vec3::zero()),
