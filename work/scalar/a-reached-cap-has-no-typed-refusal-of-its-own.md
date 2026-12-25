@@ -724,19 +724,34 @@ did, and only the refusal's word or payload is another.
 
 | Site | The floor | The cap | What is said now |
 |---|---|---|---|
-| `chain_parity.rs`, `PIECE_DEPTH` and a walk's visits | `ChainSideStop::Within`: a piece in the band of the point that no halving parts from it (`parts_no_finer`) | `ChainSideStop::Work`, with the token of the halvings, the pieces or the copies | the floor is asked first at both bounds. A piece within ε of the point that did not touch it was told as work that ran out, and is `Within`; a piece at `PIECE_DEPTH` still wider than the band was `Within`, and is `Work` |
-| `clearance.rs`, `least_distance` | `BandGap`: a pair on the `f64` grid, or a bracket that stalled with no budget holding it | `BracketBudget`, at a `BracketBudget::Pairs` or `BracketBudget::Depth` | a bracket that stalls with its lower end held by a pair at the depth budget was `BandGap`, and names the depth. One that spent its pairs over a pair on the grid was the budget's, and is `BandGap` |
-| `injective.rs`, a pair the certificate does not discharge | `Uncertified`, `spent: None` | `Uncertified`, `spent: Some(CellBudget::Depth)` | the refusal carries the depth budget where that stopped it |
+| `chain_parity.rs`, `PIECE_DEPTH` and a walk's visits | `ChainSideStop::Within`: a piece in the band of the point that no halving parts from it (`never_clear`) | `ChainSideStop::Work`, with the token of the halvings, the pieces or the copies | the floor is asked first at both bounds. A piece within ε of the point that did not touch it was told as work that ran out, and is `Within`; a piece at `PIECE_DEPTH` with both its ends past the band was `Within`, and is `Work` |
+| `clearance.rs`, `least_distance` | `BandGap`: a pair on the `f64` grid, or a bracket that stalled with no budget holding it | `BracketBudget`, at a `BracketBudget::Pairs` or `BracketBudget::Depth` | a bracket that stalls with its lower end held by a pair at the depth budget was `BandGap`, and names the depth, and one that stalls as its pairs run out names the pairs. One that spent its pairs over a pair on the grid was the budget's, and is `BandGap` |
+| `injective.rs`, a pair the certificate does not discharge | `Uncertified`, `spent: None` | `Uncertified`, `spent: Some(max_cell_depth)` | the refusal carries the depth budget where that stopped it, and its op's sentence then ends on the lever, as every spent budget's does |
 | `spline_region.rs`, `CELL_DEPTH` and `CELL_VISITS` | a cell within half of ε | the depth, the visits | as it was, one `None`: below |
 | `injective.rs`, `LEAVES` (`copy_misses`, `walk_from_vertex`) | the `f64` grid | 24 halvings | withholds a certificate, and the pair is split: its own stop is said |
 | `cell_region.rs`, `NEAR_CUTS` | a step that cannot be taken | 64 cuts | withholds, and the cells are read: their own stop is said |
 | `cover/stretches.rs`, `STRETCHES` | no width left | 512 stretches | an enclosure at either, which no refusal quotes |
 | `spline_arc.rs`, `short_of_as` | an end that is not short | `MAX_DEPTH`, past the `f64` grid, and the piece budget | `false`, "it may run there", which claims nothing |
 
-- **`parts_no_finer` may miss a floor.** It asks the piece in hand alone, and
-  not the ones still to read. So `Work` means that the bound ran out and
-  nothing it had read showed that more would be in vain. It costs one pair of
-  halves, once, on a walk that stops.
+- **`never_clear` may miss a floor.** It asks the piece in hand alone, and of
+  that its two ends: every halving leaves a part that holds each. A piece that
+  comes within the band between its ends is not known to be at its floor, nor
+  is one whose box holds a width that its ends' values do not (an arc rim's
+  span off its arc reads the whole row's box). So `Work` means that the bound
+  ran out and nothing it had read showed that more would be in vain. It costs
+  two points' boxes, once, on a walk that stops.
+- **Six readers drop which stop it was**, and stay as they are, since what
+  each says holds of a floor and of a cap alike. `solid_contain.rs` and
+  `spline_region.rs` hold any stop as a trim that did not settle. The other
+  four:
+  - `spline_trim.rs`, `with_rings`: a ring's shift that is not read leaves the
+    face `SplineTrimUnread`;
+  - `merge_faces.rs`, `SlotRead::of`: the lift "does not tell"
+    (`AttemptEnd::Unsettled`);
+  - `one_region.rs`: `ValidationError::LoopPlaceUnread`, "not read";
+  - `props/quad_lane.rs`: the nesting is not decided.
+
+  `tessellate`'s `DomainUnread` alone prints the stop.
 - **A stop still yields to a step in band.** `stopped()` reports a pending step
   before either stop, as it did: changing that changes the records.
 - **`Trim::copies` keeps the first copy's stop.** Where one copy stops at its
@@ -754,5 +769,5 @@ did, and only the refusal's word or payload is another.
   edge read so at every depth. A deeper dial could find a violation beside the
   cusp first, and no word says so. And a pair that `keep_below` holds from unit
   4 keeps the depth's refusal.
-- **The tests' docs in `sweep` still say "depth floor"** for the depth budget,
-  in about fifteen files.
+- **Tests' docs in `sweep` and `editor-core` still say "depth floor"** for the
+  depth budget, in about fifteen files, and some rows' names do.
