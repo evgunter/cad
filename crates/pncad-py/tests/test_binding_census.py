@@ -2827,9 +2827,10 @@ NOT_BOUND = {
     # reads a node the run owes raises `node_not_evaluated`, which is
     # `Owed`'s arm for a run that stopped and, with a standing's own,
     # `NotStanding`'s. The other arms are of a run that goes on, which
-    # `evaluate_seen` shows its caller and Python never holds: `evaluate`
-    # answers at the run's end, and every answer is there.
+    # `evaluate_seen` keeps in a `RunWatch` and Python never holds:
+    # `evaluate` answers at the run's end, and every answer is there.
     "evaluate_seen": SHAPE,
+    "RunWatch": SHAPE,
     "Underway": SHAPE,
     "Halted": SHAPE,
     "Owed": SHAPE,
@@ -4112,7 +4113,9 @@ MEMBERS_BOUND_AS = {
     # carried coincidence's from the part's document it holds.
     "CarriedAtRestFinding::route": "CarriedAtRestFinding.of",
     "CarriedAtRestFinding::held": "CarriedAtRestFinding.finding",
+    "CarriedAtRestFinding::read": "CarriedAtRestFinding.census",
     "CarriedInterference::route": "CarriedInterference.of",
+    "CarriedInterference::read": "CarriedInterference.census",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
     # A carried overlap's bodies are said from the part's document too,
