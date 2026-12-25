@@ -310,3 +310,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **A wrong answer on main, at `f64`**: `topo::group_nappe` lets a decided face answer for one whose nearest corner lies in the band of the cone's apex, so two faces on opposite sides of the apex read as on one (corners at −0.7 and −0.5 m against 5e-9 and 0.7 m), and an offset would move one of them the wrong way. Found by the ladders' lane when it asked main's code the question its own row had raised. Not shown that a document reaches it. The cure is a small PR of its own off main, ahead of PR 10891, on the orchestrator's read: a group answers only where every face decides.
 - The class: `climb_agreeing` lets decided rungs answer past undecided ones, which holds only where all rungs read one fact. The door will ask each caller for that reason, and a reader with none uses `climb_differing`.
+
+2026-12-25, 00:23Z
+
+- `group_nappe`'s wrong answer builds nothing on main: run through both public offset doors, with the apex 2 and 5 nm short of a corner, `replace_faces_offset` refuses (`ApexWindow`) and `offset_charts_together` refuses (`TogetherEdgeDisagreement`). So it is a refusal with the wrong reason at `f64`, and no P0. Over a box only the function was measured. The cure stays a PR of its own, ahead of PR 10891.
+- PR 10525 stays behind PR 10503: it loses three certified leaves of the pocket cut (15 against main's 18), and its lane looks for the cause.
