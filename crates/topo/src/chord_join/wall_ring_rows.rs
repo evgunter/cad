@@ -17,7 +17,7 @@ test_utils::gated_to![
 use super::sibling_escalation_rows::{band, rim_arc, ring_at, tol};
 use super::*;
 use crate::euler::{MefSite, MevSite};
-use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
 use test_utils::fuzz::{self, Rng};
 
 fn at(u: f64, v: f64) -> Point3<f64> {
@@ -307,8 +307,7 @@ fn a_vertex_on_a_run_arcs_plane_off_the_arc_reads_its_side() {
 }
 
 /// **A run along the seam twice reads through it.** A full-turn sheet's
-/// whole boundary is the run (both rims, the seam once each way),
-/// re-homed against a taller full-turn sheet's references: a vertex on
+/// whole boundary is the run (both rims, the seam once each way): a vertex on
 /// the seam, or a hair inside the band either side of it, is on the run
 /// between the rims and outside below or above them; one a little
 /// either side of the seam, or opposite it, is inside, the paths
@@ -320,6 +319,8 @@ fn a_run_along_the_seam_twice_reads_through_it() {
     let frame = CylFrame::canonical(1.0);
     let oldf = cyl_wall_sheet(&mut body, frame, (0.0, tau), (-3.0, 2.0), tol());
     let newf = cyl_wall_sheet(&mut body, frame, (0.0, tau), (0.0, 1.0), tol());
+    // Its loop on the side that it bounds (S10).
+    set_sheet_sense(&mut body, newf, geom_brep::FaceSense::ALONG, tol());
     let hair = 0.5 * band().zero();
     for du in [-hair, 0.0, hair] {
         for (v, want) in [
@@ -348,8 +349,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
 /// **Random wall patches re-home as membership says** (a counterexample
 /// search). A patch `[u0, u0 + w] × [v0, v1]` of the unit cylinder,
 /// `w` a whole turn in a quarter of the draws and a hair to 0.5 short of
-/// one in another quarter, is the run, re-homed against a taller
-/// full-turn sheet's references; each bystander is drawn anywhere, or
+/// one in another quarter, is the run; each bystander is drawn anywhere, or
 /// 1e-7 to 1e-1 off one of the patch's edges, and the oracle is its
 /// azimuth modulo a turn and its height. A decided side wrong past
 /// 1e-9, an undecided reading past 1e-3 of every edge, or an untyped
@@ -372,6 +372,7 @@ fn random_wall_patches_re_home_as_membership_says() {
         let mut body = Body::<f64>::new();
         let oldf = cyl_wall_sheet(&mut body, frame, (s0, s0 + tau), (-3.0, 2.0), tol());
         let newf = cyl_wall_sheet(&mut body, frame, (u0, u0 + w), (v0, v1), tol());
+        set_sheet_sense(&mut body, newf, geom_brep::FaceSense::ALONG, tol());
         for _ in 0..8 {
             let edge = |e: f64, rng: &mut Rng| {
                 let off = rng.log_uniform(1e-7, 1e-1);

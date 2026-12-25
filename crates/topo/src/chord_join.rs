@@ -4920,7 +4920,8 @@ impl PathRefusal {
 /// ([`Carrier::paths`]) from a ring vertex to the midpoint of one of the
 /// loop's edges says which side of the loop the vertex lies on, by the side
 /// it arrives from and its parity across the loop on the way
-/// ([`IslandReading::read`]), and the face lies on the loop's left.
+/// ([`IslandReading::read`]), and the face lies on the loop's left under
+/// its outward normal (S10, tier 3's check 6).
 ///
 /// Nothing is asked of the piece that was left: its whole boundary may lie
 /// on `newf`'s, as a hole's half does whose wall seam runs through the hole,

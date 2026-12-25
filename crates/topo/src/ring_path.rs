@@ -145,6 +145,8 @@ geom_core::decisions! {
         RulingsDistinct,
         /// A spline piece has a length.
         SplinePiece,
+        /// A path's piece stands off a spline edge.
+        SplineApart,
         /// A crossing is within the edge's span.
         InSpan,
         /// A segment stands off the path.
@@ -2163,7 +2165,10 @@ impl<T: Decide> Piece<T> {
 /// path starts on the arc or runs through its end), one that touches the
 /// arc or that no reading decided to cross it, a shared run, or a meeting
 /// the reader could not settle ([`meet_refused`]). An escalation of the
-/// reader escalates.
+/// reader escalates, but where the piece is decided apart from the arc
+/// ([`spline_apart`]): the reader cuts the arc by the plane of the piece's
+/// whole circle, so an arc that ends on that plane reads in band there
+/// however far round the piece runs.
 fn spline_crossings<T: geom::StoresFoot>(
     PieceSpan {
         curve,
@@ -2187,12 +2192,35 @@ fn spline_crossings<T: geom::StoresFoot>(
     let on_arc = Span::new(carrier, *span);
     let met = match meet(&on_piece, &on_arc, band) {
         Ok(met) => met,
-        Err(refusal) => return meet_refused(refusal.fault),
+        Err(refusal) => {
+            return match meet_refused(refusal.fault) {
+                Ok(Some(crossings)) => Ok(Some(crossings)),
+                _ if spline_apart((&curve, params), (carrier, *span), band) => Ok(Some(0)),
+                refused => refused,
+            };
+        }
     };
     if met.shared.is_some() {
         return Ok(None);
     }
     Ok(crossings_of(&met.points, arrival.then_some(stop)))
+}
+
+/// **Whether two spans are decided apart** (**`RingPathRead::SplineApart`**):
+/// each lies within half its arc's length of its middle, read from above
+/// ([`geom_brep::extent::edge_arc_sup`]), and the middles stand farther apart than
+/// the two halves together, charged their rounding ([`charge`]).
+fn spline_apart<T: geom::StoresFoot>(
+    (piece, (a0, a1)): (&geom::Curve3<T>, (T, T)),
+    (arc, (b0, b1)): (&geom::Curve3<T>, (T, T)),
+    band: Band,
+) -> bool {
+    let (a, b) = (piece.mid_point(a0, a1), arc.mid_point(b0, b1));
+    let reach = geom_brep::extent::edge_arc_sup(piece, a0, a1).length()
+        + geom_brep::extent::edge_arc_sup(arc, b0, b1).length();
+    let gap = (b - a).norm() - reach * T::from_f64(0.5);
+    let gap = Margin::of(charge(gap, resolution(&[a, b])));
+    decide(RingPathRead::SplineApart, gap, band) == Ok(Sign::Positive)
 }
 
 /// **How many of `points`, a piece's meetings with an arc, cross it**
