@@ -335,7 +335,9 @@ fn a_strut_that_bows_off_the_chart_between_its_ends_leaves_the_face_unminted() {
         from_c / radius,
     );
     let end = carrier.eval(theta);
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, theta).unwrap();
+    let spec =
+        geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, theta)
+            .unwrap();
     body.mev(MevSite::Fan { he1: he, he2: he }, end, spec, tol())
         .unwrap();
     assert_eq!(rows_of(&body, face), (0, 7));
@@ -466,8 +468,12 @@ fn a_mef_closing_a_rim_circle_at_a_lone_vertex_mints_both_pieces() {
         geom_core::Size::fixture(1.0),
         frame.radial(UM),
     );
-    let spec =
-        geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, core::f64::consts::TAU).unwrap();
+    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        0.0,
+        core::f64::consts::TAU,
+    )
+    .unwrap();
     let made = body
         .mef(
             topo::construction::MefSite::Lone { r#loop: ring },
@@ -629,7 +635,12 @@ fn a_mekr_across_the_principal_azimuth_cut_mints_the_passs_rows() {
                 he2: s.he_minus,
             },
             q,
-            geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, ub - ua).unwrap(),
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(circle),
+                0.0,
+                ub - ua,
+            )
+            .unwrap(),
             tol(),
         )
         .unwrap();
@@ -831,7 +842,12 @@ fn circle_through_tip() -> geom_brep::EdgeCurveSpec<f64> {
         geom_core::Size::fixture(frame.radius),
         frame.u_ref,
     );
-    geom_brep::EdgeCurveSpec::arc_of_circle(carrier, UM, UM + core::f64::consts::TAU).unwrap()
+    geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        UM,
+        UM + core::f64::consts::TAU,
+    )
+    .unwrap()
 }
 
 /// **A null edge's first description completes the face `mev_null`
@@ -924,7 +940,12 @@ fn a_re_parameterized_certified_edge_re_mints_its_faces() {
         geom_core::Size::fixture(frame.radius),
         frame.radial(0.1),
     );
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.1, UM - 0.1).unwrap();
+    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        0.1,
+        UM - 0.1,
+    )
+    .unwrap();
     body.set_edge_curve(rim, spec, tol()).unwrap();
     let is_the_pass_s = |body: &Body<f64>, door: &str| {
         assert_eq!(validate_pcurves(body, band()), vec![], "{door}: tier 3");
@@ -977,7 +998,9 @@ fn a_carrier_that_keeps_its_ends_but_not_its_trace_re_mints_the_face() {
         .unwrap()
         .params();
     assert_eq!((t0, t1), (0.0, 0.5), "the strut's interval is the arc's");
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, 0.5).unwrap();
+    let spec =
+        geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, 0.5)
+            .unwrap();
     body.set_edge_curve(made.edge, spec, tol()).unwrap();
     assert_eq!(
         rows_of(&body, face).0,
@@ -997,7 +1020,12 @@ fn circle_at(v: f64) -> geom_brep::EdgeCurveSpec<f64> {
         geom_core::Size::fixture(frame.radius),
         frame.u_ref,
     );
-    geom_brep::EdgeCurveSpec::arc_of_circle(carrier, UM, UM + core::f64::consts::TAU).unwrap()
+    geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        UM,
+        UM + core::f64::consts::TAU,
+    )
+    .unwrap()
 }
 
 /// A null strut at the vertex `he` leaves.
@@ -1135,9 +1163,12 @@ fn a_description_that_leaves_no_null_edge_completes_a_wall_with_another_gap() {
         frame.u_ref,
     );
     let azimuth = p.y.atan2(p.x);
-    let round =
-        geom_brep::EdgeCurveSpec::arc_of_circle(carrier, azimuth, azimuth + core::f64::consts::TAU)
-            .unwrap();
+    let round = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        azimuth,
+        azimuth + core::f64::consts::TAU,
+    )
+    .unwrap();
     body.set_edge_curve(null.edge, round, tol()).unwrap();
     assert_eq!(
         missing_rows(&body),
