@@ -383,6 +383,7 @@ fn an_answer_on_a_curved_face_is_the_edges_own() {
             Ok(EdgeSide::Clear(_)) => "clear".to_owned(),
             Ok(EdgeSide::Together(_)) => "together".to_owned(),
             Ok(EdgeSide::Apart) => "apart".to_owned(),
+            Ok(EdgeSide::Over(_)) => "over".to_owned(),
             Err(EdgeSideRefusal::InBand(_)) => "in band".to_owned(),
             Err(EdgeSideRefusal::Unread(why)) => format!("{why:?}").chars().take(24).collect(),
         };
@@ -488,6 +489,8 @@ fn an_answer_on_a_curved_face_is_the_edges_own() {
                     }
                 }
             }
+            // Both edges lie in the face.
+            Ok(EdgeSide::Over(_)) => wrong.push(format!("{name}: over")),
             _ => {}
         }
     }
@@ -775,4 +778,234 @@ fn an_edge_stated_twice_runs_together_on_every_face() {
             }
         }
     }
+}
+
+/// **An edge that leaves the face over the other is to neither side of
+/// it**: a circle standing on a plate against a line and a circle in it,
+/// and on a shaft and a ball against their rims, `tilt` off the wall. Where
+/// it leans, or the edge under it bends away, it leaves to that side. Stored
+/// either way it answers alike.
+#[test]
+fn a_circle_kissing_a_face_stands_over_the_edge_it_leaves_along() {
+    let (o, up, out) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let (side, p) = (Vec3::unit_y(), Point3::new(1.0, 0.0, 0.0));
+    let rim = |span| conic((o, out, side), p, side, span, false);
+    let floor = plane(p, up);
+    // How far each bends to its left, a square metre out.
+    let bases = [
+        (
+            "line on a plate",
+            0.0,
+            floor.clone(),
+            up,
+            straight(p, side, 1.0, false),
+        ),
+        ("circle on a plate", 0.5, floor, up, rim(1.0)),
+        (
+            "ruling on a shaft",
+            0.0,
+            unit_cylinder(),
+            out,
+            straight(p, up, 1.0, false),
+        ),
+        ("rim on a shaft", 0.0, unit_cylinder(), out, rim(1.0)),
+        ("circle on a ball", 0.0, unit_sphere(), out, rim(1.0)),
+    ];
+    for (name, bend, surface, n, base) in bases {
+        let ahead = base.heading(base.outward().0);
+        let left = n.cross(ahead);
+        for tilt in [0.0, 0.3, -0.3] {
+            for back in [false, true] {
+                let leans = f64::sin(tilt) / (2.0 * 0.4) - bend;
+                let toward = n * f64::cos(tilt) + left * f64::sin(tilt);
+                let standing = conic(
+                    (p + toward * 0.4, -toward * 0.4, ahead * 0.4),
+                    p,
+                    ahead,
+                    1.5,
+                    back,
+                );
+                let want = |flip: bool| match (leans == 0.0, (leans > 0.0) != flip) {
+                    (true, _) => "over",
+                    (_, true) => "left",
+                    (_, false) => "right",
+                };
+                for flip in [false, true] {
+                    let answer = if flip {
+                        read_on(&surface, n, &base, &standing)
+                    } else {
+                        read_on(&surface, n, &standing, &base)
+                    };
+                    let got = match &answer {
+                        Ok(EdgeSide::Over(_)) => "over",
+                        Ok(EdgeSide::Clear(c)) if c.side() == NonzeroSign::Positive => "left",
+                        Ok(EdgeSide::Clear(_)) => "right",
+                        _ => "neither",
+                    };
+                    assert_eq!(
+                        got,
+                        want(flip),
+                        "{name}, {tilt}, {back}, {flip}: {answer:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **Two oblique cuts of one shaft leave their common point to a side**,
+/// which neither a common plane nor a wall square to the other's bears:
+/// each lies in its own plane.
+#[test]
+fn two_oblique_cuts_of_a_shaft_read_their_side() {
+    // The second pair's lower cut leans too far out of square to the shaft
+    // for its plane to be a wall.
+    cuts_read_their_side(&[(0.0, 0.2, -0.1), (0.0, 0.2, 2.5)]);
+}
+
+/// The same of cuts leaving farther apart, and of two steep ones.
+#[test]
+fn two_oblique_cuts_far_apart_read_their_side() {
+    cuts_read_their_side(&[
+        (-0.3, 0.3, -0.1),
+        (0.1, 0.9, -0.1),
+        (1.9, 2.6, -0.1),
+        (-0.3, 0.3, -2.5),
+    ]);
+}
+
+/// Pairs of cuts through one point of the unit shaft, the lower's and the
+/// higher's rise along it and the lower's lean.
+fn cuts_read_their_side(pairs: &[(f64, f64, f64)]) {
+    let (p, out, side) = (Point3::new(1.0, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y());
+    let cut = |rise: f64, lean: f64, back| {
+        let ahead = (side + Vec3::unit_z() * rise).normalize();
+        let m = ahead.cross(out + side.cross(out) * lean).normalize();
+        conic(cylinder_cut(p, m).unwrap(), p, ahead, 1.0, back)
+    };
+    for &(low, high, lean) in pairs {
+        for back in [false, true] {
+            let (a, b) = (cut(high, 0.2, back), cut(low, lean, false));
+            for (n, sign) in [(out, NonzeroSign::Positive), (-out, NonzeroSign::Negative)] {
+                for (a, b, sign) in [(&a, &b, sign), (&b, &a, sign.flip())] {
+                    let answer = read_on(&unit_cylinder(), n, a, b);
+                    assert!(
+                        matches!(&answer, Ok(EdgeSide::Clear(c)) if c.side() == sign),
+                        "{low} and {high}, {lean}: {answer:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// How far the point known stands from its foot, the nearest point of the
+/// other of two rims, to the side answered: across that rim there, along
+/// the wall whose normal `normal` gives.
+fn beside_its_foot(
+    clear: &Clear<f64>,
+    [x, y]: [&EdgeRun<f64>; 2],
+    normal: impl Fn(Point3<f64>) -> Vec3<f64>,
+) -> f64 {
+    let q = clear.known().point().point();
+    let against = clear.known().against();
+    let reads_first = (against.carrier.eval(0.0) - y.carrier.eval(0.0)).norm() < 1e-12;
+    let other = if reads_first { y } else { x };
+    let mut t = other.outward().0;
+    for _ in 0..60 {
+        let heading = other.carrier.deriv(t);
+        t += (q - other.carrier.eval(t)).dot(heading) / heading.dot(heading);
+    }
+    let foot = other.carrier.eval(t);
+    let beside = (q - foot).dot(normal(foot).cross(other.heading(t)));
+    if (clear.side() == NonzeroSign::Positive) == reads_first {
+        beside
+    } else {
+        -beside
+    }
+}
+
+/// The rims of two shafts that touch along a line, of each two `radii` and
+/// cut at each two of `slopes`: the cuts cross on the line, and the rims
+/// leave it on either shaft's wall with the steeper on its own side,
+/// whichever of the two is the steeper. The walls part from each other
+/// farther out, where a rim's point stands over the other wall's more than
+/// beside it.
+fn rims_part_as_they_slope(radii: &[(f64, f64)], slopes: &[f64]) {
+    let touch = Point3::new(2.0, 0.0, 0.0);
+    // A cut `z = y·tan t` of the shaft of radius `r` reaching the touch.
+    let rim = |r: f64, t: f64, way: f64| {
+        let (axis, along) = (
+            Vec3::new(0.0, -t.sin(), t.cos()),
+            Vec3::new(0.0, t.cos(), t.sin()),
+        );
+        let frame = geom::Frame::new(touch - Vec3::unit_x() * r, axis * way, along * way);
+        // The frame's seam is a quarter turn on from the touch.
+        let conic = geom::Ellipse::new(frame, Size::fixture(r / t.cos()), Size::fixture(r));
+        EdgeRun {
+            carrier: Curve3::Ellipse(conic),
+            params: (-core::f64::consts::FRAC_PI_2, 0.0),
+            from: SpanEnd::Start,
+        }
+    };
+    for &(small, big) in radii {
+        for &a in slopes {
+            for &b in slopes.iter().filter(|&&b| (a - b).abs() > 1e-3) {
+                for way in [1.0, -1.0] {
+                    let (first, second) = (rim(small, a, way), rim(big, b, way));
+                    for r in [small, big] {
+                        let wall = Surface::Cylinder {
+                            frame: geom::Frame::new(
+                                touch - Vec3::unit_x() * r,
+                                Vec3::unit_z(),
+                                Vec3::unit_x(),
+                            ),
+                            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+                        };
+                        let what = format!(
+                            "radii {small} and {big} cut at {a} and {b}, toward {way}, on the \
+                             wall of {r}"
+                        );
+                        let want = if a > b {
+                            NonzeroSign::Positive
+                        } else {
+                            NonzeroSign::Negative
+                        };
+                        for (x, y, want) in
+                            [(&first, &second, want), (&second, &first, want.flip())]
+                        {
+                            match read_on(&wall, Vec3::unit_x(), x, y) {
+                                Ok(EdgeSide::Clear(clear)) => {
+                                    assert_eq!(clear.side(), want, "{what}");
+                                    let stood = beside_its_foot(&clear, [x, y], |p| {
+                                        Vec3::new(p.x - (touch.x - r), p.y, 0.0) * r.recip()
+                                    });
+                                    assert!(stood > 0.0, "{what}: known {stood} beside");
+                                }
+                                // 60° or more apart, the directions order
+                                // them.
+                                Ok(EdgeSide::Apart) if (a - b).abs() > 1.04 => {}
+                                got => panic!("{what}: {got:?}"),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **Two rims cut a little apart in slope part as they slope**
+/// ([`rims_part_as_they_slope`]), at one pair of slopes.
+#[test]
+fn two_rims_cut_a_little_apart_on_touching_shafts_part_as_they_slope() {
+    rims_part_as_they_slope(&[(1.0, 2.0)], &[0.45, 0.5]);
+}
+
+/// **Two rims part as they slope at any two slopes**
+/// ([`rims_part_as_they_slope`]).
+#[test]
+fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
+    let slopes = [-0.4, -0.3, 0.0, 0.2, 0.3, 0.45, 0.5, 0.6, 1.0];
+    rims_part_as_they_slope(&[(1.0, 2.0), (0.3, 2.0), (1.0, 1.2)], &slopes);
 }

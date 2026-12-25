@@ -863,7 +863,8 @@ pub mod test_support {
             | V::PinchCornerCrossed { face, .. }
             | V::PinchCornerEscalated { face, .. }
             | V::LoopCrossesItself { face, .. }
-            | V::LoopSelfMeetingUndecided { face, .. } => Some(*face),
+            | V::LoopSelfMeetingUndecided { face, .. }
+            | V::PinchCornerUnread { face, .. } => Some(*face),
             _ => None,
         }
     }

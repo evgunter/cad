@@ -278,15 +278,6 @@ fn quarter_cone() -> Body<f64> {
     .into_body()
 }
 
-/// The lateral ball's eight ops at ε 1e-6 (∩, ∪ and both differences,
-/// the cone first, then the ball first): each escalates, typed, at the
-/// pierce curvature (`BooleanDecision::PierceCurvature`), a margin of
-/// `1.26e-6` read in the band `[1e-6, 1e-5]` on a ball of radius `0.05`.
-/// Measured. Before the cone's cut-in, every op refused at the section
-/// pass at every ε.
-const LATERAL_COARSE: [&str; 8] = ["escalated PierceCurvature at 1.260e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }";
-    8];
-
 /// **A ball strictly inside the cone, and one meeting its lateral face
 /// in a loop with no crossing.** Both boxes meet the cone face's, so the
 /// pass takes both up. The ball inside meets the double cone nowhere
@@ -294,8 +285,7 @@ const LATERAL_COARSE: [&str; 8] = ["escalated PierceCurvature at 1.260e-6 in Ban
 /// lateral face meets it in one null loop whose witness lies inside
 /// both faces, with no event: R-loop, and the pass asks for one cut-in of
 /// the ball's face, whose every op builds at the volumes a slice-by-slice
-/// integral of the ball's part gives at ε 1e-9 and 1e-12, and escalates,
-/// typed, at 1e-6 ([`LATERAL_COARSE`]). The mutant reading that loop's arc
+/// integral of the ball's part gives. The mutant reading that loop's arc
 /// of generators as the whole circle claims two essential curves, which
 /// W2 clears on the apex-closed face: the certificates pass with no
 /// cut-in, red.
@@ -365,7 +355,11 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
     // Each volume is read against its own size: within its pad, the
     // oracle's error estimate and `1e-9` of itself, so a cut-in losing a
     // part in a million of the ball's part reds. Each pad is held under
-    // `1e-6` of its volume (the widest measured is `3.4e-7`, ∩ at ε 1e-12).
+    // `1e-6` of its volume (the widest measured is `3.4e-7`, ∩ at ε 1e-12)
+    // and what the band's zero moves over the disc the ball is cut on, of
+    // radius `0.05·sin 26°`.
+    let disc = PI * 0.05_f64.powi(2) * (1.0 - 0.9_f64.powi(2));
+    let ceiling = 1e-6 * integral + Tol::witness().eps() * disc;
     let near =
         |v: f64, pad: f64, want: f64| (v - want).abs() <= pad + 10.0 * error + 1e-9 * want.abs();
     let mut got = Vec::new();
@@ -394,7 +388,7 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
                     .unwrap_or_else(|e| panic!("{label}: the body does not measure: {e:?}"))
                     .enclosure;
                     assert!(
-                        m.volume_pad <= 1e-6 * m.volume.abs(),
+                        m.volume_pad <= ceiling.max(1e-6 * m.volume.abs()),
                         "{label}: the volume {} carries a pad {} past its ceiling",
                         m.volume,
                         m.volume_pad
@@ -451,12 +445,6 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
             }
         }
     }
-    // Every op builds at ε 1e-9 and 1e-12; at ε 1e-6 every op escalates,
-    // typed ([`LATERAL_COARSE`]).
-    let want: Vec<String> = if Tol::witness().eps() >= 1e-6 {
-        LATERAL_COARSE.iter().map(|s| (*s).to_owned()).collect()
-    } else {
-        vec!["built".to_owned(); 8]
-    };
+    let want = vec!["built".to_owned(); 8];
     assert_eq!(got, want, "the ball on the lateral face: each op's outcome");
 }

@@ -3035,13 +3035,6 @@ impl super::refusal_routes::OneQuestion for SlitRead {
             | Self::RiderWallBendAcrossStraddle => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
-            Self::PassAfterLeaving
-            | Self::PassBeforeArriving
-            | Self::PassTurn
-            | Self::PassStraight
-            | Self::PassStraddle
-            | Self::PassBend
-            | Self::PassBendStraddle => BooleanDecision::RiderPass,
             Self::ClosedDisc => BooleanDecision::ClosedDisc,
             Self::PartingOrder | Self::PartingOnePoint | Self::PartingStraddle => {
                 BooleanDecision::PartingOrder
@@ -3211,7 +3204,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     };
     // How the edge leaves each end into the face: from its start along
     // its plus half, from its end along its minus half.
-    let aims = [h, h_minus].map(|he| super::fate::departure(body, he).map(|d| d.ray()));
+    let aims = [h, h_minus].map(|he| crate::star::corner::edge_run(body, he));
     let next = proven(&body.half_edges, h, EntityId::HalfEdge).next;
     let made = body.mef(
         MefSite::Chords { he1: h, he2: next },
@@ -3224,7 +3217,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     let gusset = made.face;
     let tip_out = |v: VertexKey| if v == start { h } else { made.he_minus };
     let pass = |body: &Body<T>, x: VertexKey, at: usize| {
-        pass_into(body, face, x, aims[at], &refused, band)
+        pass_into(body, face, x, aims[at].as_ref(), &refused, band)
     };
     let mut boundary: Vec<(VertexKey, HalfEdgeKey)> = Vec::new();
     for (at, v) in [start, end].into_iter().enumerate() {
@@ -4246,32 +4239,32 @@ fn loop_leaving<T: Decide>(body: &Body<T>, face: FaceKey, v: VertexKey) -> Vec<H
 /// **The pass of `face`'s loops through `x` that an edge ending at `x`
 /// leaves into**, by the half-edge leaving `x` there: the one pass, or,
 /// where the loops pass `x` more than once (a vertex on a wrap edge, both
-/// of whose halves bound the face), the one whose corner holds the way
-/// `aim` the edge leaves `x`, read as the cut reads a corner
-/// ([`crate::star::corner::corner_holds`] under
-/// [`crate::rows::RIDER_PASS`]: each side levered at the lesser of its
-/// bound's reach and the edge's, a heading along a bound read one order
-/// down). `None` where no loop passes `x`.
+/// of whose halves bound the face), the one whose corner holds `aim`, the
+/// edge as it leaves `x` ([`crate::star::corner::Corner::holds`]). `None`
+/// where no loop passes `x`.
 ///
 /// # Errors
 ///
 /// `refused` of [`EdgeInFaceGap::Shared`] where the edge's aim is not in
-/// hand, a corner's bound is null scaffolding, the heading lies along a
-/// bound or a corner's two bounds are one ray, or no corner or more than
-/// one holds it; of [`EdgeInFaceGap::NoNormal`] where the face has no
+/// hand, a corner's bound is null scaffolding, the edge runs together
+/// with a bound or a corner's two bounds do with each other, a corner is
+/// not read, or no corner or more than one holds it; of
+/// [`EdgeInFaceGap::NoNormal`] where the face has no
 /// normal at `x` to read by; [`BooleanError::Escalated`]
 /// ([`BooleanDecision::RiderPass`]) where a sign is in band;
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the
 /// normal's reading otherwise ([`normal_read`]).
-fn pass_into<T: Decide>(
+fn pass_into<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     x: VertexKey,
-    aim: Option<crate::star::corner::Aim<T>>,
+    aim: Option<&geom_brep::claim::edge::EdgeRun<T>>,
     refused: &dyn Fn(EdgeInFaceGap) -> BooleanError,
     band: Band,
 ) -> Result<Option<HalfEdgeKey>, BooleanError> {
-    use crate::star::corner::Holds;
+    use crate::star::corner::{Corner, edge_run};
+    use geom_brep::claim::corner::Holds;
+    use geom_brep::claim::edge::EdgeSideRefusal;
     let passes = loop_leaving(body, face, x);
     let [_, _, ..] = passes[..] else {
         return Ok(passes.first().copied());
@@ -4290,21 +4283,23 @@ fn pass_into<T: Decide>(
         ),
         "a vertex of a face's loops reads off the face's surface",
     )?;
+    let at = crate::star::corner::face_at(body, face, n)
+        .ok_or_else(|| refused(EdgeInFaceGap::NoNormal))?;
     let mut holding = None;
     for out in passes {
         let back = body.get_half_edge(out).map(|h| h.prev).ok_or_else(desync)?;
         let mate = body.mate(back).ok_or_else(desync)?;
-        let bounds = super::fate::departure(body, out).zip(super::fate::departure(body, mate));
-        let bounds = bounds.ok_or_else(unread)?;
-        let holds = crate::star::corner::corner_holds(
-            &crate::rows::RIDER_PASS,
-            aim.placed_at(p),
-            bounds,
-            || Err(unread()),
-            BooleanError::from,
-            n,
-            band,
-        )?;
+        let corner = Corner {
+            from: edge_run(body, out).ok_or_else(unread)?,
+            to: edge_run(body, mate).ok_or_else(unread)?,
+        };
+        let holds = corner.holds(aim, at, band).map_err(|why| match why {
+            EdgeSideRefusal::InBand(diag) => BooleanError::Escalated {
+                decision: BooleanDecision::RiderPass,
+                diag,
+            },
+            EdgeSideRefusal::Unread(_) => unread(),
+        })?;
         match holds {
             Holds::In if holding.is_none() => holding = Some(out),
             Holds::Out => {}

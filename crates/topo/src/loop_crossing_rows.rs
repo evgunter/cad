@@ -1037,7 +1037,7 @@ fn a_side_along_the_tangent_it_stands_on() {
             matches!(
                 word,
                 ValidationError::LoopSelfMeetingUndecided {
-                    why: SelfMeetingUnread::Tied(crate::TieRefused::CurveAlike),
+                    why: SelfMeetingUnread::Side(_),
                     ..
                 }
             )

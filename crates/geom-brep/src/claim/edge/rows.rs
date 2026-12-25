@@ -12,21 +12,23 @@ use test_utils::fuzz;
 use super::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side};
 use crate::curve_pair::SpanEnd;
 
+mod along_a_conic;
 mod any_seat;
+mod in_one_plane;
 mod on_faces;
 mod stand_off;
 
-const ZERO: f64 = 1e-9;
+pub(in crate::claim) const ZERO: f64 = 1e-9;
 
-fn band() -> Band {
+pub(in crate::claim) fn band() -> Band {
     Band::new(ZERO, 10.0 * ZERO).unwrap()
 }
 
 /// Each edge below leaves the origin in the plane `z = 0` along the
 /// direction `tilt` off the x axis, bending down with curvature `k` there.
-type Edge = EdgeRun<f64>;
+pub(in crate::claim) type Edge = EdgeRun<f64>;
 
-fn edge(carrier: Curve3<f64>, end: f64) -> Edge {
+pub(in crate::claim) fn edge(carrier: Curve3<f64>, end: f64) -> Edge {
     EdgeRun {
         carrier,
         params: (0.0, end),
@@ -34,12 +36,12 @@ fn edge(carrier: Curve3<f64>, end: f64) -> Edge {
     }
 }
 
-fn line(tilt: f64, length: f64) -> Edge {
+pub(in crate::claim) fn line(tilt: f64, length: f64) -> Edge {
     let dir = geom_core::UnitVec3::squared(Vec3::new(tilt.cos(), tilt.sin(), 0.0));
     edge(Curve3::line(Point3::origin(), dir), length)
 }
 
-fn arc(tilt: f64, k: f64, length: f64) -> Edge {
+pub(in crate::claim) fn arc(tilt: f64, k: f64, length: f64) -> Edge {
     let r = 1.0 / k;
     let to_origin = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
     let axis = Vec3::new(0.0, 0.0, -1.0);
@@ -54,7 +56,7 @@ fn arc(tilt: f64, k: f64, length: f64) -> Edge {
 
 /// The ellipse of semi-axes `along` the tangent and `down` it, whose
 /// curvature at the origin is `down / along²`.
-fn ellipse(tilt: f64, (along, down): (f64, f64), turn: f64) -> Edge {
+pub(in crate::claim) fn ellipse(tilt: f64, (along, down): (f64, f64), turn: f64) -> Edge {
     let up = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
     let frame = geom::Frame::new(Point3::origin() - up * down, Vec3::new(0.0, 0.0, -1.0), up);
     let conic = geom::Ellipse::new(frame, Size::fixture(down), Size::fixture(along));
@@ -83,7 +85,7 @@ fn net(knots: Vec<f64>, control: Vec<Point3<f64>>) -> Edge {
 }
 
 /// The parabola `y = −k·x²/2` over `length`, turned by `tilt`.
-fn parabola(tilt: f64, k: f64, length: f64) -> Edge {
+pub(in crate::claim) fn parabola(tilt: f64, k: f64, length: f64) -> Edge {
     let drop = -k * length * length / 2.0;
     spline(tilt, &[(0.0, 0.0), (length / 2.0, 0.0), (length, drop)])
 }
@@ -177,7 +179,7 @@ fn read_lifted(
 fn side(first: &Edge, second: &Edge, name: &str) -> Option<bool> {
     let one = |a, b| match read(a, b) {
         Ok(EdgeSide::Clear(clear)) => Some(clear.side() == NonzeroSign::Positive),
-        Ok(EdgeSide::Together(_) | EdgeSide::Apart) => None,
+        Ok(EdgeSide::Together(_) | EdgeSide::Apart | EdgeSide::Over(_)) => None,
         Err(why) => panic!("{name}: {why:?}"),
     };
     let (there, back) = (one(first, second), one(second, first));
@@ -318,7 +320,7 @@ fn two_edges_run_together_no_further_than_the_first_to_end() {
         let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
         edge(Curve3::Nurbs(Arc::new(net)), 1.0)
     };
-    assert!(super::length(&long) < super::length(&short), "the chords");
+    assert!(long.length() < short.length(), "the chords");
     let last = Point3::new(length, end(length), 0.0);
     for (a, b) in [(&short, &long), (&long, &short)] {
         let Ok(EdgeSide::Together(together)) = read(a, b) else {
@@ -471,6 +473,54 @@ fn a_wide_corner_is_apart() {
     }
 }
 
+/// **How short a wide corner's edge may be**: its end stands its length
+/// off an edge square to it or past square, and that times the sine off a
+/// sharper one. Past the band the two are apart, in it they refuse.
+#[test]
+fn a_wide_corner_of_a_short_edge_is_apart_where_its_end_is_past_the_band() {
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_3};
+    let past = band().escalate();
+    for (tilt, off) in [(FRAC_PI_2, 1.0), (3.0, 1.0), (1.1 * FRAC_PI_3, 0.914)] {
+        for other in [line(tilt, 1.0), arc(tilt, 1.0, 1.0)] {
+            for (share, apart) in [(1.05, true), (0.95, false)] {
+                let short = line(0.0, share * past / off);
+                let answer = read(&short, &other);
+                assert!(
+                    match answer {
+                        Ok(EdgeSide::Apart) => apart,
+                        Err(EdgeSideRefusal::InBand(_)) => !apart,
+                        _ => false,
+                    },
+                    "{tilt} at {share}: {answer:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Two halves of one small circle are apart** down to a radius three
+/// quarters of the band's top: the end of a run half as long again as the
+/// radius stands 1.36 radii off the other half.
+#[test]
+fn two_halves_of_a_small_circle_are_apart() {
+    let read_at = |radius: f64| {
+        let ahead = arc(0.0, 1.0 / radius, 3.0 * radius);
+        let (start, end) = ahead.params;
+        let behind = EdgeRun {
+            params: (start - (end - start), start),
+            from: SpanEnd::Stop,
+            ..ahead.clone()
+        };
+        read(&ahead, &behind)
+    };
+    let past = band().escalate();
+    assert!(matches!(read_at(0.75 * past), Ok(EdgeSide::Apart)));
+    assert!(matches!(
+        read_at(0.7 * past),
+        Err(EdgeSideRefusal::InBand(_))
+    ));
+}
+
 /// **A spline edge that curls back under a straight tangent**: at a clear
 /// angle it reads the side it leaves on, and not where it ends.
 #[test]
@@ -610,6 +660,7 @@ fn a_side_read_is_the_side_the_edges_stand_on() {
                     assert!(samples[at] * sign > 0.0, "{name}: clear the other way");
                 }
             }
+            EdgeSide::Over(_) => panic!("{name}: over an edge of its own plane"),
             EdgeSide::Together(_) => {
                 let most = samples.iter().fold(0.0, |m: f64, d| m.max(d.abs()));
                 assert!(most < 1.01 * zero, "{name}: {most:e} apart");
@@ -637,6 +688,96 @@ fn two_splines_in_no_common_plane_refuse() {
         matches!(answer, Err(EdgeSideRefusal::Unread(Unread::NoCommonPlane))),
         "{answer:?}"
     );
+}
+
+/// A cubic beside a helix of the unit cylinder, from `(1, 0, 0)` at the angle `slope` over its rim.
+fn on_the_shaft(slope: f64, length: f64) -> Edge {
+    let (turn, rise) = (length * slope.cos(), length * slope.sin());
+    let (s, c) = turn.sin_cos();
+    let start = Point3::new(1.0, 0.0, 0.0);
+    let end = Point3::new(c, s, rise);
+    let leaves = Vec3::new(0.0, turn, rise) / 3.0;
+    let arrives = Vec3::new(-s * turn, c * turn, rise) / 3.0;
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    net(knots, vec![start, start + leaves, end - arrives, end])
+}
+
+/// **Two fitted curves of a turning face that leave at an angle read the
+/// side they leave on**, in no common plane and with no wall: about their
+/// common point they stand clear of each other before either turns off the
+/// face's plane there. Seams of a rod crossing a cone's side are two.
+#[test]
+fn two_splines_of_a_shaft_at_an_angle_read_the_side_they_leave_on() {
+    let (cylinder, n) = (unit_cylinder(), Vec3::unit_x());
+    for (slope, length) in [(0.02, 0.5), (0.3, 0.1), (0.3, 1.0), (-0.9, 0.5), (0.9, 2.0)] {
+        for turned in [0.0, 0.7] {
+            let (first, second) = (
+                on_the_shaft(turned + slope, length),
+                on_the_shaft(turned, 0.4),
+            );
+            for (a, b, left) in [
+                (&first, &second, slope > 0.0),
+                (&second, &first, slope < 0.0),
+            ] {
+                let name = format!("{slope} over {length}, from {turned}");
+                let Ok(EdgeSide::Clear(clear)) = read_on(&cylinder, n, a, b) else {
+                    panic!("{name}: {:?}", read_on(&cylinder, n, a, b));
+                };
+                assert_eq!(clear.side() == NonzeroSign::Positive, left, "{name}");
+            }
+        }
+    }
+}
+
+/// **Two great rims of touching shafts read as they stand on the wall**,
+/// farther round than a wall's plane is read from where it is framed: they
+/// part along the wall's normal, to neither side.
+#[test]
+fn two_rims_past_a_walls_reach_part_along_the_normal() {
+    for r in [3.0, 300.0, 900.0] {
+        let rim = |centre: f64, from| {
+            let at = Point3::new(centre, 0.0, 0.0);
+            let (up, out) = (Vec3::unit_z(), Vec3::unit_x());
+            let mut half = edge(
+                Curve3::circle(at, up, Size::fixture(r), out),
+                std::f64::consts::PI,
+            );
+            half.from = from;
+            half
+        };
+        let (near, far) = (rim(0.0, SpanEnd::Start), rim(2.0 * r, SpanEnd::Stop));
+        let mut shaft = unit_cylinder();
+        if let Surface::Cylinder { radius, .. } = &mut shaft {
+            *radius = geom::Radius::fixture(r, geom_core::Tol::witness());
+        }
+        for (a, b) in [(&near, &far), (&far, &near)] {
+            let got = read_on(&shaft, Vec3::unit_x(), a, b);
+            assert!(matches!(got, Ok(EdgeSide::Over(_))), "{r}: {got:?}");
+        }
+    }
+}
+
+/// **An edge that comes back beside the point is not read by how it
+/// leaves**: what is read about the point is a side of the whole edge only
+/// where the rest of it stays away.
+#[test]
+fn an_edge_that_comes_back_beside_the_point_has_no_side_by_how_it_leaves() {
+    let first = on_the_shaft(0.3, 1e-5);
+    let start = Point3::new(1.0, 0.0, 0.0);
+    let loops_to = |z: f64| {
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let out = start + Vec3::new(0.0, 1.0, 0.0);
+        let round = start + Vec3::new(-1.0, 0.0, 1.0);
+        net(
+            knots,
+            vec![start, out, round, start + Vec3::new(0.0, 0.0, z)],
+        )
+    };
+    let read = |z| read_on(&unit_cylinder(), Vec3::unit_x(), &first, &loops_to(z));
+    let away = read(1e-2);
+    assert!(matches!(away, Ok(EdgeSide::Clear(_))), "{away:?}");
+    let back = read(3e-6);
+    assert!(matches!(back, Err(EdgeSideRefusal::Unread(_))), "{back:?}");
 }
 
 /// **The claims a side holds**: the part runs from the point to the known
@@ -809,5 +950,73 @@ fn a_bump_of_either_edge_is_not_stepped_over() {
         assert_eq!(side(&bump, &straight, "a bump"), Some(up > 0.0), "{up}");
         let short = line(0.0, 0.95);
         assert_eq!(side(&short, &bump, "a longer bump"), Some(up < 0.0), "{up}");
+    }
+}
+
+/// **How far an edge leaves a plane through its start** is no less than any
+/// point of it stands off, and a conic's is no wider for standing far from
+/// the origin.
+#[test]
+fn an_edges_height_off_a_plane_holds_every_point_of_it() {
+    let mut fuzz = fuzz::start("an_edges_height_off_a_plane_holds_every_point_of_it");
+    for case in 0..fuzz::scaled(200) {
+        let mut unit = || {
+            let mut x = || fuzz.range(-1.0, 1.0);
+            geom_core::UnitVec3::squared(Vec3::new(x(), x(), x())).get()
+        };
+        let (n, out) = (unit(), unit());
+        let ahead = out.cross(unit()).normalize();
+        let at = Point3::origin() + unit() * 100.0;
+        let r = fuzz.log_uniform(0.1, 10.0);
+        let turn = fuzz.log_uniform(1e-4, 6.0);
+        let carrier = Curve3::circle(at + out * r, (-out).cross(ahead), Size::fixture(r), -out);
+        let leaves = edge(carrier, turn);
+        let most = super::off_plane(&leaves, n, at).unwrap();
+        let farthest = (0..=400)
+            .map(|k| leaves.carrier.eval(turn * f64::from(k) / 400.0))
+            .map(|p| (p - at).dot(n).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            farthest <= most + 1e-12,
+            "case {case}: {farthest:e} past {most:e}"
+        );
+    }
+    // A flat circle 100 m out, its plane known to a rounding: a millimetre
+    // of it is read to stand off that plane by no more than a femtometre.
+    let f = <geom_core::Interval as geom_core::Real>::from_f64;
+    let v = |x: f64, y: f64, z: f64| Vec3::new(f(x), f(y), f(z));
+    let blur = geom_core::Interval::from_bounds(-1e-15, 1e-15);
+    let at = Point3::new(f(100.0), f(100.0), f(100.0));
+    let carrier = Curve3::circle(
+        at + v(0.0, 1.0, 0.0),
+        v(0.0, 0.0, 1.0),
+        Size::fixture(f(1.0)),
+        v(0.0, -1.0, 0.0),
+    );
+    let flat = EdgeRun {
+        carrier,
+        params: (f(0.0), f(1e-3)),
+        from: SpanEnd::Start,
+    };
+    let n = Vec3::new(blur, blur, f(1.0));
+    let most = super::off_plane(&flat, n, at).unwrap();
+    assert!(!geom_core::structure_ascends(f(1e-14), most), "{most:?}");
+    assert!(geom_core::structure_ascends(most, f(1e-14)), "{most:?}");
+}
+
+/// **A tight rim square to a line is apart from it by its radius**: no point
+/// of the circle's first half is farther off, and the reading shows all but a
+/// hundredth of that, whole circle or quarter, so a rim a little over the
+/// band's top answers and one under it does not.
+#[test]
+fn a_tight_rim_square_to_a_line_is_apart_by_its_radius() {
+    let line = line(0.0, 1.0);
+    for turn in [std::f64::consts::FRAC_PI_2, std::f64::consts::TAU] {
+        let read = |radius: f64| {
+            let rim = arc(std::f64::consts::FRAC_PI_2, 1.0 / radius, turn * radius);
+            super::apart(&[rim, line.clone()], band())
+        };
+        assert!(matches!(read(10.2 * ZERO), Ok(EdgeSide::Apart)), "{turn}");
+        assert!(read(9.9 * ZERO).is_err(), "{turn}");
     }
 }

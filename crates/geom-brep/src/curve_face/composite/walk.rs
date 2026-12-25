@@ -530,35 +530,13 @@ fn pieces<T: Decide>(
             [g.dot(e[0]) * w, g.dot(e[1]) * w, g.dot(e[2]) * w, w]
         })
         .collect();
-    let knots = net.knot_values();
-    let p = knots.degree();
-    let runs: Vec<T> = knots.breakpoints().collect();
-    let row = refined(knots, row)
-        .filter(|row| p > 0 && runs.len() >= 2 && row.len() == (runs.len() - 1) * p + 1)
-        .ok_or(unread("the carrier does not cut to its Bézier pieces"))?;
     let mut out = Vec::new();
-    for (j, ends) in runs.windows(2).enumerate() {
-        let (k0, k1) = (ends[0], ends[1]);
-        let (v0, v1) = (k0.value_channel(), k1.value_channel());
-        if !(v1 > s0 && v0 < s1) {
-            continue;
-        }
-        let mut rows: [Vec<T>; 4] =
-            core::array::from_fn(|c| row[j * p..=j * p + p].iter().map(|h| h[c]).collect());
-        let (mut a, mut b, mut shadow) = (k0, k1, (v0, v1));
-        if v0 < s0 {
-            let s = (t0 - a) / (b - a);
-            rows = rows.map(|r| split_row(&r, s).1);
-            (a, shadow.0) = (t0, s0);
-        }
-        if v1 > s1 {
-            let s = (t1 - a) / (b - a);
-            rows = rows.map(|r| split_row(&r, s).0);
-            (b, shadow.1) = (t1, s1);
-        }
-        if !positive(&rows[3]) {
-            return Err(unread("a weight of the carrier is not shown positive"));
-        }
+    for Cut {
+        ends: (a, b),
+        shadow,
+        rows,
+    } in bezier_cuts(net, row, (t0, t1), (s0, s1))?
+    {
         // The slope row `N′D − ND′` is the widest product the walk
         // forms, of degree `2d − 1` on a composite of degree `d`: past the
         // exact binomials no product weight is a constant.
@@ -593,6 +571,120 @@ fn pieces<T: Decide>(
         return Err(unread("the span holds no piece"));
     }
     Ok((out, divisor, meters, origin))
+}
+
+/// One Bézier piece of a homogeneous row: its parameter's ends, their
+/// `f64` shadow and the row over it, channel by channel.
+struct Cut<T> {
+    ends: (T, T),
+    shadow: (f64, f64),
+    rows: [Vec<T>; 4],
+}
+
+/// The homogeneous control `row` over `net`'s knots, cut to its Bézier
+/// pieces over `[t0, t1]`, each piece's weights shown positive.
+fn bezier_cuts<T: Decide>(
+    net: &NurbsCurve3<T>,
+    row: Vec<Control<T>>,
+    (t0, t1): (T, T),
+    (s0, s1): (f64, f64),
+) -> Result<Vec<Cut<T>>, CompositeRefusal> {
+    let unread = CompositeRefusal::Unread;
+    let knots = net.knot_values();
+    let p = knots.degree();
+    let runs: Vec<T> = knots.breakpoints().collect();
+    let row = refined(knots, row)
+        .filter(|row| p > 0 && runs.len() >= 2 && row.len() == (runs.len() - 1) * p + 1)
+        .ok_or(unread("the carrier does not cut to its Bézier pieces"))?;
+    let mut out = Vec::new();
+    for (j, ends) in runs.windows(2).enumerate() {
+        let (k0, k1) = (ends[0], ends[1]);
+        let (v0, v1) = (k0.value_channel(), k1.value_channel());
+        if !(v1 > s0 && v0 < s1) {
+            continue;
+        }
+        let mut rows: [Vec<T>; 4] =
+            core::array::from_fn(|c| row[j * p..=j * p + p].iter().map(|h| h[c]).collect());
+        let (mut a, mut b, mut shadow) = (k0, k1, (v0, v1));
+        if v0 < s0 {
+            let s = (t0 - a) / (b - a);
+            rows = rows.map(|r| split_row(&r, s).1);
+            (a, shadow.0) = (t0, s0);
+        }
+        if v1 > s1 {
+            let s = (t1 - a) / (b - a);
+            rows = rows.map(|r| split_row(&r, s).0);
+            (b, shadow.1) = (t1, s1);
+        }
+        if !positive(&rows[3]) {
+            return Err(unread("a weight of the carrier is not shown positive"));
+        }
+        out.push(Cut {
+            ends: (a, b),
+            shadow,
+            rows,
+        });
+    }
+    Ok(out)
+}
+
+/// **How far a spline stands off a conic over `[t0, t1]`, at most**, by its
+/// own coefficients: `None` where they bound nothing. Subdivision proves no
+/// two curves that coincide together, since each piece is charged for the
+/// bend of both; a spline that is the conic has a composite that vanishes.
+///
+/// In the conic's frame, its semi-axes the units, the spline's
+/// `f = x² + y² − 1` is a ratio of Bernstein rows, at most the greatest
+/// ratio of their coefficients. A point's radial foot on the conic stands
+/// `|p|·|1 − 1/√(1 + f)|` off it, which is no more than the greater
+/// semi-axis times `|f|`; its height off the conic's plane adds square to
+/// that.
+pub(crate) fn off_conic<T: Decide>(
+    net: &NurbsCurve3<T>,
+    (t0, t1): (T, T),
+    conic: &geom::Curve3<T>,
+) -> Option<T> {
+    // `P(t) = C + cos t·U + sin t·V`.
+    let zero = T::zero();
+    let (u, v) = (-conic.deriv2(zero), conic.deriv(zero));
+    let centre = conic.eval(zero) - u;
+    let n = u.cross(v).normalize();
+    let row = net
+        .control()
+        .iter()
+        .zip(net.weights())
+        .map(|(&p, &w)| {
+            let g = (p - centre) * w;
+            let unit = |axis: geom_core::Vec3<T>| g.dot(axis) / axis.dot(axis);
+            [unit(u), unit(v), g.dot(n), w]
+        })
+        .collect();
+    let shadow = (t0.value_channel(), t1.value_channel());
+    let cuts = bezier_cuts(net, row, (t0, t1), shadow).ok()?;
+    let form = geom_core::canonical_form::CanonicalSurface::Cylinder { radius: T::one() };
+    let greatest = |num: &[T], den: &[T]| {
+        num.iter()
+            .zip(den)
+            .map(|(&n, &d)| (n / d).abs())
+            .fold(T::zero(), T::max)
+    };
+    let (mut round, mut high) = (T::zero(), T::zero());
+    for Cut { rows, .. } in &cuts {
+        let [x, y, z, w] = rows;
+        let shadows = rows
+            .each_ref()
+            .map(|r| r.iter().map(|v| v.value_channel()).collect::<Vec<f64>>());
+        let pose = form.pose(
+            [&shadows[0], &shadows[1], &shadows[2]],
+            &shadows[3],
+            |v: T| v.value_channel(),
+        );
+        let f = form.piece_rows([x, y, z], w, pose)?;
+        round = round.max(greatest(&f.num, &f.den));
+        high = high.max(greatest(z, w));
+    }
+    let across = u.norm().max(v.norm()) * round;
+    (!cuts.is_empty()).then(|| (across.powi(2) + high.powi(2)).sqrt())
 }
 
 /// An upper bound on the form's distance divisor

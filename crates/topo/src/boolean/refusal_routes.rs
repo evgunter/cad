@@ -711,11 +711,6 @@ pub(super) struct Parallelism {
     pub predicate: super::sectors::SectorPairRead,
 }
 
-/// Two bound directions of one vertex's sectors, read along one ray.
-pub(super) const BOUNDS_PARALLEL: Parallelism = Parallelism {
-    predicate: crate::boolean::sectors::SectorPairRead::BoundsParallel,
-};
-
 /// Two directions mentioned at one site, read along one ray: an edge of
 /// one solid along an edge of the other.
 pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
@@ -723,7 +718,7 @@ pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
 };
 
 /// Every [`Parallelism`] reading.
-pub(super) const PARALLELISMS: [Parallelism; 2] = [BOUNDS_PARALLEL, RAY_COLLINEAR];
+pub(super) const PARALLELISMS: [Parallelism; 1] = [RAY_COLLINEAR];
 
 /// A coincidence whose geometry lever is to make the parts clearly meet
 /// or clearly stand apart, passing on `passes`: an in-band gap on a side
@@ -3913,7 +3908,7 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// The rider's readings ask six questions, each reading one: named
+    /// The rider's readings ask five questions, each reading one: named
     /// here by the raise a site gets.
     #[test]
     fn a_rider_reading_raises_under_its_own_question() {
@@ -3937,9 +3932,6 @@ pub(in crate::boolean) mod tests {
             (R::RiderWallCoplanar, sectors),
             (R::RiderWallBendAcross, sectors),
             (R::RiderWallBendAcrossStraddle, sectors),
-            (R::PassAfterLeaving, BooleanDecision::RiderPass),
-            (R::PassStraddle, BooleanDecision::RiderPass),
-            (R::PassBendStraddle, BooleanDecision::RiderPass),
             (R::ClosedDisc, BooleanDecision::ClosedDisc),
             (R::PartingOrder, BooleanDecision::PartingOrder),
             (R::PartingOnePoint, BooleanDecision::PartingOrder),

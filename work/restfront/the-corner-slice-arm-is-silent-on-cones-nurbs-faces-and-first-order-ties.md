@@ -13,10 +13,10 @@ refs: [4240, tier-3-passes-a-face-whose-loop-crosses-itself-at-a-repeated-vertex
 ## What
 
 Check 9's corner arm (`validate.rs`, `pinch_corner_errors` and
-`wedge_holds_tied`) refuses a corner whose wedge holds another edge of its
+`pinch_corners_at`) refuses a corner whose wedge holds another edge of its
 loop at a point the loop passes twice (`PinchCornerCrossed`). It reads
-the wedge in the tangent plane at the point, about the outward normal
-`face_normal::face_outward_normal_at` gives. It is silent on:
+the corner by its edges (`geom_brep::claim::corner`), about the outward
+normal `face_normal::face_outward_normal_at` gives at the point. It is silent on:
 
 - a face that door gives no normal for: a cone (its apex has none),
   and a NURBS or `Approx` face;

@@ -220,7 +220,7 @@ fn grid() -> Vec<Point3<f64>> {
 /// the disc's caps coplanar with the plate's and facing the same way. The
 /// pair glues `Tangent`, and at the line's end vertices the caps' sectors
 /// overlap in the crescent between the disc's rim and the bore's
-/// (`boolean::sectors` `bounds_overlap`). Every op answers at its closed
+/// (`boolean::sectors` `sector_overlap`). Every op answers at its closed
 /// form. `A ∩ B` is the disc less the bore, pinched along the line in
 /// the form main builds for a nested internal kiss, each operand's own
 /// edge on the line and an edge–edge record of the two, though its

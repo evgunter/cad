@@ -836,6 +836,7 @@ pub fn some_point_as<N: Names, T: Decide>(
     })
 }
 
+pub mod corner;
 pub mod edge;
 
 #[cfg(test)]

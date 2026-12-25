@@ -1497,19 +1497,24 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
     }
 }
 
-/// **A curve out of a vertex, as its departure is read**: its carrier,
-/// its parameters, and the end at the vertex. `W` names a face.
+/// **A curve out of a vertex, as its departure is read**, and the
+/// partner's faces it is on. `W` names a face.
 #[derive(Clone, Debug)]
 pub(crate) struct BoundCurve<T: geom_core::Real, W> {
-    /// The carrier.
-    pub carrier: geom::Curve3<T>,
-    /// Its parameters.
-    pub params: (T, T),
-    /// The end at the vertex: `Start` where the bound's half-edge walks
-    /// `t₀ → t₁`.
-    pub from: geom_brep::curve_pair::SpanEnd,
+    /// The curve: its carrier, its parameters, and the end at the vertex.
+    pub run: geom_brep::claim::edge::EdgeRun<T>,
     /// The partner vertex's faces it is on by the glue's record.
     pub rides: Rides<W>,
+}
+
+impl<T: geom_core::Real, W> BoundCurve<T, W> {
+    /// `run`, read against no partner's record.
+    pub(crate) fn unasked(run: geom_brep::claim::edge::EdgeRun<T>) -> Self {
+        Self {
+            run,
+            rides: Rides::Unasked,
+        }
+    }
 }
 
 /// **The partner vertex's faces that a bound's edge is on by the glue's

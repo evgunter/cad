@@ -34,6 +34,8 @@
 //! dead vertex as the vertex that survives it, so a record or a name
 //! citing either cone lands on the one vertex.
 
+use geom_brep::claim::corner::{Holds, corner_holds};
+use geom_brep::claim::edge::EdgeSideRefusal;
 use geom_core::{Band, Decide, Tol};
 
 use super::PlaneSide;
@@ -42,12 +44,7 @@ use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::fuse::{Joint, fuse};
 use crate::unresolved::Unresolved;
-use crate::validate::{
-    CornerSide, PointCorner, WedgeNames, WedgeSide, corner_normal, point_corners, wedge_holds_named,
-};
-
-/// The split's cone-corner names ([`wedge_holds_named`]).
-const CONE_CORNER: WedgeNames<crate::rows::SplitRuleRead> = crate::rows::CONE_CORNER;
+use crate::validate::{CornerSide, PointCorner, corner_normal, point_corners};
 
 /// A fusion read: the leaving half-edges of two corners, at two
 /// vertices of one point, of a loop of `face`.
@@ -111,7 +108,7 @@ fn desync(unresolved: Unresolved) -> SplitFinishError {
 
 /// The first fusion `side`'s section faces call for, in section order
 /// and check 9's order.
-fn next_fusion<T: Decide>(
+fn next_fusion<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: PlaneSide,
     naming: &SplitNaming,
@@ -152,7 +149,7 @@ fn next_fusion<T: Decide>(
 /// The first `(i, j)`, corners at two vertices, where `i`'s wedge holds
 /// another side and the wedge from `i`'s leaving side to `j`'s arriving
 /// side holds none.
-fn fusion_at<T: Decide>(
+fn fusion_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     corners: &[PointCorner<T>],
@@ -165,36 +162,28 @@ fn fusion_at<T: Decide>(
             source,
         })?
         .ok_or(SplitFinishError::ConeCornerUnread { vertex: first })?;
+    let at = crate::star::corner::face_at(body, face, n)
+        .ok_or(SplitFinishError::ConeCornerUnread { vertex: first })?;
     // Whether the wedge from `leaving` to `arriving` holds a side of the
     // point other than those two.
     let holds = |vertex: VertexKey,
                  leaving: &CornerSide<T>,
                  arriving: &CornerSide<T>|
      -> Result<bool, SplitFinishError> {
-        let unread = || SplitFinishError::ConeCornerUnread { vertex };
-        let (a, b) = (
-            leaving.2.ok_or_else(unread)?,
-            arriving.2.ok_or_else(unread)?,
-        );
         for (_, sides) in corners {
             for d in sides {
                 if d.0 == leaving.0 || d.0 == arriving.0 {
                     continue;
                 }
-                let dep = d.2.ok_or_else(unread)?;
-                if wedge_holds_named(
-                    &CONE_CORNER,
-                    n,
-                    WedgeSide::of(&a),
-                    WedgeSide::of(&b),
-                    WedgeSide::of(&dep),
-                    band,
-                )
-                .map_err(|why| SplitFinishError::ConeCornerEscalated {
-                    vertex,
-                    source: why.erased(),
-                })? {
-                    return Ok(true);
+                match corner_holds(&d.2, [&leaving.2, &arriving.2], at, band) {
+                    Ok(Holds::In) => return Ok(true),
+                    Ok(Holds::Out | Holds::Along(_) | Holds::Over(_) | Holds::OneBound) => {}
+                    Err(EdgeSideRefusal::InBand(source)) => {
+                        return Err(SplitFinishError::ConeCornerEscalated { vertex, source });
+                    }
+                    Err(EdgeSideRefusal::Unread(_)) => {
+                        return Err(SplitFinishError::ConeCornerUnread { vertex });
+                    }
                 }
             }
         }

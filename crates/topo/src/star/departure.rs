@@ -4,7 +4,7 @@
 //! all read.
 
 use geom_brep::{ConicBend, EdgeReach};
-use geom_core::{Decide, Lever, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Decide, Lever, Point3, Real, UnitVec3};
 
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, ConicArc};
@@ -111,20 +111,6 @@ impl<T: Real> Departure<T> {
     /// What stands behind the direction.
     pub(crate) fn behind(&self) -> Behind<T> {
         self.behind
-    }
-
-    /// The edge's curvature vector where its departure is its tangent:
-    /// a line's zero, a circle's or an ellipse's; `None` for a spiric or a
-    /// spline, whose bend carries no bound
-    /// ([`geom_brep::BendBounds::Unbounded`]).
-    pub(crate) fn bend(&self) -> Option<Vec3<T>> {
-        match self.behind {
-            Behind::LineEdge { .. } => Some(Vec3::zero()),
-            Behind::CurvedEdge { bend, .. } => match bend.bounds {
-                geom_brep::BendBounds::Planar { .. } => Some(bend.curvature),
-                geom_brep::BendBounds::Unbounded => None,
-            },
-        }
     }
 
     /// **The seam to the bound-side reading and the boolean's sector

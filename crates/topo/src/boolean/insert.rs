@@ -3072,7 +3072,7 @@ fn mint_run<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::boolean::sectors::SectorPairRead;
+    use crate::sector_shape::WithinSectorRead;
 
     /// **A cut the walk places off the run is not held, past a nesting
     /// read in band, never past a fault** ([`unheld_walk`]): either
@@ -3084,7 +3084,7 @@ mod tests {
     #[test]
     fn a_walk_off_the_run_answers_past_a_nesting_in_band_never_past_a_fault() {
         let diag = crate::validate::decide(
-            SectorPairRead::Crescent,
+            WithinSectorRead::Within,
             geom_core::Margin::of({
                 let band = Band::linear(Tol::witness()).unwrap();
                 0.5 * (band.zero() + band.escalate())

@@ -1234,9 +1234,7 @@ impl super::refusal_routes::OneQuestion for crate::census::LineWedgeRead {
             | Self::BeforeArriving
             | Self::Turn
             | Self::Straight
-            | Self::Straddle
-            | Self::Bend
-            | Self::BendStraddle => BooleanDecision::LineWedges,
+            | Self::Straddle => BooleanDecision::LineWedges,
         }
     }
 }

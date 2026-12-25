@@ -352,26 +352,14 @@ row is not a literal) is read to its literals by hand.
 None decides anything, none appears in the M7 baseline, and none has a
 comparand to dimension.
 
-**The exception: a corner's straddle name across a gap.** Where a corner
-or wedge sign is read between two rays that leave two points, the reading
-goes through `decide_across` with the corner's row as its far row and the
-row's straddle name as its floor (`geom_brep`'s `read_off`). So for the
-rows that name carries (`pm_census_overlap_corner_straddle`,
-`pinch_corner_straddle`, `bool_fate_corner_straddle`,
-`bool_rider_pass_straddle`, `split_cone_corner_straddle` and
-`bool_fate_corner_bend_straddle`) the straddle name does reach the funnel
-and does decide:
-
-- the corner's own row, across a gap, reads a magnitude: `|m| + gap`, the
-  row's margin and the distance between the two rays' points, in metres.
-  Its sign is Positive or Zero, never Negative;
-- the straddle name reads the signed one, `m` drawn toward zero by the gap,
-  in metres, and its sign is the answer.
-
-A corner that truly turns across a gap therefore flips the straddle name,
-and that is the name a drive's flip reports. A corner read with no gap (its
-own two sides, a lever with no second point) keeps its signed margin under
-its own row, and its straddle name stays an escalation's alone.
+**A corner's straddle name is one of them.** A corner or wedge sign read
+between directions at a lever known from both sides is read under the
+corner's own row at each bound, and where the two disagree the refusal
+carries the row's straddle name (`topo::validate`'s `decide_levered`:
+`bool_fate_corner_straddle`, and `pm_census_wedge_straddle`, whose lever is
+exact today). Three edges out of one point are not read so: which side of
+one another stands on is decided in metres, under the rows of
+`geom_brep::claim::edge`.
 
 **It was nine, and the ninth is why this paragraph is worth keeping.**
 `pm_census_containment` was an `invalid(band, …)` tag the tier-3′
@@ -665,8 +653,10 @@ which is what actually moves the number.
 | boolean/reduce.rs (`wall_crossing`, a cone face's roots) | bool_cone_root_nappe | the root's elevation off the face's own nappe (`geom_brep::cone_elevation` with that nappe), a length | m | OK |
 | boolean/arcs.rs (`arcs_along`) | bool_arc_along / bool_arc_ahead | `\|t̂ × d̂\|` and `t̂ · d̂` of two unit tangents, each levered at the arc's radius (`Margin::levered`): sin and cos of the angle between them × radius, the offset the arc's far side swings by | m | OK |
 | boolean/sectors.rs (`on_planar_face`, read by `runs_in`) | bool_germ_tie_plane | a point's signed height over a face's plane, `(p − o) · n̂` with `n̂` unit | m | OK |
-| boolean/sectors.rs, fate.rs, slit.rs (`geom_brep::parting`: read by `runs_into`, `crescent`, fate.rs's `corner_holds` and slit.rs's `walls_inside`) | bool_sector_runs_into_bend / bool_sector_crescent / bool_fate_corner_bend / bool_fate_corner_bend_straddle / bool_rider_wall_bend_across | `(κ − κ_b)·û·l²/2`: two curvature vectors at a vertex where their curves leave along one tangent, across it toward the side read, at a length `l` the site sets: `runs_into` an edge against a sector bound, at the shorter of their exact reaches; `crescent` two sectors' bounds, at the shorter bound's reach; `walls_inside` the floor's and the wall's normal sections across the line an edge rides, at the wall's reach; `corner_holds` a kept edge against a dropped face's corner bound, at the lever that bound's first-order side is read at, at both its bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_bend_straddle` | m | OK (one reading, one name per site: each is its own decision with its own lever, and a refusal's diagnosis and `k_stats` name the site) |
-| boolean/fate.rs (`corner_holds`, `tip_wraps`, through `sign_at`; `bisector`; `tip_wraps`' half-turn count, through `Period::decide`) | bool_fate_corner / bool_fate_corner_straddle | `n̂ · (a × b)` and `a · b` of two unit directions at a fate cut's corner (the sine and cosine of their angle), levered at the shorter of their reaches (`sectors::reading_lever`), at both bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_straddle`; a sector's bisector sum's length, levered at the nearer of its bounds' reaches; a loop's turning left to its half-turn corners, an angle read against the half-turn's marks (a quarter-turn either side of each whole count), levered at the least of the loop's runs' reaches from below | m | OK |
+| boolean/slit.rs (`walls_inside`) | bool_rider_wall_bend_across | `(κ − κ_b)·û·l²/2`: the floor's and the wall's normal sections across the line an edge rides, two curvature vectors where they leave along one tangent, across it toward the side read, at the wall's reach `l` | m | OK |
+| geom-brep curve_face/carrier_distance.rs (`departure`, `walked_off`, `one_sided`, `keeps_to`: `departure_code`'s first reading of a side of a face) | curve_face_departure / curve_face_departure_one_sided / curve_face_departure_on | a point of the edge's distance from the surface along its normal, or from the edge's end; the most a run stands off the surface to the other side, and to either: a height, or a conic's dip `a²/2b` with `a` and `b` heights | m | OK |
+| geom-brep claim/edge.rs (`edge_side`, through `claim::corner::corner_holds`: tier 3's pinch, the split's cone corners, the census's cones, the fate cut, the overlap's corners, the rider pass, the coplanar sector pass) | edge_side_plane / edge_side_apart / edge_side_together / edge_side_rest / edge_side_one_sided / edge_side_stands_clear / edge_side_over | a distance from a point of one edge to the other edge, or a point's height off the plane the two are read in, each between two points of space | m | OK |
+| boolean/fate.rs (`tip_wraps`, through `sign_at`; `bisector`; `tip_wraps`' half-turn count, through `Period::decide`) | bool_fate_corner / bool_fate_corner_straddle | `n̂ · (a × b)` and `a · b` of two unit directions at a fate cut's corner (the sine and cosine of their angle), levered at the shorter of their reaches (`sectors::reading_lever`), at both bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_straddle`; a sector's bisector sum's length, levered at the nearer of its bounds' reaches; a loop's turning left to its half-turn corners, an angle read against the half-turn's marks (a quarter-turn either side of each whole count), levered at the least of the loop's runs' reaches from below | m | OK |
 | boolean/overlap.rs (`overlap`: `sort_params`, `one_sense`) | bool_overlap_cut_order / bool_overlap_senses | two meetings' parameter difference times the carrier's speed at the span's middle; the dot of two unit outward normals, dimensionless, levered at 1 m (`place` decides nothing: its point is held on the face's carrier, `topo::held::Held`) | m | OK |
 | boolean/reduce.rs (`sheets_part`) | bool_touch_sheets_part | `û · v̂` of two unit directions into two tangent faces at a touch of their boundaries (`stands::inward`, each about its face's outward normal), a cosine levered at the longer of the two faces' reaches from their edges (`wedge_reach`, m) | m | OK |
 | boolean/sectors.rs:342–433 | bool_sector_within / bool_dir_* / bool_faces_parallel | sin/cos × sector arm (arm = shorter bounding chord, m; every caller passes unit dirs — verified); a pair `bool_faces_parallel` reads Zero is a near-coincidence and goes to the carrier ladder with every code On (its arm-setting bound reads On or in band) | m | OK |

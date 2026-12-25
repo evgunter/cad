@@ -26,7 +26,6 @@ use crate::side_reader::SideAtInfinityRead;
 use crate::solid_contain::SolidPointRead;
 use crate::sphere_region::SphereRegionRead;
 use crate::torus_region::TorusRegionRead;
-use crate::validate::AtRestRead;
 
 /// **A loop boundary's conic rows**: the turn row a conic arc's span is
 /// read against a period under, and the straddle row an ellipse's span
@@ -201,11 +200,6 @@ pub(crate) struct WedgeNames<N> {
     /// known from both sides; a caller whose reaches are all exact names
     /// a row that never records, and says so at its site.
     straddle: N,
-    /// A direction's side of a bound it leaves along, one order down
-    /// ([`geom_brep::parting`]); recorded only where both carry a bend.
-    bend: N,
-    /// [`Self::bend`]'s straddle.
-    bend_straddle: N,
 }
 
 impl<N: Copy> WedgeNames<N> {
@@ -237,18 +231,6 @@ impl<N: Copy> WedgeNames<N> {
     #[must_use]
     pub(crate) const fn straddle(&self) -> N {
         self.straddle
-    }
-
-    /// The `bend` row.
-    #[must_use]
-    pub(crate) const fn bend(&self) -> N {
-        self.bend
-    }
-
-    /// The `bend_straddle` row.
-    #[must_use]
-    pub(crate) const fn bend_straddle(&self) -> N {
-        self.bend_straddle
     }
 }
 
@@ -543,20 +525,6 @@ geom_core::decisions! {
         Corner,
         /// That side's two readings disagree.
         CornerStraddle,
-        /// The direction leaves the first bound inward.
-        WedgeAfterLeaving,
-        /// The direction is short of the second bound.
-        WedgeBeforeArriving,
-        /// The corner turns under or over a half turn.
-        WedgeTurn,
-        /// A corner of no turn is straight, or a spike.
-        WedgeStraight,
-        /// A side read at its arm's two bounds disagrees.
-        WedgeStraddle,
-        /// A direction along a bound leaves it to one side.
-        WedgeBend,
-        /// That side read at its arm's two bounds disagrees.
-        WedgeBendStraddle,
     }
 }
 
@@ -577,20 +545,6 @@ geom_core::decisions! {
         RiderSpiricTwoOvals,
         /// That margin's floor row.
         RiderSpiricTwoOvalsFloor,
-        /// The direction leaves the first bound inward.
-        PassAfterLeaving,
-        /// The direction is short of the second bound.
-        PassBeforeArriving,
-        /// The corner turns under or over a half turn.
-        PassTurn,
-        /// A corner of no turn is straight, or a spike.
-        PassStraight,
-        /// A side read at its arm's two bounds disagrees.
-        PassStraddle,
-        /// A direction along a bound leaves it to one side.
-        PassBend,
-        /// That side read at its arm's two bounds disagrees.
-        PassBendStraddle,
         /// That side read at its reach's two bounds disagrees.
         RiderWallSideStraddle,
         /// Which way a wall tangent to a curved face bends off it
@@ -615,48 +569,10 @@ geom_core::decisions! {
     pub enum SplitRuleRead {
         /// The corner's face has an extent.
         Extent,
-        /// The direction leaves the first bound inward.
-        ConeCornerAfterLeaving,
-        /// The direction is short of the second bound.
-        ConeCornerBeforeArriving,
-        /// The corner turns under or over a half turn.
-        ConeCornerTurn,
-        /// A corner of no turn is straight, or a spike.
-        ConeCornerStraight,
-        /// A side read at its arm's two bounds disagrees.
-        ConeCornerStraddle,
-        /// A direction along a bound leaves it to one side.
-        ConeCornerBend,
-        /// That side read at its arm's two bounds disagrees.
-        ConeCornerBendStraddle,
     }
 }
 
-/// The split's cone-corner reading (`splitting::section_cones`).
-pub(crate) const CONE_CORNER: WedgeNames<SplitRuleRead> = WedgeNames {
-    after_leaving: SplitRuleRead::ConeCornerAfterLeaving,
-    before_arriving: SplitRuleRead::ConeCornerBeforeArriving,
-    turn: SplitRuleRead::ConeCornerTurn,
-    straight: SplitRuleRead::ConeCornerStraight,
-    straddle: SplitRuleRead::ConeCornerStraddle,
-    bend: SplitRuleRead::ConeCornerBend,
-    bend_straddle: SplitRuleRead::ConeCornerBendStraddle,
-};
-
-/// The census's overlap-corner reading (`census::corners_meet`).
-pub(crate) const OVERLAP_CORNER: WedgeNames<CensusRead> = WedgeNames {
-    after_leaving: CensusRead::OverlapCornerAfterLeaving,
-    before_arriving: CensusRead::OverlapCornerBeforeArriving,
-    turn: CensusRead::OverlapCornerTurn,
-    straight: CensusRead::OverlapCornerStraight,
-    straddle: CensusRead::OverlapCornerStraddle,
-    bend: CensusRead::OverlapCornerBend,
-    bend_straddle: CensusRead::OverlapCornerBendStraddle,
-};
-
-/// The census's line-wedge reading (`census::strictly_inside`): tier 3's
-/// pinch-corner reading, asked of a line's wedges under names of its
-/// own, so the K stream keeps the two questions apart. Its `straddle`
+/// The census's line-wedge reading (`census::strictly_inside`). Its `straddle`
 /// never records: `strictly_inside` hands only exact departures, so no
 /// sign is read at two bounds; it names the row only because every
 /// `WedgeNames` carries one.
@@ -666,42 +582,6 @@ pub(crate) const LINE_WEDGE: WedgeNames<LineWedgeRead> = WedgeNames {
     turn: LineWedgeRead::Turn,
     straight: LineWedgeRead::Straight,
     straddle: LineWedgeRead::Straddle,
-    bend: LineWedgeRead::Bend,
-    bend_straddle: LineWedgeRead::BendStraddle,
-};
-
-/// The parting's pass of a face's loops an edge ending at a vertex they
-/// pass more than once leaves into (`boolean::slit::pass_into`).
-pub(crate) const RIDER_PASS: WedgeNames<SlitRead> = WedgeNames {
-    after_leaving: SlitRead::PassAfterLeaving,
-    before_arriving: SlitRead::PassBeforeArriving,
-    turn: SlitRead::PassTurn,
-    straight: SlitRead::PassStraight,
-    straddle: SlitRead::PassStraddle,
-    bend: SlitRead::PassBend,
-    bend_straddle: SlitRead::PassBendStraddle,
-};
-
-/// The cut's fate corners (`boolean::fate`, `boolean::overlap`).
-pub(crate) const FATE_CORNER: WedgeNames<FateRead> = WedgeNames {
-    after_leaving: FateRead::WedgeAfterLeaving,
-    before_arriving: FateRead::WedgeBeforeArriving,
-    turn: FateRead::WedgeTurn,
-    straight: FateRead::WedgeStraight,
-    straddle: FateRead::WedgeStraddle,
-    bend: FateRead::WedgeBend,
-    bend_straddle: FateRead::WedgeBendStraddle,
-};
-
-/// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).
-pub(crate) const PINCH_CORNER: WedgeNames<AtRestRead> = WedgeNames {
-    after_leaving: AtRestRead::PinchCornerAfterLeaving,
-    before_arriving: AtRestRead::PinchCornerBeforeArriving,
-    turn: AtRestRead::PinchCornerTurn,
-    straight: AtRestRead::PinchCornerStraight,
-    straddle: AtRestRead::PinchCornerStraddle,
-    bend: AtRestRead::PinchCornerBend,
-    bend_straddle: AtRestRead::PinchCornerBendStraddle,
 };
 
 // ------------------------------------------------- rays through a solid

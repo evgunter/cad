@@ -812,6 +812,9 @@ pub enum SectorReading {
         /// The known point's stand-off from the plane.
         margin: MarginDiag,
     },
+    /// The corner's two edges leave close together, one of them curved, and
+    /// which side of the other each stands on was not read.
+    EdgesUnread,
     /// Such an entry, beside a face whose stand-off range reaches past the
     /// band across from the neighbours, with no point known there: the
     /// range is a bound, so it neither puts the face on their side nor
@@ -880,6 +883,7 @@ impl SectorReading {
             | Self::InPlaneFacesDisagree
             | Self::InPlaneFaceEndsOffIt { .. }
             | Self::EdgeEndsAcross { .. }
+            | Self::EdgesUnread
             | Self::KnifeEdgeUnread => RefusedArm::SignCertain(None),
         }
     }
@@ -917,6 +921,11 @@ impl core::fmt::Display for SectorReading {
             Self::InPlaneFacesDisagree => write!(
                 f,
                 "two faces at the vertex lie in the plane, with their material on both sides of it"
+            ),
+            Self::EdgesUnread => write!(
+                f,
+                "the corner's two edges leave close together, and which side of the other each \
+                 stands on was not read"
             ),
             Self::InPlaneFaceEndsOffIt { .. } => write!(
                 f,
