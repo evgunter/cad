@@ -13,9 +13,9 @@ The review is `briefs/reports/review-pr-11092.md`: NOT-MERGEABLE-AS-IS, two MAJO
 
 One mend answers all three, and it is the ratified text's own rule: "The members' areas, less the area that the region's boundary claims, are a whole number of spheres." Take the same for the torus:
 
-- `Σ C_f − C_R = k·W`, with `C_f` a member's claim in `(0, W)` as now, and `C_R` the claim of the **region's boundary** under the same bit: the edges that one member alone uses. Where nothing bounds the region, `C_R` is `W`.
+- `Σ C_f − C_R = k·W`, with `C_f` a member's claim in `(0, W)` as now, and `C_R` the claim of the **region's boundary** under the same bit: the half-edges whose mate is in no member. Where nothing bounds the region, `C_R` is `W`.
 - The region is claimed `k + 1` times. `k` is a whole number by construction, so nothing is assumed about the bits. The premise that they are all right or all turned goes, and with it the case where eight faces that wrap the torus twice read `Once`.
-- What can be in band is then the side of one face, or of the region's boundary. **Each is metered over its own rim**, so a slot reads as its own width and not as `slot·r/(2R)`.
+- What can be in band is then the side of one face, or of the region's boundary. **Each is metered over its own rim**, the half-edges whose mate lies outside it (an edge that one face uses twice is in no rim), so a slot reads as its own width and not as `slot·r/(2R)`.
 - A member too thin to have a side is left out, and the region is the one that the others form: an edge shared with a thin member bounds it. Fewer than two that read say nothing, as now.
 - A gap too thin to have a side leaves `C_R` open, whatever the number of faces. The rule that three faces settle it goes, unless you find an everyday body that needs it.
 
