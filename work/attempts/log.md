@@ -669,3 +669,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11125, the ladders' group 2, is frozen** at 2dc1f7339e6 and out for its one full review. 82 drives read as before, 112 leaves certified and 239 refused. Group 3 goes on stacked, on `attempts/ladder-sites-3`.
 - The review of PR 11234 runs on the orchestrator's machine: its cloud session was refused a start.
 - **The held-reading check at `Sym`**: it derives again under the first derivation's names, and does not compare up to a renaming. One case to settle first, a held reading inside a held one.
+
+2026-12-25, 21:21Z
+
+- **`census.rs`'s `wall_comes_back` is wrong over a box**, by the draw: of 81 boxes that finish with nothing open, 43 hold a member that the gate refuses. None of the seven compared has its middle's record, by other readings, so none would certify; no document is known to. It stays P1, and its cure comes as a small PR with one review.
+- **The held-reading check at `Sym`**: a held derivation is to mint in a scope of its own, in every build, so that tests and releases have the same names. What that moves in digests is measured first.
