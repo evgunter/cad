@@ -118,6 +118,8 @@ geom_core::decisions! {
         CornerSideSlackStraddle,
         /// Which side of a carrier a face's boundary is on.
         CoverSide,
+        /// Which side of a carrier one point of a face's boundary is on.
+        CoverPoint,
         /// Two cuts of a tangent line are apart.
         TangentLineRun,
         /// A face's axis is along the contact's.
@@ -2897,50 +2899,86 @@ impl CoverSide {
 
 /// The side of `target`'s carrier the parent face lies on: the sign of
 /// the target's implicit residual at the parent's boundary arc ends and
-/// midpoints, required to agree, and every sample decided (on the
-/// carrier, or definitely off it). Only consulted where a certificate
-/// already says one closed side holds the whole parent carrier, so any
-/// definite reading names it; readings that disagree contradict the
-/// certificate and leave the side unread.
+/// midpoints, each a reading of one fact ([`climb_agreeing`]). The record
+/// holds the side and no point's reading (`BooleanSiteRead::CoverSide`):
+/// a member of a box may decide a point that the box leaves open.
 ///
-/// **Reading the side off boundary samples is sound HERE and nowhere
-/// the side is only local.** The seam's departure read once sampled a
-/// face's boundary the same way, and a face whose outline reached round
-/// to the other bank of its locus fooled it: there the question was
-/// which side the face leaves on AT the locus, a local fact the far
-/// boundary says nothing about. This question is global by the time it
-/// is asked: [`tangency_certifies_side`] has certified that every point
-/// of the parent's CARRIER lies in one closed side of the target's,
-/// so every point of the face, boundary samples included, lies there
-/// too, and one definite sample names the side. A face cannot bulge to
-/// the other side between samples because no point of its carrier is
-/// there.
+/// **One decided point names the side, past any left undecided**, in the
+/// band or by a box's width. Only consulted where a certificate already says
+/// that one closed side holds the whole parent CARRIER, so every point of the
+/// face lies there, and a point left open can decide no other side at any
+/// member. What says it, by what glued the pair:
+///
+/// - a tangency along a line: the witness lane's own contract;
+/// - a tangency along a coaxial circle, and a junction whose carriers meet at
+///   its rim alone: their sections touch once, so neither crosses the other
+///   ([`JunctionRim::alone`]). This is what holds a cylinder with a torus, and
+///   a cone with a ball: the ball is within one nappe, so the cone's residual,
+///   which reads the nearer nappe, is negative all over it, and the whole
+///   double cone is outside the ball;
+/// - any other tangency or junction along a rim: the kinds' own argument
+///   ([`tangency_certifies_side`]).
+///
+/// It is not for a face that is on one side only near a locus. The seam's
+/// departure read once sampled a face's boundary this way, and an outline that
+/// reached round to the other bank of its locus fooled it: which side a face
+/// leaves on AT a locus is local, and the far boundary says nothing of it.
+///
+/// [`CoverSide::Unread`] where no point decides a side: every one on the
+/// carrier, which is an answer, or one left undecided, which stays open. A face
+/// can have all its boundary in the band, a wall as low as the stretch in
+/// which the two surfaces part by it.
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] where two points decide opposite
+/// sides, which the certificate rules out.
+///
+/// [`climb_agreeing`]: geom_core::ladder::climb_agreeing
 fn read_cover_side<T: Decide>(
     parent: &Body<T>,
     face: FaceKey,
     target: &geom::Surface<T>,
     band: Band,
-) -> CoverSide {
-    let (mut pos, mut neg) = (false, false);
-    for (_, curve) in crate::rim_wedge::face_boundary_arcs(parent, face) {
+) -> Result<CoverSide, BooleanError> {
+    use geom_core::k_stats::{Answered, AttemptEnd, ask, decide};
+    use geom_core::ladder::{Climb, Disagree, Rung, climb_agreeing};
+    let arcs = crate::rim_wedge::face_boundary_arcs(parent, face);
+    let points = arcs.into_iter().flat_map(|(_, curve)| {
         let (t0, t1) = curve.params();
-        for t in [t0, geom::mid_param(t0, t1), t1] {
-            let r = geom_brep::implicit_residual(target, curve.carrier().eval(t));
-            match crate::validate::decide(BooleanSiteRead::CoverSide, Margin::of(r), band) {
-                Ok(Sign::Positive) => pos = true,
-                Ok(Sign::Negative) => neg = true,
-                Ok(Sign::Zero) => {}
-                // An in-band sample is a reading that did not decide;
-                // the side stays unread rather than resting on the
-                // samples that did.
-                Err(_) => return CoverSide::Unread,
-            }
+        [t0, geom::mid_param(t0, t1), t1].map(|t| curve.carrier().eval(t))
+    });
+    let side_of = |p| {
+        let off = Margin::of(geom_brep::implicit_residual(target, p));
+        match decide(BooleanSiteRead::CoverPoint, off, band) {
+            Ok(Sign::Zero) => Rung::Passes,
+            Ok(side) => Rung::Answers(side),
+            Err(_) => Rung::InBand(()),
         }
-    }
-    match (pos, neg) {
-        (true, false) => CoverSide::Off(Sign::Positive),
-        (false, true) => CoverSide::Off(Sign::Negative),
-        _ => CoverSide::Unread,
+    };
+    // What ends the question with no side: whether two points disagree.
+    let read = ask(
+        BooleanSiteRead::CoverSide,
+        || {
+            // any-climb: pin — a_decided_corner_names_the_side_past_one_in_band
+            match climb_agreeing(points, side_of, |one, other| one == other) {
+                Ok(Climb::Answered { answer, .. }) => Ok(Answered::<Sign, ()>::bare(answer)),
+                Ok(Climb::Passed) => Ok(Answered::bare(Sign::Zero)),
+                Ok(Climb::Undecided(())) => Err(false),
+                Err(Disagree { .. }) => Err(true),
+            }
+        },
+        |_| AttemptEnd::Unread,
+    );
+    match read {
+        Ok(Answered {
+            answer: Sign::Zero, ..
+        })
+        | Err(false) => Ok(CoverSide::Unread),
+        Ok(Answered { answer, .. }) => Ok(CoverSide::Off(answer)),
+        Err(true) => Err(BooleanError::ClassificationInvariant {
+            what: "a face on one closed side of a carrier has points decided on both",
+        }),
     }
 }
 
@@ -3066,7 +3104,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             }
             // The door verified every face a certificate names.
             let surface = body(target).proven_face(target.1).expect_described();
-            *side = read_cover_side(body(parent), parent.1, surface, band);
+            *side = read_cover_side(body(parent), parent.1, surface, band)?;
         }
         Ok(pairs)
     }
@@ -13361,18 +13399,14 @@ mod tests {
         assert_eq!(seen, rows, "a fixture for every row and torus exclusion");
     }
 
-    /// **An undecided sample leaves the cover's side unread.** The top
-    /// face of the unit brick against the plane `x = −m`, `m` mid-band
-    /// at the run's ε: the samples on `x = 0` sit in the band, those on
-    /// `x = 1` and `x = ½` are definitely Positive. A side read off the definite ones alone
-    /// would be `Off(Positive)`; the in-band ones keep it `Unread`. The
-    /// plane `x = −1` reads every sample definitely, and the side is read.
-    #[test]
-    fn an_escalated_sample_leaves_the_cover_side_unread() {
+    /// The unit brick's top face against the plane `x = at`, through whose
+    /// normal its corners on `x = 0` stand `-at` off it and those on `x = 1`
+    /// one more: the side, and how many readings stay open.
+    fn side_of_the_top(at: f64) -> (Result<CoverSide, BooleanError>, usize) {
         use geom_core::{Point3, Tol, Vec3};
-        let band = Band::linear(Tol::witness()).unwrap();
+        let unit = (0.0, 1.0);
         let body: crate::Body<f64> =
-            crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
+            crate::test_support_fixtures::brick(unit, unit, unit, Tol::witness());
         let top = body
             .faces()
             .find(|(_, f)| {
@@ -13384,26 +13418,85 @@ mod tests {
             })
             .map(|(k, _)| k)
             .unwrap();
-        let wall = |x: f64| geom::Surface::Plane {
+        let wall = geom::Surface::Plane {
             frame: geom::Frame::new(
-                Point3::new(x, 0.0, 0.0),
+                Point3::new(at, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
         };
-        assert_eq!(
-            read_cover_side(
-                &body,
-                top,
-                &wall(-(band.zero() + band.escalate()) * 0.5),
-                band
-            ),
-            CoverSide::Unread
+        let log = geom_core::k_stats::Bracket::open();
+        let side = read_cover_side(&body, top, &wall, Band::linear(Tol::witness()).unwrap());
+        (side, log.finish().escalations.len())
+    }
+
+    /// **A corner that decides names the side past one in the band**, and
+    /// leaves nothing open: a face with an edge in the band's gap off a plane
+    /// and the rest a metre off it, on either side of it, so the corner in the
+    /// band is read before the one that decides on one and after it on the
+    /// other. One with an edge on the plane reads its side as well. Red where
+    /// the first point in the band ends the reading.
+    #[test]
+    fn a_decided_corner_names_the_side_past_one_in_band() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let gap = (band.zero() + band.escalate()) * 0.5;
+        for (at, side) in [
+            (-gap, Sign::Positive),
+            (1.0 + gap, Sign::Negative),
+            (0.0, Sign::Positive),
+            (1.0, Sign::Negative),
+            (-1.0, Sign::Positive),
+        ] {
+            let (read, open) = side_of_the_top(at);
+            assert_eq!(read.unwrap(), CoverSide::Off(side), "the plane at {at}");
+            assert_eq!(open, 0, "the plane at {at}");
+        }
+    }
+
+    /// **Corners on both sides are a broken certificate**, and loud: a face
+    /// that the plane cuts, which no pair that asks is.
+    #[test]
+    fn corners_decided_on_both_sides_are_a_kernel_fault() {
+        let (read, _) = side_of_the_top(0.5);
+        assert!(
+            matches!(read, Err(BooleanError::ClassificationInvariant { .. })),
+            "{read:?}"
         );
-        assert_eq!(
-            read_cover_side(&body, top, &wall(-1.0), band),
-            CoverSide::Off(Sign::Positive)
-        );
+    }
+
+    /// **A face with every point in the band has no side read, and the reading
+    /// stays open**: the brick's top against a plane the band's gap above it.
+    /// One against its own plane has none either, and that is an answer.
+    #[test]
+    fn a_face_in_band_all_over_leaves_its_side_open() {
+        use geom_core::{Point3, Tol, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let unit = (0.0, 1.0);
+        let body: crate::Body<f64> =
+            crate::test_support_fixtures::brick(unit, unit, unit, Tol::witness());
+        let gap = (band.zero() + band.escalate()) * 0.5;
+        for (above, open) in [(gap, 1), (0.0, 0)] {
+            let level = geom::Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0 + above),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+            };
+            let top = body
+                .faces()
+                .map(|(k, _)| k)
+                .find(|&k| {
+                    let arcs = crate::rim_wedge::face_boundary_arcs(&body, k);
+                    arcs.iter()
+                        .all(|(_, c)| c.carrier().eval(c.params().0).z > 0.5)
+                })
+                .unwrap();
+            let log = geom_core::k_stats::Bracket::open();
+            let read = read_cover_side(&body, top, &level, band).unwrap();
+            assert_eq!(read, CoverSide::Unread, "{above} above it");
+            assert_eq!(log.finish().escalations.len(), open, "{above} above it");
+        }
     }
 
     /// **The cover carries its side, and admits an off-carrier point
