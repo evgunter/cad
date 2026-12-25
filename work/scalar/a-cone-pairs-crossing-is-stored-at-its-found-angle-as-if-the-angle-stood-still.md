@@ -2,11 +2,13 @@
 id: a-cone-pairs-crossing-is-stored-at-its-found-angle-as-if-the-angle-stood-still
 kind: issue
 title: A cone pair's crossing is stored at its found angle with that angle's motion left out, though the crossing has a closed form in the two surfaces
-status: open
+status: closed
 opened: 2026-12-24
 parent: from-computed-claims-a-zero-tangent-at-a-dual
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 11072
 ---
 
 
@@ -48,3 +50,13 @@ Cost M.
 - *A sphere partner* never reaches the closed form: its tangencies are decided at the pose, and a crossing one refuses there.
 - *The found angle picks one of two signs*, decided (`ruling_crossing_ruling`). The two rulings meet where `w` is itself a ruling: a cylinder's axis parallel to one, or a partner's apex on the ruled cone. Walked toward both, at half-angles 0.05, π/4 and 1.4 of the first cone, 1 104 readings at each of ε 1e-6, 1e-9 and 1.37e-12 (the least): main and the unit answer alike and the pick never refuses, since an older reading refuses first. The least sine it was asked on is 0.0098, some 5 cm at the poses' lever, against a band of 1e-5 m at the widest ε.
 - *What the pick says when it refuses* does not fit it. `SectionError::Unordered` tells the user that a crossing cannot be placed "on either side of the line" and to move a surface clear of that line, where what is unclear is which of two rulings was found. No sentence that exists fits better (`Pinched` speaks of a count of components). No pose tried reaches it.
+
+## Closed by PR 11072 (2026-12-25)
+
+The crossing's point is the double root of the partner's form along the ruling
+that the two surfaces fix in closed form (`RuledCone::crossing`,
+`crates/geom-brep/src/pair_section/ruling.rs`), so it moves with both. The
+found angle only picks one of two rulings (`RulingRead::CrossingRuling`).
+
+What the ruling sweep hands out elsewhere is
+[the-ruling-sweep-reads-its-cells-at-t-and-hands-out-selections-as-t-points](the-ruling-sweep-reads-its-cells-at-t-and-hands-out-selections-as-t-points.md).

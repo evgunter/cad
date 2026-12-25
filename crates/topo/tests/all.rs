@@ -124,6 +124,8 @@ mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 mod a_spline_walls_volume_holds_at_every_degree;
 #[path = "a_split_along_an_edge_copies_it_onto_both_sides.rs"]
 mod a_split_along_an_edge_copies_it_onto_both_sides;
+#[path = "a_split_past_a_cut_certifies_over_the_height_of_its_plane.rs"]
+mod a_split_past_a_cut_certifies_over_the_height_of_its_plane;
 #[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
 mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
