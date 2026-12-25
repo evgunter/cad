@@ -275,20 +275,26 @@ impl PartResolver for Lacks {
     }
 }
 
-/// **A part inside a part that was not found is looked for again**, though
-/// the part around it stands without it: that part's build is served to no
-/// other run, over kept results or over a prior, and once both are found it
-/// is served as any. Red if the build that lacks one is kept.
+/// **A part inside a part that was not found is looked for again**, whether
+/// the part around it stands without it or its product is that part's: its
+/// build is served to no other run, over kept results or over a prior, and
+/// once both are found it is served as any. Red if the build that lacks one
+/// is kept, or (it panics) if what it was charged without the one below is.
 #[test]
 fn a_part_that_lacks_a_part_is_built_again() {
+    [true, false].map(lacks_a_part);
+}
+
+/// The row above, where the outer part `stands` without the inner.
+fn lacks_a_part(stands: bool) {
     let tol = Tol::witness();
     let (mut parts, inner) = a_part(tol);
     let outer = ProfileDoc::empty_derived("a-part-that-lacks-one", tol);
     let (outer, solid) = block(outer, (0.0, 1.0), (0.0, 1.0), 0.5);
-    let (outer, _) = fixture::insert(outer, fixture::mated_instance(inner));
+    let (outer, inside) = fixture::insert(outer, fixture::mated_instance(inner));
     let (outer, product) = fixture::insert(outer, fixture::stood(solid));
     let set = DocEdit::SetProduct {
-        product: Some(product.into()),
+        product: Some(if stands { product } else { inside }.into()),
     };
     let outer = outer.apply(&set, tol).expect("a product").doc;
     let mut lacking = fixture::resolver::PartStore::default();
@@ -297,26 +303,28 @@ fn a_part_that_lacks_a_part_is_built_again() {
     let host = ProfileDoc::empty_derived("a-lacking-parts-host", tol);
     let (host, instance) = fixture::insert(host, fixture::mated_instance(outer));
     let resolvers: [Arc<dyn PartResolver>; 2] = [Arc::new(lacking), Arc::new(parts)];
-    let built = |evaluate: &mut dyn FnMut(&EvalOptions) -> usize| {
+    let built = |evaluate: &mut dyn FnMut(&EvalOptions) -> (usize, bool)| {
         [0, 0, 1, 1].map(|found: usize| {
-            evaluate(&EvalOptions {
-                resolver: Some(Arc::clone(&resolvers[found])),
+            let resolver = Some(Arc::clone(&resolvers[found]));
+            let (built, there) = evaluate(&EvalOptions {
+                resolver,
                 ..EvalOptions::default()
-            })
+            });
+            assert_eq!(there, stands || found == 1);
+            built
         })
     };
     let (kept, cancel) = (KeptResults::default(), CancelToken::new());
     let over_kept = built(&mut |opts| {
         let of = (&kept, RunOf::Committed);
         let ran = run(&host, of, &cancel, opts, &|_| ()).expect("it finishes");
-        assert!(ran.stand(instance).is_ok(), "{:?}", ran.stand(instance));
-        ran.part_evaluations
+        (ran.part_evaluations, ran.stand(instance).is_ok())
     });
     let mut prior: Option<Evaluation<f64>> = None;
     let over_a_prior = built(&mut |opts| {
         let before = prior.as_ref().map(|prior| prior as _);
         let ran = editor_core::evaluate(&host, before, &cancel, opts, tol).expect("it finishes");
-        let built = ran.part_evaluations;
+        let built = (ran.part_evaluations, ran.stand(instance).is_ok());
         prior = Some(ran);
         built
     });
@@ -784,6 +792,10 @@ fn a_family_is_of_its_own_runs_members() {
     let along = editor_core::Placed::of(&host, Vec::new(), along).bundle();
     let world = editor_core::Operand::Var(editor_core::VarId::WORLD);
     let (host, copies) = fixture::insert(host, Node::instantiate_part(part, world, along));
+    let copy = host
+        .output(copies, 0)
+        .expect("a placement defines its copy");
+    let host = fixture::yield_more(host, k, &[copy]);
     let kept = KeptResults::default();
     let run = |factor| {
         let opts = EvalOptions {

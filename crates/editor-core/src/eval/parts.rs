@@ -784,6 +784,10 @@ pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
     /// Each part's charge, as far as one is known: carried from the
     /// prior, and every part [`Self::charge`] has counted through.
     costs: Costs,
+    /// Each part that the charge did not find, and why. The build says the
+    /// same and does not look again ([`Self::enters`]): a part found between
+    /// the two would be built uncharged.
+    absent: BTreeMap<(DocRef, u64), PartFault>,
     /// The parts the top has charged an instance for: its own builds,
     /// which its instances share.
     charged: std::collections::BTreeSet<(DocRef, u64)>,
@@ -806,6 +810,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
             twist: None,
             record: None,
             costs: Costs::new(),
+            absent: BTreeMap::new(),
             charged: std::collections::BTreeSet::new(),
             scalar: std::marker::PhantomData,
         }
@@ -822,10 +827,14 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
         Self { allowance, ..self }
     }
 
-    /// The store, knowing the charges `prior` carried.
+    /// The store, knowing the charges `prior` carried, but for those that
+    /// lack a part: it may be found now.
     pub(crate) fn with_costs(self, prior: Option<&Carried<T>>) -> Self {
+        let costs = prior.into_iter().flat_map(|prior| &prior.costs);
         Self {
-            costs: prior.map(|p| p.costs.clone()).unwrap_or_default(),
+            costs: (costs.filter(|(_, charge)| !charge.lacks))
+                .map(|(&key, &charge)| (key, charge))
+                .collect(),
             ..self
         }
     }
@@ -901,8 +910,9 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
     /// and not across two. The descent's own refusals (a cycle, a depth
     /// past [`MAX_DEPTH`], a reference that does not resolve) build, and
     /// so charge, nothing; a document at another ε builds and lists no
-    /// family. A function of the pinned content, so it is kept per key
-    /// across runs ([`Carried`]) and a known part is not resolved again.
+    /// family. Where every part below was found it is a function of the
+    /// pinned content, so it is kept per key across runs ([`Carried`]) and a
+    /// known part is not resolved again.
     /// `None` as soon as the charge passes `remaining`.
     fn charge(
         &mut self,
@@ -916,10 +926,10 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         let known = |costs: &Costs, r: DocRef, room: u64| {
             costs
                 .get(&(r, eps_bits))
-                .map(|&cost| (cost <= room).then_some(cost))
+                .map(|&charge| (charge.steps <= room).then_some(charge))
         };
         if let Some(known) = known(&self.costs, doc_ref, remaining) {
-            return Ok(known);
+            return Ok(known.map(|charge| charge.steps));
         }
         let Some(resolver) = self.resolver else {
             return Ok(Some(0));
@@ -931,8 +941,12 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             return Err(super::Canceled);
         }
         let mut path = Vec::new();
-        let Ok(mut current) = Entered::<T>::enter(resolver, &path, &doc_ref, tol) else {
-            return Ok(Some(0));
+        let mut current = match self.enters(resolver, &path, &doc_ref, tol) {
+            Ok(entered) => entered,
+            Err(fault) => {
+                self.lacks(doc_ref, fault);
+                return Ok(Some(0));
+            }
         };
         path.push(doc_ref);
         let mut held = 0u64;
@@ -945,19 +959,23 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             if let Some(child) = current.next_unreached(eps_bits) {
                 current.seen.insert((child, eps_bits));
                 if let Some(known) = known(&self.costs, child, remaining - held) {
-                    match known {
-                        Some(cost) => held += cost,
-                        None => return Ok(None),
-                    }
+                    let Some(known) = known else {
+                        return Ok(None);
+                    };
+                    held += known.steps;
+                    current.lacks |= known.lacks;
                     continue;
                 }
                 if cancel.is_canceled() {
                     return Err(super::Canceled);
                 }
-                if let Ok(entered) = Entered::enter(resolver, &path, &child, tol) {
-                    path.push(child);
-                    waiting.push((core::mem::replace(&mut current, entered), start));
-                    start = held;
+                match self.enters(resolver, &path, &child, tol) {
+                    Ok(entered) => {
+                        path.push(child);
+                        waiting.push((core::mem::replace(&mut current, entered), start));
+                        start = held;
+                    }
+                    Err(fault) => current.lacks |= self.lacks(child, fault),
                 }
                 continue;
             }
@@ -970,15 +988,43 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 return Ok(None);
             };
             held += listed;
-            self.costs.insert((current.doc_ref, eps_bits), held - start);
+            let lacks = current.lacks;
+            let steps = held - start;
+            (self.costs).insert((current.doc_ref, eps_bits), Charge { steps, lacks });
             path.pop();
             match waiting.pop() {
                 Some((parent, parent_start)) => {
                     current = parent;
+                    current.lacks |= lacks;
                     start = parent_start;
                 }
                 None => return Ok(Some(held)),
             }
+        }
+    }
+
+    /// Whether `fault` says that `doc_ref` was not found, which the build then
+    /// says too.
+    fn lacks(&mut self, doc_ref: DocRef, fault: PartFault) -> bool {
+        let lacks = fault.lacks_a_part();
+        if lacks {
+            self.absent.insert((doc_ref, self.eps_bits), fault);
+        }
+        lacks
+    }
+
+    /// Enters `doc_ref`, absent where the charge has not found it: one run
+    /// has one answer.
+    fn enters(
+        &self,
+        resolver: &Arc<dyn PartResolver>,
+        path: &[DocRef],
+        doc_ref: &DocRef,
+        tol: Tol,
+    ) -> Result<Entered<T>, PartFault> {
+        match self.absent.get(&(*doc_ref, self.eps_bits)) {
+            Some(fault) => Err(fault.clone()),
+            None => Entered::enter(resolver, path, doc_ref, tol),
         }
     }
 
@@ -1107,7 +1153,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             return Ok(Err(PartFault::NoResolver));
         };
         let mut path = Vec::new();
-        let mut current = match Entered::enter(resolver, &path, doc_ref, tol) {
+        let mut current = match self.enters(resolver, &path, doc_ref, tol) {
             Ok(entered) => entered,
             Err(fault) => return Ok(Err(fault)),
         };
@@ -1138,7 +1184,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                         }
                     },
                 };
-                match Entered::enter(resolver, &path, &child, tol) {
+                match self.enters(resolver, &path, &child, tol) {
                     Ok(entered) => {
                         path.push(child);
                         let parent = core::mem::replace(&mut current, entered);
@@ -1211,7 +1257,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         let charged = self
             .costs
             .get(&(doc_ref, self.eps_bits))
-            .copied()
+            .map(|charge| charge.steps)
             .unwrap_or_else(|| {
                 unreachable!(
                     "a part is built only once admission has charged it, and so its descent"
@@ -1549,7 +1595,15 @@ pub(crate) type OwnSteps<'o> =
 
 /// A part's charge by its row's key: the listing steps of building it,
 /// its own families' and every build below it ([`PartStore::charge`]).
-type Costs = BTreeMap<(DocRef, u64), u64>;
+type Costs = BTreeMap<(DocRef, u64), Charge>;
+
+/// What building one part lists.
+#[derive(Clone, Copy)]
+struct Charge {
+    steps: u64,
+    /// Whether a part below was not found, and so is not counted.
+    lacks: bool,
+}
 
 impl<T: topo::AtRestPolicy + Decide> Clone for Carried<T> {
     fn clone(&self) -> Self {
@@ -1726,6 +1780,8 @@ struct Entered<T: topo::AtRestPolicy + Decide> {
     /// The references the charge counted below this document, which,
     /// like the rows the build entered, it counts once.
     seen: std::collections::BTreeSet<(DocRef, u64)>,
+    /// Whether the charge did not find a part below.
+    lacks: bool,
 }
 
 impl<T: topo::AtRestPolicy + Decide> Entered<T> {
@@ -1768,6 +1824,7 @@ impl<T: topo::AtRestPolicy + Decide> Entered<T> {
             next: 0,
             reached: BTreeMap::new(),
             seen: std::collections::BTreeSet::new(),
+            lacks: false,
         })
     }
 
