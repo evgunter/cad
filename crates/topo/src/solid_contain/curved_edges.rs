@@ -421,11 +421,12 @@ fn passes<T: geom::StoresFoot>(
         // The refusal may be a lower bound's on the point's distance; the
         // gap at the foot is an upper one.
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
-            Ok(_) => {
+            Ok(refused) => {
                 let gap = span.span().foot(r, near, band).gap();
                 match Reach::under(geom::CarrierRead::Gap, gap, band) {
                     Reach::Within(gap) => Passes::Inside(s, Ok(gap)),
-                    Reach::Unplaced(diag) => Passes::Inside(s, Err(diag)),
+                    // The carrier's refusal says why: it reads both bounds.
+                    Reach::Unplaced(_) => Passes::Inside(s, Err(refused)),
                     Reach::Past => unreachable!("an upper bound shows nothing passed"),
                 }
             }
