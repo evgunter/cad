@@ -206,8 +206,8 @@ mod sweep;
 pub use curved::CurvedPartnerRead;
 pub use sweep::CellRead;
 
-pub(super) use faces::read as faces_read;
-pub use faces::{FaceEnds, FacesDeclined, FacesRead, RingAngles};
+pub use faces::{FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles};
+pub(super) use faces::{read as faces_read, read_implicit as implicit_faces_read};
 
 /// **A spline wall and an implicit partner**, in the order the section
 /// was asked of.
