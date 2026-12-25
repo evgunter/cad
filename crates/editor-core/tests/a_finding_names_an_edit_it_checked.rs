@@ -22,7 +22,7 @@ use topo::Relation;
 
 /// The `unproven-coincidence` findings of `doc`, whose every node
 /// evaluates.
-fn unproven(doc: &ProfileDoc) -> Vec<CheckFinding> {
+pub(crate) fn unproven(doc: &ProfileDoc) -> Vec<CheckFinding> {
     let cfg = ChecksConfig {
         connectedness: Advisory::Off,
         at_rest: Severity::Off,
@@ -166,7 +166,7 @@ fn lost<'f>(before: &[CheckFinding], after: &'f [CheckFinding]) -> Vec<&'f Check
 /// **Whether the edit `finding` names, made, establishes what it says is
 /// missing** ([`settles`]) and unproves nothing ([`lost`]); `None` where
 /// it names no particular edit.
-fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
+pub(crate) fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
     let edited = made(doc, found(finding).1)?;
     let after = unproven(&edited);
     Some(settles(finding, &after) && lost(&unproven(doc), &after).is_empty())

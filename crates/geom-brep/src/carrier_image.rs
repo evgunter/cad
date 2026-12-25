@@ -138,10 +138,12 @@ geom_core::decisions! {
 
 /// The image's least degree. A carrier of a higher degree is imaged at
 /// its own.
+// work-bound: unspendable — no loop: a degree
 pub(crate) const IMAGE_DEGREE: usize = 3;
 
 /// The spans of a carrier that has no knots (a line, a conic, a spiric):
 /// its chain before any miss asks for more (D9).
+// work-bound: unspendable — no loop: the spans that a chain starts with, and the image turns on how many
 pub(crate) const CLOSED_FORM_SPANS: usize = 8;
 
 /// The share of `band.zero()` a chain's miss of the foot path, read
@@ -168,31 +170,34 @@ const KNOTS: Counted = Counted {
 /// **What spending it does is the path's to say**, and
 /// [`UNBROKEN_KNOTS`]'s alike (`docs/DESIGN.md` `[failure]`):
 ///
-/// - Where the path lands on a side, it is part of the construction, and no
-///   cap: it picks the image that breaks at its landings, built under
-///   [`IMAGE_ROUNDS`]. That one waits because a break at every landing makes
-///   edges refuse that certify: limb 3 links no tube along a side of the
-///   wall
+/// - Where the path lands on a side, it picks the image that breaks
+///   at its landings, built under [`IMAGE_ROUNDS`]. That one waits because a
+///   break at every landing makes edges refuse that certify: limb 3 links no
+///   tube along a side of the wall
 ///   (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
-/// - Where the path lands nowhere, there is no second build: it is a cap,
-///   and refuses as [`IMAGE_ROUNDS`] does.
-///
-/// So a factor may raise it on a path of the second kind alone
-/// (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
+/// - Where the path lands nowhere, there is no second build, and it ends
+///   as [`IMAGE_ROUNDS`] does.
+// work-bound: construction — the image that breaks at the path's landings is built in this one's place; where the path lands nowhere it refuses
 pub(crate) const UNBROKEN_ROUNDS: Cap = Cap::new(&ROUNDS, 24);
 
-/// The most knots the first build adds to its chain's (D9): a
-/// construction's bound or a cap, by the path, as [`UNBROKEN_ROUNDS`] is.
+/// The most knots the first build adds to its chain's (D9): spending
+/// it does what spending [`UNBROKEN_ROUNDS`] does.
+// work-bound: construction — as `UNBROKEN_ROUNDS`: the image that breaks at the landings, or a refusal where there are none
 pub(crate) const UNBROKEN_KNOTS: Cap = Cap::new(&KNOTS, 4096);
 
 /// The most rounds of knot insertion (D9) in the second build, which
-/// breaks at the path's landings: a cap, since spending it refuses. Each
-/// halves the spans that miss, so the last round's are `2⁻²⁴` of the
-/// chain's.
+/// breaks at the path's landings. Each halves the spans that miss, so the
+/// last round's are `2⁻²⁴` of the chain's.
+///
+/// Spending it refuses the image. Where the carrier was a candidate for a
+/// section's branch between known ends, the branch is then marched and that
+/// carrier is stored (`ssi::ends`), so the count can pick the carrier.
+// work-bound: construction — a branch between known ends is marched in place of the carrier that has no image (`ssi::ends`), and everywhere else it refuses as `WallImageStop::Spent`
 pub(crate) const IMAGE_ROUNDS: Cap = Cap::new(&ROUNDS, 24);
 
-/// The most knots the second build adds to its chain's (D9): a cap, as
-/// [`IMAGE_ROUNDS`] is.
+/// The most knots the second build adds to its chain's (D9): spending
+/// it does what spending [`IMAGE_ROUNDS`] does.
+// work-bound: construction — as `IMAGE_ROUNDS`: the marched branch in the carrier's place, or a refusal as `WallImageStop::Spent`
 pub(crate) const IMAGE_KNOTS: Cap = Cap::new(&KNOTS, 4096);
 
 /// The unit fraction of the carrier's own extent the foot path is
@@ -210,11 +215,11 @@ const ENTRY: f64 = 0.5;
 /// whole step would land on another, or where the projection does not
 /// settle.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// spent short of a break ([`crossing`], [`landing`]), it leaves the span
+/// Spent short of a break ([`crossing`], [`landing`]), it leaves the span
 /// its middle knot in the break's place, and spent on the path itself the
 /// refusal can be one that a trace answers with a finer fit
 /// (`ssi::certify::located_image_refusal`).
+// work-bound: construction — a span takes its middle knot in the place of a break not found; spent on the path itself, it refuses
 const FOLLOW_HALVINGS: u32 = 16;
 
 /// How many halvings place a path's crossing of a wall's knot line
@@ -222,8 +227,8 @@ const FOLLOW_HALVINGS: u32 = 16;
 /// resolution a break is placed to: `2⁻⁶⁰` of the span between the two
 /// feet, or adjacent floats where those come first (D9).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the count is that resolution, and the end reached is the break.
+/// The count is that resolution, and the end reached is the break.
+// work-bound: construction — the end reached is the break
 const CROSSING_HALVINGS: u32 = 60;
 
 /// How near a chain's knot, on the unit interval, a break of the path

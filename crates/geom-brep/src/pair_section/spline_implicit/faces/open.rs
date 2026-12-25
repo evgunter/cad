@@ -23,6 +23,7 @@ use crate::implicit::{implicit_gradient, implicit_hessian};
 /// in an edge alone.
 const STARTS: [f64; 2] = [0.25, 0.75];
 /// How many steps each start is given.
+// work-bound: unspendable — every step is taken, and whether a touch is met turns on how many: one missed costs the sweep
 const STEPS: usize = 12;
 
 /// Whether some zero of `φ`'s slope along the wall, found from a few starts

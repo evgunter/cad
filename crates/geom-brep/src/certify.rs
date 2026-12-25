@@ -221,6 +221,7 @@ geom_core::decisions! {
 
 /// The fixed certification sample count (module docs): 9 uniform
 /// parameters, endpoints included.
+// work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 pub const CERT_SAMPLES: u32 = 9;
 
 /// The `sample` a [`CertifyError`] carries when the failing check is
@@ -236,6 +237,7 @@ pub const CERT_SAMPLES: u32 = 9;
 /// The interval checks ([`CertCheck::ParamSpan`]) carry it for the
 /// same reason the mint does: the span decision runs ONCE, before the
 /// schedule exists.
+// work-bound: unspendable — no loop: the index that says a check has no sample
 pub const NOT_A_SAMPLE: u32 = u32::MAX;
 
 /// Which certification check a [`CertifyError`] names — the residual
@@ -4277,6 +4279,14 @@ where
         band: Band,
     ) -> Result<(Self, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
         NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
+    }
+
+    fn lifted(
+        at: Self,
+        _residual: impl Fn(Self) -> Self,
+        _slope: impl Fn(Self) -> Self,
+    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+        Ok(at)
     }
 }
 
