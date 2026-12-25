@@ -596,10 +596,7 @@ fn head() -> Stretched<f64, Point2<f64>> {
 fn a_smooth_joint_into_the_leg_is_declared() {
     let bare = wall().ellipse_to(head(), tol()).expect_err("undeclared");
     assert_eq!(bare.kind(), PathErrorKind::JunctionTurnWithinTolerance);
-    assert!(
-        bare.to_string().contains("declare .tangent()"),
-        "{bare}"
-    );
+    assert!(bare.to_string().contains("declare .tangent()"), "{bare}");
     let lp = wall()
         .tangent()
         .ellipse_to(head(), tol())
