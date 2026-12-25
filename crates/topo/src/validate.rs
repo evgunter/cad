@@ -12111,11 +12111,11 @@ impl RingOuterVerdict {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LoopsMeet {
     /// Nowhere: every pair of their edges was read.
-    Apart,
+    Clear,
     /// Nowhere that an arm reads, with an edge or a face that none does
     /// (check 9's recorded residue). Its callers take it for apart, as they
     /// did before the record told the two from each other.
-    ApartAsRead,
+    ClearAsRead,
     /// Somewhere.
     Meet,
 }
@@ -12123,8 +12123,8 @@ enum LoopsMeet {
 impl geom_core::k_stats::Answer for LoopsMeet {
     fn says(self) -> geom_core::k_stats::Says {
         match self {
-            Self::Apart => Sign::Negative,
-            Self::ApartAsRead => Sign::Zero,
+            Self::Clear => Sign::Negative,
+            Self::ClearAsRead => Sign::Zero,
             Self::Meet => Sign::Positive,
         }
         .says()
@@ -12171,8 +12171,8 @@ fn whether_loops_meet(all_read: bool, read: impl FnOnce() -> RingOuterVerdict) -
                 read,
             );
             let answer = match read {
-                RingOuterVerdict::Disjoint if all_read => LoopsMeet::Apart,
-                RingOuterVerdict::Disjoint => LoopsMeet::ApartAsRead,
+                RingOuterVerdict::Disjoint if all_read => LoopsMeet::Clear,
+                RingOuterVerdict::Disjoint => LoopsMeet::ClearAsRead,
                 RingOuterVerdict::Contact(contact) => {
                     met = Some(contact);
                     LoopsMeet::Meet
