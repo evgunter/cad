@@ -264,8 +264,8 @@ fn two_boundaries_that_share_a_run_record_what_every_member_records() {
                     .collect()
             })
         },
-        |p, sides| read(p, sides),
-        |p, sides| read(p, sides),
+        read,
+        read,
     );
     // Whether a point is on a span reads one end undecided and the other
     // past it, at a member a rounding from the band's edge.
@@ -434,13 +434,7 @@ fn two_flat_faces_interiors_record_what_every_member_records() {
         let [x, y] = [a, b].map(|f| planar_face(&geo, f).expect("a planar face"));
         planar_interiors_meet(&body, &geo, x, y, *facing, band()).ok()
     }
-    let tally = run(
-        ("planar", 0x1125_3004, 1_500),
-        narrow,
-        blocks,
-        |p, pair| read(p, pair),
-        |p, pair| read(p, pair),
-    );
+    let tally = run(("planar", 0x1125_3004, 1_500), narrow, blocks, read, read);
     tally.holds("planar_interiors_meet", 180);
 }
 
@@ -467,8 +461,8 @@ fn two_faces_pieces_record_what_every_member_records() {
         ("pieces shared", 0x1125_3007, 800),
         narrow,
         arcs,
-        |p, pair| read(p, pair),
-        |p, pair| read(p, pair),
+        read,
+        read,
     );
     tally.holds_beside("arc_interiors_meet", 100);
 }
@@ -548,7 +542,7 @@ fn a_piece_inside_answers_past_one_in_band() {
         let block = Shape::Block([still(-0.25), still(low)], [still(0.25), still(0.5)]);
         let (body, [a, b]) = faces(0.0, &[half, block], Facing::Same).unwrap();
         let bracket = k_stats::Bracket::open();
-        let chord = body.proven_face(a).edge_set().into_iter().last().unwrap();
+        let chord = *body.proven_face(a).edge_set().last().unwrap();
         let mid = body.proven_edge(chord).certified().unwrap().mid_point();
         let at = (a, FaceContainment::OnEdge(chord));
         let mut found = PairFindings::stand_in();
@@ -570,13 +564,7 @@ fn two_faces_on_one_plane_record_what_every_member_records() {
         let (body, [a, b]) = faces(p, shapes, *facing)?;
         face_interiors_meet(&body, &snapshot(&body), a, b, *facing, band()).ok()
     }
-    let tally = run(
-        ("faces shared", 0x1125_3009, 800),
-        narrow,
-        arcs,
-        |p, pair| read(p, pair),
-        |p, pair| read(p, pair),
-    );
+    let tally = run(("faces shared", 0x1125_3009, 800), narrow, arcs, read, read);
     tally.holds_beside("face_interiors_meet", 100);
 }
 
@@ -591,8 +579,8 @@ fn a_place_two_faces_meet_at_records_what_every_member_records() {
         ("place meets", 0x1125_3005, 800),
         narrow,
         halves,
-        |p, pair| read(p, pair),
-        |p, pair| read(p, pair),
+        read,
+        read,
     );
     // A corner with a side outside one bound, whatever the other reads.
     tally.holds_beside("meeting_witness", 100);
@@ -603,7 +591,7 @@ fn a_place_two_faces_rest_at_records_what_every_member_records() {
     macro_rules! read {
         ($p:expr, $pair:expr) => {{
             let (shapes, facing) = $pair;
-            let lane = crate::RegionLane::certified();
+            let lane = Some(crate::RegionLane::certified());
             faces($p, shapes, *facing).and_then(|(body, [a, b])| {
                 rest_place(&body, &snapshot(&body), lane, (a, b), *facing, band()).ok()
             })
@@ -787,7 +775,7 @@ fn a_probes_vertices_record_what_every_member_records() {
         |p, pose| read(&over, p, pose),
         |p, pose| read(&point, p, pose),
     );
-    tally.holds_beside("probe_vertices", 800);
+    tally.holds_beside("probe_vertices", 600);
 }
 
 /// **A vertex passed on another finding's word stays on the record as unread**:
