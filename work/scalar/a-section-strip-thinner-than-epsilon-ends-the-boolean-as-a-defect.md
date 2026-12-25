@@ -34,5 +34,9 @@ It happens at exactly equal radii too, and with tori: the review of PR 11116 dre
 all flush, with a step of at most 3e-5 past the rim (`wall` 57, 131, 493, 542, 628, 20049,
 20502, 20566 and 20574, `short` 20112, `plate` 106, in `probes/review-one-circle/one_circle.rs`
 on `review/one-circle`, a82762f9f8).
+
+A ball on a cone can end as another defect there: `ClassificationInvariant`, "single-on-edge
+crossing without a flanking record", in five unions of that probe (`cone` 7, 16 in both orders,
+21 and 65), each with a wall 1.3e-5 to 2.2e-5 past the rim. Main refused them in other words.
 A sample of the poses is in `a_wall_past_the_rim_beside_what_stands_on_it_makes_no_wrong_body`
 (`crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs`).
