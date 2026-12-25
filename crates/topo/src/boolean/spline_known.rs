@@ -41,7 +41,7 @@ use geom::Surface;
 use geom_brep::KnownPair;
 use geom_brep::ssi::ChartSide;
 use geom_core::k_stats::{Magnitude, decide_magnitude, proved};
-use geom_core::{Band, Decide, Margin, Point3};
+use geom_core::{Band, Decide, Margin, Point3, Real};
 
 use super::Operand;
 use crate::BooleanError;
@@ -64,6 +64,34 @@ geom_core::decisions! {
     }
 }
 
+/// **What the faces on one pair of spline walls share**, gathered over
+/// their face pairs ([`Self::share`]). A row is certified on both walls
+/// and a corner is one of both charts, so each is a fact of the two walls
+/// whichever faces it was read off, and one reading of the walls takes
+/// them all.
+#[derive(Clone, Debug)]
+pub(crate) struct Known<T: Real> {
+    pair: KnownPair<T>,
+    /// Each row's side of the second wall's chart, with its curve's ends.
+    found: Vec<(ChartSide, [Point3<T>; 2])>,
+}
+
+impl<T: Real> Default for Known<T> {
+    fn default() -> Self {
+        Self {
+            pair: KnownPair::default(),
+            found: Vec::new(),
+        }
+    }
+}
+
+impl<T: Real> Known<T> {
+    /// The rows and corners, as the pair's reading takes them.
+    pub(crate) fn pair(&self) -> &KnownPair<T> {
+        &self.pair
+    }
+}
+
 /// **The rows and corners `F` of `a` and `G` of `b` share** (module
 /// docs), in the order `[F, G]`. `coincident` is the face pairs the
 /// operation settled one carrier. Empty unless both faces lie on spline
@@ -74,14 +102,31 @@ geom_core::decisions! {
 /// [`BooleanError::KnownRowUncertified`] where a picked row's image does
 /// not certify on its wall.
 pub(crate) fn shared<T: Decide + AtRestPolicy>(
+    f: (&Body<T>, FaceKey, &Surface<T>),
+    g: (&Body<T>, FaceKey, &Surface<T>),
+    coincident: &[(FaceKey, FaceKey)],
+    band: Band,
+) -> Result<KnownPair<T>, BooleanError> {
+    let mut known = Known::default();
+    share(&mut known, f, g, coincident, band)?;
+    Ok(known.pair)
+}
+
+/// **Adds to `known` what `F` of `a` and `G` of `b` share** ([`shared`]),
+/// a run or a corner it holds already left as it is.
+///
+/// # Errors
+///
+/// As [`shared`]; what was added before the refusal stays, each certified.
+pub(crate) fn share<T: Decide + AtRestPolicy>(
+    Known { pair: known, found }: &mut Known<T>,
     (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
     (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
     coincident: &[(FaceKey, FaceKey)],
     band: Band,
-) -> Result<KnownPair<T>, BooleanError> {
-    let mut known = KnownPair::default();
+) -> Result<(), BooleanError> {
     let (Some(na), Some(nb)) = (sf.spline_chart(), sg.spline_chart()) else {
-        return Ok(known);
+        return Ok(());
     };
     let settled = |x: Operand, across: FaceKey| {
         coincident.contains(&match x {
@@ -89,8 +134,6 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             Operand::B => (f, across),
         })
     };
-    // Each found row's side of `G`'s chart, with its curve's ends.
-    let mut found: Vec<(ChartSide, [Point3<T>; 2])> = Vec::new();
     let (rows_f, rows_g) = (images(a, f, band), images(b, g, band));
     let mut from = |x: Operand, (body, face, own): (&Body<T>, FaceKey, &Surface<T>), other| {
         let (mine, theirs) = match x {
@@ -104,13 +147,14 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             };
             let mut asked = |span: (T, T)| {
                 let ends = [carrier.eval(span.0), carrier.eval(span.1)];
+                let mut held = |side| {
+                    found
+                        .iter()
+                        .any(|row| row.0 == side && one_run(ends, row.1, band))
+                };
                 // A run both faces have is one row, found from `F`'s.
                 if x == Operand::B
-                    && geom_brep::side_row(own, image.pcurve()).is_some_and(|side| {
-                        found
-                            .iter()
-                            .any(|row| row.0 == side && one_run(ends, row.1, band))
-                    })
+                    && geom_brep::side_row(own, image.pcurve()).is_some_and(&mut held)
                 {
                     return Ok(true);
                 }
@@ -135,6 +179,10 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
                     Operand::B => [on_other, on_own],
                 };
                 if let Some(side) = geom_brep::side_row(sg, images[1].pcurve()) {
+                    // One another face pair on these walls handed in.
+                    if held(side) {
+                        return Ok(true);
+                    }
                     found.push((side, ends));
                 }
                 known.rows.push(geom_brep::KnownRow { images });
@@ -174,7 +222,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             }
         }
     }
-    Ok(known)
+    Ok(())
 }
 
 /// **`carrier`'s span cut at each of `ends` that stands on it**, the ends

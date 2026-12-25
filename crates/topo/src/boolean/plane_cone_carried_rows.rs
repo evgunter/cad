@@ -137,8 +137,9 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             } else {
                 ((&cone_body, cone), (&plane_body, plane))
             };
-            let (table, _) = super::glue::section_door(a, b, &super::Glue::none(), None, band())
-                .expect("the glue door reads the pair");
+            let (table, _) =
+                super::glue::section_door(a, b, (&super::Glue::none(), &[]), None, band())
+                    .expect("the glue door reads the pair");
             assert!(
                 matches!(
                     table.held((a, fa), (b, fb)),

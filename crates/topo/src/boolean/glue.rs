@@ -597,9 +597,12 @@ fn pairs_among(
 /// ([`super::section_table::SectionTable`]), read over every cross pair
 /// of faces whose boxes overlap and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]): by classification, or a
-/// spline wall and a partner with an implicit residual, held unread
-/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band and
-/// region, and the coincidences the join reads,
+/// spline wall and a partner with an implicit residual
+/// ([`geom_brep::SplineImplicitPose::of`]) or two spline walls, held
+/// unread, the two with what their faces share handed in, `settled` the
+/// face pairs decided one carrier
+/// ([`super::section_table::SectionReader::hold_splines`]); at the
+/// operation's band and region, and the coincidences the join reads,
 /// per face pair of the two operands: each coincidence decided `Zero`
 /// that the pair's section stands on one row, read from the table, at
 /// the coincidence's own site. A sphere's centre on a cylinder's or a
@@ -624,7 +627,7 @@ fn pairs_among(
 pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
-    decls: &Glue<T>,
+    (decls, settled): (&Glue<T>, &[(FaceKey, FaceKey)]),
     lane: Option<T::SsiLane>,
     band: Band,
 ) -> Result<(SectionTable<T>, Vec<crate::Coincidence>), BooleanError> {
@@ -721,6 +724,10 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         }
         if geom_brep::SplineImplicitPose::of(&sa, &sb).is_some() {
             table.hold((ka, &sa), (kb, &sb));
+            continue;
+        }
+        if sa.spline_chart().is_some() && sb.spline_chart().is_some() {
+            table.hold_splines((a, fa, ka, &sa), (b, fb, kb, &sb), settled);
             continue;
         }
         // A refusal adds no row: where the faces meet, a later reading of
@@ -853,8 +860,7 @@ mod face_read_rows {
     /// against planes alone a torus forms the plane × torus pair, and
     /// against a cone the cone × torus pair; a cone against planes forms
     /// the plane × cone pair. A spline wall against a body of spline walls
-    /// alone is not read: that pair's reader takes the rows and corners
-    /// the two share, which this door does not hold
+    /// alone is read too, held with the rows and corners the two share
     /// ([`geom_brep::pair_section::builds`]). Red where the filter reads
     /// only classified pairs and excepts planes alone.
     #[test]
@@ -875,7 +881,7 @@ mod face_read_rows {
         assert!(super::face_read(Cone, &[Plane]));
         assert!(super::face_read(Torus, &[Cone, Plane]));
         assert!(super::face_read(Cone, &[Torus]));
-        assert!(!super::face_read(Nurbs, &[Nurbs, Approx]));
+        assert!(super::face_read(Nurbs, &[Nurbs, Approx]));
     }
 }
 
@@ -905,7 +911,8 @@ mod region_rows {
         };
         let region = |b: &crate::body::Body<f64>| {
             let a = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-            let (table, _) = super::section_door(&a, b, &super::Glue::none(), None, band).unwrap();
+            let (table, _) =
+                super::section_door(&a, b, (&super::Glue::none(), &[]), None, band).unwrap();
             table.region_for(&plane, &plane)
         };
         let got = region(&brick::<f64>((0.5, 3.0), (0.0, 1.0), (0.0, 1.0), tol))
