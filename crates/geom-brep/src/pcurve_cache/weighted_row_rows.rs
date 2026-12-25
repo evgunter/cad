@@ -324,14 +324,14 @@ fn a_row_over_a_box_pays_its_members_misses() {
                 &pose.wall::<Interval>(),
                 band(),
             );
-            let image = image.unwrap().expect("the exact row's image");
+            let image = image.unwrap().unwrap();
             PcurveCache::certify(image, f(0.0), f(pose.sweep), &carrier, &wall, band())
         };
         for i in 1..3 * (pose.places.len() - 1) {
             let by = 0.01 * zero();
             let row = certify(i, by).unwrap_or_else(|e| panic!("{what}, point {i}: {e:?}"));
             for end in [-by, by] {
-                let (_, miss) = at(i, end).whole::<f64>().expect("a member is certified");
+                let (_, miss) = at(i, end).whole::<f64>().unwrap();
                 let envelope = Interval::envelope(&row);
                 assert!(
                     miss > 1e-3 * zero() && envelope >= miss - 1e-15 * R,
@@ -359,10 +359,10 @@ fn a_bound_over_a_box_is_its_greatest() {
         ],
         vec![f(1.0), f(1.0)],
     );
-    let row = RowSpans::of(&row.unwrap()).expect("one span");
+    let row = RowSpans::of(&row.unwrap()).unwrap();
     let line = [at(f(0.0), f(0.0)), at(f(1.0), f(0.0))].map(|p| p - row.origin);
     let bound = row.distance(|_| Form::of(&line, vec![f(1.0), f(1.0)]));
-    let greatest = bound.ends().expect("a certified bound").hi();
+    let greatest = bound.ends().unwrap().hi();
     assert!((off..off + 1e-12).contains(&greatest), "{greatest}");
 }
 
