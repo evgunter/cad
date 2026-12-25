@@ -37,8 +37,8 @@
 //! [`Tangency::pairing`]: aligned normals mean one material
 //! side and the legal π seam; opposed normals mean the wedge is one of
 //! the two ends. Which end is a SECOND-order fact, and
-//! [`material_kappa_rel`] is the discriminant — the jet's κ_rel signed
-//! into the plus face's outward frame. The whole-edge fold
+//! [`crate::TangentJet::material_bend`] is the discriminant — the jet's
+//! κ_rel signed into the plus face's outward frame. The whole-edge fold
 //! ([`crate::edge_wedge_over`]) composes them over an edge's stations
 //! into the table's one enum, [`crate::WedgeVerdict`], and its readers
 //! decide legality from that verdict.
@@ -179,7 +179,9 @@ use geom_core::NonzeroSign;
 use geom_core::decision::Escalation;
 use geom_core::decision::Names;
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{
+    Band, Decide, Decided, Held, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
+};
 
 use crate::curvature_arm::curvature_lever_arm;
 use crate::implicit::implicit_gradient;
@@ -1290,7 +1292,8 @@ pub enum SeamEscalation {
 /// where the scalar does not certify: it reads a certified lower bound on
 /// a spline chart's arm at the seam's point over the reach
 /// ([`crate::chart_curvature_arm`]); where it reads none, that lower end
-/// is poison.
+/// is poison. The bound is an `f64`, so the fold's lower end is
+/// [`Held`].
 ///
 /// A spline face's arm is bracketed rather than read: it lies between
 /// that lower bound and the reach, the fold's own ceiling. The seam reads
@@ -1368,9 +1371,14 @@ pub fn classify_seam<T: Decide>(
     let sin_theta = n_a.cross(n_b).norm() / (n_a.norm() * n_b.norm());
     // A gate that passes only a definite sign, at the bound from below
     // of the reach folded with each face's bracketed lower arm.
-    crate::gate_at_reach(reach.folded(a.lo).folded(b.lo), |lo| {
-        decide_positive(WedgeRead::Arm, Margin::levered(sin_theta, lo), band)
-    })
+    decide_positive(
+        WedgeRead::Arm,
+        Margin::held_levered(
+            Held::read(sin_theta),
+            reach.below().held_read().min(a.lo).min(b.lo),
+        ),
+        band,
+    )
     .map(|()| DihedralClass::Transverse)
     .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag.erased())))
 }
@@ -1393,7 +1401,7 @@ fn seam_smooth_at_a_fit_mutant() -> bool {
 /// is read rather than bracketed.
 struct SeamFaceReading<'a, T: Real> {
     normal: geom_core::Vec3<T>,
-    lo: geom_core::Lever<T>,
+    lo: geom_core::Lever<Held<T>>,
     /// The face's own arm the reach is folded with; `None` where the
     /// reach alone bounds it (a spline face's bracket).
     hi: Option<geom_core::Lever<T>>,
@@ -1418,7 +1426,7 @@ fn seam_face_reading<'a, T: Decide>(
             let arm = curvature_lever_arm(s, p);
             return Ok(SeamFaceReading {
                 normal: implicit_gradient(s, p),
-                lo: arm,
+                lo: arm.held_read(),
                 hi: Some(arm),
                 jet: FaceJet::Implicit(s),
                 bracketed: false,
@@ -1438,7 +1446,7 @@ fn seam_face_reading<'a, T: Decide>(
             .map_err(SeamEscalation::Crease)?;
     Ok(SeamFaceReading {
         normal: normal.vec(),
-        lo: crate::chart_curvature_arm(lane, chart, p, reach),
+        lo: crate::curvature_arm::chart_arm_or_poison(lane, chart, p, reach),
         hi: None,
         jet: FaceJet::on_row(jet, row),
         bracketed: true,
@@ -1691,12 +1699,10 @@ pub fn folded_lever<T: Real>(
 /// ([`crate::edge_wedge_over`], which tier 3's check 4 and the boolean's
 /// shared-rim routing read) read their stations through the one
 /// [`second_order_walk`]. `Intersection`-tangency certification folds
-/// this reading into a walk of its own. One
-/// hand-rolled sibling remains, issue 1439's work:
-/// `topo::boolean::contact_verify`'s, which meters
-/// `Margin::sagitta(|κ_rel| − drift, arm)` under its own predicate
-/// (`topo::ContactVerifyRead::SecondOrder`). A new site spelling its own is a
-/// silent non-comparability.
+/// this reading into a walk of its own, and `topo`'s contact table
+/// decides the jet's same separation
+/// ([`crate::TangentJet::separation_past`]) under its own name. A new
+/// site spelling its own is a silent non-comparability.
 ///
 /// The [`SecondOrder`] return carries the jet and the arm beside the
 /// verdict, because the two callers that fold this into a longer walk
@@ -1728,13 +1734,8 @@ fn second_order_verdict<T: Decide>(
     arm: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Decided, Indeterminate> {
-    decide_at_reach(
-        TANGENT_SECOND_ORDER_ROWS,
-        Levered::second(jet.kappa_rel.abs()),
-        arm,
-        band,
-    )
-    .map_err(Escalation::erased)
+    decide_at_reach(TANGENT_SECOND_ORDER_ROWS, jet.separation(), arm, band)
+        .map_err(Escalation::erased)
 }
 
 /// **The edge-level stations**: the certification schedule's interior
@@ -1901,7 +1902,7 @@ pub(crate) fn tube_separation<T: Decide>(
 ) -> Result<Decided, Indeterminate> {
     decide_at_reach(
         TANGENT_TUBE_MARGIN_ROWS,
-        Levered::second(kappa_min - drift),
+        crate::tangent::less_drift(kappa_min, drift),
         arm,
         band,
     )
@@ -3121,38 +3122,9 @@ fn pairing_at_wedge<T: Decide>(
     }
 }
 
-/// **The cusp/slit discriminant**: the jet's relative transverse
-/// curvature ([`crate::TangentJet::kappa_rel`]) signed into the PLUS
-/// face's OUTWARD frame.
-///
-/// `kappa_rel` is `κ₊ − κ₋`, both measured against the plus surface's
-/// implicit gradient `n̂`. Two sign steps carry it into the material
-/// frame, and both are exact negations, so the magnitude — and with
-/// it the jet-determinacy verdict — is untouched:
-///
-/// 1. **The implicit convention.** Expanding `F = 0` in the frame
-///    `(d̂, n̂)` gives `|∇F|·t + ½u²·d̂ᵀ∇²F d̂ = 0`, so a surface's HEIGHT
-///    coefficient over its tangent plane along `+n̂` is `−κ`: a
-///    positive jet curvature is a surface bending away from `n̂`.
-/// 2. **The material side.** The plus face's outward normal is `n̂`
-///    where the face's `Face::sense` bit is set and `−n̂` where it is
-///    not, so measuring the heights along it flips them again on a
-///    reversed face. `sense_plus` is that BIT, not a sign to multiply
-///    by — [`crate::enters::OutwardNormal::from_chart`]'s doc for why. Selecting the
-///    negation is EXACT where multiplying by a `±1` is not: `-x` flips
-///    the sign of every value including a signed zero and a `NaN`, and
-///    at `Interval` it is the exact reflection where a `[-1, -1]`
-///    product pads by an ulp at tiny magnitudes. The magnitude, and
-///    with it the jet-determinacy verdict, is untouched either way.
-///
-/// The result is `h₊ − h₋`, the two surfaces' height coefficients over
-/// their shared tangent plane along the plus face's OUTWARD normal.
-/// Positive ⇒ the plus sheet sits above the minus sheet on the side
-/// its own material is NOT, so the material is the vanishing crescent
-/// between them ([`WedgeEnd::Cusp`]); negative ⇒ that crescent is
-/// the void and the material is everything else
-/// ([`WedgeEnd::Slit`]).
-pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
+/// `kappa_rel` signed into the plus face's outward frame, by the two sign
+/// steps of [`crate::TangentJet::material_bend`].
+pub(crate) fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
     (!sense_plus).signed(kappa_rel)
 }
 
@@ -5287,6 +5259,7 @@ mod seam_rows {
         let wall = bent(0.05, 1.0, 0.0);
         let arm = |p: Point3<f64>, reach: f64| {
             crate::chart_curvature_arm(Some(NurbsLane::certified()), &wall, p, reach_of(reach))
+                .expect("an arm")
                 .length()
         };
         assert_eq!(arm(ORIGIN, 0.02), 0.02, "short of the bend, the reach");
@@ -5301,13 +5274,13 @@ mod seam_rows {
         );
     }
 
-    /// **A spline face's lower arm is poison where no bound is read.** A
+    /// **A spline face has no lower arm where no bound is read.** A
     /// crease within the reach is the lane's refusal (red against a
     /// refusal read as a long arm). With no lane there is no bound, and a
     /// seam steep over the reach escalates at the arm, never transverse
     /// (red against a lane-less arm read as the reach).
     #[test]
-    fn a_charts_arm_is_poison_where_no_bound_is_read() {
+    fn a_charts_arm_is_none_where_no_bound_is_read() {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
         let creased = ruled(
             kv,
@@ -5316,16 +5289,13 @@ mod seam_rows {
         );
         let lane = Some(NurbsLane::certified());
         assert!(
-            crate::chart_curvature_arm(lane, &creased, ORIGIN, reach_of(1.0))
-                .length()
-                .is_nan(),
+            crate::chart_curvature_arm(lane, &creased, ORIGIN, reach_of(1.0)).is_none(),
             "a crease in reach, no bound"
         );
         let wall = bent(0.05, 1.0, 0.0);
         assert!(
             crate::chart_curvature_arm(None::<geom_core::NoLane>, &wall, ORIGIN, reach_of(1.0))
-                .length()
-                .is_nan(),
+                .is_none(),
             "no lane, no bound"
         );
         let (steep, ground) = (bent(0.05, 0.6, 0.8), floor());
@@ -5340,7 +5310,70 @@ mod seam_rows {
         assert!(
             matches!(unread, Err(SeamEscalation::Lever(e))
                 if e.rung() == crate::LeverRung::Arm),
-            "with no lane the lower arm is poison: {unread:?}"
+            "with no lane there is no lower arm: {unread:?}"
+        );
+    }
+
+    /// **A seam in band is final only where its arm is read**, over
+    /// enclosures one rounding wide: a cylinder of radius 0.05 against a
+    /// plane has its arm at the point, so the angle in band there is the
+    /// wedge's own and no smaller box decides it. A spline wall whose arm is
+    /// a bound of about that length may have a longer one, and stays open.
+    /// Red where the bound is taken for a reading, and where a reading is
+    /// taken for a bound.
+    #[test]
+    fn a_seam_in_band_is_final_only_where_its_arm_is_read() {
+        type I = geom_core::Interval;
+        let boxed = I::from_f64;
+        let refused = |faces: [SeamFace<'_, I>; 2]| match classify_seam(
+            faces,
+            Point3::new(boxed(0.0), boxed(0.0), boxed(0.0)),
+            None,
+            crate::ReachBounds::exact(fixture_lever(boxed(1.0))),
+            Some(NurbsLane::<I>::certified()),
+            band(),
+        ) {
+            Err(SeamEscalation::Lever(e)) => {
+                (e.rung(), e.diag().in_band(), e.diag().terminal_sliver)
+            }
+            other => panic!("the premise, in band at the lower arm: {other:?}"),
+        };
+        let lean = |arm: f64| {
+            let s = in_band() / arm;
+            ((1.0 - s * s).sqrt(), s)
+        };
+
+        let radius = 0.05;
+        let (c, s) = lean(radius);
+        let out = Vec3::new(0.0, -s, c);
+        let tube = Surface::Cylinder {
+            frame: geom::Frame::new(ORIGIN - out * radius, Vec3::new(1.0, 0.0, 0.0), out),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        }
+        .fixture_at(geom_core::lift::Stated(boxed));
+        let ground = plane(Vec3::new(0.0, 0.0, 1.0)).fixture_at(geom_core::lift::Stated(boxed));
+        assert_eq!(
+            refused([SeamFace::Analytic(&tube), SeamFace::Analytic(&ground)]),
+            (crate::LeverRung::Reading, true, true),
+            "every arm read: final"
+        );
+
+        let arm = chart_arm(&bent(radius, 1.0, 0.0), ORIGIN, 1.0).expect("an arm");
+        let (c, s) = lean(arm);
+        let (wall, floor) = (
+            bent(radius, c, s).fixture_at(boxed),
+            floor().fixture_at(boxed),
+        );
+        let at = |chart| SeamFace::Spline {
+            chart,
+            uv: (boxed(0.5), boxed(0.0)),
+            allowance: None,
+            row: None,
+        };
+        assert_eq!(
+            refused([at(&wall), at(&floor)]),
+            (crate::LeverRung::Arm, true, false),
+            "an arm that is a bound: open"
         );
     }
 
@@ -5763,6 +5796,39 @@ mod bend_rows {
             "aligned, the seam: {:?}",
             read(crate::FaceSense::ALONG)
         );
+    }
+
+    /// **A drift between samples only takes from the separation**: a jet's
+    /// separation less a drift short of `|κ_rel|`, equal to it and past it
+    /// reads positive, zero and negative, by the tangency table's reading
+    /// ([`crate::TangentJet::separation_past`]) and by the certificate's
+    /// tube at that one sample, on one margin; with no drift it is the
+    /// sample's own ([`crate::TangentJet::separation`]). `κ_rel` is
+    /// negative, so the magnitude is what is read.
+    #[test]
+    fn a_drift_only_takes_from_the_separation() {
+        let jet = crate::TangentJet {
+            sin_theta: 0.0,
+            kappa_rel: -2.0,
+        };
+        let arm = fixture_lever(1.0);
+        let at_one_sample = |drift: f64| {
+            let table = jet
+                .separation_past(drift)
+                .decide(WedgeRead::TubeMargin, arm, band())
+                .unwrap();
+            let tube = tube_separation(2.0, drift, crate::ReachBounds::exact(arm), band()).unwrap();
+            assert_eq!(table, tube, "drift {drift}: the table's, then the tube's");
+            table
+        };
+        assert_eq!(at_one_sample(1.0).sign, Sign::Positive, "short of |κ_rel|");
+        assert_eq!(at_one_sample(2.0).sign, Sign::Zero, "equal to it");
+        assert_eq!(at_one_sample(3.0).sign, Sign::Negative, "past it");
+        let own = jet
+            .separation()
+            .decide(WedgeRead::TubeMargin, arm, band())
+            .unwrap();
+        assert_eq!(own, at_one_sample(0.0), "no drift");
     }
 
     /// **A bend in band at a station is an undecided bend, not an

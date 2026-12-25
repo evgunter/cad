@@ -1484,6 +1484,7 @@ pub(crate) struct CycleSides<T: geom_core::Real> {
 /// come cycle by cycle, one feature's beside the next, so the latest are
 /// near; each kept costs a point that none of them joins one more path of
 /// clearances.
+// work-bound: construction — a point that none kept joins is placed by the edges it crosses, another route to its side, which can refuse
 const PLACED: usize = 4;
 
 /// The region of a face on each kind of surface that has one.
