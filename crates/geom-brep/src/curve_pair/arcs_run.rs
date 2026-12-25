@@ -29,7 +29,7 @@ use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Says, Value, ask, decide_reported, step, straddle,
 };
-use geom_core::{Band, Decided, Indeterminate, Margin, MarginDiag, Real, Sign};
+use geom_core::{Allowance, Band, Decided, Indeterminate, Margin, MarginDiag, Real, Sign};
 
 use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, foot, speeds_within};
 use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
@@ -74,18 +74,47 @@ impl Value for Named {}
 
 /// **A copy of the second arc over the first**: where the stretch that they
 /// have in common starts and stops on one carrier, the stop before the start
-/// where there is none, and how far along, in metres, the two could be off.
+/// where there is none, and how far along the two could be off.
 #[derive(Clone, Copy)]
 struct Common<T> {
     lo: T,
     hi: T,
-    off: T,
+    off: Off<T>,
 }
+
+/// **How far along, in metres, a place could be off**: a charge formed at `T`
+/// and a foot's own reach, an `f64` bound. One of them is zero at each place.
+#[derive(Clone, Copy)]
+struct Off<T> {
+    charge: T,
+    reach: f64,
+}
+
+impl<T: StoresFoot> Off<T> {
+    fn none() -> Self {
+        Self::by_reach(0.0)
+    }
+
+    fn by_reach(reach: f64) -> Self {
+        let charge = T::zero();
+        Self { charge, reach }
+    }
+
+    fn and(self, other: Self) -> Self {
+        Self {
+            charge: self.charge + other.charge,
+            reach: self.reach + other.reach,
+        }
+    }
+}
+
+/// A length from below and from above, each with what its ends could be off.
+type Length<T> = (Margin<T, Allowance>, Margin<T, Allowance>);
 
 impl<T: StoresFoot> Common<T> {
     /// The whole of an arc, on its own carrier.
     fn whole((lo, hi): (T, T)) -> Self {
-        let off = T::zero();
+        let off = Off::none();
         Self { lo, hi, off }
     }
 
@@ -95,24 +124,27 @@ impl<T: StoresFoot> Common<T> {
 
     /// Its length from below and from above, at the speeds between its ends,
     /// negative where it has none.
-    fn length(&self, k: &dyn geom::Conic<T>) -> (T, T) {
+    fn length(&self, k: &dyn geom::Conic<T>) -> Length<T> {
         let over = self.hi - self.lo;
         let half = geom::mid_param(T::zero(), over).abs();
         let (slow, fast) = speeds_within(k, self.middle(), half);
         let (x, y) = (over * slow, over * fast);
-        (x.min(y) - self.off, x.max(y) + self.off)
+        let Off { charge, reach } = self.off;
+        (
+            Margin::of(x.min(y) - charge).less(reach),
+            Margin::of(x.max(y) + charge).less(-reach),
+        )
     }
 }
 
 /// **Which copy is a run, and its length** (module docs), from each one's
 /// length from below and from above; `None` where none is.
 fn run_of<T: StoresFoot>(
-    lengths: &[(T, T)],
+    lengths: &[Length<T>],
     band: Band,
 ) -> Result<Option<(usize, MarginDiag)>, Indeterminate> {
-    let read = |over: T| {
-        decide_reported(EdgePairPose::Overlap, Margin::of(over), band).map_err(Escalation::erased)
-    };
+    let read =
+        |over| decide_reported(EdgePairPose::Overlap, over, band).map_err(Escalation::erased);
     let past = |read: Result<Decided, Indeterminate>| BandEdge::Far.parts(read.map(|r| r.sign));
     let readings = || {
         for (which, &(below, _)) in lengths.iter().enumerate() {
@@ -146,7 +178,7 @@ fn run_of<T: StoresFoot>(
 }
 
 /// **Where the point of `of` at `t` lies along `on`**, near `near`, and how
-/// far along, in metres, it could be off: its nearest point, a circle's in
+/// far along it could be off: its nearest point, a circle's in
 /// closed form and an ellipse's as the one foot admits it.
 ///
 /// Where no foot is admitted, over a box, it is the point's azimuth. The point
@@ -157,10 +189,10 @@ fn end_along<T: StoresFoot>(
     (on, of): (&Span<'_, T>, &Span<'_, T>),
     (t, near): (T, T),
     band: Band,
-) -> Result<(T, T), MeetFault> {
+) -> Result<(T, Off<T>), MeetFault> {
     let q = of.carrier().eval(t);
     if let Nearest::At(t) = on.carrier().nearest(q, near) {
-        return Ok((t, T::zero()));
+        return Ok((t, Off::none()));
     }
     let k = conic_of(on.carrier())?;
     let azimuth = k.azimuth(q).near(near);
@@ -168,10 +200,11 @@ fn end_along<T: StoresFoot>(
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     Ok(
         match on.carrier().seek_foot(q, azimuth, None, band, reach) {
-            Ok(foot) => foot.read_by(|t, along| (t, T::from_f64(along.unwrap_or(0.0)))),
+            Ok(foot) => foot.read_by(|t, along| (t, Off::by_reach(along.unwrap_or(0.0)))),
             Err(_) => {
                 let gap = k.pairing_gap(conic_of(of.carrier())?);
-                (azimuth, T::pi() * gap / k.speed_lo() * k.speed_hi())
+                let charge = T::pi() * gap / k.speed_lo() * k.speed_hi();
+                (azimuth, Off { charge, reach: 0.0 })
             }
         },
     )
@@ -258,7 +291,7 @@ fn copies<T: StoresFoot>(
                     .map(|turn| Common {
                         lo: a0.max(lo + turn),
                         hi: a1.min(hi + turn),
-                        off: off_lo + off_hi,
+                        off: off_lo.and(off_hi),
                     })
                     .to_vec()
             }
@@ -269,7 +302,7 @@ fn copies<T: StoresFoot>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod rows {
-    use super::{Common, Span, end_along, run_of};
+    use super::{Common, Off, Span, end_along, run_of};
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Point3, Size, Vec3};
 
@@ -294,7 +327,8 @@ mod rows {
             let (one, other) = (on(0.0), on(off));
             let whole = (k(0.0), k(3.0));
             let spans = (&Span::new(&one, whole), &Span::new(&other, whole));
-            end_along(spans, (t, t), Band::new(1e-9, 1e-8).unwrap()).unwrap()
+            let (t, off) = end_along(spans, (t, t), Band::new(1e-9, 1e-8).unwrap()).unwrap();
+            (t, off.charge)
         }
         let (lo, hi) = (1.0 - 1e-6, 1.0 + 1e-6);
         for off in [1e-3, -1e-3] {
@@ -323,13 +357,15 @@ mod rows {
         let at = Point3::new(0.0, 0.0, 0.0);
         let unit = geom::Curve3::circle(at, up, Size::fixture(1.0), along);
         let k = super::conic_of(&unit).unwrap();
-        let read = |hi: f64, off: f64| {
+        let read = |hi: f64, off: Off<f64>| {
             let copy = Common { lo: 0.0, hi, off };
             run_of(&[copy.length(k)], band).map(|run| run.is_some())
         };
         for (length, run) in [(12e-9, true), (8e-9, false)] {
-            assert_eq!(read(length, 0.0), Ok(run));
-            assert!(read(length, 3e-9).is_err());
+            assert_eq!(read(length, Off::none()), Ok(run));
+            let (charge, reach) = (3e-9, 0.0);
+            assert!(read(length, Off { charge, reach }).is_err());
+            assert!(read(length, Off::by_reach(3e-9)).is_err());
         }
     }
 }
