@@ -34,6 +34,8 @@ impl Draws {
 enum Section {
     /// Corners, and whether the variable is added to each one's x.
     Poly(Vec<(f64, f64, bool)>),
+    /// A ball about the origin.
+    Ball(f64),
     Round(f64, f64, f64),
 }
 
@@ -113,6 +115,14 @@ fn document(d: &Drawn, at: f64) -> (ProfileDoc, RecipeNodeId) {
     let mut nodes: Vec<RecipeNodeId> = Vec::new();
     for (section, h, z) in &d.members {
         let loops = vec![match section {
+            Section::Ball(r) => LoopProgram::Chain(vec![
+                editor_core::ProgramStep::At(crate::fixture::len2([0.0, -r])),
+                editor_core::ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+                    target: editor_core::ProgramTarget::Point(crate::fixture::len2([0.0, *r])),
+                    b: crate::fixture::scl(1.0),
+                }),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+            ]),
             Section::Round(x, y, r) => LoopProgram::circle(*x, *y, *r).unwrap(),
             Section::Poly(p) => LoopProgram::polygon_expr(p.iter().map(|&(x, y, moves)| {
                 let x = if moves {
@@ -130,18 +140,20 @@ fn document(d: &Drawn, at: f64) -> (ProfileDoc, RecipeNodeId) {
             on: None,
         });
         let (next, p) = insert(doc, profile);
-        let (next, body) = insert(
-            next,
+        let solid = if matches!(section, Section::Ball(_)) {
+            crate::fixture::revolve_about(p, (0.0, 0.0), crate::fixture::along_y(), crate::fixture::ang(std::f64::consts::TAU))
+        } else {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(*h),
-            },
-        );
+            }
+        };
+        let (next, body) = insert(next, solid);
         doc = next;
         let placed = match nodes.first() {
             None => body,
             Some(&first) => {
-                let (next, placed) = slid(doc, first, body, [0.0, 0.0, *z]);
+                let (next, placed) = slid(doc, first, editor_core::Operand::output(body, 0), [0.0, 0.0, *z]);
                 doc = next;
                 placed
             }
@@ -533,4 +545,86 @@ fn no_leaf_certifies_past_the_slide_at_which_the_boxes_part() {
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Reviewer's: a rod and a prism whose side lies in a plane tangent to the
+/// rod's wall, slid along that plane past where the two boxes part. The two
+/// faces share no point over the leaf.
+fn tangent_rod(op: u64, at: f64, half: f64, (z, h): (f64, f64), third: bool) -> Drawn {
+    let square = [(0.5, 1.0), (1.5, 1.0), (1.5, 2.0), (0.5, 2.0)];
+    let mut members = vec![
+        (Section::Round(0.0, 0.0, 1.0), 1.0, 0.0),
+        (
+            Section::Poly(square.iter().map(|&(x, y)| (x, y, true)).collect()),
+            h,
+            z,
+        ),
+    ];
+    if third {
+        // Crosses both, so that a union is one body.
+        let bar = [(-0.5, 0.2), (1.3, 0.2), (1.3, 1.7), (-0.5, 1.7)];
+        members.push((
+            Section::Poly(bar.iter().map(|&(x, y)| (x, y, false)).collect()),
+            0.25,
+            0.4,
+        ));
+    }
+    Drawn {
+        members,
+        op,
+        at,
+        half,
+    }
+}
+
+#[test]
+fn reviewer_a_tangent_carrier_whose_faces_never_meet() {
+    let mut bad = Vec::new();
+    for third in [false, true] {
+        for op in [0, 1, 2] {
+            for zh in [(0.0, 1.0), (0.25, 0.5)] {
+                for (at, half) in [(0.5, 0.02), (0.499, 0.002), (0.501, 0.002), (0.48, 0.03)] {
+                    let d = tangent_rod(op, at, half, zh, third);
+                    let (says, wrong) = read(&d);
+                    let of = |k: &str| wrong.iter().filter(|w| w.starts_with(k)).count();
+                    println!(
+                        "TANGENT third {third} op {op} zh {zh:?} {at} ± {half}: {says}; BODY {} RECORD {}",
+                        of("BODY"),
+                        of("RECORD")
+                    );
+                    bad.extend(wrong.into_iter().take(2));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} {:#?}", bad.len(), &bad[..bad.len().min(6)]);
+}
+
+/// Reviewer's: a ball and a block whose side comes to touch it at a point,
+/// in the side or past it.
+#[test]
+fn reviewer_a_ball_and_a_side_it_touches() {
+    let mut bad = Vec::new();
+    for op in [0, 1, 2] {
+        for ys in [(-0.5, 0.5), (0.25, 1.5), (-0.5, 0.0)] {
+            for (at, half) in [(0.01, 0.02), (0.0, 1e-3), (0.01, 0.005), (1.0e-3, 2.0e-3), (-0.01, 0.02)] {
+                let (y0, y1) = ys;
+                let block = [(1.0, y0), (2.0, y0), (2.0, y1), (1.0, y1)];
+                let d = Drawn {
+                    members: vec![
+                        (Section::Poly(block.iter().map(|&(x, y)| (x, y, true)).collect()), 1.0, 0.0),
+                        (Section::Ball(1.0), 1.0, 0.5),
+                    ],
+                    op,
+                    at,
+                    half,
+                };
+                let (says, wrong) = read(&d);
+                let of = |k: &str| wrong.iter().filter(|w| w.starts_with(k)).count();
+                println!("BALL op {op} y {ys:?} {at} ± {half}: {says}; BODY {} RECORD {}", of("BODY"), of("RECORD"));
+                bad.extend(wrong);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} {:#?}", bad.len(), &bad[..bad.len().min(6)]);
 }

@@ -227,3 +227,224 @@ mod tests {
         assert_eq!(run(true), witness);
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::cast_possible_truncation)]
+mod reviewer_rows {
+    //! Drawn programs over held readings: the leaf's run has clear candidates
+    //! that the witness's has not, and the two records are one.
+    use std::cell::RefCell;
+
+    use geom_core::k_stats::{
+        Bracket, CandidateRead, Mark, Recorded, SearchSite, detached, read_candidate,
+        screen_candidate, splice, splice_superseded,
+    };
+    use geom_core::{Band, Margin, Tol};
+
+    use super::Kept;
+    use crate::separating::SeparatingRead;
+    use crate::validate::decide;
+
+    const S: SearchSite = SearchSite::new("reviewer_search", "the test's search");
+    const INNER: SearchSite = SearchSite::new("reviewer_inner", "the test's inner search");
+    const K: usize = 6;
+
+    #[derive(Clone, Debug)]
+    enum Op {
+        Ask(usize),
+        Decide,
+        /// The reading's answer, whether the leaf alone reads it, its body.
+        Cand(CandidateRead, bool, usize, Vec<Op>),
+        Frame(bool, Vec<Op>),
+    }
+
+    struct Rng(u64);
+    impl Rng {
+        fn n(&mut self, k: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 20) % k
+        }
+    }
+
+    /// Reading `k`: 0..2 decided, 2 escalates, 3 leaves an inner candidate
+    /// unread, 4 asks reading 0 and 1, 5 asks 2.
+    fn undecided(k: usize) -> bool {
+        matches!(k, 2 | 3 | 5)
+    }
+
+    fn body(r: &mut Rng, depth: u64, clear: bool, n: &mut usize) -> Vec<Op> {
+        (0..1 + r.n(4))
+            .map(|_| loop {
+                match r.n(6) {
+                    0..=2 => {
+                        let k = r.n(K as u64) as usize;
+                        // A leaf-only candidate is decided clear.
+                        if clear && undecided(k) {
+                            continue;
+                        }
+                        break Op::Ask(k);
+                    }
+                    3 => break Op::Decide,
+                    4 if depth > 0 => {
+                        let only = r.n(2) == 0;
+                        let read = match r.n(3) {
+                            _ if only => CandidateRead::Clear,
+                            0 => CandidateRead::Stands,
+                            1 if !clear => CandidateRead::Unread,
+                            _ => CandidateRead::Clear,
+                        };
+                        *n += 1;
+                        let place = *n;
+                        break Op::Cand(read, only, place, body(r, depth - 1, clear || only, n));
+                    }
+                    5 if depth > 0 => {
+                        break Op::Frame(r.n(3) == 0, body(r, depth - 1, clear, n));
+                    }
+                    _ => {}
+                }
+            })
+            .collect()
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn ask(kept: &[Kept<bool>; K], k: usize) {
+        let gap = |m: f64| decide(SeparatingRead::Gap, Margin::of(m), band()).is_err();
+        kept[k].get(|| match k {
+            2 => gap(0.5 * (band().zero() + band().escalate())),
+            3 => read_candidate(INNER, [k, k], || (CandidateRead::Unread, true)),
+            4 => {
+                ask(kept, 0);
+                ask(kept, 1);
+                gap(4.0)
+            }
+            5 => {
+                ask(kept, 2);
+                gap(5.0)
+            }
+            _ => gap(1.0 + k as f64),
+        });
+    }
+
+    /// Runs `ops`; whether they rest on something undecided, by an oracle that
+    /// reads the program alone.
+    fn run(
+        ops: &[Op],
+        kept: &[Kept<bool>; K],
+        leaf: bool,
+        want: &RefCell<Vec<(usize, bool, CandidateRead)>>,
+    ) -> bool {
+        let mut open = false;
+        for op in ops {
+            match op {
+                Op::Ask(k) => {
+                    ask(kept, *k);
+                    open |= undecided(*k);
+                }
+                Op::Decide => {
+                    let _ = decide(SeparatingRead::Gap, Margin::of(9.0), band());
+                }
+                Op::Cand(_, true, ..) if !leaf => {}
+                Op::Cand(read, _, place, body) => {
+                    let rests = read_candidate(S, [0, *place], || {
+                        let rests = run(body, kept, leaf, want);
+                        (*read, rests)
+                    });
+                    want.borrow_mut().push((*place, rests, *read));
+                    open |= *read == CandidateRead::Unread
+                        || (*read == CandidateRead::Clear && rests)
+                        || (*read == CandidateRead::Stands && rests);
+                }
+                Op::Frame(superseded, body) => {
+                    let (rests, frame) = detached(|| run(body, kept, leaf, want));
+                    if *superseded {
+                        // Its marks travel; its escalations do not.
+                        splice_superseded(frame);
+                        let _ = rests;
+                    } else {
+                        splice(frame);
+                        open |= rests;
+                    }
+                }
+            }
+        }
+        open
+    }
+
+    fn superseding(ops: &[Op]) -> bool {
+        ops.iter().any(|op| match op {
+            Op::Frame(s, b) => *s || superseding(b),
+            Op::Cand(_, _, _, b) => superseding(b),
+            _ => false,
+        })
+    }
+
+    fn record(ops: &[Op], leaf: bool) -> (Recorded, Vec<(usize, bool, CandidateRead)>) {
+        let kept: [Kept<bool>; K] = std::array::from_fn(|_| Kept::new());
+        let want = RefCell::new(Vec::new());
+        let bracket = Bracket::open();
+        run(ops, &kept, leaf, &want);
+        (bracket.finish(), want.into_inner())
+    }
+
+    #[test]
+    fn a_leafs_clear_candidates_move_no_shared_reading() {
+        let mut bad = 0;
+        let (mut with_clear, mut standing) = (0, 0);
+        for seed in 1..60_000u64 {
+            let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            for _ in 0..8 {
+                r.n(2);
+            }
+            let mut n = 0;
+            let ops: Vec<Op> = (0..3).flat_map(|_| body(&mut r, 3, false, &mut n)).collect();
+            let ((witness, _), (leaf, want)) = (record(&ops, false), record(&ops, true));
+            with_clear += usize::from(want.len() > 1);
+            if witness != leaf {
+                bad += 1;
+                if bad < 4 {
+                    println!("RECORDS PART seed {seed}: {ops:?}");
+                }
+            }
+            if superseding(&ops) {
+                continue;
+            }
+            for (place, rests, read) in want {
+                if !rests {
+                    continue;
+                }
+                standing += 1;
+                let named = leaf
+                    .marks
+                    .iter()
+                    .filter(|m| m.site.name == "reviewer_search")
+                    .filter_map(Mark::candidate)
+                    .find(|(_, pair)| pair[1] as usize == place);
+                let answered = named.is_none_or(|(r, _)| r.answered());
+                if read != CandidateRead::Stands && answered {
+                    bad += 1;
+                    println!("AN OPEN CANDIDATE READS ANSWERED seed {seed} {place}: {ops:?}");
+                }
+            }
+        }
+        println!("{with_clear} programs with candidates, {standing} open candidates");
+        assert_eq!(bad, 0);
+    }
+
+    /// Claim 3 at the screen's door: a screen that is not clear over an inner
+    /// search that left a candidate unread.
+    #[test]
+    fn a_screen_over_an_unread_inner_candidate_is_unread() {
+        let bracket = Bracket::open();
+        screen_candidate(S, [0, 0], || {
+            read_candidate(INNER, [0, 0], || (CandidateRead::Unread, ()));
+            (false, ())
+        });
+        let outer = bracket.finish().marks.iter().find_map(Mark::candidate);
+        assert!(!outer.unwrap().0.answered(), "{outer:?}");
+    }
+}
