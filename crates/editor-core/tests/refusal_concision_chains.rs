@@ -6670,6 +6670,7 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         // The product reads the placement's copy, and the placement
@@ -6920,6 +6921,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                         b: other,
                         shared: topo::clearance::SharedCell::Edge(topo::EdgeKey::default()),
                         arm: topo::clearance::CertificateArm::Departure,
+                        spent: None,
                     },
                 },
             ),
@@ -7143,6 +7145,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                         b: other,
                         shared: topo::clearance::SharedCell::Edge(edge),
                         arm: topo::clearance::CertificateArm::Departure,
+                        spent: None,
                     },
                 },
             ),

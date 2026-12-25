@@ -206,10 +206,7 @@ fn oracle_volume() -> f64 {
         .expect("the profile validates");
     let oracle = sweep::extrude::<f64>(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: BLADE_HEIGHT,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(BLADE_HEIGHT, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude");

@@ -85,6 +85,7 @@ pub(crate) fn cylinder(radius: f64, width: Option<f64>) -> (ProfileDoc, RecipeNo
         Node::Extrude {
             profile: disc.into(),
             distance: len(HEIGHT),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -174,6 +175,7 @@ pub(crate) fn boss_on(
         Node::Extrude {
             profile: footprint.into(),
             distance: len(BOSS_H),
+            slide: editor_core::straight(),
         },
     );
     Scene {
@@ -1285,6 +1287,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
         Node::Extrude {
             profile: above.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1344,6 +1347,7 @@ fn a_boss_typed_by_value_stays_when_the_radius_moves() {
         Node::Extrude {
             profile: footprint.into(),
             distance: len(BOSS_H),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _) = fixture::step(
@@ -1366,6 +1370,7 @@ fn swept_max(doc: ProfileDoc, profile: RecipeNodeId, axis: usize) -> f64 {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1409,6 +1414,7 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
