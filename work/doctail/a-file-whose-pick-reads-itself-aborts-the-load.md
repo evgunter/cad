@@ -32,6 +32,13 @@ where they have been.
   calls `Doc::unresolved_read(p)` (`doc.rs:2972`), recursive in the same
   way.
 
+**A pose that reads itself takes the second path too.** `flip` of `a` and
+`flip` of `b`, reading each other, refuse as `PoseFault::Cycle` in
+`Walk::Pose`. `Walk::Selection` runs before it, and `Doc::unresolved_read`
+walks a pose's reads the same way (`doc.rs:2977`). So a seat that reads a
+selection whose body read is `a[k]` overflows first: `selection_fault` asks
+the body's kind only after `selection_body_fault`.
+
 A stack overflow aborts the process, so a caller cannot catch it as a
 `PersistError`.
 

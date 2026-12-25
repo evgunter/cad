@@ -29,6 +29,11 @@ The random-edit row `random_edits_leave_exactly_the_read_variables`
 operand, but it counts a refused save in a tally that it prints and does not
 assert. Its printout may already show this one.
 
+The other door that moves a placement's source does ask. `DefineVar` of a
+`Source` runs the load's whole check on what it would leave
+(`check_source_readers`, `edit.rs:8193`), and refuses
+`EditError::SourceReaderRefused`.
+
 Either the door refuses the re-point, naming the mate, or it carries the `on`
 selection over to the new source and reports what that strands. The second is
 the re-authoring that

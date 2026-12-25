@@ -865,7 +865,8 @@ pub fn lint_sample_under(
 ///
 /// # Errors
 ///
-/// The first malformed line — bad column count, unparseable float, an
+/// A text with no header line at all (a dump that died before it wrote
+/// one), or the first malformed line — bad column count, unparseable float, an
 /// UNKNOWN outcome string, or a float outside its column's policy
 /// (`Admissible`) — harness breakage. A FINDING is never an `Err`: it
 /// comes back in [`Scan::flags`], and the CLI turns it into its own
@@ -891,6 +892,12 @@ pub fn lint_csv_ruled(
     let mut symbolic = 0usize;
     let mut proximity_capped = None;
     let mut unruled = vec![0usize; ruled.len()];
+    if text.is_empty() {
+        return Err(ParseError {
+            line: 1,
+            text: "empty file".to_string(),
+        });
+    }
     for (i, line) in text.lines().enumerate() {
         if i == 0 {
             if line != EXPECTED_HEADER {
@@ -1345,6 +1352,7 @@ mod tests {
         assert_eq!(flags[0].predicate, "p2");
         assert_eq!(flags[0].reasons, vec![Reason::InBand]);
         assert!(lint_csv("bad header\n").is_err());
+        assert!(lint_csv("").is_err(), "no header is no sweep");
         // MIN-2 pin: a typo'd outcome must FAIL the row, not score
         // silently clean.
         assert!(

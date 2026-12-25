@@ -541,7 +541,8 @@ class PersistError(PncadError):
     `variant` is the refusing arm's tag — `non_finite`,
     `profile_program`, `distribution`, `display_unit`, `serialize`,
     `header_id`, `id_mismatch`, `parse`, `unreadable`, `dimension`,
-    `snapshot`, `tolerance_conflict` or `tolerance_invalid`.
+    `index_before_binders`, `snapshot`, `tolerance_conflict` or
+    `tolerance_invalid`.
 
     Four arms wrap a refusal of their own, and its word rides beside
     the carrier's on `inner_variant`: a profile-program fault, a
@@ -871,7 +872,9 @@ class ReadbackError(PncadError):
     Two refusals share this class because they refuse the same CALL —
     "where is the entity this name denotes". The NAME half resolves
     the name against the evaluation (`no_such_name`, `ambiguous`,
-    `wrong_kind`, `whole_body`, `no_bodies`, `no_such_body`, and the
+    `wrong_kind`, `whole_body`, `no_bodies`, `no_such_body`,
+    `several_outputs` — the node was named alone and defines several
+    outputs that carry names, so the read names the output — and the
     node ladder `node_not_evaluated` / `node_failed` /
     `node_poisoned` / `node_members`, the last a node evaluated once
     per member that is no one value); the GEOMETRY half reads the carrier and arrives
@@ -915,7 +918,7 @@ class HitTestError(PncadError):
 
     `NodePick.patch_names` and `NodePick.boundary_names` raise this
     class too when they refuse the whole call — the pairing below, or
-    one of those three — under the same words and fields; their
+    one of those four — under the same words and fields; their
     message says a name lookup refused, because no hit test ran.
 
     `evaluation_of_another_document` is the pairing refusal, the same
@@ -940,6 +943,11 @@ class HitTestError(PncadError):
     any slope; a ray lying exactly in a face's plane crosses nothing
     there, and the face's edges and neighbours answer.
 
+    `across_spaces` is a pick whose targets live in different spaces:
+    no ray in one space's coordinates meets both, so nothing orders
+    their hits. The message names the two spaces; the fields below
+    carry neither.
+
     `unnamed` is a KERNEL BUG report — the node evaluated and the
     entity has no name in its table — and it carries the entity's
     `kind` and `body`, never its arena key. It is also the one arm
@@ -949,7 +957,8 @@ class HitTestError(PncadError):
     the names of every other patch it is drawing.
 
     Every field is present on every arm, `None` where that arm does not
-    carry it — and the pairing arm carries none of them."""
+    carry it — and the pairing arm and `across_spaces` carry none of
+    them."""
 
     variant: str
     node: Optional[NodeId]
@@ -7701,9 +7710,10 @@ class MateFault:
     `on` does not read its copy; `mate_kinds_differ` the `mate` and its
     `on_kind` and `to_kind`; `mate_side_unevaluated` the `mate`, the
     `side` and the pose's own `error`. `mate_no_chart` names the value
-    as `value_ref`, and `why` (`slide_turns_a_ball`, or
+    as `value_ref`, and `why` (`slide_turns_a_ball`,
     `slides_do_not_span` where the written slides do not span what the
-    mate leaves). `mate_backwards` names the `mate`, the orientation it
+    mate leaves, or `read_slides_do_not_span` where slides along a
+    direction read off a body do not). `mate_backwards` names the `mate`, the orientation it
     was written with (`orient`) and the one to `write`; `mate_unoriented`
     the `mate` and its `on_kind`, a plane, axis or direction mate written
     without a sense or a point or frame mate written with one;
@@ -7744,7 +7754,9 @@ class MateFault:
     @property
     def value_ref(self) -> Optional[MateRef]: ...
     @property
-    def why(self) -> Optional[Literal["slide_turns_a_ball", "slides_do_not_span"]]: ...
+    def why(
+        self,
+    ) -> Optional[Literal["slide_turns_a_ball", "slides_do_not_span", "read_slides_do_not_span"]]: ...
     @property
     def slides(self) -> Optional[list[str]]:
         """The slides to write, by their axes' words, where the slides

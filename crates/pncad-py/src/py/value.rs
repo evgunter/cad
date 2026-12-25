@@ -2123,20 +2123,21 @@ impl Evaluation {
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
         self.value(py, node)?;
         let ev = self.at(py, node.0.into())?;
-        let Some(value) = ev.value(node.0) else {
+        // The stand, not the value: a family is no one value, and its
+        // rows are its members'.
+        let Ok(stand) = ev.stand(node.0) else {
             return Ok(Vec::new());
         };
+        let rows = stand.coincidences();
         let proofs = d::coincide::prove(
             &self.doc,
-            &[(node.0, &*value.coincidences)],
+            &[(node.0, &**rows)],
             ev.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
-        value
-            .coincidences
-            .iter()
+        rows.iter()
             .zip(proofs.into_iter().flatten())
             .map(|(row, proof)| Coincidence::new(py, row, &proof, &self.doc))
             .collect()
