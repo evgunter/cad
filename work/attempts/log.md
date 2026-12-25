@@ -554,3 +554,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 16:41Z
 
 - **PR 11053** (the agreeing ladder) is frozen at 9270e86433 with its review's fixes: 82 drives give the same leaves as under main's rule. The orchestrator read the changed logic; a short second review of it alone runs in a session of its own, beside the hosted run.
+
+2026-12-25, 16:48Z
+
+- **PR 11165** (`attempts/kept-deferred`): a UX lane cured the same red on main at 16:29Z, by leaving a deferred Zero's number out of its text. Ours stays as the stronger check, which tells apart two Zeros that defer different nodes; its long runs stop, and the one-sided door goes on. The two lanes did not know of each other: this program told ATREST's orchestrator alone that it had the row, and did not mark the row itself. **A red on main that a lane takes is claimed on main in its row, before the work.**
