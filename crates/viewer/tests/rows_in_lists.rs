@@ -667,6 +667,8 @@ enum Made {
     EachPattern,
     EachMirror,
     EachSplit,
+    /// A split of each shell.
+    EachShellSplit,
 }
 
 /// A family of three boxes (or a grid of three by two), with `made` made of
@@ -708,12 +710,17 @@ fn a_group_of(
             let (doc, shells) = a_shell_of_each(&doc, family);
             (doc, Some(shells))
         }
-        Made::EachSplit => {
+        Made::EachSplit | Made::EachShellSplit => {
             let plane = common::cut_across(&session, raw, 0.004);
             let viewer::session::ToolPlane::Read(tool) = plane else {
                 panic!("a plane read")
             };
-            let (doc, split) = of_each(&doc, family, |target| Node::Split { target, tool });
+            let (doc, of) = if made == Made::EachSplit {
+                (doc, family)
+            } else {
+                a_shell_of_each(&doc, family)
+            };
+            let (doc, split) = of_each(&doc, of, |target| Node::Split { target, tool });
             (doc, Some(split))
         }
         Made::EachMirror => {
@@ -913,7 +920,8 @@ fn a_used_up_family_is_in_the_product_by_what_was_made_of_it() {
 
 /// **An add of one body that a feature made of each member of a listed family
 /// is of that one**, where the product has the group: a shell takes the place
-/// of its own member, and so do the two halves of a split, by either; a
+/// of its own member, and so do the two halves of a split, by either, of a
+/// box or of its shell; a
 /// mirror's image and a pattern's copy take no place, and a copy that stands
 /// on a member that is there is held. The button names the one. A second and
 /// then all the rest come the same way. Red if the others go with it, or if a
@@ -925,6 +933,7 @@ fn an_add_of_one_made_body_is_of_its_own_member() {
         for made in [
             Made::EachShell,
             Made::EachSplit,
+            Made::EachShellSplit,
             Made::EachMirror,
             Made::EachPattern,
         ] {
@@ -933,7 +942,7 @@ fn an_add_of_one_made_body_is_of_its_own_member() {
             let feature = feature.expect("a feature");
             let doc = session.committed_doc();
             let first = match made {
-                Made::EachShell => Some(count - 1.0 + SHELL),
+                Made::EachShell | Made::EachShellSplit => Some(count - 1.0 + SHELL),
                 Made::EachSplit => Some(count),
                 Made::EachMirror => Some(count + 1.0),
                 _ => None,
@@ -946,13 +955,8 @@ fn an_add_of_one_made_body_is_of_its_own_member() {
                 what("the first")
             );
             assert!(!label.contains("replac"), "{}: {label}", what("the first"));
-            if made == Made::EachSplit {
-                an_add(
-                    doc,
-                    (feature, Some(1)),
-                    Some(count),
-                    &what("the other half"),
-                );
+            if matches!(made, Made::EachSplit | Made::EachShellSplit) {
+                an_add(doc, (feature, Some(1)), first, &what("the other half"));
             }
             if made == Made::EachPattern {
                 an_add(
