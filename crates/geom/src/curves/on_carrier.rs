@@ -1950,3 +1950,7 @@ fn smaller<T: Decide>(a: T, b: T) -> bool {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod review_door_rows;

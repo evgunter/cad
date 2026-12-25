@@ -498,3 +498,148 @@ fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
     // At 1e-6 the prism's planes are parallel to these rays, and few boxes answer.
     tally.holds("a start about an edge's passage", 1);
 }
+
+/// One ray of the schedule cast from `q`, every face read: its side, or
+/// which fault ended it, and whether it left an escalation.
+fn one_ray<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    q: Point3<T>,
+    k: usize,
+) -> (Result<Option<Strict>, &'static str>, bool) {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let sel = SolidFaces::of_body(body).unwrap();
+    let geos: Vec<_> = sel
+        .faces()
+        .iter()
+        .map(|&f| (f, face_geo(body, f, &sel.charts, band).unwrap()))
+        .collect();
+    let ball = selection_ball(body, sel.faces(), q, band).unwrap();
+    let d = UnitVec3::squared(SCHEDULE[k].map(T::from_f64));
+    let frame = geom_core::k_stats::Bracket::open();
+    let read = cast_ray(body, &RayFaces::every(&geos), ball, d, band).map_err(|e| match e {
+        RayFault::Graze => "graze",
+        RayFault::Unread => "unread",
+        RayFault::Unsettled => "unsettled",
+        RayFault::InBand(_) => "in band",
+        RayFault::Blocked(_) => "blocked",
+        RayFault::Fatal(_) => "fatal",
+    });
+    (read, !frame.finish().escalations.is_empty())
+}
+
+/// **Review: no ray answers over a box where the same ray of a member ends at
+/// an edge its start straddles.** Each ray is cast alone, over the box and at
+/// members placed to a few units in the last place about where the passage's
+/// near end turns. So a member that ends there goes on to its next ray as the
+/// box does.
+#[test]
+fn review_the_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
+    use geom_core::Interval;
+    use geom_core::test_support::members::Draw;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let c = Interval::from_f64;
+    let mut draw = Draw(0x11_234);
+    // How the box's ray ended, where a member's ended unsettled; and the
+    // other ways that a member refuses a ray the box's answers.
+    let mut ends = std::collections::BTreeMap::<String, usize>::new();
+    let mut bad = Vec::new();
+    let bricks = {
+        let b = [(0.0, 1.0), (0.0, 0.7), (0.0, 0.4)];
+        (
+            crate::test_support_fixtures::brick::<f64>(b[0], b[1], b[2], tol),
+            crate::test_support_fixtures::brick::<Interval>(b[0], b[1], b[2], tol),
+        )
+    };
+    for turn_no in 0..600 {
+        let leaning = turn_no % 2 == 0;
+        // The body, the start, the ray's direction, which ray.
+        let (member, over, q, k) = if leaning {
+            let mut lean =
+                || draw.pick(&[-1.0, 1.0]) * draw.pick(&[3e-18, 1e-17, 1e-16, 1e-15]) / eps;
+            let lean = (lean(), lean());
+            let slope = f64::hypot(lean.0, lean.1);
+            // Closest ahead of the start or behind it, nearer than the start is.
+            let off = draw.pick(&[0.5, 3.0, 6.0, 9.0, 10.5, 14.0]) * eps;
+            let side = draw.pick(&[-1.0, 1.0]) * core::f64::consts::FRAC_PI_2;
+            let (turn, [x, y, z]) = beside_the_edge(lean, (0.5, off, lean.1.atan2(lean.0) + side));
+            let along = draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.0, 5.0, 10.0, 15.0]) * eps
+                / slope.max(1e-9);
+            (
+                ell(MIDDLE, turn, tol),
+                ell(MIDDLE.map(c), turn, tol),
+                [x + 1.5 + along.clamp(-0.4, 0.4), y, z],
+                0,
+            )
+        } else {
+            let k = usize::try_from(draw.word() % 16).unwrap();
+            let d = SCHEDULE[k].normalize();
+            let axis = draw.pick(&[0usize, 1, 2]);
+            let far = [1.0, 0.7, 0.4];
+            let mut at = [0.0, 1.0, 2.0].map(|_: f64| draw.pick(&[0.0, 1.0]));
+            at[axis] = draw.pick(&[0.2, 0.5, 0.37]);
+            let at: [f64; 3] = core::array::from_fn(|i| at[i] * far[i]);
+            let e = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()][axis];
+            let n = d.cross(e);
+            if n.norm() < 1e-3 {
+                continue;
+            }
+            let n = n.normalize() * (draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.5, 4.0, 8.0, 9.9]));
+            let q = Point3::new(at[0], at[1], at[2]) + (n + d * 10.0) * eps;
+            (bricks.0.clone(), bricks.1.clone(), [q.x, q.y, q.z], k)
+        };
+        let d = SCHEDULE[k].normalize();
+        // Where a passage's near end stands at the band's edge behind the start.
+        let sel = SolidFaces::of_body(&member).unwrap();
+        let start = Point3::new(q[0], q[1], q[2]);
+        let reach = selection_ball(&member, sel.faces(), start, band)
+            .unwrap()
+            .radius();
+        let dir = UnitVec3::squared(SCHEDULE[k]);
+        let turns: Vec<f64> = crate::census::line_passes(
+            &member,
+            (start, dir, reach * 2.0),
+            member.edges().map(|(e, _)| e),
+        )
+        .iter()
+        .filter(|p| p.gap[0] < 10.0 * eps && p.along[0].is_finite())
+        .map(|p| p.along[0] + 10.0 * eps)
+        .filter(|p| p.abs() < 0.3)
+        .collect();
+        for p0 in turns {
+            for half in [1e-6, 0.1, 1.0, 5.0] {
+                let half = half * eps;
+                let p = Interval::from_bounds(p0 - half, p0 + half);
+                let boxed = Point3::new(
+                    c(q[0]) + c(d.x) * p,
+                    c(q[1]) + c(d.y) * p,
+                    c(q[2]) + c(d.z) * p,
+                );
+                let (got, open) = one_ray(&over, boxed, k);
+                let ulps = (-10..=10).map(|j| f64::from(j) * 3e-16);
+                let wide = (-4..=4).map(|j| f64::from(j) * half / 4.0);
+                for off in ulps.chain(wide).filter(|o| o.abs() <= half) {
+                    let p = p0 + off;
+                    let at = Point3::new(q[0] + d.x * p, q[1] + d.y * p, q[2] + d.z * p);
+                    let (own, _) = one_ray(&member, at, k);
+                    let settled = got.is_ok() && !open;
+                    if own == Err("unsettled") {
+                        *ends
+                            .entry(format!("lean {leaning}: box {got:?} open {open}"))
+                            .or_default() += 1;
+                    }
+                    if settled && own != got && bad.len() < 4 {
+                        bad.push(format!(
+                            "lean {leaning} ray {k} q {q:?} p {p:e} ±{half:e}: {got:?} / {own:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    println!("{ends:#?}");
+    println!("answers that a member's ray does not give: {bad:#?}");
+    assert!(ends.keys().all(|k| !k.contains("Ok(")), "{ends:?}");
+}

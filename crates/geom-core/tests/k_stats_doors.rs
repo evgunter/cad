@@ -1321,3 +1321,50 @@ fn a_swings_reading_sets_no_count_of_records() {
         );
     }
 }
+
+/// **The door against the funnel at `f64`**: over every box with its ends at
+/// and a float either side of the band's edges, at zero, far out and
+/// infinite, a reading is left exactly where the box is undecided and some
+/// member is decided a sign that shows the test, and a shown box is shown so
+/// at every member.
+#[test]
+fn review_the_door_over_a_box_agrees_with_the_funnel_at_each_member() {
+    use ShownBy::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
+    let b = band();
+    let mut ends = vec![
+        0.0,
+        1.0,
+        f64::INFINITY,
+        f64::midpoint(b.zero(), b.escalate()),
+    ];
+    for edge in [b.zero(), b.escalate()] {
+        ends.extend([edge, edge.next_up(), edge.next_down()]);
+    }
+    let mut ends: Vec<f64> = ends.iter().flat_map(|&e| [e, -e]).collect();
+    ends.sort_by(f64::total_cmp);
+    let mut seen = [0_usize; 2];
+    for (i, &lo) in ends.iter().enumerate() {
+        for &hi in &ends[i..] {
+            let members: Vec<f64> = ends
+                .iter()
+                .copied()
+                .filter(|m| m.is_finite() && lo <= *m && *m <= hi)
+                .collect();
+            if members.is_empty() {
+                continue;
+            }
+            for by in [Negative, NonNegative, NonPositive, NonZero, Positive, Zero] {
+                let (got, left) = answered(Interval::from_bounds(lo, hi), b, by);
+                let each = members.iter().map(|&m| answered(m, b, by).0);
+                let said = format!("{by:?} of [{lo:e}, {hi:e}]");
+                if got.is_some() {
+                    assert!(each.clone().all(|m| m == got), "{said}");
+                }
+                let shown = each.flatten().count();
+                assert_eq!(left == 1, got.is_none() && shown > 0, "{said}");
+                seen[left] += 1;
+            }
+        }
+    }
+    println!("left nothing, left one: {seen:?}");
+}
