@@ -2902,8 +2902,8 @@ failure-output = "immediate-final"
 #    3.8 s  sweep::all draft_fuzz::a_served_draft_is_the_oracles
 #    0.82 s  sweep::all draft_plane_walls::a_wall_that_passes_a_corner_edge_refuses
 #    0.71 s  sweep::all draft_fuzz::the_oracle_finds_a_wrong_body
-#    TT1 s  sweep::all shell_flat_parts::a_shell_of_flat_faces_is_the_oracles
-#    TT2 s  sweep::all shell_flat_parts::a_wall_that_passes_a_corner_edge_refuses
+#    3.2 s  sweep::all shell_flat_parts::a_shell_of_flat_faces_is_the_oracles
+#    1.1 s  sweep::all shell_flat_parts::a_wall_that_passes_a_corner_edge_refuses
 #    0.53 s  sweep::all draft_plane_walls::a_pocket_that_grows_over_another_refuses
 #    0.36 s  sweep::all draft_plane_walls::a_solid_that_moves_whole_into_another_refuses
 #    0.28 s  sweep::all draft_plane_walls::a_wall_that_passes_a_corner_edge_refuses_as_a_fuzz_found_it
