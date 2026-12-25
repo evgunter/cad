@@ -14,11 +14,13 @@
 //!
 //! - **`Lies` is the within-band reader's** ([`crate::within_band`]),
 //!   reached through the scalar's value channel
-//!   ([`crate::ScalarLanes::within_band`]). A rung that reads the span on
-//!   the surface hands it to the reader, and an arm with no rung that
-//!   excludes `Lies` (a definite discriminant, a definite swing, a
-//!   definite second harmonic) asks the reader before it answers
-//!   `Isolated`. The closed-form quantities the reader's first stage
+//!   ([`crate::ScalarLanes::within_band`]), and it is asked of the span
+//!   before any rung ([`lying`]). A rung reads the carrier's class (a
+//!   discriminant, a swing, a second harmonic), and a span too short to
+//!   leave the band lies on a surface that its carrier crosses. Where the
+//!   reader does not finish there, a rung that reads the span on the
+//!   surface hands it to the reader again, and an arm with no rung that
+//!   excludes `Lies` asks it before it answers `Isolated`. The closed-form quantities the reader's first stage
 //!   reads are this module's ([`crate::within_band`]): the pose reads each
 //!   for its other classes, and only the reader turns it into `Lies`.
 //! - **`Tangent` is decided on the relative curvature** across the double
@@ -554,9 +556,10 @@ fn arm<T: ScalarLanes>(
 /// A line on a plane is asked at its two ends by the plane's own arm
 /// ([`plane_line`]), which are its whole answer.
 ///
-/// `None` hands on to the arm's rungs. Where nothing decides the span off, what
-/// was left undecided stays on the record: a member of a box may lie on the
-/// surface, and the rungs' answer is not that one's.
+/// `None` hands on to the arm's rungs, where no certificate was finished or the
+/// reader read in the band's gap as where the span is off. Where nothing decides
+/// it off, what was left undecided stays on the record: a member of a box may
+/// lie on the surface, and the rungs' answer is not that one's.
 fn lying<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
