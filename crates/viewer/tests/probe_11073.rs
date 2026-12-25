@@ -272,28 +272,37 @@ fn v7_one_put_back_beside_a_row_left_out() {
     println!("v7 (1,0) back (want 4): {:?} = {}", said(&session, None), boxes(&session));
 }
 
-/// The same through the window's own doors alone: a pattern of a pattern
-/// writes the row, a shell of one copy takes its place, the shell is taken
-/// out of the product and put back.
+/// The same through the window's own doors: a pattern of a pattern writes
+/// the row, one copy is cut, the cut is taken out of the product and put
+/// back.
 #[test]
-fn v8_a_shell_out_and_back_beside_a_row() {
+fn v8_a_cut_out_and_back_beside_a_row() {
+    let tol = Tol::witness();
     for grouped in [false, true] {
         let (mut session, _, grid, list) = patterned(|f| vec![one(f, &[1])]);
-        println!("v8 grouped {grouped}: {:?} = {}", said(&session, None), boxes(&session));
         if grouped {
-            let (doc, copy) = common::inserted(session.committed_doc(), common::world_place(list.into()), Tol::witness());
+            let (doc, copy) = common::inserted(session.committed_doc(), common::world_place(list.into()), tol);
             let edit = DocEdit::SetProduct { product: Some(copy.into()) };
-            session = session_of(pncad::document::apply(&doc, &edit, Tol::witness()).expect("slot").doc);
+            session = session_of(pncad::document::apply(&doc, &edit, tol).expect("slot").doc);
         }
-        let before = session.committed_doc().ids().count();
-        act(&mut session, SessionOp::AddShell {
-            target: viewer::combine::member_read(grid, &[1, 0]), thickness: len(0.002), open: Vec::new() });
-        println!("v8 shelled ({} new): list {:?} = {}", session.committed_doc().ids().count() - before, said(&session, Some(list)), boxes(&session));
+        let raw = common::xy_box_in(&mut session, SIZE);
+        let (doc, bit) = common::world_copy(session.committed_doc(), raw, tol);
+        let doc = drawn::pinned(doc, bit, &drawn::translated([0.06, 0.0, 0.0]));
+        let mut session = session_of(doc);
+        println!("v8 grouped {grouped}: list {:?} = {}", said(&session, Some(list)), boxes(&session));
+        let cut = session.perform(SessionOp::AddBoolean {
+            spec: viewer::session::BooleanSpec::Subtract {
+                from: viewer::combine::member_read(grid, &[1, 0]), tool: vec![bit.into()] },
+            relates: Vec::new(),
+        });
+        println!("   cut: {:?}", cut.refusal.as_ref().map(|r| format!("{r:?}").chars().take(300).collect::<String>()));
+        session.pump();
         let doc = session.committed_doc();
-        let shell = doc.ids().filter(|&id| matches!(doc.node(id), Some(Node::Shell { .. }))).last().expect("a shell");
-        act(&mut session, SessionOp::TakeFromProduct { node: shell, body: None });
-        println!("v8 shell out: list {:?} = {}", said(&session, Some(list)), boxes(&session));
-        act(&mut session, SessionOp::AddToProduct { node: shell, body: None });
-        println!("v8 shell back: list {:?} = {}", said(&session, Some(list)), boxes(&session));
+        let Some(cut) = doc.ids().into_iter().filter(|&id| matches!(doc.node(id), Some(Node::Subtract { .. }))).last() else { continue };
+        println!("v8 cut (want 1.5): list {:?} = {}", said(&session, Some(list)), boxes(&session));
+        act(&mut session, SessionOp::TakeFromProduct { node: cut, body: None });
+        println!("v8 cut out: list {:?} = {}", said(&session, Some(list)), boxes(&session));
+        act(&mut session, SessionOp::AddToProduct { node: cut, body: None });
+        println!("v8 cut back (want 1.5): list {:?} = {}", said(&session, Some(list)), boxes(&session));
     }
 }
