@@ -75,7 +75,7 @@ your prompt) says what to build. This file says how.
   sets of the crates you touched, and the slow tests in the files you
   edited. Another ε where you expect it to find something. If main moves
   after that, merge it, see that it compiles, and report: do not run the
-  list again. Nine checks outside a touched crate's fast set have gone red
+  list again. Ten checks outside a touched crate's fast set have gone red
   on main after a merge of this program, so run each where it applies:
   - a new or moved reading of `Foot::seed`: `geom`'s slow census
     (`cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`);
@@ -112,7 +112,12 @@ your prompt) says what to build. This file says how.
     renamed or gone: `tools/k-lint`, a workspace of its own
     (`cargo test --manifest-path tools/k-lint/Cargo.toml`);
   - which candidate a pick admits, or what a certificate admits: the fast set
-    of `sweep`, before the merge, whatever crate the change is in.
+    of `sweep`, before the merge, whatever crate the change is in;
+  - a new row whose fixture has a length, a tilt or a step that stands beside
+    the tolerance: that row at the default, at `CAD_TOLERANCE_EPS=1e-6` and at
+    `1.37e-12`. Three rows went to main on 2026-12-25 green at the default
+    alone, and CI runs the changed crates' sensitive rows at the other two on
+    everybody's PRs.
 
   A search's probe that goes through `k_stats::decide` stands on the node
   as a question of the body, over a box too (ERROR-DESIGN E6). List a local run and
