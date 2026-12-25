@@ -641,3 +641,12 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 19:19Z
 
 - **The one-sheet certificate is planned and not built.** The lofts' lane sent a sound plan for showing that a spline face's foot is the only one within the band. By its own account it makes no leaf certify, SPLICE's row for it is P3 and latent, and SECTARMS's flat walls take most faces off this walk first. The plan goes into SPLICE's row as text. What the P1 row on a cut loft's prunes needs is smaller and comes after PR 11030: undecided cell floors leave nothing, nor do undecided middles where only yes or no is asked; then the trace of `WedgeChartRead::Span`.
+
+2026-12-25, 20:23Z
+
+- **PR 11030 merged** (c77d42a4c02): its hosted run is green, and topo's 589 loft, spline and composite rows pass, slow ones included.
+- **PR 11053** is taken at 8a06a5ef95: 82 drives lose no leaf to its rule. Main is merged into it here, after a conflict in the slow list with PR 11030; it merges on that head's hosted run, main's reds aside.
+- **Main is red on two slow rows since PR 10525 came in** (`sweep::all review_band_rays::review_a_box_that_answers_holds_its_members` and its curved twin; found by PR 11018's lane, not traced): six members refuse at a vertex in band beside a box that answers with nothing open. **Claimed**: PR 10525's lane files it P1, and says first whether a leaf certifies on it.
+- **PR 11018's draw is replaced**: with the rule let loose the old one saw nothing, so its zeros stood for nothing. The new one counts along whole rays, and sees a planted fault in 9,284 of 56,161; the final code has none wrong.
+- **PR 10991** gave wrong classes at an ellipse, a wall with a top cut askew, a spline edge and two slits' tips too, most of it as on main; the one means cures them. It freezes next.
+- **Open readings on a cut loft**, counted by reader: every one that stays belongs to an edge's end placed on the spline face, whose normal is read later. The plan changes with it: the middle may go where the reader's lever charges the turn between two feet.
