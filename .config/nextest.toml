@@ -3273,7 +3273,7 @@ failure-output = "immediate-final"
 #     4.8 s  viewer::all sweep_authoring::driven::a_corner_an_arc_makes_is_bent_by_one_press
 #     1.6 s  viewer::all sweep_authoring::driven::a_bends_radius_is_typed_where_the_press_leaves_the_keyboard
 #    0.39 s  viewer::all sweep_authoring::a_bend_offered_at_a_corner_keeps_the_arcs_side_and_turn
-#    0.27 s  viewer::all sweep_authoring::one_press_bends_every_corner_that_an_arc_makes
+#    0.78 s  viewer::all sweep_authoring::one_press_bends_every_corner_that_an_arc_makes
 #    0.83 s  viewer::all sweep_authoring::driven::a_paths_bad_number_keeps_its_legs_and_names_no_loop
 #    0.63 s  viewer::all sweep_authoring::driven::a_new_outline_is_not_made_behind_the_open_tool
 #    0.45 s  viewer::all sweep_authoring::a_path_is_drawn_swept_edited_and_undone_on_a_moved_copy
