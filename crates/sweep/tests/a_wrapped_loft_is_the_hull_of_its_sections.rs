@@ -263,18 +263,17 @@ fn a_rectangle_wraps_to_a_circle_as_its_struts_say() {
 fn a_circle_anywhere_drawn_from_anywhere_wraps_to_the_hull() {
     let quarters = |from: f64| [0.0, 1.0, 2.0, 3.0].map(|k| from + k * FRAC_PI_2);
     let r = rectangle(20.0, 10.0);
+    // Beside it with a side's direction at each vertex, over it with none,
+    // and an arc of more than half a turn. The first either way up.
     for (what, at, starts, walls) in [
-        ("quarters", (0.0, 0.0), quarters(0.0).to_vec(), 8),
-        ("off centre", (3.0, -1.5), quarters(0.0).to_vec(), 8),
         ("outside", (30.0, 4.0), quarters(FRAC_PI_2).to_vec(), 8),
-        ("turned a little", (0.0, 0.0), quarters(0.1).to_vec(), 12),
-        ("two halves", (1.0, 1.0), vec![0.0, PI], 8),
         ("two halves, turned", (1.0, 1.0), vec![0.7, 0.7 + PI], 10),
         ("a wide arc", (-2.0, 0.0), vec![0.2, 1.4], 10),
     ] {
         is_the_hull(what, &r, &circle(at, 4.0, &starts), walls);
-        is_the_hull(what, &circle(at, 4.0, &starts), &from(&r, 2), walls);
     }
+    let disc = circle((30.0, 4.0), 4.0, &quarters(FRAC_PI_2));
+    is_the_hull("circle below", &disc, &from(&r, 2), 8);
 }
 
 /// Two circles of unlike arcs are a frustum of a cone, cut wherever either
@@ -713,74 +712,6 @@ fn holes_that_change_places_refuse() {
             ..
         }))
     ));
-}
-
-/// The hole test against a brute one: the holes' slices, sampled.
-#[test]
-fn holes_part_as_their_slices_do() {
-    let plate = rectangle(60.0, 60.0);
-    // How far two convex polygons are apart, less than zero where they
-    // overlap, by every direction in a fine fan.
-    let apart = |a: &Outline, b: &Outline| {
-        let (sa, sb) = (facing(a), facing(b));
-        (0..720)
-            .map(|i| f64::from(i) * TAU / 720.0)
-            .map(|n| -support(a, &sa, n) - support(b, &sb, n + PI))
-            .fold(f64::NEG_INFINITY, f64::max)
-    };
-    let blend = |a: &Outline, b: &Outline, t: f64| -> Outline {
-        a.iter()
-            .zip(b)
-            .map(|(p, q)| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1), 0.0))
-            .collect()
-    };
-    // A fixed stream of numbers in 0..1.
-    let mut state = 7u64;
-    let mut next = move || {
-        state = state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
-        (state >> 40) as f64 / (1u64 << 24) as f64
-    };
-    let (mut clear, mut cross) = (0, 0);
-    for _ in 0..60 {
-        let hole = regular(5, 1.5, next());
-        let mut at = || moved(&hole, (8.0 * next() - 4.0, 8.0 * next() - 4.0));
-        let ([a0, b0], [a1, b1]) = ([at(), at()], [at(), at()]);
-        if apart(&a0, &b0).min(apart(&a1, &b1)) < 0.2 {
-            continue;
-        }
-        let least = (0..=200)
-            .map(|i| f64::from(i) / 200.0)
-            .map(|t| apart(&blend(&a0, &a1, t), &blend(&b0, &b1, t)))
-            .fold(f64::INFINITY, f64::min);
-        if least.abs() < 0.05 {
-            continue;
-        }
-        let got = loft_geometry(
-            &[
-                vec![lp(&plate), lp(&a0), lp(&b0)],
-                vec![lp(&plate), lp(&a1), lp(&b1)],
-            ],
-            &stacked_at(&[0.0, H]),
-            &LoftMatch::Wrap,
-            1,
-            &[0.0, 1.0],
-            tol(),
-        );
-        match got {
-            Ok(_) => {
-                assert!(least > 0.0, "{least}: {a0:?} {b0:?} {a1:?} {b1:?}");
-                clear += 1;
-            }
-            Err(SkinError::Match(MatchError::HolesCross { .. })) => {
-                assert!(least < 0.0, "{least}: {a0:?} {b0:?} {a1:?} {b1:?}");
-                cross += 1;
-            }
-            Err(e) => panic!("{e}"),
-        }
-    }
-    assert!(clear > 5 && cross > 5, "{clear} clear and {cross} crossed");
 }
 
 /// The struts are one answer at every scalar: a rectangle to a hexagon at

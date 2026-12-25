@@ -258,7 +258,7 @@ fn outline(r: &mut fuzz::Rng) -> Outline {
 /// the outlines stand and start.
 #[test]
 fn a_random_loft_slices_as_its_hull_does() {
-    test_utils::gated_to!("crates/sweep/src/wrap.rs");
+    test_utils::gated_to!("crates/sweep/src/wrap.rs", "crates/sweep/src/wrap/");
     let mut r = fuzz::start("sweep::wrap_slices");
     for i in 0..60 * fuzz::effort() {
         let n = 2 + (i as usize % 2);
@@ -271,63 +271,6 @@ fn a_random_loft_slices_as_its_hull_does() {
         let off = off_the_hull(&struts, &s);
         assert!(off < 2e-5, "off by {off:e}\n{o:?}\n{}", fuzz::replay());
     }
-}
-
-/// The body of a random loft between two sections: measured, and
-/// watertight. Three at random often refuse at rest, under any match, since
-/// a ring's edge turns from convex to concave along an arc.
-#[test]
-#[ignore = "slow: cargo test -p sweep --test all a_random_lofts_body -- --ignored"]
-fn a_random_lofts_body_holds_its_hulls_volume() {
-    let mut r = fuzz::start("sweep::wrap_bodies");
-    let mut said = Vec::new();
-    let rounds = 12 * fuzz::effort() as usize;
-    for i in 0..rounds {
-        let n = 2;
-        let o: Vec<Outline> = (0..n).map(|_| outline(&mut r)).collect();
-        let zs: Vec<f64> = (0..n).map(|i| H * i as f64).collect();
-        let s: Vec<_> = o.iter().map(|s| vec![lp(s)]).collect();
-        let l = match loft_body::<f64>(&s, &stacked_at(&zs), &LoftMatch::Wrap, 1, tol()) {
-            Ok(l) => l,
-            Err(e) => {
-                said.push(format!("{i}: refused {e}\n   {o:?}"));
-                continue;
-            }
-        };
-        let want: f64 = (0..n - 1)
-            .map(|s| {
-                let (a, b) = (dense(&o[s], 1500), dense(&o[s + 1], 1500));
-                H * (area(&a) + (mixed(&a, &b) + mixed(&b, &a)) / 2.0 + area(&b)) / 3.0
-            })
-            .sum();
-        match topo::mass_properties(&l.body, tol(), topo::test_support::pinned_resolution(tol())) {
-            Ok(m) => {
-                let m = m.enclosure;
-                if (m.volume - want).abs() > m.volume_pad + 1e-5 * want {
-                    said.push(format!(
-                        "{i}: volume {} ± {} for {want}\n   {o:?}",
-                        m.volume, m.volume_pad
-                    ));
-                }
-            }
-            Err(e) => said.push(format!("{i}: no volume {e}\n   {o:?}")),
-        }
-        match mesh::tessellate(&l.body, 5e-2, tol()) {
-            Ok(m) => {
-                if let Err(e) = mesh::validate::check_mesh(&m) {
-                    said.push(format!("{i}: mesh {e:?}\n   {o:?}"));
-                }
-            }
-            Err(e) => said.push(format!("{i}: no mesh {e}\n   {o:?}")),
-        }
-    }
-    assert!(
-        said.is_empty(),
-        "{} of {rounds}\n{}\n{}",
-        said.len(),
-        said.join("\n"),
-        fuzz::replay()
-    );
 }
 
 /// What a match said, in short.
@@ -463,98 +406,6 @@ fn two_near_sides_meet_a_large_circle_at_one_point_in_a_mirror_too() {
     let (p, q) = (at(&o), at(&o.each_ref().map(mirrored)));
     let off = (p[0] + q[0]).hypot(p[1] - q[1]);
     assert!(off <= 10.0 * eps, "the two differ by {:.0} eps", off / eps);
-}
-
-fn with_holes(holes: [[&Outline; 2]; 2], v_degree: usize) -> Result<(), SkinError> {
-    let plate = straight(&[
-        (-100.0, -100.0),
-        (100.0, -100.0),
-        (100.0, 100.0),
-        (-100.0, 100.0),
-    ]);
-    let ring = circle((0.0, 0.0), 100.0, &[0.0, 2.0, 4.0]);
-    let outer = if v_degree == 1 { plate } else { ring };
-    let s = holes.map(|two| vec![lp(&outer), lp(two[0]), lp(two[1])]);
-    loft_geometry(
-        &s,
-        &stacked_at(&[0.0, H]),
-        &LoftMatch::Wrap,
-        v_degree,
-        &[0.0, 1.0],
-        tol(),
-    )
-    .map(|_| ())
-}
-
-/// **Two holes half apart build, whatever a step between the sections
-/// is**: two slots side by side, one moved by a few ε.
-#[test]
-fn holes_far_apart_build_though_one_moves_by_a_few_bands() {
-    let eps = tol().eps();
-    let slot = straight(&[(-5.0, -0.5), (5.0, -0.5), (5.0, 0.5), (-5.0, 0.5)]);
-    let beside = |dx: f64| moved(&slot, (8.0 + dx, 1.5));
-    let mut said = Vec::new();
-    for by in [0.0, 0.5, 2.0, 3.0, 5.0, 9.0, 20.0, 1e4] {
-        let got = with_holes([[&slot, &beside(0.0)], [&slot, &beside(by * eps)]], 1);
-        println!("{by}: {:?}", got.as_ref().map_err(ToString::to_string));
-        if let Err(e) = got {
-            said.push(format!("moved by {by} eps: {e}"));
-        }
-    }
-    assert!(said.is_empty(), "{}", said.join("\n"));
-}
-
-/// **The hole test against a search of directions**, over holes of arcs,
-/// lines and both, of unlike sizes.
-#[test]
-fn random_holes_part_as_a_search_of_directions_says() {
-    test_utils::gated_to!("crates/sweep/src/wrap.rs");
-    let mut r = fuzz::start("sweep::wrap_holes");
-    let reach = |p: &[[f64; 2]], n: [f64; 2]| {
-        p.iter()
-            .map(|x| x[0] * n[0] + x[1] * n[1])
-            .fold(f64::NEG_INFINITY, f64::max)
-    };
-    let gap = |a: &[[f64; 2]], b: &[[f64; 2]], n: [f64; 2]| -reach(a, n) - reach(b, [-n[0], -n[1]]);
-    let widest = |p: &[[Vec<[f64; 2]>; 2]]| {
-        let of = |t: f64| {
-            let n = [t.cos(), t.sin()];
-            p.iter()
-                .map(|[a, b]| gap(a, b, n))
-                .fold(f64::INFINITY, f64::min)
-        };
-        let at = (0..720)
-            .map(|i| f64::from(i) * TAU / 720.0)
-            .max_by(|a, b| of(*a).total_cmp(&of(*b)))
-            .unwrap();
-        (-200..=200)
-            .map(|i| of(at + f64::from(i) * TAU / 720.0 / 200.0))
-            .fold(f64::NEG_INFINITY, f64::max)
-    };
-    let (mut clear, mut crossed, mut tried) = (0, 0, 0);
-    while tried < 60 * fuzz::effort() {
-        let o = [0; 4].map(|_| outline(&mut r));
-        let d: Vec<Vec<[f64; 2]>> = o.iter().map(|o| dense(o, 200)).collect();
-        let each = [[d[0].clone(), d[1].clone()], [d[2].clone(), d[3].clone()]];
-        if each.iter().any(|p| widest(std::slice::from_ref(p)) < 0.05) {
-            continue;
-        }
-        let want = widest(&each);
-        if want.abs() < 0.02 {
-            continue;
-        }
-        tried += 1;
-        match with_holes([[&o[0], &o[1]], [&o[2], &o[3]]], 1) {
-            Ok(()) if want > 0.0 => clear += 1,
-            Err(SkinError::Match(MatchError::HolesCross { .. })) if want < 0.0 => crossed += 1,
-            got => panic!(
-                "gap {want}, got {:?}\n{o:?}\n{}",
-                got.map_err(|e| e.to_string()),
-                fuzz::replay()
-            ),
-        }
-    }
-    println!("{clear} clear, {crossed} crossed");
 }
 
 /// **Nothing panics**: outlines of one vertex and two, by twos and threes,

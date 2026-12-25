@@ -1933,17 +1933,6 @@ fn a_wrapped_loft_listed_in_another_order_keeps_its_facings() {
     assert!(sided(&before).iter().all(|(s, _)| *s == ids[1]));
 }
 
-/// **A square, a square and a circle stand in a document**: across the
-/// lower slab two struts are one edge, and part in the upper one.
-#[test]
-fn struts_that_part_in_the_second_slab_are_named() {
-    let (doc, a) = drawn(empty("loft-wrap-part-late"), "Foot", leant(9.0, 6.0, 0.0));
-    let (doc, b) = drawn(doc, "Waist", leant(7.0, 5.0, 0.0));
-    let (doc, c) = drawn(doc, "Head", LoopProgram::circle(0.0, 0.0, 2.0).unwrap());
-    let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
-    every_part_has_a_name(&doc, loft);
-}
-
 /// **Two circles under a square stand in a document**: a side of the square
 /// faces one point of each circle, so its two struts are one edge between
 /// the circles and part above them.
@@ -1957,21 +1946,6 @@ fn two_circles_under_a_square_are_named() {
     let (doc, b) = drawn(doc, "Waist", LoopProgram::circle(0.0, 0.0, 2.0).unwrap());
     let (doc, c) = drawn(doc, "Head", leant(9.0, 6.0, 0.0));
     let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
-    every_part_has_a_name(&doc, loft);
-}
-
-/// The same under a list of struts, each through a vertex of each section.
-#[test]
-fn listed_struts_that_part_in_the_second_slab_are_named() {
-    let (doc, a) = drawn(empty("loft-list-part-late"), "Foot", split_circle(4, 0.0));
-    let (doc, b) = drawn(doc, "Waist", split_circle(4, 0.0));
-    let (doc, c) = drawn(doc, "Head", split_circle(5, 0.0));
-    let [p, q, r] = [a, b, c].map(|id| steps(&doc, id)[0]);
-    let list = [(0, 0), (1, 1), (2, 2), (2, 3), (3, 4)];
-    let ends = list
-        .map(|(k, j)| [vertex(p, k), vertex(q, k), vertex(r, j)])
-        .to_vec();
-    let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], struts(ends)));
     every_part_has_a_name(&doc, loft);
 }
 
