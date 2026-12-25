@@ -30602,7 +30602,7 @@ mod two_edges_asked_once_rows {
     use geom_core::{Band, Decide, Interval, Point3, Sign, k_stats};
     use test_utils::fuzz;
 
-    use super::{CensusRead, Meeting, ee_meeting, parallel_overlap, segment};
+    use super::{Meeting, ee_meeting, parallel_overlap, segment};
 
     type Said = Vec<(geom_core::Predicate, Sign)>;
     /// Two segments, each coordinate `c + k·p` for a variable `p`.
