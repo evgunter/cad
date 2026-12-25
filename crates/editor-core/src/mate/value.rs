@@ -2282,6 +2282,10 @@ fn residual_turn_point<T: geom_core::Real>(g: Subgroup<T>) -> Option<Point3<T>> 
 }
 
 #[cfg(test)]
+#[path = "value_review_probe.rs"]
+mod review_probe;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{
