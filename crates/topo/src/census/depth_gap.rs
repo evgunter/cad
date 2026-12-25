@@ -703,9 +703,8 @@ mod tests {
             let (boxed, boxed_logged) = aims::<Interval>(&feet.map(lift));
             assert_eq!(logged, boxed_logged, "{what}: the two records");
             assert_eq!(logged.len(), 1, "{what}: one aim, on the record");
-            let ([point], [boxed]) = (&point[..], &boxed[..]) else {
-                panic!("{what}: one aim each: {point:?} {boxed:?}")
-            };
+            assert_eq!((point.len(), boxed.len()), (1, 1), "{what}: one aim each");
+            let (point, boxed) = (point[0], boxed[0]);
             let unit = first.0.hypot(first.1);
             assert!(
                 (point.x - first.0 / unit).abs() < 1e-12
