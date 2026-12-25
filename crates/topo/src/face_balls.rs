@@ -140,7 +140,10 @@ mod tests {
         let shows = *ball.first().expect("the premise: a reading shows");
         let count = |log: &[geom_core::Predicate]| log.iter().filter(|&&p| p == shows).count();
         let check = decided(|| crate::merge_faces::unmerged_pairs(&body, band, tol));
-        let scan = decided(|| body.merge_coplanar_faces_unjoined(tol).unwrap());
+        let scan = decided(|| {
+            body.merge_coplanar_faces_unjoined(crate::merge_faces::WallCuts::Settled, tol)
+                .unwrap()
+        });
         for (what, sweep) in [("check 12", check), ("the merge scan", scan)] {
             assert_eq!(count(&sweep), count(&ball), "{what}");
         }

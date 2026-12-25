@@ -330,16 +330,16 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement,
-    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
-    nary_boolean, nary_boolean_apart, nary_placed,
+    Accumulated, Apart, FaceDescent, FaceSource, JudgedRow, LostParts, MemberFace, NaryEnd,
+    NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep,
+    NaryTaken, nary_boolean, nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
 pub use ops::{
-    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, OperandKeys, PairTaken, Placed,
-    PlacedBooleanError, SettleError, Settler, boolean_op_with, boolean_placed, intersect, subtract,
-    union,
+    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, HoldsContacts, OperandKeys,
+    PairTaken, Placed, PlacedBooleanError, SettleError, Settler, boolean_op_with, boolean_placed,
+    intersect, subtract, union,
 };
 #[cfg(feature = "sweep-testing")]
 pub use ops::{
@@ -2367,7 +2367,9 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
     pub(crate) verdicts: Verdicts,
-    pub(crate) cuts_wait: bool,
+    /// Whether the result's walls' cuts are settled here or wait for a
+    /// fold's last step.
+    pub(crate) wall_cuts: crate::merge_faces::WallCuts,
 }
 
 /// **Where a boolean's coincidence verdicts come from.** An operation
@@ -2406,7 +2408,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_a: OperandRecords::default(),
             records_b: OperandRecords::default(),
             verdicts: Verdicts::Decided,
-            cuts_wait: false,
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
         }
     }
 
@@ -2426,7 +2428,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_a: records_a.clone(),
             records_b: records_b.clone(),
             verdicts,
-            cuts_wait: false,
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
         }
     }
 }

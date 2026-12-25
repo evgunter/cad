@@ -66,7 +66,7 @@ fn counts(body: &Body<f64>) -> [usize; 3] {
 fn assert_kept(mut body: Body<f64>, tol: Tol) {
     let was = counts(&body);
     let outcome = body
-        .merge_coplanar_faces_unjoined(tol)
+        .merge_coplanar_faces_unjoined(crate::merge_faces::WallCuts::Settled, tol)
         .expect("a curved run skips");
     assert!(
         outcome.groups.is_empty()
@@ -527,7 +527,7 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
 fn assert_merged(mut body: Body<f64>, tol: Tol) {
     let [faces, edges, vertices] = counts(&body);
     let outcome = body
-        .merge_coplanar_faces_unjoined(tol)
+        .merge_coplanar_faces_unjoined(crate::merge_faces::WallCuts::Settled, tol)
         .expect("the run merges");
     assert!(
         outcome.skipped.is_empty() && outcome.groups.len() == 1,

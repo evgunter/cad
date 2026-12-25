@@ -54,7 +54,9 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
         let (material, mut through) = folded.pop().ok_or_else(unread)?;
         let fused = material.body();
         let records = through.onto_material(riding, fused.contacts().carried(), &fused.body)?;
-        return Ok((fused.body.clone(), records, through));
+        // The fold built, so its last step settled every cut.
+        let body = fused.body.finished().ok_or_else(unread)?.clone();
+        return Ok((body, records, through));
     }
     let mut body = crate::carve::solids_alone(tool, standing).map_err(|_| {
         BooleanError::ClassificationInvariant {

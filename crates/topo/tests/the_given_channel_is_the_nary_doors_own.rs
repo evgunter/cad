@@ -137,12 +137,13 @@ fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
         "a given step decides no pair of its own, only the corners on the top: {:?}",
         step.body.coincidences
     );
-    let volume = |out: &topo::BooleanBody<f64>| {
-        topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume
+    let volume = |body: &topo::AtRestBody<f64>| {
+        topo::test_support::pinned_volume("the measured body", body, tol()).volume
     };
+    let stepped = step.body.body.finished().expect("the last step's");
     assert_eq!(
-        (volume(&step.body), step.body.body.faces().count()),
-        (volume(&judged.body), judged.body.body.faces().count()),
+        (volume(stepped), stepped.faces().count()),
+        (volume(&judged.body.body), judged.body.body.faces().count()),
         "the given glue builds the judged body"
     );
 }

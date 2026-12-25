@@ -148,7 +148,7 @@ use crate::contain::{ContainError, FaceContainment, contfp};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopBoundary, ShellKey, VertexKey};
 use crate::geometry::{PointKey, SurfaceKey};
 use crate::live::{BoundaryMember, proven};
-use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure};
+use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure, WallCuts};
 use crate::props::AtRestPolicy;
 use crate::solid_contain::SolidContainment;
 use crate::validate::decide;
@@ -237,10 +237,11 @@ pub enum BooleanResultKind {
 /// [`AtRestBody`](crate::AtRestBody) whose gate confirmed each, at a dual
 /// the base's over the result copied out ([`crate::OverBase`]).
 #[derive(Debug)]
-pub struct BooleanBody<T: AtRestPolicy> {
+pub struct BooleanBody<T: AtRestPolicy, B = <T as AtRestPolicy>::Finished> {
     /// The result body: one solid per piece of material
-    /// ([`crate::pieces`]), finished by the door that built it.
-    pub body: T::Finished,
+    /// ([`crate::pieces`]), finished by the door that built it; a fold
+    /// step's is [`Accumulated`](super::Accumulated).
+    pub body: B,
     /// How it was produced.
     pub kind: BooleanResultKind,
     /// Naming emission (M4 PR 3, NAMING-DESIGN N4): the mint-time
@@ -270,14 +271,27 @@ pub struct BooleanBody<T: AtRestPolicy> {
     pub dissolved: BTreeMap<VertexKey, Point3<T>>,
 }
 
-impl<T: AtRestPolicy> BooleanBody<T> {
-    /// **The result's contact records**, as its finished body holds
+/// **A body a Boolean hands back with its contact records**: a finished
+/// one, or a fold step's [`Accumulated`](super::Accumulated).
+pub trait HoldsContacts {
+    /// Its contact records, in its own keys.
+    fn contacts(&self) -> &ContactRecords;
+}
+
+impl<F: crate::FinishedBody> HoldsContacts for F {
+    fn contacts(&self) -> &ContactRecords {
+        self.records()
+    }
+}
+
+impl<T: AtRestPolicy, B: HoldsContacts> BooleanBody<T, B> {
+    /// **The result's contact records**, as its body holds
     /// them ([`crate::FinishedBody::records`]): each touch, declared or
     /// glued on a decided Zero, that survives into the result, in result
     /// keys (module docs).
     #[must_use]
     pub fn contacts(&self) -> &ContactRecords {
-        crate::FinishedBody::records(&self.body)
+        self.body.contacts()
     }
 }
 
@@ -1019,7 +1033,7 @@ where
     };
     let result = match result {
         Some(result) => result,
-        None => boolean_op_given(op, a, b, inputs, None, false, strategy, tol)
+        None => boolean_op_given(op, a, b, inputs, None, WallCuts::Settled, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
     };
     Ok((result, read))
@@ -1036,14 +1050,14 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     b: &T::Finished,
     inputs: &BooleanInputs,
     given: Option<&[super::GluedPair<T>]>,
-    cuts_wait: bool,
+    wall_cuts: WallCuts,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     #[cfg(feature = "door-tier3-meter")]
     let door_from = std::time::Instant::now();
     let mut glue = Glue::of(inputs, given);
-    glue.cuts_wait = cuts_wait;
+    glue.wall_cuts = wall_cuts;
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
     // The one place a result leaves the door: its naming is final here,
     // past every rewrite (a sphere cut-in's, after its re-entry), so its
@@ -1439,7 +1453,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The guard owns the borrow, so a refusal on the way closes the
     // scope by dropping it.
     let mut finished = fin.body;
-    finished.cuts_wait = decls.cuts_wait;
     let mut body = finished.begin_surgery();
     let mut seam_edges = SeamEdges::default();
     let mut zipped_edges = Vec::new();
@@ -1515,7 +1528,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     } = finish_output(
         &mut body,
         &mut desc,
-        &glued_pairs,
+        (&glued_pairs, decls.wall_cuts),
         (&mut seam_edges, &struts, &cut_roots),
         &recorded,
         band,
@@ -1550,6 +1563,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         contacts,
         &mut seam_edges,
         &mut killed_lineage,
+        decls.wall_cuts,
         band,
         tol,
     )?;
@@ -1740,6 +1754,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     contacts: ContactRecords,
     seam_edges: &mut SeamEdges,
     killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    wall_cuts: WallCuts,
     band: Band,
     tol: Tol,
 ) -> Result<(ContactRecords, Option<Remerge>), BooleanError> {
@@ -1747,7 +1762,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
         return Ok((contacts, None));
     }
     let split_from = crate::lineage::split_records(body);
-    let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
+    let mut merged = body.merge_coplanar_faces_unjoined(wall_cuts, tol)?;
     if merged.groups.is_empty() {
         return Ok((contacts, None));
     }
@@ -3908,7 +3923,7 @@ pub(super) struct OutputStage<T: Real> {
 pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     desc: &mut Descendants,
-    glued: &GluedClasses,
+    (glued, wall_cuts): (&GluedClasses, WallCuts),
     (seam_edges, struts, cuts): (&mut SeamEdges, &[EdgeKey], &super::slit::CutRoots),
     recorded: &BTreeSet<VertexKey>,
     band: Band,
@@ -3982,7 +3997,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     }
     // The closing sweeps the arena, so a glued surface no face held (a
     // dropped copy's) is gone now and offers nothing.
-    let merged = body.merge_coplanar_faces_glued_unjoined(glued.classes(), tol)?;
+    let merged = body.merge_coplanar_faces_glued_unjoined(glued.classes(), wall_cuts, tol)?;
     crate::lineage::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
@@ -7761,6 +7776,8 @@ pub(super) struct Held<'a> {
     /// cite ([`crate::Backing::Decided`]).
     rows: usize,
     records: [&'a OperandRecords; 2],
+    /// Whether the op settled its walls' cuts.
+    wall_cuts: WallCuts,
 }
 
 #[cfg(test)]
@@ -7771,6 +7788,7 @@ impl Held<'static> {
             contacts: Box::leak(Box::default()),
             rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
+            wall_cuts: WallCuts::Settled,
         }
     }
 }
@@ -7786,6 +7804,7 @@ impl<'a> Held<'a> {
             contacts,
             rows: rows.len(),
             records: [&decls.records_a, &decls.records_b],
+            wall_cuts: decls.wall_cuts,
         }
     }
 
@@ -7907,7 +7926,10 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let finished = T::finish(crate::Built::of(body).recording(held.contacts.clone()), tol);
+    let built = crate::Built::of(body)
+        .recording(held.contacts.clone())
+        .with_wall_cuts(held.wall_cuts);
+    let finished = T::finish(built, tol);
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
@@ -9706,7 +9728,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 decls,
                 (&desc, &graft),
             )?;
-            body.cuts_wait = decls.cuts_wait;
             let none = BTreeSet::new();
             let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
             let views = [&KeyView::Direct, &KeyView::Graft(&graft)];
@@ -9733,7 +9754,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             } = finish_output(
                 &mut body,
                 &mut desc,
-                &glued_pairs,
+                (&glued_pairs, decls.wall_cuts),
                 (
                     &mut SeamEdges::default(),
                     &[],
@@ -9774,6 +9795,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 contacts,
                 &mut seam_edges,
                 &mut killed_lineage,
+                decls.wall_cuts,
                 band,
                 tol,
             )?;
@@ -10079,7 +10101,6 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let contacts = &red.contacts;
     let reduction_contacts = contacts.clone();
     let mut body = body;
-    body.cuts_wait = decls.cuts_wait;
     if kind == BooleanResultKind::OperandB && op == BooleanOp::Subtract {
         no_unjoined_coincidence(&body, band)?;
         body = body.revert().map_err(|source| BooleanError::Revert {
@@ -10122,7 +10143,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     } = finish_output(
         &mut body,
         &mut desc,
-        &GluedClasses::none(),
+        (&GluedClasses::none(), decls.wall_cuts),
         (
             &mut SeamEdges::default(),
             &[],

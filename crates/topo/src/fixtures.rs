@@ -213,7 +213,7 @@ fn snapshot_rows_and_next_keys(body: &Body<f64>) -> (Vec<String>, Vec<String>) {
         half_edge_provenance,
         edge_provenance,
         vertex_provenance,
-        cuts_wait: _,
+        wall_cuts: _,
         #[cfg(debug_assertions)]
             surgery: _,
     } = body;

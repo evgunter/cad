@@ -6832,6 +6832,7 @@ impl ValidationError {
                 // "no way through yet", row 2.
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
+                | Merge::CutsWait { .. }
                 | Merge::CapWithNoVertex { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
@@ -13814,7 +13815,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
-        let crate::finish::Built { body, records } = built;
+        let (body, records) = built.into_parts();
         let (sign, facts, handed) = geom_core::k_stats::checking(|| {
             validate_composed(&body, tol)
                 .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
