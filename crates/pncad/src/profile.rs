@@ -74,7 +74,7 @@ pub use ::profile::{
     ChainShape, ClosedLoop, Closer, ContinueTarget, CornerReason, CornerRefusal, CornerWindow,
     Deferral, DirectionBoundBy, EllipseLeg, End, FormLowered, FormTarget, HalfTurnRadius, LegFit,
     LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath, PathError, PathErrorKind,
-    PathLever, PathNoCornerReason, PenAt, PointLeg, Radius, Recourse, Refused, ReplayError,
+    PathLever, PathNoCornerReason, PenAt, PointLeg, Radius, ReadAs, Recourse, Refused, ReplayError,
     ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, SpecForms, Start,
     Step, StepForm, Stretched, Sweep, Takes, TangentArcTarget, Target, TargetKind, TipState,
     TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape, chain_so_far, chain_states,
@@ -94,8 +94,8 @@ pub use ::profile::path::{ArcOnto, ArcOntoStart};
 // the chain it lowers to and what that chain reads as, and its replay
 // doors, plain, recording and guided as a loop's are.
 pub use ::profile::{
-    Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_guided,
-    replay_open_recording,
+    Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_drawn_recording,
+    replay_open_guided, replay_open_recording,
 };
 
 // The data types (nameable, not mintable) and the bulge sugar that
