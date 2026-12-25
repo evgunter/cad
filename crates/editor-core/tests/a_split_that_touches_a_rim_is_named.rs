@@ -202,6 +202,30 @@ fn a_touch_is_inside_the_half_that_holds_the_rim() {
     }
 }
 
+/// **A plane that touches both rims touches each from inside its own half**:
+/// on a slant from the foot to the head opposite, wherever the seam stands.
+/// Where the plane passes a rim's own vertex, the touch is that vertex.
+/// *Breaks if* a half names the other's touch, or none.
+#[test]
+fn a_slant_that_touches_both_rims_is_named_in_both_halves() {
+    let across = 2.0_f64.atan2(1.0);
+    for (rim, foot, head) in [
+        (Rim::Closed(0.0), [0, 0, 1], [1, 0, 0]),
+        (Rim::Closed(PI), [1, 0, 0], [0, 0, 1]),
+        (Rim::Closed(FRAC_PI_2), [1, 0, 0], [1, 0, 0]),
+        (Rim::Closed(1.3), [1, 0, 0], [1, 0, 0]),
+        (Rim::TwoArcs, [0, 0, 1], [0, 0, 1]),
+    ] {
+        for (azimuth, below, above) in [(0.0, foot, head), (PI, head, foot)] {
+            let (doc, split) = touched(rim, [across, azimuth]);
+            let ev = run(&doc, split);
+            let found = [SplitHalf::Below, SplitHalf::Above]
+                .map(|side| on_the_plane(&names(&ev, split, side)));
+            assert_eq!(found, [below, above], "{rim:?} touched at {azimuth}");
+        }
+    }
+}
+
 /// **A touch from outside is two vertices of the other half, tied**: the
 /// plane touches the foot of a boss on a plate and leans over the boss, so
 /// the half above it is pinched there, into the plate on one side of the
