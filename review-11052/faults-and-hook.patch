@@ -1,0 +1,189 @@
+diff --git a/crates/geom-brep/src/props/quad/mod.rs b/crates/geom-brep/src/props/quad/mod.rs
+index 852dd41fb..b9dc0e79a 100644
+--- a/crates/geom-brep/src/props/quad/mod.rs
++++ b/crates/geom-brep/src/props/quad/mod.rs
+@@ -102,6 +102,8 @@ pub use run::{
+     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
+ };
+ pub(super) use run::{AreaRounds, EDGE_INIT_PIECES, Run, face_extent};
++#[doc(hidden)]
++pub use trimmed::review_along;
+ pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
+ 
+ /// Test vocabulary for the lanes' callers in this crate.
+diff --git a/crates/geom-brep/src/props/quad/series.rs b/crates/geom-brep/src/props/quad/series.rs
+index eec0a0b3d..27ff8ac33 100644
+--- a/crates/geom-brep/src/props/quad/series.rs
++++ b/crates/geom-brep/src/props/quad/series.rs
+@@ -29,6 +29,11 @@ use geom_core::interval::{Interval, certified_lo};
+ 
+ use crate::props::bracket::pt;
+ 
++/// REVIEW: the planted fault `k`.
++pub(super) fn rv(k: &str) -> bool {
++    std::env::var("RV_FAULT").is_ok_and(|v| v == k)
++}
++
+ /// The Taylor terms before the remainder's: even, for the mean value step.
+ // work-bound: unspendable — every term is read, and how many panels a span takes turns on how many
+ const ORDER: usize = 16;
+@@ -105,10 +110,13 @@ fn over_the_panel(p: &[Interval], terms: usize) -> Vec<Interval> {
+             let mut choose = 1.0f64;
+             let mut sum = p[i];
+             for (j, a) in p.iter().enumerate().skip(i + 1) {
++                if rv("centre_g") && p.len() > 5 { continue; }
++                if rv("centre_w") && p.len() <= 5 { continue; }
+                 #[allow(clippy::cast_precision_loss)]
+                 {
+                     choose = choose * j as f64 / (j - i) as f64;
+                 }
++                if rv("no_binomial") { choose = 1.0; }
+                 sum = sum + pt(choose) * *a * if (j - i) % 2 == 0 { even } else { odd };
+             }
+             sum
+@@ -151,7 +159,8 @@ fn panel(g: &[Interval], w: &[Interval]) -> Option<(Interval, Interval, f64)> {
+     let of_power = |k: usize| pt(2.0) / pt((k + 1) as f64);
+     let value = (about.iter().enumerate().step_by(2))
+         .fold(Interval::zero(), |sum, (k, q)| sum + *q * of_power(k));
+-    Some((value, over[ORDER] * of_power(ORDER), over[0].mag()))
++    let k = if rv("half_remainder") { pt(0.5) } else if rv("tenth_remainder") { pt(0.1) } else { pt(1.0) };
++    Some((value, k * over[ORDER] * of_power(ORDER), over[0].mag()))
+ }
+ 
+ /// `∫₀¹ G/w³` (module docs), `None` where [`PANELS`] panels do not settle it
+@@ -175,7 +184,7 @@ pub(super) fn integral(g: &Sampled, w: &Sampled) -> Option<Interval> {
+             _ => open.extend([(c + 0.5 * r, 0.5 * r), (c - 0.5 * r, 0.5 * r)]),
+         }
+     }
+-    (total.width() <= LOST * size).then_some(total)
++    (rv("lost_1e-3") && total.width() <= 1e-3 * size || total.width() <= LOST * size).then_some(total)
+ }
+ 
+ #[cfg(test)]
+@@ -269,4 +278,38 @@ mod tests {
+         }
+         assert!(integral(&Sampled::through(vec![Interval::refused()]), &one()).is_none());
+     }
++
++    /// Reviewer's row: **every centre's coefficients lie in the enclosure over
++    /// all centres**, on polynomials of degree 2 to 13. Red where a term above
++    /// the first is dropped or its binomial is not read.
++    #[test]
++    fn the_panels_coefficients_hold_every_centres() {
++        for d in 2..=13u32 {
++            // `P(j/d) = (−1)^j·(1 + j)`, held as its values.
++            let p = Sampled::through(
++                (0..=d).map(|j| pt(f64::from(1 + j) * if j % 2 == 0 { 1.0 } else { -1.0 })).collect(),
++            );
++            let over = over_the_panel(&p.about(0.5, 0.25), 17);
++            for eta in [-1.0, -0.5, 0.5, 1.0] {
++                for (k, (o, q)) in over.iter().zip(p.about(0.5 + 0.25 * eta, 0.25)).enumerate() {
++                    assert!(o.lo() <= q.hi() && q.lo() <= o.hi(), "degree {d}, η {eta}, term {k}");
++                }
++            }
++        }
++    }
++
++    /// Reviewer's row: the closed form over a weight that is no line,
++    /// `∫₀¹ dξ/(1 + a²ξ²)³ = 1/(4(1+a²)²) + 3/(8(1+a²)) + 3·atan(a)/(8a)`, in
++    /// one panel, and the terms' sum alone misses it.
++    #[test]
++    fn a_panels_remainder_holds_a_round_weights_closed_form() {
++        for a in [0.5f64, 1.0, 1.5] {
++            let b = 1.0 + a * a;
++            let want = 2.0 * (0.25 / (b * b) + 0.375 / b + 0.375 * a.atan() / a);
++            let w = Sampled::through(vec![pt(1.0), pt(1.0 + 0.25 * a * a), pt(b)]);
++            let one = Sampled::through(vec![pt(1.0)]);
++            let (value, rest, _) = panel(&one.about(0.5, 0.5), &w.about(0.5, 0.5)).unwrap();
++            assert!(misses(value + rest, want) <= 1e-14, "{a}");
++        }
++    }
+ }
+diff --git a/crates/geom-brep/src/props/quad/trimmed.rs b/crates/geom-brep/src/props/quad/trimmed.rs
+index 35a2826f8..f37f4d92f 100644
+--- a/crates/geom-brep/src/props/quad/trimmed.rs
++++ b/crates/geom-brep/src/props/quad/trimmed.rs
+@@ -1710,7 +1710,7 @@ impl Chord {
+     /// Whether the chord is the line `v = v₀` itself: both its ends exactly
+     /// there. An end off it by any rounding is another chord.
+     fn stands_on(&self, v0: f64) -> bool {
+-        self.a.1 == v0 && self.b.1 == v0
++        self.a.1 == v0 && self.b.1 == v0 || series::rv("one_end_lowest") && (self.a.1 == v0 || self.b.1 == v0)
+     }
+ 
+     fn ell(&self, u: Interval) -> Interval {
+@@ -2130,7 +2130,7 @@ impl OuterRule<'_> {
+         // How far apart `a` and `b` are, where that is a rounding.
+         let still = |a: f64, b: f64, (lo, hi): (f64, f64)| {
+             let apart = (pt(b) - pt(a)).mag();
+-            (apart <= ROUNDED * (hi - lo)).then_some(apart)
++            (apart <= if series::rv("still_1e-13") { 1e-13 } else { ROUNDED } * (hi - lo)).then_some(apart)
+         };
+         let most = |u: ParamRange, v: ParamRange| f.f(Collapse::Over(u), Collapse::Over(v)).mag();
+         if let Some(du) = still(chord.a.0, chord.b.0, kv_u.domain()) {
+@@ -2138,7 +2138,7 @@ impl OuterRule<'_> {
+             let column = ParamRange::spanning(v_lo, top)?;
+             let across = ParamRange::spanning(chord.a.0, chord.b.0)?;
+             let height = certified_hi(pt(top) - pt(v_lo));
+-            let bound = widen(Interval::zero(), du * height * most(across, column));
++            let bound = widen(Interval::zero(), du * height * most(across, column) * if series::rv("side_tenth") { 0.1 } else { 1.0 });
+             return bound.is_certified().then_some(bound);
+         }
+         let rise = still(v, end, (v_lo, v_hi))?;
+@@ -2146,7 +2146,7 @@ impl OuterRule<'_> {
+         let (poly, quotient) = match self {
+             Self::Exact(..) => return None,
+             Self::Composite(f) => (&**f, None),
+-            Self::Rational(f) if f.q.exact_v => (&f.homogeneous, Some(f)),
++            Self::Rational(f) if f.q.exact_v || series::rv("any_weights") => (&f.homogeneous, Some(f)),
+             Self::Rational(_) => return None,
+         };
+         let nc = exact_inner(kv_v.degree())?;
+@@ -2182,7 +2182,7 @@ impl OuterRule<'_> {
+                 |f| sampled(kv_u.degree(), &|u| f.q.weight(u, Collapse::At(f.v0))),
+             );
+             total = total + scale * series::integral(&g, &w)?;
+-            if rise > 0.0 {
++            if rise > 0.0 && !(series::rv("sliver_first_span") && p != chord.a.0.min(chord.b.0)) {
+                 let most = most(ParamRange::new(p, q)?, sliver);
+                 total = widen(total, certified_hi(scale) * rise * most);
+             }
+@@ -2246,7 +2246,7 @@ impl Along {
+                 } else if !chord.stands_on(dv.0) {
+                     // `3p_u − 1` columns of `f` at a point a span, where a piece
+                     // reads one, one over its box of `f_uu`, and the slopes.
+-                    out.pieces += knots.0.degree() * (chord.spans(knots.0).len() - 1);
++                    if !series::rv("uncharged") { out.pieces += knots.0.degree() * (chord.spans(knots.0).len() - 1); }
+                 }
+             }
+             out.read.push(read);
+@@ -2260,6 +2260,20 @@ impl Along {
+     }
+ }
+ 
++/// REVIEW HOOK: each straight chord's own reading, and the work charged.
++#[doc(hidden)]
++pub fn review_along(net: &PatchNet<'_>, chords: &[TrimChord]) -> (Vec<Option<Interval>>, usize) {
++    let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
++    let (tb_u, tb_v) = trim_box(chords);
++    let chart = Chart::of(net, tb_u, tb_v).unwrap();
++    let rule = match &chart {
++        Chart::Rational(q) => OuterRule::Rational(Box::new(q.integrand())),
++        Chart::Polynomial(c) => OuterRule::Composite(Box::new(c.integrand())),
++    };
++    let along = Along::of_trim(&rule, (kv_u, kv_v), chords);
++    (along.read, along.pieces)
++}
++
+ /// What [`chord_polygon_flux`] answers.
+ struct ChordFlux {
+     /// The polygon's flux, the composite rule's column pads included.
+@@ -2346,7 +2360,7 @@ fn chord_polygon_flux(
+             continue;
+         }
+         if let Some(read) = along.of(c) {
+-            total = total + chord.oriented(read);
++            total = total + if series::rv("unoriented") { read } else { chord.oriented(read) };
+             continue;
+         }
+         let Some(cut) = chord.cuts(&ubreaks, &vbreaks, pieces(c), rule.crossing_cut()) else {

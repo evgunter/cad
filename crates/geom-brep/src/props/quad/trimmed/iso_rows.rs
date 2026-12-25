@@ -270,3 +270,22 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
     let chord = Chord::between((0.1, 0.6), (0.9, 0.6)).unwrap();
     assert!(rule.along((ku, kv), &chord).is_none());
 }
+
+/// Reviewer's row, RED on the PR: **a reading that no round replaces is no
+/// wider than the round it stands in for.** On a degree-4 wall the series'
+/// answer is about five times wider than the midpoint rule at 2048 pieces
+/// (round 8), and the lane then stops at its floor, so a finer ask is not met.
+#[test]
+#[ignore = "slow in debug; cargo test --release -p geom-brep --lib a_reading_is_no_wider -- --ignored"]
+fn a_reading_is_no_wider_than_the_round_it_replaces() {
+    let wall = Wall::of((4, 2), [&[], &[]], |_| 1.0);
+    let chord = [[(0.1, 0.8), (0.9, 0.8)]];
+    let (along, rounds) = (wall.flux(&chord, 1, false), wall.flux(&chord, 2048, true));
+    assert_eq!(along.left, 0);
+    assert!(
+        along.flux.width() <= rounds.flux.width(),
+        "{:e} against {:e}",
+        along.flux.width(),
+        rounds.flux.width()
+    );
+}

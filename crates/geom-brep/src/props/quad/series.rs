@@ -269,4 +269,38 @@ mod tests {
         }
         assert!(integral(&Sampled::through(vec![Interval::refused()]), &one()).is_none());
     }
+
+    /// Reviewer's row: **every centre's coefficients lie in the enclosure over
+    /// all centres**, on polynomials of degree 2 to 13. Red where a term above
+    /// the first is dropped or its binomial is not read.
+    #[test]
+    fn the_panels_coefficients_hold_every_centres() {
+        for d in 2..=13u32 {
+            // `P(j/d) = (−1)^j·(1 + j)`, held as its values.
+            let p = Sampled::through(
+                (0..=d).map(|j| pt(f64::from(1 + j) * if j % 2 == 0 { 1.0 } else { -1.0 })).collect(),
+            );
+            let over = over_the_panel(&p.about(0.5, 0.25), 17);
+            for eta in [-1.0, -0.5, 0.5, 1.0] {
+                for (k, (o, q)) in over.iter().zip(p.about(0.5 + 0.25 * eta, 0.25)).enumerate() {
+                    assert!(o.lo() <= q.hi() && q.lo() <= o.hi(), "degree {d}, η {eta}, term {k}");
+                }
+            }
+        }
+    }
+
+    /// Reviewer's row: the closed form over a weight that is no line,
+    /// `∫₀¹ dξ/(1 + a²ξ²)³ = 1/(4(1+a²)²) + 3/(8(1+a²)) + 3·atan(a)/(8a)`, in
+    /// one panel, and the terms' sum alone misses it.
+    #[test]
+    fn a_panels_remainder_holds_a_round_weights_closed_form() {
+        for a in [0.5f64, 1.0, 1.5] {
+            let b = 1.0 + a * a;
+            let want = 2.0 * (0.25 / (b * b) + 0.375 / b + 0.375 * a.atan() / a);
+            let w = Sampled::through(vec![pt(1.0), pt(1.0 + 0.25 * a * a), pt(b)]);
+            let one = Sampled::through(vec![pt(1.0)]);
+            let (value, rest, _) = panel(&one.about(0.5, 0.5), &w.about(0.5, 0.5)).unwrap();
+            assert!(misses(value + rest, want) <= 1e-14, "{a}");
+        }
+    }
 }
