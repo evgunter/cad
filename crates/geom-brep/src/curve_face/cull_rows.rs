@@ -12,7 +12,7 @@ use core::f64::consts::TAU;
 use geom::Curve3;
 use geom_core::{Band, Point3, Real, Tol, Vec3};
 
-use super::pose::{Pose, culled, pose};
+use super::pose::{Pose, pose, shown_clear};
 use crate::curve_face::conic_oracle::exact::truth;
 use crate::curve_face::conic_oracle::{ellipse, unit};
 use crate::curve_pair::Span;
@@ -118,7 +118,7 @@ fn the_cull_never_decides_apart_where_the_conic_meets_the_band() {
         let Some(conic) = carrier.conic() else {
             unreachable!("an ellipse is a conic")
         };
-        if !culled(&span, conic, &s, b) {
+        if !shown_clear(&span, conic, &s, b) {
             continue;
         }
         culls[case % 4] += 1;
@@ -256,7 +256,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
         .conic()
         .unwrap_or_else(|| unreachable!("a circle is a conic"));
     assert!(
-        culled(&span, conic, &sphere, b),
+        shown_clear(&span, conic, &sphere, b),
         "clear by {g:e}: the cull decides"
     );
     let ulp = f64::EPSILON * far;
@@ -273,7 +273,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
             .conic()
             .unwrap_or_else(|| unreachable!("a circle is a conic"));
         assert!(
-            !culled(&span, conic, &sphere, b),
+            !shown_clear(&span, conic, &sphere, b),
             "crossing by {depth:e}: culled"
         );
     }
@@ -374,7 +374,7 @@ fn a_large_circle_grazing_a_wall_within_the_escalation_is_not_culled() {
             .conic()
             .unwrap_or_else(|| unreachable!("a circle is a conic"));
         assert!(
-            !culled(&span, conic, &wall, b),
+            !shown_clear(&span, conic, &wall, b),
             "radius {radius}, clear by {:e} inside Kε: culled",
             t.residual_depth
         );
@@ -474,7 +474,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
         let conic = circle
             .conic()
             .unwrap_or_else(|| unreachable!("a circle is a conic"));
-        if !culled(&span, conic, &s, b) {
+        if !shown_clear(&span, conic, &s, b) {
             kept[case % 4] += 1;
             continue;
         }

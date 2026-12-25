@@ -445,7 +445,7 @@ pub(super) fn posed<T: ScalarLanes>(
         Door::ConicQuadric | Door::ConicTorus if way.implemented => span.carrier().conic(),
         _ => None,
     };
-    let Some(clear) = conic.and_then(|conic| clearance(span, conic, surface, band)) else {
+    let Some(clear) = conic.and_then(|conic| culled(span, conic, surface, band)) else {
         return (arm(span, surface, way, band), Cull(None));
     };
     if clear.shows_positive() {
@@ -467,7 +467,7 @@ pub(super) fn posed<T: ScalarLanes>(
     (read, Cull(Some(clear)))
 }
 
-/// **The ball cull where it did not show the conic clear** ([`clearance`]):
+/// **The ball cull where it did not show the conic clear** ([`culled`]):
 /// off the record until the answer behind it is known ([`Cull::settle`]).
 /// `None` where nothing was read, or nothing is left to settle.
 #[must_use = "a cull that did not show may be what a member answered by"]
@@ -593,7 +593,7 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 /// ulp of 3.46 km is 4.5e-13 m), 7.3e-12 m, against `Kε` = 1e-11 m at
 /// `ε` = 1e-12, the least `ε` the kernel runs. So the true bound stands
 /// past `2Kε − 7.3e-12 > Kε`, and the conic past `Kε`.
-pub(super) fn clearance<T: Decide>(
+pub(super) fn culled<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn Conic<T>,
     surface: &geom::Surface<T>,
@@ -648,15 +648,15 @@ pub(super) fn clearance<T: Decide>(
     ))
 }
 
-/// Whether the ball cull shows `span` clear of `surface` ([`clearance`]).
+/// Whether the ball cull shows `span` clear of `surface` ([`culled`]).
 #[cfg(test)]
-pub(super) fn culled<T: Decide>(
+pub(super) fn shown_clear<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn Conic<T>,
     surface: &geom::Surface<T>,
     band: Band,
 ) -> bool {
-    clearance(span, conic, surface, band).is_some_and(|clear| clear.shows_positive())
+    culled(span, conic, surface, band).is_some_and(|clear| clear.shows_positive())
 }
 
 // ------------------------------------------------------------- shared
