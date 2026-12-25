@@ -2583,7 +2583,13 @@ pub(super) fn place_past<T: Decide>(
         match placed {
             Ok(RootPlace::Inside) => inside.push((t, OnSpan::Inside, carrier.eval(t), index, t)),
             Ok(RootPlace::End(end)) => {
-                inside.push((t, OnSpan::End(end), carrier.eval(t), index, t));
+                // Ordered at its end: on a whole turn the root's own copy may
+                // stand beside the other, which is the same point.
+                let at = match end {
+                    SpanEnd::Start => t0,
+                    SpanEnd::Stop => t1,
+                };
+                inside.push((on_copy(t, at), OnSpan::End(end), carrier.eval(t), index, t));
             }
             Ok(RootPlace::Joined(joins)) => {
                 for (end, run) in joins.ends() {

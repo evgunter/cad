@@ -1581,6 +1581,15 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
         held.reverse();
     }
     let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    // A closed edge's ends are one point, and its meeting there is held at one
+    // of them: it is the other's too. The stretch starts at the end itself, and
+    // the meeting still bounds it, a turn on.
+    let at_the_seam = !held.iter().any(|&(_, _, own)| own)
+        && meetings.iter().any(|m| m.on_span.end().is_some())
+        && {
+            let point = |t| span.carrier().value_view().eval(t);
+            crate::curve_pair::ringed_by([point(other)], point(end), band)
+        };
     // The stretch: past the end's own meeting, to the next one.
     let start = held
         .iter()
@@ -1599,6 +1608,7 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
     let mut over = None;
     let mut start = start;
     if let Some(why) = refused
+        && !at_the_seam
         && !held.iter().any(|&(_, _, own)| own)
     {
         let touch = matches!(
@@ -1634,7 +1644,7 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
         }
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
-    let met = held.iter().any(|&(_, _, own)| own) || refused.is_some();
+    let met = at_the_seam || held.iter().any(|&(_, _, own)| own) || refused.is_some();
     let next = held
         .iter()
         .filter(|(_, _, own)| !*own)

@@ -112,6 +112,36 @@ fn an_answer_beside_a_touch_leaves_nothing_of_the_walk() {
     hold::<Interval>("Interval");
 }
 
+/// **A closed edge leaves its vertex both ways, each to its own side.** The arc's
+/// whole turn, started at either of its two crossings of a wall of radius 1.1:
+/// outside the wall one way and inside it the other. One meeting stands at the
+/// vertex, held at one end, and it is the other's too. Red where the departure
+/// from the end that does not hold it reads the turn's middle, and where the
+/// meeting is ordered by the copy of its root beside the other end.
+#[test]
+fn a_closed_edge_leaves_its_vertex_to_both_sides() {
+    fn hold<T: crate::ScalarLanes>(d: T, what: &str) {
+        let half = 0.8f64.acos();
+        for (from, sides) in [
+            (FRAC_PI_3 - half, (Leaves::Below, Leaves::Above)),
+            (FRAC_PI_3 + half, (Leaves::Above, Leaves::Below)),
+        ] {
+            let read = |end| {
+                let span = (from, from + TAU);
+                of_flare(d, span, |span, wall| {
+                    departure(super::CrossRead::Apart, span, end, wall, band())
+                })
+            };
+            let (start, _) = read(SpanEnd::Start);
+            let (stop, _) = read(SpanEnd::Stop);
+            let got = (start.unwrap(), stop.unwrap());
+            assert_eq!(got, sides, "{what}, from {from}");
+        }
+    }
+    hold(0.1, "f64");
+    hold(Interval::from_bounds(0.1, 0.1), "Interval");
+}
+
 /// **A refusal on the window leaves what the walk went without**, one reading
 /// for its one window. The same span read whole: the touch is on it. Red where
 /// a refusal drops its window's readings, and where each cut tried is its own.
