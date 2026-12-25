@@ -303,7 +303,7 @@ fn az_plain_interval_refuses_or_encloses() {
             .expect("interval mass properties")
             .met()
             .expect("the pinned resolution is met")
-            .volume;
+            .volume_bracket();
             assert!(
                 v.lo() <= ORACLE_PLAIN && ORACLE_PLAIN <= v.hi(),
                 "interval volume enclosure [{}, {}] excludes the oracle {ORACLE_PLAIN}",

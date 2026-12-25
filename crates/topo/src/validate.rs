@@ -193,7 +193,7 @@
 //! check 7.** [`validate_geometric_structural`] runs the whole battery at
 //! every scalar with a bracket and makes check 7 where every door makes
 //! it (`plus_v_by_sign`), measured with no lane — the closed form, which
-//! computes a signed volume at any scalar with a zero pad and refuses
+//! computes a signed volume at any scalar, or refuses
 //! typed ([`ValidationError::VolumeUncomputable`]) on a face that needed
 //! the quadrature — and its sign certified through the scalar's own
 //! interval re-derivation, as at every door. So an inverted planar body is refused `NegativeVolume` by
@@ -580,7 +580,7 @@ pub(crate) fn resolved_as<N: geom_core::decision::Names, T: Decide>(
 /// refusal ([`geom_core::k_stats::decide_reported`]).
 pub(crate) fn decide_reported<N: geom_core::decision::Names, T: Decide>(
     name: N,
-    margin: Margin<T>,
+    margin: Margin<T, impl geom_core::MarginTerms>,
     band: Band,
 ) -> Result<geom_core::Decided, N::Escalation> {
     geom_core::k_stats::decide_reported(name, margin, band)
@@ -2136,7 +2136,7 @@ pub enum ValidationError {
     /// face ([`crate::surface_boundary::surface_cycles`]) lies off the
     /// face's side of another, read at a vertex of the first by the face's
     /// point-in-face door with its boundary cut to the second cycle alone
-    /// ([`crate::contain::cycle_side`]). A ring outside its outer loop, a
+    /// ([`crate::contain::CycleSides`]). A ring outside its outer loop, a
     /// ring inside another ring and an outer loop inside a ring are each
     /// one. A planar face's ring outside its outer loop is
     /// [`Self::RingOutsideOuter`], and one inside another ring
@@ -4082,9 +4082,6 @@ pub(crate) fn classify_certify(
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
-        CertifyError::StatedImageUnsettled => {
-            geom_core::undecided!("whether the chart image it states follows it")
-        }
         CertifyError::PendingSurface { .. } => geom_brep::PENDING_SURFACE,
         CertifyError::ChartImageUnavailable { .. }
         | CertifyError::UnresolvedSurface { .. }
@@ -4315,7 +4312,6 @@ pub(crate) fn classify_certify(
             | CertifyError::SessionBoxUncovered { .. }
             | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
-            | CertifyError::StatedImageUnsettled
             | CertifyError::ImageSpent { .. }
             | CertifyError::NoGeneralLane { .. }
             | CertifyError::Incidence(_)
@@ -6882,7 +6878,6 @@ fn shell_role_standing(error: &crate::props::ShellClassifyError) -> Standing {
         S::Escalated { .. }
         | S::RayInBand { .. }
         | S::ZeroVolume { .. }
-        | S::Straddles { .. }
         | S::SignUnresolved { .. } => error.end().map_or(Err(Aborts), |end| end.standing(rest)),
     }
 }
@@ -7783,7 +7778,7 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 /// rounds that were not already run.
 ///
 /// **THE value, not a second one.** That continuation is bit-identical
-/// in all four fields to [`crate::mass_properties`] on the same body
+/// in every reported number to [`crate::mass_properties`] on the same body
 /// at the same `tol`, and that is a fact about identity rather than
 /// about agreement: this door's certified quadrature and the
 /// measurement door's lane quadrature are the same computation for
@@ -7796,7 +7791,7 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 ///
 /// **What is evidence for that, and at which scalar.** At `f64` the
 /// identity is measured on real rational-walled bodies —
-/// `sweep`'s `tcost_k3_certificate` compares all four fields as raw
+/// `sweep`'s `tcost_k3_certificate` compares all four reported numbers as raw
 /// bits, and `sign_walk_plus_v` does it over a roster whose
 /// schedules run past round 0, where the gate and the continuation
 /// genuinely split the rounds between them. At the other certifying
@@ -10186,13 +10181,12 @@ pub(crate) fn tier3_local_checks_marked<
             .zip(&corners)
             .map(|((edges, _), corners)| FaceLoop { edges, corners })
             .collect();
-        let Ok(cycles) = crate::surface_boundary::surface_cycles(body, face_key) else {
+        if crate::surface_boundary::surface_cycles(body, face_key).is_err() {
             // A rotation that does not close: tier 1 refuses it, and a
             // sheet's apex is not shown clear of it.
             sheet_unshown(face_key, &mut errors);
             continue;
-        };
-        let every: Vec<usize> = (0..cycles.len()).collect();
+        }
         for (point, x) in points {
             let face = face_key;
             let sheet_apex = matches!(
@@ -10217,7 +10211,10 @@ pub(crate) fn tier3_local_checks_marked<
                     }
                 }
                 Ok(Some(_)) => {}
-                Ok(None) => match crate::one_region::door_side(body, face, &every, x, band) {
+                Ok(None) => match crate::one_region::door_region(body, face)
+                    .map_or(Ok(None), |mut door| {
+                        crate::one_region::door_side(&mut door, x, band)
+                    }) {
                     Ok(Some(true)) => {
                         errors.push(ValidationError::ChartSingularityNotAVertex {
                             face,
@@ -16839,10 +16836,7 @@ mod tests {
                     check: PcurveCheck::Envelope,
                     sample: 0,
                 }),
-                format!(
-                    "the check's certified bound on how far the stored boundary strays from the \
-                     face exceeds the tolerance. {KERNEL_LIMIT_RECOURSE}"
-                ),
+                format!("the stored boundary does not match the face. {DEFECT}"),
             ),
             (
                 "pcurve envelope term, definite",
@@ -16850,10 +16844,7 @@ mod tests {
                     check: PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::Radius),
                     sample: 0,
                 }),
-                format!(
-                    "the check's certified bound on how far the stored boundary strays from the \
-                     face exceeds the tolerance. {KERNEL_LIMIT_RECOURSE}"
-                ),
+                format!("the stored boundary does not match the face. {DEFECT}"),
             ),
             (
                 "pcurve fitted hull sup, definite",

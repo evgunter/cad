@@ -134,7 +134,6 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             winding: ArcSweep::Ccw,
             target,
         },
-        Verb::TangentArcTo => Step::TangentArcTo(target),
         Verb::ArcOnto => Step::ArcOnto(target),
         Verb::Fillet => Step::Fillet { radius: 0.001 },
         Verb::FilletArc => Step::FilletArc {
@@ -798,7 +797,6 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         ProgramStep::LineTo(target)
         | ProgramStep::ContinueTo(target)
         | ProgramStep::EllipseTo { target, .. }
-        | ProgramStep::TangentArcTo(target)
         | ProgramStep::ArcOnto(target) => vec![target],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
@@ -3395,25 +3393,11 @@ pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
 }
 
 /// **A verb on hover**: what it does ([`Verb::meaning_as`]), then which
-/// tips it follows ([`verb_follows`]) — one line each, the same
-/// lines wherever a verb is offered. A path's tangent arc says between
-/// them what an edit of an earlier leg does to it.
+/// tips it follows ([`verb_follows`]) — one line each, the same two
+/// lines wherever a verb is offered.
 pub fn verb_hover(verb: Verb, read: ReadAs) -> String {
-    let moves = match (verb, read) {
-        (Verb::TangentArcTo, ReadAs::Path) => Some(TANGENT_ARC_STAYS.to_owned()),
-        _ => None,
-    };
-    [Some(verb.meaning_as(read)), moves, Some(verb_follows(verb))]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("\n")
+    format!("{}\n{}", verb.meaning_as(read), verb_follows(verb))
 }
-
-/// What a tangent arc's end being a point of its own means in a path,
-/// whose other steps go along with an earlier leg.
-const TANGENT_ARC_STAYS: &str = "Its end stays where it is when an earlier leg moves, so its \
-     bend changes. \"Add bend\" makes one that keeps its radius and its turn.";
 
 /// **A verb the tip refuses, on hover**: the refusal
 /// ([`not_here`]), then the verb's own two lines
@@ -3532,7 +3516,6 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::LineTo(_)
         | Step::ContinueTo(_)
         | Step::EllipseTo { .. }
-        | Step::TangentArcTo(_)
         | Step::ArcOnto(_)
         | Step::Fillet { .. }
         | Step::FarEndTo(_)
@@ -3558,12 +3541,9 @@ enum LegPlace {
 /// arrival's roles, which `fillet corner onto arc` uses for its one leg.
 fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
     match verb {
-        Verb::LineTo
-        | Verb::ContinueTo
-        | Verb::ArcTo
-        | Verb::EllipseTo
-        | Verb::TangentArcTo
-        | Verb::ArcOnto => &[(LegPlace::Ends, false)],
+        Verb::LineTo | Verb::ContinueTo | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => {
+            &[(LegPlace::Ends, false)]
+        }
         Verb::FilletArc => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
@@ -3712,9 +3692,7 @@ fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
 /// The legs a step draws to an end it writes, in its own order.
 fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
     match *step {
-        Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
-            [Some(Leg::To(at)), None]
-        }
+        Step::LineTo(at) | Step::ContinueTo(at) | Step::ArcOnto(at) => [Some(Leg::To(at)), None],
         Step::EllipseTo {
             winding, target, ..
         } => [Some(Leg::Ellipse(winding, target)), None],
@@ -3802,7 +3780,6 @@ impl<'a> Shared<'a> {
             | Step::Line(_)
             | Step::LineTo(_)
             | Step::ContinueTo(_)
-            | Step::TangentArcTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
             | Step::FarEndTo(_)
@@ -3850,7 +3827,6 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         Step::LineTo(at)
         | Step::ContinueTo(at)
         | Step::EllipseTo { target: at, .. }
-        | Step::TangentArcTo(at)
         | Step::ArcOnto(at) => to(at),
         Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
             arc(0, spec);
@@ -4403,10 +4379,14 @@ impl Site {
                 side,
                 len: grid.size(PATH_BEND * FRAC_PI_2),
             }),
-            Step::TangentArcTo(Target::Point(_)) => {
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(_),
+            }) => {
                 let ([x, y], [dx, dy]) = (self.pen?, self.heading?);
                 let end = [x + PATH_BEND * (dx - dy), y + PATH_BEND * (dy + dx)];
-                Step::TangentArcTo(Target::Point(self.landing(grid, end)))
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(self.landing(grid, end)),
+                })
             }
             _ => return None,
         })
@@ -4525,10 +4505,7 @@ impl Site {
                 };
             }
             Step::Line(len) => *len = size,
-            Step::LineTo(at)
-            | Step::ContinueTo(at)
-            | Step::TangentArcTo(at)
-            | Step::ArcOnto(at) => {
+            Step::LineTo(at) | Step::ContinueTo(at) | Step::ArcOnto(at) => {
                 point(0, at);
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
@@ -5652,7 +5629,6 @@ mod tests {
         let ends = |step: &Step<f64>| super::legs(step).map(|leg| leg.and_then(super::Leg::end));
         for (was, verb) in [
             (Step::LineTo(end), Verb::ContinueTo),
-            (Step::LineTo(end), Verb::TangentArcTo),
             (Step::LineTo(end), Verb::ArcTo),
             (Step::LineTo(end), Verb::ArcFillet),
             (Step::LineTo(end), Verb::FilletArc),
@@ -6249,8 +6225,8 @@ mod tests {
 
     /// **A slot closing on an undeclared tangent seam is refused there,
     /// and one whose seam is declared closes with its closing arc drawn
-    /// as an arc**: `tangent_arc_to(Start)` at a tangent seam draws the
-    /// prefix; `tangent_arc_to(StartArriving)` closes, the closing cap
+    /// as an arc**: `arc_to(End { p: Start })` at a tangent seam draws the
+    /// prefix; the same arc to `StartArriving` closes, the closing cap
     /// reaching x = 15 mm.
     #[test]
     fn a_slot_closes_with_its_arc_only_where_its_seam_is_declared() {
@@ -6260,10 +6236,14 @@ mod tests {
             Step::At(p(0.020, 0.015)),
             Step::LineTo(pt(0.040, 0.015)),
             Step::Tangent,
-            Step::TangentArcTo(pt(0.040, 0.025)),
+            Step::ArcTo(ArcData::End {
+                target: pt(0.040, 0.025),
+            }),
             Step::Line(0.020),
             Step::Tangent,
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
         ];
         let span = |loops: Vec<Vec<Step<f64>>>| {
             previewed(loops).map(|drawn| {
@@ -6277,7 +6257,9 @@ mod tests {
             })
         };
         let mut declared = typed.clone();
-        declared[6] = Step::TangentArcTo(Target::StartArriving);
+        declared[6] = Step::ArcTo(ArcData::End {
+            target: Target::StartArriving,
+        });
         let typed = span(vec![typed]).expect("the typed slot previews");
         assert!(
             typed.2.starts_with("Refused"),
