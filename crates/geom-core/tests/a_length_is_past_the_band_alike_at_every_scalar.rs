@@ -6,7 +6,7 @@
 
 use geom_core::k_stats::{BandSide, Bracket, decide, decide_past, decide_past_between};
 use geom_core::sym::{ParamSymbol, with_session};
-use geom_core::{Band, Dual, Interval, Margin, MarginDiag, Real, Sign, Sym, Tol};
+use geom_core::{Band, Dual, Held, Interval, Margin, MarginDiag, Real, Sign, Sym, Tol};
 
 geom_core::decisions! {
     /// What this file's rows decide.
@@ -186,7 +186,8 @@ fn a_length_between_two_bounds_is_placed_by_the_one_that_shows_it() {
                     let read = decide_past_between(
                         Asked::Length,
                         Interval::from_bounds(lo, loose),
-                        Margin::of(Interval::from_bounds(least, hi)).upper_bound(),
+                        Margin::held(Held::bound_read(Interval::from_bounds(least, hi)))
+                            .upper_bound(),
                         band,
                     );
                     let left = frame.finish();
@@ -201,7 +202,7 @@ fn a_length_between_two_bounds_is_placed_by_the_one_that_shows_it() {
                 }
             }
             if lo <= loose {
-                let upper = Margin::of(loose).upper_bound();
+                let upper = Margin::held(Held::bound_read(loose)).upper_bound();
                 let point = decide_past_between(Asked::Length, lo, upper, band);
                 let want = if loose < k {
                     Some(false)
@@ -212,7 +213,7 @@ fn a_length_between_two_bounds_is_placed_by_the_one_that_shows_it() {
             }
         }
     }
-    let upper = |x: f64| Margin::of(x).upper_bound();
+    let upper = |x: f64| Margin::held(Held::bound_read(x)).upper_bound();
     let poisoned = decide_past_between(Asked::Length, f64::NAN, upper(0.5 * z), band);
     assert_eq!(says(poisoned), Some(false), "a floor that says nothing");
     let poisoned = decide_past_between(Asked::Length, 2.0 * k, upper(f64::NAN), band);
