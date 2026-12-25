@@ -4471,6 +4471,7 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
         Ok(sign) => return Ok(Ok(sign)),
         Err(unanswered) => unanswered,
     };
+    // reader_door: door — the closing chord's own reading refuses, where no aim answers
     match unanswered.into_attempts().into_iter().next() {
         Some((_, Some(diag))) => Ok(Err(diag)),
         _ => Err(JoinError::SectionInvariant {
