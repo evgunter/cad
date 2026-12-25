@@ -33,6 +33,7 @@ Over the fast sets of `topo`, `sweep`, `editor-core` and `step-import`: every pa
 
 ## Rows
 
+- **Two poses that PR 11106 leaves to you** (`review_rest_sunk` on `scalar/review-a-rest-whose-area`): a round post on a stair's tread, let 0.2 or 0.01 into the riser, and one only tangent to it, every touch named and recorded. After PR 11106 both end in four `MayOverlap` with nothing left to record. Main says `TouchInterference` of the sunk one, and that decided answer comes back with your reading of the post's wall against the riser. The tangent one is a sound body: it ends clean, or names a contact that can be recorded.
 - The row's two bodies, the sunk lying cylinder, and a post that touches at a corner and again at an interior tangency. Each with nothing recorded, with what the census asks for recorded and asked again until it names no more, and with the pair: never `Ok`. In both orders of the solids, and turned out of the axes.
 - Sound ones beside them that stay `Ok` with their records: a round post and a tube of arcs on a slab, a cone, a dome cut flat, a torus segment, a lofted post, a block with rounded corners, a post at the slab's rim.
 - A dip below the plane by 1e-6, by a few ε, and by less than ε, at ε 1e-9, 1e-6 and 1.37e-12.
