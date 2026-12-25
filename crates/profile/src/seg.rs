@@ -2276,6 +2276,13 @@ pub(crate) fn reach<T: Real>(p: Point2<T>) -> T {
     Vec2::from_array(p.to_array()).norm_inf()
 }
 
+/// The scale of the numbers a circle is made of, its centre's coordinates
+/// and its radius: what a reading that passes through them rounds at. A
+/// scale of rounding, and no region the circle lies in.
+fn circle_scale<T: Real>(arc: &Arc2<T>) -> T {
+    reach(arc.centre) + arc.radius
+}
+
 /// The kind of an isolated contact between two segments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CKind {
@@ -2895,7 +2902,7 @@ fn arc_clear_of_carrier<T: Decide>(
     // `foot` is made from the line's start, at the centre's height.
     let from_start = (g.arc.centre - line.a).norm() + reach(line.a);
     let past = |sense: T, q: Point2<T>| {
-        let made = (q - line.a).norm() + reach(line.a) + reach(g.arc.centre) + g.arc.radius;
+        let made = (q - line.a).norm() + reach(line.a) + circle_scale(&g.arc);
         // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let side = line.chord_line().side(q) * sense - geom_core::rounding_charge(made);
         shows(Gate::ChordSide, side, Sign::Positive, band)
@@ -2939,7 +2946,7 @@ fn span_excludes<T: Decide>(
         return false;
     };
     let quarter = g.arc.sweep * T::from_f64(0.25);
-    let arcs = reach(g.arc.centre) + reach(arc.a) + reach(arc.b) + g.arc.radius * T::from_f64(5.0);
+    let arcs = circle_scale(&g.arc) + reach(arc.a) + reach(arc.b) + g.arc.radius * T::from_f64(4.0);
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let noise = geom_core::rounding_charge(arcs / quarter.cos() + reach(q) + made);
     shows(
@@ -3000,7 +3007,7 @@ fn end_clear_of_circle<T: Decide>(
     outside: bool,
     band: Band,
 ) -> bool {
-    let made = (q - g.arc.centre).norm() + own + reach(g.arc.centre) + g.arc.radius;
+    let made = (q - g.arc.centre).norm() + own + circle_scale(&g.arc);
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let noise = geom_core::rounding_charge(made);
     let off = g.arc.off_carrier(q);
@@ -3033,7 +3040,7 @@ fn arc_clear_of_circle<T: Decide>(
     other: &ArcGeom<T>,
     band: Band,
 ) -> bool {
-    let own = reach(g.arc.centre) + g.arc.radius;
+    let own = circle_scale(&g.arc);
     let ends = |outside: bool| {
         [arc.a, arc.b]
             .into_iter()
