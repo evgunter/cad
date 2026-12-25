@@ -63,7 +63,7 @@ use crate::decision::{Decision, Escalation, Names};
 use crate::descent::Capped;
 use crate::k_stats::{
     Answered, AttemptEnd, Detached, Magnitude, ask, decide_magnitude_reported, decide_reported,
-    detached, note_unsettled, splice, splice_superseded,
+    detached, note_unsettled, splice, splice_superseded, unanswered,
 };
 use crate::predicate::{Decided, Indeterminate};
 use crate::{Band, Decide, Margin, MarginDiag, Sign};
@@ -884,6 +884,13 @@ impl<E> Held<E> {
         answer
     }
 
+    /// Whether some rung was kept with nothing left undecided on its record.
+    fn kept_on_no_margin(&self) -> bool {
+        self.runs
+            .iter()
+            .any(|(run, kept)| *kept && run.recorded().escalations.is_empty())
+    }
+
     /// Whether every member of a box leaves every kept rung undecided too
     /// ([`climb_agreeing`]): each reading a rung left undecided is in band
     /// throughout, and at a scalar that encloses, a rung kept on no margin
@@ -945,7 +952,9 @@ pub struct Disagree<A> {
 /// on the box there but a poisoned margin, which refuses. A rung kept on no
 /// margin (a limit, a reading that did not settle) shows nothing of the
 /// members, so over an enclosing scalar `T` it leaves the ladder undecided
-/// too, and at a point it is answered past.
+/// too, and the record says so ([`crate::k_stats::unanswered`]): a caller may
+/// go on to another reading, and no leaf certifies on that one's answer. At a
+/// point such a rung is answered past.
 ///
 /// # Errors
 ///
@@ -999,6 +1008,9 @@ pub fn climb_agreeing<T: Decide, I, A, E>(
     Ok(match first {
         Some((at, answer)) => {
             let past = held.undecided_throughout::<T>();
+            if !past && held.kept_on_no_margin() {
+                unanswered();
+            }
             match held.splice_all(past).refusal() {
                 Some(open) if !past => Climb::Undecided(open),
                 _ => Climb::Answered { at, answer },
@@ -1895,8 +1907,12 @@ mod tests {
             let rungs = [Rung::Blocked("limit"), Rung::Answers(1)];
             climb_agreeing::<T, _, _, _>(rungs, |rung| rung, |a, b| a == b).unwrap()
         }
-        assert!(matches!(limit::<f64>(), Climb::Answered { answer: 1, .. }));
-        assert_eq!(limit::<Interval>(), Climb::Undecided("limit"));
+        let (at_a_point, said, _) = recorded(limit::<f64>);
+        assert!(matches!(at_a_point, Climb::Answered { answer: 1, .. }) && said.is_empty());
+        let (over, said, _) = recorded(limit::<Interval>);
+        assert_eq!(over, Climb::Undecided("limit"));
+        let unanswered = crate::k_stats::DoorRead::Unanswered.erased();
+        assert_eq!(said, [unanswered], "no leaf certifies past it");
         let none = read(f64::NAN);
         assert!(matches!(none, (Ok(Climb::Undecided(_)), 1)), "{none:?}");
     }
