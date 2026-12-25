@@ -26034,7 +26034,7 @@ fn graphs_part(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
-    graphs_of(x, y, near, qx, qy).any(|sep| read_apart(qx, qy, sep, band))
+    graphs_of(x, y, near, qx, qy, band).any(|sep| read_apart(qx, qy, sep, band))
 }
 
 /// **Whether a smaller cell of `piece`'s face is what its reading
@@ -28334,9 +28334,11 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// grown to them only by what a rounding explains
 /// ([`Curved::misses_by_a_rounding`]): the search that finds the piece reads
 /// the image's boxes, the side its chart's columns, and where the two end at
-/// one point each rounds it its own way. A side farther out does not grow
-/// it. Where the other face's side grows the piece that far, it holds this
-/// one's too, and this one is read zero there: `ψ` vanishes on the carrier
+/// one point each rounds it its own way. A fitted edge stands off its faces
+/// by up to the band, so the search reads each image's box that much wider;
+/// a wider piece can only withhold a certificate. A side farther out does
+/// not grow it. Where the other face's side grows the piece that far, it
+/// holds this one's too, and this one is read zero there: `ψ` vanishes on the carrier
 /// over all of the grown piece, whichever side it was grown for, and these
 /// are this side's own points on it. The root, the slope and both faces' signs are read over
 /// the piece as grown, never as found, so an edge that turns within the
@@ -28384,8 +28386,9 @@ fn graphs_of<'a>(
     near: &Near,
     px: &Presented<'_>,
     py: &Presented<'_>,
+    band: Band,
 ) -> impl Iterator<Item = (Psi, On)> {
-    graph_pieces(x, y, near, px, py).into_iter().flatten()
+    graph_pieces(x, y, near, px, py, band).into_iter().flatten()
 }
 
 /// **The first graph [`graphs_of`] offers**: the one the rows read.
@@ -28397,7 +28400,8 @@ fn graph_of<'a>(
     px: &Presented<'_>,
     py: &Presented<'_>,
 ) -> Option<(Psi, On)> {
-    graphs_of(x, y, near, px, py).next()
+    let band = Band::linear(geom_core::Tol::witness()).ok()?;
+    graphs_of(x, y, near, px, py, band).next()
 }
 
 /// **Whether `a` is a side along both the edges `both`**, the two the pair
@@ -28437,6 +28441,7 @@ fn graph_pieces<'a>(
     near: &Near,
     px: &Presented<'_>,
     py: &Presented<'_>,
+    band: Band,
 ) -> Option<impl Iterator<Item = (Psi, On)>> {
     let alone = vertex_alone(&near.edges, &near.vertices);
     let seam = seam_of(x.boundary, near, px, py);
@@ -28484,7 +28489,15 @@ fn graph_pieces<'a>(
     };
     let laps = CarrierLaps::of_rim(e)?;
     let span = laps.span;
-    let reached = edge_piece(&laps, &[px.whole(), py.whole()])?;
+    // The carrier stands off each face's image by up to the band, which the
+    // edge's rows were certified within, so an image's box can miss points
+    // of the edge that lie on the face's curve in it.
+    let off = Interval::from_bounds(-band.zero(), band.zero());
+    let reach = |p: &Presented<'_>| {
+        let b = p.whole();
+        Point3::new(b.x + off, b.y + off, b.z + off)
+    };
+    let reached = edge_piece(&laps, &[reach(px), reach(py)])?;
     // One face's side running on along its next edge: the graph leaves
     // its own edge for that one at the vertex the two share.
     let running = |p: &Presented<'_>| match &p.zero {
@@ -29729,7 +29742,8 @@ mod presentation_rows {
             Psi::Graph { piece, .. } => piece,
             _ => unreachable!("a graph"),
         });
-        let parted = graphs_of(&x, &x, &near, p, q).any(|sep| read_apart(p, q, sep, band()));
+        let parted =
+            graphs_of(&x, &x, &near, p, q, band()).any(|sep| read_apart(p, q, sep, band()));
         (piece, parted)
     }
 
@@ -65536,7 +65550,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let signs = |patch: &Presented<'_>| -> Vec<(bool, bool)> {
-            graphs_of(&x, &x, &near, &p, patch)
+            graphs_of(&x, &x, &near, &p, patch, band())
                 .map(|(psi, on)| {
                     let torus_signed = sign_on(&psi, Some(&on), patch, Some(&p), band()).is_some();
                     (torus_signed, read_apart(&p, patch, (psi, on), band()))
@@ -66522,6 +66536,77 @@ mod presentation_rows {
                 "a side {d:e} past the vertex, on no key"
             );
         }
+    }
+
+    /// **The graph's piece holds the edge's parameters over a side whose
+    /// face stands off the edge by a share of the band.** Two patches of
+    /// one wall, above and below the unit circle, the wall's radius half
+    /// an ε over the circle's: a fitted section stands off its faces by
+    /// up to that. The images' boxes miss the circle's points at both ends
+    /// of the patches' columns, and the piece reaches both all the same.
+    /// Red if the piece is the parameters the boxes themselves meet: a
+    /// spline side running over the columns is then under no graph, at
+    /// any depth.
+    #[test]
+    fn the_piece_reaches_a_side_whose_face_stands_off_the_edge() {
+        let s = floor();
+        let local = both_arcs();
+        let b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
+        let x = piece_on(&s, &b, &local, 1);
+        let Surface::Cylinder { frame, .. } = cylinder() else {
+            panic!("a cylinder");
+        };
+        // An ε at which half of it is wider than the search's last halving.
+        let band = Band::linear_at(Tol::witness(), 1e-6).expect("a band at 1e-6");
+        let radius = geom::Radius::fixture(iv0(1.0 + 0.5 * band.zero()), Tol::witness());
+        let cyl = Surface::Cylinder { frame, radius };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let columns = (0.3, 0.302);
+        let patch = |rows: (f64, f64), side| Presented {
+            surface: &cyl,
+            map: Map::Chart,
+            x: columns,
+            y: rows,
+            zero: Zero::Side(
+                side,
+                Along {
+                    edges: vec![edge(10)],
+                    vertex: None,
+                    whole: false,
+                    params: None,
+                    on_edges: true,
+                    stops: Vec::new(),
+                    open: false,
+                },
+            ),
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        };
+        let (above, below) = (
+            patch((0.0, 0.001), Side::YLo),
+            patch((-0.001, 0.0), Side::YHi),
+        );
+        let missed = edge_piece(
+            &CarrierLaps::of_rim(&b.edges[0]).expect("the circle"),
+            &[above.whole(), below.whole()],
+        )
+        .expect("a piece");
+        assert!(
+            columns.0 < missed.0 && missed.1 < columns.1,
+            "the fixture's boxes miss the circle at both ends: {missed:?}"
+        );
+        let graph = graphs_of(&x, &x, &near, &above, &below, band).next();
+        let Some((Psi::Graph { piece, .. }, _)) = graph else {
+            panic!("a graph");
+        };
+        assert!(
+            piece.0 <= columns.0 && columns.1 <= piece.1,
+            "{piece:?} over the columns {columns:?}"
+        );
     }
 
     /// **What a keyed side may be cut by: any distance.** The wall of

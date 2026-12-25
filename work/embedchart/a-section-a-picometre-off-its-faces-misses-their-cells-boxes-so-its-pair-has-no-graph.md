@@ -76,3 +76,19 @@ ones, and the shell does not ask at `f64`. The gate at rest will.
 is the same search missing by a rounding, where a side is read as zero with
 nothing said. `a-curved-side-a-rounding-past-the-edges-piece-is-read-under-no-graph`
 mended a curve a rounding past the piece.
+
+## 2026-12-25: the piece is read a band wider (`sect/fitted-spans`)
+
+`graph_pieces` now gives `edge_piece` each image's box widened by the band's
+zero, since a fitted edge stands off its faces by up to that. The unit row is
+`injective.rs`'s `the_piece_reaches_a_side_whose_face_stands_off_the_edge`.
+
+What brought it: at ε 1e-6 the drum pair of
+`a_near_right_angle_drum_pair::the_unions_solid_is_embedded_where_a_seam_pierces_its_wall`
+spent the pair budget (65,536 splits) once its section was fitted on fewer
+spans, the piece 6e-8 of the parameter shorter than the wall's side. With the
+wider box it is `Embedded` in 418 splits at ε 1e-5, 5e-6, 1e-6, 5e-7 and 1e-9.
+Before either change it was refused at 1e-5 and 5e-6.
+
+Not done here: none of the bodies in the table above was read again, so the
+row stays open. `graph_run`'s own call of `edge_piece` is as it was.
