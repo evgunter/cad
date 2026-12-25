@@ -347,7 +347,7 @@ fn the_rest_round_two_patches() {
 fn a_rest_too_thin_to_be_a_face() {
     let band = Band::linear(Tol::witness()).unwrap();
     let donut = Donut::at(Point3::origin());
-    for gap in [0.0, 1e-12, 1e-10] {
+    for gap in [0.0, 1e-3, 0.1].map(|part| part * Tol::witness().eps()) {
         for rect in [
             [0.3, 0.3 + TAU, 0.7, 0.7 + TAU - gap],
             [0.3, 0.3 + TAU - gap, 0.7, 0.7 + TAU],

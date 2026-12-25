@@ -369,7 +369,7 @@ impl Tube {
     fn angles(&self, p: Point3<f64>) -> (f64, f64) {
         let (x, y) = self.frame.in_plane(p);
         let up = (p - self.frame.origin()).dot(self.frame.axis());
-        let out = x.hypot(y) - self.ring.major_radius();
+        let out = Vec3::new(x, y, 0.0).norm() - self.ring.major_radius();
         (y.atan2(x), up.atan2(out))
     }
 
