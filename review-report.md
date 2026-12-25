@@ -473,3 +473,84 @@ Q4 (nothing). `reach` names a method, a closure in `in_slabs` and one in
 The existing suites, `topo`'s own test binary (its four fuzz rows ran in a copy, through a
 door that the patch adds), the lane's faults of the slabs, inside or outside alone and of the
 turn's cap at 64, `Dual` and `Sym`, `08d4dfeb3` (tracker text only).
+
+---
+
+# Third delta review, `4287c8db0..e88035f08`: the mend and the leaned slot
+
+**Verdict: APPROVE.** MAJOR 1 is closed. No wrong body and no wrong "apart" was found.
+
+## Findings
+
+**MINOR 1. No row pins the factor of the section's decision.** `elliptic_gap.rs`,
+`Wall::section`: with `2.0` as `2e9` (`RF=factorbig`) every row of `elliptic_gap_fuzz` and
+of `a_round_wall_clear_of_a_leaned_one_combines` stays green at eps 1e-9, and
+`a_level_rod_...` does at 1.37e-12 too. The fault is a real one there: `RF=factorbig LAY=8
+SCALE=1 MILD=1 CAD_TOLERANCE_EPS=1.37e-12 review_10976_gap 542 9999999` parts 4 of 4,233
+pairs that share a point, all with the partner's axis 1e-10 to 1e-6 off the slabs' planes.
+The rows have the axis in the planes to a rounding, or far off them. Owed: a rod tilted by
+1e-10 to 1e-6, run at the tight eps. sure.
+
+**NOTE 2.** A pair not cleared costs 4 to 14 ms at `f64` by the family, and part turns 163 ms
+at `Interval`, at opt-level 1 (8 and 110 before): each chord bound reads the support nine
+times. sure.
+
+## The five questions
+
+1. **The decision** is a margin in metres: two lengths, each times a cosine or a sine, held
+   against the band, which scales with eps. It keeps `|m.axis|` over about the radius over
+   twice the run, so a long thin wall still multiplies: 1e5 for 1 km by 1 cm. That does no
+   harm, by form: what is multiplied runs along the wall's own axis, two neighbouring slabs
+   read the very same section where they meet, and the outer ends are pushed out by the pads,
+   multiplied by the same factor. Run, all inside the 1 km box, 69,755 pairs that share a
+   point, none parted: sizes 1e-6 to 100, axes 1e-12 to 0.1 off the planes, partners up to
+   30,000 radii long, partners placed just past the decision, eps 1e-9 and 1.37e-12.
+2. **The chord.** Derived again: past the plane, `x.n <= h(n + km) - k.at` for every `k >= 0`;
+   the bound at the two ends of a wedge covers the wedge, since each is no less than the cut
+   region's true support. Any unit `m` square to the axis is sound, for `at` is read off the
+   whole face's cover along that same `m`; so a chord between two near ends costs only
+   tightness. 11,636 of the pairs above are part turns on both sides, contacts at the arcs'
+   ends among them, and 246 more at `Interval`: none parted.
+3. **The slot.** The proof is of the two faces alone and leans on no other face: a partner's
+   point short of the plane is at least both pads from the arc. The flat sides are pairs of
+   their own at the gate, and planes have an arm. Booleans on obrounds, half discs, a turn of
+   330 degrees and two arcs that share both vertices, as posts and as slots, contacts at and
+   near the seams: 555 poses at three eps, 373 results, all right.
+4. **`oblique_section`**: the other caller hands it the same frame, semi-axes, normal, foot
+   and gap, and it spells the same products in the same order. By reading, its answers keep
+   every bit. Not run against the old code.
+5. **Faults** (`review-faults-gap2.patch`): below.
+
+| fault | fuzz rows | Boolean rows |
+|---|---|---|
+| the decision left out (`decideoff`) | `a_level_rod_...` | the two rod rows |
+| the decision's sign turned (`decidesign`) | four | four |
+| factor a hundredth (`factorsmall`) | two | two |
+| factor 1e4 or 1e9 times (`factor1e4`, `factorbig`) | **none** | none (`factor1e4` not run) |
+| the chord held at the face (`nochordpad`) | `a_partner_at_an_arcs_end_...` | none |
+| the chord's other side (`chordside`) | two | not run |
+| the partner read whole (`pastwhole`) | `a_part_of_a_turn_...` | `a_pin_slides_...` |
+| the wall's arc read whole (`arcwhole`) | `a_part_of_a_turn_...` | none |
+| the second line never cut (`oneline`) | three | not run |
+| the ten of the last pass | each red | `qturn` none, the rest not run |
+| `midclear` | not run | two |
+| `leastmost`, and `scanyes` | not run | none, as the debt says; the scan's own row is `topo`'s |
+
+## The probes asked for first
+
+`hunt`: 7,216 turned poses at two eps. Four posts are let in, each at all 40 motions, and every
+result is right; the one that I measured misses by 13 mm. `mainround`: 61,100, none parted.
+`BODY=half`: 4,966 pairs, 52 parted, none of which plainly crosses. `turned`: 538 poses, 278
+results; `round` with `Interval` beside it: 60 poses, 101 results and 100 boxed. All right.
+
+## Style
+
+Exercised: Q1 (the section and the turn's loop have one home now), Q2, Q3 (MINOR 1), Q4
+(nothing stale found). The docs of `holds` and `misses` break mid-line where words were put
+in. The factor stands as a bare `2.0` whose meaning, four of the face, is in the prose alone.
+unsure that either matters.
+
+## Not run
+
+`topo`'s own test binary, so the new row of `sphere_extent_scan` (its fuzz rows ran in a copy
+through the patch's door), the existing suites, a dev build, `Dual`, `Sym`.
