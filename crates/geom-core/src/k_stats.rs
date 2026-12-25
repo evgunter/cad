@@ -324,9 +324,9 @@ pub enum Role {
 /// choice by anything inside it, since a decision taken inside a check
 /// only feeds that check: this sets the role to `Check` whatever it was,
 /// and nothing but a scope's own exit, or a parallel job taking its own
-/// spawner's role ([`par_map`]), sets it back. There is no public door
-/// that sets a role: a job's role is captured inside [`par_map`] from
-/// the thread that maps, never handed in.
+/// spawner's role ([`Spawner`]), sets it back. There is no public door
+/// that sets a role: a job's role is captured from the thread that asks
+/// for the job ([`Spawner::here`]), never handed in.
 ///
 /// The role is this thread's for the call, [`par_map`] hands it to
 /// its workers, and a panic inside `work` restores the outer role on
@@ -338,9 +338,9 @@ pub fn checking<R>(work: impl FnOnce() -> R) -> R {
 }
 
 /// `work` with `role` this thread's role exactly, the outer one restored
-/// on exit and on unwind. Private: [`checking`] and [`par_map`]'s job
-/// wrapper are its only callers, so a choice is set only where a job's
-/// spawner was in one.
+/// on exit and on unwind. Private: [`checking`] and [`Spawner::run`] are
+/// its only callers, so a choice is set only where a job's spawner was in
+/// one.
 fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
     struct Restore(Role);
     impl Drop for Restore {
@@ -359,9 +359,10 @@ fn in_attempt() -> bool {
 }
 
 /// `work` with `depth` attempts of [`read_in_turn`] open on this thread,
-/// the outer count restored on exit and on unwind: [`par_map`] hands a
-/// job its spawner's count, and the door raises it by one per attempt.
-/// [`UNSETTLED`] starts clear and is restored with it.
+/// the outer count restored on exit and on unwind: [`Spawner::run`] hands
+/// a job its spawner's count, and the door raises it by one per attempt.
+/// [`UNSETTLED`] starts clear and is restored with it, so an attempt reads
+/// nothing that ran on its thread before it.
 fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
     struct Restore(usize, bool);
     impl Drop for Restore {
@@ -418,18 +419,47 @@ where
     R: Send,
 {
     use rayon::prelude::*;
-    let role = current_role();
-    let attempts = ATTEMPTS.with(Cell::get);
-    #[cfg(feature = "test-support")]
-    let watches = Watches::current();
+    let spawner = Spawner::here();
     items
         .into_par_iter()
-        .map(|item| {
-            #[cfg(feature = "test-support")]
-            let _carried = watches.carry();
-            with_attempts(attempts, || with_role(role, || run(item)))
-        })
+        .map(|item| spawner.run(|| run(item)))
         .collect()
+}
+
+/// **What a job takes from the thread that asked for it, whichever
+/// thread runs it**: the role its decisions are recorded in, the
+/// attempts of [`read_in_turn`] open around it, and the test watches
+/// open there. [`par_map`] takes it for its jobs; a caller that runs
+/// recorded work on threads of its own takes it once, before it starts
+/// them, and runs that work inside [`Self::run`].
+#[derive(Clone)]
+pub struct Spawner {
+    role: Role,
+    attempts: usize,
+    #[cfg(feature = "test-support")]
+    watches: Watches,
+}
+
+impl Spawner {
+    /// This thread's.
+    #[must_use]
+    pub fn here() -> Self {
+        Self {
+            role: current_role(),
+            attempts: ATTEMPTS.with(Cell::get),
+            #[cfg(feature = "test-support")]
+            watches: Watches::current(),
+        }
+    }
+
+    /// `work`, as the spawner's: the running thread's own role, attempts
+    /// and watches are set aside for the call and restored after it, on
+    /// an unwind too.
+    pub fn run<R>(&self, work: impl FnOnce() -> R) -> R {
+        #[cfg(feature = "test-support")]
+        let _carried = self.watches.carry();
+        with_attempts(self.attempts, || with_role(self.role, work))
+    }
 }
 
 /// **Records `sign` under `name` as a verdict of this thread's role**,
@@ -529,6 +559,15 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
+/// Holds the name before it, and restores it, on an unwind too.
+struct Named(Predicate);
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        CURRENT.with(|c| c.set(self.0));
+    }
+}
+
 /// The one classification body, and the one place a door reads a margin.
 /// [`classify`] is this with the escalation left as classified, and
 /// [`classify_bound`] with the band read as a claim's; a row whose
@@ -550,11 +589,12 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
-    let prev = CURRENT.with(|c| c.replace(name));
-    let outcome = margin
-        .sign_within(against)
-        .map_err(|e| e.with_predicate(name));
-    CURRENT.with(|c| c.set(prev));
+    let outcome = {
+        let _named = Named(CURRENT.with(|c| c.replace(name)));
+        margin
+            .sign_within(against)
+            .map_err(|e| e.with_predicate(name))
+    };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
     // feature off there is no branch here at all, which is the whole
@@ -1089,9 +1129,71 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// that frame recorded, which reaches no frame of the caller's.
 fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> (R, Recorded) {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     (out, scope.finish())
+}
+
+/// **Whether a decision taken now is a question's step, on no node's
+/// record**, and which question's: in an unlogged scope ([`unlogged`],
+/// [`unlogged_but_escalations`], [`check_unlogged`]), or inside an attempt
+/// of [`read_in_turn_with`], whose answer is recorded and whose steps are
+/// not. It is what the symbolic recorder tags its decisions with
+/// (`sym::revalue::Decision::off_record`), since it takes every decision
+/// and not the log's alone. An unlogged scope's verdicts reach no frame of
+/// the caller's, so neither does one of a scope inside it, and the outermost
+/// scope or attempt is the question.
+///
+/// It does not hold of every decision that no record keeps: a run under
+/// [`detached`] whose recording the caller drops is unmarked, since the door
+/// does not know that it will be
+/// (`work/scalar/a-reading-dropped-by-detached-stays-on-the-symbolic-layers-decision-log.md`).
+#[cfg(feature = "sym-revalue-testing")]
+pub(crate) mod off_the_record {
+    use std::cell::Cell;
+
+    use crate::sym::revalue::Question;
+
+    thread_local! {
+        static DEPTH: Cell<usize> = const { Cell::new(0) };
+        /// The question this thread opened last.
+        static ASKED: Cell<Question> = const { Cell::new(Question { number: 0, name: "" }) };
+    }
+
+    /// Opens the question `name`, where none is open: an unlogged scope's
+    /// ledger row, or what an attempt answers.
+    pub(super) fn opens(name: &'static str) {
+        if here().is_none() {
+            ASKED.with(|a| {
+                let number = a.get().number + 1;
+                a.set(Question { number, name });
+            });
+        }
+    }
+
+    /// An unlogged scope, open until dropped.
+    pub(super) struct Scope(());
+
+    impl Scope {
+        pub(super) fn enter(name: &'static str) -> Self {
+            opens(name);
+            DEPTH.with(|d| d.set(d.get() + 1));
+            Self(())
+        }
+    }
+
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            DEPTH.with(|d| d.set(d.get() - 1));
+        }
+    }
+
+    pub(crate) fn here() -> Option<Question> {
+        let open = DEPTH.with(Cell::get) > 0 || super::ATTEMPTS.with(Cell::get) > 0;
+        open.then(|| ASKED.with(Cell::get))
+    }
 }
 
 /// **What a search's reading of one candidate came to**, said by the pass
@@ -1279,6 +1381,8 @@ pub fn unlogged_but_escalations<R>(
     refused: impl FnOnce(&R) -> bool,
 ) -> R {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     let recorded = scope.finish();
@@ -1579,7 +1683,9 @@ pub struct Says {
 ///
 /// The implementor owes three things the door cannot check:
 /// - [`Self::says`] tells any two values apart. A distinction it leaves
-///   out is a choice off the record, on which two runs can part unseen.
+///   out is a choice off the record, on which two runs can part unseen. Two
+///   values may say one thing only where every reader takes them for one,
+///   and the type's doc says so.
 /// - Two answers that are a change of the thing read differ by the sign
 ///   under one name, so the change reads as a turn. Names that come and
 ///   go between two answers read as a parting.
@@ -1695,6 +1801,8 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     // Whether some ending did not settle, for the attempt around this one.
     let mut open = false;
     for item in attempts {
+        #[cfg(feature = "sym-revalue-testing")]
+        off_the_record::opens(name.name());
         let depth = ATTEMPTS.with(Cell::get) + 1;
         let ((read, unsettled), run) = detached(|| {
             with_attempts(depth, || {
@@ -2424,6 +2532,13 @@ pub enum Magnitude {
 /// with zero (elementwise at `Interval`, so its lower bound is `≥ 0`) —
 /// cannot decide `Negative`: at `f64` its value is `≥ 0` or NaN, and at
 /// `Interval` its lower bound is `≥ 0`, never `≤ −escalate`.
+///
+/// What the argument needs is less than that, and an enclosure may use
+/// it: deciding `Negative` takes the whole enclosure below
+/// `−escalate`, so an UPPER end that is `≥ 0` by construction is enough,
+/// however far below zero the lower one reaches. A type whose mint holds
+/// a positive value, and at `Interval` an enclosure of one, gives that (a
+/// cone's sine and cosine: `geom-brep`'s `aperture`).
 ///
 /// A decided `Negative` is therefore a kernel bug observable in a
 /// branch (D9 row 4) and panics, naming the predicate, the band and the
@@ -4370,6 +4485,50 @@ mod tests {
             .flat_map(|lo| at.into_iter().map(move |hi| (lo, hi)))
             .filter(|(lo, hi)| lo <= hi)
             .collect()
+    }
+
+    /// **A decision that panics leaves no name behind** on its thread, which
+    /// may be one that a pool keeps. Red if the name is put back only where
+    /// the decision answers.
+    #[test]
+    fn a_decision_that_panics_leaves_no_name_behind() {
+        struct Panics;
+        impl From<Panics> for Against {
+            fn from(_: Panics) -> Self {
+                panic!("the band is not to be had")
+            }
+        }
+        let before = CURRENT.with(Cell::get);
+        let caught = std::panic::catch_unwind(|| {
+            classify_quoting(
+                StatsAsked::ScopeCheck.predicate(),
+                Margin::of(1.0),
+                Panics,
+                |e| e,
+            )
+        });
+        assert!(caught.is_err());
+        assert_eq!(CURRENT.with(Cell::get), before);
+    }
+
+    /// **A job reads and leaves nothing of the thread it runs on**, whose
+    /// attempts may be another question's: an unsettled reading there is
+    /// not the job's, and the job's is not the next one's. Red if
+    /// [`Spawner::run`] does not set the flag aside, or does not put it back.
+    #[test]
+    fn a_job_and_its_thread_keep_their_unsettled_readings_apart() {
+        let job = Spawner::here();
+        for before in [false, true] {
+            UNSETTLED.with(|u| u.set(before));
+            let (found, left) = job.run(|| {
+                let found = UNSETTLED.with(Cell::get);
+                note_unsettled();
+                (found, UNSETTLED.with(Cell::get))
+            });
+            assert_eq!((found, left), (false, true), "the job's own");
+            assert_eq!(UNSETTLED.with(Cell::get), before, "the thread's own");
+        }
+        UNSETTLED.with(|u| u.set(false));
     }
 
     /// **[`decide_bound`] answers more than [`decide`] and never

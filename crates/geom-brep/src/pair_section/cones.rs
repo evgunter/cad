@@ -92,6 +92,7 @@ use super::{
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
+use crate::aperture::decided_open;
 use crate::intersect::SectionError;
 
 geom_core::decisions! {
@@ -323,28 +324,12 @@ fn carrier<T: Decide>(
         return Ok(None);
     };
     let apex = frame.origin();
-    let lever = region.lever_from(apex);
-    let sc = half_angle.sin_cos();
-    for (decision, value, at_edge, outside) in [
-        (
-            ConeDecision::ApertureSin,
-            sc.0,
-            "the cone's half-angle is zero within the tolerance",
-            "the cone's half-angle is negative, outside its convention 0 < α < π/2",
-        ),
-        (
-            ConeDecision::ApertureCos,
-            sc.1,
-            "the cone's half-angle is a right angle within the tolerance",
-            "the cone's half-angle is past a right angle, outside its convention 0 < α < π/2",
-        ),
-    ] {
-        match read(decision, Margin::levered(value, lever), band)?.sign {
-            Sign::Positive => {}
-            Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
-            Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
-        }
-    }
+    let sc = decided_open(
+        [ConeDecision::ApertureSin, ConeDecision::ApertureCos],
+        half_angle,
+        region.lever_from(apex),
+        band,
+    )?;
     Ok(Some(Carrier {
         apex,
         axis: frame.axis(),
@@ -474,8 +459,8 @@ impl<T: Decide> ConeRuledPose<T> {
     ///
     /// # Errors
     ///
-    /// [`SectionError::ConeAtTheBand`] or [`SectionError::DegenerateOperand`]
-    /// for an operand outside its convention;
+    /// [`SectionError::ConeAtTheBand`] for a cone at an end of its
+    /// convention;
     /// [`SectionError::Pinched`] for a generator along the cylinder's
     /// axis, both cones' apexes on the other, or a degenerate form at the
     /// apex; [`SectionError::Escalated`] for a question in the band.

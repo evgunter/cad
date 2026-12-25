@@ -1,5 +1,6 @@
-//! **Which way a planar loop turns, for every site that asks**
-//! (`docs/DESIGN.md` `[topology.operators]`). The sites:
+//! **Which way a loop turns on a plane or a cylinder's wall**
+//! (`docs/DESIGN.md` `[topology.operators]`), for every site that asks it
+//! there. The sites:
 //!
 //! - of a stored loop: the merge's role assigner (`merge_faces`'
 //!   `merged_outline_ring`), which assigns outer and ring roles by it;
@@ -13,7 +14,11 @@
 //! - of an open run closed by the chord an operation will mint: the
 //!   boolean join's ring lane (`boolean::join::ring_run_turn`) and the
 //!   fate cut's ring (`boolean::fate`); and of the one closed curve such
-//!   a cut mints.
+//!   a cut mints;
+//! - of an open run on a cylinder's wall, closed by the section that the
+//!   join will mint: the same ring lane, through
+//!   `chord_join::chart_island_region`. The wall is unrolled into a plane
+//!   ([`wall`]), and the run is read there as any other.
 //!
 //! One home is what keeps them from answering about different carriers,
 //! by different claims or by different arithmetic. [`turn`] reads the
@@ -37,10 +42,9 @@
 //! - *one closed curve*: a conic, or a spline cut of a face, crosses
 //!   itself nowhere.
 //!
-//! A chart's winding is not read here yet: a cylinder's
-//! (`chord_join::chart_island_winding`) and a spline face's
-//! (`crate::spline_trim::chart_side`) hold a mean width against ε, the
-//! second through [`winding_refined`]
+//! A spline chart's winding is not read here yet:
+//! `crate::spline_trim::chart_side` holds a mean width against ε, through
+//! [`winding_refined`]
 //! (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 //!
 //! # What is left out of a loop
@@ -128,18 +132,17 @@ use crate::live::{NoArea, linked};
 use crate::null::EdgeExtent;
 
 pub(crate) mod turn;
+pub(crate) mod wall;
 
-use turn::{LoopTurnEdge, LoopTurnUnread, Region, Side};
+use turn::{Carried, LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 geom_core::decisions! {
-    /// Which way a loop winds in a curved face's chart.
+    /// Which way a loop winds in a spline face's chart.
     pub enum LoopWindingRead {
-        /// Which way a ring's run winds about its face.
+        /// Which way a spline face's loops wind in its chart.
         ///
-        /// Every margin under it is a mean width in metres: a wall
-        /// chart's `2·R·A/P` (`chord_join::chart_island_winding`) and a
-        /// spline chart's `2A·lever/P`, its chart mean width taken to
-        /// metres by the least stretch over the region
+        /// Its margin is a mean width in metres, `2A·lever/P`: the
+        /// chart's, taken to metres by the least stretch over the region
         /// (`crate::spline_trim::chart_side`).
         RingRun,
         /// A coarser enclosure of the winding settles it.
@@ -295,7 +298,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let run = self.run_halves((h1, h2)).ok_or(RunMissesEnd)?;
         let end = self.half_end(h2);
         let curve = match closing {
-            RunClosing::Curve(carrier, params) => Some(((carrier, params), true)),
+            RunClosing::Curve(carrier, params) => Some(Carried::run(((carrier, params), true))),
             RunClosing::Straight => None,
         };
         let (mut sides, dropped) = match self.sides_of(&run) {
@@ -354,7 +357,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             name: LoopTurnEdge::Closing,
             from: start,
             to: start,
-            curve: Some(((carrier, params), true)),
+            curve: Some(Carried::run(((carrier, params), true))),
         };
         Self::winding_of(Ok((vec![side], 0)), normal, band)
     }
@@ -397,7 +400,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ) -> LoopWinding {
         let carriers: Vec<_> = sides
             .iter()
-            .map(|side| side.curve.map(|((carrier, _), _)| carrier.value_view()))
+            .map(|side| {
+                side.curve.map(|((carrier, _), _)| {
+                    let Carried::Curve(carrier) = carrier else {
+                        unreachable!("an unrolled wall is not read through this door")
+                    };
+                    carrier.value_view()
+                })
+            })
             .collect();
         let sides = sides
             .iter()
@@ -409,7 +419,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 curve: side.curve.zip(carrier.as_ref()).map(
                     |(((_, (t0, t1)), forward), carrier)| {
                         let span = (t0.without_tangent(), t1.without_tangent());
-                        ((&**carrier, span), forward)
+                        ((Carried::Curve(&**carrier), span), forward)
                     },
                 ),
             })
@@ -510,7 +520,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 name: LoopTurnEdge::Edge(hd.edge),
                 from: self.linked_vertex_point(hd.start, EntityId::HalfEdge(he), "start"),
                 to: self.linked_vertex_point(end, EntityId::HalfEdge(he), "end"),
-                curve: curve.map(|c| ((c.carrier(), c.params()), claim.plus)),
+                curve: curve.map(|c| Carried::run(((c.carrier(), c.params()), claim.plus))),
             });
         }
         Ok((sides, runs.values().filter(|&&n| n > 1).count()))
@@ -571,17 +581,17 @@ fn wind_steps<T: crate::props::AtRestPolicy>(
 
 /// [`wind_steps`]' sides.
 #[cfg(test)]
-fn step_sides<'a, T: Real>(
+fn step_sides<'a, T: geom_core::SpanLocate>(
     steps: &[(geom_core::Point3<T>, Option<Traversed<'a, T>>)],
     end: geom_core::Point3<T>,
     closes: bool,
 ) -> Vec<Side<'a, T>> {
     let ends = steps.iter().skip(1).map(|s| s.0).chain([end]);
-    let side = |from, to, curve| Side {
+    let side = |from, to, curve: Option<Traversed<'a, T>>| Side {
         name: LoopTurnEdge::Closing,
         from,
         to,
-        curve,
+        curve: curve.map(Carried::run),
     };
     let mut sides: Vec<_> = steps
         .iter()
@@ -606,3 +616,6 @@ pub(crate) use spline_rows::quarter as quarter_arc;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod turn_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wall_rows;

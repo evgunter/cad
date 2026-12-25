@@ -5809,11 +5809,11 @@ pub fn sphere_region_cover<T: Decide>(
         census = census + claimed_area(region.center, loops, *sense);
     }
     // Above the threshold `c` spheres, below it, or in its band.
-    // from_computed: owed(constants-spelled-through-from-computed) — sphere_region_cover: a census
-    //   threshold (a count and a half), a constant spelled as computed
-    let above = |c: f64| match classify_as(
+    // `c` is a count and a half, given as the integer of half spheres it is.
+    let half = T::lit(geom_core::lit!(0.5));
+    let above = |halves: i64| match classify_as(
         SphereFaceRead::RegionCover,
-        Margin::levered(census - T::from_computed(c) * sphere, region.arm),
+        Margin::levered(census - T::integer(halves) * half * sphere, region.arm),
         band,
         PropsCheck::Inventory,
     ) {
@@ -5821,15 +5821,15 @@ pub fn sphere_region_cover<T: Decide>(
         Ok(Sign::Negative) => Some(false),
         Ok(Sign::Zero) | Err(_) => None,
     };
-    match above(-0.5) {
+    match above(-1) {
         Some(true) => {}
         Some(false) => return Err(untiled),
         None => return Ok(SeamCover::Unresolved),
     }
     // Each member's claim is at most the whole sphere, so the members
     // claim the region at most `members + 1` times.
-    for c in 0..=claims.len() {
-        match above(c as f64 + 0.5) {
+    for (c, halves) in (0..=claims.len()).zip((1_i64..).step_by(2)) {
+        match above(halves) {
             Some(false) if c == 0 => return Ok(SeamCover::Once),
             Some(false) => return Ok(SeamCover::Over { times: c + 1 }),
             Some(true) => {}
