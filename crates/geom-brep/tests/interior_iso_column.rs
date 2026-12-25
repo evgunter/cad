@@ -302,10 +302,10 @@ fn a4_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
     let stretch = geom_brep::chart_stretch_sup(&surface).unwrap().0.get();
     let in_band = (band().zero() * band().escalate()).sqrt() / stretch;
     let hair = 0.25 * band().zero() / stretch;
-    let (u0, u1) = chart.knots_u_f64_interim().domain();
+    let (u0, u1) = chart.knot_values_u().domain();
     let at = |u_star: f64| {
         let carrier = NurbsCurve3::new(
-            chart.knots_v_f64_interim().clone(),
+            chart.knot_values_v().clone(),
             vec![chart.eval(u_star, 0.0), chart.eval(u_star, 1.0)],
             vec![1.0; 2],
         )
