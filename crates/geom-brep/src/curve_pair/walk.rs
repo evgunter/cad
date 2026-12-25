@@ -2288,6 +2288,62 @@ mod tests {
         }
     }
 
+    /// **A pair taken for a found meeting leaves nothing undecided unread**
+    /// ([`strayed`]): pieces that pass five zeros apart, and pieces that hold a
+    /// second crossing in one stretch with the found one. Read where they are,
+    /// the first is undecided and the second is two meetings in one stretch, so
+    /// each refuses. Red where a pair polished to the found meeting stands for
+    /// them.
+    #[test]
+    fn a_pair_at_a_found_meeting_hides_no_undecided_reading_of_its_pieces() {
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let bezier = |net: &[[f64; 3]]| {
+            let n = net.len();
+            let knots = [vec![0.0; n], vec![1.0; n]].concat();
+            let net = net.iter().map(|q| Point3::from_array(*q)).collect();
+            let knots = Knots::from(KnotVector::clamped(knots, n - 1).unwrap());
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(knots, net, vec![1.0; n]).unwrap(),
+            ))
+        };
+        let axis = Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+        );
+        // y = -x (0.3 - x), and z five zeros at x = 0.3.
+        let miss = bezier(&[[0.0, 0.0, 0.0], [0.3, -0.09, 0.0], [0.6, 0.18, 2e-8]]);
+        // y = 2 x (1e-4 - x): five zeros off the axis halfway to its second crossing.
+        let twice = bezier(&[[0.0, 0.0, 0.0], [1e-4, 1e-8, 0.0], [2e-4, -4e-8, 0.0]]);
+        let piece = |a: f64, b: f64| Piece { a, b, depth: 0 };
+        let mut answered = Vec::new();
+        for (name, other, x, t) in [
+            ("a near miss", &miss, 0.3, 0.5),
+            ("a second crossing", &twice, 1e-4, 0.5),
+        ] {
+            let (a, b) = (Span::new(&axis, (0.0, 1.0)), Span::new(other, (0.0, 1.0)));
+            let (ra, rb) = (Read::of(&a), Read::of(&b));
+            let w = 5e-10;
+            let per = b.carrier().ders1(t).1.norm();
+            let own = (piece(x - w, x + w), piece(t - w / per, t + w / per));
+            for polished in [[x, t], [0.0, 0.0]] {
+                let mut found = crate::curve_pair::Found::default();
+                let start = (piece(0.0, w), piece(0.0, w / per));
+                read_polished(&mut found, (&ra, start.0), (&rb, start.1), [0.0, 0.0], band)
+                    .unwrap();
+                let read = read_polished(&mut found, (&ra, own.0), (&rb, own.1), polished, band);
+                let said = found.finish(&a, &b, None, band);
+                if read.is_ok() && said.is_ok() {
+                    answered.push((name, polished));
+                }
+            }
+        }
+        assert!(
+            answered.is_empty(),
+            "answered with one meeting: {answered:?}"
+        );
+    }
+
     /// **A pair stands for its pieces whatever its curves do on its other
     /// side** ([`strayed`]): a polyline that turns a corner `2e-6` past the
     /// pair, and a line that leaves it at a sine of `2e-5`. The pieces lie
