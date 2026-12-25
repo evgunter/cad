@@ -1246,8 +1246,9 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 /// carry asks this of edges that only touch a face, and refuses the operation
 /// where it isn't answered.
 ///
-/// Red where the ridge is read over the few bands of it at the plane alone,
-/// where its direction against a side is in band.
+/// Red where the ridge is read over the few bands of it at the plane alone:
+/// they are a length in band, and their middle is in band of the side the ridge
+/// stands on.
 #[test]
 fn a_record_that_a_steep_edge_lies_in_a_face_is_stale() {
     use crate::{EntityId, ValidationError as Finding};
