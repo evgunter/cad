@@ -3222,7 +3222,8 @@ mod standing_rows {
     }
 
     /// The half of a hairpin past its turn, which no gap meters: every window is
-    /// the whole span. Red where the one window drops what each held.
+    /// the whole span. Red where the one window drops what each held, and where it
+    /// keeps to the side that each part kept to.
     #[test]
     fn the_whole_spans_window_rests_on_what_each_held() {
         use geom_core::spline::{KnotVector, Knots};
@@ -3241,6 +3242,23 @@ mod standing_rows {
             let windows = vec![window((0.4, 0.5), held[0]), window((0.8, 0.9), held[1])];
             assert_eq!(refused(&span, windows), (1, 1));
         }
+        // What lies between them is in the one window too, and no part showed
+        // that it keeps to their side.
+        let above = left_open().keeping(Sign::Positive);
+        let windows = vec![window((0.4, 0.5), above), window((0.8, 0.9), above)];
+        let Err((refusal, _)) = finish_tracked(&span, Pose::Apart, vec![], windows, band()) else {
+            panic!("a window on the span refuses");
+        };
+        let log = Bracket::open();
+        let stepped: Result<(), ()> = refusal.past(|_, windows| {
+            Ok(Past::Over {
+                answer: (),
+                window: windows[0],
+                to: Some(Sign::Positive),
+            })
+        });
+        assert_eq!(stepped, Ok(()));
+        assert_eq!(log.finish().escalations.len(), 1);
     }
 
     /// A root located past the stop whose slack reaches back to it: its place
