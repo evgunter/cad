@@ -11116,6 +11116,7 @@ mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
+mod run_on_curved;
 mod run_sheets;
 #[cfg(test)]
 mod standing_rows;
@@ -14888,7 +14889,9 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   goes from the plane into the face's material over the face crosses it,
 ///   and its record is stale.
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
-///   own line ([`confirm_line_in_curved_face`]).
+///   own line ([`confirm_line_in_curved_face`]), and one on a curved face
+///   over a run alone by that run ([`run_on_curved::run_in_curved_face`]), as
+///   on a plane.
 /// - **An edge whose wall a face–face record beside this one holds
 ///   against the face** is read where it meets the line the two are
 ///   tangent along ([`point::edge_on_tangent_line`]), where they derive
@@ -14984,6 +14987,21 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             confirm_line_in_curved_face(body, geo, e, face, among, errors)
         }
         (point::Read::Lies, None) => point::lies_in_face(body, edge, face, band, errors),
+        (point::Read::Stale, Some(e)) => {
+            match run_on_curved::run_in_curved_face(body, e, face, band, errors) {
+                Ok(runs) if runs.is_empty() => point::Read::Stale,
+                Ok(runs) => {
+                    if reading == Reading::Sides || beside.records().is_some() {
+                        errors.extend(run_sides(body, geo, e, face, &runs, band));
+                    }
+                    return;
+                }
+                Err(refused) => {
+                    errors.extend(refused);
+                    return;
+                }
+            }
+        }
         (read, _) => read,
     };
     if read == point::Read::Stale {

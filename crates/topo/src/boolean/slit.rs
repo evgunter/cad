@@ -2179,9 +2179,10 @@ pub(super) enum Placed {
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
 /// a pose with no closed form (a refused meter, an arm not built) is unread
-/// ([`EdgeInFaceGap::CarrierUnread`]). No line lies along a piece of a
-/// sphere or of any torus, a quartic, which meets a line in four points
-/// at most: off, by degree, before any pose.
+/// ([`EdgeInFaceGap::CarrierUnread`]). A line on a sphere or a torus is on it
+/// where the pose says so, a span that never leaves the band, and otherwise
+/// off by degree, whatever else the pose reads: it meets a quartic in four
+/// points at most.
 ///
 /// A spiric lies in its own plane, so against a plane it reads by the
 /// spiric × plane arm's pose, as a conic does. A spline can lie on a
@@ -2225,16 +2226,21 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Placed, BooleanError> {
     match (carrier, surface) {
-        // No line lies along any piece of a sphere or of any torus (a
-        // quartic meets a line in four points at most): a degree argument,
-        // as for a spiric on a quadric below, so no pose is asked.
-        (geom::Curve3::Line(_), geom::Surface::Sphere { .. } | geom::Surface::Torus { .. }) => {
-            Ok(Placed::Off)
-        }
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Plane { .. },
         ) => carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnPlane, band),
+        // No line lies along any piece of a sphere or of any torus farther than
+        // the band lets it (a quartic meets a line in four points at most): a
+        // degree argument, as for a spiric on a quadric below, so what else the
+        // pose reads says nothing here.
+        (geom::Curve3::Line(_), geom::Surface::Sphere { .. } | geom::Surface::Torus { .. }) => {
+            use geom_brep::curve_face::{Pose, pose};
+            Ok(match pose(&Span::new(carrier, (t0, t1)), surface, band) {
+                Ok(Pose::Lies(margin)) => Placed::On(margin),
+                _ => Placed::Off,
+            })
+        }
         // A conic on a torus is read as on any curved quadric: the pose's
         // `Lies` is the within-band reader's, which reads a Villarceau
         // circle on its torus, so no second reading of `Lies` stands here.
