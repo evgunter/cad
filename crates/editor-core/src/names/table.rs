@@ -20,9 +20,12 @@ use topo::{EdgeKey, FaceKey, VertexKey};
 use super::role::{EntityKind, NameRef, StableName, next_epoch};
 
 /// One named entity: which output body of the node, and what in it.
-/// (`body` indexes the node's output bodies — 0 for single-body ops; a
-/// split's halves by [`crate::names::SplitHalf::output_body`]; a
-/// family's members by member index.)
+/// (In a table, `body` indexes the bodies of the one read the table is
+/// of — 0 for a single body; a family's by member index. In a pick,
+/// `body` indexes the node's output bodies — a split's halves by
+/// [`crate::names::SplitHalf::output_body`], a family's bodies by
+/// [`crate::eval::FamilyResult::read_at`] — and
+/// [`crate::Evaluation::entity_read`] takes one to the other.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EntityRef {
     /// Output-body index within the node's value.
