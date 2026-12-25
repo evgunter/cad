@@ -126,20 +126,13 @@ read `k`."
 
 ## Ordering with the smooth-continuation build (PR 7251)
 
-Ev approved on PR 7251 that `tangent_arc_to` and `continue_to` go and
-that `.tangent()` carries on smoothly. Its build deletes
-`ProgramStep::TangentArcTo` and `ProgramStep::ContinueTo` at about 240
-sites. The two builds are semantically independent. The block wraps
-steps whatever their verbs, and the door's check reads `TipState`,
-which PR 7251 says gains no new state. They share
-`crates/editor-core/src/program.rs`, the vocabulary census and the
-wire, so:
-- this unit's fixtures use no `tangent_arc_to` and no `continue_to`,
-  so neither build rewrites the other's tests;
-- whichever lands second merges main and re-runs the census;
-- if PR 7251's build is in flight when this unit is dispatched, this
-  unit waits for it to merge rather than racing it on `step_handle.rs`'s
-  exhaustive matches.
+That build is done, so nothing is left to wait for: `tangent_arc_to` and
+`continue_to` are gone, and `.tangent()` carries on smoothly. The block
+wraps steps whatever their verbs, and the door's check reads `TipState`,
+which gained no state. One thing it changes here: `line` and the fillets
+have no row at a leg's end, so a run that starts with one of them there
+opens with `tangent`, and a run whose copies follow each other needs it
+at the head of the braces only if the run ends at a leg's end.
 
 ## Leaves for later
 
