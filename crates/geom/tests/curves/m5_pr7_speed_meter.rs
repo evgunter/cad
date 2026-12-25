@@ -640,14 +640,14 @@ fn a_degree_two_net_the_refined_scan_read_higher_still_meters() {
     );
 }
 
-/// **Past the rational meter's degree ceiling the meter refuses.** At
-/// degree 29 the quotient's common degree `2p = 58` passes
-/// `QUOTIENT_MAX_DEGREE` (56), the piece reading refuses and no other
-/// assembly stands behind it, at either scalar: the meter is poison
-/// (NaN), which every consumer's gate refuses, never a looser number.
-/// At degree 28, the last below the ceiling, the same net meters.
+/// **A rational carrier meters at every degree.** At degree 28 the
+/// quotient's common degree `2p` is the last whose binomials an `f64`
+/// holds, and at 29 they enter as enclosures: the same zigzag net
+/// meters at each, the `f64` answer inside the `Interval` one, and the
+/// bound below the least chord slope sampled off the curve.
 #[test]
-fn a_rational_carrier_past_degree_28_refuses() {
+fn a_rational_carrier_meters_past_degree_28() {
+    use geom_core::test_support::RawEnds as _;
     let net = |p: usize| {
         let knots: Vec<f64> = std::iter::repeat_n(0.0, p + 1)
             .chain(std::iter::repeat_n(1.0, p + 1))
@@ -660,19 +660,21 @@ fn a_rational_carrier_past_degree_28_refuses() {
             .collect();
         NurbsCurve3::<f64>::new(KnotVector::clamped(knots, p).unwrap(), control, weights).unwrap()
     };
-    let below = net(28).speed_lower_bound().get();
-    assert!(
-        below.is_finite(),
-        "a degree-28 rational carrier metered {below}"
-    );
-    let c = net(29);
-    let m = c.speed_lower_bound().get();
-    let mi = c
-        .included::<geom_core::Interval>()
-        .speed_lower_bound()
-        .get();
-    assert!(
-        m.is_nan() && geom_core::Real::is_poison(mi),
-        "a degree-29 rational carrier metered {m} / {mi:?}"
-    );
+    for p in [28, 29] {
+        let c = net(p);
+        let m = c.speed_lower_bound().get();
+        let mi = c
+            .included::<geom_core::Interval>()
+            .speed_lower_bound()
+            .get();
+        let least = (0..400)
+            .map(|i| {
+                let (a, b) = (f64::from(i) / 400.0, f64::from(i + 1) / 400.0);
+                c.eval(a).distance(c.eval(b)) * 400.0
+            })
+            .fold(f64::INFINITY, f64::min);
+        assert!(0.0 < m && m <= least, "degree {p}: {m}, sampled {least}");
+        assert!(mi.lo() <= m && m <= mi.hi(), "degree {p}: {m} and {mi:?}");
+        assert!(mi.lo() > 0.0, "degree {p}: {mi:?}");
+    }
 }
