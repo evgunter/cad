@@ -172,7 +172,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// carrier's are.
     /// At every other scalar it is de Boor's recurrence over the held
     /// knots and ends, the ratio `α` formed in the scalar and the fixed
-    /// association `x·(1 − α) + y·α` (D9).
+    /// association `x·(1 − α) + y·α` (D9), past degree 28 in the order that
+    /// costs the degree's square (`pieces::convex_row`).
     ///
     /// **Every scalar refuses the same inputs**, read on the `f64`
     /// structure: a window that is not `p + 1` long, an end outside the
@@ -223,6 +224,17 @@ pub trait SpanLocate: sealed::Sealed + Real {
             return windows.map(poison);
         }
         let first = span.first_control();
+        // The levels below cost the degree's cube. The row in its square
+        // is another order of the same convex steps, and reads the ends in
+        // order with room to their right.
+        if p > super::pieces::LEVELS_DEGREE_MAX && ends.0 <= ends.1 && ends.0 < hi {
+            return windows.map(|window| {
+                (window.len() == p + 1)
+                    .then(|| super::pieces::convex_row(window, held, first, held_ends))
+                    .flatten()
+                    .unwrap_or_else(|| poison(window))
+            });
+        }
         let ratios = |u: Self| {
             LevelRatios::of(p, |i, r| {
                 // `first + i + p + 1 − r ≤ index + p`, inside the vector.
