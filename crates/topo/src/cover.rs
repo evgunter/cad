@@ -313,7 +313,7 @@ pub(crate) fn meet_within<T: Real>(
 /// **Where two faces' covers meet, held as a cover**: their meet, a
 /// refusal its identity, so one side with no cover leaves the other's;
 /// `None` where neither has one. [`meet_within`] reads its ball.
-pub(crate) fn meet_of<T: Real>(a: &FaceCovered<T>, b: &FaceCovered<T>) -> Option<Cover<T>> {
+pub(crate) fn covers_meet<T: Real>(a: &FaceCovered<T>, b: &FaceCovered<T>) -> Option<Cover<T>> {
     match (a, b) {
         (Ok(a), Ok(b)) => Some(a.clone().meet(b.clone())),
         (Ok(one), Err(_)) | (Err(_), Ok(one)) => Some(one.clone()),

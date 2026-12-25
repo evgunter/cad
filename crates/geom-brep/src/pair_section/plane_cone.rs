@@ -187,13 +187,12 @@ fn holds<T: Decide>(pose: &PlaneConePose<T>, p: Point3<T>, band: Band) -> bool {
     if placement(Occupant::point(p), pose.region, band) == RegionPlacement::Outside {
         return false;
     }
-    match &pose.reach {
-        Reach::Region(cover) => {
-            let near = cover.nearest_from(&geom::cover::Site::Point(p));
-            SectionChoice::Listing.by_length(near, band) != Pick::Positive
-        }
-        Reach::Ball(_) | Reach::Measured { .. } | Reach::Face { .. } => true,
-    }
+    // A ball's reach, or a caller's measured one, is read by its ball alone.
+    let Reach::Region(cover) = &pose.reach else {
+        return true;
+    };
+    let near = cover.nearest_from(&geom::cover::Site::Point(p));
+    SectionChoice::Listing.by_length(near, band) != Pick::Positive
 }
 
 /// **The parameter span of `line`** (its `dir` unit), a generator of
@@ -209,20 +208,18 @@ fn holds<T: Decide>(pose: &PlaneConePose<T>, p: Point3<T>, band: Band) -> bool {
 /// narrowed span is decided empty.
 fn span_in<T: Decide>(pose: &PlaneConePose<T>, line: geom::Line<T>, band: Band) -> Option<(T, T)> {
     let (lo, hi) = region_span(pose.region, line, band)?;
-    match &pose.reach {
-        Reach::Region(cover) => {
-            let dir = line.dir.get();
-            let (c_lo, c_hi) = cover.range_along(line.origin, dir);
-            let axis = pose.axis();
-            let lean = dir.dot(axis);
-            let (a_lo, a_hi) = cover.range_along(line.origin, axis);
-            let (a0, a1) = (a_lo / lean, a_hi / lean);
-            let (lo, hi) = (lo.max(c_lo).max(a0.min(a1)), hi.min(c_hi).min(a0.max(a1)));
-            (SectionChoice::Listing.by_length(hi - lo, band) != Pick::Negative)
-                .then(|| (lo, hi.max(lo)))
-        }
-        Reach::Ball(_) | Reach::Measured { .. } | Reach::Face { .. } => Some((lo, hi)),
-    }
+    // A ball's reach, or a caller's measured one, is read by its ball alone.
+    let Reach::Region(cover) = &pose.reach else {
+        return Some((lo, hi));
+    };
+    let dir = line.dir.get();
+    let (c_lo, c_hi) = cover.range_along(line.origin, dir);
+    let axis = pose.axis();
+    let lean = dir.dot(axis);
+    let (a_lo, a_hi) = cover.range_along(line.origin, axis);
+    let (a0, a1) = (a_lo / lean, a_hi / lean);
+    let (lo, hi) = (lo.max(c_lo).max(a0.min(a1)), hi.min(c_hi).min(a0.max(a1)));
+    (SectionChoice::Listing.by_length(hi - lo, band) != Pick::Negative).then(|| (lo, hi.max(lo)))
 }
 
 /// **A line's span inside the pose's region, as a component**: its line

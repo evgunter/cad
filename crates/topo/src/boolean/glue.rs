@@ -758,10 +758,11 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     .into_iter()
     .filter(|&(_, (fa, fb))| pair_read(&surface(a, fa).1, &surface(b, fb).1))
     .collect();
+    // cover-reader: two-sided — the operands' covers meet as the bound every surface pair's own region is met with, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
     let domains = pair_domains(
         (a, &a_covers),
         (b, &b_covers),
-        hulls.and_then(|(ca, cb)| crate::cover::meet_of(&ca, &cb)),
+        hulls.and_then(|(ca, cb)| crate::cover::covers_meet(&ca, &cb)),
         (
             &pairs.iter().map(|&(_, pair)| pair).collect::<Vec<_>>(),
             boxes::sweep_pad_width(band),
@@ -811,7 +812,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 /// **The region each surface pair's own faces can share** (C3): for
 /// every surface pair, A's then B's, among the face `pairs` the door
 /// reads, the hull over those face pairs of where their covers meet
-/// ([`crate::cover::meet_of`]), met with where the two operands' covers
+/// ([`crate::cover::covers_meet`]), met with where the two operands' covers
 /// meet (which holds every face pair's meet, so the meet narrows no
 /// region and only the readings of it), and widened by `tolerance`, the
 /// band a section point of two faces is read within
@@ -821,19 +822,17 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 /// the pair reaches, stands that window's near end off. `operands` is
 /// where the two operands' covers meet, each the hull of its faces'.
 ///
-/// `None` for a pair one of whose face pairs has no cover on either side,
-/// and where neither operand has one: such a pair is read over the
-/// operation's region ([`super::section_table::SectionReader::read`]),
-/// as every pair was before.
-// cover-reader: two-sided — each face pair's covers meet as where the surface pair's faces can share, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-fn pair_domains<T: Bounds>(
+/// `None` for a pair one of whose face pairs has a cover on neither
+/// side: such a pair is read over the operation's region
+/// ([`super::section_table::SectionReader::read`]).
+fn pair_domains<T: geom_core::Real>(
     (a, a_covers): (&Body<T>, &[(FaceKey, crate::cover::FaceCovered<T>)]),
     (b, b_covers): (&Body<T>, &[(FaceKey, crate::cover::FaceCovered<T>)]),
     operands: Option<geom::cover::Cover<T>>,
     (pairs, tolerance): (&[(FaceKey, FaceKey)], geom_core::BandWidth),
 ) -> std::collections::BTreeMap<(SurfaceKey, SurfaceKey), Option<geom::cover::Cover<T>>> {
     use std::collections::BTreeMap;
-    fn cover_of<T: Bounds>(
+    fn cover_of<T: geom_core::Real>(
         covers: &[(FaceKey, crate::cover::FaceCovered<T>)],
         f: FaceKey,
     ) -> &crate::cover::FaceCovered<T> {
@@ -847,7 +846,8 @@ fn pair_domains<T: Bounds>(
     let mut hulls: BTreeMap<(SurfaceKey, SurfaceKey), Option<geom::cover::Cover<T>>> =
         BTreeMap::new();
     for &(fa, fb) in pairs {
-        let meet = crate::cover::meet_of(cover_of(a_covers, fa), cover_of(b_covers, fb));
+        // cover-reader: two-sided — each face pair's covers meet as where the surface pair's faces can share, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
+        let meet = crate::cover::covers_meet(cover_of(a_covers, fa), cover_of(b_covers, fb));
         hulls
             .entry((key(a, fa), key(b, fb)))
             .and_modify(|hull| {
