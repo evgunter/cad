@@ -47,4 +47,14 @@ run has no record to order it, and the refusal is its turn's.
 
 **What could order it, not tried.** The run is a sliver of no area. Either order then names the same solid, if the pieces still loose stay with their partners, and that is what a slit's order is read by (`best_arc`, `capture_rank`).
 
+**It refuses in part of the orders, and never builds another body.** Five more documents of the review's do so (`wlong` 461, 818, 1449, 1682, 1979 on `review/join-order`): of 40 drawn orders of each operation, 24 to 36 build main's body, and the rest refuse.
+
 **Done when** both unions build main's body in every order drawn, or the refusal is shown to stand for something the solid needs.
+
+**Five more documents** (2026-12-25): `wlong` 461, 818, 1449, 1682 and 1979 of
+the review's generator (`review/join-order` at 405ff28b82), eight operations
+that today's main (fd87bd8bc9) builds and that refuse so with PR 11156,
+PR 11167 and the unit after them. Over 52,957 operations of that generator
+these and `wlong/1400`
+(`a-fate-cuts-end-lies-in-no-corner-under-some-orders-of-a-joins-segments`)
+are all that the three cost, against 122 that they gain.

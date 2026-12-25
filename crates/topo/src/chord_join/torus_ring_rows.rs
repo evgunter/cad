@@ -436,7 +436,7 @@ fn wall_off(
         )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
-    ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder, tol())?;
+    ChordJoiner::new(band()).rehome_rings(body, (face, remainder), made.face, &[], tol())?;
     Ok(made.face)
 }
 

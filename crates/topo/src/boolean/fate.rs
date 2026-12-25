@@ -38,7 +38,7 @@
 //! (`finish::discarded`).
 
 use geom_brep::LeverBounds;
-use geom_core::ladder::{Climb, Rung};
+use geom_core::ladder::Rung;
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Point3, Sign, Tol, Vec3};
 
@@ -49,7 +49,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, Vertex
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
-use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
+use crate::loop_side::{RingSaid, side_of_an_uncrossed_ring};
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::rows::FateRead;
 
@@ -387,9 +387,10 @@ pub(super) enum CutError {
     /// A placement limit met because a reading was left open. The section
     /// path refuses with the reading, which a smaller box may close; a
     /// containment fallback leaves the face uncut, as at any limit. The
-    /// reading stays on the record there, since a member that decides it
-    /// divides the face and names its pieces: over a box all in band no leaf
-    /// certifies.
+    /// reading stays on the record there, so no leaf certifies: over a box
+    /// that straddles the band's edge, a member that decides it divides the
+    /// face and names its pieces; over one all in band no member does, and
+    /// the open leaf is only conservative.
     Open(Limit, BooleanError),
     /// Any other refusal.
     Refused(BooleanError),
@@ -1279,27 +1280,19 @@ struct Run<T: Decide> {
 /// Moves each ring of `old` that the division's new face `new` holds
 /// into it (Mäntylä's `laringmv`): a lone vertex minted for a later cut,
 /// or a cut's dangling run; the division's own `remainder`, where it
-/// split a ring, stays. A ring is read at its first vertex `new`
-/// decides strictly inside or outside
-/// ([`crate::loop_side::side_of_a_loop_the_division_does_not_cross`]:
-/// the division is the cut that made `new`).
+/// split a ring, stays. A ring is read by [`side_of_an_uncrossed_ring`], at
+/// its vertices and then at the middles of the edges that stand for it: its
+/// own, and the chords the cut has still to draw from it (`owed`), which a
+/// lone vertex is there for. Two wedges may touch along a line and share no
+/// vertex on it, so that a corner of the one stands inside an edge of the
+/// other, divided off first.
 ///
-/// **A ring whose every vertex lies on `new`'s boundary is read by the
-/// edges at them**, at the middle of each: its own, and the chords the cut
-/// has still to draw from it (`owed`), which a lone vertex is there for.
-/// Two wedges may touch along a line and share no vertex on it, so that a
-/// corner of the one stands inside an edge of the other, divided off first.
-///
-/// One decided point speaks for a whole edge, as for a whole ring, under the
-/// one premise: the division does not cross it (`chord_join::paths_rung`).
-/// It does not here, since each edge and the division itself run along the
-/// kept copy's edges, and two edges of one valid body never cross. **Under
-/// that premise no ring is given a wrong home**: a middle on the boundary
-/// says nothing, and where no other decides the refusal is typed. Without it
-/// a completed ring put on the wrong piece is not always loud. Every middle
-/// is asked and they must agree, since a vertex that several kept corners
-/// share can hold chords on both sides, and no one piece is then the ring's
-/// ([`Limit::RingUnplaced`]).
+/// The division crosses none of these, since each edge and the division
+/// itself run along the kept copy's edges, and two edges of one valid body
+/// never cross. **Under that premise no ring is given a wrong home**, and
+/// without it a completed ring put on the wrong piece is not always loud. A
+/// vertex that several kept corners share can hold chords on both sides, and
+/// no one piece is then the ring's ([`Limit::RingUnplaced`]).
 ///
 /// One that nothing decides refuses, as the reading's escalation where one
 /// read in band. A ring moves through `ring_move_minting`, which mints the
@@ -1354,66 +1347,47 @@ fn rehome<T: geom_brep::ScalarLanes>(
             }
         };
         // The premise's residual, a vertex the cut did not identify:
-        // `chord_join::paths_rung`. A vertex on the boundary passes; a
-        // limit and a vertex in band are kept, ranked, and refuse only
-        // where no vertex places the ring.
-        let placed = side_of_a_loop_the_division_does_not_cross(vertices.iter().copied(), |v| {
-            match body.get_vertex(v).and_then(|v| body.get_point(v.point)) {
-                Some(&p) => side(p),
-                None => Rung::Aborts(Err(desync("a ring's vertex has no point"))),
+        // `chord_join::paths_rung`.
+        let points = vertices
+            .iter()
+            .map(|&v| {
+                body.get_vertex(v)
+                    .and_then(|v| body.get_point(v.point))
+                    .copied()
+                    .ok_or_else(|| desync("a ring's vertex has no point"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut middles = Vec::new();
+        if let Some(LoopBoundary::Cycle { first }) = body.get_loop(ring).map(|l| l.boundary) {
+            for he in body
+                .loop_cycle(first)
+                .ok_or_else(|| desync("a ring does not walk"))?
+            {
+                let edge = body
+                    .get_half_edge(he)
+                    .and_then(|h| body.edge(h.edge))
+                    .ok_or_else(|| desync("a ring's edge no longer resolves"))?;
+                // A null edge has no curve, and no inside.
+                middles.extend(edge.certified().map(geom_brep::EdgeCurve::mid_point));
             }
-        });
-        let inside = match placed {
-            Climb::Answered { answer, .. } => answer?,
-            Climb::Undecided(escalated) => return Err(escalated.into()),
-            Climb::Passed => {
-                let mut middles = Vec::new();
-                if let Some(LoopBoundary::Cycle { first }) = body.get_loop(ring).map(|l| l.boundary)
-                {
-                    for he in body
-                        .loop_cycle(first)
-                        .ok_or_else(|| desync("a ring does not walk"))?
-                    {
-                        let edge = body
-                            .get_half_edge(he)
-                            .and_then(|h| body.edge(h.edge))
-                            .ok_or_else(|| desync("a ring's edge no longer resolves"))?;
-                        // A null edge has no curve, and no inside.
-                        middles.extend(edge.certified().map(geom_brep::EdgeCurve::mid_point));
-                    }
-                }
-                middles.extend(
-                    owed.iter()
-                        .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
-                        .map(|o| o.middle),
-                );
-                // Two that disagree refuse, so over a box a middle left open is
-                // one that a member may read on the other side: only a middle
-                // shown in band is passed over beside one that decides
-                // ([`geom_core::ladder::climb_agreeing`]).
-                let open = |e| CutError::Open(Limit::RingUnplaced, e);
-                let shown = |p| match side(p) {
-                    Rung::InBand(e) if matches!(&e, BooleanError::Escalated { diag, .. } if diag.in_band()) => {
-                        Rung::InBand(e)
-                    }
-                    Rung::InBand(e) | Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
-                        Rung::Aborts(Err(open(e)))
-                    }
-                    Rung::Answers(side) => Rung::Answers(side.map_err(CutError::Refused)),
-                    Rung::Aborts(side) => Rung::Aborts(side.map_err(CutError::Refused)),
-                    Rung::Passes => Rung::Passes,
-                };
-                let agree = |a: &Result<bool, CutError>, b: &Result<bool, CutError>| match (a, b) {
-                    (Ok(a), Ok(b)) => a == b,
-                    _ => false,
-                };
-                // any-climb: pin — a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed
-                match geom_core::ladder::climb_agreeing::<T, _, _, _>(middles, shown, agree) {
-                    Ok(Climb::Answered { answer, .. }) => answer?,
-                    Ok(Climb::Undecided(e)) => return Err(open(e)),
-                    Ok(Climb::Passed) | Err(_) => return Err(Limit::RingUnplaced.into()),
-                }
+        }
+        middles.extend(
+            owed.iter()
+                .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
+                .map(|o| o.middle),
+        );
+        let margin = |e: &BooleanError| match e {
+            BooleanError::Escalated { diag, .. } => Some(*diag),
+            _ => None,
+        };
+        let inside = match side_of_an_uncrossed_ring::<T, _, _>(points, middles, side, margin) {
+            RingSaid::Side(inside) => inside,
+            RingSaid::OnDivision | RingSaid::Parted => return Err(Limit::RingUnplaced.into()),
+            RingSaid::Crossed => {
+                return Err(desync("a fate cut crosses a ring of the face it divides").into());
             }
+            RingSaid::Open(e) => return Err(CutError::Open(Limit::RingUnplaced, e)),
+            RingSaid::Refused(e) => return Err(e.into()),
         };
         if inside {
             moved.push(ring);

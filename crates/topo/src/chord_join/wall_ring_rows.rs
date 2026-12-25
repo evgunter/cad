@@ -579,7 +579,7 @@ fn spline_island_rehome(
         )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
-    ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder, tol())?;
+    ChordJoiner::new(band()).rehome_rings(&mut body, (face, remainder), made.face, &[], tol())?;
     Ok(rings
         .into_iter()
         .map(|ring| body.get_loop(ring).unwrap().face == made.face)

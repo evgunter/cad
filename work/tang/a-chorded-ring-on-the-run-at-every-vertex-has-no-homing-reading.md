@@ -2,15 +2,33 @@
 id: a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading
 kind: issue
 title: A ring already chorded with every vertex on the run, or a chart ring every vertex of which has a degenerate ray, refuses RingHomingAmbiguous though a point of it decides
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-10-03
 priority: P3
 cost: M
 refs: [a-pierce-strut-at-a-pinch-has-no-vertex-off-the-run]
 ---
 
+**Closed** (2026-12-25, BOXFINISH). `ChordJoiner::rehome_rings`
+(`crates/topo/src/chord_join.rs`) sends a ring that still has a segment to
+come to the face that its partners are in. A finished one is read at its
+vertices and then at the middles of its own edges: against the run on a
+plane, and in the new face on a cylinder, cone, sphere or torus
+(`loop_side::side_of_an_uncrossed_ring`). A ring whose middles all lie on
+the run too, with no partner, still refuses, and so does one on a spline
+wall, whose point-in-face door cannot say yet
+(`the-spline-placement-read-certifies-no-second-in-trim-foot`).
 
-## What
+Two of its lines are of their dates. A body does reach it: a plug in a
+square frame's hole, its corners on the hole's sides, flush with a plate's
+top (`a_ring_joined_along_its_face_goes_with_its_partner::a_plug_in_a_frames_hole_meets_the_plate_they_are_flush_with`).
+And a polygon of struts that are all pending no longer refuses at its last
+join where the middle of a straight segment of it says its side
+(`ChordJoiner::home_by_segments`); the curved case is
+`boxfinish/a-polygon-of-curved-segments-with-every-site-on-a-run-is-placed-by-nothing`.
+
+## What it was filed as
 
 `ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) defers a
 ring every vertex of which lands `OnBoundary` only when the ring is still
