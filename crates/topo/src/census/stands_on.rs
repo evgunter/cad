@@ -367,6 +367,12 @@ fn edge_held<T: geom_brep::ScalarLanes>(
         };
         let cells = cells.ok_or(Unshown::No)?;
         if !above && level(&cells) {
+            // Its inside may be lower than its ends are.
+            for cell in &cells {
+                for height in Heights::of(&cell.patch, over.values()).heights() {
+                    on.lowers_to(height);
+                }
+            }
             on.edges.insert(e);
             return Ok(false);
         }

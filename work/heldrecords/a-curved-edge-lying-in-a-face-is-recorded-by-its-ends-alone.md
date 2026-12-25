@@ -63,3 +63,15 @@ also owes:
   material, passes unread (the slab `brick((-3,3),(-1,0),(-3,3))` less the
   full revolve about y of the triangle `(1,0),(0.5,-0.5),(1.5,-0.5)`,
   merged coplanar).
+
+## 2026-12-25: a ring on its lowest circle has no record to hold (PR 11219)
+
+A ring standing on a plate on its lowest circle, where that circle is an edge
+between two of its walls, is a sound body. The census used to clear it with the
+circle's corner on record, since one corner cleared a whole wall. It reads each
+wall's touch now, so the touch along the circle has to be on record, and
+nothing can be recorded for it: with the corner on record 3 findings are left
+and the census names no more to record, and a record of the circle and the
+plate's top is refused (`ContactLane(NotCertifiable)`, "the census builds no
+curve-touch lane"). The refusal is loud, and the body has no way through until
+the confirm above is built. Measured by that PR's review.

@@ -178,6 +178,8 @@ fn a_flat_wall_is_read_along_its_arcs() {
             true,
             "its arc's touch is on record",
         );
+        let below = "its arc is on record, and below";
+        all(&bar, &[end], 1.6, &held, false, below);
     }
 }
 

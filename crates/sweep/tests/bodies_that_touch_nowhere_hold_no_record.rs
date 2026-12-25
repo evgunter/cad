@@ -110,9 +110,10 @@ fn no_record_between_bodies_that_touch_nowhere_is_held() {
 
 /// A join's bar is tier 3 wherever its census left a finding between
 /// two arrivals, with no gap involved: four curved joins that touch (a
-/// rod standing on a plate, two rods end to end, two rods side by
-/// side, a rod against a block's side), whose census hands back
-/// unrecorded or undecided meetings. Red on a join that names its bar
+/// rod standing half over a plate's edge, two rods end to end, two rods
+/// side by side, a rod against a block's side), whose census hands back
+/// unrecorded or undecided meetings. A rod standing within the plate is
+/// recorded whole, and its bar says so. Red on a join that names its bar
 /// before its census runs: each was named `Tier3Prime`.
 #[test]
 fn a_joins_bar_is_tier_3_beside_a_finding_on_curved_arrivals() {
@@ -128,9 +129,9 @@ fn a_joins_bar_is_tier_3_beside_a_finding_on_curved_arrivals() {
     );
     let scenes: Vec<(&str, AtRestBody<f64>, AtRestBody<f64>)> = vec![
         (
-            "a rod standing on a plate",
-            rod(0.0, 0.0, 0.5, 0.0, 1.0),
-            plate,
+            "a rod standing over a plate's edge",
+            rod(2.0, 0.0, 0.5, 0.0, 1.0),
+            plate.clone(),
         ),
         (
             "two rods end to end",
@@ -164,4 +165,12 @@ fn a_joins_bar_is_tier_3_beside_a_finding_on_curved_arrivals() {
             names(&done.findings)
         );
     }
+    let mut join = Assembled::<f64>::new();
+    let within = rod(0.0, 0.0, 0.5, 0.0, 1.0);
+    join.graft_finished(&within, None, tol()).unwrap();
+    join.graft_finished(&plate, None, tol()).unwrap();
+    let done = topo::finish_assembled(join, tol()).unwrap();
+    assert_eq!(names(&done.findings), names(&[]), "within the plate");
+    assert_eq!(done.body.bar(), topo::Bar::Tier3Prime, "within the plate");
+    assert_eq!(done.body.records().rows().len(), 1, "the pair at the seat");
 }

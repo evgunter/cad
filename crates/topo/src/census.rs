@@ -1891,11 +1891,14 @@ impl Declared {
     /// `f`** ([`stands_on::Held`]): the vertices and the edges of `w`
     /// recorded on `f`, and what `w` shares with a face confirmed against `f`
     /// ([`Self::confirm`]). Where the two rest over an area, their shared edge
-    /// lies in `f`'s plane, a seat. Where they are tangent, the pair's record
-    /// is of all that the two carriers meet at, and any touch of the shared
-    /// edge is on that: the edge and its ends are on record where they touch,
-    /// and the edge is still read for what lies below the plane. A pair found and not recorded counts too: it is a finding of
-    /// its own.
+    /// lies in `f`'s plane, a seat. Any other confirmed pair is a tangency
+    /// that is the whole of where its two carriers meet, the other carrier in
+    /// one closed side of the plane: a sphere's point, a cylinder's line,
+    /// or a torus's lowest circle, its axis square to the plane
+    /// (`tangent_pair_at_rest`). A touch of the shared edge is on it, so the
+    /// edge and its ends are on record where they touch, and the edge is still
+    /// read for what lies below the plane. A pair found and not recorded
+    /// counts too: it is a finding of its own.
     fn held_on<T: Real>(&self, body: &Body<T>, w: FaceKey, f: FaceKey) -> stands_on::Held {
         let mut held = stands_on::Held::default();
         let Some(face) = body.get_face(w) else {
@@ -19499,8 +19502,15 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
         }
         Some(Ok(crate::chart_region::ChartOverlap::PositiveArea)) => {}
         Some(Ok(crate::chart_region::ChartOverlap::Empty)) => errors.push(stale),
+        // Where the area does not read, as the face-pair arm has it
+        // ([`opposed_area`]): two interiors read to meet nowhere share none.
         Some(Err(cause)) => {
-            errors.push(chart_region_finding(face_a, face_b, cause));
+            errors.push(
+                match face_interiors_meet(body, geo, face_a, face_b, facing, band) {
+                    Ok(false) => stale,
+                    Ok(true) | Err(_) => chart_region_finding(face_a, face_b, cause),
+                },
+            );
         }
     }
 }

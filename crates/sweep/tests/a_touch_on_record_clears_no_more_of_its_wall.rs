@@ -17,7 +17,7 @@ use sweep::test_support::{
     ball_poled, brick, extruded, finished, lofted_cylinder, revolved_about_y, sketch_at, turn_about,
 };
 use topo::{
-    Body, Cell, Cited, Cites, Contact, ContactRecords, EntityId, ValidationError,
+    Body, Cell, Cited, Cites, Contact, ContactRecords, EntityId, FaceKey, ValidationError,
     validate_pseudomanifold,
 };
 
@@ -133,6 +133,7 @@ fn dipping_ring(dip: f64) -> Body<f64> {
 /// corners at the plate's top.
 struct Stood {
     body: Body<f64>,
+    top: FaceKey,
     seat: Vec<(Cell, Cell)>,
     corners: Vec<(Cell, Cell)>,
 }
@@ -175,6 +176,7 @@ fn stood(post: &Body<f64>, swapped: bool, by: &Affine3<f64>) -> Stood {
     // The keys are the same in a moved body.
     Stood {
         body: moved(&body, by),
+        top,
         seat,
         corners,
     }
@@ -190,6 +192,20 @@ fn records(body: &Body<f64>, cells: &[(Cell, Cell)]) -> ContactRecords {
 }
 
 type Verdict = Result<(), Vec<ValidationError>>;
+
+/// Whether `e` is of the plate's top and a face that is not at the seat.
+fn names_a_wall(e: &ValidationError, s: &Stood) -> bool {
+    let ValidationError::CensusUndecidable {
+        a: EntityId::Face(a),
+        b: EntityId::Face(b),
+        ..
+    } = *e
+    else {
+        return false;
+    };
+    let seat = |f| (s.seat.iter()).any(|&(x, y)| x == Cell::Face(f) || y == Cell::Face(f));
+    (a == s.top && !seat(b)) || (b == s.top && !seat(a))
+}
 
 /// The body's verdicts by what is recorded.
 fn verdicts(s: &Stood) -> Vec<(&'static str, Verdict)> {
@@ -239,18 +255,42 @@ fn poses(post: &Body<f64>) -> Vec<(String, Stood)> {
     out
 }
 
-fn never_sound(what: &str, post: &Body<f64>) {
+/// `post`'s lowest point is `sunk` below the plate's top, within `give`:
+/// lifted by so much and no less, nothing of the two touches.
+fn lowest(what: &str, post: &Body<f64>, sunk: f64, give: f64) {
+    let clear = |by: f64| {
+        let up = Affine3::translation(Vec3::new(0.0, 0.0, by));
+        let mut body = plate();
+        topo::graft_disjoint_all_keyed(&mut body, &moved(post, &up)).unwrap();
+        validate_pseudomanifold(&body, &ContactRecords::default(), tol()).is_ok()
+    };
+    assert!(clear(sunk + give), "{what}: it goes below {sunk}");
+    assert!(!clear(sunk - give), "{what}: it does not reach {sunk}");
+}
+
+/// `post`, its lowest point `sunk` below the plate's top within `give`, is
+/// refused whatever is on record, and with every contact there the plate's
+/// top and a wall are among what is refused.
+fn never_sound(what: &str, (sunk, give): (f64, f64), post: &Body<f64>) {
+    lowest(what, post, sunk, give);
     let mut wrong = vec![];
     for (pose, s) in poses(post) {
         for (held, verdict) in verdicts(&s) {
-            if verdict.is_ok() {
-                wrong.push(format!("{pose}: {held}"));
+            let told = match (&verdict, held) {
+                (Ok(()), _) => false,
+                (Err(left), "both" | "what is asked for") => {
+                    (left.iter()).any(|e| names_a_wall(e, &s))
+                }
+                (Err(_), _) => true,
+            };
+            if !told {
+                wrong.push(format!("{pose}: {held}: {verdict:?}"));
             }
         }
     }
     assert!(
         wrong.is_empty(),
-        "{what} is sound with these on record: {wrong:#?}"
+        "{what} is sound, or its wall is not named, with these on record: {wrong:#?}"
     );
 }
 
@@ -371,23 +411,23 @@ fn a_wall_on_the_plate_by_its_whole_boundary_clears() {
 #[test]
 fn a_wall_below_the_plate_by_its_whole_boundary_is_never_sound() {
     for (what, post) in [
-        ("a bowl below its rim", cap(1.2, (-1.0, 1.0))),
-        ("half a torus below its two rims", half_torus(false)),
+        ("a bowl 0.3 below its rim", cap(1.2, (-1.0, 1.0))),
+        ("half a torus 0.3 below its two rims", half_torus(false)),
     ] {
         assert_eq!(off_the_top(&post), 0, "{what}: its boundary is on the top");
-        never_sound(what, &post);
+        never_sound(what, (0.3, 1e-3), &post);
     }
 }
 
 #[test]
 fn a_wall_back_through_the_plate_is_never_sound() {
-    never_sound("a ring sunk 0.157", &ring(0.8));
-    never_sound("a bar sunk 0.2", &sunk_bar());
+    never_sound("a ring sunk 0.157", (0.1566, 1e-3), &ring(0.8));
+    never_sound("a bar sunk 0.2", (0.2, 1e-3), &sunk_bar());
 }
 
 #[test]
 fn a_spline_wall_back_through_the_plate_is_never_sound() {
-    never_sound("a tube sunk 0.05", &bent_tube(1.15));
+    never_sound("a tube sunk 0.05", (0.05, 0.03), &bent_tube(1.15));
 }
 
 #[test]
@@ -397,7 +437,11 @@ fn a_second_touch_is_not_sound_for_the_corner_on_record() {
     for bar in [corner_and_tangent(), sunk_bar()] {
         assert!((least(&bar) - 1.0).abs() < 1e-12);
     }
-    never_sound("a corner and a tangency", &corner_and_tangent());
+    never_sound(
+        "a corner and a tangency",
+        (0.0, 1e-3),
+        &corner_and_tangent(),
+    );
 }
 
 #[test]
@@ -406,7 +450,11 @@ fn a_wall_that_dips_beside_its_foot_is_never_sound() {
     // Nearer than this a sketch does not tell the arc from one along the foot.
     let least = 100.0 * eps;
     for dip in [1e-3_f64.max(least), 1e-5_f64.max(least), least] {
-        never_sound(&format!("a dip of {dip:e}"), &dipping_ring(dip));
+        never_sound(
+            &format!("a dip of {dip:e}"),
+            (dip, 0.5 * dip),
+            &dipping_ring(dip),
+        );
     }
 }
 
@@ -507,5 +555,29 @@ fn a_ball_that_dips_beside_its_corner_is_never_sound() {
     };
     let least = (post.vertex_points()).fold(f64::MAX, |z, (_, p)| z.min(p.z));
     assert!((least - 1.0).abs() < 1e-9, "no vertex is below the top");
-    never_sound("a ball 0.2 below its corner", &post);
+    never_sound("a ball 0.2 below its corner", (0.2, 1e-3), &post);
+}
+
+/// **A bar lying on the plate, with the pair of its wall and the top on
+/// record and nothing else**: each end of the bar touches the top at the
+/// lowest point of its arc, which is on the line that the pair's record is of.
+#[test]
+fn a_bar_lying_on_its_wall_needs_no_more_on_record() {
+    for turned in [
+        Affine3::identity(),
+        turn_about([0.3, -0.2, 0.7], [0.48, 0.6, 0.64], 0.7),
+    ] {
+        for swapped in [false, true] {
+            let s = stood(&lying(&round((0.5, 1.5), 0.5, PI / 2.0)), swapped, &turned);
+            let walls = (s.body.faces().map(|(f, _)| f))
+                .filter(|&f| !matches!(s.body.face_surface(f), Ok(geom::Surface::Plane { .. })));
+            let sound: Vec<_> = walls
+                .filter(|&w| {
+                    let pair = [(Cell::Face(s.top), Cell::Face(w))];
+                    validate_pseudomanifold(&s.body, &records(&s.body, &pair), tol()).is_ok()
+                })
+                .collect();
+            assert_eq!(sound.len(), 1, "the one wall that lies on the top");
+        }
+    }
 }
