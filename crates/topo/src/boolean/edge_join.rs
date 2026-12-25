@@ -90,7 +90,9 @@
 //! exactly ([`crease_read`]). It is decided as a crease or as none, which
 //! picks the kept edge ([`kept_edge`]: the edge with none, no join where
 //! both have one, and where neither has one the edge that is no clamped
-//! spline, the second where that does not part them). An enclosure of
+//! spline; of two clamped splines the one that runs on over the whole of
+//! the other ([`Piece::spans`]), and the second where neither rule parts
+//! them). An enclosure of
 //! the parameter that straddles a crease is undecided. A vertex otherwise
 //! joinable is then neither joined nor left: it refuses typed, as every
 //! reading in the band does ([`JoinUndecided`], [`JoinReading::Crease`]),
@@ -737,6 +739,24 @@ fn on_a_net<T: Decide>(e: crate::live::EdgeView<'_, T>) -> bool {
         .is_some_and(|c| matches!(c.stored_carrier(), geom::Curve3::Nurbs(_)))
 }
 
+/// Whether, of two edges on clamped splines, the first's runs on through
+/// `w` over the whole of the second and the second's does not run on over
+/// the first ([`Piece::spans`]): the first is then the one to keep, in
+/// whichever order the arena lists them.
+fn only_the_first_reaches<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (e1, e2): (EdgeKey, EdgeKey),
+    w: VertexKey,
+    band: Band,
+) -> bool {
+    let (Some(first), Some(second)) = (Piece::of(body, e1, w), Piece::of(body, e2, w)) else {
+        return false;
+    };
+    let net = |p: &Piece<'_, T>| matches!(p.carrier(), geom::Curve3::Nurbs(_));
+    let reaches = |a: &Piece<'_, T>, b| matches!(a.spans(b, band), Ok(Some(_)));
+    net(&first) && net(&second) && !reaches(&second, &first) && reaches(&first, &second)
+}
+
 /// `w`'s join, if `w` is joinable (module docs). The half-edges in
 /// `pass` were read out of the arena, so every hop past them is a link.
 ///
@@ -785,6 +805,9 @@ fn joinable<T: crate::props::AtRestPolicy>(
         ) {
             None => return Ok(None),
             Some(Kept::First) => (h2, h1, e2, e1),
+            Some(Kept::Second) if only_the_first_reaches(body, (e1, e2), w, band) => {
+                (h2, h1, e2, e1)
+            }
             Some(Kept::Second) => (h1, h2, e1, e2),
         },
         _ => (h1, h2, e1, e2),
@@ -1091,6 +1114,25 @@ impl<'b, T: Decide> Piece<'b, T> {
             other.carrier(),
             (other.at_w, other.at_far),
         )
+    }
+
+    /// `other`'s far parameter where this carrier runs on through `w` over
+    /// the whole of `other`: carried ([`Piece::carried`]), or every station
+    /// of `other` read on this carrier and the last of them past `w`
+    /// ([`runs_on`]). `None` where one reads off, as one past a spline's end
+    /// does, or the last stands on this edge's own side of `w`.
+    ///
+    /// # Errors
+    ///
+    /// [`runs_on`]'s.
+    fn spans(&self, other: &Piece<'_, T>, band: Band) -> Result<Option<T>, geom::CarrierRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        match self.carried(other) {
+            Some(far) => Ok(Some(far)),
+            None => Ok(runs_on(self, &self.walk(other, band), band)?.map(|(far, _)| far)),
+        }
     }
 
     /// `other` walked onto this carrier from `w` ([`walk`]).
@@ -1816,7 +1858,8 @@ fn short_of_a_turn<T: Decide>(
 /// carrier reading walked to ([`one_carrier`]), or `gone`'s own where
 /// `gone` lies on `kept`'s very carrier ([`carried_far`]), or, where the
 /// join does not close, the last station of `gone` walked onto the carrier
-/// ([`Piece::walk`]) and read on it ([`Station::on`]).
+/// ([`Piece::walk`]) and read on it ([`Station::on`]). On a clamped spline
+/// every station of `gone` is read there ([`Piece::spans`]).
 fn joined_spec<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     w: VertexKey,
@@ -1873,23 +1916,29 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                     carrier: carrier.kind(),
                     closed: false,
                 };
-                let feet = kp.walk(&gp, band);
-                // The parameter is stored, so it is one the carrier's
-                // reading certifies, never a foot's place alone.
-                let Some(last) = feet.last() else {
-                    return Err(unsupported);
-                };
-                let on = last.on(band).map_err(|refusal| {
+                let undecided = |refusal| {
                     BooleanError::JoinUndecided(JoinUndecided {
                         vertex: w,
                         reading: JoinReading::carrier(refusal),
                     })
-                })?;
-                let Some(StationOn { t: read, reach, .. }) = on else {
-                    return Err(unsupported);
                 };
-                short_of_a_turn(carrier, (t0, t1), backward, (read, reach), far, band)
-                    .ok_or(unsupported)?
+                // A clamped spline has an end to run past, and no turn.
+                if matches!(carrier, geom::Curve3::Nurbs(_)) {
+                    kp.spans(&gp, band).map_err(undecided)?.ok_or(unsupported)?
+                } else {
+                    let feet = kp.walk(&gp, band);
+                    // The parameter is stored, so it is one the carrier's
+                    // reading certifies, never a foot's place alone.
+                    let Some(last) = feet.last() else {
+                        return Err(unsupported);
+                    };
+                    let on = last.on(band).map_err(undecided)?;
+                    let Some(StationOn { t: read, reach, .. }) = on else {
+                        return Err(unsupported);
+                    };
+                    short_of_a_turn(carrier, (t0, t1), backward, (read, reach), far, band)
+                        .ok_or(unsupported)?
+                }
             }
         },
     };

@@ -59,10 +59,22 @@ fn volume(body: &AtRestBody<f64>, want: f64, tol: Tol) -> (f64, f64) {
 }
 
 /// `w`'s barrel, bossed along `x` on its `+y` rim and shaved at the top.
-fn bossed_and_shaved(w: [f64; 3], x: (f64, f64), tol: Tol) -> (AtRestBody<f64>, AtRestBody<f64>) {
+/// `boss_first` names the boss before the barrel, which lists the rim's
+/// edges in another order.
+fn bossed_and_shaved(
+    w: [f64; 3],
+    x: (f64, f64),
+    boss_first: bool,
+    tol: Tol,
+) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let plain = finished("barrel", barrel(w, tol), tol);
     let boss = block(x, (0.5, w[2]), (1.0, 1.5), tol);
-    let bossed = topo::union(&plain, &boss, tol).expect("the boss joins the barrel");
+    let (a, b) = if boss_first {
+        (&boss, &plain)
+    } else {
+        (&plain, &boss)
+    };
+    let bossed = topo::union(a, b, tol).expect("the boss joins the barrel");
     let bossed = finished("bossed", (*bossed.body().unwrap().body).clone(), tol);
     let above = block((-3.0, 3.0), (-3.0, 3.0), (1.0, 3.0), tol);
     let shaved = topo::subtract(&bossed, &above, tol).expect("the boss shaves off");
@@ -103,9 +115,15 @@ fn a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again() {
     let tol = Tol::witness();
     // `∫ 4 w(z)²` with `w = 1.2 − 0.2 z²`.
     let bulging = 10.304;
-    for w in [[1.0, 1.2, 1.0], [1.0, 0.8, 1.0], [1.0, 1.1, 1.3]] {
-        let (plain, shaved) = bossed_and_shaved(w, (-0.3, 0.2), tol);
-        assert_plain(&format!("{w:?}"), &plain, &shaved, tol);
+    for (w, boss_first) in [
+        ([1.0, 1.2, 1.0], false),
+        ([1.0, 1.2, 1.0], true),
+        ([1.0, 0.8, 1.0], false),
+        ([1.0, 1.1, 1.3], false),
+    ] {
+        let (plain, shaved) = bossed_and_shaved(w, (-0.3, 0.2), boss_first, tol);
+        let what = format!("{w:?}, the boss first: {boss_first}");
+        assert_plain(&what, &plain, &shaved, tol);
         if w[1] == 1.2 {
             let (got, slack) = volume(&shaved, bulging, tol);
             assert!((got - bulging).abs() <= slack, "{got} is {bulging}");
