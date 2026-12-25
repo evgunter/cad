@@ -2800,7 +2800,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         };
         let bu = basis_funs_in(su, Interval::point(u));
         let bv = basis_funs_in(sv, Interval::point(v));
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         // Read twice, about the origin and about the window's corner
         // control point `o` (a point), and met: both enclose the one
         // exact point. `S − o = Σ bw·(P − o) / Σ bw` in ℝ, and each
@@ -2884,7 +2884,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             })
             .as_ref()?;
         let (su, sv) = (win.span_u(), win.span_v());
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         let window = (0..=su.degree())
             .flat_map(|i| (0..=sv.degree()).map(move |j| win.row(i) + j))
             .map(|idx| {
@@ -2954,7 +2954,7 @@ impl CellGrid {
         let homogeneous: Vec<[Interval; 4]> = surface
             .control()
             .iter()
-            .zip(surface.weights())
+            .zip(surface.held_weights())
             .map(|(p, &w)| {
                 let w = Interval::from_certified(w);
                 let [x, y, z] = [p.x, p.y, p.z].map(|x| w * Interval::from_certified(x));
@@ -3201,7 +3201,7 @@ impl<'a> Block<'a> {
     /// Its points are written in `seat` where one is given.
     fn of_cell<T: CertifiedBounds>(win: SurfaceWindow<'a, T>, seat: Option<&Seat>) -> Option<Self> {
         let s = win.surface();
-        let (ctl, wts) = (s.control(), s.weights());
+        let (ctl, wts) = (s.control(), s.held_weights());
         Self::of_spans((win.span_u(), win.span_v()), win.stride(), |k| {
             let (p, &w) = ctl.get(k).zip(wts.get(k))?;
             let p = [p.x, p.y, p.z].map(Interval::from_certified);

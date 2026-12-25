@@ -59367,7 +59367,7 @@ mod presentation_rows {
                 }
             });
             assert!(
-                mapped.weights().iter().any(|w| w.lo() == to.lo()),
+                mapped.held_weights().iter().any(|w| w.lo() == to.lo()),
                 "the middle weight is {to:?}"
             );
             Surface::Nurbs(std::sync::Arc::new(mapped))

@@ -163,7 +163,7 @@ fn widened<T: Real + geom_core::SpanLocate>(n: &NurbsSurface<T>) -> Surface<T> {
                 2 => b,
                 _ => b + (b - a),
             });
-            weights.push(n.weights()[if i <= 1 { j } else { nv + j }]);
+            weights.push(n.held_weights()[if i <= 1 { j } else { nv + j }]);
         }
     }
     Surface::Nurbs(Arc::new(

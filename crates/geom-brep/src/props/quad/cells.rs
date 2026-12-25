@@ -133,7 +133,7 @@ impl MeasureCells {
                     for iv in sv.window() {
                         let (c, w) = net.at(iu, iv);
                         points.push(c);
-                        ws.push(pt(w));
+                        ws.push(w);
                     }
                 }
                 let q = cell_measure_quotients(

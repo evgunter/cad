@@ -80,7 +80,7 @@ fn wall_values<
                     .control()
                     .iter()
                     .flat_map(|p| [p.x, p.y, p.z])
-                    .chain(n.weights().iter().copied())
+                    .chain(n.held_weights().iter().copied())
                     .map(&f)
                     .collect::<Vec<_>>(),
                 other => panic!("a lofted wall is a NURBS surface, got {other:?}"),

@@ -87,7 +87,7 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
     let Ok(data) = SurfaceCertData::new(
         patch.knots_u_f64_interim(),
         patch.knots_v_f64_interim(),
-        patch.weights_f64_interim(),
+        patch.weights(),
         &coords,
     ) else {
         return f64::NAN;

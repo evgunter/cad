@@ -470,7 +470,7 @@ fn sheet<T: Decide>(carrier: &Curve3<T>) -> Option<NurbsSurface<T>> {
     let twice = NonZeroUsize::new(2)?;
     let across = Knots::new(vec![(T::zero(), twice), (T::one(), twice)], 1).ok()?;
     let control = net.control().iter().flat_map(|&p| [p, p]).collect();
-    let weights = net.weights().iter().flat_map(|&w| [w, w]).collect();
+    let weights = net.held_weights().iter().flat_map(|&w| [w, w]).collect();
     NurbsSurface::new(net.knot_values().clone(), across, control, weights).ok()
 }
 

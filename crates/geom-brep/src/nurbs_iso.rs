@@ -69,7 +69,7 @@ pub fn boundary_iso_u<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let base = if end { (nu - 1) * nv } else { 0 };
     let control = s.control()[base..base + nv].to_vec();
-    let weights = s.weights()[base..base + nv].to_vec();
+    let weights = s.held_weights()[base..base + nv].to_vec();
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(Built::new)
 }
 
@@ -87,7 +87,9 @@ pub fn boundary_iso_v<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let offset = if end { nv - 1 } else { 0 };
     let control = (0..nu).map(|iu| s.control()[iu * nv + offset]).collect();
-    let weights = (0..nu).map(|iu| s.weights()[iu * nv + offset]).collect();
+    let weights = (0..nu)
+        .map(|iu| s.held_weights()[iu * nv + offset])
+        .collect();
     NurbsCurve3::new(s.knot_values_u().clone(), control, weights).map_err(Built::new)
 }
 
@@ -144,11 +146,22 @@ pub fn interior_iso_u<T: SpanLocate>(
     u: T,
 ) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
     let (nu, nv) = s.control_counts();
-    // The separability tests read the weights' value channel, bitwise
-    // (structure decisions); the factors and the row's weights are the
-    // held weights.
-    let c = s.weights_f64_interim();
-    let w = s.weights();
+    // The separability tests compare the weights as numbers, exactly
+    // (structure decisions), so a net whose weights are not numbers
+    // refuses; the factors and the row's weights are the held weights.
+    let Some(c) = s.point_weights() else {
+        let index = s
+            .held_weights()
+            .iter()
+            .position(|w| w.point_value().is_none());
+        let source = SplineError::CarrierWeightNotAPoint {
+            index: index.unwrap_or(0),
+        };
+        return Err(IsoRowError::Structure {
+            source: Built::new(source),
+        });
+    };
+    let w = s.held_weights();
     let along_u_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[j]));
     let along_v_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[i * nv]));
     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the

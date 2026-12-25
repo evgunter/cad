@@ -299,7 +299,7 @@ pub fn rational_edge_q_split(
         curve
             .control()
             .iter()
-            .zip(curve.weights())
+            .zip(curve.held_weights())
             .map(|(p, &w)| match c {
                 0 => (p.x - r.x) * w,
                 1 => (p.y - r.y) * w,

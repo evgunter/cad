@@ -1500,7 +1500,7 @@ mod tests {
             let knots = geom_core::spline::Knots::new(runs, PERIODIC_DEGREE).unwrap();
             let (control, weights) = (
                 full.control()[on.clone()].to_vec(),
-                full.weights()[on].to_vec(),
+                full.held_weights()[on].to_vec(),
             );
             NurbsCurve3::new(knots, control, weights).unwrap()
         };
@@ -1552,7 +1552,7 @@ mod tests {
                     let all = |net: &NurbsCurve3<T>| -> Vec<(u64, u64)> {
                         let poles = net.control().iter().flat_map(|p| [p.x, p.y, p.z]);
                         let values = net.knot_values().values().iter().copied();
-                        let weights = net.weights().iter().copied();
+                        let weights = net.held_weights().iter().copied();
                         values.chain(poles).chain(weights).map(&bits).collect()
                     };
                     assert_eq!(all(&view), all(&split), "[{a}, {b}]");
@@ -1953,7 +1953,7 @@ mod tests {
                 })
                 .collect();
             let knots = geom_core::spline::Knots::new(runs, PERIODIC_DEGREE).unwrap();
-            NurbsCurve3::new(knots, view.control().to_vec(), view.weights().to_vec()).unwrap()
+            NurbsCurve3::new(knots, view.control().to_vec(), view.held_weights().to_vec()).unwrap()
         };
         let speed = |c: &NurbsCurve3<Dual64>| {
             let p = c.eval(Dual64::constant(7.15));
@@ -2072,7 +2072,7 @@ mod tests {
                 let anew = NurbsCurve3::new(
                     view.knot_values().clone(),
                     view.control().to_vec(),
-                    view.weights().to_vec(),
+                    view.held_weights().to_vec(),
                 )
                 .unwrap();
                 let own = anew.span_speed_upper_bounds().unwrap();

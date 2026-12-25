@@ -531,18 +531,14 @@ type RefinedNet = (
 /// that is not one entry per weight comes back refused entry by entry
 /// ([`RingRefinement::refine`]'s extent guard), which every hull read
 /// off it refuses.
-fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Option<RefinedNet> {
+fn refined_net(kv: &KnotVector, w: &[Interval], coords: &[Vec<Interval>]) -> Option<RefinedNet> {
     let refinement = RingRefinement::new(kv, &cert_grid(kv)).ok()?;
     let [cx, cy, cz] = coords else {
         return None;
     };
-    let w: Vec<Interval> = weights
-        .iter()
-        .map(|w| Interval::from_bounds(*w, *w))
-        .collect();
-    let rw = refinement.refine(&w);
+    let rw = refinement.refine(w);
     let homogeneous = [cx, cy, cz].map(|c| {
-        let homogeneous: Vec<Interval> = c.iter().zip(&w).map(|(x, w)| *x * *w).collect();
+        let homogeneous: Vec<Interval> = c.iter().zip(w).map(|(x, w)| *x * *w).collect();
         refinement.refine(&homogeneous)
     });
     let [x, y, z] = &homogeneous;
@@ -753,16 +749,17 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let (t0, t1) = span.domain;
     // Limb 2's hull: `S(P(t)) − C(t)` enclosed as one composite, cut
     // at `cuts` besides the round's grid, in metres.
-    let (pknots, pweights) = (pcurve.knots_f64_interim(), pcurve.weights_f64_interim());
+    let (pknots, pweights) = (pcurve.knots_f64_interim(), &pcurve.certified_weights()[..]);
     let (sknots_u, sknots_v) = (surface.knots_u_f64_interim(), surface.knots_v_f64_interim());
     let grid = chart_grid(carrier, pknots);
     let (pcoords, scoords) = (pcurve.certified_coords(), surface.certified_coords());
+    let sweights = surface.certified_weights();
     let escape = chart_escape::<T>((pknots, pweights, &pcoords), (t0, t1), surface, band)?;
     let hull = |cuts: &[f64]| -> Result<Hull, SsiError> {
         carrier_chart_round(
             carrier,
             (pknots, pweights, &pcoords),
-            (sknots_u, sknots_v, surface.weights_f64_interim(), &scoords),
+            (sknots_u, sknots_v, &sweights, &scoords),
             escape.closed,
             &grid,
             cuts,
@@ -933,14 +930,14 @@ pub(crate) fn carrier_chart_round<T: geom_core::CertifiedBounds>(
 
 /// A curve operand of limb 2's composite as certification data: its
 /// knots, weights and certified control coordinates.
-pub(crate) type CurveOperand<'a> = (&'a KnotVector, &'a [f64], &'a [Vec<Interval>]);
+pub(crate) type CurveOperand<'a> = (&'a KnotVector, &'a [Interval], &'a [Vec<Interval>]);
 
 /// A spline chart operand of limb 2's composite as certification data:
 /// its two knot vectors, weights and certified control coordinates.
 pub(crate) type ChartOperand<'a> = (
     &'a KnotVector,
     &'a KnotVector,
-    &'a [f64],
+    &'a [Interval],
     &'a [Vec<Interval>],
 );
 
@@ -958,12 +955,12 @@ pub(crate) fn chart_round(
     breaks: &[f64],
 ) -> Result<Hull, SsiError> {
     let malformed = |what| move |_| SsiError::UnsupportedCertificate { what };
-    let cdata = CurveCertData::new(ck, cw, cc).map_err(malformed(
+    let cdata = CurveCertData::enclosed(ck, cw, cc).map_err(malformed(
         "the fitted carrier's enclosure data is malformed",
     ))?;
-    let pdata = CurveCertData::new(pk, pw, pc)
+    let pdata = CurveCertData::enclosed(pk, pw, pc)
         .map_err(malformed("the traced pcurve's enclosure data is malformed"))?;
-    let sdata = tensor::SurfaceCertData::new(su, sv, sw, sc)
+    let sdata = tensor::SurfaceCertData::enclosed(su, sv, sw, sc)
         .map_err(malformed("the NURBS operand's enclosure data is malformed"))?
         .closed_in(closed);
     chart_composite(&cdata, &pdata, &sdata, breaks)
@@ -1624,7 +1621,7 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
     // The composite reads the image's whole net, which an edge cut from a
     // longer one shares, so a channel is asked of all of it and not of the
     // span alone.
-    let whole = CurveCertData::new(image.0, image.1, image.2);
+    let whole = CurveCertData::enclosed(image.0, image.1, image.2);
     for (channel, (d0, d1)) in domain.into_iter().enumerate() {
         let (_, spans) = whole.as_ref().map_or_else(
             |_| Default::default(),
@@ -1778,7 +1775,7 @@ struct Escaped {
 /// Beside the bounds, the last round's pieces that leave it. `None`
 /// where an enclosure refuses.
 fn image_escape(
-    (knots, weights, coords): (&KnotVector, &[f64], &[Vec<Interval>]),
+    (knots, weights, coords): CurveOperand<'_>,
     (lo, hi): (f64, f64),
     domain: [(f64, f64); 2],
     exempt: impl Fn(usize) -> bool,
@@ -1801,7 +1798,7 @@ fn image_escape(
     let mut escaped: Vec<Escaped> = Vec::new();
     let mut parents: Vec<Escaped> = Vec::new();
     for round in 0..=ESCAPE_ROUNDS {
-        let data = CurveCertData::new(knots, weights, coords)
+        let data = CurveCertData::enclosed(knots, weights, coords)
             .ok()?
             .with_breaks(&cuts);
         let (breaks, us) = data.coordinate_spans(0);
@@ -2054,7 +2051,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         };
         let Some((kv, coords, homogeneous, weights)) = refined_net(
             carrier.knots_f64_interim(),
-            carrier.weights_f64_interim(),
+            &carrier.certified_weights(),
             &carrier.certified_coords(),
         ) else {
             return out;
@@ -2980,7 +2977,7 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
         .find(|&i| kv.knots()[i] <= lo && hi <= kv.knots()[i + 1])?;
     let coords = pcurve.certified_coords();
     let weights: Vec<Interval> = pcurve
-        .weights()
+        .held_weights()
         .iter()
         .map(|&w| Interval::from_certified(w))
         .collect();
@@ -6642,7 +6639,8 @@ mod tests {
         let coords: Vec<Vec<Interval>> = (0..3)
             .map(|d| ctl.iter().map(|p| thin(p[d])).collect())
             .collect();
-        let (fine, net, _, _) = super::refined_net(&kv, &weights, &coords).unwrap();
+        let held: Vec<Interval> = weights.iter().map(|&w| thin(w)).collect();
+        let (fine, net, _, _) = super::refined_net(&kv, &held, &coords).unwrap();
         let breaks = super::cert_grid(&kv);
         let exact: Vec<[Q; 4]> = ctl
             .iter()
@@ -6688,15 +6686,15 @@ mod tests {
             "the f64-refined net must miss the exact one somewhere, or this row cannot tell \
              the two apart"
         );
-        assert!(super::refined_net(&kv, &weights, &coords[..2]).is_none());
+        assert!(super::refined_net(&kv, &held, &coords[..2]).is_none());
         // A refined weight not certainly positive refuses the net.
-        let mut zero = weights.clone();
-        zero[0] = 0.0;
+        let mut zero = held.clone();
+        zero[0] = thin(0.0);
         assert!(super::refined_net(&kv, &zero, &coords).is_none());
         // A channel of the wrong length comes back refused, entry by entry.
         let mut short = coords.clone();
         short[1].pop();
-        let (_, net, _, _) = super::refined_net(&kv, &weights, &short).unwrap();
+        let (_, net, _, _) = super::refined_net(&kv, &held, &short).unwrap();
         assert!(net[1].iter().all(|x| !x.is_certified()));
         assert!(net[0].iter().all(|x| x.is_certified()));
     }
@@ -8682,7 +8680,11 @@ mod tests {
         let band = Band::new(1.0e-10, 1.0e-8).unwrap();
         let mut at = super::Refused::default();
         let escape = super::chart_escape::<f64>(
-            (&knots, &[1.0; 3], &image.certified_coords()),
+            (
+                &knots,
+                &image.certified_weights(),
+                &image.certified_coords(),
+            ),
             (0.0, 1.0),
             &chart,
             band,
@@ -8756,40 +8758,31 @@ mod tests {
     }
 
     /// The polyline image through `points` at uniform knots on `[0, 1]`,
-    /// with its knots and weights.
+    /// with its knots.
     #[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
     fn polyline_image(
         points: &[(f64, f64)],
-    ) -> (
-        geom::NurbsCurve2<f64>,
-        geom_core::spline::KnotVector,
-        Vec<f64>,
-    ) {
+    ) -> (geom::NurbsCurve2<f64>, geom_core::spline::KnotVector) {
         use geom_core::Point2;
         let n = points.len() - 1;
         let mut knots = vec![0.0, 0.0];
         knots.extend((1..n).map(|i| i as f64 / n as f64));
         knots.extend([1.0, 1.0]);
         let knots = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
-        let weights = vec![1.0; points.len()];
         let image = geom::NurbsCurve2::new(
             knots.clone(),
             points.iter().map(|&(u, v)| Point2::new(u, v)).collect(),
-            weights.clone(),
+            vec![1.0; points.len()],
         )
         .unwrap();
-        (image, knots, weights)
+        (image, knots)
     }
 
     /// Limb 2's hold of `image` to `chart`'s knot rectangle over `span`
     /// on the band `(1e-10, 1e-8)`, with what it left refinement.
     #[allow(clippy::unwrap_used)]
     fn hold_to_rectangle(
-        (image, knots, weights): &(
-            geom::NurbsCurve2<f64>,
-            geom_core::spline::KnotVector,
-            Vec<f64>,
-        ),
+        (image, knots): &(geom::NurbsCurve2<f64>, geom_core::spline::KnotVector),
         span: (f64, f64),
         (chart, ..): &(
             geom::NurbsSurface<f64>,
@@ -8800,7 +8793,7 @@ mod tests {
         let band = geom_core::Band::new(1.0e-10, 1.0e-8).unwrap();
         let mut at = super::Refused::default();
         let read = super::chart_escape::<f64>(
-            (knots, weights, &image.certified_coords()),
+            (knots, &image.certified_weights(), &image.certified_coords()),
             span,
             chart,
             band,
@@ -9260,13 +9253,14 @@ mod tests {
         v: &[geom_core::Interval],
     ) -> (
         geom_core::spline::KnotVector,
-        Vec<f64>,
+        Vec<geom_core::Interval>,
         Vec<Vec<geom_core::Interval>>,
     ) {
         let degree = u.len() - 1;
         let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
         let kv = geom_core::spline::KnotVector::clamped(knots, degree).expect("valid knots");
-        (kv, vec![1.0; u.len()], vec![u.to_vec(), v.to_vec()])
+        let one = geom_core::Interval::from_bounds(1.0, 1.0);
+        (kv, vec![one; u.len()], vec![u.to_vec(), v.to_vec()])
     }
 
     /// An image along the rectangle's bottom edge whose every enclosure
