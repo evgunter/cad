@@ -232,21 +232,44 @@ pub enum Tells {
     Sign,
     /// A negative value from the rest.
     Negative,
+    /// A positive value from the rest.
+    Positive,
 }
 
 impl Tells {
     /// The class of `sign`, in the order of the signs.
     const fn class(self, sign: Sign) -> u8 {
         match (self, sign) {
-            (_, Sign::Negative) => 0,
-            (Self::Sign, Sign::Zero) | (Self::Negative, Sign::Zero | Sign::Positive) => 1,
+            (_, Sign::Negative) | (Self::Positive, Sign::Zero) => 0,
+            (Self::Sign, Sign::Zero)
+            | (Self::Negative, Sign::Zero | Sign::Positive)
+            | (Self::Positive, Sign::Positive) => 1,
             (Self::Sign, Sign::Positive) => 2,
         }
     }
 
-    /// The highest class: a value whose least is in it is in it whole.
-    const fn top(self) -> u8 {
-        self.class(Sign::Positive)
+    /// Whether the sliver of the band on `side` of zero parts two classes. A
+    /// value in one that does not is between two signs that answer alike.
+    pub(crate) const fn parts(self, side: Sign) -> bool {
+        self.class(side) != self.class(Sign::Zero)
+    }
+
+    /// Whether the farthest end is read first: the one that can answer for
+    /// every candidate with the class that zero is in, or, where zero is a
+    /// class of its own, the nearest.
+    const fn farthest_first(self) -> bool {
+        matches!(self, Self::Positive)
+    }
+
+    /// Whether `sign` at the end read first answers for every candidate: the
+    /// highest class at the nearest, and the lowest at the farthest.
+    const fn settles(self, sign: Sign) -> bool {
+        let alone = if self.farthest_first() {
+            Sign::Negative
+        } else {
+            Sign::Positive
+        };
+        self.class(sign) == self.class(alone)
     }
 }
 
@@ -286,16 +309,17 @@ struct Ends<T, N> {
     distance: bool,
     reach: f64,
     band: Band,
+    tells: Tells,
 }
 
 impl<T: Decide, N: Names> Ends<T, N> {
     fn nearest(self) -> Result<Decided, N::Escalation> {
-        let margin = self.value.at_reach(self.reach, self.distance);
+        let margin = self.value.at_reach(self.reach, self.distance, self.tells);
         crate::k_stats::decide_reported(self.row, margin, self.band)
     }
 
     fn farthest(self) -> Result<Decided, N::Escalation> {
-        let margin = self.value.at_reach(-self.reach, false);
+        let margin = self.value.at_reach(-self.reach, false, self.tells);
         crate::k_stats::decide_reported(self.row, margin, self.band)
     }
 
@@ -305,10 +329,29 @@ impl<T: Decide, N: Names> Ends<T, N> {
             (nearest.margin, self.reach, self.distance),
             (farthest.margin, -self.reach, false),
         ];
+        let alone = crate::predicate::sliver_of_value(self.value.value(), &moved, self.band);
         Parted {
             nearest,
             farthest,
-            ends: crate::predicate::value_in_band(self.value.value(), &moved, self.band),
+            ends: alone.is_some_and(|side| self.tells.parts(side)),
+        }
+    }
+
+    /// The end that is read first, and the other.
+    fn read(self, first: bool) -> Result<Decided, N::Escalation> {
+        if first == self.tells.farthest_first() {
+            self.farthest()
+        } else {
+            self.nearest()
+        }
+    }
+
+    /// `(first, second)` as `(nearest, farthest)`.
+    fn in_order<R>(self, first: R, second: R) -> (R, R) {
+        if self.tells.farthest_first() {
+            (second, first)
+        } else {
+            (first, second)
         }
     }
 }
@@ -319,17 +362,26 @@ impl<T: Decide, N: Names> Ends<T, N> {
 /// The one spelling of it. `distance` floors the nearest at zero, for a value
 /// that is never negative.
 ///
-/// The farthest is no lower than the nearest, so it is read only where the
-/// nearest is below the highest class.
+/// The farthest is no lower than the nearest, so one end can answer for the
+/// other: the nearest in the highest class, or, where the question tells only
+/// a positive value from the rest, the farthest out of it. That end is read
+/// first, and the other only where it did not answer.
 ///
-/// **A refusal is final exactly where the value lies by itself wholly in one
-/// sliver of the band** (ERROR-DESIGN E6): there the value of every smaller
-/// leaf lies in the band too, whatever its reach is, and the two ends of
-/// that hold it between them, so they agree on no answer. Anywhere else a
-/// smaller leaf may decide. The rule is the same for an end that is refused
-/// and for two that are decided apart ([`Parted::straddle`]). The value's
-/// own place is no decision, and is on no record. A poisoned end is never
-/// final.
+/// **A refusal is final only where the value lies by itself wholly in one
+/// sliver of the band** (ERROR-DESIGN E6). There the value of every smaller
+/// leaf lies in the sliver too, whatever its reach is, and the two ends of
+/// that hold it between them. So they agree on no answer, if the sliver parts
+/// two of the classes that the question tells apart: the refusal is final,
+/// whether an end is refused or the two are decided apart
+/// ([`Parted::straddle`]).
+///
+/// A sliver between two signs that answer alike parts nothing: a smaller
+/// reach can put an end on its far side, which answers. So no refusal is final
+/// there, though a value that no reach moves is never decided, and such a leaf
+/// is split to its budget.
+///
+/// Anywhere else a smaller leaf may decide. The value's own place is no
+/// decision, and is on no record. A poisoned end is never final.
 ///
 /// # Errors
 ///
@@ -347,15 +399,17 @@ pub fn at_both_ends<T: Decide, N: Names>(
         distance,
         reach: reach.get(),
         band,
+        tells,
     };
-    let nearest = ends.nearest()?;
-    if tells.class(nearest.sign) == tells.top() {
-        return Ok(BothEnds::Agree(nearest));
+    let first = ends.read(true)?;
+    if tells.settles(first.sign) {
+        return Ok(BothEnds::Agree(first));
     }
-    let farthest = ends.farthest()?;
-    Ok(if tells.class(nearest.sign) == tells.class(farthest.sign) {
-        BothEnds::Agree(farthest)
+    let second = ends.read(false)?;
+    Ok(if tells.class(first.sign) == tells.class(second.sign) {
+        BothEnds::Agree(second)
     } else {
+        let (nearest, farthest) = ends.in_order(first, second);
         BothEnds::Part(ends.parted(nearest, farthest))
     })
 }
@@ -443,9 +497,13 @@ impl Unreached {
 /// `None` is a value with no other candidate (a closed-form root, an
 /// edge's own end), read once.
 ///
-/// A refusal is final by [`at_both_ends`]'s rule. This reads both ends as it
-/// does, and the farthest also where the nearest is refused, which is what
-/// tells the two kinds of refusal apart.
+/// `tells` says which signs the caller answers differently: the sign handed
+/// back is every candidate's to that, and one of another class is no
+/// candidate's.
+///
+/// The ends are read, and a refusal is final, as [`at_both_ends`] says. The
+/// second is read here also where the first is refused, which is what tells
+/// the two kinds of refusal apart.
 ///
 /// # Errors
 ///
@@ -455,6 +513,7 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
     value: T,
     reach: Option<Reach>,
     band: Band,
+    tells: Tells,
 ) -> Result<Sign, Unreached> {
     let Some(reach) = reach else {
         return crate::k_stats::decide(row, Margin::of(value), band)
@@ -466,14 +525,20 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
         distance: false,
         reach: reach.get(),
         band,
+        tells,
     };
-    let lower = ends.nearest().map_err(N::erase);
-    if matches!(lower, Ok(read) if read.sign == Sign::Positive) {
-        return Ok(Sign::Positive);
+    let first = ends.read(true).map_err(N::erase);
+    if let Ok(read) = first
+        && tells.settles(read.sign)
+    {
+        return Ok(read.sign);
     }
-    let upper = ends.farthest().map_err(N::erase);
+    let second = ends.read(false).map_err(N::erase);
+    let (lower, upper) = ends.in_order(first, second);
     let (diag, hull) = match (lower, upper) {
-        (Ok(lower), Ok(upper)) if lower.sign == upper.sign => return Ok(lower.sign),
+        (Ok(lower), Ok(upper)) if tells.class(lower.sign) == tells.class(upper.sign) => {
+            return Ok(lower.sign);
+        }
         (Ok(lower), Ok(upper)) => {
             let straddle = ends.parted(lower, upper).straddle(row, band);
             return Err(Unreached::Straddle(N::erase(straddle)));

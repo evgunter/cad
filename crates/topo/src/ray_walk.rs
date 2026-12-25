@@ -403,11 +403,12 @@ impl<T: Decide, H> Crossings<T, H> {
         band: Band,
         apart: impl FnOnce(Option<geom_core::solved::Unreached>, &H, &H) -> RayFault<E>,
     ) -> Result<Option<H>, RayFault<E>> {
-        use geom_core::solved::{Reach, decide_reaching_signed};
+        use geom_core::solved::{Reach, Tells, decide_reaching_signed};
         let gap_as = |k: usize, b: usize| {
             let [of_k, of_b] = [k, b].map(|i| self.reach(i).map(Reach::of));
             let reach = Reach::both(of_k, of_b);
-            decide_reaching_signed(order, self.ahead[k].0 - self.ahead[b].0, reach, band)
+            let gap = self.ahead[k].0 - self.ahead[b].0;
+            decide_reaching_signed(order, gap, reach, band, Tells::Sign)
         };
         // argmin-fold: nearest-unique — not the decided argmin: the closest is certified against
         // EVERY other crossing, a tie or a reversal with it a graze and an undecided pair with it

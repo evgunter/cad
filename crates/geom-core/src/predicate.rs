@@ -1279,6 +1279,8 @@ enum Term {
         bound: f64,
         /// Whether the reading is a distance.
         floored: bool,
+        /// What the question tells apart, by which a refusal ends.
+        tells: crate::solved::Tells,
     },
     /// `reading · scale`.
     Scale(f64),
@@ -1326,11 +1328,13 @@ impl Allowance {
             Term::AtReach {
                 bound,
                 floored: false,
+                ..
             } => reading - lift(bound),
             Term::LessFloored(b)
             | Term::AtReach {
                 bound: b,
                 floored: true,
+                ..
             } => (reading - lift(b)).max(T::zero()),
             Term::Scale(s) => reading * lift(s),
             Term::Floor(b) => lift(b),
@@ -1379,8 +1383,8 @@ impl Allowance {
     }
 }
 
-/// **Whether a value lies by itself wholly in one sliver of the band**, at
-/// each member of its box, `value` read at the ends `moved` of its reach:
+/// **The sliver of the band that a value lies wholly in by itself**, at each
+/// member of its box, by the sign of that side: `value` read at the ends `moved` of its reach:
 /// each a margin, the bound that it was moved by, and whether it was floored.
 ///
 /// No decision, and off every record: it says how a refusal ends, and no
@@ -1388,13 +1392,13 @@ impl Allowance {
 /// margin's with the bound put back, which at `Sym` the read door may have
 /// narrowed. A margin floored to zero has lost the value's lower end. A
 /// poisoned one says nothing, and a point margin nothing of a box.
-pub(crate) fn value_in_band<T: Decide>(
+pub(crate) fn sliver_of_value<T: Decide>(
     value: T,
     moved: &[(MarginDiag, f64, bool)],
     band: Band,
-) -> bool {
+) -> Option<Sign> {
     if moved.iter().any(|(at, ..)| at.is_invalid()) {
-        return false;
+        return None;
     }
     let own = value.enclosure_probe();
     let put_back = |&(at, bound, floored): &(MarginDiag, f64, bool)| match at.0 {
@@ -1403,7 +1407,7 @@ pub(crate) fn value_in_band<T: Decide>(
     };
     own.into_iter()
         .chain(moved.iter().filter_map(put_back))
-        .any(|(lo, hi)| MarginDiag::enclosure(lo, hi).in_one_sliver(band))
+        .find_map(|(lo, hi)| MarginDiag::enclosure(lo, hi).sliver(band))
 }
 
 /// **The mark of a margin whose reading is a bound over a stretch**, and
@@ -1634,9 +1638,14 @@ mod sealed {
             self.apply(reading).sign_within(against).map_err(|e| {
                 let band = against.band();
                 match self.0 {
-                    super::Term::AtReach { bound, floored } => {
+                    super::Term::AtReach {
+                        bound,
+                        floored,
+                        tells,
+                    } => {
                         let moved = [(e.margin, bound, floored)];
-                        e.ends_final(super::value_in_band(reading, &moved, band))
+                        let alone = super::sliver_of_value(reading, &moved, band);
+                        e.ends_final(alone.is_some_and(|side| tells.parts(side)))
                     }
                     // One bound alone: final where the classifier says so of
                     // the margin at it, and at every smaller bound too.
@@ -1965,9 +1974,19 @@ impl<T: crate::real::Real> Margin<T> {
     }
 
     /// This margin at one end of its reach ([`Term::AtReach`]), `bound` the
-    /// reach on that side.
-    pub(crate) fn at_reach(self, bound: f64, floored: bool) -> Margin<T, Allowance> {
-        Self::with(self.reading, Term::AtReach { bound, floored })
+    /// reach on that side, in a question that tells `tells` apart.
+    pub(crate) fn at_reach(
+        self,
+        bound: f64,
+        floored: bool,
+        tells: crate::solved::Tells,
+    ) -> Margin<T, Allowance> {
+        let term = Term::AtReach {
+            bound,
+            floored,
+            tells,
+        };
+        Self::with(self.reading, term)
     }
 
     /// **This margin at the nearest candidate**: `self − reach`
@@ -3221,9 +3240,20 @@ impl MarginDiag {
     /// Whether every value of the reading lies in one open sliver of the
     /// band, `(zero, escalate)` or its mirror.
     pub(crate) fn in_one_sliver(self, band: Band) -> bool {
+        self.sliver(band).is_some()
+    }
+
+    /// The sliver of [`Self::in_one_sliver`], by the sign of its side.
+    pub(crate) fn sliver(self, band: Band) -> Option<Sign> {
         let (zero, escalate) = (band.zero, band.escalate);
-        self.ends()
-            .is_some_and(|(lo, hi)| (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero))
+        let (lo, hi) = self.ends()?;
+        if zero < lo && hi < escalate {
+            Some(Sign::Positive)
+        } else if -escalate < lo && hi < -zero {
+            Some(Sign::Negative)
+        } else {
+            None
+        }
     }
 
     /// The least and the greatest value of the reading.
@@ -4466,7 +4496,9 @@ impl Indeterminate {
     /// the band here and past it on a smaller box, whose bound is smaller;
     /// and a value that lies in the band may be moved out of it by a reach,
     /// and be undecided on every smaller box
-    /// ([`crate::solved::at_both_ends`]).
+    /// ([`crate::solved::at_both_ends`]). Every member leaves such a one
+    /// undecided too, and this says `false` of it, which is the careful side
+    /// for a reader that asks whether every member does.
     #[must_use]
     pub fn in_band(&self) -> bool {
         self.margin.kind() == MarginKind::Value || self.encloses_in_band()

@@ -9,7 +9,7 @@ use super::{
 };
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
-use crate::{Band, Interval, Margin, Real as _, Sign, Tol};
+use crate::{Band, Indeterminate, Interval, Margin, Real as _, Sign, Tol};
 
 crate::decisions! {
     /// What this file's rows decide.
@@ -172,12 +172,13 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
     let (zero, escalate) = (band().zero(), band().escalate());
     let at = |value: f64, reach: Option<f64>| {
         let reach = reach.map(Reach::metres);
-        let f = decide_reaching_signed(SolvedAsked::SolvedRow, value, reach, band());
+        let f = decide_reaching_signed(SolvedAsked::SolvedRow, value, reach, band(), Tells::Sign);
         let i = decide_reaching_signed(
             SolvedAsked::SolvedRow,
             Interval::from_bounds(value, value),
             reach,
             band(),
+            Tells::Sign,
         );
         (f, i)
     };
@@ -255,14 +256,20 @@ fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
     let wide = Band::new(1e-9, 1e-8).expect("a band");
     for band in [wide, Band::new(1e-12, 1e-11).expect("a band")] {
         let reach = Some(Reach::metres(2e-5));
-        let got = decide_reaching_signed(SolvedAsked::SolvedRow, 2e-5 - 5e-9, reach, band);
+        let got = decide_reaching_signed(
+            SolvedAsked::SolvedRow,
+            2e-5 - 5e-9,
+            reach,
+            band,
+            Tells::Sign,
+        );
         assert!(
             matches!(got, Err(Unreached::Straddle(d)) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
             "band {band:?}: {got:?}"
         );
     }
     let reach = Some(Reach::metres(4e-9));
-    let near = decide_reaching_signed(SolvedAsked::SolvedRow, 1e-8, reach, wide);
+    let near = decide_reaching_signed(SolvedAsked::SolvedRow, 1e-8, reach, wide, Tells::Sign);
     assert!(matches!(near, Err(Unreached::InBand(_))), "{near:?}");
 }
 
@@ -349,7 +356,7 @@ fn finality(length: f64, reach: Option<f64>, band: Band) -> [Option<bool>; 3] {
         decide_lengthened(row, Margin::of(at), reach, band)
             .err()
             .map(|d| d.erased().terminal_sliver),
-        decide_reaching_signed(row, at, reach, band)
+        decide_reaching_signed(row, at, reach, band, Tells::Sign)
             .err()
             .map(|d| d.diag().terminal_sliver),
     ]
@@ -497,10 +504,15 @@ fn a_room_is_not_put_back_with_the_reach() {
     assert_eq!(read(5e-10, 1e-9), [Some(true); 2]);
 }
 
+/// What a question of [`decide_reaching_signed`] may tell apart.
+const TELLS: [Tells; 3] = [Tells::Sign, Tells::Negative, Tells::Positive];
+
 /// **No final refusal is decided by a smaller box and a smaller reach**, at
-/// each of the three readings, over a grid of boxes about the band and of
-/// reaches. Red where a refusal under a reach is final for the band the
-/// moved margin lies in. (PR 11007's review.)
+/// each of the three readings, the signed one for each question, over a grid
+/// of boxes about the band and of reaches. Red where a refusal under a reach
+/// is final for the band the moved margin lies in (PR 11007's review), and
+/// where one whose question answers alike on both sides of the value's sliver
+/// is final: 5 nm under 30 nm parts, and is not negative under 5 nm.
 #[test]
 fn a_final_refusal_is_never_decided_by_a_smaller_box() {
     const Z: f64 = 1e-9;
@@ -509,29 +521,33 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
     let read = |(lo, hi): (f64, f64), reach: f64| {
         let value = Interval::from_bounds(lo, hi);
         let reach = Some(Reach::metres(reach));
-        let signed = decide_reaching_signed(row, value, reach, band).err();
-        let signed = signed.map(|d| d.diag().terminal_sliver);
+        let [sign, negative, positive] = TELLS.map(|tells| {
+            let signed = decide_reaching_signed(row, value, reach, band, tells).err();
+            signed.map(|d| d.diag().terminal_sliver)
+        });
         if lo < 0.0 {
-            return [None, None, signed];
+            return [None, None, sign, negative, positive];
         }
         let nearest = decide_reaching(row, Margin::of(value), reach, band).err();
         let farthest = decide_lengthened(row, Margin::of(value), reach, band).err();
         [
             nearest.map(|d| d.terminal_sliver),
             farthest.map(|d| d.erased().terminal_sliver),
-            signed,
+            sign,
+            negative,
+            positive,
         ]
     };
     let at = |k: i32| f64::from(k) * 0.5 * Z;
-    let mut finals = 0;
+    let mut finals = [0; 5];
     for lo in -30..=30 {
         for width in [0, 1, 7] {
-            for reach in 0..=30 {
+            for reach in (0..=30).chain((32..=60).step_by(4)) {
                 let refused = read((at(lo), at(lo + width)), at(reach));
                 for (door, _) in (0..).zip(refused).filter(|(_, d)| *d == Some(true)) {
-                    finals += 1;
+                    finals[door] += 1;
                     for x in lo..=lo + width {
-                        for smaller in (0..=reach).step_by(3) {
+                        for smaller in (0..=reach).step_by(4) {
                             let member = read((at(x), at(x)), at(smaller))[door];
                             assert!(
                                 member.is_some(),
@@ -545,12 +561,13 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
             }
         }
     }
-    assert!(finals > 1000, "{finals}");
+    assert!(finals.iter().all(|&n| n > 100), "{finals:?}");
 }
 
 /// **Whether a refusal at both ends of a reach is final is whether the value
-/// alone lies in the band** ([`at_both_ends`]), over a grid of value boxes and
-/// reaches, for an end that is refused and for two that part. Red where a
+/// alone lies in a sliver of the band that parts two answers**
+/// ([`at_both_ends`]), over a grid of value boxes and reaches, for each
+/// question, for an end that is refused and for two that part. Red where a
 /// straddle is never final, and where it always is; where a refused end is
 /// final for the band that the end lies in; and where a distance's floor is
 /// put back as the value's lower end.
@@ -558,31 +575,38 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
 fn a_refusal_at_both_ends_is_final_exactly_where_the_value_alone_is_in_the_band() {
     const Z: f64 = 1e-9;
     let band = Band::new(Z, 10.0 * Z).expect("a band");
+    let row = SolvedAsked::SolvedRow;
     let at = |k: i32| f64::from(k) * 0.5 * Z;
     let (mut finals, mut opens, mut straddles) = (0, 0, 0);
     for lo in -30..=30 {
         for width in [0, 1, 7, 30] {
             let (lo, hi) = (at(lo), at(lo + width));
-            let alone = (Z < lo && hi < 10.0 * Z) || (-10.0 * Z < lo && hi < -Z);
+            let above = Z < lo && hi < 10.0 * Z;
+            let below = -10.0 * Z < lo && hi < -Z;
+            let value = Interval::from_bounds(lo, hi);
             for reach in 0..=60 {
                 let reach = Some(Reach::metres(at(reach)));
-                let value = Interval::from_bounds(lo, hi);
-                let row = SolvedAsked::SolvedRow;
-                let signed = decide_reaching_signed(row, value, reach, band);
-                let distance = (lo >= 0.0)
-                    .then(|| decide_reaching(row, Margin::of(value), reach, band).err())
-                    .flatten();
-                if let Err(Unreached::Straddle(_)) = signed {
-                    straddles += usize::from(alone);
-                }
-                for diag in [signed.err().map(Unreached::diag), distance] {
-                    let Some(diag) = diag else { continue };
+                let mut held = |diag: Indeterminate, alone: bool| {
                     assert_eq!(
                         diag.terminal_sliver, alone,
                         "[{lo:e}, {hi:e}] under {reach:?}: {diag:?}"
                     );
                     finals += usize::from(alone);
                     opens += usize::from(!alone);
+                };
+                for (tells, alone) in TELLS.into_iter().zip([above || below, below, above]) {
+                    let signed = decide_reaching_signed(row, value, reach, band, tells);
+                    if let Err(Unreached::Straddle(_)) = signed {
+                        straddles += usize::from(alone);
+                    }
+                    if let Err(why) = signed {
+                        held(why.diag(), alone);
+                    }
+                }
+                if lo >= 0.0
+                    && let Err(diag) = decide_reaching(row, Margin::of(value), reach, band)
+                {
+                    held(diag, above);
                 }
             }
         }
@@ -609,6 +633,7 @@ fn a_leaf_is_split_where_its_value_is_past_the_band_and_not_where_it_is_in_it() 
             Interval::from_f64(value),
             Some(Reach::of(reach)),
             band,
+            Tells::Sign,
         )
         .map_err(|why| {
             (
@@ -636,7 +661,7 @@ fn a_final_straddle_is_not_in_the_band() {
     let read = |reach: f64| {
         let value = Interval::from_f64(5e-9);
         let reach = Some(Reach::metres(reach));
-        decide_reaching_signed(SolvedAsked::SolvedRow, value, reach, band)
+        decide_reaching_signed(SolvedAsked::SolvedRow, value, reach, band, Tells::Sign)
             .map_err(Unreached::diag)
             .expect_err("a value in the band is refused under any reach")
     };
@@ -649,8 +674,8 @@ fn a_final_straddle_is_not_in_the_band() {
 }
 
 /// **What the reader leaves on the record**: each end that it reads, the
-/// farthest only where the nearest is below the question's highest class,
-/// and no straddle until its caller asks for one.
+/// second only where the first does not answer for it, and no straddle until
+/// its caller asks for one.
 #[test]
 fn the_reader_records_the_ends_it_reads_and_no_straddle() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
@@ -669,4 +694,7 @@ fn the_reader_records_the_ends_it_reads_and_no_straddle() {
     assert_eq!(read(0.0, 5e-10, Tells::Negative), ((1, 0), true));
     assert_eq!(read(0.0, 5e-8, Tells::Negative), ((2, 0), false));
     assert_eq!(read(-5e-8, 1e-8, Tells::Negative), ((2, 0), true));
+    assert_eq!(read(0.0, 5e-10, Tells::Positive), ((1, 0), true));
+    assert_eq!(read(0.0, 5e-8, Tells::Positive), ((2, 0), false));
+    assert_eq!(read(5e-8, 1e-8, Tells::Positive), ((2, 0), true));
 }
