@@ -120,12 +120,16 @@ fn cut<T: Decide + Bounds + topo::AtRestPolicy>() -> Result<usize, String> {
     .map_err(|e| format!("{e:?}"))
 }
 
-/// Red where a dual's witness is not placed: the pair then refuses.
+/// Red where a dual's witness is not placed: the pair then refuses. Red too
+/// where the certificate clears the loop before it asks for the witness: the
+/// row would then say nothing of the placement.
 #[test]
 fn a_rod_through_a_wedges_gap_leaves_the_wedge_at_a_dual_as_at_f64() {
     let plain = cut::<f64>();
     assert_eq!(plain, Ok(wedge::<f64>().faces().count()), "f64");
-    assert_eq!(cut::<Dual64>(), plain, "Dual64");
+    let (placed, dual) = topo::test_support::witnesses_placed_during(cut::<Dual64>);
+    assert!(placed > 0, "Dual64: the loop's witness is placed");
+    assert_eq!(dual, plain, "Dual64");
 }
 
 /// **A point is placed at a dual as at `f64`, whichever way it falls**: in

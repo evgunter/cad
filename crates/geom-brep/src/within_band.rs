@@ -687,7 +687,20 @@ pub trait ValueLanes:
 /// Every scalar with the lanes has it: a scalar that carries no tangent is
 /// its own value, and a dual's value is its base scalar.
 ///
-/// It hands out no bracket, as [`ValueLanes`] hands out none.
+/// It hands out no bracket, of the scalar or of its value, as
+/// [`ValueLanes`] hands out none:
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T::Value) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
 pub trait ScalarLanes: ValueLanes + Decide<Value: ValueLanes> {}
 
 impl<T: ValueLanes + Decide<Value: ValueLanes>> ScalarLanes for T {}

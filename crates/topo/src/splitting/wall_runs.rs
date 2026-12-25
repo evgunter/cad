@@ -54,7 +54,7 @@ use slotmap::SecondaryMap;
 use super::join::SplitJoinRead;
 use super::{NullEdgeRecord, SplitPlane, SplitReduceError};
 use crate::body::Body;
-use crate::contain::{CurvedPlacement, FaceContainment, held_by_value};
+use crate::contain::{CurvedPlacement, FaceContainment, on_carrier_by_value};
 use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::SurfaceKey;
 use geom_brep::recourse::read_at;
@@ -511,7 +511,7 @@ fn clear_of<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), WallSectionFault> {
     let at = at.ok_or(WallSectionFault::LoopUnplaced)?;
-    match held_by_value(body, face, crate::held::Held::in_band(at), band) {
+    match on_carrier_by_value(body, face, crate::held::Held::in_band(at), band) {
         Ok((
             CurvedPlacement::Trim(Some(FaceContainment::Out | FaceContainment::OnEdge(_))),
             ..,

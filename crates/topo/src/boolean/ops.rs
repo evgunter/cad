@@ -2575,7 +2575,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// its two carriers to within the band (a near-tangent pair's witness
 /// lies in band of a sphere's), so it is held in band
 /// ([`crate::held::Held::in_band`]) and placed with no on-plane decision
-/// ([`crate::contain::held_by_value`]). `None` is no verdict: a
+/// ([`crate::contain::on_carrier_by_value`]). `None` is no verdict: a
 /// curved trim the door does not read, or the door's own refusal.
 ///
 /// # Errors
@@ -2591,7 +2591,7 @@ pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Option<FaceContainment>, BooleanError> {
     let held = crate::held::Held::in_band(p);
-    witness_reads(crate::contain::held_by_value(body, face, held, band).map(|(at, ..)| at))
+    witness_reads(crate::contain::on_carrier_by_value(body, face, held, band).map(|(at, ..)| at))
 }
 
 /// [`place_witness`]'s reading of the door: a trim's verdict, or none; a
@@ -2868,6 +2868,8 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 })
         },
         |p, band| {
+            #[cfg(any(test, feature = "test-support"))]
+            PLACED.set(PLACED.get() + 1);
             witness_pair(
                 [
                     place_witness(a, fa.face, p, band),
@@ -2881,6 +2883,20 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Some(e) => Err(e),
         None => Ok(verdict),
     }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    static PLACED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// How many points of a section the certificate asked to have placed on
+/// its pair's faces while `work` ran on this thread, and its value.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn witnesses_placed_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+    let before = PLACED.get();
+    let out = work();
+    (PLACED.get() - before, out)
 }
 
 /// Keeps `e` for [`pair_verdict`] to return, if it is the first refusal

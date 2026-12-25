@@ -1775,6 +1775,13 @@ pub mod test_support {
     }
     pub use crate::solid_contain::PointReads;
 
+    /// How many points of a pair's section a boolean placed on the two faces
+    /// to clear them, while `work` ran on this thread: a row about such a
+    /// placement states with it that one was asked for.
+    pub fn witnesses_placed_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        crate::boolean::witnesses_placed_during(work)
+    }
+
     /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
     /// operand: of a selection that reads what is near.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and

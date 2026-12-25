@@ -296,7 +296,7 @@ mod tests {
     ///
     /// Taking the value scalar is not the fault: a method that takes it
     /// and returns a selection is the rule kept, as
-    /// `geom_brep::ScalarLanes::within_band` is (`Self::Value` curves in,
+    /// `geom_brep::ValueLanes::within_band` is (`Self::Value` curves in,
     /// a band reading out), so the row guards the pair, a value scalar
     /// in and `Self` out.
     ///

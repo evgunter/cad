@@ -1078,7 +1078,7 @@ pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
     held: crate::held::Held<T>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
-    held_by_value(body, face, held.value(), band)
+    on_carrier_by_value(body, face, held.value(), band)
 }
 
 /// [`placement_on_carrier`] of a point on the value channel, where it
@@ -1089,18 +1089,20 @@ pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
 ///
 /// The containment door's own refusal.
 #[track_caller]
-pub(crate) fn held_by_value<T: geom_brep::ScalarLanes>(
+pub(crate) fn on_carrier_by_value<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     held: crate::held::Held<T::Value>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
     check_held(body, face, held, band);
-    placement_by_value(body, face, held.point(), band)
+    unheld_by_value(body, face, held.point(), band)
 }
 
 /// The premise of a point held on `face`'s carrier
-/// ([`crate::held::Held::check`]), where debug assertions are on.
+/// ([`crate::held::Held::check`]), where debug assertions are on. That
+/// check passes a spline by as well; it is asked here first, so that no
+/// spline surface is copied to its value for nothing.
 #[track_caller]
 fn check_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1142,7 +1144,7 @@ pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
 /// **Where a point lies against `face`, with nothing said of its
 /// carrier**: the dispatch of every placement, the plane's
 /// [`contfp_decided`] (with the face's stored normal, which it reads
-/// sign-blind) or the curved [`curved_face_placement_decided`], whose
+/// sign-blind) or the curved [`curved_face_by_value`], whose
 /// `OffCarrier` is a reading. A point the caller holds on the carrier
 /// goes through [`placement_on_carrier`].
 ///
@@ -1155,7 +1157,7 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
-    placement_by_value(body, face, q.map(T::without_tangent), band)
+    unheld_by_value(body, face, q.map(T::without_tangent), band)
 }
 
 /// [`placement_unheld`] of a point on the value channel. **Every placement
@@ -1166,7 +1168,7 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// The containment door's own refusal.
-fn placement_by_value<T: geom_brep::ScalarLanes>(
+fn unheld_by_value<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T::Value>,
@@ -1179,7 +1181,7 @@ fn placement_by_value<T: geom_brep::ScalarLanes>(
             contfp_by_value(body, face, normal, q, band)
                 .map(|(at, margin)| (CurvedPlacement::Trim(Some(at)), margin, None))
         }
-        _ => curved_face_placement_decided(body, face, q, band),
+        _ => curved_face_by_value(body, face, q, band),
     }
 }
 
@@ -1257,11 +1259,11 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    curved_face_placement_decided(body, face, q.map(T::without_tangent), band).map(|(at, _, _)| at)
+    curved_face_by_value(body, face, q.map(T::without_tangent), band).map(|(at, _, _)| at)
 }
 
 /// A placement, the margin that decided a boundary verdict, and a
-/// spline face's in-trim foot ([`curved_face_placement_decided`]).
+/// spline face's in-trim foot ([`curved_face_by_value`]).
 pub(crate) type ChartedPlacement = (
     CurvedPlacement,
     Option<MarginDiag>,
@@ -1278,7 +1280,7 @@ pub(crate) type ChartedPlacement = (
 /// # Errors
 ///
 /// As [`curved_face_containment`].
-fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
+fn curved_face_by_value<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T::Value>,
@@ -1291,7 +1293,7 @@ fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
 }
 
 /// [`curved_face_placement`] past the boundary pre-pass, with a spline
-/// face's in-trim foot ([`curved_face_placement_decided`]).
+/// face's in-trim foot ([`curved_face_by_value`]).
 fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,

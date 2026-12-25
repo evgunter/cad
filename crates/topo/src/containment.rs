@@ -142,7 +142,7 @@ use crate::live::proven;
 use crate::live::{AreaCycle, NoArea};
 use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
 use crate::ray_walk::{self, ParityRows, RayFault, SegmentRows};
-use crate::read_as::{AsStored, ReadAs};
+use crate::read_as::{AsStored, AsValue, ReadAs};
 use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
 use crate::spline_arc::SplineArc;
@@ -1872,6 +1872,9 @@ pub fn point_in_loop<T: geom_brep::ScalarLanes>(
 /// a tightened run's band (a re-described face), and the face's region
 /// there is its trim's projection, not a refusal.
 ///
+/// The loop is read on the value channel: the answer is a selection
+/// (`geom-core` README, DL5.3).
+///
 /// # Errors
 ///
 /// As [`point_in_loop`], but never [`PointInLoopError::OffPlane`], and
@@ -1883,7 +1886,8 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
-    let lp = carrier_loop::<AsStored, _, _>(cycle, WALK_ROWS.conic(), band)?;
+    let (normal, q) = (normal.map(T::without_tangent), q.map(T::without_tangent));
+    let lp = carrier_loop::<AsValue, _, _>(cycle, WALK_ROWS.conic(), band)?;
     if lp.straight() {
         if lp.verts.len() < 2 {
             return Err(PointInLoopError::CorruptLoop {
