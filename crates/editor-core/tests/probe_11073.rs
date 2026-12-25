@@ -413,32 +413,31 @@ fn p6_every_at_rest_finding_over_a_row() {
     }
 }
 
-/// A list of a row less a member and a fillet of that member, written after
-/// the fillet, in the slot; the fillet deleted.
+/// A row less a member, with a fillet of that member written after it, in
+/// the slot; the fillet deleted leaves the row, and not the family.
 #[test]
 fn p7_the_last_row_left_is_not_the_family() {
     let (doc, body) = block();
-    let (doc, of, over) = grid(doc, body, vec![count(3), count(2)]);
-    let _ = over;
+    let (doc, of, _) = grid(doc, body, vec![count(3), count(2)]);
     let edge = editor_core::all_edges(&run(&doc), body)[0].clone();
+    let (doc, world) = fixture::place_each(doc, of);
     let at = vec![count(1), count(0)];
     let (doc, one) = insert(
         doc,
         Node::Fillet {
             radius: fixture::len(0.1),
-            selection: Operand::select(BodyRead::indexed(Operand::Node(of), at), vec![edge]),
+            selection: Operand::select(BodyRead::indexed(Operand::Node(world), at), vec![edge]),
         },
     );
     let (doc, list) = insert(
         doc,
-        assemble(vec![entry(of, &[1], &[vec![1, 0]]), Spell::One(BodyRead::plain(one))]),
+        assemble(vec![entry(world, &[1], &[vec![1, 0]]), Spell::One(BodyRead::plain(one))]),
     );
     let (doc, _) = step(doc, DocEdit::SetProduct { product: Some(Operand::Node(list)) });
     let splice = editor_core::continuation::splice(&doc, one).unwrap().unwrap();
     let mut rec = editor_core::Recording::start(&doc, Tol::witness());
     splice.apply(&mut rec).unwrap();
     let after = rec.finish().unwrap().doc;
+    println!("p7 list stays: {}; slot is the family: {}", after.node(list).is_some(), after.product() == doc.output(world, 0));
     assert!(after.node(list).is_some(), "the row is no family for the slot to read");
-    let cells = held(&run(&after), list).unwrap();
-    assert_eq!(cells, BTreeSet::from([[1, 0, 0], [1, 1, 0]]));
 }

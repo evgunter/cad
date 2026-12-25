@@ -271,3 +271,29 @@ fn v7_one_put_back_beside_a_row_left_out() {
     act(&mut session, SessionOp::AddToProduct { node: grid, body: Some(2) });
     println!("v7 (1,0) back (want 4): {:?} = {}", said(&session, None), boxes(&session));
 }
+
+/// The same through the window's own doors alone: a pattern of a pattern
+/// writes the row, a shell of one copy takes its place, the shell is taken
+/// out of the product and put back.
+#[test]
+fn v8_a_shell_out_and_back_beside_a_row() {
+    for grouped in [false, true] {
+        let (mut session, _, grid, list) = patterned(|f| vec![one(f, &[1])]);
+        println!("v8 grouped {grouped}: {:?} = {}", said(&session, None), boxes(&session));
+        if grouped {
+            let (doc, copy) = common::inserted(session.committed_doc(), common::world_place(list.into()), Tol::witness());
+            let edit = DocEdit::SetProduct { product: Some(copy.into()) };
+            session = session_of(pncad::document::apply(&doc, &edit, Tol::witness()).expect("slot").doc);
+        }
+        let before = session.committed_doc().ids().count();
+        act(&mut session, SessionOp::AddShell {
+            target: viewer::combine::member_read(grid, &[1, 0]), thickness: len(0.002), open: Vec::new() });
+        println!("v8 shelled ({} new): list {:?} = {}", session.committed_doc().ids().count() - before, said(&session, Some(list)), boxes(&session));
+        let doc = session.committed_doc();
+        let shell = doc.ids().filter(|&id| matches!(doc.node(id), Some(Node::Shell { .. }))).last().expect("a shell");
+        act(&mut session, SessionOp::TakeFromProduct { node: shell, body: None });
+        println!("v8 shell out: list {:?} = {}", said(&session, Some(list)), boxes(&session));
+        act(&mut session, SessionOp::AddToProduct { node: shell, body: None });
+        println!("v8 shell back: list {:?} = {}", said(&session, Some(list)), boxes(&session));
+    }
+}
