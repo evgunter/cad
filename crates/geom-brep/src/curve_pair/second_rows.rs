@@ -478,7 +478,9 @@ fn second_draws() {
                             let into = stops.iter().any(|&(pa, pb, at)| {
                                 let (pb, at) = if turned { (pa, (at.1, at.0)) } else { (pb, at) };
                                 let own = (pb.0.min(pb.1)..=pb.0.max(pb.1)).contains(&t);
-                                own && ring.iter().any(|m| (m.point - c.b.0.eval(at.1)).norm() <= e)
+                                // The ring is read at the first span's point.
+                                let first = if turned { c.b.0.eval(at.1) } else { c.a.0.eval(at.0) };
+                                own && ring.iter().any(|m| (m.point - first).norm() <= e)
                             });
                             let found = ring.iter().any(|m| (m.point - c.b.0.eval(t)).norm() <= e);
                             let what = format!("its polish in a ring {into}, itself found {found}");
