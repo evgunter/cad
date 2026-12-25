@@ -92,16 +92,17 @@ fn records_its_seat(what: &str, done: &topo::Censused<f64>) {
 }
 
 /// Two bars that rest across each other hold the pair of faces. Where a round
-/// end of each runs through the other's side the seat is still the one pair
-/// found, and nothing is recorded: each end meets that side at a point of its
-/// rim, which no reading clears.
+/// wall of one comes to a side of the other, at a point of its rim, the seat
+/// is still the one contact found, and nothing is recorded: no reading clears
+/// that wall and that side.
 #[test]
 fn two_bodies_at_rest_over_an_arc_hold_one_pair() {
     for (what, a, b) in SEATS {
         let mut tool = prism(a, 0.0);
         topo::graft_disjoint_all_keyed(&mut tool, &prism(b, 1.0)).unwrap();
         let done = topo::finish_assembled(Assembled::of_solids(tool), tol()).unwrap();
-        if !what.ends_with("crossing") {
+        // The one with no arc beside where two sides meet.
+        if what == "far ends round, flush sides" {
             records_its_seat(what, &done);
             continue;
         }

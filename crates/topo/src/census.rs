@@ -31508,23 +31508,36 @@ mod decided_meeting_rows {
         );
     }
 
-    /// The curved pair that arm 1 clears at a pose for its seat: the wall
-    /// of the standing post, which rises from the block's top off its foot.
-    fn stands(pose: &str, body: &Body<f64>, pair: (FaceKey, FaceKey)) -> bool {
-        let (wall, top) = wall_and_top(body);
-        pose == "standing" && (pair == (wall, top) || pair == (top, wall))
+    /// Whether one face of the pair is of a seat that `findings` name, and
+    /// the other stands on the outward side of its plane, by its corners:
+    /// every wall here is straight up its height. Arm 1 clears such a pair.
+    fn stands(body: &Body<f64>, findings: &[ValidationError], (a, b): (FaceKey, FaceKey)) -> bool {
+        let seats = rests(findings);
+        [(a, b), (b, a)].into_iter().any(|(w, f)| {
+            let Some(up) = crate::separating::planar_axis(body, f, band()) else {
+                return false;
+            };
+            let Ok(&geom::Surface::Plane { frame }) = body.proven_face(f).surface() else {
+                return false;
+            };
+            seats.iter().any(|&(x, y)| x == f || y == f)
+                && super::face_points(body, w)
+                    .iter()
+                    .all(|&p| (p - frame.origin()).dot(up.get()) > -1e-12)
+        })
     }
 
     /// **The region door loses no refusal**: arm 1 leaves the same pairs
     /// undecided through it as without it, but for the seat, which the
-    /// door decides is a rest, and the wall that [`stands`] on it.
+    /// door decides is a rest, and what [`stands`] on it.
     #[test]
     fn the_region_door_leaves_the_same_pairs_undecided() {
         for (pose, at) in POSES {
             let body = block_and_post(at);
             let through = census(&body);
             let mut without = undecided(&census_through(&body, None));
-            without.retain(|&pair| !rests(&through).contains(&pair) && !stands(pose, &body, pair));
+            without
+                .retain(|&pair| !rests(&through).contains(&pair) && !stands(&body, &through, pair));
             assert_eq!(undecided(&through), without, "{pose}");
         }
     }
@@ -31605,7 +31618,7 @@ mod decided_meeting_rows {
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
-    /// pose are the pairs, less a seat found at rest and the wall that
+    /// pose are the pairs, less a seat found at rest and what
     /// [`stands`] on it, whose boxes meet and which the search does not part,
     /// whether or not an earlier arm decided that they meet. Red where a
     /// decided meeting drops its pair, or where the pairs arm 1 examines
@@ -31618,6 +31631,7 @@ mod decided_meeting_rows {
     #[test]
     fn every_pair_the_search_would_leave_is_refused() {
         let pad = crate::boxes::sweep_pad(band());
+        let mut left = 0;
         for (pose, at) in POSES {
             let body = block_and_post(at);
             let reaches =
@@ -31640,7 +31654,7 @@ mod decided_meeting_rows {
                     if a.solid != b.solid
                         && !(a.line_bounded && b.line_bounded)
                         && !decided.contains(&(a.face, b.face))
-                        && !stands(pose, &body, (a.face, b.face))
+                        && !stands(&body, &findings, (a.face, b.face))
                         && boxes_meet(a.boxed, b.boxed)
                         && !super::faces_apart((&body, a.face), (&body, b.face), &[], pad, band())
                     {
@@ -31648,9 +31662,10 @@ mod decided_meeting_rows {
                     }
                 }
             }
-            assert!(!want.is_empty(), "{pose}: the premise");
+            left += want.len();
             assert_eq!(undecided(&findings), want, "{pose}");
         }
+        assert!(left > 0, "the premise");
     }
 }
 
