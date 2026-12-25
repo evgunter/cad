@@ -128,3 +128,8 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Reads at the recording scalar too, which the feature mints.
+[[example]]
+name = "placed_by_value_probe"
+required-features = ["probe"]
