@@ -53,8 +53,8 @@ itself lay inside the face.
 vertex that touched a face and the joined arc's own end was within ε of that
 face: the carry put the vertex's record on the arc by lineage and read
 nothing, though the end's own record was there. The carry now reads a touch
-that a join or a merge restated on a larger cell, and lands it on the cells
-that own it, for every operation that states a lineage
+on a cell that a join or a merge grew, the cell's own touches among them, and
+lands it on the cells that own it, for every operation that states a lineage
 (`crates/topo/src/boolean/records.rs`, `landings`) and for the boolean's
 vertex groups (`ops.rs`, `carry_rows`). A subtraction and an intersection
 that cut the arc inside its run confirmed it on main too. They read the
