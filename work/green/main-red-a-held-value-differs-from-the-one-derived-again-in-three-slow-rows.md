@@ -47,3 +47,7 @@ derived one agree, and the three rows are green.
   `k_stats.rs`. Not bisected further.
 - Not seen before: slow rows that cut a donut with a Boolean fail at the same
   line (three on that branch).
+- A fifth, on PR 11058's branch with main at `f4cb5aeb96d`, which holds PR
+  10503: `sweep`
+  `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
+  That PR touches no held value. Not run on main itself.
