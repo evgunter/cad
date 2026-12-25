@@ -77,6 +77,7 @@ The other rows of the table swap the spans; cut the circle at the meeting, `t = 
 
 ## Closed (2026-12-25)
 
-Cured by the unit of `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`:
-a meeting already found answers for its own stretch (`curve_pair::walk`, "A found meeting answers for its stretch"). The rows of the table are `answered_rows::a_ruling_ending_on_a_small_circle_meets_it_at_a_coarse_band`.
+Cured twice. PR 10798 sizes a piece by its own speed, and since then `meet` answers these pairs (measured on
+main at `019939a496`). The unit of `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`
+cures them without that too: a meeting already found answers for its own stretch (`curve_pair::walk`, "A found meeting answers for its stretch"). The rows of the table are `answered_rows::a_ruling_ending_on_a_small_circle_meets_it_at_a_coarse_band`.
 Not checked: whether an import whose curved iso meets a rim at its end now splits its face.
