@@ -1090,6 +1090,16 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
+        #[cfg(feature = "test-support")]
+        if let Some(x) = wild_feet::next() {
+            let reach = T::from_f64(3.0);
+            let (lo, hi) = hold.unwrap_or((from.t - reach, from.t + reach));
+            let t = lo + (hi - lo) * T::from_f64(x);
+            return Foot {
+                held: Held::Seed(None),
+                ..self.foot_at(q, t)
+            };
+        }
         use super::one_foot::{HeldEnd, Settled};
         // A carrier's own foot holds only a band: the session box stands
         // for the run's `R` until a `Tol` reaches it.
@@ -1877,3 +1887,36 @@ fn smaller<T: Decide>(a: T, b: T) -> bool {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
+
+/// **Three searches for a foot in four answered by a place drawn at random**,
+/// on a test thread that asks for it: what a reader concludes at a foot that no
+/// search found. An unadmitted foot may lie at any parameter ([`Foot::seed`]),
+/// so no answer may turn on where it does. A line's and a circle's feet are
+/// closed forms, and are left alone.
+#[cfg(feature = "test-support")]
+pub mod wild_feet {
+    std::thread_local! {
+        static STATE: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+    }
+
+    /// `f`, the feet on this thread drawn from `seed`, which is not zero.
+    pub fn during<R>(seed: u64, f: impl FnOnce() -> R) -> R {
+        STATE.set(seed);
+        let out = f();
+        STATE.set(0);
+        out
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn next() -> Option<f64> {
+        let mut x = STATE.get();
+        if x == 0 {
+            return None;
+        }
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        STATE.set(x);
+        (x % 4 != 0).then(|| (x >> 11) as f64 / (1_u64 << 53) as f64)
+    }
+}

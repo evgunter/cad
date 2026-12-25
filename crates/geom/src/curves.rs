@@ -58,6 +58,9 @@ pub mod conic;
 pub mod fit;
 pub mod nearest_on;
 pub mod nurbs;
+#[cfg(feature = "test-support")]
+pub mod on_carrier;
+#[cfg(not(feature = "test-support"))]
 mod on_carrier;
 pub mod one_foot;
 pub mod periodic_nurbs;
