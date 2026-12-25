@@ -802,7 +802,7 @@ impl Standing {
                         ", which is not in this document"
                     ),
                 },
-                NodeStanding::Members { .. } => {
+                NodeStanding::NotAsked { .. } | NodeStanding::Members { .. } => {
                     sentence!(this, " cannot be resolved right now: ", Said(cause, by))
                 }
             },

@@ -3741,8 +3741,9 @@ class NotDecided:
     def reason(self) -> str:
         """Why the side is undecided at its frontier: `"unfinished"`
         (the search still had work here when it stopped), `"stalled"`
-        (halvings past the proof's last move decided nothing), or the
-        driver's own reason for the frontier interval: `"budget"`,
+        (halvings past the proof's last move decided nothing), `"budget"`
+        (the search's own bound on halving a side, `max_depth`), or the
+        driver's own reason for the frontier interval:
         `"resolution"` (the interval has no midpoint on the float grid,
         so no budget moves it), `"sliver_terminal"`,
         `"reads_no_variable"` (the deciding node does not read the
@@ -3769,7 +3770,7 @@ class NotDecided:
     def more_time_helps(self) -> bool:
         """Whether more replays can change this side's answer: only
         `"unfinished"` answers yes. A larger `max_depth` can move a
-        `"depth"` floor; more replays cannot."""
+        `"depth"` budget; more replays cannot."""
 
 class RangeSide:
     """One side of a certified range.
@@ -6062,6 +6063,10 @@ class Body:
         """Volume and area enclosures of a FINISHED body under
         `question`, and why the measurement stopped.
 
+        Both are sums over the body's solids: material or a wall that two
+        solids share counts in both, and `run_checks` reports an overlap.
+        The measure of the merged material is the union's.
+
         The measurement reads a body that passes tier 3, so this IS
         `validate_geometric_measured(question)`: the gate runs, and its
         own certified quadrature, continued under `question`, is the
@@ -7864,6 +7869,11 @@ class CarriedInterference:
     this document does not hold, so their `Var` handles carry no kind."""
 
     @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
+    @property
     def finding(self) -> InterferenceFinding: ...
     @property
     def through(self) -> NodeId: ...
@@ -7981,6 +7991,11 @@ class CarriedAtRestFinding:
     the route it arrived by: `AtRestEvidence.carried`, loud and never
     refusing. Each part row is reported once."""
 
+    @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
     @property
     def finding(self) -> AtRestEvidence:
         """The part's own evidence, said as the part holds its nodes."""
@@ -8557,10 +8572,11 @@ class CheckFinding:
     builds, attributed as `(body, member)` — the earliest operation
     that leaves a body in more pieces than the document states — a node
     of the document (`node` alone) — the node that decided an unproven
-    coincidence — two copies the at-rest census found touching with no
-    mate between them (`copies`), or the body a census at rest was
-    taken over (`census`: a `⊔`'s output, or the body the product slot
-    reads), which every `AtRest` finding is about, or a named variable
+    coincidence, or the instance a part's finding came through — two
+    copies the at-rest census found touching with no mate between them
+    (`copies`), or the body a census at rest was taken over (`census`: a
+    `⊔`'s output, or the body the product slot reads), which each
+    `AtRest` finding of this document's own is about, or a named variable
     nothing uses (`var`). Whichever it is not answers `None`.
 
     A REPORT about geometry, not a verdict on the program: holding one
@@ -8586,8 +8602,8 @@ class CheckFinding:
     @property
     def node(self) -> NodeId | None:
         """The node the finding is about: the operation whose body is in
-        pieces, or the one that decided a coincidence. `None` for any
-        other subject."""
+        pieces, the one that decided a coincidence, or the instance a
+        part's finding came through. `None` for any other subject."""
     @property
     def census(self) -> Var | None:
         """The body a census at rest was taken over, by the read it is

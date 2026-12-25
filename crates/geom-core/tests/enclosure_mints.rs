@@ -103,13 +103,20 @@ fn every_variant_of_held_is_a_named_mint() {
     );
 }
 
+/// Whether the text names the trait: `Encloses` as a word of its own, and
+/// not as a part of a longer name (`LoopEnclosesNothing`).
+fn names_the_trait(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|word| word == "Encloses")
+}
+
 /// What one file's code holds: its implementors of `Encloses`, or the
 /// spelling that hides one.
 fn implementors(code: &str) -> Result<Vec<String>, String> {
     if code.contains("Encloses as ") || code.contains("Encloses as\n") {
         return Err("imports `Encloses` under another name".to_owned());
     }
-    if code.contains("Encloses") {
+    if names_the_trait(code) {
         for (at, _) in code.match_indices("impl") {
             let head: String = code[at..].chars().take_while(|c| *c != '{').collect();
             if head.contains('$') {
@@ -147,7 +154,7 @@ fn every_enclosure_the_door_admits_inside_is_on_the_roster() {
             }
             let text = std::fs::read_to_string(&path).expect("a readable source");
             // A file whose text never spells the trait holds none.
-            if !text.contains("Encloses") {
+            if !names_the_trait(&text) {
                 continue;
             }
             let rel = path
@@ -199,5 +206,12 @@ fn a_renamed_import_or_a_metavariable_impl_of_the_trait_is_refused() {
         implementors(plain),
         Ok(vec!["Bracket".to_owned()]),
         "a plain impl is read"
+    );
+    let longer = "macro_rules! hold { ($t:ty) => { impl Turn for $t {} }; }\n\
+                  const SAID: Said = Said::LoopEnclosesNothing;\n";
+    assert_eq!(
+        implementors(longer),
+        Ok(Vec::new()),
+        "a longer name that holds the word does not name the trait"
     );
 }

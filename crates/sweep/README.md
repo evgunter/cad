@@ -166,11 +166,15 @@ And there is no fit, nor the set of lofts that holds the limit to its rule
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.
 
-A strut or line rim that both walls' nets hold value for value is stated
-as that shared row of both, so its certificate reads the walls' contact
-along it. Every other is stated in one wall and recorded with why
-(`Lofted::one_wall_junctions`). Slab walls that happen to be coplanar
-stay apart, since no merge glues spline surfaces.
+A strut or line rim is a side of both walls by construction, and is
+stated as that shared row of both, so its certificate compares each wall
+with the edge and reads the walls' contact along it. Where a wall
+collapses beside it or its contact has no one class, for an arc rim, and
+where a wall writes it in other knots than the edge's, or in weights a
+rounding away, which the certificate can't compare, it is stated in one
+wall and recorded with why (`Lofted::one_wall_junctions`). A copy that is
+off the edge at the edge's own parameter refuses the loft. Slab walls that
+happen to be coplanar stay apart, since no merge glues spline surfaces.
 
 ## The exact path sweep
 
@@ -356,10 +360,13 @@ before any mutation.
 | clear of it | nothing |
 | wholly inside it | the feature goes with the material, as inside a Boolean's tool. Its names resolve `Vanished` with the blend's verdict as the cause |
 | crossing it | refuses: the surgery has no step that cuts the band against it |
-| not certified as any of these | refuses, saying that it is a bound and not a measurement (`bounded: true`) |
+| not certified as any of these, and no more work would certify it | refuses, saying that it is a bound and not a measurement (`bounded: true`) |
+| not certified when the allowed work ran out, and nothing read showed that more would be in vain | refuses `ReachSpent`, which names the cap (`docs/DESIGN.md` `[failure]`). More work may still be in vain: a face shallow in the reach, or just touching it, can end here |
 
 One verdict covers the whole request, whatever order it is read in: any
-crossing refuses as a crossing, then any bound as a bound.
+crossing refuses as a crossing, then any bound as a bound, and work that
+ran out last. An in-band clearance refuses before that, at the face it is
+read on.
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the
