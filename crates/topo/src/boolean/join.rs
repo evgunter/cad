@@ -773,11 +773,17 @@ impl SolidJoin {
         body: &Body<T>,
         later: &[[HalfEdgeKey; 2]],
     ) -> Result<(), BooleanError> {
+        if crate::review_m("nokeep") {
+            return Ok(());
+        }
         for &[x, y] in later {
             if he_face(body, x)? != he_face(body, y)?
                 && !self.joiner.is_pending(body, x)?
                 && !self.joiner.is_pending(body, y)?
             {
+                if crate::review_m("audit") {
+                    eprintln!("AUDIT keeps_together fired");
+                }
                 return Err(BooleanError::JoinDesync {
                     what: "a join leaves a later segment's two halves on two faces",
                 });
@@ -1493,7 +1499,7 @@ pub fn join_segments_in_order(order: Option<Vec<usize>>) {
 #[cfg(feature = "sweep-testing")]
 fn in_armed_order<S: Copy>(segments: Vec<S>) -> Vec<S> {
     SEGMENT_ORDER.with(|order| match order.borrow().as_ref() {
-        Some(order) if order.len() == segments.len() => {
+        Some(order) if order.len() == segments.len() && !crate::review_m("hookdead") => {
             order.iter().map(|&i| segments[i]).collect()
         }
         _ => segments,
@@ -2486,7 +2492,11 @@ fn first_pair<T: Decide>(
         .map(|(_, &m)| m)
         .collect();
     met.sort_by_key(|&(at, ..)| at);
-    if mutual {
+    let nearest = mutual && crate::review_m("nearest");
+    if mutual && !nearest {
+        if crate::review_m("lastpair") {
+            return Ok(met.last().map(|&(_, _, m)| m));
+        }
         return Ok(met.first().map(|&(_, _, m)| m));
     }
     let cmp = |a: &Met<T>, b: &Met<T>| {
@@ -2494,7 +2504,7 @@ fn first_pair<T: Decide>(
             Undecided::of(undecided.erased()).map(|_| Box::new(BooleanError::from(undecided)))
         })
     };
-    argmin_decided(met, cmp, FreeOf::Nothing)
+    argmin_decided(met, cmp, if nearest { FreeOf::Band } else { FreeOf::Nothing })
         .map(|best| best.map(|(_, _, m)| m))
         .map_err(|unpicked| {
             *unpicked.refusal(
@@ -4638,7 +4648,14 @@ fn ring_order<T: Decide>(
     ccw: bool,
 ) -> Result<(HalfEdgeKey, HalfEdgeKey), BooleanError> {
     let (h1, h2) = if ccw { (ea, ra) } else { (ra, ea) };
-    match capture_rank(body, (h1, h2), loose)? {
+    let rank = capture_rank(body, (h1, h2), loose)?;
+    if rank == Capture::RingHeld && crate::review_m("audit") {
+        eprintln!("AUDIT ring_order held");
+    }
+    if rank == Capture::RingHeld && crate::review_m("noheld") {
+        return Err(BooleanError::JoinDesync { what: "mutant noheld" });
+    }
+    match rank {
         Capture::Clean | Capture::RingHeld => Ok((h1, h2)),
         Capture::Separates => Err(BooleanError::JoinDesync {
             what: "derived ring role order separates a loose scaffolding pair",
@@ -5231,6 +5248,9 @@ fn fold_record<T: crate::props::AtRestPolicy>(
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
     extent: Extent,
 ) -> Result<FoldRecord, BooleanError> {
+    if crate::review_m("audit") {
+        audit_fold(red, side, (h1, h2), extent);
+    }
     if let Some(ccw) = ccw_by_tie(red, side, (h1, h2), extent) {
         return Ok(FoldRecord::Tie { ccw });
     }
@@ -5266,6 +5286,34 @@ fn fold_record<T: crate::props::AtRestPolicy>(
         .ok_or(BooleanError::JoinDesync {
             what: "a ring run that folds back on itself passes no tie and no slit to order it",
         })
+}
+
+/// REVIEW ONLY: says how a folded run lies past its chord's ends.
+fn audit_fold<T: crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    side: Operand,
+    (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+    extent: Extent,
+) {
+    let body = clone_of(red, side);
+    let Ok(run) = ring_run(body, (h1, h2)) else { return };
+    let pts: Vec<Point3<f64>> = run
+        .iter()
+        .filter_map(|&he| body.get_half_edge(he).map(|h| h.start))
+        .chain(body.half_edge_end(h2))
+        .map(|v| {
+            let p = body.resolve_vertex_point(v, crate::live::Proven);
+            { let f = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN); Point3::new(f(p.x), f(p.y), f(p.z)) }
+        })
+        .collect();
+    let (s, e) = (pts[0], pts[pts.len() - 1]);
+    let d = e - s;
+    let l2 = d.dot(d);
+    let ts: Vec<f64> = pts.iter().map(|&p| (p - s).dot(d) / l2).collect();
+    let off = pts.iter().map(|&p| ((p - s) - d * ((p - s).dot(d) / l2)).norm()).fold(0.0, f64::max);
+    let past = (ts.iter().any(|&t| t < -1e-6), ts.iter().any(|&t| t > 1.0 + 1e-6));
+    let tie = [Extent::Start, Extent::End].map(|x| ccw_by_tie(red, side, (h1, h2), x));
+    eprintln!("AUDIT fold {extent:?} past(start,end)={past:?} tie(start,end)={tie:?} off={} n={}", off > 1e-6, pts.len());
 }
 
 /// The face carrying the slit or ring of `of` whose tip stands at the place
@@ -5329,6 +5377,7 @@ fn ccw_by_tie<T: crate::props::AtRestPolicy>(
             }
         })
     };
+    let extent = if crate::review_m("anytie") { Extent::Chord } else { extent };
     let (start, end) = match extent {
         Extent::Chord => (at(h1, true), at(h2, false)),
         Extent::Start => (at(h1, true), None),

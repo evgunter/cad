@@ -4449,6 +4449,7 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
     };
     let edges = body.cycle_run(run.0, run.1).map_err(corrupt_he)?;
     let aims = core::iter::once(None).chain(edges.iter().map(Some));
+    let aims = aims.take(if crate::review_m("chordonly") { 1 } else { usize::MAX });
     let read = read_in_turn(
         RingPathRead::Winds,
         aims,
@@ -4467,6 +4468,27 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
             })
         },
     )?;
+    if crate::review_m("audit") {
+        let ask = |aim: Option<&HalfEdgeKey>| {
+            let w = match aim {
+                None => island.winding(body, face, band),
+                Some(&he) => match island.aimed_at((body, face), (&edges, he), band) {
+                    Ok(Some(i)) => i.winding(body, face, band),
+                    Ok(None) => return "null".to_owned(),
+                    Err(_) => return "ERRAIM".to_owned(),
+                },
+            };
+            match w {
+                Ok(Ok(Some(s))) => format!("{s:?}"),
+                Ok(Ok(None)) => "none".to_owned(),
+                Ok(Err(_)) => "inband".to_owned(),
+                Err(e) => format!("ERR{}", format!("{e:?}").chars().take(160).collect::<String>()),
+            }
+        };
+        let all: Vec<String> = core::iter::once(None).chain(edges.iter().map(Some)).map(ask).collect();
+        let both = all.iter().any(|a| a == "Positive") && all.iter().any(|a| a == "Negative");
+        eprintln!("AUDIT aims {:?} {} {all:?}", island.surface.kind(), if both { "DISAGREE" } else { "agree" });
+    }
     let unanswered = match read {
         Ok(sign) => return Ok(Ok(sign)),
         Err(unanswered) => unanswered,
@@ -4595,7 +4617,7 @@ impl<T: Decide> IslandReading<T> {
         let curve = (self.carrier.clone(), self.arcs.clone());
         match Self::arriving(body, face, curve, (q, travel), band) {
             Ok(Ok(island)) => Ok(Some(Self {
-                arrives_on,
+                arrives_on: if crate::review_m("aimlast") { self.arcs.len() - 1 } else { arrives_on },
                 ..island
             })),
             Ok(Err(_)) | Err(JoinError::RingIslandUnread { .. }) => Ok(None),

@@ -2187,3 +2187,11 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// REVIEW ONLY: whether the environment's `REVIEW_M` names mutant `m`.
+pub(crate) fn review_m(m: &str) -> bool {
+    static ON: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("REVIEW_M").map_or(Vec::new(), |v| v.split(',').map(str::to_owned).collect()))
+        .iter()
+        .any(|x| x == m)
+}
