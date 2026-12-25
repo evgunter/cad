@@ -3985,7 +3985,7 @@ failure-output = "immediate-final"
 # The face pairs an operation's searches read off the operands' boxes against
 # those of every pair of faces, over the certification corpus, and a cut in a
 # small plate against one in a large plate (this box, dev, alone):
-#     5 to 13 s  sweep::all an_operations_searches_start_at_the_boxes (its four rows)
+#   1.0 to 3.6 s  sweep::all an_operations_searches_start_at_the_boxes (its four rows)
 # A coincidence proof kept from run to run: each row proves its document from
 # nothing for every edit it makes, and a mate or a part costs that much. The
 # fast set keeps the bits, the witness, the tolerance and a short random run
