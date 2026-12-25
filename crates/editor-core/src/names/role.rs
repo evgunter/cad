@@ -1022,7 +1022,8 @@ impl ProfileVertexRef {
     }
 
     /// The piece that starts here.
-    pub(crate) fn piece(&self) -> ProfileEdgeRef {
+    #[must_use]
+    pub fn piece(&self) -> ProfileEdgeRef {
         match self.clone() {
             Self::Piece { step, role, member } => ProfileEdgeRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileEdgeRef::Section { circle, role },

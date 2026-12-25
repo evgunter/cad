@@ -373,6 +373,10 @@ order:
   it**: `Merged` of them. No member is chosen over another.
 - **Along member edges for part and a seam for the rest**: named from
   its two faces, as a seam is.
+- *Not yet*: an edge on a spline that runs along several member edges is
+  named from its two faces too, and the vertices at its ends as seams
+  meeting
+  (`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
