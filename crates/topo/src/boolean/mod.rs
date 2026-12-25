@@ -7621,8 +7621,8 @@ impl BooleanError {
                 ..
             } => write!(
                 f,
-                "this union would fuse two pieces of the {} solid into one, and whether the \
-                 two overlap could not be read: {}",
+                "whether two pieces of the {} solid that this union would fuse overlap \
+                 could not be read: {}",
                 operand_word(*operand),
                 read_at(&**why, at),
             ),

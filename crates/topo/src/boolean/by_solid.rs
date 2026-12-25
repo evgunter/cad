@@ -110,6 +110,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
     fn of(operand: Operand, body: &'b T::Finished, tol: Tol) -> Result<Self, BooleanError> {
         let solids: Vec<SolidKey> = body.solids().map(|(solid, _)| solid).collect();
         let records = crate::FinishedBody::records(body).carried();
+        super::validate_carried(body, &records, operand)?;
         let separation = crate::SolidSeparation::of(body, tol)?;
         let hulls = solids.iter().map(|&s| separation.hull(s)).collect();
         let held: std::collections::BTreeSet<[SolidKey; 2]> = records
