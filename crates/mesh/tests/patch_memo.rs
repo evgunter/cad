@@ -499,10 +499,7 @@ fn a_moved_vertex_misses_exactly_the_faces_whose_carriers_changed() {
         ]);
         extrude(
             &validated(vec![lp]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()

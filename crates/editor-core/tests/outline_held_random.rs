@@ -768,6 +768,7 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
                 Node::Extrude {
                     profile: outline.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             );
             (doc, reader) = (with, Some(extrude));
@@ -884,6 +885,7 @@ fn each_state_is_said_of_a_written_outline() {
         Node::Extrude {
             profile: outline.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let mut r = Rng::from_seed(1);

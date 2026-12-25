@@ -2,11 +2,13 @@
 id: the-printed-on-built-certificate-has-no-arm-for-a-built-spline
 kind: issue
 title: the printed-on-built certificate has no arm for a built spline other than the printed one's twin, a spline on an ellipse or spiric, or a line on a curve; those edges are still read at the printed carrier's ends and middle
-status: dispatched
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
 branch: exch/printed-on-built
+closed: 2026-12-25
+pr: 10536
 ---
 
 Found by EXCH unit D (`exch/adopt-by-description`, PR 7304).
@@ -113,15 +115,18 @@ Decided with it:
 - **A rim on its wall's own knots and weights is read by its controls**
   (the third look at PR 10536, `on_built::same_basis_gap`): the farthest pair
   of controls bounds the distance with no search, where the certificate cost
-  a plain degree-5 wall 9 to 25 times main's import. It settles alone where it
-  is within an eighth of the band's zero.
+  a plain degree-5 wall 9 to 25 times main's import. It decides alone
+  anywhere within the band's zero, and the ledger's move is then that bound,
+  which may be looser than the distance by as much as the zero.
 - **An offered ε_in is said of the misses found** (the same look). It is the
   greatest over the file's solids and shells, it says where another edge
   refuses on something else, and a bulb cut off behind a neck, or a miss
-  whose band would hold the edge itself, offers none.
+  whose band would reach the edge's own length, offers none. Where another
+  edge has such a miss, the refusal says that the ε_in offered does not read
+  the whole file.
 - **What is not settled is not said of the file** (`build::Unread`): a rung
   that passes an edge on unsettled keeps why, and that is the refusal where
-  no later rung takes the edge.
+  no later rung takes the edge or proves that the file misses.
 - **A built spline is read back on the printed trim** (`build::read_back`): a
   printed curve that cuts across the neck of a bulb narrower than the band
   lies on the built one all along, and the body would come in with the
@@ -149,3 +154,11 @@ The same shape elsewhere in the importer:
 - `ring_samples`, `loop_u_wrap` and `chart_direction` read windings at
   samples, and `knot_split::feet` reads evidence for a cut whose other
   side is certified (`clear_of`). None reports a distance. Left.
+
+## Closed
+
+PR 10536, and PR 10897 for what a refusal offers and why. What is left is
+on rows of its own:
+`a-weighted-rim-far-from-the-origin-is-refused-unsettled-at-the-least-tolerance`,
+`a-printed-curve-past-the-files-uncertainty-where-its-two-surfaces-fix-the-edge`
+and `an-edges-refusal-can-hide-another-or-give-no-reason`.

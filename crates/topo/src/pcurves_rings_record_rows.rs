@@ -56,7 +56,7 @@ fn kind(s: &Side) -> &'static str {
         Side::Out => "out",
         Side::Near(ChainSideUnread::InBand(_)) => "in band",
         Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within)) => "within",
-        Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work)) => "work",
+        Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_))) => "work",
         Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow)) => "no window",
         Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoBracket)) => "no bracket",
     }
@@ -130,7 +130,7 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
             vec![Some(geom_core::test_support::StandIn::Reading.erased())]
         )
     );
-    let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
+    let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within));
     assert_eq!(
         read(stopped),
         ("in band", 0, vec![Some(RingPlaceRead::Side.erased())])
