@@ -188,6 +188,7 @@ use crate::cover::{ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
+pub(in crate::curves) mod cut;
 mod speeds;
 
 pub use speeds::SpeedsBySpan;
