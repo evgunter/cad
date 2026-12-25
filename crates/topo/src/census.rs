@@ -4270,6 +4270,22 @@ fn gap_zero_reading<N: geom_core::decision::Names, T: Decide>(
     }
 }
 
+/// The sign a margin reads, `None` where it escalated (pushed).
+fn sign_reading<T: Decide>(
+    name: CensusRead,
+    margin: Margin<T>,
+    band: Band,
+    errors: &mut impl TakesUndecided,
+) -> Option<Sign> {
+    match decide(name, margin, band) {
+        Ok(sign) => Some(sign),
+        Err(cause) => {
+            errors.undecided(cause.erased());
+            None
+        }
+    }
+}
+
 /// Census pass 1: vertex–vertex coincidence (candidate pairs, arena
 /// order).
 #[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
@@ -4831,15 +4847,11 @@ fn tri_cmp<T: Decide>(
     band: Band,
     errors: &mut impl TakesUndecided,
 ) -> Option<core::cmp::Ordering> {
-    match decide(CensusRead::SpanOrder, Margin::of(a - b), band) {
-        Ok(Sign::Positive) => Some(core::cmp::Ordering::Greater),
-        Ok(Sign::Negative) => Some(core::cmp::Ordering::Less),
-        Ok(Sign::Zero) => Some(core::cmp::Ordering::Equal),
-        Err(cause) => {
-            errors.undecided(cause.erased());
-            None
-        }
-    }
+    sign_reading(CensusRead::SpanOrder, Margin::of(a - b), band, errors).map(|sign| match sign {
+        Sign::Positive => core::cmp::Ordering::Greater,
+        Sign::Negative => core::cmp::Ordering::Less,
+        Sign::Zero => core::cmp::Ordering::Equal,
+    })
 }
 
 /// The edge's vertex at span position `s` along it, if `s` is one of
@@ -8535,10 +8547,10 @@ fn crossing_run<T: Decide>(
     for (x, y) in [(ea, eb), (eb, ea)] {
         let [t0, t1] = x.ends.map(|end| (end - y.p0).dot(y.dir.get()));
         let past = (t0.min(t1) - y.far).max(-t0.max(t1));
-        match decide(CensusRead::EdgesBeside, Margin::of(past), band) {
-            Ok(Sign::Positive) => return Ok(None),
-            Ok(_) => {}
-            Err(cause) => held.push(cause.erased()),
+        if sign_reading(CensusRead::EdgesBeside, Margin::of(past), band, &mut held)
+            == Some(Sign::Positive)
+        {
+            return Ok(None);
         }
     }
     Err(held)
@@ -8815,16 +8827,10 @@ fn projected_overlap<T: Decide>(
     if on_one_point_key(lo.key, hi.key) {
         return Some(None);
     }
-    match decide(CensusRead::EdgesOverlap, Margin::of(hi.at - lo.at), band) {
-        Ok(sign) => Some(
-            (sign == Sign::Positive)
-                .then_some((SharedRun::Between { start, stop }, (lo.at, hi.at))),
-        ),
-        Err(cause) => {
-            errors.undecided(cause.erased());
-            None
-        }
-    }
+    let length = Margin::of(hi.at - lo.at);
+    sign_reading(CensusRead::EdgesOverlap, length, band, errors).map(|sign| {
+        (sign == Sign::Positive).then_some((SharedRun::Between { start, stop }, (lo.at, hi.at)))
+    })
 }
 
 /// **A collinear overlap of two line edges**: a pair whose interiors
