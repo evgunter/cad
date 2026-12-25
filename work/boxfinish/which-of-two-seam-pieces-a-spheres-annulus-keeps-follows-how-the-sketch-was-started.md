@@ -23,4 +23,7 @@ order the profile's edges were made in. (Read off the code, and not traced on th
 **A rule that would hold still.** The two pieces are pieces of one input edge, the ball's seam, and they are disjoint. So their order along that edge is a fact of the document: kill the
 first along it, by the parameter where each starts. That is one decided comparison, never in band between disjoint pieces longer than the band. Two edges that are pieces of different input edges still need another order (the input edge's own rank).
 
+**A second thing follows the same order: which coplanar faces of the result share a surface record.** The review compared main at 838908d89d with the branch at 825136752d. Over `chain 0 900` main shares more in 9 documents, the branch in 10, and 2 are
+grouped otherwise; over its `grid` documents main shares more in 1 (`probe/review-11156/directions.py` on `review/join-order`). Faces on one record are one plane by structure, and on two they are measured to be.
+
 **Done when** the pose keeps one edge, whichever corner each square starts at and whichever order the segments are joined in.
