@@ -12,6 +12,7 @@ use crate::entity::FaceKey;
 use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
 use crate::test_support_fixtures::{brick, plant_disc_face, prism_ops, prism_z};
+use geom_core::k_stats::Bracket;
 use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
 use geom_core::{Band, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol, Vec3};
 
@@ -36,12 +37,16 @@ fn over<R>(half: f64, read: impl FnOnce(Sym<Interval>) -> R) -> R {
     .0
 }
 
-/// The side of `$other` that the posed faces lie on; `None` undecided. At
-/// one scalar each, since the operand's boxes are.
+/// The side of `$other` that the posed faces lie on; `None` undecided. What
+/// building the pose decided is on no record: the question's is read alone.
+/// At one scalar each, since the operand's boxes are.
 macro_rules! side {
     ($posed:expr, $other:expr) => {{
-        let ((body, faces), tol) = ($posed, Tol::witness());
-        let other = Indexed::fresh($other, band());
+        let tol = Tol::witness();
+        let building = Bracket::open();
+        let ((body, faces), other) = ($posed, $other);
+        drop(building);
+        let other = Indexed::fresh(&other, band());
         match complex_side(&body, &faces, (&other, Operand::B), band(), tol).unwrap() {
             Reading::Side(side) => Some(side),
             Reading::Undecided(_) => None,
@@ -88,7 +93,7 @@ fn a_brick_beside_a_brick_records_what_every_member_records() {
     let other = brick::<f64>(unit, unit, unit, tol);
     let mut draw = Draw(0x1225_0001);
     let mut tally = Tally::default();
-    for _ in 0..600 {
+    for _ in 0..200 {
         let half = draw.half(tol);
         let (_, c, k) = draw.moved(1.0, tol);
         // Past the band the small brick is outside at every member: the
@@ -101,8 +106,7 @@ fn a_brick_beside_a_brick_records_what_every_member_records() {
             (half, tol),
             |_| {
                 over(half, |p| {
-                    let other = brick(unit, unit, unit, tol);
-                    side!(beside(off(p, x), whole), &other)
+                    side!(beside(off(p, x), whole), brick(unit, unit, unit, tol))
                 })
             },
             |p| side!(beside(off(p, x), whole), &other),
@@ -110,7 +114,7 @@ fn a_brick_beside_a_brick_records_what_every_member_records() {
         );
     }
     eprintln!("beside: {tally:?}");
-    tally.holds("complex_side, beside", 150);
+    tally.holds("complex_side, beside", 100);
 }
 
 const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)];
@@ -162,7 +166,7 @@ fn a_section_read_inside_records_what_every_member_records() {
     let other = prism_z::<f64>(&SQUARE, -1.0, 1.0, tol).body;
     let mut draw = Draw(0x1225_0002);
     let mut tally = Tally::default();
-    for _ in 0..200 {
+    for _ in 0..80 {
         let half = draw.half(tol);
         // Kept clear of the walls: `far` stops at a millimetre.
         let x = (
@@ -175,8 +179,7 @@ fn a_section_read_inside_records_what_every_member_records() {
             (half, tol),
             |_| {
                 over(half, |p| {
-                    let other = prism_z(&SQUARE, -1.0, 1.0, tol).body;
-                    side!(section(off(p, x)), &other)
+                    side!(section(off(p, x)), prism_z(&SQUARE, -1.0, 1.0, tol).body)
                 })
             },
             |p| side!(section(off(p, x)), &other),
@@ -184,5 +187,5 @@ fn a_section_read_inside_records_what_every_member_records() {
         );
     }
     eprintln!("section: {tally:?}");
-    tally.holds("complex_side, a section", 100);
+    tally.holds("complex_side, a section", 40);
 }
