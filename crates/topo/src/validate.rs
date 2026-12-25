@@ -6813,6 +6813,7 @@ impl ValidationError {
                 // "no way through yet", row 2.
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
+                | Merge::CapWithNoVertex { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
