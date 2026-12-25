@@ -475,7 +475,7 @@ const BY_STOPS: u32 = 3;
 const FIRST_LOOK: u32 = 16;
 
 /// How many stretches of what is left of a part [`will_fit`] looks at.
-// work-bound: unspendable — every stretch is looked at, and whether the part is left to the cells turns on how many
+// work-bound: unspendable — each stretch is looked at until the cost is past what is left, and whether the part is left to the cells turns on how many there are
 const LOOKS: u32 = 8;
 
 /// How many of a run's stations [`side_of_run`] places before it leaves the
@@ -1331,7 +1331,7 @@ fn distance_to_trim(
 }
 
 /// The cuts [`distance_to_trim`] spends past the band.
-// work-bound: cap — the distance to the trim stands lower, and the part can be left to the cells
+// work-bound: cap — the distance to the trim is lower than more would leave it, and the part can be left to the cells, which refuse at the walk's own bounds
 const CLOSER_CUTS: u32 = 64;
 
 /// [`distance_to_face`], stopped at the band after `stall` idle cuts in a
@@ -3448,7 +3448,7 @@ pub(crate) fn piece_off_plane(
 /// It is not `geom_core::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
 /// of two; this reading keeps two ends and cuts one pair a round.
-// work-bound: cap — refuses as `EngineRefusal::BandGap`, at the bracket reached
+// work-bound: cap — refuses as `EngineRefusal::BandGap`, whose bracket is the one reached and which does not say that this bound ended it
 pub(crate) const STALL_CUTS: u32 = 256;
 
 /// **What is left of a low below zero where a cut pays** ([`STALL_CUTS`]):

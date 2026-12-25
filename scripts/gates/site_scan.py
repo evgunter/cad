@@ -13,7 +13,7 @@ import re
 import rust_strip
 
 CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
-PATH_MOD = r'#\[path\s*=\s*"([^"]+)"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+%s\s*;'
+PATH_ATTR = re.compile(r"#\[path\s*=\s*\]")
 TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 
@@ -32,19 +32,31 @@ def without_test_mods(text):
     return "".join(out)
 
 
-def test_only(code, raw):
-    """The files and the directories a `#[cfg(test)] mod NAME;` of `code`
-    (each file's stripped text) mounts, at its `#[path]` where it has one,
-    which `raw` (the same files as they stand) still spells."""
+def _mounted_at(attributes):
+    """The file a `#[path = ".."]` among `attributes`, a module's as they
+    stand in its file, names; None where there is none. The attribute is
+    found with the literals and the comments blanked, and its literal is read
+    at that place."""
+    at = PATH_ATTR.search(rust_strip.blank(attributes))
+    if not at:
+        return None
+    spelled = attributes[at.start():at.end()]
+    [(k, j)] = [(k, j) for kind, k, j in rust_strip.spans(spelled) if kind == "string"]
+    return spelled[k:j].split('"')[1]
+
+
+def test_only(raw):
+    """The files and the directories a `#[cfg(test)] mod NAME;` of `raw`
+    (each file's text as it stands) mounts, at its `#[path]` where it has
+    one."""
     files, dirs = set(), set()
-    for path, text in code.items():
+    for path, text in raw.items():
         d, stem = os.path.dirname(path), os.path.basename(path)[:-3]
         base = d if stem in ("lib", "mod", "main") else os.path.join(d, stem)
-        for m in re.finditer(CFG_TEST + ";", text):
-            if "[path" in m.group(0):
-                at = re.search(PATH_MOD % m.group(1), raw[path])
-                if at:
-                    files.add(os.path.normpath(os.path.join(d, at.group(1))))
+        for m in re.finditer(CFG_TEST + ";", rust_strip.blank(text)):
+            at = _mounted_at(text[m.start():m.end()])
+            if at is not None:
+                files.add(os.path.normpath(os.path.join(d, at)))
                 continue
             files.add(os.path.join(base, m.group(1) + ".rs"))
             dirs.add(os.path.join(base, m.group(1)) + os.sep)
@@ -63,7 +75,7 @@ def scan(out, sources, sites, exempt=lambda path, text: False):
         with open(path, encoding="utf-8") as fh:
             raw[path] = fh.read()
         code[path] = rust_strip.strip(raw[path], literal_newlines=True)
-    test_files, test_dirs = test_only(code, raw)
+    test_files, test_dirs = test_only(raw)
     total, read = 0, []
     with open(sites_path, "w", encoding="utf-8") as listed, open(lines_path, "w", encoding="utf-8") as view:
         for path, whole in code.items():

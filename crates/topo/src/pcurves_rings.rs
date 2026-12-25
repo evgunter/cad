@@ -83,22 +83,22 @@ geom_core::decisions! {
     }
 }
 
-/// A work bound, not a fact about the face, on two different counts:
+/// No fact about the face, and read on two different counts:
 /// the shifts one closed channel may try in [`place_ring`], where a
 /// channel past it answers [`RingMiss::Copies`]; and the product of a
 /// query's copies over both channels that the spline trim reads
 /// (`crate::spline_trim`'s `Trim::copies`, which reads it as `COPIES`),
 /// where a product past it stops as [`ChainSideStop::Work`]. Raising it
 /// moves both.
-// work-bound: construction — as `PIECE_DEPTH`: the foot of another cell; a ring refuses as `RingMiss::Copies`
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses as `RingMiss::Copies`
 pub(crate) const SHIFTS: usize = 9;
-/// The piece visits one reading may make: a work bound, read as `Near`.
-// work-bound: construction — as `PIECE_DEPTH`: the foot of another cell; a ring refuses, with the token of the visits
+/// The piece visits one reading may make. Past them it reads `Near`.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses, with the token of the visits
 pub(crate) const PIECE_VISITS: usize = 1 << 14;
-/// How many windows round a point are tried, each half the next wider: a
-/// work bound, read as `Near` where none has arms that gate positive and a
-/// way out past the band.
-// work-bound: construction — as `PIECE_DEPTH`: the foot of another cell; a ring refuses as `ChainSideStop::NoWindow`
+/// How many windows round a point are tried, each half the next wider.
+/// Where none has arms that gate positive and a way out past the band, the
+/// point reads `Near`.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses as `ChainSideStop::NoWindow`
 pub(crate) const HALVINGS: u32 = 6;
 /// The widest window round a point is this share of the reach in each
 /// channel.

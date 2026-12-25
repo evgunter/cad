@@ -34,8 +34,7 @@ use crate::pcurves::{
 use crate::validate::decide_positive;
 
 /// How many pairs of pieces, or of runs of them, one pair of loops may
-/// have read. A cap: loops that spend it are not shown apart, which
-/// refuses ([`LoopsApart::decided`]).
+/// have read ([`LoopsApart::decided`]).
 // work-bound: cap — the loops are not shown apart: tier 3 refuses as `ValidationError::LoopsNotShownApart`, and the volume refuses
 const PAIR_VISITS: usize = 1 << 16;
 

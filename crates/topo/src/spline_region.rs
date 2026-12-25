@@ -68,7 +68,7 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a kept cell is quartered at most, a cap that stands
+/// How many times a kept cell is quartered at most. It stands
 /// behind the band's own floor ([`Patch::extent`]): it is met first only
 /// where a cell's bracket does not narrow, or a chart is some `2⁴⁸` half
 /// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
@@ -418,7 +418,7 @@ fn carrier_walk<T: Decide<Value = T>>(
 }
 
 /// The cells [`none_within`] may visit before it proves nothing.
-// work-bound: cap — nothing is proved: a point in a solid refuses as its own reading states, and a ray is left to another ray
+// work-bound: cap — nothing is proved: a point in a solid refuses as `RegionRayExhausted`, and a ray is left to another ray, each of which that answers agrees
 const BALL_VISITS: usize = 1 << 10;
 
 /// **Whether a spline face holds no point within `r` of `c`, nor within

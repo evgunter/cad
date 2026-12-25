@@ -37,7 +37,8 @@
 //! another search, and what it misses moves with it. None is a cap on work,
 //! and to reach one is no event that a caller is told of. They are fixed, so
 //! loops that nothing reads cost a fixed number of looks times their edges,
-//! and not their square.
+//! and not their square. `loop_winding`'s `turn` is the same search over a
+//! plane, with counts of its own.
 //!
 //! *Not yet*: a search that misses none. A wide spot whose touching places
 //! all fall between the ones looked from is missed

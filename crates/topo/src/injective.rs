@@ -7512,12 +7512,11 @@ struct RowPiece {
 }
 
 /// How many times [`SphereChain::winding`] halves a piece of a row that
-/// holds the station: a work bound, read as undecided. It sets how near a
+/// holds the station. It sets how near a
 /// curved row a station is placed ([`SphereChain::places_off`]).
 // work-bound: cap — the winding is left undecided, and the pair is split or refused
 const CHAIN_HALVINGS: u32 = 24;
-/// The links one [`SphereChain::winding`] may read: a work bound, read
-/// as undecided.
+/// The links one [`SphereChain::winding`] may read.
 // work-bound: cap — the winding is left undecided, and the pair is split or refused
 const CHAIN_VISITS: usize = 1 << 13;
 
@@ -12457,7 +12456,7 @@ const PLACE_HALVINGS: u32 = 64;
 
 /// How many halvings place a curved presentation's run on its columns'
 /// two ends.
-// work-bound: cap — the run's ends stand wider, which can only withhold a certificate
+// work-bound: cap — the run's ends are wider than more would leave them, which can only withhold a certificate
 const NARROW: u32 = 48;
 
 /// **A curve `c + a·cos t + b·sin t` in space**: a face's boundary image
@@ -15980,9 +15979,7 @@ impl OverGraph {
 }
 
 /// How many halvings [`leaves_line`] gives a piece of the other edge it
-/// cannot yet tell. **A cap that only withholds a certificate**: a piece not
-/// told by then leaves its pair to be split, so the walk's own floor and
-/// budgets say why a pair refuses. Its one floor is the `f64` grid.
+/// cannot yet tell. Its one floor is the `f64` grid.
 // work-bound: cap — the piece is not told, and the pair is split or refused
 const LEAVES: u32 = 24;
 
@@ -24927,7 +24924,7 @@ impl PathEnd {
 /// (`[topology.tiers]`, "no length or count decides it"): each can only
 /// stop a search early, which widens the interval. A wider interval can
 /// only withhold the crossing, and the pair is then split.
-// work-bound: cap — the interval stands wider, which can only withhold a crossing, and the pair is split
+// work-bound: cap — the interval is wider than more would leave it, which can only withhold a crossing, and the pair is split
 const END_READINGS: usize = 1024;
 
 /// **A piece whose value is at most this many times as wide as the
@@ -28235,7 +28232,7 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
 /// meets. Each end only moves inward past pieces decided to meet
 /// neither box, so the hull keeps every parameter it must.
 fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64, f64)> {
-    // work-bound: cap — the piece of the edge stands wider, which can only withhold a certificate
+    // work-bound: cap — the piece of the edge is wider than more would leave it, which can only withhold a certificate
     const DEPTH: u32 = 20;
     let (t0, t1) = laps.span;
     let span_width = t1 - t0;

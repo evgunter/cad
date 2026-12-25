@@ -400,7 +400,7 @@ fn cut_to_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
 /// the turn it holds says little of how many cuts it wants, so one long
 /// stretch is not cut into the whole of [`STRETCHES`]; and from 4 to 16
 /// a read costs the same to a quarter.
-// work-bound: unspendable — no loop: how many cuts one round makes, and `STRETCHES` ends the rounds
+// work-bound: unspendable — no loop: how many cuts one round makes, which sets how the rounds spend `STRETCHES`, and so whether an area's sign is read before it is spent
 const MOST_CUTS: u32 = 8;
 
 /// How many stretches [`area_sense`] cuts its loops into, at most, before

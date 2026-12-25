@@ -124,7 +124,10 @@ geom_core::decisions! {
 /// are, spread evenly over a loop of more. Each look measures every edge,
 /// so a loop that nothing reads costs this many times its edges, and not
 /// their square.
-// work-bound: cap — a loop of more edges is looked at from this many; a turn not found ends as `ENCLOSURE_PIECES`'s does, and the two edges it names turn on it too
+///
+/// [`crate::clear_point`] is the same search over a spline face's sheet, with
+/// counts of its own.
+// work-bound: construction — where the search looks: another number finds another point, or none, or sees a second lobe of a loop that crosses itself, which refuses; and a refusal names another two edges
 const LOOKED: usize = 256;
 
 /// The chords that the search reads a curved edge as.
@@ -147,12 +150,12 @@ const GROWN: usize = 6;
 /// On how many edges it is grown: the ones with the most room beside them.
 /// One of them suffices wherever a point half way from a straight edge's
 /// middle to the nearest other edge stands clear.
-// work-bound: cap — no disc is grown on the edges past it; a turn not found ends as `ENCLOSURE_PIECES`'s does
+// work-bound: construction — where the search looks: a lobe whose edges have less room than these is not seen, and a loop that crosses itself then reads a turn
 const GROWN_ON: usize = 16;
 
 /// From how many centres, of each turn, a point is moved on to where it
 /// stands farther from every edge, and how often its step is halved there.
-// work-bound: cap — no centre past it is moved on; a turn not found ends as `ENCLOSURE_PIECES`'s does
+// work-bound: construction — which points the turn is read at: the deepest is always one, and one more can be the one that a box leaves undecided, which refuses
 const CLIMBS: usize = 4;
 /// See [`CLIMBS`].
 // work-bound: unspendable — every step is taken, and how far from the edges a point comes turns on how many

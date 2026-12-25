@@ -131,7 +131,7 @@ pub(crate) const PIECES: Cap = Cap::new(
 
 /// How often a piece of a chain is halved before a point beside it is
 /// given up: the bits of its coordinates.
-// work-bound: floor — the bits of a coordinate: a piece halved this often halves no further, and the point is passed over
+// work-bound: floor — a piece halved this often is `2⁻⁶⁰` of its chain, far under the band: a point still not clear of it is not clear of the edge, and is passed over
 const HALVED: usize = 60;
 
 /// The most periods that a point is moved by: a chart that takes more has

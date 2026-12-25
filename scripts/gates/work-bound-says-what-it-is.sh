@@ -271,6 +271,19 @@ plant_marked() {
 # What stands after a test item is read.
 plant_after_a_test_item() { plant geom '#[cfg(test)]\nfn t() { g(); }\nconst N: usize = 8;' "$1"; }
 
+# What stands before a test module's mount in its file and spells another
+# mount of the same name: a comment, the production twin, an inner module's.
+MOUNTS_BEFORE=(
+  '// #[path = "real.rs"] mod probe;'
+  '#[cfg(not(test))]\n#[path = "real.rs"]\nmod probe;'
+  'mod inner {\n    #[path = "real.rs"]\n    mod probe;\n}'
+)
+plant_mounted_twice() {
+  printf 'const N: usize = 8;\n' > "$2/crates/geom/src/real.rs"
+  printf 'const N: usize = 8;\n' > "$2/crates/geom/src/net_probe.rs"
+  printf "$1"'\n#[cfg(test)]\n#[path = "net_probe.rs"]\nmod probe;\n' > "$2/crates/geom/src/net.rs"
+}
+
 # Two bare caps, a typed one, and one of another class, in one crate.
 plant_caps() { plant geom '// work-bound: cap — refuses\nconst A: usize = 8;\n// work-bound: cap — refuses\nconst B: u32 = 8;\n// work-bound: cap — refuses\nconst C: Cap = Cap::new(&OF, 8);\n// work-bound: floor — no more\nconst D: usize = 8;' "$1"; }
 
@@ -325,12 +338,15 @@ gate_selftest() {
   gate_selftest_case "that is not an open item" plant_plan
   gate_selftest_case "the work/ row index (awk) exited" plant_dead_index
   gate_selftest_case --also "lib.rs:4: N" "does not say what happens when it is spent" plant_after_a_test_item
+  for s in "${MOUNTS_BEFORE[@]}"; do
+    gate_selftest_case --also "crates/geom/src/real.rs:1: N" "does not say what happens when it is spent" plant_mounted_twice "$s"
+  done
   selftest_caps_counted
   gate_selftest_case "crates/sweep/src is not under" plant_crate_gone
   gate_selftest_case "no work/<program>/<id>.md" plant_no_rows
   gate_selftest_passes "a marked constant of each class, below an attribute, on the constant's own line, and a loop to a named one" plant_marked
   gate_selftest_passes "comments, strings, a float, a struct constant, a trait's undefined one, const generics, a loop over data or to a variable, prose, test code and a crate that is not covered" plant_near_misses
-  printf '%s selftest OK: fires on each of %d spellings of an unmarked constant and %d of a loop to a bare number (one with a marker among them), in each covered crate, on an unknown class, no reason, a marker that does not parse or stands on nothing, a second constant under one marker, an unsettled one with no row or a closed, missing or moved one or a plan, a row index that died, and on a covered crate or a work/ that is not there; counts the bare caps; passes the marked and the near misses\n' "$(gate_name)" "${#SPELLINGS[@]}" "$((${#REPEATS[@]} + 1))"
+  printf '%s selftest OK: fires on each of %d spellings of an unmarked constant and %d of a loop to a bare number (one with a marker among them), in each covered crate, on an unknown class, no reason, a marker that does not parse or stands on nothing, a second constant under one marker, an unsettled one with no row or a closed, missing or moved one or a plan, a row index that died, a production file mounted under the name of a test module, and on a covered crate or a work/ that is not there; counts the bare caps; passes the marked and the near misses\n' "$(gate_name)" "${#SPELLINGS[@]}" "$((${#REPEATS[@]} + 1))"
 }
 
 gate_parse_args "$@"

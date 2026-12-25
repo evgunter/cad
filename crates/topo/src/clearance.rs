@@ -806,7 +806,7 @@ impl<'w, T: Real> Window<'w, T> {
 /// is the old per-pair count kept as the new per-cell one; what it buys
 /// is measured (EMBEDCONE's `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`),
 /// not derived.
-// work-bound: cap — refuses as `EngineRefusal::Budget`, at `CellBudget::Depth`; where a violation is looked for, and so which is reported, turns on it too
+// work-bound: construction — a walk that finds a violation reports the first that it meets, and which that is turns on how far the cells are cut; one that finds none refuses as `EngineRefusal::Budget`, at `CellBudget::Depth`
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
 /// **How fine the injectivity question reads past the depth budget**, in
@@ -865,7 +865,7 @@ pub const CUSP_DEPTH: u32 = 10;
 /// A recorded run dial. The bracket a budget buys is honest at any
 /// width ([`MinSeparation`]), so the dial trades tightness for time and
 /// never truth.
-// work-bound: cap — the bracket reached is the answer, and it stands wider
+// work-bound: cap — the bracket reached is the answer, and it is wider than more pairs would leave it
 pub const DEFAULT_MAX_MIN_SEP_PAIRS: usize = 512;
 
 /// **Which question the engine is answering**: a clearance bounded
@@ -8065,7 +8065,7 @@ struct Past {
 
 /// How many times [`past_line`] may halve a row's span: to a rounding of a
 /// parameter of the span's size.
-// work-bound: cap — no shorter piece is left out, and the row keeps its wider extent
+// work-bound: cap — the row's extent is wider than more would leave it, which can only withhold a certificate
 const HALVINGS: i32 = 52;
 
 /// **A row that ends past the line `line` on `axis`, read up to it**: `row`

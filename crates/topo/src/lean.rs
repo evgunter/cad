@@ -67,10 +67,13 @@ const PIECES: u32 = 8;
 // work-bound: construction — the points inside the face are others, and the bound read at them can be lower as well as higher
 const RIM: usize = 16;
 
-/// How many balls of clearance a ruling is followed through each way. A cap:
-/// the farthest that any of them reached is kept, so more only raise the bound
-/// from below.
-// work-bound: cap — the farthest reached stands, and a lower bound can only leave the selection in band, which refuses
+/// How many balls of clearance a ruling is followed through each way.
+///
+/// The farthest that any of them reached is kept, and the bound from below is
+/// read at that length. On a cone it can fall as the length grows, so more
+/// balls can lower it, and a face told to lean at one count can be left in
+/// the band at another.
+// work-bound: construction — the length that the bound is read at is another, and the bound can be lower there as well as higher
 const BALLS: u32 = 8;
 
 /// **A face's run one way** (the module's "The run"), in metres, bounded

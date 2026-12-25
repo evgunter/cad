@@ -827,8 +827,8 @@ header what it cannot see.
 - **A site that is `unsettled` names this row**, and the gate reds when the row
   closes: whoever closes it settles them, or gives them a row of their own.
 - **`topo` (2026-12-25)**, 97 constants, four of which name a loop's bare number:
-  40 `cap` (all still a bare integer but `spline_trim/side.rs` `PIECES`, a
-  `Cap`), 29 `unspendable`, 19 `construction`, 7 `unsettled` and 2 `floor`
+  35 `cap` (all still a bare integer but `spline_trim/side.rs` `PIECES`, a
+  `Cap`), 29 `unspendable`, 24 `construction`, 7 `unsettled` and 2 `floor`
   (`MOST_PIECES`, `HALVED`).
   - *The search for a point off a spline face's loops* (`clear_point.rs`
     `LOOKED`, `LEVELS`, `MOVED`; `side.rs` `FOOT_STEPS`) is construction, as the
@@ -836,6 +836,15 @@ header what it cannot see.
   - *One route of two:* `PIECE_DEPTH`, `SHIFTS`, `PIECE_VISITS` and `HALVINGS`
     refuse for a ring. For a point on a spline face another cell answers, and the
     chart point handed back is that cell's, so they are construction.
+  - *Taken for caps at first, and not:* `lean.rs` `BALLS`, `loop_winding/turn.rs`
+    `LOOKED`, `GROWN_ON` and `CLIMBS`, and `clearance.rs` `DEFAULT_MAX_CELL_DEPTH`.
+    The three of the turn's search say where it looks, as `clear_point.rs`'s do: a
+    lobe not looked from is not seen. The depth picks the violation that is
+    reported. More `BALLS` can lower the bound: a 3° cone, radius 0.05 to 1, with
+    the pull 3.4e-9 rad past the half-angle, at ε 1e-9, is told to lean at 8 and
+    left in the band at 16. If the best bound seen were kept, and not the one at
+    the farthest advance, it would be a cap, for a reading of the bound at each
+    ball.
   - `FOOT_PIECES` hands back the nearest foot found by then, as its doc says. The
     list says that it drops it.
   - *`unsettled`, refused where it is spent and taken for something else further
