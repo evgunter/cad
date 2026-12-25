@@ -1467,20 +1467,14 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // meets the edge nowhere, whichever arm its kind has.
         // The parents' reading is the operand gate's first read
         // (`separating::apart`, [`first_unsupported_pair`]).
-        let apart_from_face = |item| {
-            crate::separating::apart(
-                (x, item),
-                (y, Item::Face(face)),
-                axes.of(x, y, band),
-                pad,
-                band,
-            )
+        let apart_from_face = |axes: &[_], item| {
+            crate::separating::apart((x, item), (y, Item::Face(face)), axes, pad, band)
         };
-        let screen = crate::separating::screened(|| {
-            apart_from_face(Item::Edge(edge_key))
+        let screen = crate::separating::screened(axes, (&*x, &*y), band, |axes| {
+            apart_from_face(axes, Item::Edge(edge_key))
                 || [edge.he_plus, edge.he_minus]
                     .into_iter()
-                    .any(|he| apart_from_face(Item::Face(x.face_of_linked(he))))
+                    .any(|he| apart_from_face(axes, Item::Face(x.face_of_linked(he))))
         });
         let Some(screen) = screen else {
             return Ok(Examined::Clear);

@@ -275,7 +275,23 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
 /// **The separating test in front of a pair's own reading**, off the record:
 /// `None` where `test` shows the pair apart, which clears it with no more
 /// read. Otherwise the pair is read whole ([`Screen::read`]).
-pub(crate) fn screened(test: impl FnOnce() -> bool) -> Option<Screen> {
+///
+/// The directions of `axes` that `test` is handed are asked for ahead of it,
+/// on the record: they are read once, for every pair of `x` and `y`, so a
+/// normal that they leave undecided is a direction that each later pair goes
+/// without, whatever this one comes to.
+pub(crate) fn screened<T: Decide>(
+    axes: &OperandAxes<T>,
+    (x, y): (&Body<T>, &Body<T>),
+    band: Band,
+    test: impl FnOnce(&[UnitVec3<T>]) -> bool,
+) -> Option<Screen> {
+    let axes = axes.of(x, y, band);
+    screened_by(|| test(axes))
+}
+
+/// [`screened`], its directions in hand.
+fn screened_by(test: impl FnOnce() -> bool) -> Option<Screen> {
     let why = "the pair is read whole, and its answer is the record's";
     let (apart, unread) = Wanting::reading(why, test);
     (!apart).then_some(Screen(unread))
@@ -611,7 +627,7 @@ mod tests {
                     band,
                 )
             };
-            let Some(screen) = screened(test) else {
+            let Some(screen) = screened_by(test) else {
                 return (CandidateRead::Clear, ());
             };
             let read = || {
@@ -715,7 +731,7 @@ mod tests {
                     shared.get(derive);
                     CandidateRead::Stands
                 };
-                let screen = screened(|| false).unwrap();
+                let screen = screened_by(|| false).unwrap();
                 (screen.read(read, |read| read.answered()), ())
             });
         }
@@ -743,7 +759,7 @@ mod tests {
                         shared.get(|| undecided(SeparatingRead::Normal));
                         came_to
                     };
-                    let screen = screened(|| undecided(SeparatingRead::Gap)).unwrap();
+                    let screen = screened_by(|| undecided(SeparatingRead::Gap)).unwrap();
                     (screen.read(read, |read| read.answered()), ())
                 });
             }
@@ -757,11 +773,49 @@ mod tests {
         }
     }
 
+    /// **A direction left undecided stays on the record**, whatever the pair
+    /// that first asked for it came to: shown apart, or read clear. The brick is
+    /// turned by so wide a box that no normal of it is decided. Red where the
+    /// directions are asked for inside the first pair's test, which drops what
+    /// they left open with that pair's own.
+    #[test]
+    fn an_axis_left_undecided_outlives_the_pair_that_asked_first() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let brick = unit_brick::<Interval>(tol);
+        let by = turn((0.0, 0.0, 1.0), Interval::from_bounds(0.0, 2.0), band);
+        let turned = crate::transform::transform_rigid(&brick, &by).unwrap();
+        let left_by = |read: &dyn Fn()| {
+            let bracket = Bracket::open();
+            read();
+            let left = bracket.finish().escalations;
+            left.iter().map(|e| e.predicate()).collect::<Vec<_>>()
+        };
+        let alone = left_by(&|| {
+            OperandAxes::new().of(&brick, &turned, band);
+        });
+        assert!(!alone.is_empty(), "the turned normals are undecided");
+        for apart in [true, false] {
+            let left = left_by(&|| {
+                let axes = OperandAxes::new();
+                for at in 0..2 {
+                    read_candidate(SEARCH, [0, at], || {
+                        let clear = CandidateRead::Clear;
+                        let screen = screened(&axes, (&brick, &turned), band, |_| apart);
+                        let read = |screen: Screen| screen.read(|| clear, |r| r.answered());
+                        (screen.map_or(clear, read), ())
+                    });
+                }
+            });
+            assert_eq!(left, alone, "the first pair shown apart: {apart}");
+        }
+    }
+
     /// **A pair shown apart is read no further.** Red where the reading behind
     /// the test runs for it.
     #[test]
     fn a_pair_shown_apart_is_read_no_further() {
-        assert!(screened(|| true).is_none());
+        assert!(screened_by(|| true).is_none());
         let open = candidate(1e-3, Behind::ClearOverAnOpenOne).1;
         assert_eq!(open, Vec::<String>::new());
     }

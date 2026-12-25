@@ -3059,16 +3059,17 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             let verdict = read_candidate(WALK_PAIRS, [i, j], || {
                 // The overlap is a world-axis one; a pair apart along a
                 // direction that turns with the operands has no section.
-                let apart = || {
+                let apart = |axes: &[geom_core::UnitVec3<T>]| {
                     crate::separating::apart(
                         (a, crate::separating::Item::Face(fa.face)),
                         (b, crate::separating::Item::Face(fb.face)),
-                        axes.of(a, b, band),
+                        axes,
                         pad,
                         band,
                     )
                 };
-                let Some(screen) = crate::separating::screened(apart) else {
+                let screen = crate::separating::screened(axes, (a, b), band, apart);
+                let Some(screen) = screen else {
                     return (CandidateRead::Clear, Ok(None));
                 };
                 let certify = || {
