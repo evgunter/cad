@@ -830,6 +830,17 @@ fn far_edge<N: geom_core::Names, T: Decide>(
     edge
 }
 
+/// **Whether every value of the scalar is one number**, so that a search's place
+/// is its one member's own: where it has no hull of two. A dual's is, over such
+/// a value. A search runs on the value channel (`polish`'s module docs), so its
+/// pair there is the one the value alone would give.
+///
+/// Asked of the scalar and not of a distance: over a box a distance can come to
+/// one number, and its members' places still lie apart.
+fn one_member<T: Decide>() -> bool {
+    !geom_core::is_finite_length(T::zero().enclosure_hull(T::one()))
+}
+
 /// **Where a candidate stands**: a point read on both spans, or a polished
 /// pair's two, one on each span with a gap between.
 ///
@@ -1353,9 +1364,10 @@ impl<T: Decide> Found<T> {
     /// spans.
     fn answers_for(&self, at: usize, seat: Seat<T>, strays: T, band: Band) -> FarEdge {
         let own = seat.from_meeting(self.points[at].point);
-        let distance = match own.point_value() {
-            Some(_) => own,
-            None => own.enclosure_hull(own + strays),
+        let distance = if one_member::<T>() {
+            own
+        } else {
+            own.enclosure_hull(own + strays)
         };
         geom_core::k_stats::step(
             "the ring's own reading is on the record, and one left open is held apart",
