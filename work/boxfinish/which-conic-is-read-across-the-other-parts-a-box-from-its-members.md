@@ -32,10 +32,12 @@ margins. The 60 frames agree, also with the pick turned over
 (`curve_pair::either_way_rows`). `EdgePairPose::PlaneApart`, which stayed open beside an
 answer in 227 of 20,000 drawn pairs, goes with an answer now and stays with a refusal.
 
-**What is left is a document.** The bell below parted at the pick on main and was not
-driven again on the cured tree: that is the first step. Then the half ball on a rod in one
-turned frame, on the tree where the upright one certifies
-(`boxfinish/a-half-ball-on-a-rod-certifies`).
+**A document certifies by it.** The rod with a bell below, driven with this cure and PR 11083
+merged, certifies in one leaf at `h` of 1e-10, 1e-8 and 1e-6: 4,888 verdicts alike in both
+lanes and nothing open. At 1e-3 `SeparatingRead::Gap` is left open, which is another row's.
+
+**What is left** is the half ball on a rod in one turned frame, on a tree where the
+upright one certifies.
 
 `docs/predicate-dimension-audit.md` says under F33 what the two readings leave.
 
