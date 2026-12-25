@@ -52,29 +52,32 @@ derived one agree, and the three rows are green.
   `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
   That PR touches no held value. Not run on main itself.
 
-## The cause, and the cure (2026-12-25, ATTEMPTS)
+## Two causes, and both mended (2026-12-25, ATTEMPTS)
 
 **The merge is PR 10503** (`a2fb414147`; its parent `3db1595ee` is good, by
 ATREST's bisection). It moved the section table's holds from plain cells to
 `topo`'s `Kept`, whose test builds derive a held value again and compare the two
-by text.
+by text. In both the held value was right, and its text was not one of the
+value alone.
 
-**The held value was right, and the comparison was not.** In a deferring session
-(`geom_core::sym::deferred`) a Zero's margin carries its entry's number, to be
-proven when a reader asks. The number is a count over the whole process, and no
-place in the session's list as was first written of it, so two derivations of one
-Zero never share one. The check now writes such a margin as what it defers, from
-the session's own entry.
+1. **The check's own mark** on a locus certificate it has proved once was in the
+   text. That is the `sweep` rows, and **PR 11105 mended it**: on main at
+   `0a50815d4e` the row of the hollowed end passes with the comparison as it was.
+2. **A deferred Zero's number** was. In a deferring session
+   (`geom_core::sym::deferred`) a Zero's margin carries its entry's number, to be
+   proven when a reader asks. The number is a count over the whole process, and
+   not a place in the session's list, so two derivations of one Zero never share
+   one. That is the rows of `editor-core`, whose documents are replayed in such a
+   session. The check now writes such a margin as what it defers, from the
+   session's own entry (`attempts/kept-deferred`).
 
-**No release build read a wrong answer from it.** A number names one entry in the
-process, so a reader in any other session finds none and reads the margin as
-unproven, never as another margin's proof
-(`a_margin_discharges_only_in_its_own_session`). The plain cells before the merge
-held the same margins, for as long.
+**No release build read a wrong answer from either.** The mark is of test builds
+alone. A deferred number names one entry in the process, so a reader in any other
+session finds none and reads the margin as unproven, never as another margin's
+proof (`a_margin_discharges_only_in_its_own_session`). The plain cells before the
+merge held the same margins, for as long.
 
-**Why no run before the merge showed it.** The check compares a deferred Zero only
-where a document is replayed in a deferring session or a boolean is run in one, and
-every row that reached one with a second reader is in the slow set, which the
-hosted run and the fast sets leave out. The PR's diff touched none of those rows. A
-fast row poses it now
+**Why no run before the merge showed it.** Each row that reaches either with a
+second reader is in the slow set, which the hosted run and the fast sets leave
+out, and the merge's diff touched none of them. A fast row poses the second now
 (`a_held_zero_whose_proof_is_deferred_is_the_one_derived_again`).

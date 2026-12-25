@@ -11,6 +11,10 @@ use geom_core::k_stats::{HeldReading, Replayable, leave_once, replay_or_derive, 
 /// ([`geom_core::k_stats::read_candidate`]) drops it for that pair alone,
 /// and the next pair to ask leaves it.
 ///
+/// It is held for one operation, inside one symbolic session. Held longer, a
+/// margin whose proof the session defers would read as unproven, and never as
+/// proven by another's entry ([`geom_core::sym::deferred`]).
+///
 /// One thread asks. A reading that a pool's workers share leaves its record
 /// with every asker instead (`solid_contain`'s side at infinity). Directions
 /// only proposed to every pair, on which no pair's answer rests, are held with
