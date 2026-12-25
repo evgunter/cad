@@ -771,6 +771,11 @@ impl SolidJoin {
     /// from its partner is a loud desync here, at the join that did it. A
     /// strut at a pinch is on no side until its own join places it
     /// ([`ChordJoiner::is_pending`]).
+    ///
+    /// A ring that goes where its partners are
+    /// ([`ChordJoiner::rehome_rings`]) keeps this by that rule. What this
+    /// catches is one that a point of its own placed: nothing else holds
+    /// that reading to where the partner is.
     fn keeps_together<T: Decide>(
         &self,
         body: &Body<T>,

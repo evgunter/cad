@@ -8619,7 +8619,7 @@ mod pending_ring_tests {
         } else {
             (c[0], c[2])
         };
-        divide(&mut j, &mut body, top, corner).unwrap();
+        divide(&mut j, &mut body, top, corner, &[]).unwrap();
         assert_eq!(j.unplaced_ring(&body), Some(strut), "still pending");
         assert_eq!(face_of(&body, strut), top, "and still where it was");
     }

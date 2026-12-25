@@ -438,6 +438,86 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
     );
 }
 
+/// A grid point inside `island` and one outside it, each on the sheet and
+/// off the boundary.
+fn bystanders(s: Sph, island: &Island) -> Option<(Point3<f64>, Point3<f64>)> {
+    let poly = island.polyline(s);
+    let mut pin = None;
+    let mut pout = None;
+    for i in 0..30 {
+        for j in 0..30 {
+            let p = s.polar(0.03 * f64::from(i), 2.0 * PI * f64::from(j) / 30.0 + 0.01);
+            let w = winding(&poly, s.proj(p));
+            let clear = poly.iter().all(|q| {
+                let pp = s.proj(p);
+                ((q.0 - pp.0).powi(2) + (q.1 - pp.1).powi(2)).sqrt() > 0.02
+            });
+            if !clear {
+                continue;
+            }
+            if w.abs() > 0.5 && pin.is_none() {
+                pin = Some(p);
+            }
+            if w.abs() < 0.5 && pout.is_none() && i > 3 {
+                pout = Some(p);
+            }
+        }
+    }
+    Some((pin?, pout?))
+}
+
+/// `island` walled off `face` by its run from corner `c` and the chord that
+/// closes it: the new face, and the ring left in the old one.
+fn wall_off(
+    body: &mut Body<f64>,
+    (face, key): (FaceKey, SurfaceKey),
+    s: Sph,
+    island: &Island,
+    c: usize,
+) -> (FaceKey, LoopKey) {
+    let n = island.corners.len();
+    let rring = empty_ring(body, face, island.corners[c]);
+    let mut halves: Vec<crate::construction::MevCreated> = Vec::new();
+    for k in 0..n - 1 {
+        let a = island.edge(s, c + k);
+        let e = spec(body, key, &a);
+        let site = match halves.last() {
+            None => MevSite::Lone { r#loop: rring },
+            Some(h) => MevSite::Fan {
+                he1: h.he_minus,
+                he2: h.he_minus,
+            },
+        };
+        halves.push(
+            body.mev(site, island.corners[(c + k + 1) % n], e, tol())
+                .unwrap(),
+        );
+    }
+    let run = (halves[0].he_plus, halves[n - 2].he_plus);
+    let after = body.get_half_edge(run.1).unwrap().next;
+    let site = MefSite::Chords {
+        he1: run.0,
+        he2: after,
+    };
+    let back = island.reversed();
+    // The chord from corner c back to corner c-1 is the reversed
+    // island's edge from its corner (n - c) % n.
+    let chord = back.edge(s, (n - c) % n);
+    let cs = spec(body, key, &chord);
+    let made = body
+        .mef(
+            site,
+            cs,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol(),
+        )
+        .unwrap();
+    (made.face, body.get_half_edge(after).unwrap().parent_loop)
+}
+
 /// After the chord's `mef`, a bystander ring inside the island moves and
 /// one outside stays.
 #[test]
@@ -453,31 +533,7 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
         let Some(island) = random_island(s, &mut rng) else {
             continue;
         };
-        let poly = island.polyline(s);
-        // Bystanders: a grid point inside, one outside (still on the sheet,
-        // off the boundary).
-        let mut pin = None;
-        let mut pout = None;
-        for i in 0..30 {
-            for j in 0..30 {
-                let p = s.polar(0.03 * f64::from(i), 2.0 * PI * f64::from(j) / 30.0 + 0.01);
-                let w = winding(&poly, s.proj(p));
-                let clear = poly.iter().all(|q| {
-                    let pp = s.proj(p);
-                    ((q.0 - pp.0).powi(2) + (q.1 - pp.1).powi(2)).sqrt() > 0.02
-                });
-                if !clear {
-                    continue;
-                }
-                if w.abs() > 0.5 && pin.is_none() {
-                    pin = Some(p);
-                }
-                if w.abs() < 0.5 && pout.is_none() && i > 3 {
-                    pout = Some(p);
-                }
-            }
-        }
-        let (Some(pin), Some(pout)) = (pin, pout) else {
+        let Some((pin, pout)) = bystanders(s, &island) else {
             continue;
         };
         built += 1;
@@ -491,56 +547,17 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
             assert_island_in_face(&body, face, s, &island);
             let ring_in = empty_ring(&mut body, face, pin);
             let ring_out = empty_ring(&mut body, face, pout);
-            let rring = empty_ring(&mut body, face, island.corners[c]);
-            let mut halves: Vec<crate::construction::MevCreated> = Vec::new();
-            for k in 0..n - 1 {
-                let a = island.edge(s, c + k);
-                let e = spec(&mut body, key, &a);
-                let site = match halves.last() {
-                    None => MevSite::Lone { r#loop: rring },
-                    Some(h) => MevSite::Fan {
-                        he1: h.he_minus,
-                        he2: h.he_minus,
-                    },
-                };
-                halves.push(
-                    body.mev(site, island.corners[(c + k + 1) % n], e, tol())
-                        .unwrap(),
-                );
-            }
-            let run = (halves[0].he_plus, halves[n - 2].he_plus);
-            let after = body.get_half_edge(run.1).unwrap().next;
-            let site = MefSite::Chords {
-                he1: run.0,
-                he2: after,
-            };
-            let back = island.reversed();
-            // The chord from corner c back to corner c-1 is the reversed
-            // island's edge from its corner (n - c) % n.
-            let chord = back.edge(s, (n - c) % n);
-            let cs = spec(&mut body, key, &chord);
-            let made = body
-                .mef(
-                    site,
-                    cs,
-                    FaceSurface::Shared {
-                        key,
-                        sense: geom_brep::FaceSense::ALONG,
-                    },
-                    tol(),
-                )
-                .unwrap();
-            let remainder = body.get_half_edge(after).unwrap().parent_loop;
+            let (newf, remainder) = wall_off(&mut body, (face, key), s, &island, c);
             let mut joiner = ChordJoiner::new(band());
             asked += 1;
-            match joiner.rehome_rings(&mut body, (face, remainder), made.face, &[], tol()) {
+            match joiner.rehome_rings(&mut body, (face, remainder), newf, &[], tol()) {
                 Err(e) => failures.push(format!("r {r:e} corner {c}: {e:?}")),
                 Ok(_) => {
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
-                    if face_of(ring_in) != made.face || face_of(ring_out) != face {
+                    if face_of(ring_in) != newf || face_of(ring_out) != face {
                         failures.push(format!(
                             "r {r:e} corner {c}: in on new {}, out on old {}",
-                            face_of(ring_in) == made.face,
+                            face_of(ring_in) == newf,
                             face_of(ring_out) == face
                         ));
                     }
@@ -560,6 +577,56 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
         "asked {asked}: {:?}",
         &failures[..failures.len().min(10)]
     );
+}
+
+/// **A strut at a corner of the run on a sphere goes where its partner is**,
+/// inside the island or outside it, and two struts there that are each
+/// other's only partner refuse: a cycle places nothing, and no ring on a
+/// curved face is left pending.
+#[test]
+fn a_strut_on_a_spheres_run_goes_where_its_partner_is() {
+    let mut rng = pinned("a random sphere island re-homes", 0xfedcba9876543210);
+    let s = Sph {
+        f: frames()[0],
+        r: 1.0,
+    };
+    let (island, (pin, pout)) = core::iter::repeat_with(|| random_island(s, &mut rng))
+        .flatten()
+        .find_map(|island| bystanders(s, &island).map(|by| (island, by)))
+        .unwrap();
+    // The struts at `at`, each a ring, and the island walled off, with the
+    // first two each other's partner.
+    let homed = |at: [Point3<f64>; 2]| {
+        let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
+        let struts = at.map(|p| {
+            let ring = empty_ring(&mut body, face, p);
+            let site = MevSite::Lone { r#loop: ring };
+            let strut = body
+                .mev_null(site, crate::null::NewVertexSide::Above)
+                .unwrap();
+            (ring, strut.he_minus)
+        });
+        let (newf, remainder) = wall_off(&mut body, (face, key), s, &island, 0);
+        let later = [struts.map(|(_, he)| he)];
+        let mut joiner = ChordJoiner::new(band());
+        joiner
+            .rehome_rings(&mut body, (face, remainder), newf, &later, tol())
+            .map(|()| struts.map(|(ring, _)| body.get_loop(ring).unwrap().face == newf))
+    };
+    let on = [island.corners[1], island.corners[2]];
+    if !read_at(0.1) {
+        test_utils::vacuity::stood_down(
+            "a strut on a unit sphere's run",
+            "the island's smallest feature is within ten thousand coincidence widths at this ε",
+        );
+        return;
+    }
+    assert_eq!(homed([on[0], pin]).unwrap(), [true, true]);
+    assert_eq!(homed([on[0], pout]).unwrap(), [false, false]);
+    assert!(matches!(
+        homed(on),
+        Err(JoinError::RingHomingAmbiguous { .. })
+    ));
 }
 
 /// A thin lune on the unit-scale sphere, `delta` thick at its middle: the
