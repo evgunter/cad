@@ -50,7 +50,7 @@
 //!
 //! ε posture (issue-1356 discipline): every coincidence is a shared
 //! f64 literal and every fixture here is AXIS-ALIGNED, so the margins
-//! the crossing point (`topo::CensusRead::EdgesGap`/`_span`), the region
+//! the crossing (`topo::CensusRead::EdgesCross`'s readings), the region
 //! decisions (`topo::CensusRead::ConfinedCarrier`, `contfp`'s rows, the
 //! chart-region rows behind `declared_overlap`), the dihedral gate
 //! and the side test (`geom_brep::WedgeRead::Wedge`, `geom_brep::WedgeRead::MaterialSide`)

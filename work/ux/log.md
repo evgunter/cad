@@ -5125,3 +5125,52 @@ from its derivation (PR 11163). In the last no value differed: the check
 compared texts, and a text gave a number that is new at each derivation. **Print
 the two values before calling a differing one a wrong answer**: the row, and I,
 had it as one for three hours.
+
+**2026-12-25 19:42Z. The recipe graph is built once for each landing** (PR 11133,
+one full review, its eight points read by the orchestrator). It is most of what
+the landing before it cost a frame.
+
+- **What was timed was not what a person waits for.** The first figures timed the
+  frame and left out the edit that comes before it, and nothing in the PR said
+  so. The review timed both, and found half the gain in a drag. The body now has
+  both, and says what each counts. **A figure in a PR says what is inside it.**
+- **What is kept in a document does not go with a copy of it.** The copies' index
+  was worked out on the evaluator's thread and then again on the window's, since
+  each request took a copy of the document. The session and its request hold one
+  document now, and no frame works the index out.
+- **A quicker frame can draw a body less often.** With 200 blocks and an edit in
+  every frame, the dragged block has 11 pictures a second where it had 14: the
+  next edit comes sooner, and gives the run up. `ux/a-drags-run-ends` is asked to
+  measure that drag, since its rule should cure it.
+
+**2026-12-25 20:00Z. A mate's row keeps what it knew of a body that is
+worked out again** (PR 11216, read by the orchestrator; about thirty lines).
+
+- **Two features that merge within the hour are read together afterwards.**
+  PR 11086 (a flag and a pivot) and PR 10950 (a run lands as far as it has got)
+  passed every test together, on the merge of the two. Reading the one for reads
+  of a run found that corners of other bodies were offered for a pivot; the lane,
+  looking through the rest in the same way, found a worse one.
+- **PR 10950 had missed a reader, and three reviews with it**: a pick made while
+  a body is worked out read the whole row again, and forgot which way that body's
+  face looks (`MateRow::read_carriers`). It needs no pivot; any kind of mate had
+  it.
+
+**2026-12-25 20:24Z. A profile on a face keeps the trace that it is
+sized by** (PR 11218, read by the orchestrator).
+
+- **What is kept in a form and read again whole at each landing is a reader of a
+  run, though it does not look like one.** After the row of a mate (PR 11216) the
+  lane went through every use of a run in `crates/viewer/src` for that pattern,
+  and found this one: the traced points went at the first part that landed, and a
+  profile added then was 1 cm long in place of 5, with nothing said. The other
+  tools reconcile against a whole run alone.
+- **A size that hangs on a body still being worked out closes the button**, and
+  the button says what it waits for: what PR 10755 settled for Extrude holds for
+  a traced profile now.
+- **A seam that may say one thing more breaks what counts its answers.** PR 10950
+  let the last word of a run given up come before the newest run's, and its docs
+  say so, but nobody looked for who counts last words. A row of `review_gui3_r2`
+  did, and was red in this PR's CI and once in 250 runs here. `examples/r1_e2e.rs`
+  waited for two answers, and so for 120 s wherever one comes. Both are mended
+  here.

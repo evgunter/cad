@@ -48,3 +48,11 @@ PR 10680's branch reads the same eleven, here and hosted. A main fetched
 before 03:15Z the same day still had only the last one moved, so what moved
 the ten merged after that. Not bisected, and not read whether positions
 moved or only the choice of triangles.
+
+## 2026-12-25 (GREEN, lane C, PR 11173)
+
+PR 10790 moved it again (to `0x31432e8a5817395f`), with the other lune: 254 positions by 4.4e-16 m
+at most and 201 triangles re-chosen, dumped on both sides of the merge. The row's pin now reads
+main's value, unjudged for the earlier move, citing this row, so the test is green and the next
+move reds it. What this row owes (which merge moved it first, and whether the positions moved) is
+unchanged.
