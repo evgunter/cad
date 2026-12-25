@@ -437,7 +437,8 @@ is read. *Not yet:* over a curved support `F` is not certified to be all
 material, so there an overlap is certain only where a corner of the other
 solid lies in it. A round face of the other solid that dips a little way
 into `F` can go uncertified over plane supports too. Both are said
-undecided, and never clear.
+undecided, and never clear
+(`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the

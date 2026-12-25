@@ -972,7 +972,9 @@ tier 3 kept takes the bundle, never the bare body.
   ([operations.operators]). Nor does anything a `⊔` finds between its
   operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
   decides its pieces' overlaps again
-  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`).
+  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
+  and nothing quiets an overlap of added material
+  (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said
   undecided
   (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).

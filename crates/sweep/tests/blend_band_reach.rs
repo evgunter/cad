@@ -157,9 +157,10 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
 /// TOP edge of the island, `0.05` off the walls. The island's front face
 /// is a support of that edge's band, which replaces its upper strip; its
 /// lower part and the island's sharp bottom edges stay in the material
-/// the void's band adds, so the two overlap. (With all
+/// the void's band adds, so the two overlap. With all
 /// twelve island edges requested, the island's round recedes from the
-/// void's and the request is clear: `blend_per_shell_carry`.)
+/// void's and the two are clear (`blend_per_shell_carry` builds them): red
+/// where what one band takes off the island is still read against the other.
 #[test]
 fn a_co_requested_band_replaces_only_its_own_strip() {
     let block = brick(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0));
@@ -192,6 +193,22 @@ fn a_co_requested_band_replaces_only_its_own_strip() {
         size: geom_core::Size::fixture(0.25),
     };
     assert_overlaps_one_other(&req);
+    let mut all = cavity_edges(&body);
+    all.extend(crate::common::cavity::edges_with_corners(&body, |p| {
+        [p.x, p.y, p.z]
+            .iter()
+            .all(|c| (c - 1.05).abs() < 1e-9 || (c - 2.95).abs() < 1e-9)
+    }));
+    assert_eq!(all.len(), 24, "the void's twelve edges and the island's");
+    let req = BlendRequest {
+        meets: sweep::blend::Meet::edges(all),
+        ..req
+    };
+    let beside = sweep::test_support::band_neighbours(&req, band());
+    assert!(
+        matches!(beside.as_deref(), Ok([])),
+        "each round stands clear of the other: {beside:?}"
+    );
 }
 
 /// A thin bent wall (`0.05`, a 150° convex inner corner): `(a, 1) → (a,

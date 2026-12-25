@@ -271,8 +271,64 @@ fn a_concave_floor_rim_meets_a_ball_island_where_the_oracle_says() {
     }
 }
 
+/// **A reach that certifies nothing says whether more cells might.** The
+/// mirror of the row above, inside one solid: the drum `ρ ≤ 1.5`,
+/// `y ∈ [1, 3]`, the band of whose lower rim takes off the material that
+/// the row's band adds, and a ball void where the island stood, about the
+/// gap at which it touches the rim's arc. A millimetre into the material no
+/// cell clears it, whatever the budget. `100 µm` clear of it more cells
+/// would, so the refusal says which cap ran out, and at a millimetre clear
+/// it builds.
+///
+/// `9 µm` into the material is a miss and no rule: no budget certifies it
+/// there either, but the look for a floor ends without one, so it is told
+/// as the cap
+/// (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+#[test]
+fn a_void_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not() {
+    use sweep::test_support::{corners, keyed};
+    use topo::boolean::BooleanOp;
+    let r = 0.25;
+    let profile = corners(&[(0.0, 1.0), (1.5, 1.0), (1.5, 3.0), (0.0, 3.0)]);
+    let drum = keyed::revolved_about_y(profile, sweep::Revolution::Full, tol());
+    for (off, said) in [
+        (-1e-3, "the floor"),
+        (-9e-6, "the cap"),
+        (1e-4, "the cap"),
+        (1e-3, "built"),
+    ] {
+        let ball = ball_poled_z(BALL, ball_at(off), tol());
+        let made = keyed::realized(BooleanOp::Subtract, &drum, &ball, tol());
+        let rim = made.a_rim(&drum.rim(0, 1));
+        let body = finished("the drum and its void", made.into_body(), tol());
+        let out = fillet_edges(&body, &rim, r, tol()).map_err(|e| e.error);
+        let told = match &out {
+            Ok(_) => "built",
+            Err(BlendError::ReachSpent { out, .. }) => {
+                assert_eq!(out.cap().name(), "blend_reach_cells", "{off} off");
+                "the cap"
+            }
+            Err(BlendError::FaceClearance { bounded: true, .. }) => "the floor",
+            Err(e) => panic!("{off} off: {e:?}"),
+        };
+        assert_eq!(told, said, "{off} off");
+    }
+}
+
+/// The radius of [`ball_at`]'s ball.
+const BALL: f64 = 0.12;
+
+/// Where a ball of radius [`BALL`] stands `off` clear of the arc of a round
+/// `0.25` on the rim `ρ = 1.5`, `y = 1`, on the bisector at azimuth `2.0`.
+fn ball_at(off: f64) -> Vec3<f64> {
+    let phi = 2.0_f64;
+    let g = (0.25 - BALL) * (1.0 - core::f64::consts::FRAC_1_SQRT_2) + off;
+    let (rho, y) = (1.5 - BALL - g, 1.0 + BALL + g);
+    Vec3::new(rho * phi.cos(), y, rho * phi.sin())
+}
+
 /// **A reach that certifies nothing of another solid leaves it undecided.**
-/// The island of the row above, about the gap at which it touches the rim's
+/// The island of the floor-rim row, about the gap at which it touches the rim's
 /// arc. A millimetre clear of the material nothing is said. `100 µm` clear,
 /// the look runs out of cells, and the pair is undecided. In the material it
 /// is undecided too: over the void's round wall no point of the reach is
@@ -284,18 +340,13 @@ fn an_island_a_hair_off_its_band_or_across_it_is_undecided() {
     use topo::boolean::BooleanOp;
     let r = 0.25;
     let (sealed, floor) = crate::common::cavity::sealed_round_void();
-    let (s, phi) = (0.12, 2.0_f64);
-    let touch = (r - s) * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
     for (off, said) in [
         (-1e-3, "undecided"),
         (-9e-6, "undecided"),
         (1e-4, "undecided"),
         (1e-3, "clear"),
     ] {
-        let g = touch + off;
-        let (rho, y) = (1.5 - s - g, 1.0 + s + g);
-        let c = Vec3::new(rho * phi.cos(), y, rho * phi.sin());
-        let ball = ball_poled_z(s, c, tol());
+        let ball = ball_poled_z(BALL, ball_at(off), tol());
         let made = keyed::realized(BooleanOp::Union, &sealed, &ball, tol());
         let rim = made.a_rim(&floor);
         let body = finished("the void and its island", made.into_body(), tol());

@@ -1161,17 +1161,26 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
                 selection: Operand::select(asm, foot),
             },
         );
-        let built = at_f64(&doc, f, 0).unwrap_or_else(|why| panic!("{what}: refused: {why}"));
-        assert_eq!(built.solids, 2, "{what}");
+        let ev = crate::blocks::run(&doc);
+        if let Some(why) = refusal(&ev, f) {
+            panic!("{what}: refused: {why}");
+        }
+        assert_eq!(framed(&ev, f, 0).body().solids().count(), 2, "{what}");
         let own = editor_core::FindingSubject::Census {
             read: doc.output(f, 0).expect("the fillet's output"),
         };
-        let found = at_rest_findings(&doc, &crate::blocks::run(&doc));
-        let found = found.iter().filter(|(subject, _)| *subject == own).count();
-        let said = reported(&doc, f, 0);
-        let undecided = said.unread.iter().filter(|(s, _)| *s == own).count();
-        assert_eq!(found, overlaps, "{what}: {:?}", said.unread);
-        assert_eq!(undecided > 0, unread, "{what}: {:?}", said.unread);
+        let checks = fixture::at_rest(&doc, &ev).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let of_the_fillet = checks.iter().filter(|c| c.subject == own);
+        let (mut added, mut undecided) = (0, 0);
+        for check in of_the_fillet {
+            match &check.evidence {
+                editor_core::CheckEvidence::Interference { .. } => added += 1,
+                editor_core::CheckEvidence::AtRest { .. } => undecided += 1,
+                other => panic!("{what}: {other:?}"),
+            }
+        }
+        assert_eq!(added, overlaps, "{what}: {checks:?}");
+        assert_eq!(undecided > 0, unread, "{what}: {checks:?}");
     }
 }
 
