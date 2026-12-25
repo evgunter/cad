@@ -11209,6 +11209,8 @@ mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
 #[cfg(test)]
+mod stand_clear_review_rows;
+#[cfg(test)]
 mod stand_clear_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;

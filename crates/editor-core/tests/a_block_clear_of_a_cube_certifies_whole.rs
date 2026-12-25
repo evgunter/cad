@@ -266,3 +266,62 @@ fn an_end_that_slides_out_of_the_gap_certifies_whole() {
         certifies_whole(&format!("{ends:?}"), &fused);
     }
 }
+
+/// What a drive certifies of a pose, in words.
+fn certified_of(what: &str, r: &Recorder, max_depth: u32) -> f64 {
+    let v = drive(
+        &r.doc,
+        &analyzed_box(&r.doc, &AnalysisPolicy::default()),
+        &DriveConfig {
+            max_depth,
+            max_leaves: 512,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the drive runs");
+    let certified = v.accounting().certified.clone().expect("a measure");
+    let refused: Vec<_> = v.refused().iter().take(3).map(|l| format!("{:?}", l.reason)).collect();
+    eprintln!("PROBE {what}: certified {certified} {:?} {refused:?}", v.receipt());
+    certified
+}
+
+/// The half cube, and a block beside its cut whose underside is `up` ε over
+/// the plane of the top at every member, and whose near corner slides from
+/// `lo` to `hi` (its `x`, where the cut stands at 0.5).
+fn slid_beside(up: f64, (lo, hi): (f64, f64)) -> Recorder {
+    let mut r = Recorder::new();
+    let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
+    let half = solid(&mut r, half, 1.0, [0.0; 3], None);
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let x = slides(&mut r, (lo - 1.0, hi - 1.0), 1.0);
+    let foot = len(1.0 + up * eps);
+    let block = LoopProgram::polygon_expr([
+        [x.clone(), foot.clone()],
+        [len(0.95), foot],
+        [len(0.95), len(2.0)],
+        [x, len(2.0)],
+    ]);
+    // Turned a quarter about `x`, its extrusion runs to -y: from 0.7 to 0.5.
+    let block = solid(&mut r, block, 0.2, [0.0, 0.7, 0.0], Some(4));
+    fused(&mut r, [half, block], false);
+    r
+}
+
+#[test]
+fn probe_a_split_would_decide() {
+    for (lo, hi) in [(21.0, 24.0), (18.0, 24.0), (15.0, 24.0), (12.0, 24.0), (18.0, 22.0)] {
+        let mut r = Recorder::new();
+        let both = assembled(&mut r, ([Some(5.0), None], (lo, hi)));
+        r.insert(Node::Union {
+            members: Bodies::spelled(vec![both.into()]),
+        });
+        certified_of(&format!("over {lo}..{hi}"), &r, 8);
+    }
+    for up in [5.0, 0.0, 30.0] {
+        for range in [(0.6, 0.8), (0.5 + 1e-7, 0.8), (0.5 + 1e-8, 0.8), (0.5 + 1e-8, 0.65), (0.5, 0.8)] {
+            certified_of(&format!("beside up {up} x {range:?}"), &slid_beside(up, range), 8);
+        }
+    }
+}
