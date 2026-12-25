@@ -6652,6 +6652,8 @@ impl DocSession {
                 why: match why {
                     Why::Built(built) => refuse::Listed::Built(spoken(built)),
                     Why::Cuts => refuse::Listed::Cuts,
+                    Why::Shapes(cut) => refuse::Listed::Shapes(spoken(cut)),
+                    Why::ShapesItself(cut) => refuse::Listed::ShapesItself(spoken(cut)),
                     Why::ReadBy(reader) => refuse::Listed::ReadBy {
                         reader: spoken(reader),
                         out,
