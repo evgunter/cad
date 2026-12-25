@@ -3098,7 +3098,7 @@ mod agreeing_rows {
 
     /// The ladder's answer, and whether its record is clear: no escalation,
     /// and no candidate left unread.
-    fn said<T: Decide>(
+    fn said(
         rungs: impl FnOnce() -> Result<Climb<Sign, &'static str>, ()>,
     ) -> (Result<Option<Sign>, ()>, bool) {
         let bracket = Bracket::open();
@@ -3118,7 +3118,7 @@ mod agreeing_rows {
     #[test]
     fn a_rung_in_band_under_a_bound_is_not_passed_where_a_member_decides_it() {
         fn read<T: Decide>(at: T, slack: f64) -> (Result<Option<Sign>, ()>, bool) {
-            said::<T>(|| {
+            said(|| {
                 climb_agreeing::<T, _, _, _>(
                     [Asked::A, Asked::B],
                     |name| {
@@ -3155,7 +3155,7 @@ mod agreeing_rows {
     /// in band at each.
     #[test]
     fn a_rung_kept_on_a_limit_beside_a_reading_in_band_is_not_passed() {
-        let over = said::<Interval>(|| {
+        let over = said(|| {
             climb_agreeing::<Interval, _, _, _>(
                 [Asked::A, Asked::B],
                 |name| match name {
@@ -3178,7 +3178,7 @@ mod agreeing_rows {
     /// the same word as where another rung answered.
     #[test]
     fn a_ladder_undecided_on_no_margin_alone_says_so() {
-        let over = said::<Interval>(|| {
+        let over = said(|| {
             climb_agreeing::<Interval, _, _, _>(
                 [Rung::Passes, Rung::Blocked("limit")],
                 |rung| rung,
@@ -3254,7 +3254,7 @@ mod agreeing_rows {
     /// too, and its rung is passed there as any other in band.
     #[test]
     fn a_two_ended_reading_is_passed_at_a_point() {
-        let read = said::<f64>(|| {
+        let read = said(|| {
             climb_agreeing::<f64, _, _, _>(
                 [Asked::A, Asked::B],
                 |name| match name {

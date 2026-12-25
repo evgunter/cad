@@ -23,9 +23,10 @@ the whole ladder open.
 A cavity's corner stands 20 ε past the trim of a flat biquadratic top. The
 chart's least speed meters its way to the trim as 1.09999999e-8, against an
 escalation of 1.1e-8, on a cell one step below the whole chart. The box is open
-at each half width from 0.05 ε to 1e-5 ε, and every member passes, so a drive
-would split such a leaf to its budget. Main certified it, by the rule that also
-certified falsely.
+at each half width from 0.05 ε to 1e-5 ε at ε 1e-9, open at 1e-6 too, and
+certified at 1.37e-12. Every member passes, so a drive would split such a leaf
+to its budget. Main certified it, by the
+rule that also certified falsely.
 
 Two things are needed:
 
