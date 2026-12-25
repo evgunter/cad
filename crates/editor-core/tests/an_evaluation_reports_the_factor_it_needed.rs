@@ -320,8 +320,10 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
 
 /// **What a cap kept a part from looking at is said by every document
 /// that uses it**: below the need the overlap is not found, and the at-rest
-/// check of the host, and of a host of the host, says once that the part's
-/// shell reached its cap. At the need the overlap takes its place.
+/// check of the host says once that the part's shell reached its cap. So does
+/// a host of two instances of that host: a part's finding is the part's,
+/// however often it is placed. At the need the overlap takes its place, and
+/// nothing is said of a cap.
 ///
 /// Mutants: with no finding for a refused node the hosts are silent at 1;
 /// with one for each node that has no value the `⊔` is a second; and with
@@ -372,7 +374,18 @@ fn what_a_cap_refused_beside_a_parts_product_is_said_through_every_host() {
     let inner = store.insert(inner, tol);
     let resolved = crate::fixture::resolver::with_resolver(store);
     let outer = ProfileDoc::empty_derived("needing-part-outer-host", tol);
-    let (outer, _) = insert(outer, crate::fixture::mated_instance(inner));
+    // Two instances apart along `x`.
+    let outer = [0.0, 5.0].into_iter().fold(outer, |outer, x| {
+        let mut placed = editor_core::stand();
+        for (coord, by) in &mut placed.values {
+            if *coord == editor_core::Coord::slide(editor_core::TargetAxis::X) {
+                *by = len(x * scale());
+            }
+        }
+        let world = editor_core::Operand::Var(editor_core::VarId::WORLD);
+        let instance = Node::instantiate_part(inner.clone(), world, placed.bundle());
+        insert(outer, instance).0
+    });
     let outer = crate::fixture::assemble_world_copies(outer);
     let opts = EvalOptions {
         resolver: resolved.resolver,
