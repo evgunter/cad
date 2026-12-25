@@ -149,8 +149,12 @@ fn sheet<T: AtRestPolicy + geom_core::Bounds>(
     if let Rim::ScaffoldCircle = rim {
         let (edge, curve) = bottom_curve(&body, bottom);
         let (t0, t1) = curve.params();
-        let spec = EdgeCurveSpec::arc_of_circle(curve.carrier().clone(), t0, t1)
-            .expect("the rim is a circle");
+        let spec = EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(curve.carrier().clone()),
+            t0,
+            t1,
+        )
+        .expect("the rim is a circle");
         body.set_edge_curve(edge, spec, tol())
             .expect("the rim restates through the scaffolding door");
     }
@@ -451,7 +455,7 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
                     key,
                     Pcurve::General(Arc::clone(image)),
                 ),
-                carrier: curve.carrier().clone(),
+                carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
                 param_start: t0,
                 param_end: t1,
             };

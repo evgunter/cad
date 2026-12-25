@@ -83,7 +83,7 @@ fn a_target_is_checked_against_a_written_heading() {
             assert_eq!(outcome(leg(q)), Ok(bits(q)), "{what}, {miss:e} off");
         }
         match leg(p(1.0 - 20.0 * k * eps, 2.0)) {
-            Err(PathError::ContinuationTargetOffRay { across, along }) => {
+            Err(PathError::ContinuationTargetOffRay { across, along, .. }) => {
                 let (across, along) = (crate::common::told(&across), crate::common::told(&along));
                 assert!((across - 20.0 * k * eps).abs() < eps, "{what}: {across:e}");
                 assert!((along - 2.0).abs() < 1e-9, "{what}: {along}");
@@ -314,6 +314,70 @@ fn a_directed_leg_closes_at_the_start() {
         .to_string();
     assert!(said.contains("nothing is drawn yet"), "{said}");
     assert!(!said.contains("kernel"), "{said}");
+}
+
+/// **A close off its line, or behind its departure, never says to move
+/// the start**, which other legs leave from, and what it says draws: the
+/// direction turned, the departure moved, and, off the line, the
+/// direction left out. A written point's refusals say the point moves.
+#[test]
+fn a_close_that_misses_the_start_moves_the_leg() {
+    let (south, east) = ((0.0, -1.0), (1.0, 0.0));
+    let round = |to: Point2<f64>| {
+        Open.at(p(0.0, 0.0))
+            .toward(east.0, east.1, tol())
+            .unwrap()
+            .line(1.0, tol())
+            .unwrap()
+            .line_to(p(1.0, 1.0), tol())
+            .unwrap()
+            .line_to(to, tol())
+            .unwrap()
+    };
+    let from = |at: Point2<f64>, dir: (f64, f64)| {
+        round(at)
+            .toward(dir.0, dir.1, tol())
+            .unwrap()
+            .line_to(Start, tol())
+    };
+    let onto = |q| {
+        round(p(0.0, 1.0))
+            .toward(0.0, -1.0, tol())
+            .unwrap()
+            .line_to(q, tol())
+    };
+    let above = p(0.0, 1.0);
+    let in_band = 0.5 * (1.0 + tol().k()) * tol().eps();
+    let turned = "turn the direction bound before this leg toward the start, or leave it out, or \
+                  move the point that the leg leaves from";
+    let ahead = "move the point that the leg leaves from, so that the start is ahead of it, or, \
+                 where a direction is bound before the leg, bind the opposite one";
+    let refused = |at, dir| from(at, dir).map(|_| ()).expect_err("off the start");
+    for (what, err, want) in [
+        ("off the line", refused(above, (0.1, -1.0)), turned),
+        ("in band", refused(above, (in_band, -1.0)), turned),
+        ("behind", refused(above, (0.0, 1.0)), ahead),
+    ] {
+        let said = err.to_string();
+        assert!(said.contains(want), "{what}: {said}");
+        assert!(!said.contains("move the target"), "{what}: {said}");
+    }
+    for (what, closed) in [
+        ("the direction turned", from(above, south)),
+        ("the departure moved", from(p(-0.1, 1.0), (0.1, -1.0))),
+        ("the direction left out", round(above).line_to(Start, tol())),
+        ("the departure moved behind", from(p(0.0, -1.0), (0.0, 1.0))),
+    ] {
+        closed.unwrap_or_else(|e| panic!("{what}: {e}"));
+    }
+    for (q, want) in [
+        (p(0.1, 0.5), "move the target onto the run's line"),
+        (p(0.0, 1.5), "move the target ahead of that point"),
+    ] {
+        let said = onto(q).map(|_| ()).expect_err("no leg").to_string();
+        assert!(said.contains(want), "{said}");
+    }
+    onto(p(0.0, 0.5)).expect("on the line, and ahead");
 }
 
 /// **The seam is read over the shorter of the close and the first leg**,

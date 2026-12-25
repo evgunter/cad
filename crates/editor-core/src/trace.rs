@@ -136,7 +136,11 @@ pub enum TraceStepFault {
     NotARun,
     /// The step heads along a trace the previous piece did not run onto.
     OffTrace,
-    /// The frame's plane misses the face's carrier: there is no trace.
+    /// The piece takes no crossing of the face's carrier, and the frame's
+    /// plane is shown to miss it in the session box: there is no trace there
+    /// for any piece to run onto. Said in the place of what the piece's own
+    /// reading made of a carrier that its plane does not reach (no crossing,
+    /// a graze, a sign in the band).
     NoTrace,
     /// The piece makes fewer such crossings than the one written.
     NoSuchCrossing {
@@ -199,12 +203,13 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
-                "bind a heading before `line_to`, or `.tangent()` to run on off a piece's end"
+                "give a direction before the \"line to\" (`line_to`), or continue smoothly (`tangent`) to run \
+                 on off a piece's end"
             }
             TraceStepFault::NotARun => {
                 f.write_str("this verb does not run along a heading to a point it finds")?;
-                "run to it with `line_to` along a heading, as after `.tangent()`, or an arc about a \
-                 centre"
+                "run to it with \"line to\" (`line_to`) along a heading, as after \"continue smoothly\" \
+                 (`tangent`), or an arc about a centre"
             }
             TraceStepFault::OffTrace => {
                 f.write_str("heads along a trace the previous piece did not run onto")?;
@@ -628,19 +633,49 @@ fn carrier<T: geom_core::Real>(face: &TracedFace<T>) -> Result<&geom::Surface<T>
         .map_err(|&carrier| TraceStepFault::Carrier(TraceFault::Unsupported { carrier }))
 }
 
-/// The face's carrier and the nappe of it the face holds, refusing
-/// where the frame's plane misses it.
-fn traced<T: Decide>(
+/// The face's carrier and the nappe of it the face holds.
+fn traced<T: geom_core::Real>(
     face: &TracedFace<T>,
-    band: Band,
 ) -> Result<(&geom::Surface<T>, Option<geom_brep::Nappe>), TraceStepFault> {
     let surface = carrier(face)?;
     let nappe = face.nappe.map_err(TraceStepFault::Carrier)?;
+    Ok((surface, nappe))
+}
+
+/// Refuses [`TraceStepFault::NoTrace`] where the frame's plane is shown
+/// to miss the face's carrier ([`kernel::plane_misses`]): what a reader
+/// that read no crossing of `surface` asks, and no other, so a crossing
+/// that exists is never answered by it.
+fn met_by_plane<T: Decide>(
+    face: &TracedFace<T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<(), TraceStepFault> {
     let (point, normal) = plane_in_body(face);
     match kernel::plane_misses(surface, point, normal, band) {
         Ok(true) => Err(TraceStepFault::NoTrace),
-        Ok(false) => Ok((surface, nappe)),
+        Ok(false) => Ok(()),
         Err(fault) => Err(TraceStepFault::Carrier(fault)),
+    }
+}
+
+/// **Whether a piece's refusal is about where it meets the carrier**: a
+/// graze, a piece on it, or a crossing the band or the root reading cannot
+/// call. A plane that misses the carrier explains one of those, and none of
+/// the others: a carrier with no closed form or no bounds, a cone's apex, a
+/// circle with no frame.
+fn about_the_meeting(fault: &TraceFault) -> bool {
+    match fault {
+        TraceFault::Grazing | TraceFault::OnCarrier | TraceFault::Unsettled(_) => true,
+        // The circle's own frame is read in the band before it is read
+        // against anything.
+        TraceFault::Escalated(diag) => {
+            diag.predicate != Some(topo::boolean::trace::TraceRead::CircleFrame.erased())
+        }
+        TraceFault::Unsupported { .. }
+        | TraceFault::Unbounded { .. }
+        | TraceFault::Apex
+        | TraceFault::Frame(_) => false,
     }
 }
 
@@ -673,11 +708,26 @@ fn taken<T: geom_core::Real>(
     }
 }
 
-/// The written crossing among `crossings`, or how many there were.
-fn pick<T: geom_core::Real>(
-    crossings: Vec<kernel::Crossing<T>>,
+/// The written crossing among a piece's of `surface`, or how many there
+/// were. Where the piece reads none, or refuses over where it meets the
+/// carrier ([`about_the_meeting`]), a plane shown to miss the carrier is the
+/// reason given ([`met_by_plane`]): it holds of the plane whatever the
+/// piece's own reading made of its rounding.
+fn pick<T: Decide>(
+    face: &TracedFace<T>,
+    surface: &geom::Surface<T>,
+    crossings: Result<Vec<kernel::Crossing<T>>, TraceFault>,
     crossing: TraceCrossing,
+    band: Band,
 ) -> Result<kernel::Crossing<T>, TraceStepFault> {
+    let missable = match &crossings {
+        Ok(found) => found.is_empty(),
+        Err(fault) => about_the_meeting(fault),
+    };
+    if missable {
+        met_by_plane(face, surface, band)?;
+    }
+    let crossings = crossings.map_err(carrier_fault)?;
     let passage = match crossing.passage {
         TracePassage::Enter => Passage::Enter,
         TracePassage::Leave => Passage::Leave,
@@ -704,7 +754,7 @@ fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<kernel::Crossing<T>, TraceStepFault> {
-    let (surface, nappe) = traced(face, band)?;
+    let (surface, nappe) = traced(face)?;
     let origin = face.sketch_to_body.transform_point(lift(pen));
     let dir = heading_in_body(face, heading);
     let crossings = kernel::ray_crossings_to(
@@ -715,9 +765,8 @@ fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         reach_of(face, origin).map_err(TraceStepFault::Uncovered)?,
         band,
         taken(crossing),
-    )
-    .map_err(carrier_fault)?;
-    pick(crossings, crossing)
+    );
+    pick(face, surface, crossings, crossing, band)
 }
 
 /// The written crossing of the arc about `centre` from `pen`, in sketch
@@ -730,7 +779,7 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
-    let (surface, nappe) = traced(face, band)?;
+    let (surface, nappe) = traced(face)?;
     let radial = pen - centre;
     let up = match winding {
         ArcSweep::Ccw => T::one(),
@@ -753,9 +802,8 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         circle,
         band,
         taken(crossing),
-    )
-    .map_err(carrier_fault)?;
-    let hit = pick(crossings, crossing)?;
+    );
+    let hit = pick(face, surface, crossings, crossing, band)?;
     let at = face.body_to_sketch.transform_point(hit.point);
     Ok((Point2::new(at.x, at.y), hit.outward))
 }
@@ -810,11 +858,12 @@ pub struct TraceMarks {
 ///
 /// # Errors
 ///
-/// [`TraceStepFault::NoTrace`] where the frame's plane misses the
-/// carrier, [`TraceStepFault::Carrier`] for a carrier with no closed
-/// form or a miss the band cannot call, and
-/// [`TraceStepFault::Uncovered`] for a face with no cover: the refusals
-/// a step reading this trace would carry before any piece runs.
+/// [`TraceStepFault::Carrier`] for a carrier with no closed form or whose
+/// data bounds no region, and [`TraceStepFault::Uncovered`] for a face with
+/// no cover. [`TraceStepFault::NoTrace`] where no ray read a crossing of
+/// the carrier and the frame's plane is shown to miss it in the session box;
+/// where that is not shown, the set of marks is empty, and counts the rays
+/// refused.
 pub fn trace_marks(
     face: &TracedFace<f64>,
     centre: Point2<f64>,
@@ -822,11 +871,12 @@ pub fn trace_marks(
     rays: u32,
     band: Band,
 ) -> Result<TraceMarks, TraceStepFault> {
-    let (surface, nappe) = traced(face, band)?;
+    let (surface, nappe) = traced(face)?;
     let mut out = TraceMarks {
         marks: Vec::new(),
         refused: 0,
     };
+    let mut crossed = false;
     let span = 2.0 * half;
     for i in 0..rays {
         let across = -half + span * (f64::from(i) + 0.5) / f64::from(rays);
@@ -854,6 +904,7 @@ pub fn trace_marks(
                 out.refused += 1;
                 continue;
             };
+            crossed |= !crossings.is_empty();
             for hit in crossings.into_iter().filter(|c| c.along <= span) {
                 let at = face.body_to_sketch.transform_point(hit.point);
                 let with = tangent(face, hit.outward, TraceSense::With);
@@ -863,6 +914,9 @@ pub fn trace_marks(
                 });
             }
         }
+    }
+    if !crossed {
+        met_by_plane(face, surface, band)?;
     }
     Ok(out)
 }

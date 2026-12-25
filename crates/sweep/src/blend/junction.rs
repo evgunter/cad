@@ -288,12 +288,14 @@ fn shape<T: Decide, B>(
 /// that support's loop runs along the link, and whether the band meets
 /// that support tangentially (a rolling ball's) or crosses it (a
 /// chamfer's).
+#[derive(Clone)]
 pub(super) struct MixedTrim<T: Real> {
     pub(super) curve: TrimCurve<T>,
     tangential: bool,
 }
 
 /// A [`MixedTrim`]'s carrier.
+#[derive(Clone)]
 pub(super) enum TrimCurve<T: Real> {
     /// A straight link's trim, between the feet the carve mints: the
     /// carrier is the line through them.
@@ -318,8 +320,27 @@ impl<T: Decide> MixedTrim<T> {
     pub(super) fn spec(&self, p0: Point3<T>, p1: Point3<T>) -> Option<EdgeCurveSpec<T>> {
         match &self.curve {
             TrimCurve::Line(_) => Some(EdgeCurveSpec::line_between(p0, p1)),
-            TrimCurve::Arc(c, (t0, t1)) => EdgeCurveSpec::arc_of_circle(c.clone(), *t0, *t1),
+            TrimCurve::Arc(c, (t0, t1)) => {
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), *t0, *t1)
+            }
         }
+    }
+
+    /// **This trim run on to the turns it ends at**: an arc's end at a turn
+    /// is where the two trims there cross, off the rim's own end, and is
+    /// re-read there (`at`, start first); a line's ends are its chord's.
+    pub(super) fn ending(&self, at: [Option<Point3<T>>; 2]) -> Option<Self> {
+        let TrimCurve::Arc(c, (t0, t1)) = &self.curve else {
+            return Some(self.clone());
+        };
+        let end = |p: Option<Point3<T>>, t: T| match p {
+            Some(p) => c.param_near(p, t),
+            None => Some(t),
+        };
+        Some(Self {
+            curve: TrimCurve::Arc(c.clone(), (end(at[0], *t0)?, end(at[1], *t1)?)),
+            tangential: self.tangential,
+        })
     }
 
     /// The description the pass states it as: a tangential contact on
@@ -1182,7 +1203,7 @@ mod tests {
         let [chain] = &verdict.chains[..] else {
             panic!("one chain, got {}", verdict.chains.len());
         };
-        let open = OpenBand::admit(&body, chain, &verdict.end_faces)
+        let open = OpenBand::admit(&body, chain, &verdict.end_faces, &verdict.turns)
             .expect("the open door admits the run");
         let opens: Vec<AdmittedOpen<'_, f64>> = open.links().collect();
         let plans: Vec<_> = open

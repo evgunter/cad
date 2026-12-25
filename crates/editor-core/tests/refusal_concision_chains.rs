@@ -97,11 +97,6 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     ),
     // work/profile/paths-refusals-short-of-the-shape-guard.md
     (
-        "ProfileReplay/Path/CircleSplitCount",
-        "circle_split needs between 2 and 4294967295 arcs",
-    ),
-    ("ProfileReplay/Path/SeamRetrimsArcFirstSide", "p"),
-    (
         "Profile/TangentialContact",
         "tangential contact between loop 0 segment 1 and loop 0 segment 3",
     ),
@@ -334,6 +329,25 @@ pub(crate) fn short_of_the_standard(
 /// [`short_of_the_standard`], for a test that reads only the problems.
 pub(crate) fn over_budget(rows: &[(String, String)]) -> Vec<String> {
     short_of_the_standard(rows, &mut std::collections::BTreeSet::new())
+}
+
+/// **No profile refusal names a step as one door's code spells it**: an
+/// author who calls methods and one who picks from menus read the same
+/// sentence.
+#[test]
+fn a_profile_refusal_spells_no_doors_call() {
+    let wrong: Vec<String> = profile()
+        .into_iter()
+        .chain(profile_replay())
+        .chain(trace())
+        .flat_map(|(name, kind)| {
+            let wrong = profile::test_support::step_misspellings(&kind.to_string());
+            wrong
+                .into_iter()
+                .map(move |wrong| format!("{name}: {wrong}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// `test_utils::refusal::BARE_RECOURSES` restates `geom_core`'s shared
@@ -2157,7 +2171,9 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PoseDegenerate",
             NodeErrorKind::PoseDegenerate {
-                construction: editor_core::pose::PoseConstruction::Meet,
+                construction: editor_core::pose::PoseConstruction::Cut {
+                    cut: editor_core::pose::CutOf::PlaneByPlane,
+                },
             },
         ),
         row(
@@ -4699,6 +4715,47 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { vertex }),
         ),
         (
+            "UnbuiltEnd(BandsApart)",
+            E::UnbuiltEnd(UnbuiltEnd::BandsApart {
+                vertex,
+                below: 0.5,
+                margin: decided(
+                    sweep::blend::BlendDecision::TurnTrims.erased(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
+            }),
+        ),
+        (
+            "UnbuiltEnd(NearlyTangent)",
+            E::UnbuiltEnd(UnbuiltEnd::NearlyTangent { vertex }),
+        ),
+        (
+            "UnbuiltEnd(SeamUnread, fillet)",
+            E::UnbuiltEnd(UnbuiltEnd::SeamUnread {
+                vertex,
+                kind: sweep::blend::BlendKind::Fillet,
+            }),
+        ),
+        (
+            "UnbuiltEnd(SeamUnread, chamfer)",
+            E::UnbuiltEnd(UnbuiltEnd::SeamUnread {
+                vertex,
+                kind: sweep::blend::BlendKind::Chamfer,
+            }),
+        ),
+        (
+            "UnbuiltEnd(WallsLeanApart)",
+            E::UnbuiltEnd(UnbuiltEnd::WallsLeanApart {
+                vertex,
+                margin: decided(
+                    sweep::blend::BlendDecision::TurnWallsLean.erased(),
+                    1e-3,
+                    Sign::Positive,
+                ),
+            }),
+        ),
+        (
             "UnbuiltEnd(FeetCross)",
             E::UnbuiltEnd(UnbuiltEnd::FeetCross {
                 edge,
@@ -5353,6 +5410,15 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::ContinuationTargetOffRay {
                 across: l(1e-3),
                 along: l(0.5),
+                target: profile::StraightTarget::Point,
+            },
+        ),
+        (
+            "ContinuationTargetOffRay(start)",
+            P::ContinuationTargetOffRay {
+                across: l(1e-3),
+                along: l(0.5),
+                target: profile::StraightTarget::Start,
             },
         ),
         (
@@ -5393,11 +5459,33 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "ArcLegOnOpenFillet",
-            P::ArcLegOnOpenFillet { site: "line_to" },
+            P::ArcLegOnOpenFillet {
+                site: "\"fillet corner onto arc\" (`fillet_arc`) makes the arc the arrival side",
+            },
         ),
         ("ArcLegOnBoundArrival", P::ArcLegOnBoundArrival),
         ("SeamRetrimsArcFirstSide", P::SeamRetrimsArcFirstSide),
-        ("NonpositiveLeg", P::NonpositiveLeg { length: gl(-0.1) }),
+        (
+            "NonpositiveLeg",
+            P::NonpositiveLeg {
+                length: gl(-0.1),
+                target: None,
+            },
+        ),
+        (
+            "NonpositiveLeg(point)",
+            P::NonpositiveLeg {
+                length: l(-0.1),
+                target: Some(profile::StraightTarget::Point),
+            },
+        ),
+        (
+            "NonpositiveLeg(start)",
+            P::NonpositiveLeg {
+                length: l(-0.1),
+                target: Some(profile::StraightTarget::Start),
+            },
+        ),
         (
             "NonpositiveFilletRadius",
             P::NonpositiveFilletRadius { radius: gl(-0.1) },
@@ -5769,7 +5857,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "OverdeterminedJunction",
-            P::OverdeterminedJunction { site: "arc_to" },
+            P::OverdeterminedJunction { site: "leg 2" },
         ),
         (
             "ScheduleDisagrees",
@@ -5810,6 +5898,11 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::PathCornerTurn),
         (EscalatedAt::StoredForm, Gate::VertexSeparation),
         (EscalatedAt::Door, Gate::PathJunctionTurn),
+        (EscalatedAt::Seam, Gate::PathJunctionTurn),
+        (
+            EscalatedAt::ClosingTarget,
+            Gate::PathContinuationTargetOffset,
+        ),
     ];
     let path: Vec<(String, P<f64>)> = path
         .into_iter()
@@ -5837,6 +5930,15 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             verb: Some(profile::Verb::CloseTo),
         },
     );
+    // An arc spec that a leg's end does not take, by the verb with the
+    // most forms there.
+    let spec = ReplayError::new(
+        2,
+        ReplayErrorKind::Transition {
+            state: TipState::DirectedPoint,
+            verb: Some(profile::Verb::ArcTo),
+        },
+    );
     path.into_iter()
         .map(|(n, p)| {
             (
@@ -5844,7 +5946,10 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 ReplayError::new(2, ReplayErrorKind::Path(p)),
             )
         })
-        .chain([("ProfileReplay/Transition".to_owned(), transition)])
+        .chain([
+            ("ProfileReplay/Transition".to_owned(), transition),
+            ("ProfileReplay/Transition(spec)".to_owned(), spec),
+        ])
         .map(|(n, error)| {
             (
                 n,
@@ -6919,6 +7024,7 @@ fn mate() -> Vec<(String, NodeErrorKind)> {
             M::Overconstrained {
                 placement: n(7),
                 constraints: vec![c(8), c(9)],
+                finer: None,
                 free: 0,
             },
         ),
@@ -7587,10 +7693,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             ),
             (
                 "ReanchorPastCarrierEnd",
-                R::ReanchorPastCarrierEnd {
-                    edge,
-                    gap: topo::EndGap::Measured(0.25),
-                },
+                R::ReanchorPastCarrierEnd { edge, gap: 0.25 },
             ),
             (
                 "ReanchorCollapse",

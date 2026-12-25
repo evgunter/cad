@@ -110,6 +110,11 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_TURN_RECOURSE,
     ),
     (BlendDecision::TurnFeet, sweep::blend::FILLET3_TURN_RECOURSE),
+    (BlendDecision::TurnTrims, sweep::blend::BANDS_APART_RECOURSE),
+    (
+        BlendDecision::TurnWallsLean,
+        sweep::blend::WALLS_LEAN_APART_RECOURSE,
+    ),
     (
         BlendDecision::MitreSection,
         sweep::blend::FILLET3_TURN_RECOURSE,
@@ -234,6 +239,7 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,
+    BlendDecision::TurnWallsLean,
     BlendDecision::MitreSection,
     BlendDecision::EdgeRun,
 ];

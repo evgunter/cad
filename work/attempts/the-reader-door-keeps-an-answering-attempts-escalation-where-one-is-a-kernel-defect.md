@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-13
 priority: P1
 cost: M
-blocked_on: [a-ray-asks-the-gap-of-an-edge-its-start-or-its-span-then-drops, a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer, a-ray-reads-vertices-and-edge-ends-its-count-never-reaches]
+blocked_on: [a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer]
 ---
 
 

@@ -596,7 +596,10 @@ fn head() -> Stretched<f64, Point2<f64>> {
 fn a_smooth_joint_into_the_leg_is_declared() {
     let bare = wall().ellipse_to(head(), tol()).expect_err("undeclared");
     assert_eq!(bare.kind(), PathErrorKind::JunctionTurnWithinTolerance);
-    assert!(bare.to_string().contains("declare .tangent()"), "{bare}");
+    assert!(
+        bare.to_string().contains("continue smoothly (`tangent`)"),
+        "{bare}"
+    );
     let lp = wall()
         .tangent()
         .ellipse_to(head(), tol())
@@ -748,22 +751,22 @@ fn the_way_out_of_each_departure_draws() {
 
     says(
         wall().tangent().ellipse_to(askew, tol()),
-        "leave out `.tangent()`",
+        "leave out \"continue smoothly\" (`tangent`)",
     );
     draws(wall().ellipse_to(askew, tol()), "`.tangent()` left out");
     says(
         wall().cusp().ellipse_to(askew_back, tol()),
-        "leave out `.cusp()`",
+        "leave out the cusp (`cusp`)",
     );
     draws(wall().ellipse_to(askew_back, tol()), "`.cusp()` left out");
     says(
         wall().tangent().ellipse_to(back, tol()),
-        "declare `.cusp()` in place of `.tangent()`",
+        "declare a cusp (`cusp`) in place of \"continue smoothly\" (`tangent`)",
     );
     draws(wall().cusp().ellipse_to(back, tol()), "a cusp declared");
     says(
         wall().cusp().ellipse_to(ahead, tol()),
-        "declare `.tangent()` in place of `.cusp()`",
+        "continue smoothly (`tangent`) in place of the cusp (`cusp`)",
     );
     draws(
         wall().tangent().ellipse_to(ahead, tol()),

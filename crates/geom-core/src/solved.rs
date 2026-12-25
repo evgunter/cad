@@ -225,11 +225,9 @@ impl Reach {
 }
 
 /// **A distance read at an admitted value's point, decided for every
-/// candidate within `reach` of it**: past the band where `length` less
-/// the reach is, zero where `length` and the reach together are, and
-/// otherwise the band's escalation, a straddle of the two under the
-/// same `row` where each decided ([`crate::k_stats::straddle`]: the two
-/// bounds are one reading's, so the straddle is that reading's).
+/// candidate within `reach` of it** ([`decide_lengthened`]'s sign):
+/// past the band where `length` less the reach is, zero where `length`
+/// and the reach together are, and otherwise undecided between the two.
 /// `length` is a distance, never negative. With no reach it is read once.
 ///
 /// # Errors
@@ -241,34 +239,23 @@ pub fn decide_reaching<T: Decide, N: Names>(
     reach: Option<Reach>,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    let Some(reach) = reach else {
-        return crate::k_stats::decide(row, length, band).map_err(N::erase);
-    };
-    let nearest = crate::k_stats::decide_reported(row, length.less_reach_floored(reach), band)
-        .map_err(N::erase)?;
-    if nearest.sign == Sign::Positive {
-        return Ok(Sign::Positive);
-    }
-    let farthest =
-        crate::k_stats::decide_reported(row, length.plus_reach(reach), band).map_err(N::erase)?;
-    if farthest.sign == nearest.sign {
-        return Ok(nearest.sign);
-    }
-    Err(N::erase(crate::k_stats::straddle(
-        row, nearest, farthest, band,
-    )))
+    decide_lengthened(row, length, reach, band)
+        .map(|d| d.sign)
+        .map_err(N::erase)
 }
 
-/// **A distance decided out to every candidate**: lengthened by `reach`,
-/// how far along another admissible candidate could lie, where the value
-/// it was read at has one. `None` is a value that is one stated number (a
-/// closed form's parameter, a held end), read alone: that is not a reach
-/// of zero, which is a bound, and over a bound no distance is proved zero
-/// ([`Margin::less`]).
+/// **A distance decided out to every candidate**, where the value it was
+/// read at has others: one decision over `length` less `reach` and
+/// `length` and `reach` together ([`Margin::within`]), `reach` how
+/// far along another admissible candidate could lie. A `Zero` holds of the
+/// farthest candidate and a `Positive` of the nearest, so either is every
+/// candidate's. `None` is a value that is one stated number (a closed
+/// form's parameter, a held end), read alone: that is not a reach of zero,
+/// which is a bound, and over a bound no distance is proved zero.
 ///
 /// # Errors
 ///
-/// The band's escalation.
+/// The band's escalation, over the two ends where they do not agree.
 pub fn decide_lengthened<T: Decide, N: Names>(
     row: N,
     length: Margin<T>,
@@ -277,7 +264,7 @@ pub fn decide_lengthened<T: Decide, N: Names>(
 ) -> Result<Decided, N::Escalation> {
     match reach {
         None => crate::k_stats::decide_reported(row, length, band),
-        Some(reach) => crate::k_stats::decide_reported(row, length.plus_reach(reach), band),
+        Some(reach) => crate::k_stats::decide_reported(row, length.within(reach), band),
     }
 }
 

@@ -2064,6 +2064,7 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     )
     .records;
     assert!(

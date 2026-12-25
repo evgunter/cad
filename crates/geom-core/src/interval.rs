@@ -591,7 +591,7 @@ impl Real for Interval {
         Self(DInterval::point(x))
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         // from_f64: scalar — the Real impl's own embed, forwarding to its value scalar's
         Self::from_f64(x)
     }

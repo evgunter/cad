@@ -972,6 +972,9 @@ pub enum SessionOp {
         /// Each later section's profile node and its station's moves,
         /// in skin order.
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        /// Which points of the sections join. The insert door mints the
+        /// strut ids.
+        matching: pncad::document::LoftMatch<Formula>,
         /// The v-direction interpolation degree (`Count`).
         v_degree: Formula,
     },
@@ -1191,7 +1194,8 @@ pub enum SessionOp {
     /// division of labour a degenerate profile takes, one rule for
     /// authored and hand-written documents.
     ///
-    /// A pattern of a pattern is a grid, a family of its own keyed by the
+    /// A pattern of a family, a pattern or one whose copies were each cut,
+    /// split or mirrored, is a grid, a family of its own keyed by the
     /// repeated one's keys and its own index; the repeated one keeps its
     /// keys, and both read one variable for its count
     /// ([`crate::combine::KeyBinder`]).
@@ -1396,6 +1400,17 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
+    },
+    /// **Write which points of a loft's sections join**: one
+    /// `DocEdit::SetLoftSections` that keeps every section and station,
+    /// and each strut that states its id, one undo. The match the loft has
+    /// is no action. Whether it joins every vertex once is the loft's own
+    /// refusal where it evaluates.
+    SetLoftMatch {
+        /// The loft.
+        node: RecipeNodeId,
+        /// Its match.
+        matching: pncad::document::LoftMatch<Formula>,
     },
     /// **Take a profile off the frame it is drawn on**: one
     /// `DocEdit::SetDrawnOn` writing it free, one undo. Every reader of
@@ -1867,6 +1882,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -1979,6 +1995,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2236,6 +2253,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2396,6 +2414,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2516,6 +2535,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }

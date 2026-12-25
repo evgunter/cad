@@ -1,7 +1,7 @@
 ---
 id: unsourced-levers-await-a-source
 kind: issue
-title: 74 lever arms fit none of the three sources and are pinned unsourced, awaiting Ev's ruling or a re-posing
+title: Lever arms that fit none of the three sources are pinned unsourced, awaiting Ev's ruling or a re-posing
 status: open
 opened: 2026-11-02
 priority: P1
@@ -190,3 +190,26 @@ from `point`. On the first, editor-core's `traced`
 (`crates/editor-core/src/trace.rs`) refuses `TraceStepFault::NoTrace`
 for a face that has a trace. Whether that line lies on the face depends
 on the face's extent, which this reading does not consult.
+
+## `plane_misses` answers over the session box (2026-12-25, `lever/plane-misses`)
+
+The defect above was run, on a document and at the kernel's door, and is
+fixed. The cylinder's arm had it too: a pin leant 0.5ε/r, its wall 20ε
+off, is met 40·r along, and was shown to be missed.
+
+- **What it reads now**: by how much the plane is past any meeting with
+  the carrier in the session box, the distance between the two at the
+  sketch's own point less the sine of the lean levered at the box's far
+  distance from that point (`geom_core::Lever::session_box_from`). No tilt
+  is a verdict of its own, so `TraceRead::PlaneLead` and its unsourced arm
+  are gone.
+- **When it is asked**: for the reason of a refusal, once a piece is read
+  to take no crossing of the carrier, for every carrier it reads
+  (`docs/predicate-dimension-audit.md`, F90). A crossing that exists is
+  taken, so neither a tilt in the band nor a trace past the box refuses.
+- **The count.** `Unsourced lever` markers under `crates` go from 22 to
+  21, by `grep -rn 'Unsourced lever' crates`. The title no longer holds a
+  count: the 74 it had was the count at the row's filing.
+- `boolean::trace` is off the list in family 3: its `ray_crossings` and
+  line piece read the run's cover before this change, and `plane_misses`
+  held its last pin.

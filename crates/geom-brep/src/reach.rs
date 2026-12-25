@@ -234,16 +234,16 @@ impl<T: Decide> ReachBounds<'_, T> {
         // An undecided reading reads the cover, and the nearer of the two
         // bounds from above stands: it decides nothing, so its escalation
         // is not logged as a cause; its verdicts are.
-        let (binds, log) = geom_core::k_stats::detached(|| {
+        let binds = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
                 Margin::of(self.points.length() - cap.length()),
                 band,
             )
-        });
+        })
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        .superseded();
         if matches!(
             binds,
             Ok(Decided {

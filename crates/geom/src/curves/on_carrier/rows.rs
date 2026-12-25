@@ -414,8 +414,8 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
 /// for the run's rounding reach `R` with, and its foot is posed shallow
 /// (`geom::one_foot`'s `steep`). A shallow bracket's ends are decided past
 /// the band, so its reach is about twice the escalation along the
-/// carrier, and a point half a zero off reads not `On` but the straddle
-/// of its gap and reach against the lower bound. The answer is
+/// carrier, and a point half a zero off reads not `On` but undecided: its
+/// gap for every candidate within that reach is no one sign. The answer is
 /// conservative, not wrong: posed against the run's `R` (about 5e6 m at
 /// the default ε) the foot is steep and the point is `On`. `R` is owed to
 /// this path (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
@@ -428,7 +428,7 @@ fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
     assert!(
         matches!(
             got,
-            Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(_)))
+            Err(CarrierRefusal::Escalated(CarrierEscalation::Gap(_)))
         ),
         "past the box, half a zero off: {got:?}"
     );
@@ -653,6 +653,14 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
             1,
             "the ray's foot iteration carries its point to the closest approach, which \
              `Span::read` reads",
+        ),
+        (
+            "topo/src/touch_arc.rs",
+            2,
+            "a corner's parameter on an edge that it is on, and the place on the other \
+             carrier that an edge's end is measured to: both taken from the foot, which \
+             no reading certifies \
+             (`work/atrest/a-touchs-arc-is-read-from-feet-that-nothing-certifies.md`)",
         ),
         (
             "geom-brep/src/ssi/exhaust.rs",

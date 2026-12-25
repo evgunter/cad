@@ -24,7 +24,7 @@ use crate::validate::{
 const FILLET_CORNER_SUBJECT: &str = "the fillet at this corner";
 
 /// The lever of a directed straight leg whose target is undecided.
-const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
+pub(crate) const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";

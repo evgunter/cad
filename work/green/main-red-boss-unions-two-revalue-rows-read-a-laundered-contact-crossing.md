@@ -25,3 +25,10 @@ has the same predicate on `declared_tangency`, so the cause may be one.
 PR 10503 moves the second row's count to `(3029, 2158)`: a reading that
 several pairs share leaves its decisions with each of them. Whoever re-pins
 it reads the count after that PR.
+
+**Nothing is laundered in either row any more** (2026-12-25, SCALAR): on main at
+`aff0a06fae8` the first is green, and from PR 10503's merge on (`a2fb4141477`)
+the document runs in step to its end under the apart move, with no laundered
+predicate. What is left is the pins:
+`main-red-two-revalue-rows-count-other-steps-since-10657s-pins`, its last
+section.

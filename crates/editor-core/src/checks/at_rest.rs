@@ -38,9 +38,11 @@
 //! A part is one copy of the document instantiating it, and its own
 //! census decided the meetings inside that copy: those findings are the
 //! part's, carried up and reported as the part's ([`CarriedInterference`],
-//! [`CarriedAtRestFinding`]). A census reading a body some door already
-//! censused as one arrival (a `⊔`'s, or an instance's copy) discards what
-//! it finds inside it (`product::gather_sources`, [`finding_group`]).
+//! [`CarriedAtRestFinding`]). A census reading as one arrival a body whose
+//! doors decided meetings inside it (every one, for a `⊔`'s or an
+//! instance's copy; those between two pieces, for a split's side or a
+//! shell's) discards what it finds of those
+//! ([`crate::eval::DecidedPairs`]).
 
 use crate::say;
 use std::collections::{BTreeMap, BTreeSet};
@@ -75,8 +77,9 @@ pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, carried_find
 pub enum AtRestEvidence {
     /// A pair between two arrivals the census had no lane for or left
     /// undecided, or a touch between them it could not clear (kept as a
-    /// finding, not a row: [`topo::record_at_rest`]). The census's own
-    /// verdict.
+    /// finding, not a row: [`topo::record_at_rest`]); or such a pair of a
+    /// cell a split or a shell made and another solid of its result
+    /// ([`topo::MadeRead::unread`]). The census's own verdict.
     NoLane(ValidationError),
     /// The gathered body fails a check of its own structure or geometry.
     Malformed(ValidationError),
@@ -206,8 +209,13 @@ impl crate::spoken::Say for CouldNotLook {
 /// The check reports these, and a part's instance carries them across
 /// the seam as the part's own report. What a document's parts carried
 /// up is no census of its own ([`carried_findings`]).
+///
+/// Then what each door that reads the cells it made could not read
+/// ([`crate::eval::NodeValue`]'s `unread`), against that door's output,
+/// whoever reads it.
 pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &'p Doc<P>,
+    evaluation: &'p Evaluation<T>,
     product: Option<&'p Product<T>>,
     assembles: &'p [crate::product::AssembleGather<T>],
     tol: Tol,
@@ -232,6 +240,18 @@ pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLan
             };
             Some((read, reading))
         })
+        .chain(doc.ids().into_iter().flat_map(move |id| {
+            let unread = evaluation
+                .stand(id)
+                .map_or_else(|_| Vec::new(), crate::eval::Stand::unread);
+            unread.into_iter().filter_map(move |(port, error)| {
+                let reading = Reading {
+                    interference: Vec::new(),
+                    could_not_look: vec![AtRestEvidence::NoLane(error)],
+                };
+                Some((doc.output(id, port)?, reading))
+            })
+        }))
 }
 
 /// **The nodes of `evaluation` that a cap refused**: one finding for each
@@ -1346,12 +1366,19 @@ fn member_name<P: crate::program::ProfilePayload>(
 /// **The name a read holds, of a name a `⊔` keyed by that read**: a
 /// `⊔` keys each name it takes from one of its reads by the read
 /// ([`crate::names::RoleSeg::From`]), so a selection reading the arrival
-/// itself names it by `of`. `None` for a name `read` did not key.
+/// itself names it by `of`. A `⊔` of `⊔`s keys it once at each, and a cut
+/// passes the name on whole and assembles the innermost pieces, so the key
+/// is looked for below the outer ones. `None` for a name `read` did not
+/// key.
 pub(crate) fn keyed_by(name: &StableName, read: VarId) -> Option<&StableName> {
-    match name.path.as_slice() {
-        [crate::names::RoleSeg::From { read: by, of }] if *by == read => Some(of),
-        _ => None,
+    let mut name = name;
+    while let [crate::names::RoleSeg::From { read: by, of }] = name.path.as_slice() {
+        if *by == read {
+            return Some(of);
+        }
+        name = of;
     }
+    None
 }
 
 /// **One copy, as a finding names it**: the placement's output
@@ -1886,10 +1913,11 @@ pub(crate) fn partition<T: LocalizeLane>(
     // the same overlap, but not always (a pin pressed into one bore and
     // slipped into another), so a quiet finding requires each such
     // verdict to lie on its own overlap (`covered`). So does a touch
-    // between them, which the census records for no interfering pair
-    // (`topo::record_at_rest`), and which keeps the finding loud where it
-    // lies on none of the pair's overlaps. A pair
-    // the census decided nothing about is a could-not-look finding.
+    // between them that is no rest: the census records the rests of an
+    // interfering pair (`topo::record_at_rest`) and leaves its other
+    // touches findings, and one that lies on none of the pair's overlaps
+    // keeps the finding loud. A pair the census decided nothing about is a
+    // could-not-look finding.
     // A pair read in band hides no overlap thicker than the band
     // (`topo::Undecidable::ThinInBand`): it is no evidence of one, and
     // stands as its own could-not-look finding.
@@ -1949,12 +1977,7 @@ fn arrival_cell(
     read: VarId,
     cell: topo::Cell,
 ) -> Option<crate::coincide::NamedCell> {
-    let key = match cell {
-        topo::Cell::Face(f) => EntityKey::Face(f),
-        topo::Cell::Edge(e) => EntityKey::Edge(e),
-        topo::Cell::Vertex(v) => EntityKey::Vertex(v),
-    };
-    let name = names.name_of(&EntityRef { body: 0, key })?;
+    let name = crate::coincide::cell_name(names, cell)?;
     let name = keyed_by(name, read).unwrap_or(name).clone();
     Some(crate::coincide::NamedCell::Entity { input: read, name })
 }

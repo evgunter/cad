@@ -10,10 +10,11 @@
 //! The premise is really about EDGES, not solids: the census snapshot
 //! keeps line edges and drops curved ones, so only a wholly
 //! line-bounded planar face has its whole boundary in front of the
-//! exact vertex/line sweeps. Arm 1 now skips exactly that pair and
-//! keeps the rest, because neither other lane will take them: the
-//! conformal arm groups CURVED faces by carrier key, and the confirm
-//! pass examines DECLARED pairs only.
+//! exact vertex/line sweeps. Arm 1 skips exactly that pair, and one the
+//! planar face-pair arm decided meets over an area, and keeps the rest,
+//! because neither other lane will take them: the conformal arm groups
+//! CURVED faces by carrier key, and the confirm pass examines DECLARED
+//! pairs only.
 //!
 //! These rows need a real arc-bounded planar face, so they live here
 //! rather than in `topo`'s own suite. The fixture is the extruded
@@ -101,20 +102,35 @@ fn planar_pair_refusals(body: &Body<f64>, errors: &[ValidationError]) -> Vec<(Fa
         .collect()
 }
 
+/// Every pair of faces reported at rest over an area.
+fn rests(errors: &[ValidationError]) -> Vec<(FaceKey, FaceKey)> {
+    errors
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::ConformalPatch { finding },
+                ..
+            } => Some((finding.pair.a, finding.pair.b)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// **The regression row.** Two cylinders in cap-to-cap conformal rest,
 /// undeclared, with the upper one turned so no cap vertex of either
 /// lands in the other cap's interior: at vertex/line granularity there
 /// is nothing to see (the caps' rims are arcs, and `snapshot` drops
 /// curved edges), the conformal arm never looks at a planar face, and
-/// there is no record for the confirm pass. If arm 1 does not own this
-/// pair, NO lane examines it.
+/// there is no record for the confirm pass. The planar face-pair arm
+/// decides the pair by a point certified inside both caps, and it is that
+/// arm's one finding: arm 1 does not call it undecided beside it.
 ///
 /// It is swept over the turn so the row cannot pass on the one
 /// alignment that happens to work: 60 degrees puts each cap's vertices
 /// on the other's rim, 30/45 put them clear of it, and 0 stacks them
 /// coincident.
 #[test]
-fn a_cap_pair_in_rest_is_examined_by_the_proximity_arm() {
+fn a_cap_pair_in_rest_is_found_at_rest() {
     for &turn in &[0.0_f64, 30.0, 45.0, 60.0] {
         let body = assembly(&cylinder(0.0, 0.0), &cylinder(1.0, turn));
         let errors = validate_pseudomanifold(&body, &ContactRecords::default(), Tol::witness())
@@ -126,14 +142,13 @@ fn a_cap_pair_in_rest_is_examined_by_the_proximity_arm() {
             "turn {turn}: expected two caps at z = 1: {caps:?}"
         );
         let want = (caps[0], caps[1]);
-        let pairs = planar_pair_refusals(&body, &errors);
+        let found = rests(&errors);
         assert!(
-            names_pair(&pairs, want),
-            "turn {turn}: the proximity arm must name the cap pair {want:?} in the \
-             contact plane — the other three cross-solid cap pairs are two metres \
-             away and clear on a definite margin; planar refusals were {pairs:?}, \
-             all findings {errors:?}"
+            found.len() == 1 && names_pair(&found, want),
+            "turn {turn}: the one rest is the cap pair {want:?}: {errors:?}"
         );
+        let undecided = planar_pair_refusals(&body, &errors);
+        assert!(undecided.is_empty(), "turn {turn}: {undecided:?}");
     }
 }
 
@@ -179,8 +194,8 @@ fn line_bounded_planar_faces_in_rest_stay_with_the_exact_sweeps() {
 
 /// The mixed pair, which the old predicate also skipped: a cylinder
 /// standing on a brick. The cap is arc-bounded and the brick's face is
-/// not, so the pair is arm 1's - one line-bounded side is not enough
-/// to put the whole interface in the snapshot.
+/// not, so the pair is no exact sweep's - one line-bounded side is not
+/// enough to put the whole interface in the snapshot. It is found at rest.
 #[test]
 fn a_cap_resting_on_a_line_bounded_face_is_examined_too() {
     let body = assembly(&brick(0.0, 1.0), &cylinder(1.0, 0.0));
@@ -194,8 +209,8 @@ fn a_cap_resting_on_a_line_bounded_face_is_examined_too() {
     );
     let want = (touching[0], touching[1]);
     assert!(
-        names_pair(&planar_pair_refusals(&body, &errors), want),
-        "the proximity arm must name the cap x face pair {want:?}, got {errors:?}"
+        names_pair(&rests(&errors), want),
+        "the cap rests on the face, {want:?}: {errors:?}"
     );
 }
 

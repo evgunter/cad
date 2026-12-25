@@ -212,7 +212,7 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 })?;
             let body = framed.frame();
             Ok(TracedFace {
-                // cover-reader: refuses — a traced face carries its cover for the plane-miss read: a bigger cover is shown to miss less often and hands off to the exact crossing, never a wrong miss
+                // cover-reader: refuses — a traced face carries its cover for the run its crossings are read over (`trace::reach_of`): a bigger cover runs further along the same piece, and finds only crossings of the carrier
                 surface: closed(surface),
                 sense,
                 nappe: topo::boolean::trace::face_held(framed.body(), face, band),
@@ -234,10 +234,11 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     }))
 }
 
-/// A carrier with a closed form, or the kind of one without.
+/// A carrier whose trace is read in closed form, or the kind of one whose
+/// is not: a spline's or a spindle's.
 fn closed<T: Decide>(s: Surface<T>) -> Result<Surface<T>, geom::SurfaceKind> {
     match s {
-        Surface::Nurbs(_) | Surface::Approx(_) => Err(s.kind()),
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Err(s.kind()),
         closed => Ok(closed),
     }
 }
