@@ -423,8 +423,11 @@ fn cut_circle(c: (At, At), r: At, n: u32, from: f64) -> Vec<Piece> {
         .collect()
 }
 
-/// Holds a box's answer to its members', and a final refusal to its members
-/// and its quarters: `None` where the box is not built.
+/// Holds a box's answer to its members', with nothing left open beside it, and
+/// a final refusal to its members and its quarters: `None` where the box is not
+/// built. An answer beside something open would certify no leaf, and would be
+/// no fault; none is drawn (0 of 1,110 answers in a draw of 2,000), so one here
+/// is a reading that an arm goes past and does not drop.
 fn holds_over(
     half: f64,
     named: &str,
@@ -434,14 +437,16 @@ fn holds_over(
     let (said, record) = boxed(half, &over_box)?;
     let answers = |v: &RingOuterVerdict| matches!(word(v), "apart" | "met");
     let last = matches!(&said, RingOuterVerdict::Escalated(e) if e.terminal_sliver);
-    // What an answer leaves open keeps a leaf from certifying on it.
-    let open = !record.escalations.is_empty();
+    assert!(
+        !answers(&said) || record.escalations.is_empty(),
+        "{named} over ±{half:e} says {said:?} beside {record:?} — {}",
+        fuzz::replay()
+    );
     for i in -4..=4 {
         let s = half * f64::from(i) / 4.0;
         let Some((own, left)) = at(s) else { continue };
         let alike = word(&own) == word(&said) && left.verdicts == record.verdicts;
         let holds = match word(&said) {
-            _ if open && answers(&said) => true,
             "apart" => alike,
             "met" => alike || !answers(&own),
             _ => !last || !answers(&own),
@@ -463,16 +468,7 @@ fn holds_over(
             );
         }
     }
-    Some(match word(&said) {
-        answer if open => {
-            if answer == "undecided" || answer == "unread" {
-                answer
-            } else {
-                "answered with something open"
-            }
-        }
-        answer => answer,
-    })
+    Some(word(&said))
 }
 
 /// **A box answers an outline and its hole as every member does**, both drawn
@@ -533,7 +529,19 @@ fn two_circles_of_arcs_meet_where_their_closed_form_says() {
     for _ in 0..fuzz::scaled(400) {
         let big = rng.range(0.5, 3.0);
         let small = (rng.range(0.1, 1.2) * big).min(big);
-        let gap = [0.0, 0.5, 0.9, 1.1, 3.0, 9.0, 10.1, 11.0, 30.0, 1e3, 1e6][rng.below(11)]
+        let gap = [
+            0.0,
+            0.5,
+            0.9,
+            1.1,
+            3.0,
+            9.0,
+            10.1,
+            11.0,
+            30.0,
+            1e3,
+            1e-3 / eps,
+        ][rng.below(11)]
             * eps
             * [1.0, -1.0][rng.below(2)];
         let (d, small) = match rng.below(4) {

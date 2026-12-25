@@ -356,6 +356,103 @@ fn two_circles_in_band_of_one_centre_are_not_apart() {
     assert!(matches!(pair, EdgePair::Unsure(_)), "the pair is decided");
 }
 
+/// A pair of edges read over the box `s = 0 ± half` on its own, with whether
+/// all that it left undecided is final.
+fn pair_over(half: f64, pair: impl FnOnce(Lane) -> EdgePair) -> (EdgePair, bool) {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    with_session_rules(budget, SymRules::shipped(), || {
+        let s = ParamSymbol::new(test_utils::symbol_id("s"));
+        let s = Lane::param(s, Interval::from_bounds(-half, half));
+        let bracket = Bracket::open();
+        let read = pair(s);
+        let left = bracket.finish().escalations;
+        assert!(!left.is_empty(), "nothing is undecided");
+        (read, left.iter().all(|e| e.source.terminal_sliver))
+    })
+    .0
+}
+
+/// **Two level edges' refusal rests on the gap between them** ([`lines_meet`]):
+/// 5ε apart across, which no box narrows, and along by a gap that is in band
+/// over the box and clear at its end, where the two read apart. So the pair is
+/// not refused for good.
+///
+/// Red with the undecided gap dropped by a refusal.
+#[test]
+fn a_refusal_of_two_level_edges_rests_on_their_gap() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    fn pair<T: Decide>(s: T, eps: f64, band: Band) -> EdgePair {
+        let at = |x: f64, y: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
+        let along = Vec3::new(s, T::zero(), T::zero());
+        let side = |a: Point3<T>, b| (a, b, geom_core::UnitVec3::squared(b - a));
+        let first = side(at(0.0, 0.0), at(1.0, 0.0));
+        let start = 1.0 + 6.0 * eps;
+        let second = side(
+            at(start, 5.0 * eps) + along,
+            at(start + 1.0, 5.0 * eps) + along,
+        );
+        lines_meet(
+            first,
+            second,
+            Vec3::new(T::zero(), T::zero(), T::one()),
+            band,
+        )
+    }
+    let half = 5.0 * eps;
+    let (over_box, last) = pair_over(half, |s| pair(s, eps, band));
+    let EdgePair::Unsure(source) = over_box else {
+        panic!("the pair is decided");
+    };
+    assert_eq!(source.predicate, Some(AtRestRead::RingMeetSide.erased()));
+    assert!(source.terminal_sliver, "the side's own: {source:?}");
+    assert!(!last, "the gap is not among what is left");
+    assert!(matches!(pair(half, eps, band), EdgePair::Apart));
+}
+
+/// **Two circles' refusal at their centres rests on their radii too**
+/// ([`segments_meet`]): the centres 5ε apart, which no box narrows, and radii
+/// whose difference is in band over the box and past it at its end, where the
+/// one lies inside the other. So the pair is not refused for good.
+///
+/// Red with the undecided radii dropped by that refusal.
+#[test]
+fn a_refusal_at_two_centres_rests_on_the_radii() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    fn pair<T: geom::StoresFoot>(s: T, eps: f64, band: Band) -> EdgePair {
+        let (zero, one) = (T::zero(), T::one());
+        let up = Vec3::new(zero, zero, one);
+        let whole = |x: f64, radius: T| {
+            let centre = Point3::new(T::from_f64(x), zero, zero);
+            let seam = Vec3::new(one, zero, zero);
+            let radius = geom_core::Size::fixture(radius);
+            let geom::Curve3::Circle(circle) = geom::Curve3::circle(centre, up, radius, seam)
+            else {
+                unreachable!("a circle")
+            };
+            MeetSegment::Arc {
+                circle,
+                t0: zero,
+                t1: T::tau(),
+            }
+        };
+        let less = T::from_f64(1.0 - 10.0 * eps) - s;
+        segments_meet(whole(0.0, one), whole(5.0 * eps, less), up, band)
+    }
+    let half = 8.0 * eps;
+    let (over_box, last) = pair_over(half, |s| pair(s, eps, band));
+    assert!(
+        matches!(over_box, EdgePair::Unsure(_)),
+        "the pair is decided"
+    );
+    assert!(!last, "the radii are not among what is left");
+    assert!(matches!(pair(half, eps, band), EdgePair::Apart));
+}
+
 /// **A hole that reaches the outline over part of a box is refused there, and
 /// not as final**: a square hole's side from a millimetre inside the outline's
 /// to on it.
