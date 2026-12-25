@@ -604,7 +604,7 @@ fn a_coins_tilted_cap_is_read_over_its_rim() {
         let by = 4e-3;
         match tilted(by) {
             Err(StepImportError::Interpretation {
-                refusal: InterpretationRefusal::EvidenceMiss { reading, miss },
+                refusal: InterpretationRefusal::EvidenceMiss { reading, miss, .. },
                 ..
             }) => {
                 assert_eq!(
@@ -972,8 +972,8 @@ fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
             Err(StepImportError::Interpretation {
                 id,
                 refusal:
-                    refusal @ (InterpretationRefusal::MissInBand { reading, miss }
-                    | InterpretationRefusal::EvidenceMiss { reading, miss }),
+                    refusal @ (InterpretationRefusal::MissInBand { reading, miss, .. }
+                    | InterpretationRefusal::EvidenceMiss { reading, miss, .. }),
                 ..
             }) => {
                 assert_eq!(

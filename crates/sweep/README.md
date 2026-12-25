@@ -360,10 +360,13 @@ before any mutation.
 | clear of it | nothing |
 | wholly inside it | the feature goes with the material, as inside a Boolean's tool. Its names resolve `Vanished` with the blend's verdict as the cause |
 | crossing it | refuses: the surgery has no step that cuts the band against it |
-| not certified as any of these | refuses, saying that it is a bound and not a measurement (`bounded: true`) |
+| not certified as any of these, and no more work would certify it | refuses, saying that it is a bound and not a measurement (`bounded: true`) |
+| not certified when the allowed work ran out, and nothing read showed that more would be in vain | refuses `ReachSpent`, which names the cap (`docs/DESIGN.md` `[failure]`). More work may still be in vain: a face shallow in the reach, or just touching it, can end here |
 
 One verdict covers the whole request, whatever order it is read in: any
-crossing refuses as a crossing, then any bound as a bound.
+crossing refuses as a crossing, then any bound as a bound, and work that
+ran out last. An in-band clearance refuses before that, at the face it is
+read on.
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the
