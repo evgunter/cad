@@ -1244,6 +1244,10 @@ where a change helps:
   (`work/shell/a-wedge-of-a-cone-or-of-a-balls-zone-does-not-open-at-its-flat-top.md`),
   and any step beside a cone's slanted end
   (`work/shell/a-leaning-end-on-a-cone-beside-another-wall-refuses.md`);
+- a corner where the opened face runs smoothly into one wall and stands
+  square to the next, as where a box with only its upright edges rounded is
+  opened at a side
+  (`work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth.md`);
 - an end along an edge that is neither straight, nor a circle that turns
   about an axis of its wall, nor a slanted plane's cut of a cylinder or a
   cone;

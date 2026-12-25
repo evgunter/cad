@@ -75,3 +75,30 @@ axis, tops out `t` short of it, and refuses as a moved surface that only
 touches its neighbour. A side of a box with all four vertical edges round,
 and the top of a box with all twelve, are the same case
 (`a-box-with-rounded-bottom-edges-cannot-be-shelled-open`, "What is left").
+
+## 2026-12-25: what is left of it once walls end square
+
+The definition answers what it should become (O4, *Opened*): the opened
+wall has no thickness, and the cylinder and the caps end square beside it. The
+top of a box whose edges are all rounded opens on it. **This fixture still
+refuses**, now `OpenFaceRimNotExpressible`, "the end of a wall beside it does
+not cross the edge that wall has with the next one". So does any box with only
+its upright edges rounded, opened at a side.
+
+At the corner `V = (2, 0.5, 0)` the opened wall `x = 2` runs smoothly into the
+cylinder and squarely into the cap `z = 0`. The cylinder's end is in the plane
+`y = 0.5` and the cap's in `x = 2`. The cap's moved edge with the cylinder is
+the circle of radius `0.5 - t`, which stops `t` short of `x = 2`, so the cap's
+end never crosses it.
+
+**The body to build**, worked by hand: the cap's wall is a slab up to `x = 2`,
+and the cylinder's end stands on it. With `Q = (2, 0.5, t)` on the opening's own
+edge along the cylinder and `P = (2 - t, 0.5, t)` where the moved edge ends:
+
+- that edge is split at `Q`. From `V` to `Q` it is between the cylinder and the
+  cap's end, and beyond `Q` between the cylinder and its own end;
+- `QP` is between the cylinder's end and the cap's inner side;
+- there is no step face.
+
+So the corner is one where an end meets the next wall's **end** and not its
+moved edge. `rim::corner` (`crates/topo/src/shell/rim.rs`) has no such case.
