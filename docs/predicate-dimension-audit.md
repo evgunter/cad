@@ -1823,8 +1823,9 @@ Flagged, NOT fixed here (dispositions):
   of a box can keep the other foot, and the reach holds that one's
   place too: `On` then needs both within the zero of the point along the
   carrier, and two branches as near as that are one place to every reading
-  that a reach is asked of. Else the reading is open, or the walk's piece
-  answers it, which the record says.
+  that takes the reach. Two readers take the parameter without it, each on
+  its own ground (`curve_pair`'s `Span::place_on` and `return_steps`). Else
+  the reading is open, or the walk's piece answers it, which the record says.
 
   **Carried as `k_stats::steer(.., "F32")`**, its tie (a decided
   zero or an undecided difference) keeping the held candidate. Its K samples

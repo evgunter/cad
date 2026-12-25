@@ -730,7 +730,9 @@ fn holds(
         away <= 0.0 || Reach::metres(away).larger(room) == room
     };
     let gap = member.gap;
-    if !within(own.least.lo() - gap, own.by) || !within(gap - own.most.hi(), own.by) {
+    let ends = |held: geom_core::Held<_>| held.ends().expect("a gap over a box has ends");
+    let under = ends(own.least).lo() - gap;
+    if !within(under, None) || !within(gap - ends(own.most).hi(), None) {
         return Err(format!("a member's gap {gap:e} is outside {own:?}"));
     }
     let placed = !matches!(of.held, super::Held::Seed(_));
@@ -873,8 +875,8 @@ fn an_end_that_some_members_search_from_holds_the_others() {
 
 /// **A seed that a member may keep is within the reach**: over a box that
 /// leaves open whether the admitted foot is farther than the seed by the zero,
-/// the foot stands for both places. Red where the pick between them is read by
-/// their gaps alone.
+/// the foot stands for both places, and the seed's gap can be the less. Red where
+/// the admitted foot is taken alone, or its gap alone.
 #[test]
 fn a_foot_found_over_a_box_holds_the_seed_that_a_member_may_keep() {
     use geom_core::{Interval, Real};
@@ -897,25 +899,70 @@ fn a_foot_found_over_a_box_holds_the_seed_that_a_member_may_keep() {
         found(5e-10)
     );
     assert!(far(found(3e-9)), "a member may: {:?}", found(3e-9));
+    // A seed read nearer than the admitted foot, by the zero at some members.
+    let q = Point3::new(at(0.5), at(3e-9), at(0.0));
+    let near = super::Foot {
+        own: Some(super::Own::lone(
+            Interval::from_bounds(1.5e-9, 2.5e-9),
+            None,
+        )),
+        ..ci.foot_at(q, at(seed))
+    };
+    let own = ci
+        .settle(q, near, None, band())
+        .own
+        .expect("the search settles");
+    let least = own.least.ends().expect("a gap over a box has ends").lo();
+    assert!(least <= 1.5e-9, "a member's gap is the seed's: {least:e}");
 }
 
-/// **A gap known within a reach is past nothing inside it**, whichever way.
+/// **Two gaps nearer than an admission's reach leave both feet**: the kept
+/// foot is decided nearer as read, and a member's own can be the other. Red
+/// where a foot's bounds are its gap alone: the other is dropped.
 #[test]
-fn a_gap_known_within_a_reach_is_past_nothing_inside_it() {
-    use geom_core::k_stats::Pick;
-    let by = Some(Reach::metres(2e-10));
-    for (apart, by, want) in [
-        (1e-10, None, Pick::Positive),
-        (1e-10, by, Pick::Tie),
-        (3e-10, by, Pick::Positive),
-    ] {
-        let got = super::past(apart, 0.0, by);
-        match want {
-            Pick::Positive => assert_eq!(got, want, "{apart:e} within {by:?}"),
-            Pick::Negative | Pick::Tie => {
-                assert_ne!(got, Pick::Positive, "{apart:e} within {by:?}");
-            }
+fn a_gap_admitted_within_a_reach_drops_no_foot_inside_it() {
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let (c, _) = zigzag(&[0.0, 4e-10]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let foot = |t: f64, gap: f64, reach: f64| super::Foot {
+        held: super::Held::Admitted,
+        gap: at(gap),
+        own: Some(super::Own::lone(at(gap), Some(Reach::metres(reach)))),
+        ..ci.foot_at(Point3::new(at(0.5), at(1e-10), at(0.0)), at(t))
+    };
+    for (reach, both) in [(1.5e-10, true), (0.5e-10, false)] {
+        let kept = foot(1.0 / 6.0, 1e-10, reach).least(foot(5.0 / 6.0, 3e-10, reach));
+        let far = kept.reach() != Some(Reach::metres(reach));
+        assert_eq!(far, both, "a reach of {reach:e}: {kept:?}");
+    }
+}
+
+/// **A member that does not read the other foot keeps its own gap**: at a tie
+/// with a foot that only some members read, the bounds go up to the greater
+/// gap. Red where they stop at the lesser, as for a foot that every member
+/// reads.
+#[test]
+fn a_tie_that_some_members_read_keeps_the_greater_gap() {
+    use super::ReadBy;
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let (c, _) = zigzag(&[0.0]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let foot = |t: f64, lo: f64, hi: f64| {
+        let gap = Interval::from_bounds(lo, hi);
+        super::Foot {
+            held: super::Held::Admitted,
+            gap,
+            own: Some(super::Own::lone(gap, None)),
+            ..ci.foot_at(Point3::new(at(0.5), at(0.0), at(0.0)), at(t))
         }
+    };
+    for (read, most) in [(ReadBy::Every, 3e-10), (ReadBy::Some, 4e-10)] {
+        let kept = foot(0.5, 2e-10, 4e-10).nearer(foot(0.6, 1e-10, 3e-10), read);
+        let own = kept.own.expect("both are known");
+        let hi = own.most.ends().expect("a gap over a box has ends").hi();
+        assert_eq!(hi, most, "read by {read:?}");
     }
 }
 
@@ -1015,6 +1062,63 @@ fn a_closed_splines_join_is_on_over_a_wide_box() {
             "draw {draw}, a box of {wide:e}: not on at its foot: {}",
             said.1
         );
+    }
+}
+
+/// **A search left open costs a loop's join its own foot**, today's answer and
+/// not the wanted one
+/// (`work/boxfinish/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
+/// The loop is mirrored about its join, and stands still, with the point there
+/// at no width: a member is on at its own foot whatever the seed. The box is
+/// on by the walk where the seed is the farthest point, whose search does not
+/// settle over a box, and where the two ends are stated a rounding apart, which
+/// shows no closure.
+#[test]
+fn a_search_left_open_costs_a_joins_own_foot() {
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    for (off, seed, own) in [
+        (0.0, 0.0, true),
+        (0.0, 0.3, true),
+        (0.0, 0.5, false),
+        (0.0, 1.0, true),
+        (1e-16, 0.0, false),
+        (1e-16, 0.5, false),
+    ] {
+        let mut knots = vec![0.0; 4];
+        knots.extend([0.25, 0.5, 0.75]);
+        knots.extend([1.0; 4]);
+        let net = [
+            (0.0, 0.0),
+            (0.0, -0.5),
+            (0.7, -0.9),
+            (1.6, 0.0),
+            (0.7, 0.9),
+            (0.0, 0.5),
+            (off, 0.0),
+        ];
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            crate::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+                net.map(|(x, y)| Point3::new(x, y, 0.3)).to_vec(),
+                vec![1.0; 7],
+            )
+            .unwrap(),
+        ));
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let p = c.eval(0.0);
+        assert!(
+            on_at(&c.foot(p, seed, band())).is_some(),
+            "a member, the ends {off:e} apart, from {seed}"
+        );
+        let foot = ci.foot(Point3::new(at(p.x), at(p.y), at(p.z)), at(seed), band());
+        assert_eq!(
+            on_at(&foot).is_some(),
+            own,
+            "the ends {off:e} apart, from {seed}: {:?}",
+            foot.held
+        );
+        assert!(foot.on_carrier(band()).is_ok(), "the walk answers");
     }
 }
 

@@ -147,7 +147,8 @@ use geom_core::k_stats::{
 use geom_core::solved::{Reach, decide_lengthened};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
+    Arithmetic, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
+    SupSpeed,
 };
 
 use super::Curve3;
@@ -247,40 +248,37 @@ impl<T: Copy> Sought<T> {
 }
 
 /// **What a foot says of every member of a box**: the gap of the foot that a
-/// member keeps lies between `least` less `by` and `most` and `by` together, in
-/// metres, and that foot's place within `reach` along the carrier of this
-/// one's. The foot's own `t`, `gap` and [`Held`] are the kept foot's, and say
-/// nothing of a member that keeps another.
+/// member keeps lies between `least` and `most`, in metres, and that foot's
+/// place within `reach` along the carrier of this one's. The foot's own `t`,
+/// `gap` and [`Held`] are the kept foot's, and say nothing of a member that
+/// keeps another.
 ///
 /// *Not yet* of a member whose own search starts elsewhere than the box's and
 /// leads to another branch within the zero of this one
 /// (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
+/// *Not yet* said beside a search that did not settle over the box
+/// (`work/boxfinish/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
 ///
 /// The bounds are asked only whether one gap is decided under another
-/// ([`past`]). Over expressions the `min` of two may lose that their
-/// difference is zero, and an answer lost leaves more feet stood for, never
-/// fewer.
+/// ([`under`]). Over expressions the `min` of two, or a reach taken off, may
+/// lose that their difference is zero, and an answer lost leaves more feet
+/// stood for, never fewer.
 #[derive(Clone, Copy, Debug)]
-struct Own<T> {
-    least: T,
-    most: T,
-    /// How far a gap read at an admitted place can be from the gap at another
-    /// candidate for it: the admission's reach, since a distance to a point
-    /// moves by no more than the point does.
-    by: Option<Reach>,
+struct Own<T: Real> {
+    least: geom_core::Held<T>,
+    most: geom_core::Held<T>,
     /// `None` where every member has the one stated parameter.
     reach: Option<Reach>,
 }
 
-impl<T: Real> Own<T> {
-    /// One foot's, read at `gap` and admitted within `reach`.
-    const fn lone(gap: T, reach: Option<Reach>) -> Self {
-        Self {
-            least: gap,
-            most: gap,
-            by: reach,
-            reach,
-        }
+impl<T: Decide> Own<T> {
+    /// One foot's, read at `gap` and admitted within `reach`: a distance to a
+    /// point moves by no more than the point does.
+    fn lone(gap: T, reach: Option<Reach>) -> Self {
+        let gap = geom_core::Held::read(gap);
+        let (least, most) =
+            reach.map_or((gap, gap), |reach| (gap - reach.held(), gap + reach.held()));
+        Self { least, most, reach }
     }
 }
 
@@ -371,27 +369,22 @@ impl<'c, T: Decide> Foot<'c, T> {
         if one_member::<T>() {
             return kept;
         }
-        let (Some(first), Some(second)) = (self.own, other.own) else {
+        let (Some(own), Some(lost)) = (kept.own, left.own) else {
             return kept.unknown();
         };
-        let dropped = |by: Own<T>, own: Own<T>| {
-            past(own.least - by.most, 0.0, Reach::both(own.by, by.by)) == Pick::Positive
+        // Whether every member has the kept foot, and what bounds its gap at
+        // one that has only `self`.
+        let (every, most) = match (read, pick) {
+            (ReadBy::Every, _) => (true, Arithmetic::min(own.most, lost.most)),
+            (ReadBy::Some, Pick::Negative | Pick::Tie) => (true, own.most),
+            (ReadBy::Some, Pick::Positive) => (false, lost.most),
         };
-        if read == ReadBy::Every
-            && kept
-                .own
-                .zip(left.own)
-                .is_some_and(|(by, own)| dropped(by, own))
-        {
+        if every && under(own.most, lost.least) {
             return kept;
         }
         kept.standing_for(Own {
-            least: first.least.min(second.least),
-            most: match read {
-                ReadBy::Every => first.most.min(second.most),
-                ReadBy::Some => first.most,
-            },
-            by: Reach::larger_of(first.by, second.by),
+            least: Arithmetic::min(own.least, lost.least),
+            most,
             reach: kept.reach_over(&left),
         })
     }
@@ -433,25 +426,27 @@ impl<'c, T: Decide> Foot<'c, T> {
         Reach::larger_of(self.reach(), Some(there))
     }
 
-    /// **Whether the gap `at` is past a member's own by more than the band's
-    /// zero**, `by` how far `at` may be from the member's: which members it is
-    /// not, `None` where it is at every one. Where nothing is known of a
-    /// member's gap, and at a scalar that is a point, this foot's own gap is
-    /// asked.
-    fn not_passed_by(&self, at: T, by: Option<Reach>, band: Band) -> Option<ReadBy> {
-        let zero = band.zero();
-        let every = match self.own {
-            Some(own) if !one_member::<T>() => {
-                let by = Reach::both(own.by, by);
-                if past(at - own.most, zero, by) == Pick::Positive {
-                    return None;
+    /// **Which members keep `at` to read, as no farther than their own foot by
+    /// more than the band's zero**: `None` where none does. Where nothing is
+    /// known of a member's gap, and at a scalar that is a point, the two feet's
+    /// own gaps are asked.
+    fn not_passed_by(&self, at: &Self, band: Band) -> Option<ReadBy> {
+        let zero = geom_core::Held::bound(band.zero());
+        match (self.own, at.own) {
+            (Some(own), Some(at)) if !one_member::<T>() => {
+                if under(own.most + zero, at.least) {
+                    None
+                } else if under(at.most, own.least + zero) {
+                    Some(ReadBy::Every)
+                } else {
+                    Some(ReadBy::Some)
                 }
-                past(own.least - at, -zero, by) == Pick::Positive
             }
-            Some(_) | None if past(at - self.gap, zero, None) == Pick::Positive => return None,
-            Some(_) | None => true,
-        };
-        Some(if every { ReadBy::Every } else { ReadBy::Some })
+            _ => {
+                let past = Margin::of(at.gap - self.gap).less(band.zero());
+                (steer(FootRead::Nearer, past, "F32") != Pick::Positive).then_some(ReadBy::Every)
+            }
+        }
     }
 
     /// **Why no foot was admitted here**, where a search ran and the
@@ -1239,6 +1234,13 @@ impl<T: Decide> Curve3<T> {
     /// along the carrier, which a reader decides where a parameter stands by,
     /// and no distance in space: two branches near each other are far apart by
     /// it, and so are the two ends of a spline that nearly closes.
+    ///
+    /// The shorter way round a clamped loop crosses its seam, and its parameter
+    /// is reduced to no turn: a box can be on at 0 and a member at 1. So a
+    /// reader that decides where such a parameter stands along the loop must
+    /// not take `t` less another for a length with this reach on it. None does:
+    /// `topo`'s joins and `geom-brep`'s spans read a clamped spline's place by
+    /// its ends first.
     fn way_between(&self, s: T, t: T) -> Reach {
         let length = |a, b| crate::carrier_speed::length_hi(self, a, b);
         let (first, last) = (s.min(t), s.max(t));
@@ -1274,7 +1276,7 @@ impl<T: Decide> Curve3<T> {
         let mut best = settled(self.foot_at(q, seed));
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
-            if let Some(read) = best.not_passed_by(at.gap, None, band) {
+            if let Some(read) = best.not_passed_by(&at, band) {
                 let next = settled(at);
                 // This interval's one end found twice is one foot, however
                 // wide its parameter is. Only here are two ends of one name
@@ -1349,21 +1351,16 @@ impl<T: Decide> Curve3<T> {
                     own: Some(Own::lone(at.gap, along)),
                     ..at
                 };
-                let farther = past(at.gap - from.gap, band.zero(), None) == Pick::Positive;
-                let open = !one_member::<T>()
-                    && from.not_passed_by(at.gap, along, band) == Some(ReadBy::Some);
-                match (farther, open) {
-                    (true, false) => from,
-                    (false, false) => at,
-                    (true, true) => from.unknown(),
+                match (from.not_passed_by(&at, band), from.own, at.own) {
+                    (None, ..) => from,
                     // A member that keeps the seed's place has it nearer than
                     // its own admitted one.
-                    (false, true) => at.standing_for(Own {
-                        least: at.gap.min(from.gap),
-                        most: at.gap,
-                        by: along,
+                    (Some(ReadBy::Some), Some(seed), Some(own)) => at.standing_for(Own {
+                        least: Arithmetic::min(own.least, seed.least),
+                        most: own.most,
                         reach: at.reach_over(&from),
                     }),
+                    (Some(_), ..) => at,
                 }
             }
             Ok(Settled::End(end)) => {
@@ -2110,16 +2107,9 @@ fn at_a_point<T: Decide>(t: T) -> T {
     }
 }
 
-/// Whether `apart`, the difference of two gaps each known within `by`
-/// together, is past `room` wherever in them it lies, off the log as
-/// [`Foot::least`] is.
-fn past<T: Decide>(apart: T, room: f64, by: Option<Reach>) -> Pick {
-    let apart = Margin::of(apart);
-    let less = match by {
-        None => apart.less(room),
-        Some(_) => apart.less_reach_in(-room, by),
-    };
-    steer(FootRead::Nearer, less, "F32")
+/// Whether `a` is decided under `b`, off the log as [`Foot::least`] is.
+fn under<T: Decide>(a: geom_core::Held<T>, b: geom_core::Held<T>) -> bool {
+    steer(FootRead::Nearer, Margin::held(b - a), "F32") == Pick::Positive
 }
 
 /// Whether `x` is zero at every member, off the log.

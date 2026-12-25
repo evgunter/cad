@@ -51,19 +51,27 @@ lose a certificate that is right.
 
 ## What was done
 
-At a tie that a box leaves open, the kept foot's reach grows to hold the other
-foot's place and reach too, by the way along the carrier (`Foot::covering`). The
-box of the table is no longer on at 0.08: its reading stays open there. No
-certificate was lost over the suites, since no tie of two places further apart
-than the zero was read on. A tie at `f64` is decided, so no answer moves there.
+A foot carries what it says of every member of the box (`Own`,
+`crates/geom/src/curves/on_carrier.rs`): bounds on the gap of the foot that a
+member keeps, and a reach along the carrier that holds that foot's place. A foot
+is dropped from a pick only where every member keeps the other. Else the kept
+one's reach grows to hold it (`Foot::reach_over`), by the shorter way where the
+carrier closes. Whether a clamped spline closes is a proof on its two ends
+(`Curve3::closes_after`), so a zero that holds in the expressions is heard. The
+box of the table is no longer on at 0.08. At a scalar that is a point there is
+one member, and no answer moves.
 
-**Two more ways to the same fault**, found by drawing 90,000 boxes against
-their members, and cured with it. Where the search from the seed settles at a
-member and not over the box, the box takes the other foot by a decided gap.
-And where a box leaves open whether an end is near enough to be searched from,
-some members never find what the box then takes. The first now bounds nothing,
-and the second covers both.
+**More ways to the same fault**, found by drawing boxes against their members
+and by two reviews, and cured with it:
+- a search from the seed that settles at a member and not over the box. Nothing
+  is then said of a member's foot, and the box is on nowhere by its gap;
+- an end that some members alone search from;
+- a third foot, decided nearer than the kept one of a tie and not than the other.
 
-A foot that is searched from one seed, on a carrier within the zero of itself,
-ties with nothing. Its branch stays the at-rest gate's to tell
-(`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+**What it costs**: a tie of two places further apart than the zero is no longer
+on, and neither is a foot beside a search left open, though every member has it
+(`a-search-left-open-over-a-box-costs-a-foot-that-every-member-has`).
+
+**What it does not reach**: a member's own search can start elsewhere than the
+box's, and lead to another branch
+(`a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch`).

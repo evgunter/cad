@@ -238,6 +238,13 @@ impl Reach {
         }
     }
 
+    /// The reach as a bound that a decision computes with
+    /// ([`Held`](crate::Held)).
+    #[must_use]
+    pub fn held<T: crate::Real>(self) -> crate::Held<T> {
+        crate::Held::bound(self.0)
+    }
+
     /// Both of two reaches that a place may lack: `None` only where
     /// neither has another candidate.
     #[must_use]
