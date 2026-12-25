@@ -54,9 +54,10 @@ use geom_core::Point3;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
-use geom_core::spline::pieces::{binomial_at, binomials};
+use geom_core::spline::pieces::binomial_at;
 
 use super::PropsError;
+use super::bernstein::{Place, TaylorRows};
 use super::bracket::pt;
 use super::quad::RVec3;
 use super::taylor::{Jet, ORDER};
@@ -83,6 +84,11 @@ const POWER_DEGREE_MAX: usize = 11;
 // work-bound: unspendable — no loop: divides a degree into cuts
 const CUT_DEGREE: usize = 7;
 
+/// The Taylor orders a [`SpanForms::Bernstein`] span holds: one past the
+/// rule's, which the derivative's jet reads.
+// work-bound: unspendable — no loop: the coefficients of a jet, and one
+const HELD: usize = ORDER + 1;
+
 /// How a span's four channels, `B`'s three and `w`, are held.
 #[derive(Clone, Debug)]
 enum SpanForms {
@@ -93,7 +99,7 @@ enum SpanForms {
     /// Each as the Bernstein rows of its Taylor coefficients on the span
     /// ([`TaylorRows`]), read anywhere in it by a sum of basis values,
     /// whose rounding grows with the degree and not with a power of it.
-    Bernstein(Box<[TaylorRows; 4]>),
+    Bernstein(Box<[TaylorRows<HELD>; 4]>),
 }
 
 impl SpanForms {
@@ -103,57 +109,9 @@ impl SpanForms {
         if rows[3].len() <= POWER_DEGREE_MAX + 1 {
             Self::Power(rows.map(centred_power))
         } else {
-            Self::Bernstein(Box::new(rows.map(taylor_rows)))
+            Self::Bernstein(Box::new(rows.map(TaylorRows::of)))
         }
     }
-}
-
-/// A polynomial's Taylor coefficients of order `0..=ORDER` as functions of
-/// where they are taken: each its Bernstein row on the span, held for
-/// [`span_jets`].
-#[derive(Clone, Debug)]
-struct TaylorRows {
-    /// Order `k`'s row `c`, each entry times its basis binomial
-    /// `C(p − k, i)`; empty past the polynomial's degree, where the
-    /// coefficient is zero.
-    terms: [Vec<Interval>; ORDER + 1],
-    /// Order `k`'s hull, which holds that coefficient everywhere on the
-    /// span.
-    hulls: [Interval; ORDER + 1],
-}
-
-/// [`TaylorRows`] of a Bernstein row of degree `p` on `[0, 1]`: order `k`
-/// is `f⁽ᵏ⁾/k!`, of row `C(p, k)·Δᵏb`, a degree-`p − k` row.
-fn taylor_rows(row: &[Interval]) -> TaylorRows {
-    let p = row.len() - 1;
-    let mut difference = row.to_vec();
-    let mut hulls = [Interval::zero(); ORDER + 1];
-    let terms = core::array::from_fn(|k| {
-        if k > p {
-            return Vec::new();
-        }
-        if k > 0 {
-            difference = difference.windows(2).map(|w| w[1] - w[0]).collect();
-        }
-        let scale: Interval = binomial_at(p, k);
-        let coefficients = difference.iter().map(|&x| x * scale);
-        hulls[k] = coefficients
-            .clone()
-            .reduce(Interval::hull)
-            .unwrap_or_else(Interval::zero);
-        coefficients
-            .zip(binomials::<Interval>(p - k))
-            .map(|(c, n)| c * n)
-            .collect()
-    });
-    TaylorRows { terms, hulls }
-}
-
-/// `x⁰ ..= xⁿ`.
-fn powers(x: Interval, n: usize) -> Vec<Interval> {
-    core::iter::successors(Some(Interval::one()), |&y| Some(y * x))
-        .take(n + 1)
-        .collect()
 }
 
 /// A rational rim edge for the cap's rule: its spans over the edge's
@@ -350,7 +308,7 @@ enum PieceForm<'e> {
     Power(PiecePower),
     /// The span's own Bernstein rows, which a piece reads where it lies:
     /// the span's start, `1/(b − a)` and the rows.
-    Span(Interval, Interval, &'e [TaylorRows; 4]),
+    Span(Interval, Interval, &'e [TaylorRows<HELD>; 4]),
 }
 
 /// `B` and `dB/dv` and `w` as power forms about the piece's centre, in
@@ -444,30 +402,14 @@ fn piece_jets<const K: usize>(f: &PieceForm<'_>, t: Interval) -> RationalJets<K>
 /// mean value theorem. In `t` the coefficient of order `k` is over
 /// `(b − a)ᵏ`, and the derivative's is `k + 1` times the next one up.
 fn span_jets<const K: usize>(
-    rows: &[TaylorRows; 4],
+    rows: &[TaylorRows<HELD>; 4],
     (a, inv_len): (Interval, Interval),
     t: Interval,
 ) -> RationalJets<K> {
     const { assert!(K <= ORDER) }
-    let s = (t - a) * inv_len;
-    let mid = pt(super::bracket::mid(s));
-    let reach = s - mid;
-    let p = rows[3].terms[0].len() - 1;
-    let (up, down) = (powers(mid, p), powers(Interval::one() - mid, p));
-    let jets = |channel: &TaylorRows| -> (Jet<K>, Jet<K>) {
-        let mut at = channel.hulls;
-        for k in (0..ORDER).rev() {
-            let row = &channel.terms[k];
-            let value = row
-                .iter()
-                .enumerate()
-                .fold(Interval::zero(), |sum, (i, &c)| {
-                    sum + c * up[i] * down[row.len() - 1 - i]
-                });
-            #[allow(clippy::cast_precision_loss)]
-            let slope = at[k + 1] * pt((k + 1) as f64);
-            at[k] = at[k].meet_sound(value + slope * reach);
-        }
+    let place = Place::of((t - a) * inv_len, rows[3].degree());
+    let jets = |channel: &TaylorRows<HELD>| -> (Jet<K>, Jet<K>) {
+        let mut at = channel.over(&place);
         let mut scale = Interval::one();
         for x in &mut at {
             *x = *x * scale;
@@ -1058,7 +1000,7 @@ mod tests {
                 .map(|i| i32::try_from((i * 7 + 3) % 11).unwrap())
                 .collect();
             let held: Vec<Interval> = row.iter().map(|&x| iv(f64::from(x) / 8.0)).collect();
-            let rows = [&held, &held, &held, &held].map(|r| taylor_rows(r));
+            let rows = [&held, &held, &held, &held].map(|r| TaylorRows::of(r));
             // Order `k`'s coefficient at `s = m/1024`, over `2ᵏ`.
             let exact = |k: usize, m: i32| {
                 let mut c: Vec<BigInt> = row.iter().map(|&x| BigInt::from(x)).collect();

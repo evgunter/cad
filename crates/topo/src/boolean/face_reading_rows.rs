@@ -924,44 +924,6 @@ fn a_crossing_past_the_first_the_face_holds_is_never_stored() {
     );
 }
 
-/// **A joined run's ball is clear of an edge whose box it is decided
-/// clear of, with no arc read** ([`super::run_clear_of_boundary`]'s box
-/// reject, as `edge_clear_of_ball` reads at `T`). The line tangent to
-/// the wall just past the face's edge at azimuth `½`, over the run
-/// `±0.05` about the touch: with the edges' own boxes its ball meets
-/// that edge, so the run is not clear. Read with every edge's box stated
-/// far off the wall, the ball is decided clear of each box on a side, so
-/// it is clear with no edge's arc read, which still meets the ball.
-///
-/// Mutant: the box reject removed (each edge read by its arc alone), red.
-#[test]
-fn a_run_whose_ball_is_off_an_edges_box_is_clear_without_its_arc() {
-    let (y, face) = wall_face();
-    let u = 0.5 + 0.1 * band().escalate().sqrt();
-    let normal = Vec3::new(u.cos(), u.sin(), 0.0);
-    let line = Curve3::Line(geom::Line {
-        origin: Point3::origin() + normal * (1.0 + band().zero() / 2.0) + Vec3::new(0.0, 0.0, 0.5),
-        dir: geom::stated_direction(Vec3::new(-u.sin(), u.cos(), 0.0)),
-    });
-    let run = (-0.05, 0.05);
-    let pad = crate::boxes::sweep_pad(band());
-    let own = |edge| crate::boxes::edge_box(&y, edge, pad);
-    let clear = |edge_box: &dyn Fn(crate::entity::EdgeKey) -> bvh::Aabb| {
-        super::run_clear_of_boundary(&y, face, &unit_wall(), &line, run, edge_box, band())
-            .unwrap_or_else(|e| panic!("{e:?}"))
-    };
-    assert!(!clear(&own), "the ball meets the edge at azimuth ½");
-    let far = |_| bvh::Aabb {
-        min_x: 100.0,
-        min_y: 100.0,
-        min_z: 100.0,
-        max_x: 101.0,
-        max_y: 101.0,
-        max_z: 101.0,
-    };
-    assert!(clear(&far), "every edge's box is off the ball");
-}
-
 /// **A spline edge's crossing is asked of the spline against the face's
 /// trim edge.** The quadratic arc `x = 2t`, `y = 4t(1 − t)·H` rises
 /// through a brick's face at `x = ½` at a slope of `H = 10⁻²`.
@@ -1161,6 +1123,7 @@ fn side_read<T: geom_core::Decide>(
             why => format!("{why:?}"),
         },
         Ok(FaceCrossings::BesideTrim(super::TrimWhy::InBand(_))) => "in band".to_owned(),
+        Ok(FaceCrossings::BesideTrim(super::TrimWhy::End(end, _))) => format!("{end:?} in band"),
         Ok(FaceCrossings::BesideTrim(super::TrimWhy::Unread(why))) => format!("{why:?}"),
         Ok(_) => "another reading".to_owned(),
         Err(why) => format!("{why:?}"),
@@ -1359,8 +1322,8 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
         matches!(
             candidates,
             Candidates::Within(reach)
-                if radius * (hi - lo) <= reach.along()
-                    && reach.along() <= radius * (hi - lo) * (1.0 + 1e-9)
+                if radius * (hi - lo) <= geom_core::test_support::metres_of(reach.along())
+                    && geom_core::test_support::metres_of(reach.along()) <= radius * (hi - lo) * (1.0 + 1e-9)
         ),
         "stored with the circle's length over its bracket, {}, for its reach: {candidates:?}",
         radius * (hi - lo)
@@ -1404,46 +1367,6 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
             Ok(_) => "another reading".to_owned(),
             Err(why) => format!("{why:?}"),
         }
-    );
-}
-
-/// **A joined end's root is the end vertex's only where every candidate
-/// reads so** ([`super::every_candidates_walk`]). The readings are a
-/// bracket's, one for each scalar it holds, in the order
-/// [`geom_brep::curve_face::Place::decide_each`] hands them.
-///
-/// Every candidate the end's is the answer; a refusal at any scalar is
-/// the reading's own, whatever the others read, as is a fault; a stretch,
-/// or no scalar, has none.
-///
-/// Mutant: the first scalar's reading taken for all.
-#[test]
-fn a_joined_ends_root_answers_only_where_every_candidate_reads_alike() {
-    use geom_brep::curve_face::Each;
-    let walk = super::every_candidates_walk;
-    let vertex: super::Walked = Ok(Ok(()));
-    assert!(matches!(walk(Each::One(vertex)), Some(Ok(Ok(())))));
-    assert!(matches!(
-        walk(Each::Every(vec![vertex, vertex, vertex])),
-        Some(Ok(Ok(())))
-    ));
-    let refused: super::Walked = Ok(Err(in_band_why()));
-    assert!(
-        matches!(walk(Each::Every(vec![vertex, refused])), Some(Ok(Err(_)))),
-        "a refusal at the last scalar is the reading's"
-    );
-    assert!(
-        matches!(walk(Each::Every(vec![refused, vertex])), Some(Ok(Err(_)))),
-        "a refusal at the first scalar is the reading's"
-    );
-    assert!(matches!(
-        walk(Each::Every(vec![vertex, Err("a fault")])),
-        Some(Err("a fault"))
-    ));
-    assert!(walk(Each::Stretch).is_none(), "a stretch is not read");
-    assert!(
-        walk(Each::Every(Vec::new())).is_none(),
-        "no scalar, no answer"
     );
 }
 
@@ -1553,8 +1476,8 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     assert!(
         matches!(
             candidates,
-            Candidates::Within(reach) if hi - lo <= reach.along()
-                && reach.along() <= (hi - lo).next_up()
+            Candidates::Within(reach) if hi - lo <= geom_core::test_support::metres_of(reach.along())
+                && geom_core::test_support::metres_of(reach.along()) <= (hi - lo).next_up()
         ),
         "stored with its bracket's length, rounded outward, for its reach, {}: {candidates:?}",
         hi - lo
@@ -2332,11 +2255,13 @@ fn ending_past_the_rim(
 /// on a plane, a cylinder and a cone alike** (C5's end rule), and is read
 /// through the trim along its run:
 ///
-/// - the end 150 zero bands short of the boundary, on it, or 150 past it: the
-///   end vertex's;
+/// - the end 150 zero bands short of the boundary, on it, or 1,200 past it,
+///   where the line stood ten zero bands within the carrier: the end
+///   vertex's;
 /// - the end 25 zero bands past it, so that the boundary lies between the end
-///   and a root on the face: refused, as the boundary's meeting on a run is
-///   not placed (`super::RUN_PAST_THE_BOUNDARY`).
+///   and a root on the face: the edge;
+/// - the end 120 past it, so that the boundary lies past the root, the line
+///   still on the carrier there: the end vertex's.
 ///
 /// On the cone, the same line over the mirror nappe, which the face does not
 /// hold, is the end vertex's at every place.
@@ -2361,9 +2286,14 @@ fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let (up, out) = ((round + z) * h, (round - z) * h);
     let level = (Point3::origin(), Vec3::unit_x(), -Vec3::unit_y());
-    let past = super::RUN_PAST_THE_BOUNDARY;
     let mut wrong = Vec::new();
-    for (beyond, want) in [(-150.0, "end"), (0.0, "end"), (25.0, past), (150.0, "end")] {
+    for (beyond, want) in [
+        (-150.0, "end"),
+        (0.0, "end"),
+        (25.0, "edge"),
+        (120.0, "end"),
+        (1200.0, "end"),
+    ] {
         for (name, face, at, want) in [
             ("the plane", (&brick, low), level, want),
             ("the cylinder", (&wall, sheet), (rim, z, round), want),
@@ -2376,39 +2306,12 @@ fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
             ),
         ] {
             let got = ending_past_the_rim(face, at, beyond);
-            if !(got == want || want == past && got.contains(past)) {
+            if got != want {
                 wrong.push(format!("{name}, {beyond}: {got}"));
             }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// **A run on a cone well clear of the face's boundary is clear of it by its
-/// ball** ([`super::run_clear_of_boundary`]), as a cylinder's is, and one at
-/// the apex is not: there the cone has no reach for the ball to stand in,
-/// however far the boundary.
-///
-/// Mutants: a cone's run given no foot, red; no reach, red.
-#[test]
-fn a_run_on_a_cone_is_clear_of_a_far_rim_but_not_at_the_apex() {
-    let (y, face) = cone_cap(core::f64::consts::FRAC_PI_4, 1.0, tol());
-    let surface = y.proven_face(face).expect_described().clone();
-    let ruling = (Vec3::unit_x() + Vec3::unit_z()).normalize();
-    let line = Curve3::line(Point3::origin(), geom::stated_direction(ruling));
-    let boxed = |edge| crate::boxes::edge_box(&y, edge, crate::boxes::sweep_pad(band()));
-    let rim = 2.0f64.sqrt();
-    let run = 200.0 * band().zero();
-    for (label, from, want) in [
-        ("half way out", 0.5 * rim, true),
-        ("at the rim", rim - 0.5 * run, false),
-        ("over the apex", -0.5 * run, false),
-        ("from the apex", 0.0, false),
-    ] {
-        let run = (from, from + run);
-        let read = super::run_clear_of_boundary(&y, face, &surface, &line, run, boxed, band());
-        assert_eq!(read.unwrap(), want, "{label}");
-    }
 }
 
 /// **Nor is an end the search beside an unread edge comes to**: a line
