@@ -1509,6 +1509,11 @@ where
     T: Decide + KinkJacobian,
     D: Tangent<T>,
 {
+    /// The value channel's: how far a candidate lies has no tangent.
+    fn reach_over(self) -> crate::solved::Reach {
+        self.value.reach_over()
+    }
+
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.value.sign_within(against)
     }

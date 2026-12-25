@@ -31,3 +31,45 @@ merges of that day that touch held readings; ATTEMPTS owns both.
 
 **Done when** the merge that turned them is named, the held value and the
 derived one agree, and the three rows are green.
+
+## A fourth row, and one of the two suspects is out (2026-12-25 13:07Z, SCALAR)
+
+- `sweep`
+  `a_face_entered_for_its_side_measures_as_the_body_alone::a_hollowed_ends_sphere_face_measures_as_the_body_alone`
+  panics at the same pin on main at `661f2375e24`, at ε 1e-9. It takes 17 s,
+  so it is the cheapest of the four to bisect with. On PR 11092's branch, where
+  it was read, the backtrace ends in `SectionTable::carried`, from
+  `join::germ_section`, inside `subtract`.
+- That branch was green on it with main at `da1eed6f350`, which holds PR 10891,
+  and red with main at `30b71e616c8`. So for this row the merge is one of the
+  eight between them: PRs 11012, 11082, **10503**, 11079, 11083, 11089, 11006
+  and 11090. PR 10503 is the one that rewrote `section_table.rs` and
+  `k_stats.rs`. Not bisected further.
+- Not seen before: slow rows that cut a donut with a Boolean fail at the same
+  line (three on that branch).
+- A fifth, on PR 11058's branch with main at `f4cb5aeb96d`, which holds PR
+  10503: `sweep`
+  `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
+  That PR touches no held value. Not run on main itself.
+
+## Seven viewer rows, and not one, and main has them (2026-12-25, SMOOTH)
+
+Run locally at main's `7a17dacb64a` with `--features app`, in the worker thread
+`viewer-door`, at the same line:
+
+- `drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces`
+- `keyboard_menu::driven::an_offer_taken_by_a_key_leads_to_the_commit`
+- `open_on_selection::driven::a_boss_is_joined_to_the_plate_it_stands_on_without_picking_either`
+- `open_on_selection::driven::the_strip_waits_for_the_pointer_to_leave_before_it_pans`
+- `open_on_selection_review::driven::review_a_pan_by_hand_outlives_the_pan_that_waited`
+- `open_on_selection_review::driven::review_an_open_tool_joins_a_boss_by_the_keyboard`
+- `open_on_selection_review::driven::review_the_strip_around_the_selection_waits_for_the_pointer_too`
+
+The whole viewer suite, run on `smooth/recourses`, found no other.
+
+## More sightings (2026-12-25)
+
+Two `editor-core` slow rows take the same panic in PR 11067's gate:
+`intent_s5_c_quietable::a_headed_press_fit_is_not_quietable` and
+`intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud`. Both
+pass with the check switched off.

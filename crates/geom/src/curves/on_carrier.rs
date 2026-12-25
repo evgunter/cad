@@ -75,19 +75,24 @@
 //! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
-//! (`CarrierRead::Gap`). On a line and a circle, where the foot is the
-//! nearest point ([`Foot::nearest`]), it is decided on the exact distance
-//! too, over a box where the gap is undecided and its enclosure reaches the
-//! zero ([`geom_core::Indeterminate::encloses_a_zero`]): the two are one
-//! number at every member, and either can be the one that is shown zero (a
-//! circle's foot goes through its angle and back, its distance through a
-//! root). A gap that is decided, that lies in the band at a point scalar,
-//! or that is no number leaves the distance no parameter to answer at (a
-//! seed many turns away names a point its own rounding off). **Off the
-//! carrier** is decided only on a lower bound on the point's distance from
-//! the whole carrier, past the band (`CarrierRead::Clear`), so a poor foot
-//! can cost an escalation but never a wrong `Off`. The lower bound, per
-//! kind:
+//! (`CarrierRead::Gap`), for every candidate the foot's check admits, and
+//! undecided where the nearest and the farthest do not agree.
+//!
+//! A line's and a circle's foot is the nearest point ([`Foot::nearest`]) and
+//! has no other candidate, so at a point scalar its gap is one number. On
+//! these two kinds the exact distance is read too, over a box where the gap
+//! is undecided and its enclosure reaches the zero
+//! ([`geom_core::Indeterminate::encloses_a_zero`]): the two are one number at
+//! every member, and either can be the one that is shown zero (a circle's
+//! foot goes through its angle and back, its distance through a root). A gap
+//! that is decided, that lies in the band at a point scalar, or that is no
+//! number leaves the distance no parameter to answer at (a seed many turns
+//! away names a point its own rounding off).
+//!
+//! **Off the carrier** is decided only on a lower bound on the point's
+//! distance from the whole carrier, past the band (`CarrierRead::Clear`), so
+//! a poor foot can cost an escalation but never a wrong `Off`. The lower
+//! bound, per kind:
 //!
 //! - a line and a circle: the exact distance;
 //! - an ellipse: `2|F|/(g + √(g² + 4|F|/s²))` in its plane, with the
@@ -140,7 +145,7 @@ use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
     decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
-use geom_core::solved::decide_lengthened;
+use geom_core::solved::{Reach, decide_lengthened};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
@@ -212,23 +217,24 @@ pub struct Foot<'c, T: Real> {
 /// certify nothing. The parameter is not handed out: a caller has it only
 /// inside a reading ([`Self::read_by`]), whose answer is then what it
 /// stores. The foot as an answer is [`Curve3::settle_foot`]'s, another type.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 #[must_use = "a place decides nothing until it is read"]
 pub struct Sought<T> {
     t: T,
-    along: Option<f64>,
+    along: Option<Reach>,
 }
 
 impl<T: Copy> Sought<T> {
     /// The place `t`, `along` how far along, in metres, another candidate
     /// for it could lie, `None` where it has none.
-    pub const fn at(t: T, along: Option<f64>) -> Self {
+    pub const fn at(t: T, along: Option<Reach>) -> Self {
         Self { t, along }
     }
 
     /// `reading`'s answer at the place. The reading decides for every
     /// candidate within the reach, or says why it need not.
-    pub fn read_by<R>(self, reading: impl FnOnce(T, Option<f64>) -> R) -> R {
+    pub fn read_by<R>(self, reading: impl FnOnce(T, Option<Reach>) -> R) -> R {
         reading(self.t, self.along)
     }
 }
@@ -239,8 +245,9 @@ enum Held {
     /// The model: a closed form, or an end of the interval held at `T`.
     Model,
     /// The one admission ([`super::one_foot`]): every candidate its check admits
-    /// lies within this many metres along the carrier.
-    Admitted(f64),
+    /// lies within this reach along the carrier, `None` where it admits no
+    /// other.
+    Admitted(Option<Reach>),
     /// Nothing: the caller's seed, read at `T`, which no search admitted,
     /// with why where a search ran.
     Seed(Option<FootUnsettled>),
@@ -516,9 +523,11 @@ impl Unread {
 
     /// Whether this is a gap left undecided over an enclosure that holds
     /// distances in the band's zero ([`Indeterminate::encloses_a_zero`]).
-    /// A gap past the band, one in it at a point scalar, and one that is no
-    /// number are not: the point at the foot's parameter is not known to be
-    /// anywhere within the zero.
+    /// A gap past the band, one read alone in it at a point scalar, and one
+    /// that is no number are not: the point at the foot's parameter is not
+    /// known to be anywhere within the zero. A gap read over a reach is an
+    /// enclosure at a point scalar too, but a foot with a nearest point
+    /// ([`Curve3::foot_is_nearest`]) has none.
     fn may_be_zero(&self) -> bool {
         matches!(self, Self::Reading(Err(CarrierEscalation::Gap(gap))) if gap.encloses_a_zero())
     }
@@ -560,7 +569,7 @@ type Attempt<T> = Result<Answered<At, (T, MarginDiag, FootReach)>, Unread>;
 /// where it has none ([`Held::reach`]). Its absence hides no choice: every
 /// use of the reach is a decided margin, on the record where it is taken.
 #[derive(Clone, Copy)]
-struct FootReach(Option<f64>);
+struct FootReach(Option<Reach>);
 
 impl Value for FootReach {}
 
@@ -571,9 +580,9 @@ impl Held {
     /// circle's axis, or a held end, which need not be the nearest point.
     /// The reach guards which parameter is handed on, not whether the foot
     /// is nearest.
-    fn reach(self) -> Option<f64> {
+    fn reach(self) -> Option<Reach> {
         match self {
-            Self::Admitted(reach) => Some(reach),
+            Self::Admitted(reach) => reach,
             Self::Model | Self::Seed(_) => None,
         }
     }
@@ -682,7 +691,8 @@ impl<T> FootParam<T> {
 }
 
 /// Where [`Foot::on_carrier`] places a point.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum OnCarrier<T> {
     /// Within the band of the carrier at the foot `t`.
     On {
@@ -700,7 +710,7 @@ pub enum OnCarrier<T> {
         /// or a held end, one stated number with no other candidate. A
         /// reader that decides where `t` stands along decides for every
         /// one ([`geom_core::solved::decide_lengthened`]).
-        reach: Option<f64>,
+        reach: Option<Reach>,
     },
     /// Definitely past the band from the whole carrier.
     Off,
@@ -723,7 +733,9 @@ pub enum CarrierRefusal {
 /// How the band escalated a carrier reading ([`CarrierRefusal::Escalated`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CarrierEscalation {
-    /// The point's gap at its foot fell in the band (`CarrierRead::Gap`).
+    /// The point's gap at its foot was not decided (`CarrierRead::Gap`): it
+    /// fell in the band, or the candidates the foot's check admits do not
+    /// agree on it, the margin then running from the nearest to the farthest.
     Gap(Indeterminate),
     /// Any other decision the answer rests on fell in the band's gap.
     InBand(Indeterminate),
@@ -928,7 +940,7 @@ impl<T: Decide> Curve3<T> {
     /// the whole carrier** (module docs): on a line and a circle, where
     /// it is found in closed form. The one list of those kinds, matched
     /// exhaustively so a new kind decides here ([`Self::closed_form`]).
-    fn foot_is_nearest(&self) -> bool {
+    pub fn foot_is_nearest(&self) -> bool {
         self.closed_form().is_some()
     }
 
@@ -1266,7 +1278,7 @@ impl<T: Decide> Curve3<T> {
             |found| matches!(found, Err(FootUnsettled::Refused(FlatSlope(Some(_))))),
         )?;
         Ok(match (found, hold) {
-            (Settled::Admitted { t, along }, _) => Sought::at(t, Some(along)),
+            (Settled::Admitted { t, along }, _) => Sought::at(t, along),
             // The interval's own end, one stated number.
             (Settled::End(HeldEnd::Lo), Some((lo, _))) => Sought::at(lo, None),
             (Settled::End(HeldEnd::Hi), Some((_, hi))) => Sought::at(hi, None),

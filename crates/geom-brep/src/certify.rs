@@ -3888,8 +3888,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         let within = |admitted: Result<(geom_core::solved::Admitted<T>, ()), _>| {
             admitted
                 .map(|(t, ())| {
-                    let (t, reach) = t.into_parts();
-                    (t, Candidates::Within(reach))
+                    let (t, bound) = t.into_parts();
+                    (t, Candidates::Within(bound))
                 })
                 .map_err(StoreRefusal::Unadmitted)
         };
@@ -3932,8 +3932,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                     Checked { residual, witness }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                let (t, reach) = t.into_parts();
-                foot.then_some((t, Candidates::Within(reach)))
+                let (t, bound) = t.into_parts();
+                foot.then_some((t, Candidates::Within(bound)))
                     .ok_or(StoreRefusal::NoFoot)
             }
             (
@@ -3990,7 +3990,8 @@ pub struct SplineFoot<T: geom_core::Certifies> {
 /// **Where [`SplineFoot`] places a point on a spline**: an admitted
 /// parameter with what its check bounded, or an end of the carrier's
 /// domain the residual was proved not to point into.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum SplineFootAt<T> {
     /// The admitted foot ([`geom::one_foot::admit`]).
     Admitted {
@@ -3998,7 +3999,7 @@ pub enum SplineFootAt<T> {
         t: T,
         /// How far along the carrier, in metres, another candidate the
         /// check admits could lie from `t`'s point.
-        along: f64,
+        along: Option<geom_core::solved::Reach>,
     },
     /// An end of the domain: the distance falls past it, so the end is
     /// the carrier's nearest point near the seed, not a point the move
@@ -5788,7 +5789,9 @@ fn gap_orientation<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
 )]
 fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<MarginDiag> {
-    let (renamed, naming) = geom_core::k_stats::detached(|| {
+    // This verdict is the answer's only record: a splice that dropped
+    // it would let two runs answer differently unseen.
+    geom_core::k_stats::sealed(|| {
         match decide_reported(CertifyRead::TangentNormalParallel, parallel, band) {
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
@@ -5796,11 +5799,8 @@ fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<Ma
             }) => Some(margin),
             Ok(_) | Err(_) => None,
         }
-    });
-    // This verdict is the answer's only record: a splice that dropped
-    // it would let two runs answer differently unseen.
-    geom_core::k_stats::splice_superseded(naming);
-    renamed
+    })
+    .superseded()
 }
 
 /// The plane × NURBS lane's refusal in this module's vocabulary: a
