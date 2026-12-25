@@ -5,7 +5,7 @@
 //!
 //! `one_circle <family> <seed> <count>`: family `wall` (a cylinder, a sphere, a barrel
 //! or a waist torus below; a ball, a shoulder or a bell above) `short` (the same,
-//! low walls) `cone` (a ball on a cone) or `plate` (a plane and
+//! low walls) `cone` (a ball on a cone), `cones` (any cone and its sphere) or `plate` (a plane and
 //! a torus). Lines go to stdout as poses end, and no pose starts after `SECS` (45).
 #![allow(clippy::all, clippy::pedantic, clippy::restriction, missing_docs)]
 use core::f64::consts::PI;
@@ -132,6 +132,52 @@ fn wall(seed: u64, short: bool, cone: bool) -> Pose {
     let cs: Vec<String> = cuts.iter().map(|c| format!("{:.2}+{:.2}@{:.1e}", c.0, c.1, c.2)).collect();
     Pose { slack: if short { 2e-8 } else { 1e-6 }, what: format!("{} {seed} {low}/{up} t{tall:.0e} c{c:.0e} d{d:.1e} B{b0}+{bl:.2} A[{}]", if short { "short" } else if cone { "cone" } else { "wall" }, cs.join(" ")), a, b: sector(&b, b0, bl), both }
 }
+/// A cone of any lean and the sphere that it touches at the rim, solid or, with `bore`,
+/// the wall of a hole: walls tall, short or down to the apex, cut in sectors, the sphere's
+/// centre or its rim's radius off by a share of the zero or more.
+fn cones(seed: u64) -> Pose {
+    let mut r = Rng(0x8EBC_6AF0_9C88_C6E3 ^ seed.wrapping_mul(0x5899_65CC_7537_4CC3) | 1);
+    for _ in 0..5 { r.f(); }
+    let bore = r.f() < 0.25;
+    let s: f64 = r.pick(&[0.01, 0.05, 0.3, 1., 3., 10., 30.]) * r.pick(&[1., -1.]);
+    let s = if bore { s.clamp(-3., 3.) } else { s };
+    let short = if r.f() < 0.25 { r.pick(&[1e-4, 1e-3, 1e-2]) } else { 1. };
+    let e = 1e-9;
+    let (dc, d) = match (r.f() * 3.) as usize { 0 => (0., 0.), 1 => (r.pick(&[0.3, 0.9, 1.5, 5., 100., 1000.]) * e * r.pick(&[1., -1.]), 0.), _ => (0., r.pick(&[0.2, 0.5, 0.9, 1.5, 3.]) * e * r.pick(&[1., -1.])) };
+    let c = dc - s;
+    let arc = Arc { cx: 0., cy: c, r: ((1. + d).powi(2) + c * c).sqrt(), s: 1. };
+    let k = r.pick(&[0.5, 0.95, 0.999]);
+    let top = f64::min(0.9, 0.95 / s.abs()) * short;
+    let bot = -f64::min(0.8, k / s.abs()) * if r.f() < 0.5 { short } else { 1. };
+    let whole = !bore && r.f() < 0.5;
+    let h = if whole { c + arc.r } else { let f = r.pick(&[0.3, 0.7]); f * f64::min(1., c + arc.r) * if r.f() < 0.5 { short } else { 1. } };
+    let ax = |y: f64| 1. - s * y;
+    let out = 8.;
+    let mut b = vec![(if bore { out } else { 0. }, 0., 0.)];
+    if bore {
+        b = vec![(1. + d, 0., 0.), (out, 0., 0.), (out, h, 0.), (arc.x(h), h, -arc.bulge(0., h))];
+    } else {
+        b.push((1. + d, 0., arc.bulge(0., h)));
+        if !whole { b.push((arc.x(h), h, 0.)); }
+        b.push((0., h, 0.));
+    }
+    // Along the meridian the two part by the zero at `sqrt(2 r e)`.
+    let near = ((2. * arc.r * e).sqrt() / (1. + s * s).sqrt()).max(2. * dc.abs());
+    let hs = [1., 1., 0.3, -0.3];
+    let mut heights: Vec<f64> = hs.iter().map(|k| if *k < 0. { -k * bot } else { k * top }).collect();
+    for k in [0.3, 0.9, 1.5, 3., 6., -0.5] { heights.push((k * near).min(top).max(0.9 * bot)); }
+    let (cuts, b0, bl) = sectors(&mut r, &heights);
+    let prof = if bore { vec![(ax(bot), bot, 0.), (out, bot, 0.), (out, top, 0.), (ax(top), top, 0.)] } else { vec![(0., bot, 0.), (ax(bot), bot, 0.), (ax(top), top, 0.), (0., top, 0.)] };
+    let mut a = sector(&prof, 0., 2. * PI);
+    for &(from, by, y) in &cuts {
+        if y < top { a = less(&a, &sector(&[(0., y, 0.), (9., y, 0.), (9., 2., 0.), (0., 2., 0.)], from, by)); }
+    }
+    let area = |y: f64| if bore { (out * out - ax(y).max(arc.x(y)).powi(2)) / 2. } else { ax(y).min(arc.x(y)).powi(2) / 2. };
+    let both = cuts.iter().map(|&(from, by, y)| common(b0, bl, from, by) * quad(area, 0., y.min(h))).sum();
+    let cs: Vec<String> = cuts.iter().map(|c| format!("{:.2}+{:.2}@{:.1e}", c.0, c.1, c.2)).collect();
+    let slack = if short < 1. { 1e-8 * (1. + arc.r) } else { 1e-6 };
+    Pose { slack, what: format!("cones {seed}{} s{s} bot{bot:.1e} top{top:.1e} h{h:.1e} dc{dc:.0e} d{d:.0e} B{b0}+{bl:.2} A[{}]", if bore { " bore" } else { "" }, cs.join(" ")), a, b: sector(&b, b0, bl), both }
+}
 /// A plate whose flat top stands on the rim, and a ring beside it whose torus leaves the
 /// rim down or up; the plate runs on past the rim in some sectors.
 fn plate(seed: u64) -> Pose {
@@ -224,7 +270,7 @@ fn main() {
     FORWARD.set(true).unwrap();
     let ahead = matches!(topo::intersect(&sector(&bar, 0., 1.), &sector(&bar, 0.4, 0.5), t()), Ok(BooleanResult::Body(_)));
     assert!(ahead, "a part turn goes the way a rotation does");
-    let make = |seed| match args[1].as_str() { "plate" => plate(seed), "short" => wall(seed, true, false), "cone" => wall(seed, false, true), _ => wall(seed, false, false) };
+    let make = |seed| match args[1].as_str() { "plate" => plate(seed), "short" => wall(seed, true, false), "cone" => wall(seed, false, true), "cones" => cones(seed), _ => wall(seed, false, false) };
     let next = AtomicUsize::new(0);
     let secs = std::env::var("SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(45);
     let begun = std::time::Instant::now();

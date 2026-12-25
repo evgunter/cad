@@ -1,0 +1,82 @@
+diff --git a/crates/topo/src/boolean/mod.rs b/crates/topo/src/boolean/mod.rs
+index a95cdc69498..71002f72370 100644
+--- a/crates/topo/src/boolean/mod.rs
++++ b/crates/topo/src/boolean/mod.rs
+@@ -11242,7 +11242,7 @@ fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
+ ) -> Result<bool, BooleanError> {
+     use geom::SurfaceKind::{Cone, Sphere};
+     if matches!((a.kind(), b.kind()), (Cone, Sphere) | (Sphere, Cone)) {
+-        return Ok(true);
++        return Ok(!crate::mutant("nocone"));
+     }
+     Ok(matches!(coaxial_circle((a, b), meet, band)?, Ok(Some(_))))
+ }
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 25eee947910..4d930dbe912 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -3131,9 +3131,17 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     let curve = certified(x.proven_edge(edge_key))?;
+     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+     let rims = covering_parents(x, x_is, edge, face, declared).filter_map(|(f, cover)| {
+-        let super::CoverSide::Off(side) = cover else {
+-            return None;
++        let side = match cover {
++            super::CoverSide::Off(side) => side,
++            _ if crate::mutant("unread-answers") => Sign::Zero,
++            _ => return None,
+         };
++        if crate::mutant("face-reduce") && Some(f) != x.face_of_half_edge(edge.he_plus) {
++            return None;
++        }
++        if crate::mutant("last-reduce") && Some(f) != x.face_of_half_edge(edge.he_minus) {
++            return None;
++        }
+         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
+         Some((rim.circle(), side))
+     });
+@@ -3150,7 +3158,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
+     let side = match climb_agreeing(
+         rims,
+         clear_of,
+-        |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),
++        |one, other| crate::mutant("agree") || matches!((one, other), (Ok(one), Ok(other)) if one == other),
+     ) {
+         Ok(Climb::Answered { answer, .. }) => answer?,
+         Ok(Climb::Passed | Climb::Undecided(())) => return Ok(None),
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index 8be30aaca15..af9cf2288e4 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -306,7 +306,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
+                     .filter_map(|half| body.face_of_half_edge(half))
+                     .collect();
+             let glued: Vec<_> = partners
+-                .map(|partners| own.into_iter().map(partners).collect())
++                .map(|partners| own.into_iter().skip(usize::from(crate::mutant("last-sectors"))).take(if crate::mutant("face-sectors") { 1 } else { 2 }).map(partners).collect())
+                 .unwrap_or_default();
+             let faces: std::collections::BTreeSet<FaceKey> = glued
+                 .iter()
+@@ -4011,7 +4011,7 @@ fn leaves_a_rim<T: geom_brep::ScalarLanes>(
+     match climb_agreeing(
+         rims,
+         |beside| leaves_the_rim(s, which, other, (beside.rim, beside.side), band),
+-        |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),
++        |one, other| crate::mutant("agree") || matches!((one, other), (Ok(one), Ok(other)) if one == other),
+     ) {
+         Ok(Climb::Answered { answer, .. }) => answer.map(Some),
+         Ok(Climb::Passed | Climb::Undecided(())) => Ok(None),
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index d403f155177..38a758ce9ab 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2196,3 +2196,9 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Whether the review's mutant `name` is on (`MUT`).
++pub(crate) fn mutant(name: &str) -> bool {
++    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("MUT").ok()).as_deref() == Some(name)
++}

@@ -21,3 +21,13 @@ Wired into no cargo target. Copy `one_circle.rs` and `rim_rows.rs` to
 **A kernel fault for a legal input**: `plate` 113, `aUb`.
 **Strips thinner than the zero** (`UnpairedLooseEnds`): `wall` 57, 131, 493, 542, 628,
 20049, 20502, 20566, 20574; `short` 20112; `plate` 106.
+
+## The fix pass, at 25f21ecd41
+
+- Family `cones`: any cone (lean 0.01 to 30, both ways, solid or a bore) and its sphere,
+  walls tall, short or down to the apex, the sphere off by a share of the zero.
+- `mutants-of-the-fix-pass.patch`: `unread-answers`, `face-reduce`, `last-reduce`,
+  `face-sectors`, `last-sectors`, `agree` (the first answer taken), `nocone`.
+- `ClassificationInvariant`, "single-on-edge crossing without a flanking record", in a
+  union: `cones` 4, 203, 286, 557, 769. All flush, with a step in band past the rim.
+- Every ∖ and ∩ of a ball on a cone refuses `FallbackExtentUnsupported` at best (`cone` 106).
