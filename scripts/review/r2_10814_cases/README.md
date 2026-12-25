@@ -70,3 +70,8 @@ run the rows under each.
   few ε long. `second_look.py` asks again about each reading that `cmp` counts
   wrong, on circles that stop short of what is no part of the corner.
 - `boxes.py`: `K` lines for `R2_BOX`.
+
+**At `9e9046a68`** (this branch's tip is the probes on it): the four rows of
+`review_10814_r2_order` and `a_kiss_beside_a_corner_of_sixty_degrees_shares_nothing`
+are red at ε 1e-9, 1e-6 and 1.37e-12, and
+`faces_that_abut_within_a_touchs_arc_share_nothing` is green.

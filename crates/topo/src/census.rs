@@ -27750,6 +27750,10 @@ pub(crate) mod arc_interiors {
 
     #[cfg(test)]
     mod arc_end_rows;
+    #[cfg(test)]
+    pub(crate) mod review_10814_r2_probe;
+    #[cfg(test)]
+    mod review_10814_r2_rows;
 
     /// The frame: a centre off the origin, the plane's normal and `u`
     /// off the axes, and `v = normal × u`.
