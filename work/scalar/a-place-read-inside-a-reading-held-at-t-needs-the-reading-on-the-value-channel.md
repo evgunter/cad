@@ -35,3 +35,17 @@ cell corner), `chart_region.rs` `interior_witness` (a place read at
 `T`), `pcurves_rings.rs` `Ring::side` (a chart window's half-width).
 Each reader still answers for the place condition: the decision's
 sign must not depend on which place was chosen.
+
+**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Done in `topo`:
+
+- `pcurves_rings.rs`: the ring reader (`Outer`, its pieces, the arms and
+  the reference point) reads at `T::Value` over the lift's images, and
+  whole periods leave it. The window's half height is a place
+  (`window_half`).
+- `chart_region.rs` `interior_witness` is bounded as its one caller is
+  (`CertifiedBounds`, which no dual meets), and stage 2's points are
+  places (`witness_place`).
+
+Left: `pair_section/ruling.rs` `Cell::new` (2) and `sweep`'s
+`blend/reach.rs` (3), which wait for PR 10797 and PR 10835, open on the
+same lines.
