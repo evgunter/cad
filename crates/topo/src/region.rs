@@ -549,11 +549,12 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     Some(square),
                     CrossWhy::Method {
                         fault:
-                            why @ (MeetFault::Escalated(_)
+                            MeetFault::Escalated(_)
                             | MeetFault::Touch(_)
-                            | MeetFault::Unsettled(Unsettled::Tangency | Unsettled::Crease)),
+                            | MeetFault::Unsettled(Unsettled::Tangency | Unsettled::Crease),
                         ..
-                    },
+                    }
+                    | CrossWhy::End { .. },
                 ) => {
                     let (y, reach) = window_middle(edge, w.window);
                     let mid = geom::mid_param(w.window.0, w.window.1);
@@ -564,10 +565,12 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     if !off_leg(at.0, at.1) {
                         let fault = match on_leg(square.section(), y, Some(reach)) {
                             Ok(false) => return Ok(true),
-                            Ok(true) => match why {
-                                MeetFault::Escalated(diag) | MeetFault::Touch(diag) => {
-                                    in_band(diag)
-                                }
+                            Ok(true) => match w.why {
+                                CrossWhy::End { diag, .. }
+                                | CrossWhy::Method {
+                                    fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
+                                    ..
+                                } => in_band(diag),
                                 _ => RayFault::Graze,
                             },
                             Err(fault) => fault,
