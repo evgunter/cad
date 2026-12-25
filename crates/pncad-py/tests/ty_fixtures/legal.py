@@ -1067,7 +1067,7 @@ except EditError as edit_refusal:
 
 # The one refusal on this surface whose discriminant is a SEQUENCE.
 # `findings` is a list, its length is `failure_count`, and each entry's
-# `variant` is a plain `str` while its five payload words are optional
+# `variant` is a plain `str` while its payload words are optional
 # — the shape a caller reads without narrowing on `variant` first.
 try:
     gathered.validate_pseudomanifold()
@@ -1079,6 +1079,7 @@ except ValidationError as validation_refusal:
     which_arm_failed: str = first_finding.variant
     about: str | None = first_finding.subject_kind
     carrier: str | None = first_finding.entity_kind
+    undecided_pair: tuple[str, str] | None = first_finding.pair_kinds
     coincidence: str | None = first_finding.contact_kind
     unwitnessed: str | None = first_finding.stale_kind
     where_the_ring_meets: str | None = first_finding.ring_contact_kind

@@ -36,3 +36,7 @@ this pose.
 The mark's text is the same set and unset, held by
 `a_certificates_text_does_not_hold_the_pins_mark`. The pose above builds; it
 has no row of its own.
+
+The slow rows that met the same panic are on
+`main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows`,
+which says which of them this mends.
