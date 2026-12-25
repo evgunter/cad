@@ -14,7 +14,7 @@ const MINOR: f64 = 0.5;
 /// The donut with a notch in its top, made by hand, and its torus face: one
 /// face whose one loop is the notch's rim, four arcs. The notch lies between
 /// the azimuths `u` and above the tube angles `v0` and `π − v0`.
-fn notched(u: (f64, f64), v0: f64, turns: [f64; 4], tol: Tol) -> (Body<f64>, FaceKey) {
+pub fn notched(u: (f64, f64), v0: f64, turns: [f64; 4], tol: Tol) -> (Body<f64>, FaceKey) {
     let v1 = PI - v0;
     let torus = Surface::Torus {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
