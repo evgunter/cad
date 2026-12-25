@@ -239,8 +239,7 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
     let (flat, face) = plane(0.0);
     let pair = ((&flat, face), (&cyl, wall));
     let straddle = MarginDiag::enclosure(5e-10, 2e-8);
-    let zero = band().zero();
-    let sliver = MarginDiag::enclosure(1.1 * zero, 1.2 * zero);
+    let sliver = MarginDiag::enclosure(1.1e-9, 1.2e-9);
     for (what, refusal, typed) in [
         (
             "an enclosure straddling the band",

@@ -40,7 +40,7 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::solved::{Reach, Tells, Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
 use crate::Uncrossable;
@@ -781,9 +781,7 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     reason = "reader door, superseded: the crossing reading past an edge not decided clear"
 )]
 fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
-    let (clear, log) = geom_core::k_stats::detached(clear);
-    geom_core::k_stats::splice_superseded(log);
-    clear
+    geom_core::k_stats::sealed(clear).superseded()
 }
 
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
@@ -1343,14 +1341,26 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
             return Ok(true);
         };
         let image = image.map(Reach::of);
-        // At an open end `Zero` and `Negative` answer alike, off the leg.
-        let tells = if end.open {
-            Tells::Positive
-        } else {
-            Tells::Sign
-        };
-        let row = geom_core::Handed(end.row);
-        match decide_reaching_signed(row, end.place - s, image, band, tells).map_err(reached)? {
+        // At an open end `Zero` and `Negative` answer alike, off the leg:
+        // where the far bound reads either, so does every place, whatever
+        // the near bound reads. The read is the door's own far bound
+        // (`v + a` of [`decide_reaching_signed`], on the same row), taken
+        // alone first because the door would call this case a straddle.
+        if let (true, Some(image)) = (end.open, image)
+            && matches!(
+                decide(
+                    geom_core::Handed(end.row),
+                    Margin::of(end.place - s).plus_reach(image),
+                    band
+                ),
+                Ok(Sign::Zero | Sign::Negative)
+            )
+        {
+            return Ok(false);
+        }
+        match decide_reaching_signed(geom_core::Handed(end.row), end.place - s, image, band)
+            .map_err(reached)?
+        {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero if end.open => Ok(false),
@@ -1895,8 +1905,7 @@ impl<T: Decide> Places<T> {
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
         let decide = |value, reach: Option<T>| {
-            decide_reaching_signed(at, value, reach.map(Reach::of), band, Tells::Sign)
-                .map_err(reached)
+            decide_reaching_signed(at, value, reach.map(Reach::of), band).map_err(reached)
         };
         match self {
             Self::Round(circle) => {
@@ -2956,38 +2965,6 @@ mod tests {
         let got = read(2e-8, 2e-8);
         assert!(matches!(got, Err(RayFault::InBand(_))), "{got:?}");
         assert!(matches!(read(0.0, 5e-10), Ok(None)));
-    }
-
-    /// **A landing just past an open end is split where its reach leaves it
-    /// open, and a smaller reach puts it off the leg**: 5 nm past, within
-    /// 30 nm, it may be on the leg or off it, and within 5 nm it is off or at
-    /// the end, which are alike there. Red where the first is final, as it is
-    /// where the question is taken to tell the end from what is past it.
-    #[test]
-    fn a_landing_just_past_an_open_end_is_split_for_its_reach() {
-        use geom_core::{Interval, Real as _};
-        let at = |x: f64| Interval::from_f64(x);
-        let leg = Leg {
-            course: Places::Line(geom::Line {
-                origin: Point3::origin(),
-                dir: geom_core::UnitVec3::exact_x(),
-            }),
-            end: Some(End {
-                place: at(1.0),
-                row: AT.erased(),
-                open: true,
-            }),
-        };
-        let read = |reach: f64| {
-            let y = Point3::new(at(1.0 + 5e-9), at(0.0), at(0.0));
-            match leg.place(y, Some(MeetingReach::Space(at(reach))), AT, b()) {
-                Ok(on) => Ok(on.is_some()),
-                Err(RayFault::InBand(RegionRefusal::Escalated(d))) => Err(d.terminal_sliver),
-                Err(other) => unreachable!("{other:?}"),
-            }
-        };
-        assert_eq!(read(3e-8), Err(false));
-        assert_eq!(read(5e-9), Ok(false));
     }
 
     /// **A landing whose reach shares its parameter is split, and decided

@@ -53,7 +53,7 @@ use std::borrow::Cow;
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{Pick, decide, decide_positive, steer};
-use geom_core::solved::{Reach, Tells, Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -201,7 +201,7 @@ impl<T: Decide> Section<T> {
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
-        let decide = |value| decide_reaching_signed(row, value, reach, band, Tells::Sign);
+        let decide = |value| decide_reaching_signed(row, value, reach, band);
         match *self {
             Self::Whole => Ok(Sign::Positive),
             // Read at the root alone. The leg's two roots are each other's
@@ -215,7 +215,7 @@ impl<T: Decide> Section<T> {
             } => {
                 let off = |c: Point3<T>| ((y - c).norm() - radius).abs();
                 let nearer = off(mirror) - off(centre);
-                decide_reaching_signed(row, nearer, None, band, Tells::Sign)
+                decide_reaching_signed(row, nearer, None, band)
             }
             Self::Oval { foot, side } => decide((y - foot).dot(side)),
             Self::HalfPlane { .. } | Self::TubeSide { .. } | Self::Nappe { .. } => {
@@ -1318,7 +1318,7 @@ impl<T: Decide> SurfaceCurve<T> {
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
-        let decide = |value| decide_reaching_signed(row, value, reach, band, Tells::Sign);
+        let decide = |value| decide_reaching_signed(row, value, reach, band);
         let (x, yy, h) = self.chart.frame().local(y);
         let (toward, opening) = match section {
             Section::HalfPlane { toward, opening } => (toward, opening),

@@ -2354,6 +2354,8 @@ impl Drafts {
             },
             ToolKind::Part => "Part",
             ToolKind::Assertion => "Assertion",
+            // A match written on a loft there is creates no node.
+            ToolKind::Loft if tools.edited_node().is_some() => return None,
             ToolKind::Loft => "Loft",
             ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
@@ -3276,6 +3278,9 @@ pub(crate) struct TraceShown {
 pub(crate) enum CommitFault {
     /// A pick the commit needs is not held, or not read yet.
     Seat(SeatError),
+    /// The match is not stated, or not one the loft builds by: what is
+    /// still asked for, the match row saying the rest.
+    Unmatched(String),
     /// The measure chosen is not taken over what the seats hold, or not
     /// known to be yet.
     Unmeasured(crate::combine::Unmeasured),
@@ -3306,7 +3311,11 @@ impl CommitFault {
     /// click would be refused over is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) | Self::Unmeasured(_) | Self::Unentered { .. } | Self::Refused(_) => true,
+            Self::Seat(_)
+            | Self::Unmatched(_)
+            | Self::Unmeasured(_)
+            | Self::Unentered { .. }
+            | Self::Refused(_) => true,
             Self::Dimension(_) | Self::Program(_) | Self::Traced(_) | Self::Spacing(_) => false,
         }
     }
@@ -3362,6 +3371,7 @@ impl std::fmt::Display for CommitFault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Seat(error) => error.fmt(f),
+            Self::Unmatched(why) => f.write_str(why),
             Self::Unmeasured(why) => why.fmt(f),
             Self::Unentered { field, text } => f.write_str(&unentered(field, text)),
             Self::Dimension(error) => error.fmt(f),
