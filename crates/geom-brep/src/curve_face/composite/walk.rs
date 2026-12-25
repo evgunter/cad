@@ -800,11 +800,9 @@ fn read<T: crate::ScalarLanes>(
         owned
     };
     let mut walked = settle(net, shadow, band, meetings, &off);
-    walked.windows.extend(
-        windows
-            .into_iter()
-            .map(|(window, refusal)| (window, owned(window, refusal).into())),
-    );
+    for (window, refusal) in windows {
+        walked.push_window((window, owned(window, refusal).into()));
+    }
     Ok(walked)
 }
 
@@ -2153,7 +2151,7 @@ fn settle<T: Decide>(
             }
             Meeting::Touch(t, run, refusal) => (t, run, Err(refusal)),
             Meeting::Stretch(window, refusal) => {
-                walked.windows.push((window, refusal.into()));
+                walked.push_window((window, refusal.into()));
                 continue;
             }
             Meeting::Past => continue,
@@ -2185,13 +2183,13 @@ fn settle<T: Decide>(
                 };
             // An end's meeting at a crease is refused over its run; no row
             // reaches that case, which review PR 9249's census never did.
-            walked.windows.push((held, refusal.into()));
+            walked.push_window((held, refusal.into()));
             continue 'meetings;
         }
         let (bracket, end) = match proposal {
             Ok(found) => found,
             Err(refusal) => {
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
                 continue;
             }
         };
@@ -2202,17 +2200,17 @@ fn settle<T: Decide>(
                 let refusal = CompositeRefusal::from(Unsettled::Meter {
                     row: CompositeRead::RootOn.erased(),
                 });
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
             }
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
             (Err(diag), Some(end)) => {
                 let refusal = CompositeRefusal::EndInGap(end, diag.erased());
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
             }
             (Err(diag), None) => {
                 let refusal = CompositeRefusal::Escalated(diag.erased());
-                walked.windows.push((held, refusal.into()));
+                walked.push_window((held, refusal.into()));
             }
         }
     }

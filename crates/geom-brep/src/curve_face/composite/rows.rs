@@ -863,7 +863,7 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
     );
     let every = place(&span, &[a, b], &[along(a), along(b)], &apart, band());
     assert!(
-        every.meetings.is_empty() && matches!(every.refused[..], [(_, PlaceWhy::Reach)]),
+        every.meetings.is_empty() && matches!(every.refused[..], [(_, PlaceWhy::Reach, _)]),
         "within each other's reach: {:?} {:?}",
         every.meetings,
         every.refused
@@ -873,7 +873,7 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
     let (a, b) = (0.4, 0.4 + 1.5e-6);
     let both = place(&span, &[a, b], &[along(a), along(b)], &apart, band());
     assert!(
-        both.meetings.is_empty() && matches!(both.refused[..], [(_, PlaceWhy::Reach)]),
+        both.meetings.is_empty() && matches!(both.refused[..], [(_, PlaceWhy::Reach, _)]),
         "within both reaches together: {:?} {:?}",
         both.meetings,
         both.refused

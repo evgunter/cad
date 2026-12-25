@@ -96,8 +96,8 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     };
     let every = match (at(&every), every.refused.first()) {
         (Some(at), None) => Ok(at),
-        (None, Some((_, PlaceWhy::Reach))) => Err("reach".to_owned()),
-        (None, Some((_, PlaceWhy::End(gap)))) => Err(format!("{:?}", gap.diag().predicate)),
+        (None, Some((_, PlaceWhy::Reach, _))) => Err("reach".to_owned()),
+        (None, Some((_, PlaceWhy::End(gap), _))) => Err(format!("{:?}", gap.diag().predicate)),
         // The walk proposed nothing: its window is the refusal.
         (None, None) if walked.roots.is_empty() => Err(format!("{:?}", walked.windows)),
         (at, refused) => panic!("one root, placed or refused: {at:?} {refused:?}"),
@@ -373,7 +373,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         band(),
     );
     assert!(
-        near.meetings.is_empty() && matches!(near.refused[..], [(_, PlaceWhy::Reach)]),
+        near.meetings.is_empty() && matches!(near.refused[..], [(_, PlaceWhy::Reach, _)]),
         "two candidates within each other's reach are a window"
     );
     let far = place(
@@ -467,8 +467,8 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         placed
             .refused
             .iter()
-            .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
-            || walked.windows.iter().any(|(_, of)| matches!(
+            .any(|(_, why, _)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
+            || walked.windows.iter().any(|(_, of, _)| matches!(
                 of,
                 WindowOf::Stretch(
                     MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency)

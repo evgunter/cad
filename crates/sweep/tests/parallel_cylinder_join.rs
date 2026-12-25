@@ -247,10 +247,11 @@ fn the_walls_join_along_their_carried_rulings() {
         for (op, got, _) in pose.runs() {
             let what = format!("{} | {op}", pose.label);
             let out = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
-            let Some(body) = out.body() else {
-                continue;
-            };
-            let body = &body.body;
+            // Neither rod holds the other, so no op here is empty.
+            let body = &out
+                .body()
+                .unwrap_or_else(|| panic!("{what}: a body, not empty"))
+                .body;
             let mut rulings = 0;
             for (_, e) in body.edges() {
                 let Some(c) = body.get_curve_geom(e.curve).and_then(|g| g.certified()) else {

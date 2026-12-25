@@ -3908,7 +3908,7 @@ fn pad_and_reach(
 ///
 /// A desync where no piece holds the witness, though the pieces tile
 /// the span; [`CarryRefusal::TubeUnread`] where every piece holding it
-/// reads some box unread.
+/// reads some box unread or has none.
 fn witness_reach(
     witness: Point3<geom_core::Interval>,
     holding: &[&[crate::ssi::enclose::Box3]],
@@ -3920,14 +3920,14 @@ fn witness_reach(
     };
     let reach = holding
         .iter()
+        .filter(|boxes| !boxes.is_empty())
         .map(|boxes| {
             boxes
                 .iter()
                 .map(|&b| farthest(b, witness))
-                .fold(
-                    0.0f64,
-                    |acc, r| if r.is_finite() { acc.max(r) } else { f64::NAN },
-                )
+                // `f64::max` drops a NaN, so an unread box reads infinite.
+                .map(|r| if r.is_finite() { r } else { f64::INFINITY })
+                .fold(0.0f64, f64::max)
         })
         .filter(|r| r.is_finite())
         .fold(f64::INFINITY, f64::min);

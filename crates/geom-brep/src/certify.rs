@@ -5761,7 +5761,8 @@ fn gap_orientation<T: Decide>(
         crate::implicit::implicit_gradient(surf2, p),
     );
     let arm = crate::folded_lever(surf1, surf2, p, extent);
-    if let Some(margin) = named_by_parallelism(crate::tangent::normal_sine(g1, g2), arm, band) {
+    let parallel = crate::tangent::folded_parallelism(crate::tangent::normal_sine(g1, g2), arm);
+    if let Some(margin) = named_by_parallelism(parallel, band) {
         geom_core::k_stats::splice_superseded(orientation);
         return Err(CertifyError::ResidualExceeded {
             check: CertCheck::TangentParallel,
@@ -5777,20 +5778,8 @@ fn gap_orientation<T: Decide>(
     })
 }
 
-/// **The parallelism defect at the folded lever arm**: `sin θ` metered
-/// over [`crate::folded_lever_arm`], the length the normals' angle is
-/// consumed over where no lever `1/κ_rel` exists. One spelling for its
-/// three readers: the certificate's two refusal namings
-/// ([`named_by_parallelism`]) and the declared-contact verifier's
-/// first-order fallback (`topo::boolean::contact_verify`), where it is
-/// the verdict itself.
-#[must_use]
-pub fn folded_parallelism<T: Real>(sin_theta: T, arm: geom_core::Lever<T>) -> Margin<T> {
-    Margin::levered(sin_theta, arm)
-}
-
 /// **A refusal already made, named by a definite parallelism defect**
-/// ([`folded_parallelism`], `CertifyRead::TangentNormalParallel`): the margin where
+/// (`parallel`, under `CertifyRead::TangentNormalParallel`): the margin where
 /// the defect is definite, `None` otherwise. The reading never refuses,
 /// it only names, so it runs detached and its log is spliced as
 /// superseded whatever it reads; the caller supersedes the refusal it
@@ -5799,17 +5788,9 @@ pub fn folded_parallelism<T: Real>(sin_theta: T, arm: geom_core::Lever<T>) -> Ma
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
 )]
-fn named_by_parallelism<T: Decide>(
-    sin_theta: T,
-    arm: geom_core::Lever<T>,
-    band: Band,
-) -> Option<MarginDiag> {
+fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<MarginDiag> {
     let (renamed, naming) = geom_core::k_stats::detached(|| {
-        match decide_reported(
-            CertifyRead::TangentNormalParallel,
-            folded_parallelism(sin_theta, arm),
-            band,
-        ) {
+        match decide_reported(CertifyRead::TangentNormalParallel, parallel, band) {
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
                 margin,
@@ -6377,7 +6358,9 @@ impl<'a, T: Real> ImageBound<'a, T> {
 /// has the one constructor, so it is the door the mint takes through the
 /// scalar's `AtRestPolicy::fitted_lane` too, and both certify one image
 /// alike. `outer` is the span's outer ends, `f64` structure (C6).
-fn stated_bound<T: geom_core::Certifies>(
+// bounds: lane-split — 2026-10-25, the edge door split as a BOUND (PR 5689): run_checks' own
+// reading of a stated image; the bracket read is its envelope's stored end, after the verdict
+fn stated_bound<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
     spec: &EdgeCurveSpec<T>,
     (surface, door): (&Surface<T>, StatedDoor<'_, T>),
     outer: (f64, f64),
@@ -6389,6 +6372,7 @@ fn stated_bound<T: geom_core::Certifies>(
         outer,
     };
     crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
+        .map(|found| found.certificate())
         .map_err(|e| stated_refusal(e, surface, &spec.carrier))
 }
 
@@ -6873,7 +6857,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
         let (residual, envelope) = certificate.limbs();
         max_residual = max_residual.max(residual);
-        record_limb(certified_ends(envelope).1);
+        record_limb(envelope);
     }
 
     // ---- Check 4: per-sample description residuals. ----
@@ -7038,7 +7022,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     let (so, second_order) = geom_core::k_stats::detached(|| {
                         crate::tangent_second_order(surf1, surf2, p, tau, reach, band)
                     });
-                    let (jet, arm) = (so.jet, so.arm);
+                    let jet = so.jet;
+                    let parallel =
+                        jet.parallelism(crate::SampledSeparation::of(&so.verdict), so.arm);
                     let refused = match so.verdict {
                         Ok(decided) => Refused::of(decided, band).map(Ok),
                         Err(cause) => Some(Err(cause)),
@@ -7046,15 +7032,16 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     match refused {
                         None => geom_core::k_stats::splice(second_order),
                         Some(refused) => {
-                            // No lever `1/κ_rel` exists, so the
-                            // parallelism defect is metered at the folded
-                            // arm the sagitta was read over; a DEFINITE
+                            // With no definite second order the
+                            // parallelism is metered at the folded arm the
+                            // sagitta was read over
+                            // (`TangentJet::parallelism`); a DEFINITE
                             // defect there is the refusal's cause (why
                             // `κ_rel` alone cannot tell a crossing from an
                             // osculating pair: `crate::TangentJet`). An
                             // in-band or zero reading is no more definite
                             // than the second-order one, which stands.
-                            let renamed = named_by_parallelism(jet.sin_theta, arm, band);
+                            let renamed = named_by_parallelism(parallel, band);
                             if renamed.is_some() {
                                 geom_core::k_stats::splice_superseded(second_order);
                             } else {
@@ -7088,7 +7075,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                         CertifyRead::TangentNormalParallel,
                         CertCheck::TangentParallel,
                         i,
-                        Margin::levered_inv(jet.sin_theta, jet.kappa_rel.abs()),
+                        parallel,
                         band,
                         &mut max_residual,
                     )?;
@@ -7376,7 +7363,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         for cache in [&held_a, &held_b] {
             let (on_locus, hull) = cache.certificate().limbs();
             max_residual = max_residual.max(on_locus.abs());
-            record_limb(certified_ends(hull).1);
+            record_limb(hull);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
@@ -12616,6 +12603,11 @@ mod tests {
                 end: 0,
                 half: 5.06e-5,
                 node: crate::ssi::CubeNode::Crossing,
+            },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::CrossingUnread,
             },
         ] {
             let analytic = CertifyError::AnalyticRung3(AnalyticRung3Refusal::TubeNotOneArc {

@@ -48,11 +48,9 @@
 //! `[simple.conditioned]`). The rule: every margin is posed
 //! well-conditioned where its sign is decided, and at `f64` is then read
 //! as if exact; a predicate does not charge, pad or estimate its own
-//! rounding. The sites outside geom-core that still do are each a listed
-//! exception, `scripts/gates/bare-rounding-sites.tsv`, which
-//! `scripts/gates/bare-rounding-allowlist.sh` counts and which only
-//! shrinks, every production row scheduled for its re-posing by a work
-//! row. The one
+//! rounding. The production sites outside geom-core that still do each
+//! carry a `// bare-rounding:` marker with a class and a reason, which
+//! `scripts/gates/bare-rounding-allowlist.sh` requires. The one
 //! statement about rounding is the run's admission rule
 //! ([`crate::tolerance::admissible`]): a run is admitted only where the
 //! headroom `(K − 1)·ε` covers the rounding of a short, division-free
@@ -1350,7 +1348,7 @@ pub struct HullBound(());
 mod arm_ends;
 pub use arm_ends::ArmEnds;
 mod held;
-pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms};
+pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
@@ -1485,8 +1483,8 @@ fn seen(read: &Result<Decided, Indeterminate>) -> MarginDiag {
 }
 
 /// **The mark of a margin whose reading is an upper bound on a magnitude**
-/// ([`Margin::upper_bound`]), held in `T`: its two ends are zero and the
-/// reading.
+/// ([`Margin::upper_bound`]), computed as a [`Held`] number: its two ends
+/// are zero and the reading.
 #[derive(Debug, Clone, Copy)]
 pub struct UpperBound(());
 
@@ -1653,8 +1651,9 @@ impl<T: Decide> Margin<T, UpperBound> {
 
 /// What the second parameter of a [`Margin`] read for its sign may be:
 /// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], the
-/// [`TwoEnds`] of a bounded quantity, an [`UpperBound`], or the terms of
-/// one made from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`]).
+/// [`TwoEnds`] of a bounded quantity, or the terms of a margin made from
+/// [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`], [`UpperBound`],
+/// [`HeldLowerBound`]).
 /// Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
@@ -2004,24 +2003,6 @@ impl<T: crate::real::Real> Margin<T> {
         Margin {
             reading: self.reading,
             terms: TwoEnds(EndTerm::Less { lo, hi }),
-        }
-    }
-
-    /// **This margin, whose reading is an upper bound on a magnitude**:
-    /// [`Margin::at_most`] of a bound held in `T`. A `Zero` that the scalar
-    /// proves of the reading is kept, and a reading past the band is
-    /// undecided between zero and it.
-    ///
-    /// Where the distance can also be measured at one place, the two are
-    /// decided together ([`crate::k_stats::decide_measured`]).
-    ///
-    /// *Not yet* DL5.2's: a bound is an `f64`, and this door is only for
-    /// check 4's envelope while it is formed in `T`
-    /// (`work/scalar/projected-hull-bounds-are-operands-of-t-arithmetic.md`).
-    pub fn upper_bound(self) -> Margin<T, UpperBound> {
-        Margin {
-            reading: self.reading,
-            terms: UpperBound(()),
         }
     }
 
@@ -3370,6 +3351,13 @@ impl MarginDiag {
     pub(crate) fn hull(self, other: Self) -> Option<Self> {
         let ((lo0, hi0), (lo1, hi1)) = (self.ends()?, other.ends()?);
         Some(Self::enclosure(lo0.min(lo1), hi0.max(hi1)))
+    }
+
+    /// **The ends of a number that this reading is a lower bound on**: from
+    /// the reading's lower end up without end, poisoned where it was.
+    pub(crate) fn open_above(self) -> Self {
+        self.hull(Self::value(f64::INFINITY))
+            .unwrap_or(Self::INVALID)
     }
 
     /// Whether `sign` is a verdict classification can have reached on this
