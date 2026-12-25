@@ -132,6 +132,17 @@ fn cone() -> (Body<f64>, f64) {
     (body, PI / 3.0)
 }
 
+/// The drum about `y` of radius 1, from `y = 0` to `y = 2`.
+fn drum() -> (Body<f64>, f64) {
+    let p = |x, y| (Point2::new(x, y), 0.0);
+    let body = revolved_about_y(
+        vec![p(0.0, 0.0), p(1.0, 0.0), p(1.0, 2.0), p(0.0, 2.0)],
+        Revolution::Full,
+        tol(),
+    );
+    (body, 2.0 * PI)
+}
+
 /// The torus about `y` of centre radius 2 and tube radius 1/2.
 fn torus() -> (Body<f64>, f64) {
     let body = revolved_about_y(
@@ -200,7 +211,7 @@ fn a_ball_poled_or_cut_aslant_unites_again() {
 
 /// **A half's difference and meet with the other**, where a pole of each
 /// half stands off the rim and tells its shell: the ball poled on the
-/// cut's axis, and the cone and the torus cut square to theirs or, the
+/// cut's axis, the drum cut across, and the cone and the torus cut square to theirs or, the
 /// torus, through it.
 #[test]
 fn halves_that_stand_off_the_rim_share_nothing() {
@@ -209,6 +220,13 @@ fn halves_that_stand_off_the_rim_share_nothing() {
         ("the ball poled on x", ball(X), beyond_x(0.3), cap(0.3)),
         ("the cone low", cone(), above_y(0.3), tip(0.3)),
         ("the cone near its apex", cone(), above_y(0.9), tip(0.9)),
+        ("the drum across", drum(), above_y(0.7), 1.3 * PI),
+        (
+            "the drum aslant",
+            drum(),
+            placed(&above_y(0.0), (Z, 0.3), Vec3::new(0.0, 1.0, 0.0)),
+            PI,
+        ),
         (
             "the torus across its hole",
             torus(),
@@ -231,7 +249,7 @@ fn halves_that_stand_off_the_rim_share_nothing() {
 /// The ball's halves whose shells every vertex and edge of the other's
 /// touches: the difference and the meet refuse as a shell the other's
 /// boundary coincides with, never a wrong body
-/// (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+/// (`work/sectarms/a-balls-two-halves-refuse-their-difference-and-their-meet.md`).
 #[test]
 fn halves_with_the_rim_alone_refuse_their_difference_typed() {
     let pose = "the ball poled on y, cut at x = 0.3";
@@ -335,13 +353,10 @@ fn wedge(x: f64, y: f64) -> Body<f64> {
 /// built, and the union says so, naming the face's kind.
 #[test]
 fn a_wedge_driven_into_a_cylinder_refuses_its_ring_typed() {
-    let p = |x, y| (Point2::new(x, y), 0.0);
-    let body = revolved_about_y(
-        vec![p(0.0, 0.0), p(1.0, 0.0), p(1.0, 2.0), p(0.0, 2.0)],
-        Revolution::Full,
-        tol(),
+    let (whole, tool) = (
+        rest("the drum", drum().0),
+        rest("the wedge", wedge(-0.5, 1.0)),
     );
-    let (whole, tool) = (rest("the drum", body), rest("the wedge", wedge(-0.5, 1.0)));
     let near = topo::subtract(&whole, &tool, tol()).unwrap();
     let far = topo::intersect(&whole, &tool, tol()).unwrap();
     let (near, far) = (&near.body().unwrap().body, &far.body().unwrap().body);

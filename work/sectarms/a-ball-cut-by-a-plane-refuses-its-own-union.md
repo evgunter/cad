@@ -64,9 +64,9 @@ What is left has rows of its own:
 
 - the difference and the meet of two halves where a sphere face has the
   rim alone refuse `CoincidentShell`
-  (`the-uncut-shell-witness-reads-no-curved-face-interior`). A witness
+  (`a-balls-two-halves-refuse-their-difference-and-their-meet`). A witness
   inside a curved face would also retire the fallback above;
 - the ball with its own half at the negative cuts
-  (`the-planner-walks-a-closed-edge-pose-the-pierce-refuses`);
+  (`a-ball-with-its-own-half-refuses-at-the-rims-one-vertex`);
 - a cylinder's ring along an edge
   (`along-edge-ring-on-a-curved-face-has-no-join-arm`).

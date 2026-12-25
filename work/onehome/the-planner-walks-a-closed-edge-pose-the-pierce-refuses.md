@@ -49,16 +49,7 @@ or argued, and the planner given the same answer.
 
 ## The pierce's pose is reached (2026-12-25)
 
-A ball combined with a part cut from it reaches the pierce's refusal. The
-ball has radius 1, its centre at the origin and its poles on `y`. A brick
-whose face is `x = c` cuts it into a near part (the ball less the brick)
-and a far part (their intersection). At `c` = −0.4 and −0.999 the rim is one
-closed edge with one vertex, inside the whole ball's face, and these refuse
-`CurvedBooleanUnsupported { kind: Sphere }` at the strut, at ε 1e-6, 1e-9
-and 1.37e-12: the ball less its near part, the ball met with its far part,
-and the ball less its far part. At `c` = 0, 0.3 and 0.9 the rim meets the
-ball's wrap edge, and all three build.
-
-The oracle that does not read the tip is the volume: the far part is the
-cap `π h² (3 − h) / 3` with `h = 1 − c`. No row pins the refusal yet. The
-planner's side is still not reached.
+A ball combined with a half of itself reaches the pierce's refusal, with a
+closed-form volume as an oracle that does not read the tip
+(`a-ball-with-its-own-half-refuses-at-the-rims-one-vertex`). The planner's
+side is still not reached.
