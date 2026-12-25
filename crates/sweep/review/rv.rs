@@ -158,6 +158,15 @@ fn overlap(a: &dyn Fn(P2) -> f64, b: &dyn Fn(P2) -> f64, walls: &[Vec<P2>], with
 
 /// The points of the section's arc leaving vertex `i` near the origin.
 fn along(p: P2, q: P2, b: f64, from_p: bool) -> Vec<P2> {
+    if b == 0.0 {
+        let (o, e) = if from_p { (p, q) } else { (q, p) };
+        return (0..200)
+            .map(|k| {
+                let f = 10f64.powf(-9.0 * (1.0 - k as f64 / 199.0));
+                (o.0 + (e.0 - o.0) * f, o.1 + (e.1 - o.1) * f)
+            })
+            .collect();
+    }
     let a = arc(p, q, b);
     let s = if b > 0.0 { 1.0 } else { -1.0 };
     let o = if from_p { p } else { q };
@@ -339,16 +348,13 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
         // The oracle.
         let mut walls = vec![];
         let n = a.len();
-        walls.push(if a[0].2 != 0.0 {
-            along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true)
-        } else {
-            vec![]
-        });
-        walls.push(if a[n - 1].2 != 0.0 {
-            along((a[n - 1].0, a[n - 1].1), (0.0, 0.0), a[n - 1].2, false)
-        } else {
-            vec![]
-        });
+        walls.push(along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true));
+        walls.push(along(
+            (a[n - 1].0, a[n - 1].1),
+            (0.0, 0.0),
+            a[n - 1].2,
+            false,
+        ));
         let (da, db) = (|q| depth(&a, q), |q| depth(&b, q));
         let mut own = f64::MAX;
         for (i, e) in [(0usize, 1usize), (n - 1, n - 1)] {
@@ -362,7 +368,7 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
             }
         }
         let whole = overlap(&da, &db, &walls, f64::MAX);
-        let near = overlap(&da, &db, &walls, 0.98 * own);
+        let near = overlap(&da, &db, &walls, 0.98 * own.min(w1).min(w2));
         for (p, v, each) in topo::test_support::review_touches(&m, tol()) {
             let _ = p;
             if v.starts_with("Rest") {
@@ -615,7 +621,7 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
             let mut at = |q: Point3<f64>| {
                 let x = da(q).min(db(q));
                 whole = whole.max(x);
-                if (q - p).norm() < 0.9 * own {
+                if (q - p).norm() < 0.9 * own.min(w1).min(w2) {
                     near = near.max(x);
                 }
             };
@@ -791,17 +797,13 @@ fn plans(seed: u64, n: usize) {
         };
         let m0 = a.len();
         let mut walls = vec![];
-        if a[0].2 != 0.0 {
-            walls.push(along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true));
-        }
-        if a[m0 - 1].2 != 0.0 {
-            walls.push(along(
-                (a[m0 - 1].0, a[m0 - 1].1),
-                (0.0, 0.0),
-                a[m0 - 1].2,
-                false,
-            ));
-        }
+        walls.push(along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true));
+        walls.push(along(
+            (a[m0 - 1].0, a[m0 - 1].1),
+            (0.0, 0.0),
+            a[m0 - 1].2,
+            false,
+        ));
         for (p, v, each) in topo::test_support::review_touches(&m, tol()) {
             let da = |q: P2| depth(&a, q).min(p.z).min(1.0 - p.z);
             let db = |q: P2| {
@@ -824,7 +826,9 @@ fn plans(seed: u64, n: usize) {
                 }
             }
             let whole = overlap(&da, &db, &walls, f64::MAX);
-            let near = overlap(&da, &db, &walls, 0.98 * own);
+            let w = (0.0, -p.z);
+            let fill = depth(&plan, w).min(hole.as_ref().map_or(f64::MAX, |h| -depth(h, w)));
+            let near = overlap(&da, &db, &walls, 0.98 * own.min(fill));
             let wrong = if v.starts_with("Rest") {
                 rest += 1;
                 near > z
@@ -957,5 +961,61 @@ fn a_thin_plate() {
             "thin {d:e}: {:?}",
             topo::test_support::review_touches(&graft(&b, &rod), tol())
         );
+    }
+}
+
+/// A rod all but wholly inside a block, its seam in the top, turned a little
+/// off the pose whose wall is tangent to the top.
+#[test]
+fn a_rod_inside_a_block_turned_a_little() {
+    let kz = Band::linear(tol()).unwrap().escalate();
+    let rod = revolved_about_y_at(
+        corners::<f64>(&[(0.0, 0.0), (0.2, 0.0), (0.2, 1.0), (0.0, 1.0)]),
+        Revolution::Full,
+        tol(),
+    );
+    for run in [[-0.5, 1.5], [0.25, 0.75]] {
+        for off in [
+            0.0, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 3e-3, 1e-2, 3e-2, 1e-1, 0.3,
+        ] {
+            let turn = PI - off;
+            let mut said = vec![];
+            for at in [0.0f64, 1.0] {
+                let (sin, cos) = at.sin_cos();
+                let radial = Vec3::new(cos, 0.0, -sin);
+                let round = Vec3::new(-sin, 0.0, -cos);
+                let o = Point3::origin() + radial * 0.2 + Vec3::new(0.0, run[0], 0.0);
+                let up = round * f64::sin(turn) - radial * f64::cos(turn);
+                let al = Vec3::new(0.0, 1.0, 0.0);
+                let b = prism_on(
+                    sketch_from_axes(o, up.cross(al), up, tol()),
+                    corners::<f64>(&[(-1.0, -0.5), (1.0, -0.5), (1.0, 0.0), (-1.0, 0.0)]),
+                    run[1] - run[0],
+                    tol(),
+                );
+                let m = graft(&b, &rod);
+                let f = found(&m);
+                let hit = f.iter().any(|e| {
+                    matches!(
+                        e,
+                        ValidationError::TouchInterference { .. }
+                            | ValidationError::InstanceInterference { .. }
+                            | ValidationError::UnrecordedContact {
+                                contact: CensusContact::EdgeFacePierce { .. },
+                                ..
+                            }
+                    )
+                });
+                let r = topo::test_support::review_touches(&m, tol())
+                    .into_iter()
+                    .next()
+                    .map(|t| (t.1, t.2));
+                said.push((if hit { "overlap" } else { "undecided" }, r));
+            }
+            println!(
+                "run {run:?} pi - {off:e}: seam in top {:?}; off it {} (Kz {kz:e})",
+                said[0], said[1].0
+            );
+        }
     }
 }
