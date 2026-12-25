@@ -2,13 +2,15 @@
 id: continue-to-and-the-bare-leg-end-rows-retire
 kind: unit
 title: continue_to and the bare leg-end rows of line, fillet, fillet_arc and the fused Radius retire: every caller writes .tangent(), the corpus re-blesses
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
 blocked_on: []
 branch: smooth/retire-continue-to
+closed: 2026-12-25
+pr: 11049
 ---
 
 
@@ -177,3 +179,16 @@ Tier **single (FULL)**, and **dual** if the runtime-found sites turn out
 to include stored documents outside the test corpus. The deletion is
 mechanical. The risk is a site no compiler finds, and a lattice change
 that every door reads. Difficulty **L**.
+
+## As built (PR 11049)
+
+- **A stored document with a bare leg-end step loads**, and its profile
+  refuses at that step when it is evaluated: the load door does not judge
+  the order of steps (`[recipe.doors]`). Only a document that names
+  `ContinueTo` refuses as Unreadable.
+- `golden.cad` holds no such step, so it was not re-blessed.
+- **The viewer's Add step** went straight on along a path by a bare
+  `line`. It writes `continue smoothly` and a length now, as one edit.
+- `JUNCTION_TURN_LEVER` offers `.tangent().line(len)` for a straight leg,
+  and not `.tangent().line_to(p)`: in band that check reads the same
+  margin again.
