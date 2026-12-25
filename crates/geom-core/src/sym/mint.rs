@@ -90,6 +90,7 @@ const SESSION_ROOT: u128 = 0x5345_5353_494f_4e5f_524f_4f54_5f5f_5f5f;
 
 /// The word that keeps [`MintScope::owed`]'s names off every other
 /// child's.
+// work-bound: unspendable — no loop: a word in a name
 const OWED: u64 = u64::from_be_bytes(*b"owed run");
 
 /// The next thread token: a thread takes one at its first mint outside
