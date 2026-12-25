@@ -206,6 +206,17 @@ pub struct Foot<'c, T: Real> {
     t: T,
     gap: T,
     held: Held,
+    /// **What the foot says of every member of a box**: the gap of the foot
+    /// that a member keeps lies in these bounds, and that foot's place within
+    /// [`Held::reach`] along the carrier of this one's. `None` where nothing
+    /// is known of either: a search that did not settle over the box, whose
+    /// member may settle anywhere, and whatever is kept beside one. Such a
+    /// foot certifies nothing.
+    ///
+    /// The gap alone is what the kept foot reads, and says nothing of a member
+    /// that keeps another. At a scalar that is a point there is one member,
+    /// its gap is the gap, and nothing asks these.
+    own: Option<Own<T>>,
     /// The parameter was chosen, not found: the point's angle about a
     /// circle is undefined ([`Curve3::foot`]'s nearest kinds).
     chosen: bool,
@@ -235,6 +246,34 @@ impl<T: Copy> Sought<T> {
     /// candidate within the reach, or says why it need not.
     pub fn read_by<R>(self, reading: impl FnOnce(T, Option<Reach>) -> R) -> R {
         reading(self.t, self.along)
+    }
+}
+
+/// Bounds on the gap of the foot that a member of a box keeps, in metres:
+/// from `least` less `by` to `most` and `by` together.
+///
+/// They are asked only whether one gap is decided under another
+/// ([`past`]). Over expressions the `min` of two may lose that their
+/// difference is zero, and an answer lost leaves more feet stood for, never
+/// fewer.
+#[derive(Clone, Copy, Debug)]
+struct Own<T> {
+    least: T,
+    most: T,
+    /// How far a gap read at an admitted place can be from the gap at another
+    /// candidate for it: the admission's reach, since a distance to a point
+    /// moves by no more than the point does.
+    by: Option<Reach>,
+}
+
+impl<T: Real> Own<T> {
+    /// One foot's, read at `gap` and admitted within `by`.
+    const fn lone(gap: T, by: Option<Reach>) -> Self {
+        Self {
+            least: gap,
+            most: gap,
+            by,
+        }
     }
 }
 
@@ -292,13 +331,12 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// search makes (ledger row F32), for a reader holding feet found over
     /// several intervals (`geom-brep`'s site reading over its tube pieces).
     ///
-    /// **Over a box, the foot kept stands for every member's**, by its reach:
-    /// - at a tie, a member can keep either, so `self` is kept and its reach
-    ///   holds the other's place too ([`Self::covering`]);
-    /// - beside a foot whose search did not settle over the box, whichever is
-    ///   kept, a member's search can settle, at a place that nothing here
-    ///   says and nearer than its seed. The reach then bounds nothing
-    ///   ([`Self::unbounded`]).
+    /// **Over a box, the foot kept stands for every member's** ([`Self::own`]):
+    /// the one left out is dropped only where every member keeps the other,
+    /// and its place is held by the kept one's reach where a member may have
+    /// it. So it is however many feet are folded, in whichever order, and
+    /// whatever each of them stands for already; the order moves how loose the
+    /// reach is.
     ///
     /// At a scalar that is a point there is one member, and the foot kept is
     /// its own, whatever its gaps are: a tie, an unsettled search's, or no
@@ -309,57 +347,97 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 
     /// [`Self::least`], where `open` says that the box leaves open whether a
-    /// member reads `other` at all: one that does not keeps `self`, so the two
-    /// stand for each other however their gaps compare.
+    /// member reads `other` at all: one that does not keeps what `self` stands
+    /// for, however the gaps compare.
     fn nearer(self, other: Self, open: bool) -> Self {
         let pick = steer(FootRead::Nearer, Margin::of(self.gap - other.gap), "F32");
         let (kept, left) = match pick {
             Pick::Positive => (other, self),
             Pick::Negative | Pick::Tie => (self, other),
         };
-        if matches!(T::WITNESS, geom_core::Witness::Inexact) {
+        if one_member::<T>() {
             return kept;
         }
-        if matches!(left.held, Held::Seed(_)) {
-            return kept.unbounded();
+        let (Some(first), Some(second)) = (self.own, other.own) else {
+            return kept.unknown();
+        };
+        let dropped = |by: Own<T>, own: Own<T>| {
+            past(own.least - by.most, 0.0, Reach::both(own.by, by.by)) == Pick::Positive
+        };
+        if !open
+            && kept
+                .own
+                .zip(left.own)
+                .is_some_and(|(by, own)| dropped(by, own))
+        {
+            return kept;
         }
-        if open || pick == Pick::Tie {
-            return kept.covering(&left);
-        }
-        kept
-    }
-
-    /// This foot with a reach that bounds nothing, for one that stands beside
-    /// a place not known: no gap is read zero at it.
-    fn unbounded(self) -> Self {
-        match self.held {
-            Held::Seed(_) => self,
-            Held::Model | Held::End(_) | Held::Admitted(_) => Self {
-                held: Held::Admitted(Some(Reach::metres(f64::INFINITY))),
-                ..self
+        kept.covering(
+            &left,
+            Own {
+                least: first.least.min(second.least),
+                most: if open {
+                    first.most
+                } else {
+                    first.most.min(second.most)
+                },
+                by: Reach::larger_of(first.by, second.by),
             },
+        )
+    }
+
+    /// This foot where nothing is known of a member's ([`Self::own`]): its
+    /// reach bounds nothing, so no gap is read zero at it.
+    fn unknown(self) -> Self {
+        Self {
+            held: match self.held {
+                Held::Seed(why) => Held::Seed(why),
+                Held::Model | Held::End(_) | Held::Admitted(_) => {
+                    Held::Admitted(Some(Reach::metres(f64::INFINITY)))
+                }
+            },
+            own: None,
+            ..self
         }
     }
 
-    /// **This foot, standing for `other` as well**: a member's foot is one of
-    /// the two, so it lies within this one's reach, or within the way along the
-    /// carrier to the other and the other's reach, and the reach becomes the
-    /// larger. Over a chain of ties it folds: every foot taken in lies within
-    /// the last reach, whichever was compared first, and the order moves only
-    /// how loose that is.
+    /// **This foot, standing for `other` as well**, a member's gap within
+    /// `own`: a member's place lies within this one's reach, or within the way
+    /// along the carrier to the other and the other's reach, and the reach
+    /// becomes the larger.
     ///
     /// The way is the carrier's greatest speed over the parameters' distance.
     /// Where the carrier closes there are two ways and the shorter bound is
     /// taken: it closes by its period, or, a clamped spline, by its two ends
-    /// where they are stated as one point. Two feet at one stated parameter
-    /// are one foot, and nothing grows; two that a box does not state as one
-    /// grow by a bound on the way between them, however short. A foot that
-    /// nothing admitted certifies nothing at either place.
-    fn covering(self, other: &Self) -> Self {
-        let apart = (self.t - other.t).abs();
-        if apart.point_value() == Some(0.0) || matches!(self.held, Held::Seed(_)) {
-            return self;
+    /// where they are stated as one point. Between two feet at one stated
+    /// parameter there is none; two that a box does not state as one grow by a
+    /// bound on the way between them, however short. A foot that nothing
+    /// admitted has no reach to hold another place by.
+    fn covering(self, other: &Self, own: Own<T>) -> Self {
+        if matches!(self.held, Held::Seed(_)) {
+            return self.unknown();
         }
+        let apart = (self.t - other.t).abs();
+        let reach = if apart.point_value() == Some(0.0) {
+            Reach::larger_of(self.held.reach(), other.held.reach())
+        } else {
+            let way = self.way(apart);
+            let there = other.held.reach().map_or(way, |reach| way.plus(reach));
+            Reach::larger_of(self.held.reach(), Some(there))
+        };
+        Self {
+            held: match (self.held, reach) {
+                (held, None) => held,
+                (_, reach) => Held::Admitted(reach),
+            },
+            own: Some(own),
+            ..self
+        }
+    }
+
+    /// A bound on the way along the carrier over `apart` of its parameter
+    /// ([`Self::covering`]).
+    fn way(&self, apart: T) -> Reach {
         let turn = self.carrier.period().map_or_else(
             || {
                 let (a, b) = self.carrier.domain();
@@ -370,15 +448,31 @@ impl<'c, T: Decide> Foot<'c, T> {
         );
         let speed = crate::carrier_speed::speed_sup(self.carrier).get();
         let along = |apart: T| Reach::of(speed * apart);
-        let way = turn.map_or_else(
+        turn.map_or_else(
             || along(apart),
             |turn| along(apart).either(along((turn - apart).abs())),
-        );
-        let there = other.held.reach().map_or(way, |reach| way.plus(reach));
-        let reach = self.held.reach().map_or(there, |own| own.larger(there));
-        Self {
-            held: Held::Admitted(Some(reach)),
-            ..self
+        )
+    }
+
+    /// **Whether the gap `at` is past a member's own by more than the band's
+    /// zero**, `by` how far `at` may be from the member's: `Positive` at every
+    /// member, `Negative` at none, `Tie` where the box leaves it open. Where
+    /// nothing is known of a member's gap, and at a scalar that is a point,
+    /// this foot's own gap is asked.
+    fn passed_by(&self, at: T, by: Option<Reach>, band: Band) -> Pick {
+        let zero = band.zero();
+        match self.own {
+            Some(own) if !one_member::<T>() => {
+                let by = Reach::both(own.by, by);
+                match past(at - own.most, zero, by) {
+                    Pick::Positive => Pick::Positive,
+                    Pick::Negative | Pick::Tie => match past(own.least - at, -zero, by) {
+                        Pick::Positive => Pick::Negative,
+                        Pick::Negative | Pick::Tie => Pick::Tie,
+                    },
+                }
+            }
+            Some(_) | None => past(at - self.gap, zero, None),
         }
     }
 
@@ -1165,7 +1259,7 @@ impl<T: Decide> Curve3<T> {
     /// move, though the other end be nearer
     /// (`rows::a_foot_over_an_interval_is_no_farther_than_its_ends`); an
     /// end that is not decided farther than the foot in hand by the band's
-    /// zero ([`farther`]) is settled from, held, so a nearer stationary
+    /// zero ([`Foot::passed_by`]) is settled from, held, so a nearer stationary
     /// point by it is found. An interval of a whole turn needs the slack:
     /// its two ends are one point up to rounding, and the distance falls
     /// into the interval from one of them alone
@@ -1178,13 +1272,13 @@ impl<T: Decide> Curve3<T> {
         let mut best = settled(self.foot_at(q, seed));
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
-            let beyond = beyond(at.gap, best.gap, band);
-            if beyond != Pick::Positive {
+            let passed = best.passed_by(at.gap, None, band);
+            if passed != Pick::Positive {
                 let next = settled(at);
                 // The one end found twice is one foot, however wide its
                 // parameter is.
                 if !matches!((best.held, next.held), (Held::End(a), Held::End(b)) if a == b) {
-                    best = best.nearer(next, beyond == Pick::Tie);
+                    best = best.nearer(next, passed == Pick::Tie);
                 }
             }
         }
@@ -1194,11 +1288,13 @@ impl<T: Decide> Curve3<T> {
     /// The foot at `t` as read, unsearched: a closed form's foot is the
     /// model's, any other a seed.
     fn foot_at(&self, q: Point3<T>, t: T) -> Foot<'_, T> {
+        let gap = (q - self.eval(t)).norm();
         Foot {
             carrier: self,
             q,
             t,
-            gap: (q - self.eval(t)).norm(),
+            gap,
+            own: Some(Own::lone(gap, None)),
             held: if self.foot_is_nearest() {
                 Held::Model
             } else {
@@ -1242,16 +1338,31 @@ impl<T: Decide> Curve3<T> {
             // The foot's gap is never worse than its seed's by more than
             // the band's zero: an admitted foot decided farther than that
             // is not taken. Within the zero the two are one place, and the
-            // admitted one is kept.
+            // admitted one is kept. Where a box leaves that open, some
+            // members keep the seed's place and some their admitted one.
             Ok(Settled::Admitted { t, along }) => {
+                let at = self.foot_at(q, t);
                 let at = Foot {
                     held: Held::Admitted(along),
-                    ..self.foot_at(q, t)
+                    own: Some(Own::lone(at.gap, along)),
+                    ..at
                 };
-                if farther(at.gap, from.gap, band) {
-                    from
-                } else {
-                    at
+                let farther = past(at.gap - from.gap, band.zero(), None) == Pick::Positive;
+                let open = !one_member::<T>() && from.passed_by(at.gap, along, band) == Pick::Tie;
+                match (farther, open) {
+                    (true, false) => from,
+                    (false, false) => at,
+                    (true, true) => from.unknown(),
+                    // A member that keeps the seed's place has it nearer than
+                    // its own admitted one.
+                    (false, true) => at.covering(
+                        &from,
+                        Own {
+                            least: at.gap.min(from.gap),
+                            most: at.gap,
+                            by: along,
+                        },
+                    ),
                 }
             }
             Ok(Settled::End(end)) => {
@@ -1269,8 +1380,11 @@ impl<T: Decide> Curve3<T> {
                     )
                 }
             }
+            // A member's search may settle, at a place that nothing here
+            // says, and an end that it finds is not compared with the seed.
             Err(why) => Foot {
                 held: Held::Seed(Some(why)),
+                own: None,
                 ..from
             },
         }
@@ -1995,16 +2109,23 @@ fn at_a_point<T: Decide>(t: T) -> T {
     }
 }
 
-/// Whether `a` is decided larger than `b` by more than the band's zero, off
-/// the log as [`Foot::least`] is: two gaps within the zero are one distance,
-/// however they round.
-fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
-    beyond(a, b, band) == Pick::Positive
+/// Whether `apart`, the difference of two gaps each known within `by`
+/// together, is past `room` wherever in them it lies, off the log as
+/// [`Foot::least`] is.
+fn past<T: Decide>(apart: T, room: f64, by: Option<Reach>) -> Pick {
+    let apart = Margin::of(apart);
+    let less = match by {
+        None => apart.less(room),
+        Some(_) => apart.less_reach_in(-room, by),
+    };
+    steer(FootRead::Nearer, less, "F32")
 }
 
-/// [`farther`]'s pick, with what a box leaves open told apart.
-fn beyond<T: Decide>(a: T, b: T, band: Band) -> Pick {
-    steer(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32")
+/// Whether the scalar is a point, a box of one member. The scalar says it and
+/// no gap does: two that a rounding tells apart are equal expressions over a
+/// box, and a gap that is no number is at no point.
+fn one_member<T: Decide>() -> bool {
+    matches!(T::WITNESS, geom_core::Witness::Inexact)
 }
 
 #[cfg(test)]

@@ -3,9 +3,9 @@
 
 use crate::curves::on_carrier::CarrierRead;
 use crate::curves::one_foot::FootRead;
-use geom_core::{Band, Point3, Vec3};
+use geom_core::{Band, Decide, Point3, Vec3};
 
-use super::{CarrierEscalation, CarrierRefusal, OnCarrier, PieceWalkRefusal};
+use super::{CarrierEscalation, CarrierRefusal, OnCarrier, PieceWalkRefusal, Reach, StoresFoot};
 use crate::Curve3;
 
 const ZERO: f64 = 1e-9;
@@ -566,6 +566,356 @@ fn a_boxs_foot_stands_for_every_members() {
             "{what}: the box is on at one branch alone: {on:?}"
         );
     }
+}
+
+/// A cubic that runs back and forth along `x` in `[0, 1]`, straight at each of
+/// `heights` in turn and round a bend between two, and each straight's
+/// interval. Its speed on a straight is one over the interval's length.
+fn zigzag(heights: &[f64]) -> (Curve3<f64>, Vec<(f64, f64)>) {
+    let straight = |i: usize| -> [f64; 4] {
+        let there = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0];
+        if i % 2 == 0 {
+            there
+        } else {
+            there.map(|x| 1.0 - x)
+        }
+    };
+    let mut points = Vec::new();
+    for (i, &y) in heights.iter().enumerate() {
+        if i > 0 {
+            let past = if i % 2 == 1 { 1.3 } else { -0.3 };
+            points.push(Point3::new(past, heights[i - 1], 0.0));
+            points.push(Point3::new(past, y, 0.0));
+        }
+        points.extend(straight(i).map(|x| Point3::new(x, y, 0.0)));
+    }
+    let spans = 2 * heights.len() - 1;
+    let at = |k: usize| k as f64 / spans as f64;
+    let mut knots = vec![0.0];
+    for k in 0..=spans {
+        knots.extend([at(k); 3]);
+    }
+    knots.push(1.0);
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+            points,
+            vec![1.0; 3 * spans + 1],
+        )
+        .unwrap(),
+    ));
+    let straights = (0..heights.len())
+        .map(|i| (at(2 * i), at(2 * i + 1)))
+        .collect();
+    (c, straights)
+}
+
+/// The parameter and reach of a foot that a point is on at, its own.
+fn on_at<T: StoresFoot>(foot: &super::Foot<'_, T>) -> Option<(T, Option<Reach>)> {
+    match foot.on_carrier(band()) {
+        Ok(OnCarrier::On {
+            t: super::FootParam::Own(t),
+            reach,
+            ..
+        }) => Some((t, reach)),
+        _ => None,
+    }
+}
+
+/// `n` places in every order.
+fn orders(n: usize) -> Vec<Vec<usize>> {
+    if n == 0 {
+        return vec![vec![]];
+    }
+    orders(n - 1)
+        .into_iter()
+        .flat_map(|order| {
+            (0..n).map(move |at| {
+                let mut order = order.clone();
+                order.insert(at, n - 1);
+                order
+            })
+        })
+        .collect()
+}
+
+/// **Of three feet, a tie's other foot is not lost to a third**. Three
+/// branches lie at 0, 6e-10 and 3e-10, all inside the zero. Over the box the
+/// third is decided nearer than the first and not than the second, and some
+/// members are on at each of the last two. So the box is on at none alone, in
+/// every order, and folded from either side, as one foot that stands for two
+/// is folded with a third. Red where a foot decided nearer than the kept one
+/// drops what that one stands for.
+#[test]
+fn a_third_foot_keeps_what_a_tie_left_open() {
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let (c, straights) = zigzag(&[0.0, 6e-10, 3e-10]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let branch = |y: f64| {
+        let q = Point3::new(0.5, y, 0.0);
+        let kept = straights
+            .iter()
+            .map(|&(lo, hi)| c.foot_within(q, (lo, hi), 0.5 * (lo + hi), band()))
+            .reduce(super::Foot::least)
+            .unwrap();
+        let (t, _) = on_at(&kept).expect("a member is on");
+        straights.iter().position(|&(lo, hi)| lo <= t && t <= hi)
+    };
+    assert_eq!([branch(4.9e-10), branch(2.3e-10)], [Some(1), Some(2)]);
+    let q = Point3::new(at(0.5), Interval::from_bounds(2.2e-10, 5e-10), at(0.0));
+    let foot = |i: usize| {
+        let (lo, hi) = straights[i];
+        ci.foot_within(q, (at(lo), at(hi)), at(0.5 * (lo + hi)), band())
+    };
+    for order in orders(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| foot(order[k]));
+        for (how, kept) in [
+            ("from the left", a.least(b).least(c)),
+            ("from the right", a.least(b.least(c))),
+        ] {
+            assert!(
+                on_at(&kept).is_none(),
+                "{order:?} {how}: on at one branch alone: {kept:?}"
+            );
+        }
+    }
+}
+
+/// **Beside a search left open the foot kept is on nowhere**, wherever in the
+/// fold the search stands and however near the others are: a member's may
+/// settle nearer. Red where a foot decided nearer than the kept one is taken
+/// clean.
+#[test]
+fn a_search_left_open_stays_open_in_every_order() {
+    use crate::curves::one_foot::FootUnsettled;
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let (c, straights) = zigzag(&[0.0, 2e-9]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let q = Point3::new(at(0.5), at(1e-10), at(0.0));
+    let found = |i: usize| {
+        let (lo, hi) = straights[i];
+        ci.foot_within(q, (at(lo), at(hi)), at(0.5 * (lo + hi)), band())
+    };
+    let open = super::Foot {
+        held: super::Held::Seed(Some(FootUnsettled::Unproved { last: 0.4 })),
+        own: None,
+        ..ci.foot_at(q, at(0.4))
+    };
+    let feet = [found(0), found(1), open];
+    assert!(on_at(&feet[0].least(feet[1])).is_some(), "the two alone");
+    for order in orders(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| feet[order[k]]);
+        for kept in [a.least(b).least(c), a.least(b.least(c))] {
+            assert!(on_at(&kept).is_none(), "{order:?}: {kept:?}");
+        }
+    }
+}
+
+/// **What a box's foot says of a member's** ([`super::Foot::own`]), or why it
+/// is wrong: the member's gap lies in the bounds, and its place within the
+/// reach, `speed` the carrier's greatest. Nothing is said where the bounds are
+/// unknown, or of the place where nothing admitted the foot.
+fn holds(
+    of: &super::Foot<'_, geom_core::Interval>,
+    member: &super::Foot<'_, f64>,
+    speed: f64,
+) -> Result<(), String> {
+    use geom_core::test_support::RawEnds as _;
+    let Some(own) = of.own else {
+        return Ok(());
+    };
+    let within = |away: f64, by: Option<Reach>| {
+        let room = by.unwrap_or(Reach::metres(0.0)).plus(Reach::metres(1e-15));
+        away <= 0.0 || Reach::metres(away).larger(room) == room
+    };
+    let gap = member.gap;
+    if !within(own.least.lo() - gap, own.by) || !within(gap - own.most.hi(), own.by) {
+        return Err(format!("a member's gap {gap:e} is outside {own:?}"));
+    }
+    let placed = !matches!(of.held, super::Held::Seed(_));
+    let away = speed
+        * (member.t - of.t.lo())
+            .abs()
+            .max((member.t - of.t.hi()).abs());
+    if placed && !within(away, of.held.reach()) {
+        return Err(format!(
+            "a member's place {} is outside {} within {:?}",
+            member.t,
+            of.t.lo(),
+            of.held.reach()
+        ));
+    }
+    Ok(())
+}
+
+/// **A box's foot holds every member's**, over folds of three and four feet,
+/// drawn: branches about as near as the zero, a box among them, the feet in a
+/// drawn order and folded from the left or the right. A member folds the same
+/// feet in the same way ([`holds`]). The draws are fixed. Red where the fold
+/// keeps the kept foot's gap alone.
+#[test]
+fn a_fold_of_three_and_four_feet_holds_every_members() {
+    use geom_core::{Interval, Real};
+    const DRAWS: usize = 80;
+    let at = Interval::from_f64;
+    let mut rng = test_utils::fuzz::Rng::from_seed(0x0f32);
+    let mut on = 0;
+    for draw in 0..DRAWS {
+        let n = 3 + draw % 2;
+        let heights: Vec<f64> = (0..n).map(|_| rng.range(0.0, 1.4e-9)).collect();
+        let (c, straights) = zigzag(&heights);
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let wide = 10f64.powf(rng.range(-11.5, -9.2));
+        let (x, y) = (rng.range(0.2, 0.8), rng.range(-1e-10, 1.5e-9));
+        let mut order: Vec<usize> = (0..n).collect();
+        for k in (1..n).rev() {
+            order.swap(k, rng.below(k + 1));
+        }
+        let left = rng.below(2) == 0;
+        let q = Point3::new(at(x), Interval::from_bounds(y - wide, y + wide), at(0.0));
+        let kept = folded(
+            order.iter().map(|&i| {
+                let (lo, hi) = straights[i];
+                ci.foot_within(q, (at(lo), at(hi)), at(0.5 * (lo + hi)), band())
+            }),
+            left,
+        );
+        on += usize::from(on_at(&kept).is_some());
+        for k in 0..5 {
+            let m = Point3::new(x, y + wide * (f64::from(k) * 0.49 - 0.98), 0.0);
+            let own = folded(
+                order.iter().map(|&i| {
+                    let (lo, hi) = straights[i];
+                    c.foot_within(m, (lo, hi), 0.5 * (lo + hi), band())
+                }),
+                left,
+            );
+            let speed = (2 * n - 1) as f64;
+            if let Err(why) = holds(&kept, &own, speed) {
+                panic!("draw {draw}: {heights:?} in {order:?}, at {m:?}: {why}");
+            }
+        }
+    }
+    assert!(on > DRAWS / 10, "{on} of {DRAWS} boxes are on");
+}
+
+/// **An end that some members search from holds the others' feet**, on three
+/// branches with the seed on the middle one:
+/// - the lower end is about the zero farther than the seed's foot, so some
+///   members never search from it and keep a foot farther than what it finds.
+///   Red where the bound on a member's gap is taken from the end's foot too;
+/// - the seed's and the lower end's feet tie, and the upper end is farther than
+///   the one by less than the zero and than the other, at some members, by
+///   more. Those do not search from it, though its foot is the nearest. Red
+///   where the upper end is read against the kept foot's gap: the box is on at
+///   it alone.
+#[test]
+fn an_end_that_some_members_search_from_holds_the_others() {
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    for (what, heights, [lower, upper], [wide, high]) in [
+        (
+            "the lower end",
+            [1e-9, 1.8e-9, 1.4e-9],
+            [-1.8e-9, 1e-10],
+            [5e-11, 1e-12],
+        ),
+        (
+            "the upper end",
+            [1.35e-9, 4.5e-10, 1e-9],
+            [-2e-10, 1.29e-9],
+            [1e-12, 1.5e-10],
+        ),
+    ] {
+        let (c, _) = zigzag(&heights);
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let (speed, y) = (5.0, 1e-9);
+        let (lo, hi) = (0.1 + lower / speed, 0.9 + upper / speed);
+        let across = |mid: f64, by: f64| Interval::from_bounds(mid - by, mid + by);
+        let q = Point3::new(across(0.5, wide), across(y, high), at(0.0));
+        let kept = ci.foot_within(q, (at(lo), at(hi)), at(0.5), band());
+        assert!(kept.own.is_some(), "{what}: every search settles: {kept:?}");
+        let mut on = [false; 2];
+        for k in 0..25 {
+            let part = |i: i32| f64::from(i) * 0.45 - 0.9;
+            let m = Point3::new(0.5 + wide * part(k % 5), y + high * part(k / 5), 0.0);
+            let own = c.foot_within(m, (lo, hi), 0.5, band());
+            if let Err(why) = holds(&kept, &own, speed) {
+                panic!("{what}, at {m:?}: {why}");
+            }
+            if let Some((t, _)) = on_at(&own) {
+                on[usize::from(t > 0.5)] = true;
+            }
+        }
+        assert_eq!(
+            on, [true; 2],
+            "{what}: members are on at both ends' branches"
+        );
+    }
+}
+
+/// **A seed that a member may keep is within the reach**: over a box that
+/// leaves open whether the admitted foot is farther than the seed by the zero,
+/// the foot stands for both places. Red where the pick between them is read by
+/// their gaps alone.
+#[test]
+fn a_foot_found_over_a_box_holds_the_seed_that_a_member_may_keep() {
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let (c, _) = zigzag(&[0.0]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let seed = 0.5 + 1e-10;
+    let found = |high: f64| {
+        let q = Point3::new(at(0.5), Interval::from_bounds(0.0, high), at(0.0));
+        ci.settle(q, ci.foot_at(q, at(seed)), None, band())
+    };
+    let away = Reach::metres(0.9e-10);
+    let far = |foot: super::Foot<'_, Interval>| {
+        let reach = foot.held.reach().unwrap_or(Reach::metres(0.0));
+        reach.larger(away) == reach
+    };
+    assert!(
+        !far(found(5e-10)),
+        "no member keeps the seed: {:?}",
+        found(5e-10)
+    );
+    assert!(far(found(3e-9)), "a member may: {:?}", found(3e-9));
+}
+
+/// **A gap known within a reach is past nothing inside it**, whichever way.
+#[test]
+fn a_gap_known_within_a_reach_is_past_nothing_inside_it() {
+    use geom_core::k_stats::Pick;
+    let by = Some(Reach::metres(2e-10));
+    for (apart, by, want) in [
+        (1e-10, None, Pick::Positive),
+        (1e-10, by, Pick::Tie),
+        (3e-10, by, Pick::Positive),
+    ] {
+        let got = super::past(apart, 0.0, by);
+        match want {
+            Pick::Positive => assert_eq!(got, want, "{apart:e} within {by:?}"),
+            Pick::Negative | Pick::Tie => {
+                assert_ne!(got, Pick::Positive, "{apart:e} within {by:?}");
+            }
+        }
+    }
+}
+
+/// The fold of [`a_fold_of_three_and_four_feet_holds_every_members`]: each foot
+/// into the one in hand, or each into what the rest of them come to.
+fn folded<'c, T: Decide>(
+    feet: impl DoubleEndedIterator<Item = super::Foot<'c, T>>,
+    left: bool,
+) -> super::Foot<'c, T> {
+    if left {
+        feet.reduce(super::Foot::least)
+    } else {
+        feet.rev().reduce(|rest, foot| foot.least(rest))
+    }
+    .unwrap()
 }
 
 /// **At a scalar that is a point, a foot beside a gap that is no number

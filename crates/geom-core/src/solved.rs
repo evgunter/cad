@@ -228,6 +228,16 @@ impl Reach {
         Self(self.0.min(other.0))
     }
 
+    /// [`Self::larger`] of two reaches that a place may lack: `None` only
+    /// where neither has another candidate.
+    #[must_use]
+    pub const fn larger_of(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(a.larger(b)),
+            (one, None) | (None, one) => one,
+        }
+    }
+
     /// Both of two reaches that a place may lack: `None` only where
     /// neither has another candidate.
     #[must_use]

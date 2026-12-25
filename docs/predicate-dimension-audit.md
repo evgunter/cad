@@ -1773,11 +1773,12 @@ Flagged, NOT fixed here (dispositions):
   several intervals (`Foot::least`), and of a settled foot and its seed.
   A tie keeps the candidate already held, at `f64` and at `Interval` alike,
   and two tied candidates can lie on different branches of a spline: the pick
-  moves the foot. Over a box the kept foot stands for every member's: its
-  reach holds the other's place where the pick is a tie, or where the box
-  leaves open whether a member reads the other at all (`Foot::covering`), and
-  bounds nothing beside a foot whose search did not settle over the box
-  (`Foot::unbounded`), since a member's may, at a place that nothing says.
+  moves the foot. Over a box the kept foot stands for every member's: it
+  carries bounds on the gap of the foot that a member keeps (`Foot::own`), the
+  foot left out is dropped only where every member's is decided nearer, and
+  the kept one's reach holds its place else (`Foot::covering`). Beside a foot
+  whose search did not settle over the box nothing is known of a member's
+  (`Foot::unknown`), and the reach bounds nothing.
   What keeps it off the logged doors is that **no reader can rest on
   the pick**, by construction:
   - A foot has no bare parameter. The point's parameter is
