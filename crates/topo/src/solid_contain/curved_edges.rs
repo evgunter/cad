@@ -375,6 +375,10 @@ fn narrow<T: geom::StoresFoot>(
 ///   [`geom_brep::curve_pair::SpanRefusal::Carrier`] is answered only where
 ///   both ends are decided.
 /// - **No nearest place settled**: one escalation, and the ray is set aside.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a reading the answer rests on none of goes, and is spliced whole otherwise"
+)]
 fn passes<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
     ray: &geom::Ray<T>,
@@ -466,6 +470,10 @@ fn passes<T: geom::StoresFoot>(
 /// Past is shown on a lower bound on the distance: the carrier's closed
 /// form, or a spline's own walk. That no member is past is shown on the same
 /// closed form, and for a spline on the gap at the foot, an upper bound.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a spline's walk goes, and what its box leaves open is asked of the foot's gap"
+)]
 fn seed_is_past<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
     seed: Point3<T>,
@@ -517,7 +525,7 @@ struct Approach<T: geom_core::Real> {
 /// The most places [`approach`] tries. The tangent step doubles the digits
 /// once it is close, so a search that has not settled by then is beside no
 /// one nearest place: the ray runs all but along the edge.
-// work-bound: unsettled — the ray is set aside, and another is cast
+// work-bound: cap — the passage is left undecided and the ray set aside; another ray is cast
 const PLACES: usize = 32;
 
 /// How far along the ray the next place may lie from one that has settled, as
@@ -563,7 +571,7 @@ fn approach<T: geom::StoresFoot>(
         && ends.width() > 0.0
     {
         for start in [ends.lo(), ends.hi()] {
-            let (other, _) = search.settle(ray.origin + ray.dir.get() * T::from_place(start))?;
+            let (other, _) = search.settle(ray.origin + ray.dir.get() * Search::chosen(start))?;
             if !search.beside(near, other) {
                 return Err(begun);
             }
@@ -595,9 +603,15 @@ struct Search<'a, T: geom_core::Real> {
 }
 
 impl<T: geom::StoresFoot> Search<'_, T> {
+    /// A number the search chose to stand at: a place, and no value of the
+    /// box.
+    fn chosen(x: f64) -> T {
+        T::from_place(x)
+    }
+
     /// The middle of `x`, a place; `None` where it has none.
     fn place(x: T) -> Option<T> {
-        x.middle().map(T::from_place)
+        x.middle().map(Self::chosen)
     }
 
     /// The ray's nearest point to the edge's place `t`.
@@ -636,7 +650,7 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         let (tau, d) = (self.span.carrier().deriv(t), self.ray.dir.get());
         let along = tau.dot(d);
         let apart = self.on(t) - self.span.carrier().eval(t);
-        (tau.dot(apart) / (tau.dot(tau) - along * along), along)
+        (tau.dot(apart) / (tau.dot(tau) - along.powi(2)), along)
     }
 
     /// The tangent step with the edge's curvature in it: Newton's, for where
@@ -711,10 +725,9 @@ impl<T: geom::StoresFoot> Search<'_, T> {
 /// **A passage with no place settled** ([`approach`]): its gap has no value,
 /// so nothing says whether the ray meets the edge there, at any scalar.
 fn unsettled(band: Band) -> Indeterminate {
-    let none = Margin::of(f64::NAN);
-    match geom_core::k_stats::decide_past(geom::CarrierRead::Gap, none, band) {
-        Err(refused) => refused.erased(),
-        Ok(_) => unreachable!("a gap of no value is not placed"),
+    match Reach::under(geom::CarrierRead::Gap, f64::NAN, band) {
+        Reach::Unplaced(refused) => refused,
+        Reach::Past | Reach::Within(_) => unreachable!("a gap of no value is not placed"),
     }
 }
 
