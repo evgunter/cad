@@ -29,6 +29,20 @@ orders. Both bodies are sound and named, and a name saved from one order may
 have no counterpart in the other. A result that turns on the order of the tools is against
 `docs/DESIGN.md` `[operations.operators]`.
 
+Of 402 subtracts of two tools (a ring, its cap, a strip of it, a rod, a cone or
+half a rod, beside a post or a slab), 13 give other counts by order, and none
+did on that main, where 14 built in one order only. Beside the cap and a post
+they are:
+
+- the cap or the whole ring and a slab x 0.6..1.4, y ±0.9, z -0.1..0.02, whose
+  top lies just under the block's: 18 faces against 19 and 13 against 14, with
+  the ring's seam at 0 or 30, and for the whole ring at 90 and 180 too;
+- the first three posts with the block's top at z = -0.1: 12 faces in both
+  orders, 27 edges against 30.
+
+With the cap as the body the same happens, and so with a round post and with
+three tools in a list.
+
 ## Why
 
 The merge holds a ring's cap back (`Body::held_cap` in
