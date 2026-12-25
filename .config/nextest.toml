@@ -4374,7 +4374,9 @@ failure-output = "immediate-final"
 # The closed forms of an arcsine and of a direction's angle: the drawn search, and
 # a ball sunk in a block over its height (this box, dev, alone):
 #   10 s    geom-core sym::tests::rule_d_proves_no_drawn_identity_that_fails_at_a_member
-#  TIMES
+#  146 s    editor-core::all a_ball_sunk_in_a_block_certifies_over_its_height_interval::a_block_less_a_ball_sunk_in_its_top_certifies_over_the_balls_height
+#  225 s    editor-core::all a_ball_sunk_in_a_block_certifies_over_its_height_interval::a_block_and_a_ball_sunk_in_its_top_meet_and_unite_over_the_balls_height
+#  4.2 s    editor-core::all a_ball_sunk_in_a_block_certifies_over_its_height_interval::a_block_less_a_sunk_ball_is_refused_with_the_closed_forms_off
 # An edge join over a box, and rows of the files that an edge's carrier's type
 # reached (this box, the gate's build, alone, scaled):
 #   80    s  sweep::all an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_cut_that_touches_a_rim_leaves_one_record_over_a_box

@@ -85,6 +85,14 @@ fn sunk(op: Op, within: f64) -> ProfileDoc {
                 Coord::Spin(Some(TargetAxis::X)),
                 Formula::turn_over(4).unwrap(),
             ),
+            (
+                Coord::Spin(Some(TargetAxis::Y)),
+                Formula::zero(Dimension::Angle),
+            ),
+            (
+                Coord::Spin(Some(TargetAxis::Z)),
+                Formula::zero(Dimension::Angle),
+            ),
         ]
         .into_iter()
         .collect(),
