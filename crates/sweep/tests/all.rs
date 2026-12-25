@@ -1606,6 +1606,8 @@ mod a_ball_on_a_round_lofts_axis_is_inside_it;
 mod a_bored_prism_meets_a_round_body_in_every_order;
 #[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
 mod a_lone_flipped_spline_face_is_refused_at_it;
+#[path = "a_ring_joined_along_its_face_goes_with_its_partner.rs"]
+mod a_ring_joined_along_its_face_goes_with_its_partner;
 #[path = "shell7_seam_corner.rs"]
 mod shell7_seam_corner;
 #[path = "spiric_rim.rs"]

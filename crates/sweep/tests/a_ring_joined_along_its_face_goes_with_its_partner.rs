@@ -1,0 +1,116 @@
+//! **A ring whose every corner stands on the run that divides its face goes
+//! to one piece of it**, by the middles of its own edges, or where those lie
+//! on the run as well, by the segments still to be joined to it
+//! (`topo`'s `ChordJoiner::rehome_rings`).
+//!
+//! Each solid is held to one volume and one count of cells whichever operand
+//! is written first and whichever way the lump was united.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::a_join_builds_one_body_in_every_order::{prism, shape, tol};
+use sweep::test_support::finished;
+use topo::test_support as fixtures;
+use topo::{AtRestBody, BooleanResult, join_segments_in_order};
+
+fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> topo::BooleanBody<f64> {
+    match topo::union(a, b, tol()) {
+        Ok(BooleanResult::Body(built)) => built,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn upright(profile: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
+    let body = fixtures::prism_z::<f64>(profile, z.0, z.1, tol()).body;
+    finished("a prism", body, tol())
+}
+
+/// **A plug with its corners inside the sides of a frame's hole, on a
+/// plate.** The plug's outline on the plate's top is a ring with every corner
+/// on the hole's outline.
+///
+/// Red where a ring's own edges are not asked.
+#[test]
+fn a_plug_in_a_frames_hole_unites_with_the_plate_they_stand_on() {
+    let square = |half: f64| [(half, 0.0), (0.0, half), (-half, 0.0), (0.0, -half)];
+    let frame = topo::subtract(
+        &upright(&square(2.0), (1.0, 2.0)),
+        &upright(&square(1.5), (0.0, 3.0)),
+        tol(),
+    );
+    let Ok(BooleanResult::Body(frame)) = frame else {
+        panic!("the frame: {frame:?}");
+    };
+    let c = 0.75;
+    let plug = upright(&[(c, c), (-c, c), (-c, -c), (c, -c)], (1.0, 2.0));
+    let plate = upright(
+        &[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)],
+        (0.0, 1.0),
+    );
+    let volume = 36.0 + 8.0 - 4.5 + 2.25;
+    let mut first = None;
+    for lump in [
+        united(&frame.body, &plug).body,
+        united(&plug, &frame.body).body,
+    ] {
+        for (a, b) in [(&lump, &plate), (&plate, &lump)] {
+            let built = united(a, b);
+            let v = fixtures::pinned_volume("the solid", &built.body, tol()).volume;
+            assert!((v - volume).abs() < 1e-9, "{v} {volume}");
+            let got = shape(&built);
+            assert_eq!(&got, first.get_or_insert_with(|| shape(&built)));
+        }
+    }
+}
+
+/// **Six wedges along one line, united with the slab they stand on.** A ring
+/// of the slab's top is joined to a second strut along the line and has every
+/// vertex and every middle on the run. The segments still to be joined to it
+/// say its side (chain 1860 of
+/// `work/boxfinish/a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments.md`).
+///
+/// Red where such a ring refuses, or goes to a piece by the order it is
+/// asked in.
+#[test]
+fn a_ring_along_a_run_goes_with_the_segments_still_to_be_joined_to_it() {
+    let wedges = [
+        ((45.0, 0.6941), (135.0, 0.3152), (0.625, 1.5), 0),
+        ((180.0, 0.5081), (225.0, 0.6742), (0.625, 1.875), 2),
+        ((45.0, 0.3973), (90.0, 0.6917), (0.625, 0.75), 1),
+        ((0.0, 0.7167), (90.0, 0.7161), (1.0, 1.5), 1),
+        ((0.0, 0.5231), (45.0, 0.4142), (1.375, 2.125), 1),
+        ((315.0, 0.6005), (0.0, 0.7170), (1.625, 2.125), 1),
+    ];
+    let lump = wedges
+        .iter()
+        .map(|&(a, b, x, from)| {
+            let at = |(angle, far): (f64, f64)| {
+                let angle = angle.to_radians();
+                (2.0 + far * angle.cos(), 1.0 + far * angle.sin())
+            };
+            let mut profile = [(2.0, 1.0), at(a), at(b)];
+            profile.rotate_left(from);
+            prism(&profile, x)
+        })
+        .reduce(|lump, wedge| united(&lump, &wedge).body)
+        .unwrap();
+    let slab = prism(
+        &[(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)],
+        (-1.0, 5.0),
+    );
+    let (_, sites) = fixtures::boolean_segment_sites(topo::BooleanOp::Union, &lump, &slab, tol())
+        .unwrap()
+        .unwrap();
+    let n = sites.len();
+    let first = shape(&united(&lump, &slab));
+    for turned in 0..n {
+        let forward: Vec<usize> = (0..n).map(|i| (i + turned) % n).collect();
+        let back = forward.iter().rev().copied().collect();
+        for order in [forward, back] {
+            join_segments_in_order(Some(order.clone()));
+            let built = united(&lump, &slab);
+            join_segments_in_order(None);
+            assert_eq!(shape(&built), first, "{order:?}");
+        }
+    }
+}
