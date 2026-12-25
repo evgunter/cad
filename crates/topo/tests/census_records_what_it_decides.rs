@@ -207,6 +207,9 @@ fn stacked_blocks_certify_with_their_touches_recorded() {
 /// - *One pass that drops a record and mints another* leaves as many
 ///   records, of another touch, so the census reads those too. Red where
 ///   the pass is judged by the number of its records.
+/// - *An overlap found beside a rest* is said though the next pass, which
+///   reads the rest's record, finds nothing. Red where a record silences an
+///   overlap.
 #[test]
 fn the_census_runs_again_exactly_where_a_pass_records_or_drops() {
     let mut body = two_blocks(
@@ -284,6 +287,16 @@ fn the_census_runs_again_exactly_where_a_pass_records_or_drops() {
         [topo::census_contact_row(&touch(b, c)).expect("a touch is a row")]
     );
     assert_eq!(recorded.findings, [unclear]);
+
+    let overlap = ValidationError::InstanceInterference {
+        outer: a,
+        inner: b,
+        witness: body.vertices().next().expect("a block has a vertex").0,
+    };
+    let (recorded, read) = run(vec![vec![touch(a, b), overlap.clone()], vec![]]);
+    assert_eq!(recorded.records, read[1]);
+    assert_eq!(recorded.rows.len(), 1, "the rest beside the overlap");
+    assert_eq!(recorded.findings, [overlap]);
 }
 
 /// The loop over two stacked blocks whose census finds one touch on
