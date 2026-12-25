@@ -701,6 +701,11 @@ fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
     for at in about.into_iter().chain([0.0, 0.5 * width, width]) {
         let (member, _) = slid(&parts, TargetAxis::Y, from + at, (0.0, width));
         let ev = crate::blocks::run(&member);
+        // The key is of what was decided, which a refusal need not change.
+        assert!(
+            ev.stands().all(|(id, _)| ev.node_error(id).is_none()),
+            "the member at slide offset {at} refuses"
+        );
         assert_eq!(
             editor_core::drive::certifying_vector(&member, &ev)
                 .expect("the evaluation is of the document")
