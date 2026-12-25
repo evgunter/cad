@@ -116,10 +116,11 @@
 //! `sup_t |S(P(t)) − C(t)|` over the whole span.
 
 use geom::{Curve3, NurbsCurve2, NurbsSurface};
-use geom_core::spline::KnotVector;
+use geom_core::spline::{KnotVector, SpanLocate};
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Band, Bounds, Decide, Point2, Point3};
 
+use crate::carrier_net::{CarrierSpan, SpanParam};
 use crate::chart_cover::laps::{Laps, laps};
 use crate::edge_nurbs::CarrierDomainRefusal;
 use crate::ssi::ChartAxis;
@@ -459,34 +460,33 @@ impl ImageRefusal {
     }
 }
 
-/// A carrier read for its image: the evaluator, the `f64` span and its
-/// ends as the carrier holds them ([`crate::carrier_net::carrier_span`]).
+/// A carrier read for its image, over its certificate's span
+/// ([`crate::carrier_net::carrier_span`]).
 struct Read<'a, T: geom_core::Real> {
-    eval: &'a dyn Fn(T) -> Point3<T>,
-    domain: (f64, f64),
-    ends: (T, T),
+    carrier: &'a Curve3<T>,
+    span: CarrierSpan<T>,
 }
 
-impl<T: geom_core::Real> Read<'_, T> {
-    /// The carrier's point at the unit fraction `at` of its span, the
-    /// ends read where the carrier holds them. A fraction past the span
-    /// (a periodic carrier's entry, [`entry_fraction`]) is read where it
-    /// is.
+impl<T: SpanLocate<Value = T>> Read<'_, T> {
+    /// The carrier's point at the unit fraction `at` of its span: at the
+    /// span's own ends, and elsewhere at the place `at` names (a foot
+    /// path's fraction, a Greville station, a halving iterate of a
+    /// crossing or a landing). A fraction past the span (a periodic
+    /// carrier's entry, [`entry_fraction`]) is read where it is.
     fn point(&self, at: f64) -> Point3<T> {
-        (self.eval)(if at == 0.0 {
-            self.ends.0
+        let station = if at == 0.0 {
+            self.span.ends[0]
         } else if at == 1.0 {
-            self.ends.1
+            self.span.ends[1]
         } else {
-            // from_computed: found — Read::point: a foot path's fraction, a Greville station or
-            //   a halving iterate of a crossing or a landing, read at and never held
-            T::from_computed(self.param(at))
-        })
+            SpanParam::Place(self.param(at))
+        };
+        station.on(self.carrier)
     }
 
     /// The carrier's parameter at the unit fraction `at` of its span.
     fn param(&self, at: f64) -> f64 {
-        let (t0, t1) = self.domain;
+        let (t0, t1) = self.span.domain;
         t0 + (t1 - t0) * at
     }
 }
@@ -807,7 +807,8 @@ fn on_unit<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
+    let span = crate::carrier_net::carrier_span(carrier, params);
+    let domain = span.domain;
     let (t0, t1) = domain;
     // The domain door, asked before any foot: a width that overflows
     // would otherwise reach the path as NaN parameters and refuse as a
@@ -815,12 +816,7 @@ where
     KnotVector::unit_segment(core::num::NonZeroUsize::MIN)
         .on_domain(t0, t1)
         .map_err(|e| domain_refusal(t0, t1, &e))?;
-    let eval = |t| carrier.eval(t);
-    let read = Read {
-        eval: &eval,
-        domain,
-        ends,
-    };
+    let read = Read { carrier, span };
     let refused = |halt| match halt {
         Halt::Refused(refusal) => refusal,
         // In the cover no seam is a side, so no path halts at one.
@@ -887,7 +883,7 @@ fn build<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let domain = read.domain;
+    let domain = read.span.domain;
     let (t0, t1) = domain;
     let degree = chain_degree(carrier);
     let spans = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;

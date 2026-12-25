@@ -1802,3 +1802,64 @@ pub(crate) fn refused_across_a_straight_chord<T: geom_core::Real>(
         _ => false,
     }
 }
+
+/// **A cut at the edge two walls meet in takes that edge for its section.**
+/// A half turn of a cylinder of height 1 with a cone to half its radius on
+/// it, height 1 too: the two walls meet in a half circle in the plane
+/// between them, and the section runs along it. The join copies the edge,
+/// and mints no arc of its own for the section.
+///
+/// Red where an arc in the plane never stands in for the section.
+#[test]
+fn a_cut_at_the_edge_two_walls_meet_in_copies_it() {
+    let p = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+    let half_turn = finished(
+        "the half turn",
+        sweep::test_support::revolved_about_y(
+            vec![
+                p(0.0, 0.0),
+                p(1.0, 0.0),
+                p(1.0, 1.0),
+                p(0.5, 2.0),
+                p(0.0, 2.0),
+            ],
+            sweep::Revolution::Partial(core::f64::consts::PI),
+            tol(),
+        ),
+        tol(),
+    );
+    let pi = core::f64::consts::PI;
+    // Half the cylinder, and half the frustum `π/3 · (1 + 1/2 + 1/4)`.
+    let (below, above) = (pi / 2.0, pi / 6.0 * 1.75);
+    for up in [1.0, -1.0] {
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, up, 0.0),
+            tol(),
+        );
+        let r = split(&half_turn, &plane, tol()).unwrap();
+        let want = if up > 0.0 {
+            [above, below]
+        } else {
+            [below, above]
+        };
+        for (part, want) in [&r.above, &r.below].into_iter().zip(want) {
+            let half = part.body().expect("both sides hold material");
+            assert_eq!(validate_geometric(half, tol()), Ok(()), "{up:+}");
+            let got = volume(half);
+            assert!((got - want).abs() < 1e-9, "{up:+}: {got}, want {want}");
+        }
+        let arcs = half_turn
+            .edges()
+            .filter(|&(e, _)| {
+                topo::query::edge_carrier_kind(&half_turn, e) == Some(geom::CurveKind::Circle)
+            })
+            .map(|(e, _)| e)
+            .collect::<Vec<_>>();
+        let copied = r.naming.edge_copies.rows();
+        assert!(
+            copied.iter().any(|(_, of)| arcs.contains(of)),
+            "{up:+}: {copied:?} copies no arc"
+        );
+    }
+}

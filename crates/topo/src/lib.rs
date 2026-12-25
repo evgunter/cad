@@ -1508,7 +1508,7 @@ pub mod test_support {
         body: &Body<f64>,
         settle: crate::Settle<f64>,
         tol: geom_core::Tol,
-    ) -> Result<(crate::Stop, crate::VolumeEnclosure<f64>), String> {
+    ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         let faces = crate::query::all_faces(body);
         let question = settle.within(pinned_budget());
@@ -1715,6 +1715,89 @@ pub mod test_support {
         .ok_or(errors)
     }
 
+    /// [`crate::point_in_solid`] over `body` read as given, asked twice:
+    /// of a selection that reads every face, and of one that reads what is
+    /// near ([`crate::face_boxes::Indexed::faces`]), in that order. The
+    /// first is the second's reference.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    #[allow(clippy::type_complexity)] // the two answers, side by side
+    pub fn point_in_solid_both_ways<T>(
+        body: &Body<T>,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<(
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+    )>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let every = crate::solid_contain::operand_faces(body);
+        let near = crate::face_boxes::Indexed::fresh(body, band);
+        points
+            .iter()
+            .map(|&q| {
+                let every = every
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                let near = near
+                    .faces()
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                (every, near)
+            })
+            .collect()
+    }
+
+    /// The rings of planar `face` that a near query about `p` on its plane
+    /// walks ([`crate::face_boxes::Near::rings_at`]), as indices into the
+    /// face's; `None` where it walks them all.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn rings_near<T>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        p: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Option<Vec<usize>>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        crate::face_boxes::Indexed::fresh(body, band)
+            .near()
+            .rings_at(body, face, p)
+    }
+
+    /// How many faces the point-in-solid queries that read what is near
+    /// resolved, and loops they walked, while `work` ran on this thread
+    /// ([`PointReads`]).
+    pub fn point_reads_during<R>(work: impl FnOnce() -> R) -> (PointReads, R) {
+        PointReads::during(work)
+    }
+    pub use crate::solid_contain::PointReads;
+
+    /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
+    /// operand: of a selection that reads what is near.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn point_in_solid_near<T>(
+        body: &T::Finished,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<Result<crate::SolidContainment, crate::PointInSolidError>>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let near = crate::face_boxes::Indexed::finished(body, band);
+        points
+            .iter()
+            .map(|&q| crate::point_in_solid_faces(near.faces()?, q, band, tol))
+            .collect()
+    }
+
     /// Is `p`, on `face`'s plane, inside the face? `point_in_solid`'s
     /// planar in-face test, which the ray sweep reaches only through a
     /// hit it decides to take — named here so a row can ask it about a
@@ -1791,24 +1874,25 @@ pub use body::Body;
 pub use boolean::{
     AimedPair, AlongFace, Apart, BoolNullEdgeRecord, BooleanBody, BooleanDecision, BooleanError,
     BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp, BooleanReduction,
-    BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell, Coincide,
+    BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, CarryRefusal, Cell, Coincide,
     CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords, DeclarationRead,
     DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass, EeContact,
     EfContact, EndAtFace, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal,
     Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow,
-    JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, NaryEnd, NaryJudgement,
-    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep,
-    NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal,
-    PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError,
-    PoisonedDatum, ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung,
-    SelfCheck, SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry,
+    JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, LostRegion, LostRegions, LostStretch,
+    MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal,
+    NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
+    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
+    RegionCell, RegionMeeting, RegionMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
+    SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry,
     SlitFaceGap, SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy,
     TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact,
     VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
     boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
     insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
-    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract,
-    tangent_pair_relation, union,
+    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, region_meeting,
+    subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1841,10 +1925,10 @@ pub use boolean::{
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
-    CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
-    census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
-    census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
-    record_at_rest, with_flush_findings,
+    CensusStrategy, CensusTrace, ContactPlace, ContactPlaces, FlushAtRest, RecordedAtRest,
+    census_cell_solid, census_contact_row, census_entity_solid, census_finding_solids,
+    census_interference_solids, census_rest_decision, census_uncleared_solids, faces_bounded_at,
+    line_segments_meet, line_segments_overlap, record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -1951,7 +2035,7 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, MassMeasurement,
+    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, Mass, MassMeasurement,
     MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict,
     ShellClassification, ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf,
     ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells,
@@ -2002,7 +2086,7 @@ pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
 pub use finish::{
-    AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
+    AssembleError, Assembled, Assembling, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
     CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
     FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
     Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
@@ -2058,8 +2142,8 @@ pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
-pub use spline_trim::SplineTrimRead;
 pub use spline_trim::side::SplineSideRead;
+pub use spline_trim::{SplineSideWhy, SplineTrimRead};
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{

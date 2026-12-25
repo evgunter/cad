@@ -20,8 +20,8 @@
 # keep in view, reached here without `register_equal`. So the method
 # stays, and the files that may call it are a list a reviewer can read.
 #
-# THE SITES. `crates/geom-brep/src/edge_nurbs.rs` — `identity_bracket`,
-# its one call, fed by `free_residual` for its two users:
+# THE SITES. `crates/geom-brep/src/edge_nurbs.rs`, through the margin
+# door `Margin::between_with_identity`, fed by `free_residual`:
 # `limb2_enclosure_as`, whose margin is the composite's enclosure of the
 # carrier's distance from the operand, and `tangent_touch_limb`, whose
 # margin is the enclosure of the pair's signed separation along the
@@ -46,8 +46,9 @@
 #
 # WHAT IT MATCHES: the method called (`m.free_identity(f)`) and the path
 # named, which is how a call is spelt in UFCS (`Decide::free_identity(m,
-# f)`, `<T as Decide>::free_identity(m, f)`, `T::free_identity`) and how
-# it is handed on as a function value (`.map(Decide::free_identity)`).
+# f)`, `<T as Decide>::free_identity(m, f)`, `T::free_identity`), the
+# margin door that calls it (`between_with_identity`), and how either is
+# handed on as a function value (`.map(Decide::free_identity)`).
 # A definition (`fn free_identity`) names it after neither.
 #
 # WHAT THIS GATE DOES NOT COVER: it reads source text, so a call reached
@@ -75,7 +76,7 @@ gate() {
   gate_require_homes "$CALLER_SUBJECT" "${CALLER_HOMES[@]}"
   local hits
   hits=$(gate_rust_code "${GATE_SOURCE_FILES[@]}" \
-    | gate_grep -E '(\.|::)[[:space:]]*free_identity([^[:alnum:]_]|$)' \
+    | gate_grep -E '(\.|::)[[:space:]]*(free_identity|between_with_identity)([^[:alnum:]_]|$)' \
     | gate_grep -vE "$(gate_record_anchor_any "${DEFINITION_HOMES[@]}")" \
     | gate_grep -vE "$(gate_record_anchor_any "${CALLER_HOMES[@]}")" \
     | cut -c1-160)
@@ -134,6 +135,12 @@ plant_qualified_ufcs_call() {
     > "$1/crates/topo/src/margin.rs"
 }
 
+plant_margin_door() {
+  mkdir -p "$1/crates/topo/src"
+  printf 'fn f<T: Decide>() { Margin::<T>::between_with_identity(0.0, 1.0, |_| T::zero()); }\n' \
+    > "$1/crates/topo/src/margin.rs"
+}
+
 plant_path_as_a_value() {
   mkdir -p "$1/crates/topo/src"
   printf 'fn f<T: Decide>(a: Option<T>) -> Option<T> { a.map(|m| T::free_identity(m, |_| m)) }\n' \
@@ -161,6 +168,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_call_after_block_comment
   gate_selftest_case "$want" plant_ufcs_call
   gate_selftest_case "$want" plant_qualified_ufcs_call
+  gate_selftest_case "$want" plant_margin_door
   gate_selftest_case "$want" plant_path_as_a_value
   gate_selftest_case "$want" plant_call_in_another_geom_brep_file
   gate_selftest_case "$want" plant_colon_after_the_home_that_is_not_a_line_number
@@ -168,7 +176,7 @@ gate_selftest() {
   gate_selftest_homes \
     --subject "$DEFINITION_SUBJECT" "${DEFINITION_HOMES[@]}" \
     --subject "$CALLER_SUBJECT" "${CALLER_HOMES[@]}"
-  printf '%s selftest OK: passes a clean fixture carrying every definition and caller file it exempts, the trait default and prose that names the method; fires on a call from another crate, on one spelt in UFCS (bare, qualified `<T as Decide>::`, and through the scalar `T::`), on one hidden behind a block comment, on a second file inside geom-brep, and at the colon-carrying path a home skip that ends at `:` exempts; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture carrying every definition and caller file it exempts, the trait default and prose that names the method; fires on a call from another crate, on one spelt in UFCS (bare, qualified `<T as Decide>::`, and through the scalar `T::`), on the margin door that calls it, on one hidden behind a block comment, on a second file inside geom-brep, and at the colon-carrying path a home skip that ends at `:` exempts; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

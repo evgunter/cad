@@ -507,7 +507,10 @@ Not settled:
 - `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
   refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
-  exempts the face), and a tile is dropped with no word.
+  exempts the face), and a tile is dropped with no word. (Gone, 2026-12-25:
+  the side is read at a point, by none of the four, and the one cap of that
+  reading, `spline_trim::side`'s `PIECES`, refuses as
+  `SplineSideWhy::RanOut`.)
 - **`ALIAS_DEPTH` and `ENCLOSE_DEPTH` of the symbolic tier**, marked
   `unsettled`: whether more can lose a proof of the drive's is not known. The
   symbolic question (`sym/question.rs`) reads neither, since the rules that they
@@ -816,19 +819,17 @@ header what it cannot see.
   as an argument: of the 282 rows of the list in the five crates that name an
   integer constant or a `Cap`, a search for loops sees 177.
 - **Covered:** `geom-core`, `geom` and `sweep`, 98 constants, `geom-brep`, 210
-  ("`geom-brep`", below), and `topo`, 95. The phrase "**Part of the construction,
+  ("`geom-brep`", below), and `topo`, 97. The phrase "**Part of the construction,
   and no cap**" still stands in two of their docs, on numbers that the gate does
   not see: `question.rs` `BUDGET` (a struct) and `inversion.rs` `INVERT_FLOOR` (an `f64`).
 - **A `Cap` takes a marker as well**, since some of them pick a construction
   (`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`).
 - **A site that is `unsettled` names this row**, and the gate reds when the row
   closes: whoever closes it settles them, or gives them a row of their own.
-- **`topo` (2026-12-25)**, 95 constants, four of which name a loop's bare number:
-  39 `cap` (all still a bare integer), 29 `unspendable`, 17 `construction`, 8
-  `unsettled` and 2 `floor` (`MOST_PIECES`, `HALVED`).
-  - *`unsettled`, on `work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`:*
-    `spline_trim/side.rs` `PIECES`. Check 6 passes a face whose side it leaves
-    unread. Once check 6 refuses that as a bound that ran out, it is a cap.
+- **`topo` (2026-12-25)**, 97 constants, four of which name a loop's bare number:
+  40 `cap` (all still a bare integer but `spline_trim/side.rs` `PIECES`, a
+  `Cap`), 29 `unspendable`, 19 `construction`, 7 `unsettled` and 2 `floor`
+  (`MOST_PIECES`, `HALVED`).
   - *The search for a point off a spline face's loops* (`clear_point.rs`
     `LOOKED`, `LEVELS`, `MOVED`; `side.rs` `FOOT_STEPS`) is construction, as the
     module says: another number is another search. No refusal names one of them.
