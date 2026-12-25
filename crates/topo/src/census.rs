@@ -416,6 +416,8 @@ geom_core::decisions! {
         RunStart,
         /// Which end that length stops at.
         RunStop,
+        /// Two straight edges' interiors meet, and how.
+        EdgesMeet,
         /// Two faces on one carrier share interior.
         SharesInterior,
         /// A recorded pair of faces rests over an area.
@@ -7198,6 +7200,10 @@ enum Meeting<T: Real> {
     Overlap((T, T), MarginDiag),
 }
 
+/// Which of the two it is, the record says ([`InteriorsMeet`]), so what it
+/// holds is a value.
+impl<T: Real> k_stats::Value for Meeting<T> {}
+
 /// **How two line edges' interiors meet**: `Some(Some(_))` where they do,
 /// `Some(None)` where they do not, `None` where a decision escalated or a
 /// reading refused (pushed).
@@ -7244,6 +7250,36 @@ fn on_one_plane_record<T: Real>(body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>
         .any(|key| of_b.contains(&Some(key)))
 }
 
+/// **How two straight edges' interiors meet** ([`ee_meeting`]), as its
+/// record states it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InteriorsMeet {
+    /// Nowhere.
+    Nowhere,
+    /// At one point inside both.
+    Crossing,
+    /// Along a length, from one end to another.
+    Along { start: RunBound, stop: RunBound },
+}
+
+impl Answer for InteriorsMeet {
+    /// Zero nowhere, Positive at a point and Negative along a length, and
+    /// whose ends the length runs between.
+    fn says(self) -> Says {
+        let (sign, beside) = match self {
+            Self::Nowhere => (Sign::Zero, [None, None]),
+            Self::Crossing => (Sign::Positive, [None, None]),
+            Self::Along { start, stop } => (Sign::Negative, run_ends_say(start, stop)),
+        };
+        Says { sign, beside }
+    }
+
+    /// Where they meet.
+    fn carries(self) -> bool {
+        !matches!(self, Self::Nowhere)
+    }
+}
+
 /// How two segments' interiors meet by the chain of readings that the
 /// pairs on one plane record take ([`lines_meeting`]), and the segments no
 /// body holds: through the parallel screen
@@ -7251,22 +7287,97 @@ fn on_one_plane_record<T: Real>(body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>
 /// collinear overlap ([`collinear_overlap`]). `Some(Some(_))` where
 /// they meet, `Some(None)` where they do not, `None` where a decision
 /// escalated (pushed). An in-band screen is [`settle_in_band`]'s.
+///
+/// **It is one question of the reader door** (`CensusRead::EdgesMeet`),
+/// recorded as its answer ([`InteriorsMeet`]). That two edges meet nowhere
+/// rests on one definite reading, a gap between them or an end past the
+/// other's, and on no other: whether they are parallel, or whose end comes
+/// first, may be open over a box beside it. So that answer alone leaves
+/// what was open behind; a meeting found over an open reading keeps its
+/// escalation.
 fn ee_meeting<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<Meeting<T>>> {
-    let mut screen = Vec::new();
-    match parallel_reading(ea, eb, band, &mut screen) {
-        Some(false) => Some(
-            crossing_reading(ea, eb, band, errors)?.map(|(q, margin)| Meeting::Cross(q, margin)),
-        ),
-        Some(true) => Some(
-            collinear_overlap(ea, eb, band, errors)?
-                .map(|(span, margin)| Meeting::Overlap(span, margin)),
-        ),
-        None => settle_in_band(ea, eb, band, screen, errors).map(|()| None),
+    let readings = || {
+        let mut screen = Vec::new();
+        let mut open = Vec::new();
+        let met = match parallel_reading(ea, eb, band, &mut screen) {
+            Some(false) => crossing_reading(ea, eb, band, &mut open).map(|met| {
+                met.map(|(q, margin)| (InteriorsMeet::Crossing, Meeting::Cross(q, margin)))
+            }),
+            Some(true) => collinear_run_or(ea, eb, band, &mut open),
+            None => settle_in_band(ea, eb, band, screen, &mut open).map(|()| None),
+        };
+        match met {
+            Some(Some((answer, met))) => Ok(Answered::with(answer, met)),
+            Some(None) => Ok(Answered::bare(InteriorsMeet::Nowhere)),
+            None => Err(open),
+        }
+    };
+    ask_past_a_definite_none(
+        CensusRead::EdgesMeet,
+        InteriorsMeet::Nowhere,
+        readings,
+        errors,
+    )
+}
+
+/// The collinear overlap as [`ee_meeting`]'s answer.
+fn collinear_run_or<T: Decide>(
+    ea: &EdgeGeo<T>,
+    eb: &EdgeGeo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<(InteriorsMeet, Meeting<T>)>> {
+    match collinear_run(&ea.span(), &eb.span(), band) {
+        Ok(Answered {
+            answer: SharedRun::Between { start, stop },
+            value: Some((span, margin)),
+        }) => Some(Some((
+            InteriorsMeet::Along { start, stop },
+            Meeting::Overlap(span, margin),
+        ))),
+        Ok(_) => Some(None),
+        Err(open) => {
+            errors.extend(open);
+            None
+        }
+    }
+}
+
+/// **A question of two straight edges asked through the reader door**,
+/// whose answer `none` rests on the one definite reading that gave it, and
+/// leaves nothing of the readings beside it. The value of any other answer,
+/// `Some(None)` for `none`, or `None` with what escalated pushed.
+fn ask_past_a_definite_none<A: Answer, V: k_stats::Value>(
+    name: CensusRead,
+    none: A,
+    readings: impl FnOnce() -> Result<Answered<A, V>, Vec<ValidationError>>,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<V>> {
+    let read = k_stats::ask(
+        name,
+        || {
+            k_stats::step(
+                "one definite no settles the pair whatever the other readings say",
+                readings,
+                |read| matches!(read, Ok(Answered { answer, .. }) if *answer == none),
+            )
+        },
+        |held| match held.first() {
+            Some(ValidationError::CensusEscalated { cause }) => AttemptEnd::Undecided(*cause),
+            _ => AttemptEnd::Unsettled,
+        },
+    );
+    match read {
+        Ok(answered) => Some(answered.value),
+        Err(unread) => {
+            errors.extend(unread);
+            None
+        }
     }
 }
 
@@ -7512,19 +7623,34 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
 /// [`collinear_overlap`] where [`parallel_reading`] reads them
 /// parallel; `Some(None)` where it reads them not (a crossing's
 /// question, never an overlap); `None` where a decision escalated
-/// (pushed). An in-band screen is [`settle_in_band`]'s.
+/// (pushed). An in-band screen is [`settle_in_band`]'s. One question, the
+/// screen's reading a part of it (`CensusRead::EdgesShareRun`,
+/// [`ask_past_a_definite_none`]).
 fn parallel_overlap<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<((T, T), MarginDiag)>> {
-    let mut screen = Vec::new();
-    match parallel_reading(a, b, band, &mut screen) {
-        Some(true) => collinear_overlap(a, b, band, errors),
-        Some(false) => Some(None),
-        None => settle_in_band(a, b, band, screen, errors).map(|()| None),
-    }
+    let readings = || {
+        let mut screen = Vec::new();
+        match parallel_reading(a, b, band, &mut screen) {
+            Some(true) => collinear_run(&a.span(), &b.span(), band),
+            Some(false) => Ok(Answered::bare(SharedRun::Nowhere)),
+            None => {
+                let mut open = Vec::new();
+                settle_in_band(a, b, band, screen, &mut open)
+                    .map(|()| Answered::bare(SharedRun::Nowhere))
+                    .ok_or(open)
+            }
+        }
+    };
+    ask_past_a_definite_none(
+        CensusRead::EdgesShareRun,
+        SharedRun::Nowhere,
+        readings,
+        errors,
+    )
 }
 
 /// An in-band parallel screen (`screen`, its escalation):
@@ -8115,6 +8241,14 @@ impl RunBound {
     }
 }
 
+/// Whose ends a run goes between, as a record says it beside its answer.
+fn run_ends_say(start: RunBound, stop: RunBound) -> [Option<(geom_core::Predicate, Sign)>; 2] {
+    [
+        Some((CensusRead::RunStart.erased(), start.sign())),
+        Some((CensusRead::RunStop.erased(), stop.sign())),
+    ]
+}
+
 impl Answer for SharedRun {
     /// Positive along a length and Zero along none, and whose ends the
     /// length runs between.
@@ -8126,10 +8260,7 @@ impl Answer for SharedRun {
             },
             Self::Between { start, stop } => Says {
                 sign: Sign::Positive,
-                beside: [
-                    Some((CensusRead::RunStart.erased(), start.sign())),
-                    Some((CensusRead::RunStop.erased(), stop.sign())),
-                ],
+                beside: run_ends_say(start, stop),
             },
         }
     }
@@ -8161,35 +8292,12 @@ fn collinear_overlap<T: Decide>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<((T, T), MarginDiag)>> {
-    let read = k_stats::ask(
+    ask_past_a_definite_none(
         CensusRead::EdgesShareRun,
-        || {
-            k_stats::step(
-                "the span's or the gap's definite no settles the pair whatever the other reads",
-                || collinear_run(&ea.span(), &eb.span(), band),
-                |run| {
-                    matches!(
-                        run,
-                        Ok(Answered {
-                            answer: SharedRun::Nowhere,
-                            ..
-                        })
-                    )
-                },
-            )
-        },
-        |held| match held.first() {
-            Some(ValidationError::CensusEscalated { cause }) => AttemptEnd::Undecided(*cause),
-            _ => AttemptEnd::Unsettled,
-        },
-    );
-    match read {
-        Ok(answered) => Some(answered.value),
-        Err(unread) => {
-            errors.extend(unread);
-            None
-        }
-    }
+        SharedRun::Nowhere,
+        || collinear_run(&ea.span(), &eb.span(), band),
+        errors,
+    )
 }
 
 /// A shared run's bounds along the first edge, and the margin of the gap
