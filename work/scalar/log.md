@@ -2942,3 +2942,15 @@ The bounds' gate, settled at its first stop: its subject is the integer constant
 **Lesson:** to a lane, "end your runs" read as "stop them", and the parity rows of PR 10923 were not run. Say "let them finish".
 
 **The account is at its limit of sessions** (SECT's orchestrator, 01:48Z): a lane messaged at 00:35Z found no machine and sat idle an hour. From here a review that mostly reads is an agent in a session that already runs, and a finished session is archived at once.
+
+## 2026-12-25 01:58Z: three PRs opened and in review, each single, full
+
+| PR | Unit | Frozen | Review |
+|---|---|---|---|
+| 10933 | a bound answers only the side that it bounds (P1) | `56eac22340f` | a session |
+| 10934 | a bound that takes part in arithmetic is held as a bound | `d96dcd13ae3` | a session |
+| 10935 | the bounds' gate, `geom-core`, `geom`, `sweep` | `ae163ddca8f` | an agent in the orchestrator's session, since it reads and builds nothing |
+
+Briefs `briefs/review-*.md` at `d74b7e0c72b` on `scalar/briefs`. 10933 and 10934 go to main before 10923 and 10920. In 10934 the site `swept_along` is open until its proofs at `Sym` are measured. 10933's two stops are not met in `editor-core`'s fast set; its slow drives are still to run.
+
+**A red of PR 10894 is on main**: one rustdoc link in `within_band.rs` fails the doc gate. Docs only; its lane has the one-line fix and opens a PR for it.
