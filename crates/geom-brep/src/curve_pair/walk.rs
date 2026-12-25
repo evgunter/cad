@@ -854,7 +854,7 @@ fn read_polished<T: geom::StoresFoot>(
     found: &mut Found<T>,
     (ra, pa): (&Read<'_, '_, T>, Piece<T>),
     (rb, pb): (&Read<'_, '_, T>, Piece<T>),
-    (s, t): (T, T),
+    [s, t]: [T; 2],
     band: Band,
 ) {
     let ((s, on_a), (t, on_b)) = (at_end(ra.span, s, band), at_end(rb.span, t, band));
@@ -897,7 +897,7 @@ mod stop_log {
             .unwrap_or_default()
     }
 
-    pub(super) fn record<T: Decide>(pa: Piece<T>, pb: Piece<T>, (s, t): (T, T)) {
+    pub(super) fn record<T: Decide>(pa: Piece<T>, pb: Piece<T>, [s, t]: [T; 2]) {
         // The rows run at `f64`, whose value its `Debug` spells; another
         // scalar logs its enclosure's middle, or NaN.
         let mid = |x: T| {
@@ -1682,13 +1682,14 @@ fn walked<T: geom::StoresFoot>(
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-                let polished = super::polish::pair_held(
-                    |s| ra.curve().ders1(s),
-                    |t| rb.curve().ders1(t),
+                let slack = slack.without_tangent();
+                let polished = super::tangent::closest_pair(
+                    (a, b),
                     (ma, mb),
                     |m| step_taken(m, slack),
                     (hold(a), hold(b)),
                 );
+                let polished = super::tangent::placed(polished);
                 #[cfg(test)]
                 stop_log::record(pa, pb, polished);
                 read_polished(&mut found, (&ra, pa), (&rb, pb), polished, band);
@@ -2061,7 +2062,7 @@ mod tests {
             &mut found,
             (&ra, Piece::whole(a.params())),
             (&rb, Piece::whole(b.params())),
-            (c(0.5), c(0.0)),
+            [c(0.5), c(0.0)],
             band,
         );
         let [m] = found.points.as_slice() else {
@@ -2120,7 +2121,7 @@ mod tests {
             &mut found,
             (&ra, Piece::whole(span.params())),
             (&rb, Piece::whole(other.params())),
-            (0.75, 0.0),
+            [0.75, 0.0],
             band,
         );
         assert!(

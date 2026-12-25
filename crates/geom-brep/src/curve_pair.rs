@@ -131,7 +131,7 @@ pub mod plane;
 mod polish;
 pub mod pose;
 pub mod span;
-mod tangent;
+pub(crate) mod tangent;
 mod walk;
 
 pub use beside::{BesideRead, apart_past_ends};
@@ -147,6 +147,7 @@ pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
     SpanRefusal, place_nearest,
 };
+pub use tangent::placed;
 pub use walk::PairWalkRead;
 
 use geom::CurveKind;
