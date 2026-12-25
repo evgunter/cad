@@ -3156,6 +3156,12 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// are its whole incidence ([`covered_ends`]). `None` where no parent answers:
 /// its crossing reading then does.
 ///
+/// **What is asked of an end is whether it is on the rim**, which the reading
+/// against the circle says. One off it is off `face`'s carrier, however near: a
+/// little off the rim the two carriers part by less than the band, so the end's
+/// own distance from `face`'s would be read in band, and says nothing. One on
+/// the rim is read against `face` as any end on its carrier is.
+///
 /// **A parent answers where the edge is read clear of its rim and the side of
 /// `face`'s carrier it is on is read** ([`super::CoverSide::Off`]). One whose
 /// side no reading gave could place no end off the carrier, so it is not asked.
@@ -3177,6 +3183,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (band, tol): (Band, Tol),
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    use geom_brep::curve_pair::SpanEnd;
     use geom_core::ladder::{Climb, Rung, climb_agreeing};
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
@@ -3187,12 +3194,19 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
         Some((rim.circle(), side))
     });
+    // The ends a parent that answers finds on its rim.
+    let mut on_the_rim = [false; 2];
     let clear_of = |(rim, side): (geom::Curve3<T>, Sign)| match span_on_locus(
         &span,
         (&rim, whole_turn(&rim)),
         band,
     ) {
-        Ok(LocusMeetings::Points { inside, .. }) if inside.is_empty() => Rung::Answers(Ok(side)),
+        Ok(LocusMeetings::Points { inside, ends }) if inside.is_empty() => {
+            for end in ends {
+                on_the_rim[usize::from(end == SpanEnd::Stop)] = true;
+            }
+            Rung::Answers(Ok(side))
+        }
         Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
         Ok(LocusMeetings::Unread) => Rung::InBand(()),
         Err(fault) => Rung::Aborts(Err(fault)),
@@ -3212,10 +3226,12 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
             });
         }
     };
+    let [start, stop] = ends;
+    let on_it = |k: usize, end| on_the_rim[k].then_some(end);
     covered_ends(
         x_is,
         (y, face, surface),
-        ends,
+        [on_it(0, start), on_it(1, stop)],
         |sign| super::CoverSide::Off(side).admits(sign),
         |which| edge_face_read(x, x_is, edge, face, declared, which),
         (true, |_, _| Ok(None)),
@@ -3227,7 +3243,8 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **A covered arc's ends, each read by its own side** of `face`'s carrier
-/// (`VertexFaceRead::Covered`): on it, the end is placed in the trim; off it on
+/// (`VertexFaceRead::Covered`), `None` for one that is known to be off it, which
+/// is no event: on it, the end is placed in the trim; off it on
 /// a side a cover certifies (`admitted`), it is no event; off it on the other
 /// is a crossing the cover rules out, the frontier's. Between the two, once
 /// which ends are on the carrier is known and before either is placed, what the
@@ -3244,7 +3261,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
 fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
     x_is: Operand,
     (y, face, surface): (&mut Body<T>, FaceKey, &geom::Surface<T>),
-    ends: [End<T>; 2],
+    ends: [Option<End<T>>; 2],
     admitted: impl Fn(Sign) -> bool,
     read: impl Fn(Coincide) -> DeclarationRead,
     (clear, inside): (
@@ -3256,7 +3273,8 @@ fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
     frontier: impl Fn() -> BooleanError,
 ) -> Result<CurvedEvent<T>, BooleanError> {
     let mut on = [None, None];
-    for (slot, (_, p)) in on.iter_mut().zip(ends) {
+    for (slot, end) in on.iter_mut().zip(ends) {
+        let Some((_, p)) = end else { continue };
         let side = geom_core::k_stats::decide_reported(
             VertexFaceRead::Covered,
             Margin::of(geom_brep::implicit_residual(surface, p)),
@@ -3273,8 +3291,8 @@ fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
         return Ok(event);
     }
     let mut placed = [None, None];
-    for (slot, ((w, p), on)) in placed.iter_mut().zip(ends.into_iter().zip(on)) {
-        if let Some(margin) = on {
+    for (slot, (end, on)) in placed.iter_mut().zip(ends.into_iter().zip(on)) {
+        if let (Some((w, p)), Some(margin)) = (end, on) {
             *slot = Some(vertex_on_curved_face(
                 x_is, y, w, p, face, margin, contacts, band, tol,
             )?);
@@ -4519,7 +4537,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     return covered_ends(
                         x_is,
                         (y, face, &surface),
-                        [(u, pu), (v, pv)],
+                        [Some((u, pu)), Some((v, pv))],
                         admitted,
                         read,
                         (inside.clear(), touched),
@@ -12549,15 +12567,26 @@ mod junction_end_rows {
     /// other face read**:
     /// a drum stands on a half ball's flat side, the wall and the ball meeting at the rim
     /// they share alone, and the wall's seam runs up from it. Its foot is
-    /// recorded against the ball, and its top is off on the cover's side and no
-    /// event. Red where the ends are not read. With the cover on the other side
-    /// the top is a crossing that it rules out, and the arm refuses. With its
+    /// recorded against the ball, and its top is off the rim and no event,
+    /// whichever side the cover is on. Red where the ends are not read. With its
     /// side unread the reading answers nothing, and the edge is left to its
     /// crossing reading.
+    ///
+    /// **An end is off the ball where it is off the rim, however near**: the same
+    /// drum so low that the top of its seam is `3ε` from the ball, and far past
+    /// the band from the rim. Red where the top is read against the ball.
     #[test]
     fn an_edge_that_leaves_a_junctions_rim_has_its_foot_recorded() {
+        a_drum_on_a_ball_has_its_foot_recorded(1.0);
+        // `√(1 + h²) − 1` off the ball.
+        a_drum_on_a_ball_has_its_foot_recorded((6.0 * band().zero()).sqrt());
+    }
+
+    /// [`an_edge_that_leaves_a_junctions_rim_has_its_foot_recorded`], of a drum
+    /// `high`.
+    fn a_drum_on_a_ball_has_its_foot_recorded(high: f64) {
         let tol = geom_core::Tol::witness();
-        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, high, tol);
         let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
         let surface = cap.proven_face(sphere).expect_described().clone();
         let (key, edge) = drum
@@ -12610,15 +12639,15 @@ mod junction_end_rows {
             );
             (event, contacts)
         };
-        let (event, contacts) = read(CoverSide::Off(Sign::Positive));
-        let event = event.unwrap().expect("the two meet at the rim alone");
-        assert!(
-            !matches!(event, CurvedEvent::None),
-            "the foot is an incidence"
-        );
-        assert_eq!(contacts.seen.len(), 1, "one contact, at the foot");
-        let (event, _) = read(CoverSide::Off(Sign::Negative));
-        assert!(matches!(event, Err(BooleanError::TangencyUnsupported)));
+        for side in [Sign::Positive, Sign::Negative] {
+            let (event, contacts) = read(CoverSide::Off(side));
+            let event = event.unwrap().expect("the two meet at the rim alone");
+            assert!(
+                !matches!(event, CurvedEvent::None),
+                "{high}: the foot is an incidence"
+            );
+            assert_eq!(contacts.seen.len(), 1, "{high}: one contact, at the foot");
+        }
         let (event, contacts) = read(CoverSide::Unread);
         assert!(matches!(event, Ok(None)), "a side unread answers nothing");
         assert!(contacts.seen.is_empty(), "and records nothing");
