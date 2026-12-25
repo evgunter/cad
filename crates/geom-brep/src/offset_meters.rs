@@ -1398,13 +1398,12 @@ std::thread_local! {
 }
 
 /// How often this thread bounded a chart's cells whole
-/// ([`chart_arm_cells`]), and one span cell's ([`span_cell_cells`]).
+/// ([`chart_arm_cells`]) and one span cell's ([`span_cell_cells`]), and how
+/// often it asked for the first, held or not.
 #[cfg(test)]
-pub(crate) fn cells_bounded() -> [u64; 2] {
-    [
-        crate::memo::counts(&ARM_CELLS).1,
-        crate::memo::counts(&SPAN_CELL_CELLS).1,
-    ]
+pub(crate) fn cells_bounded() -> [u64; 3] {
+    let (held, whole) = crate::memo::counts(&ARM_CELLS);
+    [whole, crate::memo::counts(&SPAN_CELL_CELLS).1, held + whole]
 }
 
 /// A chart's cells cut as `cut` says, `None` where the patch bound

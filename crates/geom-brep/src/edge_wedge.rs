@@ -995,27 +995,29 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 
     /// **What the identity means read of the walk**
-    /// ([`crate::contact::contact_along`]), a rational face's arm read off as
-    /// few of its cells as decide a crossing ([`crate::EdgeArmCut`]).
+    /// ([`crate::contact::contact_along`]), the arm of a rational face read as
+    /// cheaply as decides a crossing.
     ///
-    /// The reading over one cell per span cell comes first, and stands where
-    /// it is a crossing, or where it asked for no arm. Anything else it read
-    /// is dropped, and the finest cells are read: a crossing left undecided
-    /// at a short arm may be decided at a longer one.
+    /// **Any certified lower bound of the arm that decides the sine off zero
+    /// decides the crossing**, so the cheapest bound is asked first, and a
+    /// dearer one only where the reading over it is no crossing: at a longer
+    /// arm it may be one. Today's bounds are [`crate::EdgeArmCut`]'s two. A
+    /// reading that asked for no arm is the same at every bound and stands.
     ///
-    /// **Which reading stood changes no class and is not on the record.**
-    /// Either arm bounds the face's from below, so a crossing decided at
-    /// either is one, of the one sign the faces have. A crossing's record is
+    /// **Which bound decided is not on the record.** A crossing's record is
     /// its closing ends' answers, or one answer where no end closes, and an
-    /// end closes at both arms or at neither: it closes where the sine there
-    /// is within the zero band at the reach, and a piece that reaches the end
-    /// is decided a crossing where its least sine is past the band at the arm,
-    /// which is no longer than the reach. So a box and its member that stop
-    /// at two readings record the same answers, their margins alone apart.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: the reading at a rational face's coarse arm is spliced whole where it is the walk's, and else leaves nothing on the record, the finest arm's being read in its place"
-    )]
+    /// end closes at every bound or at none. It closes where the sine there is
+    /// within the zero band at the reach, and a piece that touches the end is
+    /// decided a crossing only where its least sine, no greater than the one
+    /// at the end, is past the band at the arm. No arm is longer than the
+    /// reach ([`Self::crossing_arm`] folds it from the reach's bound from
+    /// below), so the two cannot both be. Hence a box and its member that stop
+    /// at different bounds record the same answers, on margins of their own.
+    ///
+    /// The bounds are a step's ([`geom_core::k_stats::step`]) and no attempts
+    /// of [`geom_core::k_stats::read_in_turn`]: that door records one sign
+    /// under one name, and what is read here is a class, with its own
+    /// decisions as its record.
     fn contact_read(
         &self,
         reach: crate::ReachBounds<'_, T>,
@@ -1039,15 +1041,20 @@ impl<T: Decide> WedgeWalk<'_, T> {
             let read = crate::contact::contact_along(faces, self.carrier, self.span, arms, band);
             (read, cell.get().is_some())
         };
+        let stands = |(read, armed): &(Option<Result<Contact<T>, _>>, bool)| {
+            !armed || matches!(read, Some(Ok(Contact::Crossing(_))))
+        };
         let cuts_part = faces
             .iter()
             .any(|(face, _)| face.spline_chart().is_some_and(EdgeArmCut::part));
         if cuts_part {
-            let ((read, armed), recording) =
-                geom_core::k_stats::detached(|| read_at(EdgeArmCut::SpanCells));
-            if !armed || matches!(read, Some(Ok(Contact::Crossing(_)))) {
-                geom_core::k_stats::splice(recording);
-                return read;
+            let first = geom_core::k_stats::step(
+                "a reading at the short arm that is no crossing is read again at the longest",
+                || read_at(EdgeArmCut::SpanCells),
+                |read| !stands(read),
+            );
+            if stands(&first) {
+                return first.0;
             }
         }
         read_at(EdgeArmCut::Finest).0
@@ -4541,147 +4548,4 @@ mod a_crease_within_a_bracketed_reach {
 }
 
 #[cfg(test)]
-mod a_rational_walls_arm_is_read_off_its_span_cells_first {
-    #![allow(clippy::unwrap_used)]
-    use super::*;
-    use crate::EdgeArmCut;
-    use geom::Surface;
-    use geom_core::spline::KnotVector;
-    use geom_core::{Interval, Lever, NonzeroSign, Point3, Tol, Vec3};
-
-    fn band() -> Band {
-        Band::linear(Tol::witness()).unwrap()
-    }
-
-    /// What one walk answers: the class, its record, and how often it
-    /// bounded a chart's cells whole and a span cell's.
-    #[derive(Debug)]
-    struct Read {
-        class: Option<NonzeroSign>,
-        record: Vec<(geom_core::Predicate, geom_core::Sign)>,
-        escalations: usize,
-        bounded: [u64; 2],
-    }
-
-    /// A unit cylinder's quarter as a rational wall in two spans along its
-    /// arc, met along its first ruling by a plane tilted by `sine` from the
-    /// wall's tangent there, handed to `with` as the edge's walk.
-    fn walked<T: Decide, R>(
-        sine: T,
-        lane: impl crate::NurbsLaneOf<T>,
-        with: impl FnOnce(&WedgeWalk<'_, T>) -> R,
-    ) -> R {
-        let t = T::from_f64;
-        let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
-        // The quarter's homogeneous net `(y·w, z·w, w)`, the middle knot put
-        // in by halving both its legs.
-        let w = core::f64::consts::FRAC_1_SQRT_2;
-        let net = [[0.0, 0.0, 1.0], [w, 0.0, w], [1.0, 1.0, 1.0]];
-        let half = |a: [f64; 3], b: [f64; 3]| core::array::from_fn(|k| 0.5 * (a[k] + b[k]));
-        let rows: [[f64; 3]; 4] = [net[0], half(net[0], net[1]), half(net[1], net[2]), net[2]];
-        let (mut points, mut weights) = (vec![], vec![]);
-        for x in [0.0, 1.0] {
-            for [y, z, w] in rows {
-                points.push(Point3::new(x, y / w, z / w));
-                weights.push(w);
-            }
-        }
-        let chart = geom::NurbsSurface::new(ku, kv, points, weights)
-            .unwrap()
-            .fixture_at(t);
-        let wall = Surface::Nurbs(std::sync::Arc::new(chart));
-        let plane = Surface::Plane {
-            frame: geom::Frame::new(
-                Point3::new(t(0.0), t(0.0), t(0.0)),
-                Vec3::new(t(0.0), -sine, (T::one() - sine * sine).sqrt()),
-                Vec3::new(t(1.0), t(0.0), t(0.0)),
-            ),
-        };
-        let edge = geom::Curve3::line(
-            Point3::new(0.0, 0.0, 0.0),
-            geom::stated_direction(Vec3::unit_x()),
-        )
-        .fixture_at(geom_core::lift::Embed);
-        let image = crate::Pcurve::iso_row(t(0.0), (t(0.0), t(1.0)), (t(0.0), t(1.0)));
-        let side = |surface| crate::SideFace {
-            surface,
-            sense: crate::FaceSense::ALONG,
-        };
-        let walk = WedgeWalk::along_edge(side(&wall), side(&plane), &edge, t(0.0), t(1.0))
-            .on_rows(Some(image), None)
-            .bounded_by(Some(lane));
-        with(&walk)
-    }
-
-    fn reach<T: Decide>() -> crate::ReachBounds<'static, T> {
-        crate::ReachBounds::exact(Lever::curvature_radius(T::one()))
-    }
-
-    fn read<T: Decide>(sine: T, lane: impl crate::NurbsLaneOf<T>) -> Read {
-        walked(sine, lane, |walk| {
-            let before = crate::offset_meters::cells_bounded();
-            let bracket = geom_core::k_stats::Bracket::open();
-            let got = walk.contact_class(false, &[], reach(), band());
-            let log = bracket.finish();
-            let now = crate::offset_meters::cells_bounded();
-            Read {
-                class: got.ok().flatten().map(|crossed| crossed.sign),
-                record: log
-                    .verdicts
-                    .iter()
-                    .map(|v| (v.predicate, v.sign))
-                    .collect(),
-                escalations: log.escalations.len(),
-                bounded: [now[0] - before[0], now[1] - before[1]],
-            }
-        })
-    }
-
-    /// The wall's arm along the edge at each cut.
-    fn arms() -> [f64; 2] {
-        walked(0.5, crate::NurbsLane::<f64>::certified(), |walk| {
-            [EdgeArmCut::SpanCells, EdgeArmCut::Finest]
-                .map(|cut| walk.crossing_arm(reach(), cut).unwrap().length())
-        })
-    }
-
-    /// **A plain crossing bounds one cell per span cell, once.** The wall
-    /// has two span cells: the first reading bounds each whole and no chart
-    /// at its finest cells, and the second bounds none. Red where the arm is
-    /// read off the finest cells first.
-    #[test]
-    fn a_plain_crossing_bounds_one_cell_a_span_cell() {
-        let ask = || read(0.5, crate::NurbsLane::<f64>::certified());
-        let (first, second) = (ask(), ask());
-        assert!(first.class.is_some(), "{first:?}");
-        assert_eq!((first.bounded, second.bounded), ([0, 2], [0, 0]));
-    }
-
-    /// **A crossing that only the finest cells' arm decides is still one,
-    /// and its record is the coarse one's.** The box's least sine is in band
-    /// at the span cells' arm and past it at the finest, so the box reads
-    /// both; its member's is past the band at the span cells', so it stops
-    /// there. Both read one class over one record. Red where the coarse
-    /// arm's reading is kept undecided, and where what it left stays on the
-    /// record.
-    #[test]
-    fn a_box_that_needs_the_finest_cells_records_as_its_member() {
-        let [coarse, finest] = arms();
-        assert!(1.5 * coarse < finest, "{coarse} against {finest}");
-        let least = band().escalate() / (coarse * finest).sqrt();
-        let member = 2.0 * band().escalate() / coarse;
-        let near = read(member, crate::NurbsLane::<f64>::certified());
-        assert_eq!(near.bounded[0], 0, "the member stops: {near:?}");
-        let boxed = read(
-            Interval::from_bounds(least, 2.0 * member),
-            crate::NurbsLane::certified(),
-        );
-        assert_eq!(boxed.bounded[0], 1, "the box goes on: {boxed:?}");
-        assert!(near.class.is_some());
-        assert_eq!(
-            (near.class, near.record, near.escalations),
-            (boxed.class, boxed.record, boxed.escalations)
-        );
-    }
-}
+mod rational_arm_rows;
