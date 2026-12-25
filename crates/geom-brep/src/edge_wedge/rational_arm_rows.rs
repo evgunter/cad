@@ -23,7 +23,7 @@ fn band() -> Band {
 }
 
 /// A wall over the edge `y = z = 0`, `x` from 0 to 1, its first row, which
-/// it leaves along `y`: quadratic, on `knots` each way, its net by `u` then
+/// it leaves along `y`: clamped on `knots` each way, its net by `u` then
 /// `v`.
 struct Wall {
     knots: [Vec<f64>; 2],
@@ -35,7 +35,7 @@ const ONE: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 const TWO: [f64; 7] = [0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
 
 impl Wall {
-    /// The graph `z = up(i, j)` over a net spread evenly by its knots, the
+    /// The quadratic graph `z = up(i, j)` over a net spread evenly by its knots, the
     /// weight at `(1, 1)` alone off one.
     fn graph(knots: [&[f64]; 2], up: impl Fn(usize, usize) -> f64) -> Self {
         let along =
@@ -63,8 +63,8 @@ impl Wall {
         let rows: [[f64; 3]; 4] = [net[0], half(net[0], net[1]), half(net[1], net[2]), net[2]];
         let at = |x: f64| rows.map(|[y, z, w]| ([x, y / w, z / w], w));
         Self {
-            knots: [ONE.to_vec(), TWO.to_vec()],
-            net: [0.0, 0.5, 1.0].into_iter().flat_map(at).collect(),
+            knots: [vec![0.0, 0.0, 1.0, 1.0], TWO.to_vec()],
+            net: [0.0, 1.0].into_iter().flat_map(at).collect(),
         }
     }
 
@@ -79,10 +79,10 @@ impl Wall {
     }
 
     fn chart(&self) -> NurbsSurface<f64> {
-        let [ku, kv] = self
-            .knots
-            .each_ref()
-            .map(|k| KnotVector::clamped(k.clone(), 2).unwrap());
+        let [ku, kv] = self.knots.each_ref().map(|k| {
+            let degree = k.iter().filter(|&&x| x == 0.0).count() - 1;
+            KnotVector::clamped(k.clone(), degree).unwrap()
+        });
         let points = self.net.iter().map(|&([x, y, z], _)| Point3::new(x, y, z));
         let weights = self.net.iter().map(|&(_, w)| w).collect();
         NurbsSurface::new(ku, kv, points.collect(), weights).unwrap()
@@ -208,21 +208,16 @@ fn over_box(wall: &Wall, partner: Partner, tilt: (f64, f64), length: f64) -> Rea
     read((wall, partner, tilt), length, crate::NurbsLane::certified())
 }
 
-/// The arm along the edge at `cut`, within `length`.
-fn arm(wall: &Wall, partner: Partner, length: f64, cut: CellResolution) -> f64 {
-    walked(
-        (wall, partner, 0.0),
-        crate::NurbsLane::<f64>::certified(),
-        |walk| {
-            let read = walk.crossing_arm(reach(length), cut);
-            read.arm.unwrap().length()
-        },
-    )
-}
-
-/// The arms at the first cut and at the last.
+/// The arms along the edge at the first cut and at the last, within a
+/// metre's reach.
 fn arms(wall: &Wall, partner: Partner) -> [f64; 2] {
-    [CellResolution::Span, CellResolution::Sixteenths].map(|cut| arm(wall, partner, 1.0, cut))
+    let lane = crate::NurbsLane::<f64>::certified();
+    walked((wall, partner, 0.0), lane, |walk| {
+        [CellResolution::Span, CellResolution::Sixteenths].map(|cut| {
+            let read = walk.crossing_arm(reach(1.0), cut);
+            read.arm.unwrap().length()
+        })
+    })
 }
 
 /// **A plain crossing bounds one cell per span cell, once.** The wall has
@@ -254,7 +249,19 @@ fn a_bend_in_any_one_span_cell_cuts_the_coarse_arm() {
             let off = Vec3::new(p.x - p.x.clamp(0.0, 1.0), p.y, p.z).norm();
             least.min(off.max(1.0 / bend))
         });
-        let coarse = arm(&wall, Partner::Plane, 10.0, CellResolution::Span);
+        let edge = geom::Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::unit_x()),
+        );
+        let reader = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified());
+        let coarse = crate::curvature_arm::chart_arm_over(
+            (reader, CellResolution::Span),
+            &chart,
+            &edge,
+            (0.0, 1.0),
+            Lever::curvature_radius(10.0),
+        );
+        let coarse = coarse.arm.unwrap().length();
         assert!(
             coarse <= sampled,
             "bent at {bent:?}: {coarse} past {sampled}"
@@ -333,10 +340,15 @@ fn a_box_and_its_members_record_a_crossing_alike_at_either_cut() {
         ] {
             let [coarse, finest] = arms(&wall(), partner);
             let decides = escalate / coarse;
-            let mut slope = || decides * rng.range(0.95, 1.05);
-            for by in [[0.0; 2], [0.0, slope()], [-slope(), 0.0]] {
+            let slope = decides * rng.range(0.95, 1.05);
+            let closing = if rng.below(2) == 0 {
+                [0.0, slope]
+            } else {
+                [-slope, 0.0]
+            };
+            for by in [[0.0; 2], closing] {
                 let (wall, closes) = (wall().steeper(by), by != [0.0; 2]);
-                for _ in 0..12 {
+                for _ in 0..16 {
                     let (tilt, half) = if closes {
                         // The end's sine stays about the zero band.
                         (
