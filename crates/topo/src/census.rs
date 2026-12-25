@@ -16122,9 +16122,10 @@ pub struct RecordedAtRest {
     /// them ([`crate::DecisionSite::CensusAtRest`]).
     pub rows: Vec<crate::OwnRow>,
     /// Every other finding, in the census's order: a touch inside one
-    /// group (that group's defect, D1 (iii)), every touch between two
-    /// groups the census found interpenetrating, and whatever else the
-    /// census refuses.
+    /// group (that group's defect, D1 (iii)), an overlap of two groups and
+    /// each touch between them that is not a rest, every touch between two
+    /// groups the census could not clear, and whatever else the census
+    /// refuses.
     pub findings: Vec<ValidationError>,
 }
 
@@ -16147,65 +16148,181 @@ type GroupPair = (u32, u32);
 /// group, and no touch of it is recorded. Where everything is one group
 /// nothing is recorded, and the census is an op's finished-body gate.
 ///
-/// **Two groups that interpenetrate have nothing recorded.** Where the
-/// census finds the pair's material overlapping, or cannot clear it —
-/// an instance's vertex inside the other's material, an edge piercing
-/// a face, a crossing whose side test reads `SameSide` or does not
-/// decide, a cross-solid pair it cannot look at — every touch between
-/// the two stays a finding: the census reads an overlap off those
-/// touches, and a record would erase the evidence. A touch inside one
-/// group stays a finding too.
+/// **Between two groups whose materials overlap, a touch is recorded
+/// where it is a rest**: where the census's own reading of the touch
+/// ([`read_touch`]) decides the two materials apart beside it. Two pieces
+/// can overlap in one place and rest on each other in another, and both are
+/// said. Every other touch between them is the overlap's shadow, or does
+/// not read, and stays a finding. The overlap is decided by the pass that
+/// finds it: a record can answer for the touches that pass read it off, so
+/// its findings are kept whatever a later pass says.
+///
+/// **A touch is recorded once.** One that a later pass finds beside its
+/// record stays a finding.
+///
+/// **Two groups the census cannot clear have nothing recorded**: beside a
+/// crossing whose side test does not decide, or a cross-solid pair it
+/// cannot look at, every touch stays a finding, since a later reading may
+/// take the overlap off it. A touch inside one group stays a finding too.
 ///
 /// `census` is the caller's door to the tier-3′ pass over `body` with
 /// the records it is handed (its at-rest policy, or the certificate
-/// form an import keeps): this door decides nothing of its own, and
-/// what it records is only what that pass found. **It must answer the
+/// form an import keeps), and `band` the band that pass decides with. What
+/// is recorded is only what that pass found. **It must answer the
 /// same for the same body and records**: the loop ends on a pass that
 /// changed nothing because another would find what it found.
-pub fn record_at_rest<T: Real>(
+pub fn record_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     contacts: &ContactRecords,
     mut census: impl FnMut(&ContactRecords) -> Vec<ValidationError>,
     group: &dyn Fn(crate::SolidKey) -> Option<u32>,
+    band: Band,
 ) -> RecordedAtRest {
     let groups = |x: crate::SolidKey, y: crate::SolidKey| -> Option<GroupPair> {
         let (gx, gy) = (group(x)?, group(y)?);
         (gx != gy).then_some((gx.min(gy), gx.max(gy)))
     };
+    let pair_of =
+        |solids: Option<(crate::SolidKey, crate::SolidKey)>| solids.and_then(|(x, y)| groups(x, y));
     let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
-    let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
+    // Each pair decided to overlap, with the findings that decided it.
+    let mut overlaps: std::collections::BTreeMap<GroupPair, Vec<ValidationError>> =
+        std::collections::BTreeMap::new();
+    let mut uncleared: BTreeSet<GroupPair> = BTreeSet::new();
+    let mut crossing: BTreeSet<[EdgeKey; 2]> = BTreeSet::new();
     let mut pass = 0;
     loop {
         pass += 1;
         let read = minted.len();
-        let mut findings = census(&cite_minted(contacts, &minted));
-        overlapping.extend(
-            findings
-                .iter()
-                .filter_map(|f| census_uncleared_solids(body, f))
-                .filter_map(|(x, y)| groups(x, y)),
-        );
-        minted.retain(|(pair, ..)| !overlapping.contains(pair));
-        let held = minted.len();
+        let held = cite_minted(contacts, &minted);
+        let mut findings = census(&held);
+        let mut found: std::collections::BTreeMap<GroupPair, Vec<ValidationError>> =
+            std::collections::BTreeMap::new();
+        for finding in &findings {
+            if let Some(pair) = pair_of(census_interference_solids(body, finding)) {
+                found.entry(pair).or_default().push(finding.clone());
+            }
+            uncleared.extend(pair_of(census_uncleared_solids(body, finding)));
+            if let ValidationError::UnrecordedContact {
+                contact: CensusContact::EdgeEdgeCross { a, b, .. },
+                ..
+            } = finding
+            {
+                crossing.insert(ordered(*a, *b));
+            }
+        }
+        for (pair, decided) in found {
+            overlaps.entry(pair).or_insert(decided);
+        }
+        let reader = std::cell::OnceCell::new();
+        // A touch recorded before its pair's overlap was found is held to
+        // the same reading as one found beside it.
+        let stands = |pair: &GroupPair, touch: crate::Contact| {
+            if overlaps.contains_key(pair) {
+                reader
+                    .get_or_init(|| RestReader::of(body, &held, &findings, &crossing, band))
+                    .rests(touch)
+            } else {
+                !uncleared.contains(pair)
+            }
+        };
+        minted.retain(|(pair, _, contact)| stands(pair, *contact));
+        let kept = minted.len();
         if pass <= MINTING_PASSES {
-            findings.retain(|finding| {
-                let touch = recordable(body, finding, &groups)
-                    .filter(|(pair, ..)| !overlapping.contains(pair));
-                let kept = touch.is_none();
-                minted.extend(touch);
-                kept
-            });
+            let taken: Vec<bool> = findings
+                .iter()
+                .map(|finding| {
+                    let Some(touch) = recordable(body, finding, &groups) else {
+                        return false;
+                    };
+                    let (pair, _, contact) = &touch;
+                    let new = minted.iter().all(|(_, _, held)| held != contact);
+                    let taken = new && stands(pair, *contact);
+                    if taken {
+                        minted.push(touch);
+                    }
+                    taken
+                })
+                .collect();
+            let mut taken = taken.into_iter();
+            findings.retain(|_| taken.next() != Some(true));
         }
         // The passes end: past the last that mints, each one that another
         // follows dropped a touch.
-        let (dropped, recorded) = (held < read, held < minted.len());
+        let (dropped, recorded) = (kept < read, kept < minted.len());
         if !dropped && !recorded {
+            // An overlap this pass no longer says, its touches recorded.
+            for (pair, decided) in overlaps {
+                let said = findings
+                    .iter()
+                    .any(|f| pair_of(census_interference_solids(body, f)) == Some(pair));
+                if !said {
+                    findings.extend(decided);
+                }
+            }
             return RecordedAtRest {
                 records: cite_minted(&ContactRecords::default(), &minted),
                 rows: minted.into_iter().map(|(_, row, _)| row).collect(),
                 findings,
             };
         }
+    }
+}
+
+/// **Whether a touch between two solids is a rest**, over one pass of the
+/// census: the materials of the two decided apart beside it
+/// ([`read_touch`]), read with what the pass's records and findings tie to
+/// its point.
+struct RestReader<'a, T: Real> {
+    body: &'a Body<T>,
+    geo: Geo<T>,
+    ties: Ties,
+    /// The edge pairs this pass or one before it found crossing at a point,
+    /// each in key order.
+    crossing: &'a BTreeSet<[EdgeKey; 2]>,
+    read: core::cell::RefCell<std::collections::BTreeMap<TouchUnit, Option<Unrest<T>>>>,
+    band: Band,
+}
+
+impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
+    /// The reader over the pass that read `contacts` and found `findings`.
+    fn of(
+        body: &'a Body<T>,
+        contacts: &ContactRecords,
+        findings: &[ValidationError],
+        crossing: &'a BTreeSet<[EdgeKey; 2]>,
+        band: Band,
+    ) -> Self {
+        let geo = snapshot(body);
+        let ties = Ties::of(&Declared::index(&geo, contacts), findings);
+        Self {
+            body,
+            geo,
+            ties,
+            crossing,
+            read: core::cell::RefCell::default(),
+            band,
+        }
+    }
+
+    /// Whether `touch` is a rest. Two faces on one plane, opposed, are one
+    /// by how the arm that found them reads them ([`planar_face_pairs`]).
+    fn rests(&self, touch: crate::Contact) -> bool {
+        let site = match touch.kind() {
+            ContactKind::VertexVertex(a, b) => TouchSite::VertexVertex(a, b),
+            ContactKind::VertexEdge(v, e) => TouchSite::VertexOnEdge(v, e),
+            ContactKind::VertexFace(v, f) => TouchSite::VertexOnFace(v, f),
+            ContactKind::EdgeFace(e, f) => TouchSite::EdgeInFace(e, f),
+            ContactKind::EdgeEdge(a, b) if self.crossing.contains(&ordered(a, b)) => {
+                TouchSite::EdgeCross(a, b)
+            }
+            ContactKind::EdgeEdge(a, b) => TouchSite::EdgeEdge(a, b),
+            ContactKind::FaceFace(..) => return true,
+        };
+        read_touch(
+            self.body, &self.geo, &self.ties, &self.read, site, self.band,
+        )
+        .is_none()
     }
 }
 

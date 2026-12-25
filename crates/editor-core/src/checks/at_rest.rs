@@ -1887,10 +1887,11 @@ pub(crate) fn partition<T: LocalizeLane>(
     // the same overlap, but not always (a pin pressed into one bore and
     // slipped into another), so a quiet finding requires each such
     // verdict to lie on its own overlap (`covered`). So does a touch
-    // between them, which the census records for no interfering pair
-    // (`topo::record_at_rest`), and which keeps the finding loud where it
-    // lies on none of the pair's overlaps. A pair
-    // the census decided nothing about is a could-not-look finding.
+    // between them that is no rest: the census records the rests of an
+    // interfering pair (`topo::record_at_rest`) and leaves its other
+    // touches findings, and one that lies on none of the pair's overlaps
+    // keeps the finding loud. A pair the census decided nothing about is a
+    // could-not-look finding.
     // A pair read in band hides no overlap thicker than the band
     // (`topo::Undecidable::ThinInBand`): it is no evidence of one, and
     // stands as its own could-not-look finding.
