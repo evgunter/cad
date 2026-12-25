@@ -46,3 +46,8 @@ where 16471238898.038471 is pinned) and the three lofts. The branch that
 stores a loft's flat wall as a plane re-pins the lofts, whose bodies it
 changes; `cut_cylinder` and `boss_union` stay red, with the same two
 numbers there as on main.
+
+**2026-12-25, SECTARMS' `sectarms/a-lofts-wall-is-its-kind`, merged with main `213e36fee7`** (not run on plain main). `loft_prism`, `nonuniform_loft` and `swept_elbow` are re-pinned there, since their walls became planes. `cut_cylinder` and `boss_union` read as above, and two bodies with no loft in them moved by one or two ulps:
+
+    cone: want KERNEL_VOLUME_MM3=1047197551.1965975, sidecar has ["1047197551.1965976"]
+    donut: want KERNEL_VOLUME_MM3=9869604401.089355, sidecar has ["9869604401.089357"]
