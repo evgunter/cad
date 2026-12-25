@@ -37,11 +37,46 @@ the function, for the rule (C4) that it breaks and not for this effect.
 themselves, `Touch::holds` among them. Another reduction alone does not cure this: a vertex at
 angle 0 is on the cut of the arctangent and on the window's end at once.
 
-## Owed
+That stop is gone (`boxfinish/a-rims-cuts-have-an-order`): the rim is read round from
+one of its cuts, and two cuts at one place are one before any order is asked. The glue
+door reads the rod's rim over a box as at a point
+(`a_rims_reading_decides_over_a_box`). The union does not certify yet.
 
-Cuts placed so that the seam is no place of its own: each read against a reference on
-the rim that no cut stands opposite, or their order round the rim read by turns from one
-of them (`geom_brep::Azimuth`, C4). Two cuts that are one place are one cut before any
-order is asked.
+## What stands behind it
+
+**Measured** at `Interval`, the rod's length in a box from no width to `1e-10`, with the
+half ball and with a bell on its cap, in both orders. Each stop is a reading that a value
+decides and an enclosure about zero does not.
+
+- **The half ball**, `CurvedPierceUnsupported`. `touch_inside`
+  (`crates/topo/src/boolean/reduce.rs`) asked whether a stretch holds an end that is the
+  stretch's own bound (`TouchInStretch`), where the answer could not count. It asks only
+  where it can. **Gone with the unit above.**
+- **The bell**, `JunctionEndUnread` (`Closed`). `junction_window` picks which end of an
+  edge is at the junction by which is nearer (`JunctionWhich`). The edge is the rim, closed,
+  with both ends there. **At `f64` a rounding of `2.4e-16` picks the start**, and the arm
+  written for a closed edge is not reached.
+- **Both**, `LineMaterialUnread` (`Unplaced`): a weight that is an enclosure about zero has
+  no spread. That is
+  `a-weight-of-exactly-zero-keeps-its-spread-at-f64-and-has-none-over-a-box`, which this
+  document drives.
+
+PR 10819 cures the last two. **With it merged in, all four unions build** at `Interval`,
+in a box of no width. A leaf of a driven document has not been tried.
+
+## What a union that builds still leaves open
+
+**Measured** on that merge, the readings each union leaves open in the box and not at
+`f64`, alike in both orders. None is a reading of the rim (`RimWedgeRead`). Whether each is
+superseded by an answer, or left live for the drive to split on, is not traced.
+
+| | the half ball | the bell |
+|---|---|---|
+| `StretchReadingRead::Order` (`crates/topo/src/boolean/stretch_reading.rs`) | 202 | |
+| `StretchRead::Order` (`crates/geom-brep/src/curve_face/stretch.rs`) | 10 | |
+| `PairWindowRead::Recedes` (`crates/geom-brep/src/curve_pair/pose/window.rs`) | 4 | |
+| `EdgeFacePose::Clearance` | 4 more than the 7 at `f64` | 10 |
+| `EndRootRead::Spread` | | 23 |
+| `EndRootRead::Run` | | 1 |
 
 **Closes when** the document above certifies a leaf of positive width.
