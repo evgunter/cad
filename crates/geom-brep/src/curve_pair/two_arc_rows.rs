@@ -161,12 +161,11 @@ type Log = (
     Vec<Option<geom_core::Predicate>>,
 );
 
+/// What `meet` answers of one pair.
+type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
+
 /// `meet` of `a` and `b` in both orders, each with its log.
-fn both_ways<T: StoresFoot>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
-    band: Band,
-) -> [(Result<Meetings<T>, MeetRefusal<T>>, Log); 2] {
+fn both_ways<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>, band: Band) -> [(Met<T>, Log); 2] {
     [(a, b), (b, a)].map(|(p, q)| {
         let bracket = geom_core::k_stats::Bracket::open();
         let met = meet(p, q, band);

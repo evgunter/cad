@@ -155,10 +155,7 @@ pub(super) fn read<T: StoresFoot>(
     // An overlap is no shorter than nothing.
     let (named, other) = (named.max(T::zero()), other.max(T::zero()));
     let ta = mid_a + middle;
-    let (least, greatest) = match a.carrier() {
-        geom::Curve3::Circle(_) => (k.speed_lo(), k.speed_hi()),
-        _ => speeds_within(k, ta, half(named)),
-    };
+    let (least, greatest) = speeds_within(k, ta, half(named));
     let above = (named * greatest).max(other * k.speed_hi());
     let Some(length) = run_length((named * least, above), band)? else {
         return Ok(None);
