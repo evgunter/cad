@@ -16067,6 +16067,8 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
         }
     }
     for (q, e) in [(a.0, &eb), (a.1, &eb), (b.0, &ea), (b.1, &ea)] {
+        // question-mark: hand-rolled — work/censusread/two-segments-ends-refuse-ahead-of-a-later-end-that-meets.md:
+        // an end in band refuses ahead of a later end that is on the other's interior.
         if on_edge_interior_reading(q, e, band)?.is_some() {
             return Ok(true);
         }
