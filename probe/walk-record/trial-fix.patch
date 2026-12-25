@@ -1,0 +1,58 @@
+diff --git a/crates/geom-brep/src/curve_face/carrier_distance.rs b/crates/geom-brep/src/curve_face/carrier_distance.rs
+index 25b60a9b9ed..814cbce68ba 100644
+--- a/crates/geom-brep/src/curve_face/carrier_distance.rs
++++ b/crates/geom-brep/src/curve_face/carrier_distance.rs
+@@ -1518,13 +1518,13 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
+     if reach(surface).is_none() {
+         return Err(DepartureRefusal::Unread);
+     }
+-    let read = |answer| departed(name, span, from, surface, answer, band);
++    let mut none = None;
+     match super::cross::unrested(span, surface, band) {
+-        Ok(crossings) => read(Ok(crossings)),
++        Ok(crossings) => departed(name, span, from, surface, Ok(crossings), band, &mut none),
+         Err(refusal) => refusal.past(
+             "the side is read on a stretch outside every window, which no member's \
+              meeting parts",
+-            |refusal| read(Err(refusal)),
++            |refusal, over| departed(name, span, from, surface, Err(refusal), band, over),
+         ),
+     }
+ }
+@@ -1537,6 +1537,7 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
+     surface: &geom::Surface<T>,
+     answer: Result<super::Crossings<T>, super::CrossRefusal<T>>,
+     band: Band,
++    over: &mut Option<usize>,
+ ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+     use super::OnSpan;
+     use crate::curve_pair::SpanEnd;
+@@ -1621,6 +1622,7 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
+         });
+         match at_end {
+             Some(k) if touch => {
++                *over = Some(k);
+                 let w = windows.remove(k).window;
+                 start = if forward { w.1 } else { w.0 }.without_tangent();
+             }
+diff --git a/crates/geom-brep/src/curve_face/cross.rs b/crates/geom-brep/src/curve_face/cross.rs
+index 2fde7b1ad78..d2eca38b14f 100644
+--- a/crates/geom-brep/src/curve_face/cross.rs
++++ b/crates/geom-brep/src/curve_face/cross.rs
+@@ -1372,10 +1372,14 @@ impl<T: Real> Unrested<T> {
+     pub(super) fn past<R, E>(
+         self,
+         why: &'static str,
+-        read: impl FnOnce(CrossRefusal<T>) -> Result<R, E>,
++        read: impl FnOnce(CrossRefusal<T>, &mut Option<usize>) -> Result<R, E>,
+     ) -> Result<R, E> {
+         let _ = why;
+-        let answer = read(self.refusal);
++        let mut over = None;
++        let answer = read(self.refusal, &mut over);
++        if answer.is_ok() && let Some(open) = over.and_then(|k| self.open.get(k)) {
++            let _ = open.rests();
++        }
+         if answer.is_err() {
+             for open in self.open {
+                 let _ = open.rests();

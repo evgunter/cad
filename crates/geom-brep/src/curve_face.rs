@@ -958,6 +958,8 @@ mod store;
 #[cfg(test)]
 mod store_rows;
 #[cfg(test)]
+mod review_walk_record_rows;
+#[cfg(test)]
 mod walk_record_rows;
 #[cfg(test)]
 mod wall_rows;
