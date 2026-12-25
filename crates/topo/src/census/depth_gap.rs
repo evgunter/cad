@@ -161,6 +161,14 @@ impl<T: geom_core::Real> Read<T> {
         })
     }
 
+    /// The two ends of that circle's or ellipse's arc.
+    pub(super) fn rim_ends(&self) -> Option<(Point3<T>, Point3<T>)> {
+        self.depths.iter().find_map(|p| match p.source {
+            Source::Arc(p, q) => Some((p, q)),
+            Source::Cover => None,
+        })
+    }
+
     /// The depths the face's cover proposes ([`Source::Cover`]).
     fn cover_sites(&self) -> Vec<Around<T>> {
         self.depths
@@ -271,9 +279,14 @@ pub(super) fn greatest<T: Decide>(bounds: impl Iterator<Item = Option<T>>) -> Op
     acc
 }
 
+/// The two faces' pads, which a gap between them is less by.
+pub(super) fn pads<T: Decide>(band: Band) -> T {
+    sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
+}
+
 /// `lo − hi`, less both faces' pads.
 fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
-    lo - hi - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
+    lo - hi - pads::<T>(band)
 }
 
 /// Whether a gap is definitely positive.

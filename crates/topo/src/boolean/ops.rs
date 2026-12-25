@@ -12399,6 +12399,47 @@ mod torn_hop_rows {
         );
     }
 
+    /// **A ball that crosses an elliptic wall escapes past it**: the scan
+    /// refuses the wall, and lets by one that goes round the ball. The operand
+    /// gate refuses such a pair first, so the scan is asked itself.
+    ///
+    /// Mutant: the wall let by unasked.
+    #[test]
+    fn the_extent_scan_asks_an_elliptic_wall_whether_the_ball_is_clear() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // The unit ball, short of its top, and a brick whose side at `x` is
+        // held as an elliptic wall through it.
+        let (ball, _) = crate::test_support_fixtures::sphere_cap(0.9, tol);
+        let scan = |x: f64| {
+            let far = (-9.0, 9.0);
+            let mut brick = crate::test_support_fixtures::brick::<f64>((-9.0, x), far, far, tol);
+            let side = brick
+                .faces()
+                .find(|&(f, _)| {
+                    let n = crate::face_normal::face_outward_normal(&brick, f).unwrap();
+                    n.vec().x > 0.5
+                })
+                .map(|(_, f)| f.surface)
+                .unwrap();
+            let frame = geom::Frame::new(
+                Point3::new(x - 4.0, 0.0, 0.0),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            );
+            let section = geom::SectionAxes::fixture(4.0, 3.2, tol);
+            let wall = geom::Surface::EllipticCylinder { frame, section };
+            assert!(brick.describe_slot_for_tests(side, wall));
+            sphere_extent_scan(&ball, &brick, &Evidence::NONE, band).map(|(cut, _)| cut.len())
+        };
+        assert_eq!(scan(2.0).unwrap(), 0, "the wall goes round the ball");
+        let crossed = scan(0.5);
+        assert!(
+            matches!(crossed, Err(BooleanError::CurvedBooleanUnsupported { .. })),
+            "the ball crosses the wall: {crossed:?}"
+        );
+    }
+
     #[test]
     fn the_face_boundary_walks_panic_on_a_torn_ring_link() {
         let mut body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
