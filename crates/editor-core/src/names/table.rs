@@ -1056,10 +1056,18 @@ impl NameTable {
                 let Some(own) = source.name_ref_of(e).map(&name) else {
                     continue;
                 };
-                let pieces = self.on_line(&super::role::edge_line(&own)).iter();
-                let rows = core::iter::once(&own).chain(pieces.filter(|row| {
+                // A piece is stated on the edge's name, and a split's
+                // fragment on the line that it lies on.
+                let line = super::role::edge_line(&own);
+                let pieces = self.on_line(&line).iter().filter(|row| {
                     row.kind == own.kind && row.node == own.node && row.path.starts_with(&own.path)
-                }));
+                });
+                let split = self.forward.keys().filter(|row| {
+                    row.kind == EntityKind::Edge
+                        && matches!(row.path.first(), Some(super::role::RoleSeg::SplitFragment { parent })
+                            if super::role::edge_line(parent) == line)
+                });
+                let rows = core::iter::once(&own).chain(pieces).chain(split);
                 for row in rows {
                     if let Some(Entry::Unique(e)) = self.entry_of(row) {
                         left.add(Fate::Here(*e), *more);

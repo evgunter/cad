@@ -1590,6 +1590,15 @@ fn a_half_that_holds_one_stretch_and_a_part_of_another_refuses() {
                 want.is_some(),
                 "x = {x}, {half:?}: {here:?}"
             );
+            if let Resolution::Failed(f) = &here {
+                // Both stretches where the half holds some of each.
+                let all = if (x < 5.0) == (half == SplitHalf::Below) {
+                    1
+                } else {
+                    2
+                };
+                assert_eq!(f.offers.len(), all, "x = {x}, {half:?}: {:?}", f.offers);
+            }
             let past = denotes(&run, &ev, cut, &edge).map(|p| span(&p));
             assert_eq!(past, want, "x = {x}, {half:?}, past a cut");
         }
