@@ -825,6 +825,10 @@ pub struct DocSession {
     /// per document shown, what the landed run lacks, and display state: a
     /// landing that lacks what the one before did asks nothing again.
     display_view: KeyedMemo<DisplayedAt, DisplayView>,
+    /// **The recipe graph before its rows are dressed**
+    /// ([`DocSession::recipe_graph_sharing`]), per landed run in its state,
+    /// or, with none, per document shown, and per part files.
+    graph: KeyedMemo<(Result<(Landed, u32), Generation>, PartFiles), RecipeGraph>,
     /// **The show and hide toggles** ([`DocSession::toggles`]), as
     /// `display_view`, per submission of the committed document.
     toggles: KeyedMemo<DisplayedAt, crate::display::Toggles>,
@@ -2005,6 +2009,7 @@ impl DocSession {
             bends: RunMemo::default(),
             into_world: RunMemo::default(),
             display_view: KeyedMemo::default(),
+            graph: KeyedMemo::default(),
             toggles: KeyedMemo::default(),
             drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
@@ -2691,7 +2696,15 @@ impl DocSession {
         let standing = self.run_standing();
         let view = self.display.view(self.doc(), &standing);
         let toggles = self.display.toggles(self.committed_doc(), &standing);
-        format!("{view:?}") == format!("{:?}", self.display_view()) && toggles == self.toggles()
+        let (doc, run) = self.rows_pair();
+        let read = RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files());
+        let said = |graph: &RecipeGraph| {
+            let arrows: Vec<_> = graph.arrows().collect();
+            format!("{:?} {arrows:?}", graph.boxes())
+        };
+        format!("{view:?}") == format!("{:?}", self.display_view())
+            && toggles == self.toggles()
+            && said(&self.undressed_graph()) == said(&read)
     }
 
     /// The directory this session resolves part references against —
@@ -3422,12 +3435,20 @@ impl DocSession {
     /// the frame already built and dressed for it ([`Self::failed_rows`]),
     /// as it is: the rest are built and dressed here.
     pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, NodeRow)]) -> RecipeGraph {
-        let (doc, run) = self.rows_pair();
-        let evaluation = run.map(|run| &*run.evaluation);
-        let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
+        let (_, run) = self.rows_pair();
+        let mut graph = self.undressed_graph().wearing(built);
         let shared = |row: &NodeRow| built.iter().any(|(id, _)| *id == row.id);
         self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
+    }
+
+    /// [`Self::recipe_graph`], its rows not dressed.
+    fn undressed_graph(&self) -> RecipeGraph {
+        let (doc, run) = self.rows_pair();
+        let of = run.map(LandedRun::state).ok_or(self.generation);
+        self.graph.get_or((of, self.part_files().clone()), || {
+            RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files())
+        })
     }
 
     /// **The document [`Self::recipe_graph`] is drawn from**: the landed
@@ -11162,6 +11183,7 @@ impl core::fmt::Debug for DocSession {
             bends: _,
             into_world: _,
             display_view: _,
+            graph: _,
             toggles: _,
             drawn_alike: _,
             axis_lines: _,

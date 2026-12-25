@@ -204,19 +204,6 @@ impl RecipeGraph {
         evaluation: Option<&Evaluation<f64>>,
         files: &PartFiles,
     ) -> Self {
-        Self::sharing(doc, evaluation, files, &[])
-    }
-
-    /// [`Self::of`], each box whose row is among `built` wearing that
-    /// row as it is: a row the frame built once already
-    /// (`DocSession::failed_rows`) is not built a second time.
-    #[must_use]
-    pub fn sharing(
-        doc: &Doc<ProfileProgram>,
-        evaluation: Option<&Evaluation<f64>>,
-        files: &PartFiles,
-        built: &[(RecipeNodeId, nodes::NodeRow)],
-    ) -> Self {
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();
@@ -226,10 +213,7 @@ impl RecipeGraph {
                 continue;
             };
             boxes.push(GraphBox {
-                row: built
-                    .iter()
-                    .find_map(|(at, row)| (*at == id).then(|| row.clone()))
-                    .unwrap_or_else(|| nodes::row(doc, index, id, node, evaluation, files)),
+                row: nodes::row(doc, index, id, node, evaluation, files),
                 cause: evaluation.and_then(|ev| nodes::cause_row(id, ev)),
                 unused: unused.contains(&id),
                 glyph: kind_glyph(node),
@@ -271,6 +255,18 @@ impl RecipeGraph {
             space_of,
             members,
         }
+    }
+
+    /// The box of each of `built` wears that row as it is: one that the
+    /// frame has built and dressed already.
+    #[must_use]
+    pub fn wearing(mut self, built: &[(RecipeNodeId, nodes::NodeRow)]) -> Self {
+        for (id, row) in built {
+            if let Some(&at) = self.at.get(id) {
+                self.boxes[at].row = row.clone();
+            }
+        }
+        self
     }
 
     /// The boxes, in document order.

@@ -2003,7 +2003,12 @@ mod threaded {
             let (stop, at) = (cancel.clone(), std::sync::Arc::clone(&watch));
             let thread = std::thread::Builder::new()
                 .name("viewer-eval".to_owned())
-                .spawn(move || run_once(&request, &stop, &at))?;
+                .spawn(move || {
+                    // The panes read it of the document that lands, at once:
+                    // worked out here, it is there by then.
+                    let _ = request.doc.copy_index();
+                    run_once(&request, &stop, &at)
+                })?;
             Ok(Self {
                 generation,
                 doc,
@@ -2886,7 +2891,7 @@ mod threaded {
             struct Tells(std::sync::mpsc::Sender<std::thread::ThreadId>);
             impl Drop for Tells {
                 fn drop(&mut self) {
-                    drop(self.0.send(std::thread::current().id()));
+                    let _ = self.0.send(std::thread::current().id());
                 }
             }
             let (tells, told) = std::sync::mpsc::channel();
