@@ -261,7 +261,7 @@ pub(super) fn line_method<T: Decide>(
 /// posture.
 #[derive(Debug, Clone, Copy)]
 pub enum WallRoots<T> {
-    /// The line is parallel to the axis over the run, and not shown clear of
+    /// The line is parallel to the axis over the window, and not shown clear of
     /// the wall: its residual is constant, so the quadratic degenerates and
     /// there is no root to report.
     AxisParallel,
@@ -269,11 +269,11 @@ pub enum WallRoots<T> {
     /// the wall, and a tangency is not a crossing at any order this
     /// function can see.
     Tangent,
-    /// No point of the run is on the wall: the run stands clear of it, or the
+    /// No point of the window is on the wall: it stands clear, or the
     /// discriminant is definitely negative and there is no real root.
     Miss,
     /// Two definite roots of the carrier's own parameter, ascending
-    /// ([`Centred::roots`]), on the run or off it.
+    /// ([`Centred::roots`]), in the window or past it.
     Two([T; 2]),
 }
 
@@ -288,9 +288,13 @@ pub enum WallRoots<T> {
 /// and folding them here would have made this the ray's function with
 /// a second caller rather than a shared primitive.
 ///
-/// **Asked first whether the run stands clear of the wall however it
-/// drifts** (`EdgeFacePose::Clearance`, [`super::pose::off_the_wall`]): a run
-/// that does is a miss, wherever off it the line's roots may be, and the
+/// **The window is `span` either side of the line's datum**, which is where a
+/// ray's caller reads its crossings: a ray's line is stated from the middle of
+/// what it is cast through, and starts before it.
+///
+/// **Asked first whether the window stands clear of the wall however the line
+/// drifts** (`EdgeFacePose::Clearance`, [`super::pose::off_the_wall`]): a line
+/// that does misses it, wherever past the window its roots may be, and the
 /// record says that alone.
 ///
 /// **Both trileans behind it are lengths.**
@@ -321,11 +325,10 @@ pub fn line_wall_roots<T: Decide>(
     band: Band,
 ) -> Result<WallRoots<T>, WallRootFault> {
     use super::pose::{Answers, EdgeFacePose, LineQuadric};
-    // The roots are read over the run, the datum held either side of the
-    // start by as much.
-    let clamp = (T::zero() - span, span);
-    let (wall, run) = ((wall, radius), (T::zero(), span));
-    let read = || match super::pose::line_wall_read(line, wall, run, clamp, band) {
+    // The window that the roots are read in, `span` either side of the datum.
+    let window = (T::zero() - span, span);
+    let wall = (wall, radius);
+    let read = || match super::pose::line_wall_read(line, wall, (T::zero(), span), window, band) {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),
@@ -339,25 +342,25 @@ pub fn line_wall_roots<T: Decide>(
             diag,
         }),
     };
-    // Whether a root is on the run: a length either way, since the line's
+    // Whether a root is in the window: a length either way, since the line's
     // direction is a unit one.
-    let on_the_run = |[a, b]: [T; 2]| {
-        let depth = |t: T| t.min(span - t);
+    let in_the_window = |[a, b]: [T; 2]| {
+        let depth = |t: T| span - t.abs();
         geom_core::k_stats::one_sided(
             EdgeFacePose::Clearance,
             Margin::of(depth(a).max(depth(b))),
             band,
-            "a root not shown on the run says nothing of it",
+            "a root not shown in the window says nothing of it",
         )
         .shows_positive()
     };
     super::pose::past_a_clearance(
-        super::pose::off_the_wall(line, wall, run, band),
+        super::pose::off_the_wall(line, wall, window, band),
         || Ok(WallRoots::Miss),
         read,
         |read| match *read {
             Ok(WallRoots::Miss) => Answers::Nowhere,
-            Ok(WallRoots::Two(roots)) if on_the_run(roots) => Answers::Meets,
+            Ok(WallRoots::Two(roots)) if in_the_window(roots) => Answers::Meets,
             _ => Answers::Unsaid,
         },
     )

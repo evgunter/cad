@@ -234,6 +234,27 @@ fn a_ray_clear_of_a_wall_says_what_its_members_say() {
     assert!(got.is_err() && open > 0, "about the wall: {got:?}");
 }
 
+/// **A ray keeps a crossing behind its datum**: a line whose datum stands past a
+/// unit wall and that leaves it from there. Its caller reads the crossings
+/// either side of the datum, so the wall is no miss. Red where the clearance is
+/// read ahead of the datum alone, which loses the wall and turns a solid inside
+/// out.
+#[test]
+fn a_ray_keeps_a_crossing_behind_its_datum() {
+    use crate::curve_face::line_quadric::{WallRoots, line_wall_roots};
+    let line = |origin, dir| geom::Line {
+        origin,
+        dir: geom_core::UnitVec3::squared(dir),
+    };
+    let ray = line(Point3::new(1.5, 0.0, 0.0), Vec3::unit_x());
+    let wall = line(Point3::origin(), Vec3::unit_z());
+    let got = line_wall_roots(ray, wall, 1.0, 4.0, band());
+    let Ok(WallRoots::Two([out, back])) = got else {
+        panic!("both roots lie behind the datum: {got:?}");
+    };
+    assert!((out + 2.5).abs() < 1e-12 && (back + 0.5).abs() < 1e-12);
+}
+
 /// **A run that meets the face, or that its drift alone decides, keeps its
 /// question open.** Lines against the wall: one that crosses it has one
 /// meeting and says nothing of a clearance; one with an end in the band's gap
