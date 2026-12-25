@@ -55,20 +55,22 @@ use crate::live::FaceView;
 
 /// How many equal pieces of its parameter a boundary edge is read over
 /// for the greatest sine on it.
+// work-bound: unspendable — every piece is read, and how loose the greatest sine is turns on how many
 const PIECES: u32 = 8;
 
 /// About how many points of the boundary the points inside a face are
 /// sought from.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the points at one count are not among those at another, so more of them can
+/// The points at one count are not among those at another, so more of them can
 /// lower the bound from below, and a face told to lean at one count can be
 /// left in the band at another.
+// work-bound: construction — the points inside the face are others, and the bound read at them can be lower as well as higher
 const RIM: usize = 16;
 
 /// How many balls of clearance a ruling is followed through each way. A cap:
 /// the farthest that any of them reached is kept, so more only raise the bound
 /// from below.
+// work-bound: cap — the farthest reached stands, and the bound can only be lower
 const BALLS: u32 = 8;
 
 /// **A face's run one way** (the module's "The run"), in metres, bounded

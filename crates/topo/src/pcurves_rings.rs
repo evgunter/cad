@@ -90,12 +90,15 @@ geom_core::decisions! {
 /// (`crate::spline_trim`'s `Trim::copies`, which reads it as `COPIES`),
 /// where a product past it stops as [`ChainSideStop::Work`]. Raising it
 /// moves both.
+// work-bound: construction — as `PIECE_DEPTH`: the foot of another cell; a ring refuses as `RingMiss::Copies`
 pub(crate) const SHIFTS: usize = 9;
 /// The piece visits one reading may make: a work bound, read as `Near`.
+// work-bound: construction — as `PIECE_DEPTH`: the foot of another cell; a ring refuses, with the token of the visits
 pub(crate) const PIECE_VISITS: usize = 1 << 14;
 /// How many windows round a point are tried, each half the next wider: a
 /// work bound, read as `Near` where none has arms that gate positive and a
 /// way out past the band.
+// work-bound: construction — as `PIECE_DEPTH`: the foot of another cell; a ring refuses as `ChainSideStop::NoWindow`
 pub(crate) const HALVINGS: u32 = 6;
 /// The widest window round a point is this share of the reach in each
 /// channel.
@@ -544,6 +547,7 @@ pub(crate) fn face_lift_as<T: Decide>(
 /// Eight puts a sample within `π/8` of a whole-circle ring's far side
 /// from a pole, so the pick reaches at least `cos(π/8)` of the ring's
 /// width past its centre (`reference_point`'s rows pin it).
+// work-bound: unspendable — every sample is ranked, and which point is the reference turns on how many
 const REFERENCE_SAMPLES: usize = 8;
 
 /// **The point a ring is placed by**: of its rows' images at the middles

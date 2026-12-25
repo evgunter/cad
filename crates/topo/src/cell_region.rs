@@ -931,6 +931,7 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 /// spends without passing the part's own. **It only withholds**: a set not
 /// shown clear is read by its cells, whose own floor and budgets say why it
 /// refuses.
+// work-bound: cap — the set is not shown clear, and its cells are read, which refuse by their own bounds
 const NEAR_CUTS: u32 = 64;
 
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's

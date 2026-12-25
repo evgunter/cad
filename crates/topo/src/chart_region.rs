@@ -2473,6 +2473,7 @@ enum WitnessOutcome {
 /// undecidably thin and would be a statement about the geometry that
 /// nothing measured. A fat, decidable overlap over this cap is the
 /// case that separates them: it is refused with zero probes issued.
+// work-bound: cap — refuses as `ChartRegionError::WitnessSegmentCapExceeded`
 pub const WITNESS_SEGMENT_CAP: usize = 128;
 
 /// The most cell centres [`decomposition_witness`] probes. Within
@@ -2482,6 +2483,7 @@ pub const WITNESS_SEGMENT_CAP: usize = 128;
 /// many and meets another cell, and refuses
 /// [`ChartRegionError::WitnessCellCapExceeded`]. It is reachable inside
 /// the segment cap ([`WITNESS_SEGMENT_CAP`]'s doc has the witness).
+// work-bound: cap — refuses as `ChartRegionError::WitnessCellCapExceeded`
 pub const WITNESS_CELL_CAP: usize = 4096;
 
 /// **The completion of the witness schedule**: the cell centres of the

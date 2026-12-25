@@ -33,6 +33,7 @@ use crate::validate::decide;
 /// a crossing sits within the band of a halving point or the ray grazes
 /// the arc; the boundary reading, whose pieces stop at the band, only on
 /// a carrier whose bounds outrun `2⁶⁰` band widths.
+// work-bound: cap — the contact refuses as `ArcRefusal::Unsettled`, and a ray's count is left to another ray
 pub(crate) const MAX_DEPTH: u32 = 60;
 
 /// A walk that stopped on a piece past [`MAX_DEPTH`]: no answer.

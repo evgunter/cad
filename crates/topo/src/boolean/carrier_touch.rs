@@ -110,6 +110,7 @@ geom_core::decisions! {
 /// such pair (a line against a torus, any of them against a quadric) is
 /// at most 4. A spiric or spline span meeting the carrier more often
 /// than that is not localized.
+// work-bound: cap — the span is told as not localized, and the caller keeps its refusal
 const CLUSTER_BUDGET: usize = 8;
 
 /// **Whether every meeting of the window `(t0, t1)` of `span` with

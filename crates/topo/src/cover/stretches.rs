@@ -256,6 +256,7 @@ const TURN_ROOM: f64 = 1.0 / 64.0;
 
 /// How many times over [`StepRead::spanned`] halves the stretches that a
 /// channel turns on.
+// work-bound: cap — the box of a turn stands wider
 const TURN_HALVINGS: u32 = 8;
 
 /// **A loop, its steps in stretches.**
@@ -399,6 +400,7 @@ fn cut_to_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
 /// the turn it holds says little of how many cuts it wants, so one long
 /// stretch is not cut into the whole of [`STRETCHES`]; and from 4 to 16
 /// a read costs the same to a quarter.
+// work-bound: unspendable — no loop: how many cuts one round makes, and `STRETCHES` ends the rounds
 const MOST_CUTS: u32 = 8;
 
 /// How many stretches [`area_sense`] cuts its loops into, at most, before
@@ -412,6 +414,7 @@ const MOST_CUTS: u32 = 8;
 /// face that stops there pays for every one of them. Its floor is a stretch
 /// with no width left to cut. Either stop keeps the looser cover, which holds
 /// the face all the same, and no refusal says which it was.
+// work-bound: cap — the side is left unread, and the face keeps its looser cover, which holds it all the same
 const STRETCHES: usize = 512;
 
 #[cfg(test)]

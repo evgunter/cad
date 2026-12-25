@@ -135,6 +135,7 @@ geom_core::decisions! {
 /// The most pieces of one run the reading places before it holds: each
 /// placement that reads the foot on the trim or in band moves to the
 /// next.
+// work-bound: cap — the run is left with no side, and the crossing refuses on what its pieces read
 const PLACEMENT_TRIES: usize = 8;
 
 /// The surface has no nearest point to a point of the run (a surface with no

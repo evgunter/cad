@@ -118,6 +118,7 @@ geom_core::decisions! {
 
 /// How many pieces one face's reading may measure off the points it is
 /// asked about.
+// work-bound: unsettled — the side is left unread, and check 6 passes the face without a word (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
 const PIECES: Cap = Cap::new(
     &Counted {
         name: "spline_side_pieces",
@@ -128,6 +129,7 @@ const PIECES: Cap = Cap::new(
 
 /// How often a piece of a chain is halved before a point beside it is
 /// given up: the bits of its coordinates.
+// work-bound: unsettled — the point is passed over, and with no other the side is left unread, which check 6 passes without a word (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
 const HALVED: usize = 60;
 
 /// The most periods that a point is moved by: a chart that takes more has
@@ -149,9 +151,11 @@ const NEAR_A_SEAM: f64 = 1e-12;
 const RUNS_ON: f64 = 1.0 - 1e-4;
 
 /// The chords that the search reads a curved edge as.
+// work-bound: unspendable — every chord is read, and which points are tried turns on how many
 const CHORDS: usize = 16;
 
 /// How often the search moves a parameter towards an edge's nearest point.
+// work-bound: unsettled — a point's clearance reads greater than it is, and a side not found is passed by check 6 without a word (work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin)
 const FOOT_STEPS: usize = 6;
 
 /// **An edge of a loop in space**: its carrier over its span, and the

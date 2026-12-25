@@ -48,7 +48,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
-COVERED="geom-core geom sweep"
+COVERED="geom-core geom sweep topo"
 CLASSES_RE='^(cap|construction|floor|unspendable|unsettled)$'
 
 # What someone who has never heard of this gate reads, so it stands by
@@ -259,6 +259,8 @@ REPEATS=(
 plant_near_misses() {
   plant geom '// const A: usize = 8;\npub const S: &str = "const B: usize = 8;";\nconst F: f64 = 0.5;\nconst P: Counted = Counted { name: "p", unit: "q" };\ntrait T { const C: usize; }\nstruct D<const E: usize = 3>;\nfn g<T, const H: usize>(n: usize) {\n    for _ in 0..n { h(); }\n    for i in 0..3 { k(i); }\n}\n/// work-bound: said in prose\nfn m() {}\n#[cfg(test)]\npub(crate) const K: usize = 8;\n#[cfg(test)]\nfn t(n: [u8; 2]) {\n    const I: usize = 8;\n    for _ in 0..64 { g(); }\n}\n#[cfg(test)]\n#[allow(dead_code)]\nimpl S { const L: usize = 8; }\n#[cfg(test)]\nmod tests {\n    const J: usize = 8;\n    fn t() { for _ in 0..64 { g(); } }\n}' "$1"
   printf 'const N: usize = 8;\n' > "$1/crates/geom/src/net_rows.rs"
+  printf 'const N: usize = 8;\n' > "$1/crates/geom/src/net_probe.rs"
+  printf '#[cfg(test)]\n#[allow(dead_code)]\n#[path = "net_probe.rs"]\nmod probe;\n' > "$1/crates/geom/src/net.rs"
   plant clean 'const N: usize = 8;\nfn f() { for _ in 0..64 { g(); } }' "$1"
 }
 
@@ -280,7 +282,7 @@ selftest_caps_counted() {
   plant_caps "$tmp"
   out=$("$0" --root "$tmp" 2>&1) || true
   rm -rf "$tmp"
-  if ! grep -qF 'still a bare integer: geom-core 0, geom 2, sweep 0' <<<"$out"; then
+  if ! grep -qF 'still a bare integer: geom-core 0, geom 2, sweep 0, topo 0' <<<"$out"; then
     printf 'SELFTEST FAILED: %s does not count the two bare caps of three\n%s\n' "$(gate_name)" "$out" >&2
     exit 1
   fi

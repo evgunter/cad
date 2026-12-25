@@ -13,6 +13,7 @@ import re
 import rust_strip
 
 CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
+PATH_MOD = r'#\[path\s*=\s*"([^"]+)"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+%s\s*;'
 TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 
@@ -31,14 +32,20 @@ def without_test_mods(text):
     return "".join(out)
 
 
-def test_only(code):
+def test_only(code, raw):
     """The files and the directories a `#[cfg(test)] mod NAME;` of `code`
-    (each file's text) mounts."""
+    (each file's stripped text) mounts, at its `#[path]` where it has one,
+    which `raw` (the same files as they stand) still spells."""
     files, dirs = set(), set()
     for path, text in code.items():
         d, stem = os.path.dirname(path), os.path.basename(path)[:-3]
         base = d if stem in ("lib", "mod", "main") else os.path.join(d, stem)
         for m in re.finditer(CFG_TEST + ";", text):
+            if "[path" in m.group(0):
+                at = re.search(PATH_MOD % m.group(1), raw[path])
+                if at:
+                    files.add(os.path.normpath(os.path.join(d, at.group(1))))
+                continue
             files.add(os.path.join(base, m.group(1) + ".rs"))
             dirs.add(os.path.join(base, m.group(1)) + os.sep)
     return files, tuple(dirs)
@@ -51,11 +58,12 @@ def scan(out, sources, sites, exempt=lambda path, text: False):
     word, its ordinal among that word's matches on the line, and any
     payload columns. A file `exempt(path, text)` holds is not read."""
     sites_path, lines_path, files_path = out
-    code = {}
+    code, raw = {}, {}
     for path in sorted(glob.glob(sources, recursive=True)):
         with open(path, encoding="utf-8") as fh:
-            code[path] = rust_strip.strip(fh.read(), literal_newlines=True)
-    test_files, test_dirs = test_only(code)
+            raw[path] = fh.read()
+        code[path] = rust_strip.strip(raw[path], literal_newlines=True)
+    test_files, test_dirs = test_only(code, raw)
     total, read = 0, []
     with open(sites_path, "w", encoding="utf-8") as listed, open(lines_path, "w", encoding="utf-8") as view:
         for path, whole in code.items():

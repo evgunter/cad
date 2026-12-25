@@ -1341,6 +1341,10 @@ fn claim_walk<T: AtRestPolicy>(
     }
 }
 
+/// How many ε [`undetermined`] reads.
+// work-bound: cap — the refusal names no ε that decides the claim
+const EPS_READS: usize = 2;
+
 /// **The refusal of a claim no narrower enclosure could decide**, told off
 /// the round `at`: what it would hold at ([`Claim::holds_at`]), and an ε
 /// that decides it as it stands, where one is found. The volume has to be
@@ -1363,7 +1367,7 @@ fn undetermined(
         // from_f64: concrete — an f64 bound, as its point
         let point = Interval::from_f64;
         let (mut finer, mut change) = (eps, at.change);
-        for _ in 0..2 {
+        for _ in 0..EPS_READS {
             finer = certified_lo(point(finer) * point(clear) / point(change));
             if !(finer < eps && finer > geom_core::tolerance::eps_min(band.k())) {
                 return None;
@@ -5772,6 +5776,11 @@ pub fn face_reading_structural(
     face_reading_with(body, face, tol, None, resolution)
 }
 
+/// The most rounds [`face_reading_with`] reads.
+#[cfg(any(test, feature = "test-support"))]
+// work-bound: unspendable — a lane's own schedule ends first, and the reading asserts that it did
+const ROUNDS_READ: usize = 64;
+
 #[cfg(any(test, feature = "test-support"))]
 fn face_reading_with(
     body: &Body<f64>,
@@ -5806,7 +5815,7 @@ fn face_reading_with(
         // did not would read here as a bound reached, not a round met.
         let mut ended = false;
         let mut round = Some(0);
-        for _ in 0..64 {
+        for _ in 0..ROUNDS_READ {
             let Some(at) = round else {
                 ended = true;
                 break;
@@ -5819,7 +5828,7 @@ fn face_reading_with(
             }
             round = run.next_round();
         }
-        assert!(ended, "a face's schedule ran past 64 rounds");
+        assert!(ended, "a face's schedule ran past {ROUNDS_READ} rounds");
     }
     let c = run.contribution;
     Ok(FaceReading {

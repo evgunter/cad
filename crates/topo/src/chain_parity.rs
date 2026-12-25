@@ -21,6 +21,7 @@ use crate::validate::decide;
 /// is not clear of reads near it. **A cap**, asked after the floor
 /// ([`never_clear`]): a piece halved so often is shorter than the band
 /// unless its whole is some `2⁵²` bands long.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring's placement refuses, with the token of the halvings
 pub(crate) const PIECE_DEPTH: usize = 52;
 
 /// What [`PIECE_DEPTH`] counts.

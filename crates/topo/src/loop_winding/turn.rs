@@ -124,30 +124,38 @@ geom_core::decisions! {
 /// are, spread evenly over a loop of more. Each look measures every edge,
 /// so a loop that nothing reads costs this many times its edges, and not
 /// their square.
+// work-bound: cap — a loop of more edges is looked at from this many, and a turn not found refuses as `LoopTurnUnread`, whose two edges turn on it too
 const LOOKED: usize = 256;
 
 /// The chords that the search reads a curved edge as.
+// work-bound: unspendable — every chord is read, and which points are tried turns on how many
 const CHORDS: usize = 16;
 
 /// The middle of an edge, in shares of [`CHORDS`].
+// work-bound: unspendable — no loop: a place on an edge
 const MIDDLE: usize = CHORDS / 2;
 
 /// The places on an edge that a disc is grown at, in the same shares.
+// work-bound: unspendable — every place is tried, and which points are found turns on them
 const PLACES: [usize; 7] = [2, 4, 6, 8, 10, 12, 14];
 
 /// How often such a disc is grown: each time by half of what its centre
 /// still has beyond its radius.
+// work-bound: unspendable — every growing is made, and which points are found turns on how many
 const GROWN: usize = 6;
 
 /// On how many edges it is grown: the ones with the most room beside them.
 /// One of them suffices wherever a point half way from a straight edge's
 /// middle to the nearest other edge stands clear.
+// work-bound: cap — no disc is grown on the edges past it, and a turn not found refuses as `LoopTurnUnread`
 const GROWN_ON: usize = 16;
 
 /// From how many centres, of each turn, a point is moved on to where it
 /// stands farther from every edge, and how often its step is halved there.
+// work-bound: cap — no centre past it is moved on, and a turn not found refuses as `LoopTurnUnread`
 const CLIMBS: usize = 4;
 /// See [`CLIMBS`].
+// work-bound: unspendable — every step is taken, and how far from the edges a point comes turns on how many
 const HALVED: usize = 24;
 
 /// One edge of a loop as a refusal names it ([`LoopTurnUnread`]).
