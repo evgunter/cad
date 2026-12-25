@@ -1,5 +1,6 @@
-//! **A spline cut at two ends held in the scalar**
-//! ([`NurbsCurve3::between`]).
+//! **A spline cut at an end held in the scalar**: the one cut behind a
+//! curve's two halves ([`NurbsCurve3::split_at`], on both sides of one
+//! parameter) and its piece between two ends ([`NurbsCurve3::between`]).
 //!
 //! An end of a piece is data, so the piece is cut at the end itself:
 //! each insertion's ratio is formed in `T` from the end and the held
@@ -25,26 +26,73 @@
 //! span of no width, or of a rounding's width, is made. What is read
 //! between the two is that side's polynomial.
 
-use geom_core::spline::{self, KnotAlgebraError, Knots, SpanLocate, SplineError};
-use geom_core::{Expression, Point3, Real, Vec3};
+use geom_core::spline::{self, KnotAlgebraError, Knots, SpanLocate};
+use geom_core::{Expression, Point2, Point3, Real, Vec2, Vec3};
 
 use super::NurbsCurve3;
 
 /// Which end of the piece a cut states.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum End {
+pub(super) enum End {
     /// The first: what lies above it is kept.
     Low,
     /// The last: what lies below it is kept.
     High,
 }
 
+/// A pole of a net, in the forms its cut combines it.
+pub(super) trait Pole<T: Real>: Copy {
+    /// `w·P`, the pole's part of the homogeneous net.
+    type Weighted: Copy;
+    /// `P + (Q − P)·t`.
+    fn lerp(self, other: Self, t: T) -> Self;
+    /// `w·P`.
+    fn weighted(self, w: T) -> Self::Weighted;
+    /// `v / w`.
+    fn of_weighted(v: Self::Weighted, w: T) -> Self;
+    /// `v + (u − v)·t` by the scalar's homogeneous step.
+    fn step(v: Self::Weighted, u: Self::Weighted, t: T) -> Self::Weighted;
+    /// Whether a coordinate `is` so.
+    fn any(self, is: impl Fn(T) -> bool) -> bool;
+}
+
+macro_rules! pole {
+    ($Point:ident, $Vector:ident, $($c:ident),+) => {
+        impl<T: SpanLocate> Pole<T> for $Point<T> {
+            type Weighted = $Vector<T>;
+
+            fn lerp(self, other: Self, t: T) -> Self {
+                $Point::lerp(self, other, t)
+            }
+
+            fn weighted(self, w: T) -> $Vector<T> {
+                (self - $Point::origin()) * w
+            }
+
+            fn of_weighted(v: $Vector<T>, w: T) -> Self {
+                $Point::origin() + v / w
+            }
+
+            fn step(v: $Vector<T>, u: $Vector<T>, t: T) -> $Vector<T> {
+                $Vector::new($(T::homogeneous_step(v.$c, u.$c, t)),+)
+            }
+
+            fn any(self, is: impl Fn(T) -> bool) -> bool {
+                $(is(self.$c))||+
+            }
+        }
+    };
+}
+
+pole!(Point2, Vec2, x, y);
+pole!(Point3, Vec3, x, y, z);
+
 /// A clamped net between cuts: its knot runs, poles and weights.
-struct Net<T: Real> {
-    degree: usize,
-    runs: Vec<(T, usize)>,
-    control: Vec<Point3<T>>,
-    weights: Vec<T>,
+pub(super) struct Net<T: Real, P> {
+    pub(super) degree: usize,
+    pub(super) runs: Vec<(T, usize)>,
+    pub(super) control: Vec<P>,
+    pub(super) weights: Vec<T>,
 }
 
 /// Where an end lies in a net's knots, and what is to be inserted there.
@@ -64,10 +112,7 @@ struct Insertion<T> {
 
 /// A net and the insertion at one of its ends, run at either half of
 /// [`spline::ProjectiveSplit`].
-struct EndCut<'a, T: Real>(&'a Net<T>, &'a Insertion<T>);
-
-/// The poles and the weights a cut leaves.
-type Poles<T> = Result<(Vec<Point3<T>>, Vec<T>), KnotAlgebraError>;
+struct EndCut<'a, T: Real, P>(&'a Net<T, P>, &'a Insertion<T>);
 
 /// **Whether two parameters are one quantity**: one value, and nothing
 /// that could move one without the other. By value at a scalar that
@@ -111,7 +156,7 @@ impl<T: SpanLocate> Insertion<T> {
     /// Where `u` lies in `net`'s knots as its `end`; `None` where the
     /// net ends there already. A `u` past the domain by a rounding is
     /// read on the domain's own span at that side.
-    fn of(net: &Net<T>, end: End, u: T) -> Option<Self> {
+    fn of<P>(net: &Net<T, P>, end: End, u: T) -> Option<Self> {
         let degree = net.degree;
         let own = match end {
             End::Low => net.runs.first(),
@@ -243,8 +288,8 @@ impl<T: SpanLocate> Insertion<T> {
 /// The two halves of a cut, on the terms of the curve's knot operations
 /// (`PlanChain`): the projective one at an evaluation scalar, the
 /// homogeneous one at an enclosure scalar.
-impl<T: SpanLocate> spline::ProjectiveSplit<T> for EndCut<'_, T> {
-    type Out = Poles<T>;
+impl<T: SpanLocate, P: Pole<T>> spline::ProjectiveSplit<T> for EndCut<'_, T, P> {
+    type Out = Result<(Vec<P>, Vec<T>), KnotAlgebraError>;
 
     fn projective(self) -> Self::Out
     where
@@ -252,7 +297,7 @@ impl<T: SpanLocate> spline::ProjectiveSplit<T> for EndCut<'_, T> {
     {
         let Self(net, at) = self;
         let one = T::one();
-        let poles: Vec<(Point3<T>, T)> = net
+        let poles: Vec<(P, T)> = net
             .control
             .iter()
             .copied()
@@ -269,33 +314,58 @@ impl<T: SpanLocate> spline::ProjectiveSplit<T> for EndCut<'_, T> {
 
     fn enclosure(self) -> Self::Out {
         let Self(net, at) = self;
-        let origin = Point3::<T>::origin();
-        let poles: Vec<(Vec3<T>, T)> = net
+        let poles: Vec<(P::Weighted, T)> = net
             .control
             .iter()
             .zip(&net.weights)
-            .map(|(p, w)| ((*p - origin) * *w, *w))
+            .map(|(p, w)| (p.weighted(*w), *w))
             .collect();
-        let step = T::homogeneous_step;
-        let (control, weights): (Vec<Point3<T>>, Vec<T>) = at
+        let (control, weights): (Vec<P>, Vec<T>) = at
             .poles(&poles, |(x, wx), (y, wy), t| {
-                let v = Vec3::new(step(x.x, y.x, t), step(x.y, y.y, t), step(x.z, y.z, t));
-                (v, step(wx, wy, t))
+                (P::step(x, y, t), T::homogeneous_step(wx, wy, t))
             })
             .into_iter()
-            .map(|(v, w)| (origin + v / w, w))
+            .map(|(v, w)| (P::of_weighted(v, w), w))
             .unzip();
         // Knots within rounding of each other can bracket a gap that
         // reaches zero, and the ratio over it is unbounded.
-        let unbounded = |v: &T| !v.is_poison() && !v.is_bounded();
+        let unbounded = |v: T| !v.is_poison() && !v.is_bounded();
         let at = control
             .iter()
             .zip(&weights)
-            .position(|(p, w)| [w, &p.x, &p.y, &p.z].into_iter().any(unbounded));
+            .position(|(p, w)| unbounded(*w) || p.any(unbounded));
         match at {
             Some(index) => Err(KnotAlgebraError::UnboundedAtEnclosure { index }),
             None => Ok((control, weights)),
         }
+    }
+}
+
+impl<T: SpanLocate, P: Pole<T>> Net<T, P> {
+    /// This net on `u`'s side, `u` clamped at its `end`: itself where it
+    /// ends there already.
+    pub(super) fn cut(self, end: End, u: T) -> Result<Self, KnotAlgebraError> {
+        let Some(at) = Insertion::of(&self, end, u) else {
+            return Ok(self);
+        };
+        let (control, weights) = T::split_projective(EndCut(&self, &at))?;
+        Ok(Self {
+            degree: self.degree,
+            runs: at.runs(&self.runs),
+            control,
+            weights,
+        })
+    }
+
+    /// This net's knots, poles and weights, the knots validated.
+    pub(super) fn parts(self) -> Result<(Knots<T>, Vec<P>, Vec<T>), KnotAlgebraError> {
+        let runs = self
+            .runs
+            .into_iter()
+            .filter_map(|(k, m)| Some((k, core::num::NonZeroUsize::new(m)?)))
+            .collect();
+        let knots = Knots::new(runs, self.degree).map_err(KnotAlgebraError::Structure)?;
+        Ok((knots, self.control, self.weights))
     }
 }
 
@@ -320,31 +390,12 @@ impl<T: SpanLocate> NurbsCurve3<T> {
         (lo, hi): (T, T),
     ) -> Result<Self, KnotAlgebraError> {
         let moved = |k: T| shift.map_or(k, |by| k + by);
-        let mut net = Net {
-            degree: self.knots.degree(),
-            runs: self.knots.runs().map(|(k, m)| (moved(k), m)).collect(),
-            control: self.control.clone(),
-            weights: self.weights.values().to_vec(),
-        };
-        for (end, u) in [(End::Low, lo), (End::High, hi)] {
-            let Some(at) = Insertion::of(&net, end, u) else {
-                continue;
-            };
-            let (control, weights) = T::split_projective(EndCut(&net, &at))?;
-            net = Net {
-                degree: net.degree,
-                runs: at.runs(&net.runs),
-                control,
-                weights,
-            };
+        let mut net = self.net();
+        for (k, _) in &mut net.runs {
+            *k = moved(*k);
         }
-        let runs = net
-            .runs
-            .into_iter()
-            .filter_map(|(k, m)| Some((k, core::num::NonZeroUsize::new(m)?)))
-            .collect();
-        Knots::new(runs, net.degree)
-            .and_then(|knots| Self::new(knots, net.control, net.weights))
-            .map_err(|e: SplineError| KnotAlgebraError::Structure(e))
+        let net = net.cut(End::Low, lo)?.cut(End::High, hi)?;
+        let (knots, control, weights) = net.parts()?;
+        Self::new(knots, control, weights).map_err(KnotAlgebraError::Structure)
     }
 }

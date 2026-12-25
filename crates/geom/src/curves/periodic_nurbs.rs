@@ -1444,13 +1444,57 @@ mod tests {
         PeriodicNurbs3::new(knots, fit.control.clone(), period).unwrap()
     }
 
-    /// **A view inside the two turns is the opening split at its ends, to
-    /// the bit** ([`NurbsCurve3::split_at`]): its knots, poles and weights,
+    /// A net's two halves at `u` by the knot plans: `u` inserted to full
+    /// multiplicity ([`NurbsCurve3::insert_knot`]), and the knots, poles
+    /// and weights parted there.
+    fn parted<T: SpanLocate>(net: &NurbsCurve3<T>, u: f64) -> [NurbsCurve3<T>; 2] {
+        let have = net.knots_f64_interim().multiplicity_of(u);
+        let missing = PERIODIC_DEGREE - have.map_or(0, |(m, _)| m);
+        let full = if missing > 0 {
+            net.insert_knot(u, missing).unwrap()
+        } else {
+            net.clone()
+        };
+        let runs: Vec<_> = full
+            .knot_values()
+            .runs()
+            .map(|(k, m)| (k, core::num::NonZeroUsize::new(m).unwrap()))
+            .collect();
+        let at = runs
+            .iter()
+            .position(|(k, _)| k.point_value() == Some(u))
+            .unwrap();
+        let before: usize = runs[..at].iter().map(|(_, m)| m.get()).sum();
+        let clamp = (
+            runs[at].0,
+            core::num::NonZeroUsize::new(PERIODIC_DEGREE + 1).unwrap(),
+        );
+        let half = |runs: Vec<_>, on: core::ops::Range<usize>| {
+            let knots = geom_core::spline::Knots::new(runs, PERIODIC_DEGREE).unwrap();
+            let (control, weights) = (
+                full.control()[on.clone()].to_vec(),
+                full.weights()[on].to_vec(),
+            );
+            NurbsCurve3::new(knots, control, weights).unwrap()
+        };
+        let first = runs[..at].iter().copied().chain([clamp]).collect();
+        let second = [clamp]
+            .into_iter()
+            .chain(runs[at + 1..].iter().copied())
+            .collect();
+        [
+            half(first, 0..before),
+            half(second, before - 1..full.control().len()),
+        ]
+    }
+
+    /// **A view inside the two turns is the opening parted at its ends by
+    /// the knot plans, to the bit**: its knots, poles and weights,
     /// with an end inside a span, at a knot and at the opening's own end,
     /// the loop run back too, at `f64` and at `Interval`. Red where the cut
-    /// in the scalar takes another arithmetic from the split's.
+    /// in the scalar takes another arithmetic from the insertion plan's.
     #[test]
-    fn a_view_inside_the_two_turns_is_the_split_opening_to_the_bit() {
+    fn a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit() {
         use geom_core::Interval;
         use geom_core::scalar_map::Included as _;
         use geom_core::test_support::RawEnds as _;
@@ -1470,10 +1514,10 @@ mod tests {
                     }
                     let mut split = c.two_turns.clone();
                     if s0 > lo {
-                        split = split.split_at(s0).unwrap().1;
+                        split = parted(&split, s0)[1].clone();
                     }
                     if s1 < hi {
-                        split = split.split_at(s1).unwrap().0;
+                        split = parted(&split, s1)[0].clone();
                     }
                     let split = c.oriented(split);
                     let (a, b) = c.oriented_span((s0, s1));
