@@ -2,20 +2,13 @@
 id: a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-graph
 kind: issue
 title: Where a level or slanted cut ends the seam of two loft walls, the seam side runs an ulp past the seam's end and is read under no graph, so a cut loft refuses Departure
-<<<<<<< HEAD
-status: dispatched
-=======
 status: closed
->>>>>>> origin/main
 opened: 2026-12-24
 priority: P1
 cost: E
 refs: [a-trimmed-spline-walls-seam-side-misses-its-edge-by-the-rim-rows-rounding-at-their-corner, edge-piece-misses-a-chart-sides-stored-carrier-by-the-charts-rounding]
-<<<<<<< HEAD
-=======
 closed: 2026-12-24
 pr: 10808
->>>>>>> origin/main
 branch: embedsmooth/seam-ulp
 ---
 
