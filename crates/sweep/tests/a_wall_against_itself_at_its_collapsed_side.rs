@@ -225,7 +225,7 @@ fn a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out() {
 #[test]
 fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval() {
     let refused = "Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), \
-                   shared: Vertex(VertexKey(1v1)), arm: Departure })";
+                   shared: Vertex(VertexKey(1v1)), arm: Departure, spent: None })";
     let says: Vec<String> = [
         "turned about a generic axis",
         "on non-dyadic coordinates",

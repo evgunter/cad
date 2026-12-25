@@ -90,7 +90,8 @@
 //! **A search's output is a place, and no enclosure of its members'
 //! outputs**: a box's foot, seed or polished pair need not hold the place that
 //! a member's search ends at. So each "no" read at one has to hold at any
-//! place:
+//! place, which is the condition on a pick off the record
+//! ([`geom_core::k_stats::Pick`]) for a place found:
 //!
 //! - **Off a carrier** rests on a lower bound on the distance from the whole
 //!   of it (`Curve3::clear_of`), and on no foot.
@@ -114,7 +115,7 @@
 //! meeting already found is taken for that meeting, unread, so a polish that
 //! strays there from another meeting loses it, over a box and at a member
 //! alike. Only the bound on a polish's step keeps it near its pieces. *Not
-//! yet*: `work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`.
+//! yet*: `work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`.
 //!
 //! Both lists are argued and not proved whole. `answer_rows` draws boxes
 //! beside the turns of an answer against the first, and polished places at

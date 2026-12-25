@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-25
 priority: P1
 cost: M
+branch: attempts/meet-records-its-answer
 ---
 
 Cut from `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`

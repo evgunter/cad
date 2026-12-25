@@ -1324,7 +1324,8 @@ fn run_past_a_gap<T: StoresFoot>(
 /// middle, with nothing undecided, by other readings.
 #[test]
 fn a_box_that_takes_another_road_leaves_its_middles_record() {
-    let poses = [
+    type Pose = (&'static str, [f64; 3], [f64; 3], Option<f64>, (usize, f64));
+    let poses: [Pose; 5] = [
         (
             "a touch, and the ends for each root",
             [
