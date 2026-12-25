@@ -78,13 +78,14 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = put(doc, fixture::stood(body));
     (doc, body, copy)
 }
 
-fn members(nodes: &[RecipeNodeId]) -> Bodies<BodyRead<Formula>> {
+fn members(nodes: &[RecipeNodeId]) -> Bodies<Formula> {
     Bodies::spelled(
         nodes
             .iter()

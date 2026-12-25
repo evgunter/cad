@@ -54,6 +54,7 @@ fn with_depth_and_extrude() -> (ProfileDoc, VarName, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = apply(

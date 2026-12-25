@@ -268,10 +268,12 @@ fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
 
 /// Pieces per `General` image at round 0, doubling per round — the
 /// lever of the lune pad, which is `O(h²)` in the piece length.
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 const IMAGE_INIT_PIECES: usize = 8;
 /// Cells per leg of the composite inner `v` rule at round 0, doubling
 /// per round with the outer pieces, so that the inner remainder narrows
 /// at the outer one's order ([`column_midpoint`]).
+// work-bound: unspendable — every cell is read, and where the rounds start from turns on how many
 const INNER_INIT_PIECES: usize = 2;
 /// Cells per axis of the trimmed lane's AREA rule: up each column in
 /// `v`, and in `u` under each chord at most: its share of them across the
@@ -287,12 +289,14 @@ const INNER_INIT_PIECES: usize = 2;
 /// ordinary bidegree-(2,2) chart is the size of the face's own area,
 /// `area.lo()` goes negative and the extent gate cannot pass the face
 /// (it escalates the straddle).
+// work-bound: unspendable — every cell is read, and how wide the area is turns on how many
 const CHORD_AREA_CELLS: usize = 64;
 
 /// The bands a region's density is read over, each on its own range
 /// ([`AreaRule::by_density`]): enough that an ordinary chart's density
 /// spreads little over a band of a thin region, and few beside the
 /// reading they stand in for.
+// work-bound: unspendable — every band is read, and how wide the area is turns on how many
 const DENSITY_BANDS: usize = 64;
 
 /// **The share's area is enough**: `area`, the face's enclosure read at

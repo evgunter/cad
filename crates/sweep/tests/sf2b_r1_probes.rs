@@ -62,10 +62,7 @@ fn bulged_box() -> Body<f64> {
         .expect("the bulged profile validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: DEPTH,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(DEPTH, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bulged box extrudes")

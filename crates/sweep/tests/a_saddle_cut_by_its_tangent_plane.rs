@@ -38,6 +38,7 @@ fn saddle_block() -> AtRestBody<f64> {
     let lofted = sweep::loft_body(
         &[section(-1.0), section(1.0)],
         &stacked_at(&[-1.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
