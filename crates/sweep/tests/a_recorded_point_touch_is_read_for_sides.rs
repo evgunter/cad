@@ -57,7 +57,7 @@ fn show(what: &str, body: &Body<f64>, p: [f64; 3]) {
     };
     let records: ContactRecords =
         topo::test_support::records(body, [(Cell::Face(x), Cell::Face(y))]);
-    let census = body.validate_pseudomanifold(&records, tol());
+    let census = topo::validate_pseudomanifold(body, &records, tol());
     let gate =
         topo::finish(topo::Built::of(Body::clone(body)).recording(records), tol()).map(|d| d.bar());
     println!("== {what}\n  census {census:?}\n  gate {gate:?}");

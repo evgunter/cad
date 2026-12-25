@@ -69,8 +69,7 @@ fn records_of(body: &Body<f64>, found: &[ValidationError]) -> ContactRecords {
 }
 
 fn show(what: &str, body: &Body<f64>) {
-    let first = body
-        .validate_pseudomanifold(&ContactRecords::default(), tol())
+    let first = topo::validate_pseudomanifold(body, &ContactRecords::default(), tol())
         .err()
         .unwrap_or_default();
     let records = records_of(body, &first);
@@ -79,7 +78,7 @@ fn show(what: &str, body: &Body<f64>) {
         .iter()
         .map(|r| format!("{:?}", r.record.cells()))
         .collect();
-    let census = body.validate_pseudomanifold(&records, tol());
+    let census = topo::validate_pseudomanifold(body, &records, tol());
     let gate =
         topo::finish(topo::Built::of(Body::clone(body)).recording(records), tol()).map(|d| d.bar());
     println!(
