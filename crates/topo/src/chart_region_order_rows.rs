@@ -269,7 +269,7 @@ fn a_sense_is_stated_against_the_charts_own_normal_on_every_kind() {
     };
     let cone = || Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(0.6),
+        slope: geom::ConeSlope::fixture_half_angle(0.6),
     };
     let kinds = [
         (
