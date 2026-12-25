@@ -21,3 +21,5 @@ Neither saw the other's work, by both reports.
 ## Blind coding
 
 Byte 49, odd: A is R2, B is R1. The coder (Opus 5.6) read only `A.md` and `B.md`. Tally candidates: none. 31 distinct findings, 13 bilateral, 11 only in A, 7 only in B, and no unilateral MAJOR. One coding is open: B's M3 names and tries a cause that A only guesses at, and the coder merged the two.
+confirming read: {'claude-opus-5-6': 72}. 2026-12-25T12:18:44.676Z to 2026-12-25T14:49:16.599Z. input 144, cache write 2832707, cache read 14013917, output 82811
+Harness: duration 8,951,395 ms (149 min), subagent_tokens 134,349, 100 tool uses.
