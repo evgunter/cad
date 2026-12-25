@@ -28,11 +28,10 @@ use std::f64::consts::PI;
 use crate::revolve_common::needle;
 use geom_brep::curve_pair::MeetFault;
 use geom_brep::roots::Unsettled;
-use geom_brep::{CertCheck, CertifyError};
 use geom_core::{Point3, Tol, Vec3};
 use topo::JoinError;
-use topo::splitting::{SplitError, split};
-use topo::{CensusUnsupportedCause, ContactRecords, EulerOpError, ValidationError};
+use topo::splitting::{PlaneSide, SplitError, SplitFinishError, split};
+use topo::{CensusUnsupportedCause, ContactRecords, ValidationError};
 
 /// The pose's plane, and the tip's volume above it (the apex's side).
 fn pose(deg: f64, k: f64, tilt: f64, spin: f64, tol: Tol) -> (topo::SplitPlane<f64>, f64) {
@@ -56,11 +55,13 @@ fn pose(deg: f64, k: f64, tilt: f64, spin: f64, tol: Tol) -> (topo::SplitPlane<f
 /// plane within the zero band of tangent to the wall, its datum along the
 /// section, and so does the 3° cone's, from the section's crossing of the
 /// cone's one seam; at
-/// `tilt = 1.2`, `spin = 2` on the 1° cone the chord's certificate reads
-/// its crossing angle inside the band. Neither is a broken invariant.
+/// `tilt = 1.2`, `spin = 2` on the 1° cone the section is a crease, and
+/// the tip's two faces, folded over each other along it, come within the
+/// band between its ends: tier 3 refuses the tip there. Neither is a broken
+/// invariant.
 #[test]
 fn a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever() {
-    // At the least ε only the crossing angle's offered tolerance stands down.
+    // At the least ε only the thin edge's offered tolerance stands down.
     let offers = !test_utils::the_offer_stands_down(
         geom_core::Tol::witness().eps(),
         "a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever",
@@ -110,16 +111,14 @@ fn a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever() {
     let what = "α = 1°, tilt 1.2, spin 2";
     let (plane, _) = pose(1.0, 1e3, 1.2, 2.0, tol);
     let err = split(&needle(1.0, None, tol), &plane, tol).expect_err(what);
-    let SplitError::Join(JoinError::Euler(EulerOpError::DescriptionUncertified {
-        error:
-            CertifyError::Escalated {
-                check: CertCheck::Transversality,
-                cause,
-                ..
-            },
-        ..
-    })) = &err
+    let SplitError::Finish(SplitFinishError::ResultNotAtRest {
+        side: PlaneSide::Above,
+        findings,
+    }) = &err
     else {
+        panic!("{what}: {err:?}");
+    };
+    let [ValidationError::SliverDihedral { cause, .. }] = findings.as_slice() else {
         panic!("{what}: {err:?}");
     };
     let margin = cause
@@ -130,7 +129,7 @@ fn a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever() {
         .abs();
     assert!(
         (eps..10.0 * eps).contains(&margin),
-        "{what}: the crossing angle's margin {margin:e} is in the band"
+        "{what}: the thin edge's margin {margin:e} is in the band"
     );
     assert_eq!(
         err.render(geom_brep::recourse::Reading::Build)

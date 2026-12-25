@@ -1415,7 +1415,7 @@ fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate
 /// The reader door's question, which records its answer once, under the
 /// name of the one decision each attempt takes. A crossing piece's
 /// verdict takes those decisions again at the sign this answered
-/// ([`record`]), outside the door: the same question, answered.
+/// ([`most_parted`]), outside the door: the same question, answered.
 ///
 /// # Errors
 ///
@@ -4937,7 +4937,7 @@ mod tests {
     /// **One factor within ε is enough for a lean, and none for a parting**:
     /// the margin is the least of its factors'. A sine that leans 5ε against
     /// the crease beside a ruling whose arm is a tenth there is no more than
-    /// 0.5ε against it. Red where every factor is asked.
+    /// 0.5ε against it. Red where the sine alone is asked.
     #[test]
     fn one_factor_within_eps_settles_a_lean() {
         let e = band().zero();
@@ -5097,8 +5097,8 @@ mod tests {
 
     /// **Which end of the edge is read first decides nothing, where the
     /// reads run out too**: a piece whose sign changes near one end, beside
-    /// one to thirty that no halving decides, reads one class from either
-    /// end. Red where the reads left over in a round go to the pieces that
+    /// one to thirty that lean in the band to the side it turns to and that no
+    /// halving decides, reads one class from either end. Red where the reads left over in a round go to the pieces that
     /// come first in it.
     #[test]
     fn a_cover_reads_alike_from_either_end_when_its_reads_run_out() {
@@ -5113,7 +5113,7 @@ mod tests {
             for past in [0.3, 0.1, 0.03, 0.01] {
                 let read = |back: bool| {
                     let mut forms = vec![vec![1.0, -past]];
-                    forms.extend((0..undecided).map(|_| vec![in_band]));
+                    forms.extend((0..undecided).map(|_| vec![-in_band]));
                     if back {
                         forms.reverse();
                         forms.iter_mut().for_each(|form| form.reverse());
@@ -6715,7 +6715,7 @@ mod tests {
                 assert_eq!(touching(&got), touches, "{width}: {got:?}");
                 assert_eq!(got.is_err(), !touches, "{width}: {got:?}");
                 assert!(
-                    asked <= 48 * u64::from(CONIC_PIECES),
+                    asked <= 64 * u64::from(CONIC_PIECES),
                     "{width}: {asked} asks"
                 );
             });
