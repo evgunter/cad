@@ -622,7 +622,7 @@ fn poly<T: geom::StoresFoot>(c: T, (r, r2): (T, Option<T>), x0: f64, x1: f64) ->
     }
 }
 
-const SHAPES: usize = 7;
+const SHAPES: usize = 10;
 
 /// A pair that `p` moves, and its answer in both orders: each meeting's place.
 fn boxed<T: geom::StoresFoot>(p: T, shape: usize, k: [f64; 4], z: f64) -> [Result<Vec<String>, String>; 2] {
@@ -649,6 +649,12 @@ fn boxed<T: geom::StoresFoot>(p: T, shape: usize, k: [f64; 4], z: f64) -> [Resul
         4 => (x_axis(o), (o, f(0.4)), net(3, &[], vec![(o, o), (f(0.1), p), (f(0.2), f(-0.1 * k[1])), (f(0.3), f(0.1 * k[2]))])),
         // The line's own length moves past a crossing.
         5 => (x_axis(f(-0.3)), (o, f(0.3) + p), poly(f(slope), (o, None), -0.2, 0.31)),
+        // Small spans, for the drive's scalar: a corner whose line is as long
+        // as `p`; a straight ruling whose end moves off the line; a bent
+        // corner whose far control moves.
+        7 => (x_axis(o), (o, f(0.3) + p), net(1, &[], vec![(o, o), (f(0.2), f(0.2 * slope))])),
+        8 => (x_axis(f(-0.1)), (o, f(0.3)), net(1, &[], vec![(o, f(-0.1 * slope) + p), (f(0.17), f(0.1 * slope))])),
+        9 => (x_axis(o), (o, f(0.3)), net(2, &[], vec![(o, o), (f(0.1), f(0.1 * slope)), (f(0.2), f(0.3 * slope) + p)])),
         // It comes back beside the corner.
         _ => (x_axis(o), (o, f(0.4)), net(3, &[0.5], vec![(o, o), (f(0.1), f(0.1 * slope)), (f(0.2), f(0.1 * k[1])), (f(0.05), f(-0.1 * k[1])), (p, o)])),
     };
@@ -698,7 +704,8 @@ fn second_boxes() {
                 continue;
             }
             let mut r = seeded(n, 100 + shape as u64);
-            let k = [r.log_uniform(1e-3, 1.0), r.range(0.0, 1.0), r.range(-1.0, 1.0), r.unit()];
+            let least = if shape > 6 { 0.05 } else { 1e-3 };
+            let k = [r.log_uniform(least, 1.0), r.range(0.0, 1.0), r.range(-1.0, 1.0), r.unit()];
             let at = |r: &mut Rng, lo: f64, hi: f64| {
                 let v = r.log_uniform(lo, hi);
                 if r.below(2) == 0 { -v } else { v }
@@ -708,6 +715,7 @@ fn second_boxes() {
                 1 | 5 => at(&mut r, 0.1 * z, 1e3 * z / k[0]),
                 2 | 3 => r.log_uniform(1.0 * z, 0.2),
                 4 => at(&mut r, 1e-5, 0.1),
+                7 | 8 | 9 => at(&mut r, 1e-7, 1e-3),
                 _ => at(&mut r, 0.1 * z, 1e-2),
             };
             let half = match r.below(3) {
@@ -715,6 +723,7 @@ fn second_boxes() {
                 1 => z * r.log_uniform(1e-3, 3.0),
                 _ => r.log_uniform(1e-12, 1e-2).min(if shape == 5 { 0.2 } else { 1e-2 }),
             };
+            let half = if shape > 6 { r.log_uniform(1e-10, 1e-3) } else { half };
             let (lo, hi) = (p0 - half, p0 + half);
             let members: Vec<_> = (0..17)
                 .map(|i| (lo + (hi - lo) * i as f64 / 16.0).clamp(lo, hi))
