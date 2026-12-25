@@ -424,8 +424,9 @@ pub enum MatchError {
     /// corner between them turns from convex to concave where they do not
     /// lie flat: past that place they pass through each other, or,
     /// `pinched`, one of them has no width there. (Where they lie flat
-    /// the edge ends there, and the loft builds.) The match is what
-    /// joined sides that run apart.
+    /// the edge ends there, and the loft builds.) Between two walls the
+    /// match is what joined sides that run apart, and through a cap the
+    /// cause is how the section is tilted.
     WallsFold {
         /// The two sections, one after the other, that the walls run
         /// between.
@@ -441,8 +442,9 @@ pub enum MatchError {
         /// `None` where none do.
         opposed: Option<[usize; 2]>,
         /// The vertex of the second section for vertex 0 of the first to
-        /// be joined to, the rest in order, so that no walls fold; `None`
-        /// where none is known.
+        /// be joined to, the rest in order and the later sections moved
+        /// round with the second: a match that was tried, and builds.
+        /// `None` where none did.
         join: Option<usize>,
     },
     /// [`LoftMatch::Wrap`] over a section whose plane is not parallel to
@@ -522,15 +524,9 @@ pub enum MatchError {
 /// **An edge of a loft that a wall meets another face along**
 /// ([`MatchError::WallsFold`]).
 ///
-/// **Not carried to the façade's curated list, by decision**
-/// (`scripts/payload-rung-sweep.py` names this rung, and its disposition
-/// table cites this paragraph). A Rust caller names and matches it through
-/// `pncad::sweep`; what the prelude would add is the CUR3 matchability row
-/// over a new payload and a Python word for which edge refused, both the
-/// façade crate's to write. The falsifier is a Python caller that must
-/// branch on a strut against a rim rather than read it off the sentence;
-/// when the façade carries it, delete this paragraph and the disposition
-/// row.
+/// **Not carried to the façade's curated list, by decision**, which
+/// `scripts/payload-rung-sweep.py` cites: a Python caller reads which edge
+/// off the sentence. One that has to branch on it makes this false.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WallsMeet {
     /// The seam at a strut, between the wall before it and the wall after.
@@ -918,12 +914,16 @@ impl MatchError {
                     vertex,
                 };
                 match (join, opposed) {
+                    _ if matches!(at, WallsMeet::Cap { .. }) => out.write_str(
+                        ". Recourse: tilt the two sections less against each other, or move them \
+                         further apart",
+                    ),
                     (Some(to), _) => {
                         out.write_str(". Recourse: match them with `struts`, one from ")?;
                         name(out, vertex(near, 0))?;
                         out.write_str(" to ")?;
                         name(out, vertex(far, to))?;
-                        out.write_str(", and the others in order round from there")
+                        out.write_str(", and the others from there on, going round both outlines the same way")
                     }
                     (None, Some(_)) => out.write_str(
                         ". Recourse: match them with `struts` that join each side to one that \

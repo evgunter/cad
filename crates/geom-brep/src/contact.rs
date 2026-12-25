@@ -167,6 +167,13 @@ const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crat
 // work-bound: unsettled — the contact is left unread, and a body at rest stands on it without a word (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const DEPTH: u8 = 10;
 
+/// How many times the piece at an end of the edge is halved where a change
+/// of the crease is looked for ([`change`]): the crease has a sign beside a
+/// vertex that its faces may turn from a hair away, and the end is where
+/// one of them may come to a point.
+// work-bound: construction — the edge is left whole there, with no turn read beside its end
+const END_DEPTH: u8 = 31;
+
 /// How many pieces the cover reads in all: a round of halving that would
 /// take it past this is not begun ([`decide_cover`]).
 // work-bound: unsettled — as `DEPTH`: the piece is undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
@@ -1031,8 +1038,8 @@ impl<T: Real> Piece<T> {
     /// Where it ends in the edge's order: the next piece's [`Self::key`]
     /// where the two abut.
     fn end_key(&self) -> (u32, u64) {
-        let end = u64::from(self.num + 1) << (u32::from(DEPTH) - u32::from(self.depth));
-        if end == 1_u64 << DEPTH {
+        let end = u64::from(self.num + 1) << (u32::from(END_DEPTH) - u32::from(self.depth));
+        if end == 1_u64 << END_DEPTH {
             (self.origin + 1, 0)
         } else {
             (self.origin, end)
@@ -1043,7 +1050,7 @@ impl<T: Real> Piece<T> {
     fn key(&self) -> (u32, u64) {
         (
             self.origin,
-            u64::from(self.num) << (u32::from(DEPTH) - u32::from(self.depth)),
+            u64::from(self.num) << (u32::from(END_DEPTH) - u32::from(self.depth)),
         )
     }
 }
@@ -1971,7 +1978,9 @@ fn settle_open<T: Decide>(read: &mut Vec<(Piece<T>, PieceRead)>) {
 }
 
 /// **A cover's pieces, each read** ([`decide_cover`]), in the edge's order;
-/// none where the cover is empty. Every decision is taken aside.
+/// none where the cover is empty. Every decision is taken aside. The piece
+/// at an end of the edge is halved up to `at_ends` times, and past
+/// [`READS`] reads in all it alone is.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped: each piece is explored aside; the caller takes its verdict's own decisions again in its frame"
@@ -1980,6 +1989,7 @@ fn explore<T: Decide>(
     first: Vec<Piece<T>>,
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
+    at_ends: u8,
     band: Band,
 ) -> Vec<(Piece<T>, PieceRead)> {
     let origins = first.iter().map(|p| p.origin);
@@ -1996,6 +2006,13 @@ fn explore<T: Decide>(
         let finish = (p.origin == last_origin && u64::from(p.num) + 1 == 1_u64 << p.depth)
             .then_some(End::Finish);
         [start, finish]
+    };
+    let deepest = |p: &Piece<T>| {
+        if ends(p).iter().any(Option::is_some) {
+            at_ends
+        } else {
+            DEPTH
+        }
     };
     let mut read: Vec<(Piece<T>, PieceRead)> = Vec::new();
     let (mut round, mut spent) = (first, 0);
@@ -2018,7 +2035,7 @@ fn explore<T: Decide>(
                 // invalid number is a norm not bounded off zero, which a
                 // half's may be: nothing was proved over it yet.
                 PieceRead::Undecided(cause)
-                    if piece.depth < DEPTH
+                    if piece.depth < deepest(&piece)
                         && norm_bounds(&piece).is_ok()
                         && (cause.margin.is_invalid()
                             || !unread_throughout(&piece, ends(&piece), arms, faces, band)) =>
@@ -2028,18 +2045,20 @@ fn explore<T: Decide>(
                 got => read.push((piece, got)),
             }
         }
-        round = if spent + 2 * open.len() <= READS {
-            let halves = |(piece, cause): (Piece<T>, Indeterminate)| {
-                piece.halves(piece.asks && cause.margin.is_invalid())
-            };
-            open.into_iter().flat_map(halves).collect()
-        } else {
+        if spent + 2 * open.len() > READS {
+            let (on, left): (Vec<_>, Vec<_>) = open
+                .into_iter()
+                .partition(|(piece, _)| DEPTH < deepest(piece));
+            open = on;
             read.extend(
-                open.into_iter()
+                left.into_iter()
                     .map(|(p, cause)| (p, PieceRead::Undecided(cause))),
             );
-            Vec::new()
+        }
+        let halves = |(piece, cause): (Piece<T>, Indeterminate)| {
+            piece.halves(piece.asks && cause.margin.is_invalid())
         };
+        round = open.into_iter().flat_map(halves).collect();
     }
     read.sort_by_key(|(p, _)| p.key());
     settle_open(&mut read);
@@ -2084,7 +2103,7 @@ pub(crate) fn decide_cover<T: Decide>(
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
 ) -> Result<Contact<T>, Indeterminate> {
-    let read = explore(first, arms, faces, band);
+    let read = explore(first, arms, faces, DEPTH, band);
     // A piece's decisions recorded in the caller's frame (`record`), a
     // touch's by the factor found aside to decide it.
     let take = |p: &Piece<T>, got: PieceRead| {

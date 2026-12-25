@@ -1035,6 +1035,16 @@ impl WedgeEscalation {
         }
     }
 
+    /// A crease that no reading gave one class along its span, with no
+    /// margin to hand on ([`WedgeRung::Span`]).
+    #[must_use]
+    pub fn unread_span(band: Band) -> Self {
+        Self::at(
+            WedgeRung::Span,
+            crate::dihedral_side::unread(crate::contact::ContactRead::Crossing, band),
+        )
+    }
+
     /// **A span whose turn is bounded and not carried yet when the cap
     /// `spent` ran out** ([`WedgeRung::Span`]): `diag` is the last cut's
     /// margin, which a finer cut would narrow.

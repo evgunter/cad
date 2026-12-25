@@ -1737,17 +1737,18 @@ pub trait Construct<T: geom_core::Real> {
     /// The door that gives an edge its description states it whole, calls
     /// this, and states each piece that comes back.
     ///
-    /// Every change is read, and decided flat, on the whole edge before
-    /// anything is cut: a piece beside a fold is by itself a crease that
-    /// closes toward its end, so no reading of the pieces tells one. An
+    /// Every change that a reading shows is decided flat before anything is
+    /// cut there: a piece beside a fold is by itself a crease that closes
+    /// toward its end, so no reading of the pieces tells one. The pieces
+    /// are then read as the edge was, until none turns. An
     /// edge that no reader follows comes back whole, as does one whose
     /// crease touches flat and returns to its own side.
     ///
     /// # Errors
     ///
     /// [`PartingRefusal`](crate::PartingRefusal): a fold, a pinch or an
-    /// undecided change, each with the body untouched, or a cut's own
-    /// refusal, after which the caller discards the body.
+    /// undecided change, an edge that turns past its bound of cuts among
+    /// them, or a cut's own refusal. The caller discards the body.
     ///
     /// # Panics
     ///

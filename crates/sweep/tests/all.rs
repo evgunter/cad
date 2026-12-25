@@ -210,6 +210,8 @@ mod a_lofts_chart_ends_read_as_placed;
 mod a_lofts_finish_is_logged_alike_at_every_scalar;
 #[path = "a_lofts_match_decides_its_walls.rs"]
 mod a_lofts_match_decides_its_walls;
+#[path = "a_lofts_turns_against_its_slices.rs"]
+mod a_lofts_turns_against_its_slices;
 #[path = "a_lofts_wall_clipped_or_cut_twice_has_a_volume.rs"]
 mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 #[path = "a_long_bound_beside_a_short_arm.rs"]

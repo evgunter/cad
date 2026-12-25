@@ -791,6 +791,15 @@ fn a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not() {
         let along = (at.x - step) + (at.y - step);
         assert!(along.abs() < 1e-9, "square to the step: {at:?}");
     }
+    // An arc rim is held on one wall, and so is each piece of one.
+    let pieces: Vec<EdgeKey> = rims(1).flat_map(EdgeRun::pieces).collect();
+    assert_eq!(pieces.len(), 6, "four rims, two of them in two");
+    let want: Vec<_> = (pieces.iter())
+        .map(|&piece| (piece, sweep::OneWall::ArcRim))
+        .collect();
+    let mut held = built.one_wall_junctions.clone();
+    held.sort_by_key(|(edge, _)| pieces.iter().position(|piece| piece == edge));
+    assert_eq!(held, want);
     // Every slice is the unit circle moved aside.
     holds("three circles wrapped", &body, 2.0 * core::f64::consts::PI);
 }

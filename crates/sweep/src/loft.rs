@@ -262,7 +262,8 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// **The wall–wall junctions stated on one wall**, each with why it
     /// is not the row of both walls' charts ([`OneWall`]), in the order
     /// the loft describes them: struts, then interior section rims. Every
-    /// other strut and interior rim is a shared row (module docs). Empty
+    /// other strut and interior rim is a shared row (module docs). The
+    /// pieces of one parted where its walls turn stand in its place. Empty
     /// where every junction is.
     pub one_wall_junctions: Vec<(EdgeKey, OneWall)>,
     /// **The v-parameter each input section sits at** —
@@ -2041,7 +2042,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 };
                 stated.push(turning::Stated {
                     edge,
-                    along: turning::Along {
+                    place: turning::Place {
                         slab: b.saturating_sub(1),
                         loop_index: li,
                         at: WallsMeet::Cap {
@@ -2118,7 +2119,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     )
                     .map(drop)
                 })?;
-                let along = turning::Along {
+                let place = turning::Place {
                     slab: s,
                     loop_index: li,
                     at: match owner[li][j] {
@@ -2131,12 +2132,12 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 };
                 if let Some(why) = held {
                     one_wall_junctions.push((strut, why));
-                    stated.push(turning::Stated {
-                        edge: strut,
-                        along,
-                        row: shared.ok(),
-                    });
                 }
+                stated.push(turning::Stated {
+                    edge: strut,
+                    place,
+                    row: shared.ok(),
+                });
             }
         }
     }
@@ -2168,7 +2169,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             band,
             tol,
         )?;
-        let along = turning::Along {
+        let place = turning::Place {
             slab: s,
             loop_index: li,
             at: WallsMeet::Section {
@@ -2178,12 +2179,12 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         };
         if let Some(why) = held {
             one_wall_junctions.push((rim, why));
-            stated.push(turning::Stated {
-                edge: rim,
-                along,
-                row: shared.ok(),
-            });
         }
+        stated.push(turning::Stated {
+            edge: rim,
+            place,
+            row: shared.ok(),
+        });
     }
     body.close_already_checked();
 
@@ -2309,15 +2310,11 @@ pub(crate) fn loft_body_construction<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
-    build(
-        SectionsAtT::Loops(sections),
-        places,
-        matching,
-        None,
-        v_degree,
-        tol,
-    )?
-    .parted(places, matching, tol)
+    let build = |matching: &LoftMatch<T>| {
+        let sections = SectionsAtT::Loops(sections);
+        build(sections, places, matching, None, v_degree, tol)
+    };
+    turning::parted_or_offer(build, places, matching, true, tol)
 }
 
 /// **The loft body over sections already validated at `T`** — each a
@@ -2373,15 +2370,11 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     let places: Vec<SketchPlane<T>> = sections.iter().map(|s| *s.plane()).collect();
-    build(
-        SectionsAtT::<T, profile::ProfileLoop<T>>::Validated(sections),
-        &places,
-        matching,
-        None,
-        v_degree,
-        tol,
-    )?
-    .parted(&places, matching, tol)
+    let build = |matching: &LoftMatch<T>| {
+        let sections = SectionsAtT::<T, profile::ProfileLoop<T>>::Validated(sections);
+        build(sections, &places, matching, None, v_degree, tol)
+    };
+    turning::parted_or_offer(build, &places, matching, true, tol)
 }
 
 /// Whether `holds` of every value of `lp`.
@@ -2498,15 +2491,12 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
     }
     let carry = PathCarry::of(path, stations, tol).map_err(LoftError::Skin)?;
     let places = carry.place(plane).map_err(LoftError::Skin)?;
-    build(
-        SectionsAtT::Swept(profile),
-        &places,
-        &LoftMatch::InOrder,
-        Some(carry.params()),
-        v_degree,
-        tol,
-    )?
-    .parted(&places, &LoftMatch::InOrder, tol)
+    let build = |matching: &LoftMatch<T>| {
+        let sections = SectionsAtT::Swept(profile);
+        let params = Some(carry.params());
+        build(sections, &places, matching, params, v_degree, tol)
+    };
+    turning::parted_or_offer(build, &places, &LoftMatch::InOrder, false, tol)
 }
 
 /// **A body at `T` whose carriers hold `f64` values as points**: the
@@ -2553,7 +2543,7 @@ pub(crate) fn f64_body_held_as_points<
                 .unwrap_or_else(|e| unreachable!("{e}: a placement admitted at `T` is finite"))
         })
         .collect();
-    let walls = walls
+    let walls: Vec<Vec<Vec<Arc<NurbsSurface<T>>>>> = walls
         .iter()
         .map(|lp| {
             lp.iter()
@@ -2566,7 +2556,7 @@ pub(crate) fn f64_body_held_as_points<
                 .collect()
         })
         .collect();
-    let params = params
+    let params: Vec<T> = params
         .into_iter()
         .map(geom_core::test_support::fixture::<T>)
         .collect();
@@ -2574,11 +2564,12 @@ pub(crate) fn f64_body_held_as_points<
     let struts = resolve(&sides, &held_places, &LoftMatch::InOrder, v_degree, tol)
         .map_err(LoftError::Skin)?;
     let stretches = cut_sections(&sides, &struts);
-    assemble(&held_places, walls, stretches, struts, params, &pinned, tol)?.parted(
-        &held_places,
-        &LoftMatch::InOrder,
-        tol,
-    )
+    let build = |_: &LoftMatch<T>| {
+        let (walls, params) = (walls.clone(), params.clone());
+        let (stretches, struts) = (stretches.clone(), struts.clone());
+        assemble(&held_places, walls, stretches, struts, params, &pinned, tol)
+    };
+    turning::parted_or_offer(build, &held_places, &LoftMatch::InOrder, false, tol)
 }
 
 #[cfg(test)]

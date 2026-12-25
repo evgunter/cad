@@ -83,8 +83,8 @@ pub enum PartingRefusal {
         /// How the faces stand at the first such change.
         kind: ChangeKind,
     },
-    /// The crease changes sign, and where, or how the faces stand there,
-    /// is not decided.
+    /// The crease changes sign, and where, how often, or how the faces
+    /// stand there, is not decided.
     Undecided {
         /// The edge.
         edge: EdgeKey,
@@ -94,6 +94,11 @@ pub enum PartingRefusal {
     /// The cut at a decided change refused.
     Split(EulerOpError),
 }
+
+/// How many cuts one edge is given. Its sine is a polynomial on each of a
+/// few spans, so it has a few zeros on each.
+// work-bound: cap — the edge is refused, as `PartingRefusal::Undecided`
+const CUTS: usize = 64;
 
 impl fmt::Display for PartingRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -126,6 +131,39 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     // pcurve-posture: Transfers — every write is `split_edge`'s, which restricts the rows it cuts
     // tier1: survives — every write is `split_edge`'s, which asserts it
     pub(crate) fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<EdgeRun, PartingRefusal> {
+        let mut run = self.cut_at_changes(edge, band, tol)?;
+        if !run.is_parted() {
+            return Ok(run);
+        }
+        // A piece is read over its own length and its own wedge, so it may
+        // show a turn that the whole edge left undecided.
+        let mut at = 0;
+        loop {
+            let next = run.pieces().nth(at);
+            let Some(piece) = next else { break };
+            let finer = self.cut_at_changes(piece, band, tol)?;
+            if !finer.is_parted() {
+                at += 1;
+                continue;
+            }
+            run.rest.splice(at..at, finer.rest);
+            if run.rest.len() > CUTS {
+                let escalation = WedgeEscalation::unread_span(band);
+                return Err(PartingRefusal::Undecided { edge, escalation });
+            }
+        }
+        Ok(run)
+    }
+
+    /// `edge` cut at every change that one reading of it shows.
+    // pcurve-posture: Transfers — as `part_at_changes`
+    // tier1: survives — as `part_at_changes`
+    fn cut_at_changes(
         &mut self,
         edge: EdgeKey,
         band: Band,

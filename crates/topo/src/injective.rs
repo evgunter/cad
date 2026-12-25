@@ -72267,6 +72267,45 @@ mod margin_reach_rows {
         }
     }
 
+    /// **A side along both pieces of an edge that turns is held to
+    /// neither, and certifies nothing** ([`held_to_turns`]). The floor's
+    /// side reads another face above it as standing at a concave crease.
+    /// Along one crease it is held to that one's turn, and so along two of
+    /// one turn. Along two of which one is the other turn, the side is right
+    /// beside one and wrong beside the other, and which it lies beside is
+    /// not told: no answer, whichever is listed first. Red if a crease of
+    /// the other turn is passed over, or a mix is called a contradiction.
+    #[test]
+    fn a_side_along_both_ways_an_edge_turns_reads_none() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity::{Concave, Convex};
+        let (surface, away) = (floor(), Local::default());
+        let rims = boundary(Vec::new(), &[]);
+        let floor = piece(1, &surface, &rims, &away, ((0.4, 0.6), (0.0, 0.1)));
+        let zero = Interval::zero();
+        let up = Psi::Linear {
+            n: Vec3::new(zero, zero, Interval::one()),
+            q: Point3::new(zero, zero, zero),
+        };
+        let held = |turns: &[geom_brep::Convexity], beside: &[u64]| {
+            let classes: Vec<_> = (1..)
+                .zip(turns)
+                .map(|(k, &turn)| (key(k), Some(C::Crease(turn))))
+                .collect();
+            let along = |edge: EdgeKey| beside.iter().any(|&k| edge == key(k));
+            held_to_turns(&classes, along, &up, &floor, Sign::Positive)
+        };
+        assert_eq!(held(&[Concave], &[1]), Ok(()));
+        assert_eq!(held(&[Convex], &[1]), Err(Held::Contradicted(key(1))));
+        assert_eq!(held(&[Concave, Concave], &[1, 2]), Ok(()));
+        let wrong = held(&[Convex, Convex], &[1, 2]);
+        assert_eq!(wrong, Err(Held::Contradicted(key(1))));
+        for mixed in [[Concave, Convex], [Convex, Concave]] {
+            assert_eq!(held(&mixed, &[1, 2]), Err(Held::Unread), "{mixed:?}");
+        }
+        assert_eq!(held(&[Concave, Convex], &[1]), Ok(()), "beside one alone");
+    }
+
     /// **The class tier 3 kept decides which arguments run.** One fold,
     /// half a radian, far past the band, under each class, each in both
     /// pair orders:

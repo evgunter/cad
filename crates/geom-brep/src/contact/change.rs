@@ -24,8 +24,8 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, HeldImage, Piece, PieceRead,
-    explore, row_pieces,
+    Along, BVec, Bern, ContactArms, ContactRead, Directions, END_DEPTH, HeldImage, Piece,
+    PieceRead, explore, row_pieces,
 };
 
 /// How many times a bracket is halved: a place within `2^-40` of its knot
@@ -105,37 +105,30 @@ fn changes_of<T: Decide>(
     band: Band,
 ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
     let first_cuts = first.clone();
-    let read = explore(first, arms, None, band);
+    let read = explore(first, arms, None, END_DEPTH, band);
     let crossings: Vec<(&Piece<T>, NonzeroSign)> = read
         .iter()
         .filter_map(|(p, got): &(Piece<T>, PieceRead)| got.crossing().map(|sign| (p, sign)))
         .collect();
-    let changes = crossings
+    crossings
         .windows(2)
         .filter(|w| w[0].1 != w[1].1)
         .map(|w| {
             place(&first_cuts, w[0], w[1])
                 .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut there: Vec<ChangeThere<T>> = changes.iter().map(|&(there, _)| there).collect();
-    if changes.iter().any(|&(_, runs_back)| runs_back) {
-        there.reverse();
-    }
-    Ok(there)
+        .collect()
 }
 
 /// The place between the piece `before`, whose crossing has its sign, and
-/// `after`, whose has the other, where the sine passes through zero; and
-/// whether the cover runs against the carrier there, as a row walked
-/// against it does.
+/// `after`, whose has the other, where the sine passes through zero.
 fn place<T: Decide>(
     first_cuts: &[Piece<T>],
     (before, sign): (&Piece<T>, NonzeroSign),
     (after, other): (&Piece<T>, NonzeroSign),
-) -> Option<(ChangeThere<T>, bool)> {
+) -> Option<ChangeThere<T>> {
     let (from, to) = (before.end_key(), after.key());
-    let whole = 1_u64 << DEPTH;
+    let whole = 1_u64 << END_DEPTH;
     first_cuts
         .iter()
         .filter(|cut| cut.open.is_none() && (from.0..=to.0).contains(&cut.origin))
@@ -144,17 +137,14 @@ fn place<T: Decide>(
             let hi = if cut.origin == to.0 { to.1 } else { whole };
             let directions = cut.directions.as_deref()?;
             let num = root(&directions.sine, sign, (lo, hi))?;
-            let end = |x: T| cut.map.at(x).middle();
-            let runs_back = end(T::zero())? > end(T::one())?;
-            let there = ChangeThere {
+            Some(ChangeThere {
                 place: ChangePlace {
                     cut: cut.origin,
                     num,
                 },
-                past: if runs_back { sign } else { other },
-                faces: directions.at(share(num)),
-            };
-            Some((there, runs_back))
+                past: other,
+                faces: directions.at(step(&directions.sine, share(num))),
+            })
         })
 }
 
@@ -168,7 +158,7 @@ fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
     x - sine.at(x) / sine.derivative().at(x)
 }
 
-/// The part of `[lo, hi] / 2^DEPTH` where `sine` leaves `sign`; `None`
+/// The part of `[lo, hi] / 2^END_DEPTH` where `sine` leaves `sign`; `None`
 /// where it keeps it there, or its slope does not say where it leaves. Read
 /// on one polynomial of those an enclosure holds
 /// ([`geom_core::spline::SpanLocate::middle`]), between two pieces whose
@@ -188,7 +178,7 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
             NonzeroSign::Negative => value < 0.0,
         }
     };
-    let shift = HALVINGS - u32::from(DEPTH);
+    let shift = HALVINGS - u32::from(END_DEPTH);
     let (mut lo, mut hi) = (lo << shift, hi << shift);
     if lo >= hi || holds(hi) {
         return None;
@@ -318,8 +308,11 @@ mod tests {
     /// the sine passes through zero halfway. Along a row that turns a corner
     /// at the knot, beside two walls that do not, the sine has one sign to
     /// the knot and the other from it and is nowhere zero: the walls lie
-    /// flat nowhere, and the reading is refused. Red if a jump is given a
-    /// place, or passes as no change.
+    /// flat nowhere, and the reading is refused. So it is where the sine
+    /// starts past the knot at a few bands off zero, which leaves its first
+    /// piece undecided: its polynomial is zero just before the knot, where
+    /// the edge does not follow it. Red if a jump is given a place, or
+    /// passes as no change.
     #[test]
     fn a_sign_that_jumps_at_a_knot_is_refused() {
         fn case<T: Decide>() {
@@ -332,6 +325,12 @@ mod tests {
             let bent = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]];
             let walls = [[[1.0, 1.0, 0.0]; 3], [[0.0, 0.0, -1.0]; 3]];
             assert!(read::<T>(bent, walls).is_err(), "a jump has no place");
+
+            let band = Band::linear(Tol::witness()).unwrap();
+            let off = (3.0 * band.zero()).max(1e-9);
+            let grows = [[off, 1.0, 1.0], [off, 1.0, 1.0], [1.0, 1.0, 1.0]];
+            let from_near = read::<T>(bent, [grows, [[0.0, 0.0, -1.0]; 3]]);
+            assert!(from_near.is_err(), "nor one that starts near zero");
         }
         case::<f64>();
         case::<Interval>();

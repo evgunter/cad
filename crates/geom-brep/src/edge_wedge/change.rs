@@ -8,12 +8,11 @@ use geom_core::{Band, Lever, Margin};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
 use crate::contact::{
-    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, changes_over, contact_held,
-    place_at,
+    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, changes_over, place_at,
 };
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
-use crate::{CellResolution, Convexity, MaterialPairing, ScalarLanes};
+use crate::{Convexity, MaterialPairing, ScalarLanes};
 
 /// **How two faces stand where a crease of one sign meets a crease of
 /// the other along their edge.** The dihedral's sine is zero there in
@@ -85,44 +84,27 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         let faces = faces.map(|(surface, row)| (surface, row.map(HeldImage::of)));
         let carrier = self.carrier.projected();
         let span = (self.span.0.without_tangent(), self.span.1.without_tangent());
-        let read_at = values
-            .each_ref()
-            .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values)));
         let extent = reach.below().projected();
-        let arms = |arm| ContactArms {
-            crossing: arm,
-            touching: crate::ReachBounds::exact(extent),
+        let on_values = super::EdgeContact {
+            faces: values
+                .each_ref()
+                .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values))),
+            carrier: &carrier,
+            span,
+            arm_reader: Some(T::arm_reader()),
         };
-        // The arm check 4 reads the edge at, and the next cut to read it at.
-        let arm_at = |cut: CellResolution| {
-            let mut finer = None;
-            let arm = values
-                .iter()
-                .filter_map(|(surface, _)| surface.spline_chart())
-                .try_fold(extent.held_read(), |arm, chart| {
-                    let read = T::chart_arm_over((chart, cut), &carrier, span, extent);
-                    finer = finer.or(read.finer);
-                    read.arm.map(|own| arm.min(own.held_bound()))
-                });
-            (arm, finer)
-        };
-        let mut cut = Some(CellResolution::Span);
-        let one_way = core::iter::from_fn(|| {
-            let (arm, finer) = arm_at(cut?);
-            cut = finer;
-            Some(arm)
-        })
-        .flatten()
-        .any(|arm| {
-            matches!(
-                contact_held(read_at, &carrier, span, arms(LazyArm::Known(arm)), band),
-                Some(Ok(Contact::Crossing(_) | Contact::Touching))
-            )
-        });
+        let one_way = matches!(
+            on_values.read(crate::ReachBounds::exact(extent), band),
+            Some(Ok(Contact::Crossing(_) | Contact::Touching))
+        );
         if one_way {
             return Some(Ok(Vec::new()));
         }
-        let read = changes_over(read_at, &carrier, span, arms(LazyArm::known(extent)), band)?;
+        let arms = ContactArms {
+            crossing: LazyArm::known(extent),
+            touching: crate::ReachBounds::exact(extent),
+        };
+        let read = changes_over(on_values.faces, &carrier, span, arms, band)?;
         let unread = |cause| WedgeEscalation::at(WedgeRung::Span, cause);
         Some(read.map_err(unread).and_then(|changes| {
             changes

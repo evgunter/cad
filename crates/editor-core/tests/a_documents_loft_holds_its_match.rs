@@ -2255,3 +2255,57 @@ fn a_wrapped_lofts_turn_comes_after_the_name_its_side_has() {
     assert_eq!(unparted(&still), (still.clone(), 0));
     assert_eq!(unparted(&turned), (still, 2));
 }
+
+/// **A piece's name fails once its seam turns no more, and the whole
+/// seam's once it does**, neither standing for the other.
+#[test]
+fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
+    use editor_core::resolve::{Resolution, RunCtx};
+    let (still, loft, circle) = rectangle_to_split_circle(-135.0);
+    let turned = rephased(&still, circle, -30.0);
+    let (a, b) = (names(&still, loft), names(&turned, loft));
+    let ev = run(&still, &EvalOptions::default());
+    let ctx = RunCtx {
+        doc: &still,
+        eval: &ev,
+    };
+    let gone: Vec<_> = b.difference(&a).collect();
+    assert_eq!(gone.len(), 12, "four turns and eight pieces");
+    for name in gone {
+        let read = crate::fixture::resolve_at_mint(ctx, name);
+        let Resolution::Failed(failure) = read else {
+            panic!("{name:?} resolves to {read:?}")
+        };
+        assert!(!failure.offers.is_empty(), "{name:?} offers what is there");
+    }
+}
+
+/// **A loft whose seams turn stands at a dual with the plain
+/// evaluation's names**, as one whose seams do not turn does: a sensitivity
+/// reads its document there.
+#[test]
+fn a_turned_loft_has_its_plain_names_at_a_dual() {
+    use editor_core::NameTable;
+    let of = |table: Option<&NameTable>| -> Option<BTreeSet<StableName>> {
+        table.map(|table| table.iter().map(|(name, _)| name.clone()).collect())
+    };
+    let opts = EvalOptions::default();
+    let mut off = Vec::new();
+    for phase in [-135.0, -30.0] {
+        let (doc, loft, _) = rectangle_to_split_circle(phase);
+        let plain = of(run(&doc, &opts).table_at(loft));
+        assert!(plain.is_some(), "{phase}: the plain evaluation builds");
+        let dual: editor_core::Evaluation<geom_core::Dual64> =
+            editor_core::test_support::evaluate_bound(
+                &doc,
+                None,
+                &editor_core::CancelToken::new(),
+                &opts,
+                geom_core::Tol::witness(),
+            );
+        if of(dual.table_at(loft)) != plain {
+            off.push((phase, dual.node_error(loft).map(|e| e.kind.clone())));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}

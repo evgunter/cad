@@ -677,17 +677,10 @@ pub trait ScalarLanes:
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
-    /// **A spline chart's curvature arm bounded from below over an edge**
-    /// (`crate::curvature_arm::chart_arm_over`), on this scalar's value
-    /// channel and off the chart's cells at `cut`, as [`Self::chart_arm`]:
-    /// the arm a crease beside the chart is read at, whichever scalar the
-    /// edge is built at.
-    fn chart_arm_over(
-        at_cut: (&geom::NurbsSurface<Self::Value>, crate::CellResolution),
-        carrier: &Curve3<Self::Value>,
-        span: (Self::Value, Self::Value),
-        reach: geom_core::Lever<Self::Value>,
-    ) -> crate::curvature_arm::EdgeArm<f64>;
+    /// **The reader of a spline chart's curvature arm on this scalar's
+    /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
+    /// class is read there as a build at that scalar reads it.
+    fn arm_reader() -> crate::ArmReader<Self::Value>;
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -792,14 +785,8 @@ macro_rules! the_reader {
                 crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
             }
 
-            fn chart_arm_over(
-                (chart, cut): (&geom::NurbsSurface<Self>, crate::CellResolution),
-                carrier: &Curve3<Self>,
-                span: (Self, Self),
-                reach: geom_core::Lever<Self>,
-            ) -> crate::curvature_arm::EdgeArm<f64> {
-                let read = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified());
-                crate::curvature_arm::chart_arm_over((read, cut), chart, carrier, span, reach)
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
             }
         }
     )*};
@@ -837,14 +824,8 @@ where
         crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
     }
 
-    fn chart_arm_over(
-        (chart, cut): (&geom::NurbsSurface<Self>, crate::CellResolution),
-        carrier: &Curve3<Self>,
-        span: (Self, Self),
-        reach: geom_core::Lever<Self>,
-    ) -> crate::curvature_arm::EdgeArm<f64> {
-        let read = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified());
-        crate::curvature_arm::chart_arm_over((read, cut), chart, carrier, span, reach)
+    fn arm_reader() -> crate::ArmReader<Self::Value> {
+        crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
     }
 }
 
@@ -875,13 +856,8 @@ macro_rules! the_base {
                 <$base as ScalarLanes>::chart_arm(chart, p, reach)
             }
 
-            fn chart_arm_over(
-                (chart, cut): (&geom::NurbsSurface<$base>, crate::CellResolution),
-                carrier: &Curve3<$base>,
-                span: ($base, $base),
-                reach: geom_core::Lever<$base>,
-            ) -> crate::curvature_arm::EdgeArm<f64> {
-                <$base as ScalarLanes>::chart_arm_over((chart, cut), carrier, span, reach)
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                <$base as ScalarLanes>::arm_reader()
             }
         }
     )*};
