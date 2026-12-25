@@ -216,7 +216,9 @@ enum Kept<E> {
 /// Each ray runs in a check scope, as the side reader's do
 /// ([`crate::side_reader::SideAtInfinityRead::Side`] says why). An undecided reading the
 /// answering ray itself read past stands on the record beside the
-/// answer, as the door keeps it.
+/// answer, as the door keeps it, but for one that the ray's own reader has
+/// shown the answer not to rest on (a region path's windows,
+/// [`crate::region`]).
 ///
 /// # Errors
 ///

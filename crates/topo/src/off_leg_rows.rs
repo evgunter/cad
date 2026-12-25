@@ -373,61 +373,34 @@ fn a_closer_crossing_answers_past_a_touch() {
     assert!(matches!(read(1.3), Err(RayFault::Graze)), "{:?}", read(1.3));
 }
 
-/// **Which edges a path passed over is on no record of the point's side.**
-/// The cull is asked edge by edge under one name, so two points can each
-/// have one edge shown clear and cross another, and not the same one. A
-/// path runs as an attempt of [`region::walk`], and the walk's record is the
-/// side alone: of all these points, inside and out, those on one side leave
-/// one record, though the paths that answered them passed over different
-/// edges. Red where a path's own readings reach the walk's record.
+/// **A path that answers keeps nothing that its windows left open, of any edge
+/// it met them on, and one that does not answer keeps it all.** A meridian runs
+/// past the ends of two parallels, each end five zero bands from it, so that
+/// each is read in band: a window apiece. A third parallel that it crosses
+/// first answers for it. Red where the windows of one edge alone are held, where
+/// they are kept beside the answer, and where they go with a path that has none.
 #[test]
-fn which_edges_a_path_passed_over_is_on_no_record() {
-    use geom_core::Sign;
-    use geom_core::k_stats::Bracket;
-    let mut edges = THIN.patch((0.4, 1.6), (0.4, 1.6), true);
-    edges.extend(THIN.patch((0.8, 1.2), (0.8, 1.2), false));
-    let region = THIN.region(edges);
-    let mut routes = Vec::new();
-    let mut sides = Vec::new();
-    for at in [0.6, 1.0, 1.4, 2.5]
-        .iter()
-        .flat_map(|u| [(*u, 0.6), (*u, 1.0), (*u, 1.4)])
-    {
-        let foot = THIN.foot(&region, at);
-        let bracket = Bracket::open();
-        let inside = region::walk(&region, foot, &[], band()).unwrap();
-        let record = bracket.finish();
-        assert!(record.escalations.is_empty(), "{at:?}: {record:?}");
-        let [side] = &record.verdicts[..] else {
-            panic!("{at:?}: the side, and nothing else: {record:?}");
-        };
-        assert_eq!(side.sign == Sign::Negative, inside, "{at:?}");
-        assert_eq!(side.predicate, TorusRegionRead::Read.erased(), "{at:?}");
-        sides.push(inside);
-        // The path that answered, its own record: where among its readings an
-        // edge is shown clear.
-        let route = region::schedule(&region).find_map(|path| {
-            let bracket = Bracket::open();
-            let read = region::read_path(&region, foot, path, band());
-            let route = bracket.finish().verdicts;
-            let clear = |v: &geom_core::k_stats::Verdict| {
-                v.predicate == TorusRegionRead::Component.erased() && v.sign == Sign::Positive
-            };
-            read.is_ok()
-                .then(|| route.iter().map(clear).collect::<Vec<_>>())
-        });
-        routes.push(route.unwrap());
-    }
-    assert!(sides.contains(&true) && sides.contains(&false), "{sides:?}");
-    let apart = |k: usize| (0..k).any(|j| sides[j] == sides[k] && routes[j] != routes[k]);
-    assert!(
-        routes.iter().any(|route| route.contains(&true)),
-        "no path passed an edge over: {routes:?}"
-    );
-    assert!(
-        (0..routes.len()).any(apart),
-        "every route is one: {routes:?}"
-    );
+fn a_path_that_answers_keeps_nothing_its_windows_left_open() {
+    let end = |v: f64| 5.0 * ZERO / THIN.rho(v);
+    let near = |v: f64, key: u64| THIN.parallel(v, (-1.0, end(v)), true, key);
+    let crossed = || THIN.parallel(0.5, (-1.0, 1.0), true, 1);
+    let read = |edges: Vec<Edge<f64>>| {
+        let region = THIN.region(edges);
+        let leg = region
+            .meridian(THIN.foot(&region, (0.0, 0.0)), true)
+            .unwrap();
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = region::read_leg(&region, &leg, band());
+        (read.is_ok(), bracket.finish().escalations.len())
+    };
+    assert_eq!(read(vec![crossed()]), (true, 0));
+    let [one, other] = [read(vec![near(1.0, 2)]), read(vec![near(1.5, 3)])];
+    assert!(!one.0 && one.1 > 0, "{one:?}");
+    assert!(!other.0 && other.1 > 0, "{other:?}");
+    let both = read(vec![near(1.0, 2), near(1.5, 3)]);
+    assert_eq!(both, (false, one.1 + other.1));
+    let past = read(vec![crossed(), near(1.0, 2), near(1.5, 3)]);
+    assert_eq!(past, (true, 0));
 }
 
 /// Whether a point of the torus is in the face.

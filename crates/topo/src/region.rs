@@ -330,26 +330,40 @@ pub(crate) struct UnreadMeeting<T: geom_core::Real> {
 /// **What a leg and an edge read of each other** ([`meetings`]).
 pub(crate) type LegReading<T> = (Vec<Landing<T>>, Vec<UnreadMeeting<T>>);
 
-/// **The crossing readings a path has met and not settled**: the record of each
-/// that refused over windows ([`meetings`]), held until the path has its answer
-/// ([`settled`]).
-#[derive(Default)]
-pub(crate) struct Windowed(Vec<geom_core::k_stats::Detached>);
+/// **What a path has met so far**: its crossings, and the record of each
+/// crossing reading that refused over windows ([`meetings`]), off the log until
+/// the path ends. [`settled`] makes it, and says where those records go.
+pub(crate) struct PathMet<V: geom_core::Real> {
+    /// Each crossing's hit, or its own fault where it is unread
+    /// ([`UnreadMeeting`]).
+    along: Along<V>,
+    /// The windowed readings' records.
+    windowed: Vec<geom_core::k_stats::Detached>,
+}
 
-impl Windowed {
-    /// What `read` answers, its record held where it refuses over windows and in
-    /// place anywhere else.
+impl<V: geom_core::Real> PathMet<V> {
+    /// What `read` answers, its record held where it refuses over windows and
+    /// left nothing open outside them, and in place anywhere else. An end of the
+    /// edge that a found meeting may or may not hold is outside them
+    /// ([`MeetRefusal::Windows::open_end`]): no window and no meeting speaks for
+    /// it, so what was left open of it stays, whatever the path comes to.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, home: a crossing reading's record, held for the path's answer where it refuses over windows and spliced in place anywhere else"
+        reason = "reader door, home: a crossing reading's record, held for the path's answer where it refuses over windows alone and spliced in place anywhere else"
     )]
     fn held<R, T: Decide>(
         &mut self,
         read: impl FnOnce() -> Result<R, MeetRefusal<T>>,
     ) -> Result<R, MeetRefusal<T>> {
         let (read, log) = geom_core::k_stats::detached(read);
-        if matches!(read, Err(MeetRefusal::Windows { .. })) {
-            self.0.push(log);
+        if matches!(
+            read,
+            Err(MeetRefusal::Windows {
+                open_end: false,
+                ..
+            })
+        ) {
+            self.windowed.push(log);
         } else {
             geom_core::k_stats::splice(log);
         }
@@ -360,22 +374,35 @@ impl Windowed {
 /// **A path's reading, with what its windows left open settled by its answer.**
 ///
 /// A crossing reading that refuses over windows says that every meeting it did
-/// not find lies in one of them, and what it left undecided is of those. A path
-/// that answers has passed over each: decided off the leg, or off its own
-/// section, for every point the window holds, or offered as an unread meeting
-/// and decided farther than the closest crossing by more than its reach
-/// ([`Crossings::closest`]). So its answer is every member's whatever stands in
-/// the windows, and it rests on none of what they left open. A path that does
-/// not answer keeps it all. What any other reading left open, the leg's own
-/// among them, stays whichever way the path went.
+/// not find lies in one of them. What it left undecided is of two kinds:
+/// - what stands in a window. A path that answers has passed over each window:
+///   decided off the leg, or off its own section, for every point the window
+///   holds, or offered as an unread meeting and decided farther than the
+///   closest crossing by more than its reach ([`Crossings::closest`]);
+/// - the side of the leg's section that a meeting it found lies on
+///   ([`geom_brep::curve_pair::on_surface::MeetSide::Unread`]). [`meetings`]
+///   offers that meeting as unread, or drops it off the leg, and the path has
+///   passed over it as over a window.
+///
+/// So the answer is every member's whatever stands in either, and it rests on
+/// none of what they left open. An end left open outside every window is
+/// neither, and [`PathMet::held`] never holds it. A path that does not answer keeps
+/// it all. What any other reading left open, the leg's own among them, stays
+/// whichever way the path went.
 ///
 /// # Errors
 ///
 /// `path`'s.
-fn settled<R>(path: impl FnOnce(&mut Windowed) -> Result<R, Fault>) -> Result<R, Fault> {
-    let mut windowed = Windowed::default();
-    let read = path(&mut windowed);
-    for log in windowed.0 {
+fn settled<V, R>(path: impl FnOnce(&mut PathMet<V>) -> Result<R, Fault>) -> Result<R, Fault>
+where
+    V: Decide,
+{
+    let mut met = PathMet {
+        along: Along::new(),
+        windowed: Vec::new(),
+    };
+    let read = path(&mut met);
+    for log in met.windowed {
         if read.is_ok() {
             geom_core::k_stats::supersede(
                 log,
@@ -396,11 +423,11 @@ pub(crate) fn meetings_alone<T: geom_brep::ScalarLanes, D: Legs<T>>(
     leg: &Leg<T, D::Course>,
     band: Band,
 ) -> Result<LegReading<T>, Fault> {
-    settled(|windowed| meetings(door, edge, leg, windowed, band))
+    settled(|met| meetings(door, edge, leg, met, band))
 }
 
-/// **What a path has met so far**: each crossing's hit, or its own fault
-/// where it is unread ([`UnreadMeeting`]).
+/// **A path's crossings**: each one's hit, or its own fault where it is
+/// unread ([`UnreadMeeting`]).
 type Along<T> = Crossings<T, Result<Hit<T>, Fault>>;
 
 /// **A query read onto its surface**: its chart coordinates and its point
@@ -544,7 +571,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
     leg: &Leg<T, D::Course>,
-    windowed: &mut Windowed,
+    met: &mut PathMet<T::Value>,
     band: Band,
 ) -> Result<LegReading<T>, Fault> {
     use geom_brep::curve_face::CrossWhy;
@@ -581,7 +608,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // ([`Leg::place`]).
     let span = || leg.course.span();
     let mut unread = Vec::new();
-    let meetings = match windowed.held(|| on.meet(&curve, span, D::COMPONENT, band)) {
+    let meetings = match met.held(|| on.meet(&curve, span, D::COMPONENT, band)) {
         Ok(Met::InPlane(section)) => return in_plane(section),
         // A touch not decided off the pair is a graze where it stands: a
         // closer crossing answers past it.
@@ -601,6 +628,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             across,
             found,
             windows,
+            open_end: _,
         }) => {
             set_aside_unless(&windows, |w| match (&across, w.why) {
                 // A reading in band, of an edge's end or of a touch, or a
@@ -750,8 +778,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     leg: &Leg<T, D::Course>,
     band: Band,
 ) -> Result<Vec<Landing<T>>, Fault> {
-    settled(|windowed| {
-        let (landings, unread) = meetings(door, &uncovered(edge), leg, windowed, band)?;
+    settled(|met| {
+        let (landings, unread) = meetings(door, &uncovered(edge), leg, met, band)?;
         match unread.into_iter().next() {
             Some(unread) => Err(unread.fault),
             None => Ok(landings),
@@ -1755,12 +1783,11 @@ pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
             // so the second leg is read only where the first meets
             // nothing, and its crossings are ordered among themselves by
             // their places along it.
-            settled(|windowed| {
-                let mut along = Along::new();
-                if !offer(door, &first, (&mut along, windowed), band)? {
-                    offer(door, &then()?, (&mut along, windowed), band)?;
+            settled(|met| {
+                if !offer(door, &first, met, band)? {
+                    offer(door, &then()?, met, band)?;
                 }
-                side(door, along, band)
+                side(door, met, band)
             })
         }
     }
@@ -1772,21 +1799,21 @@ pub(crate) fn read_leg<T: geom_brep::ScalarLanes, D: Legs<T>>(
     leg: &Leg<T, D::Course>,
     band: Band,
 ) -> Result<bool, Fault> {
-    settled(|windowed| {
-        let mut along = Along::new();
-        offer(door, leg, (&mut along, windowed), band)?;
-        side(door, along, band)
+    settled(|met| {
+        offer(door, leg, met, band)?;
+        side(door, met, band)
     })
 }
 
-/// A path's verdict at its closest crossing. A path meeting no edge
+/// A path's verdict at the closest of the crossings it met, which it takes. A path meeting no edge
 /// lies wholly on one side. An unread meeting decided farther than the
 /// closest crossing changes nothing the path reads.
 fn side<T: Decide, D: Legs<T>>(
     door: &D,
-    along: Along<T::Value>,
+    met: &mut PathMet<T::Value>,
     band: Band,
 ) -> Result<bool, Fault> {
+    let along = core::mem::replace(&mut met.along, Along::new());
     side_at_closest_as(along, D::SIDE_ROWS, door.lever().without_tangent(), band)
 }
 
@@ -1798,7 +1825,7 @@ fn side<T: Decide, D: Legs<T>>(
 fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     leg: &Leg<T, D::Course>,
-    (along, windowed): (&mut Along<T::Value>, &mut Windowed),
+    met: &mut PathMet<T::Value>,
     band: Band,
 ) -> Result<bool, Fault> {
     let mut offered = false;
@@ -1806,7 +1833,7 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // ([`Landing`]).
     let values = leg.values();
     for edge in door.edges().iter().filter(|edge| !edge.slit) {
-        let (landings, unread) = meetings(door, edge, leg, windowed, band)?;
+        let (landings, unread) = meetings(door, edge, leg, met, band)?;
         for UnreadMeeting {
             at: (y, reach),
             fault,
@@ -1817,7 +1844,8 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             let Ok(Some(spread)) = values.course.spread(y, reach, D::AT, band) else {
                 return Err(fault);
             };
-            along.push_reaching(spread.place, spread.image, Err(fault), false);
+            met.along
+                .push_reaching(spread.place, spread.image, Err(fault), false);
             offered = true;
         }
         for (at, t, sideless) in landings {
@@ -1844,7 +1872,7 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             // root is `d` deep, past the edge's stand `m`
             // ([`OnSurface::meet`]), and the edge's crossing `d + m < 2d`
             // at most, so the root's sine is `1/√2` of it or more.
-            along.push_reaching(
+            met.along.push_reaching(
                 spread.place,
                 spread.image,
                 Ok(Hit {
@@ -2605,52 +2633,31 @@ mod tests {
 
     const AT: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
-    /// **What a crossing reading left open in its windows goes with the path's
-    /// answer, and stays where there is none** ([`settled`]). The leg's own
-    /// reading, open beside it, stays either way, and so does what a reading
-    /// left open that refused over no window. Red where a window's record is
-    /// spliced as it is read, or dropped whatever the path came to, or where
-    /// the path drops more than its windows'.
+    /// **An end left open outside every window stays with a path that answers**
+    /// ([`PathMet::held`]): no window and no meeting speaks for it. The same
+    /// refusal with no such end leaves nothing. Red where a windowed reading is
+    /// held whatever it left open outside its windows.
     #[test]
-    fn a_path_that_answers_keeps_nothing_its_windows_left_open() {
-        use crate::sphere_region::SphereRegionRead as Read;
-        use geom_core::k_stats::Bracket;
-        let open = |name: Read| {
-            let _ = decide(name, Margin::of(5e-9), b()).unwrap_err();
-        };
-        let (window, own, placed) = (Read::Order, Read::Arm, Read::At);
-        let read = |answers: bool| {
-            let bracket = Bracket::open();
-            let _ = settled(|windowed| {
-                let refused = windowed.held::<(), f64>(|| {
-                    open(window);
+    fn an_end_left_open_outside_every_window_stays_on_the_record() {
+        let left = |open_end: bool| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let read = settled(|met: &mut PathMet<f64>| {
+                let refused = met.held::<(), f64>(|| {
+                    let _ = decide(AT, Margin::of(5e-9), b()).unwrap_err();
                     Err(MeetRefusal::Windows {
                         across: None,
                         found: Vec::new(),
                         windows: Vec::new(),
+                        open_end,
                     })
                 });
                 assert!(matches!(refused, Err(MeetRefusal::Windows { .. })));
-                open(own);
-                let met = windowed.held::<(), f64>(|| {
-                    open(placed);
-                    Err(MeetRefusal::NoSquare)
-                });
-                assert!(matches!(met, Err(MeetRefusal::NoSquare)));
-                if answers {
-                    Ok(())
-                } else {
-                    Err(RayFault::Graze)
-                }
+                Ok(())
             });
-            let left = bracket.finish().escalations;
-            [window, own, placed].map(|name| {
-                let of = |e: &geom_core::Predicate| *e == name.erased();
-                left.iter().filter(|e| of(&e.predicate())).count()
-            })
+            assert!(read.is_ok());
+            bracket.finish().escalations.len()
         };
-        assert_eq!(read(true), [0, 1, 1], "an answer");
-        assert_eq!(read(false), [1, 1, 1], "a graze");
+        assert_eq!([true, false].map(left), [1, 0]);
     }
 
     /// **A whole circle or line passes a point where its distance from it,
