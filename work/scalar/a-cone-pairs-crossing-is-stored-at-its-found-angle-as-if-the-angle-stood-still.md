@@ -32,7 +32,7 @@ Checked numerically outside the tree, on about 19 000 random tangent pairs of ea
 
 **To settle in the unit:**
 
-- *Parallel axes* leave the first two conditions dependent. A cone partner has a third, `n·(apex₂ − apex₁) = 0`, which with the first gives `n` again (checked the same way, on axes that are not parallel); a cylinder's third is `n·(c − apex) = ∓R` (not checked).
+- *Two cones whose axes are nearly parallel* lose digits: `p` and `q` divide by `|a × b|²`. Measured outside the tree, 4 000 random pairs of equal half-angles at each axis angle `θ`, in `f64` at sizes of order 1: the point's error is about `4e-16/θ²` at the median and a hundred times that at worst, so 4e-12 at `θ = 1e-2` and 4e-8 at `1e-4`. Exactly parallel axes have no crossing (the two rulings in a shared tangent plane are then one direction), and a cone and a cylinder share a tangent plane only where their axes are at least `α` apart. So the unit needs a form that keeps its digits near parallel, or a refusal there; how accurate the found angle is there was not measured.
 - *The conditions are one more than needed.* They agree on a tangent pair and not on one tangent within the band, so which two are used moves the stored point within the band. At a dual it also chooses the tangent for a seed that breaks the tangency, where the node does not persist.
 - *It moves `f64` values*, since the point is formed another way, so goldens on cone-pair nodes are re-read.
 

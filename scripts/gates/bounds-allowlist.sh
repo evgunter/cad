@@ -409,11 +409,15 @@
 # `crates/*/src`:
 #     grep -rnE "(\bdyn\b|->[[:space:]]*impl\b|\btype\b[^;=]*=|\btrait\b[^;{]*=)[^;{}]*\+[^;{}]*[A-Za-z0-9_]*(Bounds|Enclosure)([^A-Za-z0-9_]|$)|'[A-Za-z0-9_]+[[:space:]]*\+[^;{}]*[A-Za-z0-9_]*(Bounds|Enclosure)([^A-Za-z0-9_]|$)|[A-Za-z0-9_]*(Bounds|Enclosure)[[:space:]]*\+[[:space:]]*'|[<[][^]<>]*[;{][^]<>]*[]>][^;{]*[A-Za-z0-9_]*(Bounds|Enclosure)" --include=*.rs crates/*/src
 #
-# A TARGET THAT IS A PROJECTION is unread too, and its population is not
-# zero: `where T::Value: Bounds` beside `T: Decide`. The value channel of
-# a scalar that brackets has its door (`Bounds::on_value`), whose half
-# writes that clause, so ask of any other `Bounds` one why it does not go
-# through it.
+# A TARGET THAT IS A PROJECTION is read where one record holds both
+# halves: `T::Value: Bounds` beside a `T` bound by anything else counts
+# as `T` bound by both (`plant_value_channel_bracket`). TWO SPELLINGS OF
+# IT STAY UNREAD, each because its halves are two records. An impl whose
+# header binds `V: Decide` and whose method says `where V: Bounds`, as a
+# `BracketHalf`'s `run` can; joining a method to its impl is a scope and
+# not a statement. And a function whose argument is a destructuring
+# pattern, since the pattern's `{` ends the record before its `where`:
+# take the struct whole and destructure it in the body.
 #
 # WIDENING THE READER TO CATCH THEM IS A NEW UNIT, not a fix withheld:
 # a door inside a type expression asks what a VALUE is, which is a
@@ -1136,6 +1140,26 @@ plant_wrapper_type_compound() {
   } > "$1/crates/planted/src/lib.rs"
 }
 
+# A SCALAR THAT DECIDES WITH ITS VALUE CHANNEL BRACKETED BESIDE IT,
+# must-FIRE: the two targets are two names for one scalar's halves.
+plant_value_channel_bracket() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf 'fn f<T: Decide>(_t: T)\n'
+    printf 'where\n'
+    printf '    T::Value: Bounds,\n'
+    printf '{\n'
+    printf '}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+# Its near miss, must-PASS: a value channel bracketed where nothing else
+# is asked of the scalar it belongs to.
+plant_value_channel_bracket_alone() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'fn f<T, U: Decide>(_t: T, _u: U) where T::Value: Bounds {}\n' > "$1/crates/planted/src/lib.rs"
+}
+
 # The property that stops this being S56/S59 a third time: the matcher is
 # shaped by the NAME, so an alias that does not exist yet is already
 # covered. This case goes red the day someone narrows `\w*Bounds` back to
@@ -1649,6 +1673,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_bound_split_across_lines
   gate_selftest_case "$want" plant_rustfmt_where_block
   gate_selftest_case "$want" plant_wrapper_type_compound
+  gate_selftest_case "$want" plant_value_channel_bracket
   gate_selftest_case "$want" plant_lifetime_beside_compound
   gate_selftest_case "$want" plant_relaxed_beside_compound
   gate_selftest_case "$want" plant_real_rs_signature
@@ -1676,6 +1701,8 @@ gate_selftest() {
     plant_certifies_without_a_bracket_door
   gate_selftest_passes "a sole bracket bound in a where clause, two parameters bounded one each, and a wrapper type bounded beside its own parameter" \
     plant_where_clause_near_misses
+  gate_selftest_passes "a value channel bracketed where nothing else is asked of its scalar" \
+    plant_value_channel_bracket_alone
   gate_selftest_passes "a bracket bound beside a lifetime, which is not a bound term" \
     plant_lifetime_bound_sole
   gate_selftest_passes "a bracket bound beside a relaxed ?Sized bound, which is not a bound term either" \

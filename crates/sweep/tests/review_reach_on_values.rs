@@ -6,6 +6,10 @@
 //! and a feature consumed with the band's material. The volume of a blend
 //! that consumed a feature carries the derivative that central differences of
 //! the `f64` build read at two steps.
+//!
+//! These rows pin that guarantee and pass on a reach that reads its cells at
+//! the dual itself. What holds the reading to the value channel is the bound
+//! on `Cell::new` and the `from-computed-sites` gate.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

@@ -2185,10 +2185,9 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// It is a method and not a bound on `Value` because `Bounds` cannot
     /// name its own `Value`'s `Bounds` as a supertrait (a cycle).
     ///
-    /// The clause a half is run under, `where T::Value: Bounds`, is no
-    /// seam of its own and carries no marker: whoever calls this holds
-    /// `T: Bounds`, whose site is marked. `scripts/gates/bounds-allowlist.sh`
-    /// does not read a clause of that shape.
+    /// Whoever calls this holds `T: Bounds`. A half that decides beside its
+    /// `where T::Value: Bounds` is on the scope rule's terms like any other
+    /// code that does both.
     fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out;
 }
 
@@ -2409,8 +2408,9 @@ pub mod bounds_allowlist {
     //! a move with no design implication needs no ask): the two open bands'
     //! carves left `surgery.rs` for `blend/open/planar.rs` and
     //! `blend/open/ruled.rs` unchanged, and the cut-off both open bands
-    //! end in later left `ruled.rs` for `blend/open/end_face.rs`, so this
-    //! one seam is now spelled over six files — the file list is the
+    //! end in later left `ruled.rs` for `blend/open/end_face.rs`; the reach
+    //! meter is in `blend/reach.rs`. So this
+    //! one seam is now spelled over seven files — the file list is the
     //! entry's spelling, the seam is the ratified thing, and nothing about
     //! its scope was extended.
     //!

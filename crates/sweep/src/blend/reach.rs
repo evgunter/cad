@@ -21,6 +21,11 @@
 //! wins, then a bound, so the request reads wholly inside only when
 //! every face and end-face cycle not clear does.
 //!
+//! The meter is in two halves. The reaches are built at the request's
+//! scalar ([`band_reach`]); every face is then read against them, and the
+//! verdict formed, on its value channel ([`read_cells`]), since what comes
+//! back is a selection.
+//!
 //! # The region
 //!
 //! Each reach is an intersection of closed sets `{g ≤ 0}`, every `g`
@@ -608,16 +613,19 @@ struct Cell<T: Real> {
 /// **The step from a box's corner to the scalar**, at a scalar that
 /// carries no tangent: a place ([`Real::from_place`]; `geom-core`'s
 /// README, DL5.2). Whatever is read over a box is a bound over every point
-/// of it, and the boxes read cover the face or the edge wherever they are
-/// cut, so where a corner stands moves how tight a bound is and never what
-/// it bounds.
+/// of it, and the boxes a verdict rests on cover the face or the edge
+/// wherever they are cut, so where a corner stands moves how tight a bound
+/// is and never what it bounds. The zero-size cells of [`leads_to_floor`]
+/// cover nothing: they pick which of two refusals is named, and no more.
 fn box_corner<T: Real<Value = T>>(v: [f64; 3]) -> Point3<T> {
     let [x, y, z] = v;
     Point3::new(T::from_place(x), T::from_place(y), T::from_place(z))
 }
 
-/// [`Cell::new`], handed to a reading that runs at any scalar which
-/// brackets: only a scalar that carries no tangent has one to hand.
+/// [`Cell::new`], handed to a walk that only reads brackets. Every caller
+/// hands that one function. It is a parameter so that the walk's bound stays
+/// the bracket's alone, which is what its `sole-bounds` marker argues from:
+/// calling [`Cell::new`] there would bound the walk by `Real<Value = T>` too.
 type CellAt<T> = fn([f64; 3], [f64; 3]) -> Cell<T>;
 
 impl<T: Real<Value = T>> Cell<T> {
@@ -1158,11 +1166,11 @@ fn point_value<T: Decide>(body: &Body<T>, v: VertexKey) -> Result<Point3<T::Valu
     Ok(point_of(body, v)?.map(Real::without_tangent))
 }
 
+/// A carrier and its range.
+type Ranged<T> = (Curve3<T>, T, T);
+
 /// An edge's carrier and its range, on the value channel.
-fn carrier_value<T: Decide>(
-    body: &Body<T>,
-    edge: EdgeKey,
-) -> Result<(Curve3<T::Value>, T::Value, T::Value), BlendError> {
+fn carrier_value<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Result<Ranged<T::Value>, BlendError> {
     let (c, t0, t1) = carrier_of(body, edge)?;
     Ok((c.projected(), t0.without_tangent(), t1.without_tangent()))
 }
@@ -2822,6 +2830,13 @@ fn face_bound_in_sheet<'a, T: Decide<Value = T> + Bounds>(
     Some(clearance(rect, RECT_FINE, rect_middle, read, cells, band))
 }
 
+/// One of a [`Bound`]'s readings at a point.
+type BoundRead<T> = fn(&Bound<T>, Point3<T>) -> T;
+
+/// The least strict and the most plain bound of a face's boundary places
+/// ([`boundary_reading`]).
+type BoundaryRead<T> = (T, T);
+
 /// **A face's boundary read against a reach's core**, at
 /// [`EDGE_SAMPLES`] places along each boundary edge, ends included:
 /// the least strict bound ([`Bound::at_strict`]) of a place — negative,
@@ -2832,17 +2847,17 @@ fn boundary_reading<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     core: &[Bound<T::Value>],
-) -> Result<Option<(T::Value, T::Value)>, BlendError> {
+) -> Result<Option<BoundaryRead<T::Value>>, BlendError> {
     let f = body
         .face(face)
         .ok_or_else(|| unresolved(EntityId::Face(face), "a face the band reach reads"))?;
-    let most = |x: Point3<T::Value>, g: fn(&Bound<T::Value>, Point3<T::Value>) -> T::Value| {
+    let most = |x: Point3<T::Value>, g: BoundRead<T::Value>| {
         core.iter()
             .map(|b| g(b, x))
             .reduce(|m, g| m.max(g))
             .unwrap_or_else(T::Value::zero)
     };
-    let mut reading: Option<(T::Value, T::Value)> = None;
+    let mut reading: Option<BoundaryRead<T::Value>> = None;
     let mut fold = |x: Point3<T>| {
         let x = x.map(Real::without_tangent);
         let (inner, outer) = (most(x, Bound::at_strict), most(x, Bound::at));
@@ -2884,7 +2899,7 @@ fn boundary_reading<T: Decide>(
 /// unit normal.
 struct Prism<'a, T: Real> {
     tau: Vec3<T>,
-    rings: &'a [TakenRing<T>],
+    rings: &'a [(TakenRing, T)],
     convex: bool,
     in_core: &'a CurveDepth<'a, T>,
     strip: Option<(&'a CurveDepth<'a, T>, Option<Vec3<T>>)>,
@@ -3221,7 +3236,7 @@ fn prism_inside<T: Decide>(
     let mut vertices = BTreeMap::new();
     let with = |all: Option<Depth<T::Value>>, depth| Some(all.map_or(depth, |all| all.and(depth)));
     let mut least: Option<Depth<T::Value>> = None;
-    for r in rings {
+    for (r, ring_depth) in rings {
         let Some(walk) = loop_walk(body, r.ring) else {
             return Err(Stop::Unread.into());
         };
@@ -3231,7 +3246,7 @@ fn prism_inside<T: Decide>(
                     return Err(Stop::Unread.into());
                 };
                 let normal = frame.axis();
-                let deep = (T::Value::zero() - r.depth) * normal.normalize().dot(tau).abs();
+                let deep = (T::Value::zero() - *ring_depth) * normal.normalize().dot(tau).abs();
                 least = with(least, Depth::settled(deep));
                 for (_, start, edge) in walk {
                     certify(&mut edges, edge, deep);
@@ -3370,7 +3385,8 @@ pub(crate) struct Unclear<T: Real> {
     ask: Ask,
     bound: Option<(T, BlendError)>,
     inside: Option<(T, BlendError)>,
-    rings: Vec<TakenRing<T>>,
+    /// Each cycle taken, with its depth.
+    rings: Vec<(TakenRing, T)>,
     faces: Vec<(FaceKey, EdgeKey)>,
     unconsumed: bool,
 }
@@ -3391,15 +3407,14 @@ pub(crate) enum Ask {
 
 /// **A cycle a straight band takes, read wholly inside the face it lies
 /// on's part of the band's region**: the crease whose band removes or
-/// buries it, that face, the cycle, its depth (negative; its size a
-/// lower bound on the cycle's distance from that part's boundary in the
-/// face's plane), and where it lies ([`RingOn`]).
+/// buries it, that face, the cycle, and where it lies ([`RingOn`]). Its
+/// depth is read beside it ([`Unclear::taken_ring`]) and ends with the
+/// verdict.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct TakenRing<T: Real> {
+pub(crate) struct TakenRing {
     pub(crate) crease: EdgeKey,
     pub(crate) face: FaceKey,
     pub(crate) ring: LoopKey,
-    pub(crate) depth: T,
     pub(crate) on: RingOn,
 }
 
@@ -3417,9 +3432,10 @@ pub(crate) enum RingOn {
 /// taken ([`TakenRing`]) and the faces read wholly inside the material
 /// a straight band removes or fills, each with the crease of every band it was read
 /// inside, and the refusal they would owe were the carve not to take
-/// them ([`BlendError::WhollyInside`], the shallowest).
-pub(crate) struct Consumed<T: Real> {
-    pub(crate) rings: Vec<TakenRing<T>>,
+/// them ([`BlendError::WhollyInside`], the shallowest). A selection: it
+/// holds no number.
+pub(crate) struct Consumed {
+    pub(crate) rings: Vec<TakenRing>,
     /// Each face and a crease whose band's material it was read in.
     pub(crate) read: Vec<(FaceKey, EdgeKey)>,
     pub(crate) refusal: BlendError,
@@ -3497,13 +3513,7 @@ impl<T: Real> Unclear<T> {
             rings: self
                 .rings
                 .into_iter()
-                .map(|ring| TakenRing {
-                    crease: ring.crease,
-                    face: ring.face,
-                    ring: ring.ring,
-                    depth: ring.depth.without_tangent(),
-                    on: ring.on,
-                })
+                .map(|(ring, depth)| (ring, depth.without_tangent()))
                 .collect(),
             faces: self.faces,
             unconsumed: self.unconsumed,
@@ -3576,10 +3586,11 @@ impl<T: Bounds> Unclear<T> {
 
     /// A cycle certified wholly inside a straight band's cap sliver or
     /// support strip, which the carve consumes with the feature it
-    /// bounds.
-    pub(crate) fn taken_ring(&mut self, ring: TakenRing<T>, refusal: BlendError) {
-        self.rings.push(ring);
-        self.deepen(ring.depth, refusal);
+    /// bounds: `depth` is negative, its size a lower bound on the cycle's
+    /// distance from that part's boundary in the face's plane.
+    pub(crate) fn taken_ring(&mut self, ring: TakenRing, depth: T, refusal: BlendError) {
+        self.rings.push((ring, depth));
+        self.deepen(depth, refusal);
     }
 
     /// A face certified wholly inside the prism the band of `crease`
@@ -3592,8 +3603,8 @@ impl<T: Bounds> Unclear<T> {
         self.deepen(depth, refusal);
     }
 
-    /// The cycles taken so far.
-    fn taken(&self) -> &[TakenRing<T>] {
+    /// The cycles taken so far, each with its depth.
+    fn taken(&self) -> &[(TakenRing, T)] {
         &self.rings
     }
 
@@ -3616,7 +3627,7 @@ impl<T: Bounds> Unclear<T> {
     /// # Errors
     ///
     /// That refusal.
-    pub(crate) fn verdict(self) -> Result<Option<Consumed<T>>, BlendError> {
+    pub(crate) fn verdict(self) -> Result<Option<Consumed>, BlendError> {
         if let Some((_, refusal)) = self.bound {
             return Err(refusal);
         }
@@ -3624,7 +3635,7 @@ impl<T: Bounds> Unclear<T> {
             None => Ok(None),
             Some((_, refusal)) if self.unconsumed => Err(refusal),
             Some((_, refusal)) => Ok(Some(Consumed {
-                rings: self.rings,
+                rings: self.rings.into_iter().map(|(ring, _)| ring).collect(),
                 read: self.faces,
                 refusal,
             })),
@@ -3678,7 +3689,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     kind: BlendKind,
     band: Band,
     unclear: Unclear<T>,
-) -> Result<Option<Consumed<T::Value>>, BlendError> {
+) -> Result<Option<Consumed>, BlendError> {
     let all: Vec<(usize, &Link<T>)> = chains
         .iter()
         .enumerate()
@@ -3715,8 +3726,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     let taken: Vec<LoopKey> = unclear
         .taken()
         .iter()
-        .filter(|r| r.on == RingOn::Strip)
-        .map(|r| r.ring)
+        .filter(|(r, _)| r.on == RingOn::Strip)
+        .map(|(r, _)| r.ring)
         .collect();
     let supports: Vec<Vec<FaceKey>> = chains
         .iter()
@@ -3806,7 +3817,7 @@ struct CellReadings<'a, T: Real> {
 }
 
 impl<T: geom_brep::ScalarLanes> geom_core::BracketHalf<T::Value> for CellReadings<'_, T> {
-    type Out = Result<Option<Consumed<T::Value>>, BlendError>;
+    type Out = Result<Option<Consumed>, BlendError>;
 
     fn run(self) -> Self::Out
     where
@@ -3820,7 +3831,7 @@ impl<T: geom_brep::ScalarLanes> geom_core::BracketHalf<T::Value> for CellReading
 // meter, deciding only the meter's own question, on the value channel of `band_reach`'s scalar
 fn read_cells<T: geom_brep::ScalarLanes>(
     cells: CellReadings<'_, T>,
-) -> Result<Option<Consumed<T::Value>>, BlendError>
+) -> Result<Option<Consumed>, BlendError>
 where
     T::Value: Bounds,
 {
@@ -3924,8 +3935,7 @@ where
             let bounds = clipped(fbox);
             let clear = metered(
                 &|| {
-                    let clip = sheet_clip(body, face, sheet?, band)?;
-                    Some(clip.map(Real::without_tangent))
+                    sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent))
                 },
                 reach,
                 &surface,
@@ -4006,11 +4016,11 @@ where
             // the cycles its caps' meter read inside the sliver, or through
             // those the strip meter read inside one support's strip.
             if let Some((edge, tau)) = reach.spine.filter(|_| !supports_a_band) {
-                let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<TakenRing<T::Value>> {
+                let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<(TakenRing, T::Value)> {
                     unclear
                         .taken()
                         .iter()
-                        .filter(|r| r.crease == edge && on(r.on))
+                        .filter(|(r, _)| r.crease == edge && on(r.on))
                         .copied()
                         .collect()
                 };
@@ -4019,7 +4029,9 @@ where
                 // of `S⊥` (projection along `τ`), so `S⊥` is convex
                 // exactly when that slice is; a ring read through the
                 // exact triangle certifies it for its cap.
-                let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
+                let convex = caps
+                    .iter()
+                    .all(|(r, _)| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T::Value>], c: &Curve3<T::Value>, span| {
                     let speed = geom::carrier_speed::speed_sup(c).get();
                     let pieces = Allowed::fixed(EDGE_PIECES);
@@ -4049,9 +4061,9 @@ where
                 ))?];
                 for strip in &reach.strips {
                     let rings = mine(&|on| on == RingOn::Strip);
-                    let rings: Vec<TakenRing<T::Value>> = rings
+                    let rings: Vec<_> = rings
                         .into_iter()
-                        .filter(|r| r.face == strip.support)
+                        .filter(|(r, _)| r.face == strip.support)
                         .collect();
                     let in_beside = |c: &Curve3<T::Value>, span| depth_in(&strip.bounds, c, span);
                     let (lo, hi) = (box_corner(fbox.0), box_corner(fbox.1));
