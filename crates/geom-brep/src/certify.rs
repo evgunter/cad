@@ -5806,7 +5806,9 @@ fn gap_orientation<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
 )]
 fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<MarginDiag> {
-    let (renamed, naming) = geom_core::k_stats::detached(|| {
+    // This verdict is the answer's only record: a splice that dropped
+    // it would let two runs answer differently unseen.
+    geom_core::k_stats::sealed(|| {
         match decide_reported(CertifyRead::TangentNormalParallel, parallel, band) {
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
@@ -5814,11 +5816,8 @@ fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<Ma
             }) => Some(margin),
             Ok(_) | Err(_) => None,
         }
-    });
-    // This verdict is the answer's only record: a splice that dropped
-    // it would let two runs answer differently unseen.
-    geom_core::k_stats::splice_superseded(naming);
-    renamed
+    })
+    .superseded()
 }
 
 /// The plane × NURBS lane's refusal in this module's vocabulary: a

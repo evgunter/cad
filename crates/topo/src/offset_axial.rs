@@ -1249,7 +1249,7 @@ type Cap<'c, T> = (
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: a cutter's support, read once per cap and cached for every pair that asks: the run is not the pair's, so it is dropped"
+    reason = "reader door, whole: a cutter's support, read once per cap and held for every pair that asks; the caller splices each run, superseded where no outcome rests on it"
 )]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,

@@ -155,7 +155,6 @@ fn read<T: Decide>(body: &Body<T>, edge: EdgeKey, band: Band) -> Result<Read<T>,
     let lo = geom::carrier_speed::speed_inf_between(&carrier, span.0, span.1);
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     let sign = |name: CensusSpeedRead, margin| {
-        // reader_door: refusal — the escalation is the edge's refusal, which its reader reports
         geom_core::k_stats::decide(name, margin, band)
             .map_err(|cause| EdgeUnread::Undecided(cause.erased()))
     };

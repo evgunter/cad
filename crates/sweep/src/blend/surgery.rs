@@ -6289,7 +6289,9 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// Where neither way is known to run forward, the gap from the one end to the
 /// other is asked (`BlendDecision::EdgeRun`), metered at the carrier's least
 /// speed, so its margin is a length. The chord over the gap is no speed here:
-/// two ends at one place have neither.
+/// two ends at one place have neither. A spline reads no parameter at its ends
+/// ([`Curve3::param_beside`]), so the least speed is a closed form's, and
+/// positive.
 ///
 /// # Errors
 ///

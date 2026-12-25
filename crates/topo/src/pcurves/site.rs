@@ -1104,11 +1104,11 @@ pub(crate) fn site_rows<T: Decide>(
                 (Some(cache), SiteHalf::Existing(he)) => {
                     debug_assert!(
                         !matches!(
-                            geom_core::k_stats::detached(|| {
+                            geom_core::k_stats::sealed(|| {
                                 let (carrier, ..) = traversal(SiteHalf::Existing(he));
                                 row_interval(body, he, cache, &carrier, band)
                             })
-                            .0,
+                            .dropped_under("F83"),
                             Err(PcurveMintError::RowInterval { .. })
                         ),
                         "site_rows: the image kept for {he:?} spans an interval its edge does not"

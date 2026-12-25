@@ -3548,7 +3548,12 @@ fn node_run_sectors<T: geom_core::Real>(
     node: &geom_brep::SectionNode<T>,
     a_along: bool,
 ) -> [usize; 2] {
-    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
+    // An apex is the pierce's and never the node pass's (`NodePair::mints`).
+    let above = |i: usize| {
+        node.above_in(i)
+            .unwrap_or_else(|| unreachable!("a node with runs is no cone's apex"))
+    };
+    let inside = |i: usize| (above(i) == geom_brep::PairSide::First) == a_along;
     let first = if inside(0) { 0 } else { 1 };
     [first, first + 2]
 }

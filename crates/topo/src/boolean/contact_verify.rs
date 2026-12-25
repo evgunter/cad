@@ -544,13 +544,13 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     // The run is an enclosure: the table is read at both its ends, and
     // answers only where the two agree. The near end's reading is
     // superseded where they do; a refusal rests on both.
-    let (near, near_log) = geom_core::k_stats::detached(|| at(second));
+    let near = geom_core::k_stats::sealed(|| at(second));
     let far = at(far);
-    if same_answer(&near, &far) {
-        geom_core::k_stats::splice_superseded(near_log);
+    if same_answer(near.look(), &far) {
+        let _far_says_it = near.superseded();
         far
     } else {
-        geom_core::k_stats::splice(near_log);
+        let _refused = near.splice();
         TangentVerdict::NotCertifiable(Uncertified::RunStraddles)
     }
 }
