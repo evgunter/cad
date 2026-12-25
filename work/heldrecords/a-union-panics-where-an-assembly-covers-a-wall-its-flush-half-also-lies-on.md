@@ -84,3 +84,18 @@ a normal verb is answered with a panic. The overlap is not one that a person
 would often draw.
 
 **Closing test:** the document above returns a body or a typed refusal, as a row.
+
+## In the kernel alone (2026-12-25, a BYPIECE lane)
+
+Three bricks reach it through `topo::boolean_op_with`'s union at f64, drawn by
+`crates/topo/tests/a_boolean_of_overlapping_solids.rs` on
+`bypiece/boolean-per-solid-2`, about one round of flush draws in 170:
+
+| `a` | the assembly |
+|---|---|
+| [2, 3] × [2, 4] × [3, 4] | [2, 3] × [3, 4] × [3, 4] and [0, 2] × [2, 4] × [3, 4] |
+| [0, 2] × [0, 3] × [3, 4] | [0, 2] × [2, 3] × [3, 4] and [0, 2] × [3, 4] × [2, 4] |
+
+(Each draw had a third brick, left out here because it touches neither; the
+two-brick form was not run by itself.) That row's unions skip flush draws for
+this, and cite this row.
