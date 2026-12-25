@@ -10,9 +10,10 @@
 # a place is handed to an evaluator as an `f64`, data is built at `T`,
 # a constant enters by where it comes from, and a solved value the body
 # stores enters through a door that runs its check at `T`
-# (`geom_core::solved`). So `from_computed` is called by the door and by
-# a scalar's own impl; every other call is a re-entry some open work
-# item still owes, marked at the site until it lands. No dual comes out
+# (`geom_core::solved`). So `from_computed` is called by the door, by a
+# scalar's own impl, and by an evaluator's private step for a value found
+# by iteration and only read at; every other call is a re-entry some open
+# work item still owes, marked at the site until it lands. No dual comes out
 # of a call, which the type holds and this gate does not: the method
 # answers at `Real::Value`. What is left to the gate is every other
 # scalar, where a caller could take the number for data. A place enters

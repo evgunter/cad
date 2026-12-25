@@ -1,7 +1,7 @@
 ---
 id: from-computed-claims-a-zero-tangent-at-a-dual
 kind: issue
-title: "Real::from_computed returns tangent zero at a dual: what a solved value is, and the units that take every other re-entry off it"
+title: "Real::from_computed returned tangent zero at a dual: what a solved value is, and the units that take every other re-entry off it"
 status: open
 opened: 2026-11-19
 priority: P1
@@ -14,7 +14,7 @@ Filed by the SCALAR orchestrator, 2026-11-19; restated 2026-11-20 on Ev's ruling
 
 ## What
 
-`Dual::from_computed` is `Self::constant(T::from_computed(x))`: tangent zero, the claim that the value does not move with the inputs. Of the 128 calls a dual can reach by type, Ev's ruling takes all but the solved values off `from_computed`, each as a unit with this row as its parent:
+`Dual::from_computed` was `Self::constant(T::from_computed(x))`: tangent zero, the claim that the value does not move with the inputs. Of the 128 calls a dual could reach by type, Ev's ruling took all but the solved values off `from_computed`, each as a unit with this row as its parent:
 
 - `certification-interiors-are-closed-to-a-dual-by-a-marker-bound`
 - `a-bound-to-decide-against-never-becomes-a-t`
@@ -82,13 +82,14 @@ dual has no fitted lane.
 ## What is left, by mark
 
 `scripts/gates/from-computed-sites.sh` counts the sites and names the marks.
-Those still owed are reached by no dual, so each keeps its own row and none
-holds this one open:
+Of those still owed a dual reaches one, and that one holds this row open. The
+others keep their own rows:
 
-| Marker (work item) | Sites | Why no dual reaches it |
+| Marker (work item) | Sites | Does a dual reach it |
 |---|---|---|
-| `f64-data-left-lifted-when-the-built-at-t-unit-closed` | `spline_trim`'s `Patch::surface` and `bezier_cells` | the scalar is its own `Real::Value` |
-| `a-measured-chart-window-is-widened-at-t-by-an-f64-bound` | `RowAllowance::measured` | bounded `Certifies` |
+| `a-sections-witness-is-placed-on-a-face-at-t-so-it-is-read-again-at-its-angle` | `Cell::chosen` (`pair_section/ruling.rs`) | yes |
+| `f64-data-left-lifted-when-the-built-at-t-unit-closed` | `spline_trim`'s `Patch::surface` and `bezier_cells` | no: the scalar is its own `Real::Value` |
+| `a-measured-chart-window-is-widened-at-t-by-an-f64-bound` | `RowAllowance::measured` | no: bounded `Certifies` |
 
 ## `from_computed` off the dual by type, drafted (2026-12-24)
 
@@ -128,10 +129,15 @@ reads as before. At a dual it is the base number: a caller open to a dual that
 takes the answer for a `T` does not compile (a `compile_fail` on the method).
 
 Two other forms were weighed. A `where Self: Real<Value = Self>` on the method
-leaves the dual's impl to write a body that nothing may call. A trait that only
-a scalar with no tangent has would be named at every caller, beside the
-`Value = T` that each already writes to say the same.
+would be repeated at every generic caller that has the method through a wider
+bound, `Sym`'s own impl among them, where the return type needs no bound. A
+trait that only a scalar with no tangent has would be named at every caller,
+beside the `Value = T` that each already writes to say the same.
 
 What the type does not hold, the gate still does: at a scalar with no tangent a
 caller can take the number for data, so each call carries its mark. `from_place`
 claims a zero tangent by rule (a place moves with nothing) and is not in this.
+**`from_f64` still lets a computed number into a dual with a zero tangent**, and
+no type stops it: `scripts/gates/from-f64-allowlist.sh` marks each site, and
+those owed are on `from-f64-sites-the-split-left-on-the-bare-door` and
+`an-edges-parameter-ends-enter-a-carrier-piece-as-constants`.

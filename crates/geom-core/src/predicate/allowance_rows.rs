@@ -3,8 +3,9 @@
 //! DL5.2; [`Allowance`]).
 //!
 //! Each door that takes an `f64` bound is driven against the spelling it
-//! replaces, the bound lifted through [`Real::from_computed`] and the
-//! margin formed in `T`, over margins placed on and either side of the
+//! replaces, the bound lifted into the scalar (an unknown of its own at
+//! `Sym`, a number that stands still at the dual) and the margin formed in
+//! `T`, over margins placed on and either side of the
 //! band's two edges, at `f64`, `Interval` (a point reading and a wide
 //! one), `Sym<f64>` and `Dual<f64>`. There the verdict (the sign, or the
 //! kind of refusal) is the one the lifted spelling gave. At `Interval`
@@ -115,8 +116,8 @@ fn ends_decide_as(at: f64, ends: &str, reading: &str, what: &str) {
 
 /// One scalar's rows: for each margin, allowance and door, the new
 /// spelling's verdict against the lifted one's. `at` builds the reading
-/// at the scalar; `lifted` enters a bound there, as an unknown that
-/// nothing is proved over; `zero` is a reading that is zero as a form (at
+/// at the scalar; `lifted` enters a bound there, at `Sym` as an unknown
+/// that nothing is proved over; `zero` is a reading that is zero as a form (at
 /// `Sym`, `x − x`), so a product's proof is pinned too.
 fn rows<T: Decide>(
     label: &str,
