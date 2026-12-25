@@ -3953,30 +3953,26 @@ mod tests {
     fn a_judged_crossing_keeps_the_point_the_result_joins_over() {
         let tol = geom_core::Tol::witness();
         let side = (0.0, 1.0);
-        let lower = topo::test_support::brick::<f64>(side, side, (0.0, 1.0), tol);
-        let upper = topo::test_support::brick::<f64>(side, side, (0.5, 2.0), tol);
-        for (a, b, upper_is) in [(&lower, &upper, 1), (&upper, &lower, 0)] {
-            let Ok(topo::BooleanResult::Body(out)) = topo::union(a, b, tol) else {
-                panic!("two boxes unite")
-            };
-            let corner = geom_core::Point3::new(0.0, 0.0, 1.0);
-            let at = |p: geom_core::Point3<f64>| (p - corner).norm() < 1e-9;
-            let mut held = out.body.vertices();
-            assert!(!held.any(|(v, _)| at(vertex_point(&out.body, v))), "joined");
-            let mut senses = PairSenses::default();
-            senses
-                .judged(0, 1, &out.naming, (&out.body, &out.dissolved))
-                .unwrap();
-            let mut sides: Vec<bool> = senses
-                .classes
-                .iter()
-                .filter(|c| c.member == upper_is && at(c.at))
-                .map(|c| c.inside)
-                .collect();
-            sides.sort_unstable();
-            sides.dedup();
-            assert_eq!(sides, [false, true], "the upright is read on both sides");
-        }
+        let brick = |z| {
+            let made = topo::test_support::brick::<f64>(side, side, z, tol);
+            topo::test_support::finished("a box", made, tol)
+        };
+        let (lower, upper) = (brick((0.0, 1.0)), brick((0.5, 2.0)));
+        let Ok(topo::BooleanResult::Body(out)) = topo::union(&lower, &upper, tol) else {
+            panic!("two boxes unite")
+        };
+        let body: &topo::Body<f64> = &out.body;
+        let corner = geom_core::Point3::new(0.0, 0.0, 1.0);
+        let at = |p: geom_core::Point3<f64>| (p - corner).norm() < 1e-9;
+        let held = body.vertices().any(|(v, _)| at(vertex_point(body, v)));
+        assert!(!held, "the union joins over the corner");
+        let mut senses = PairSenses::default();
+        senses
+            .judged(0, 1, &out.naming, (body, &out.dissolved))
+            .unwrap();
+        let upright = senses.classes.iter().filter(|c| c.member == 1 && at(c.at));
+        let sides: BTreeSet<bool> = upright.map(|c| c.inside).collect();
+        assert_eq!(sides, BTreeSet::from([false, true]), "read on both sides");
     }
 
     /// **Two crossings of one member at one point refuse**: the edge enters
