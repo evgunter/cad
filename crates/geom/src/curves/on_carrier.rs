@@ -934,7 +934,7 @@ impl<T: Decide> Curve3<T> {
     /// the whole carrier** (module docs): on a line and a circle, where
     /// it is found in closed form. The one list of those kinds, matched
     /// exhaustively so a new kind decides here ([`Self::closed_form`]).
-    fn foot_is_nearest(&self) -> bool {
+    pub fn foot_is_nearest(&self) -> bool {
         self.closed_form().is_some()
     }
 
