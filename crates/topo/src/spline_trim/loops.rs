@@ -42,6 +42,11 @@ const PAIR_VISITS: usize = 1 << 16;
 /// cells: a price on [`PAIR_VISITS`], and no bound of its own.
 const WINDOW_VISITS: usize = 1 << 6;
 
+/// How many times too short the whole chart's arms may leave a pair's way
+/// for the pair to be read on a window before it is halved to its way's own
+/// size. A price, and no bound: a pair further short is halved.
+const UNEVEN: f64 = 16.0;
+
 /// Why a face's loops were not shown to bound one region. A loop is named
 /// by its place among the face's, `0` the outer one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -478,10 +483,13 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
         };
         let way = self.whole.map_or(0.0, on);
         // The whole chart's arms are its least anywhere: a pair that they
-        // leave close for its size, or that they do not read, is read on
-        // its own window's.
+        // leave close for its size, or short of `need` by no more than a
+        // chart's speeds may vary, or that they do not read, is read on its
+        // own window's. Pieces that touch have no way, and ask for none.
         let near = self.whole.is_none_or(|m| {
-            pieces.is_some() && way > 0.0 && way >= m.size(a.rect).max(m.size(b.rect))
+            pieces.is_some()
+                && way > 0.0
+                && (way * UNEVEN >= need || way >= m.size(a.rect).max(m.size(b.rect)))
         });
         if way > need || !near {
             return way;

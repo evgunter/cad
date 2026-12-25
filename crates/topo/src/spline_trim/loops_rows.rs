@@ -282,6 +282,65 @@ fn a_chart_with_a_stalled_side_is_read_on_windows() {
     assert_eq!(read(x, &loops(0.31)), Err(LoopsUnread::Near([0, 1])));
 }
 
+/// The flat chart, quadratic both ways, whose control grid is `x` by `y`.
+fn grid(x: [f64; 3], y: [f64; 3]) -> NurbsSurface<f64> {
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = (x.iter())
+        .flat_map(|&x| y.iter().map(move |&y| Point3::new(x, y, 0.0)))
+        .collect();
+    NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap()
+}
+
+/// **A gap past the band is shown past it where the chart is fast, however
+/// slow the chart is elsewhere**: a ring 100 ε inside each side of the
+/// outline, and one 100 ε from another ring, on a sheet whose speeds vary
+/// from 4 to 20 along one axis and 18 to 6 along the other, and on an even
+/// one. The even sheet's whole chart shows its gaps at once, and takes no
+/// more readings than the sides ask.
+///
+/// *Breaks if* a pair is read on its own window only once it is halved to its
+/// gap's size.
+#[test]
+fn a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed() {
+    let gap = 100.0 * eps();
+    let uneven = (grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0]), 1 << 10);
+    let even = (grid([-6.0, 0.0, 6.0], [-6.0, 0.0, 6.0]), 1 << 3);
+    for (chart, visits) in [uneven, even] {
+        let across = |at: P| {
+            let d = chart.ders(at[0], at[1]);
+            [gap / d.du.norm(), gap / d.dv.norm()]
+        };
+        let ring = |c: P| hole(square(c, 0.1));
+        let beside = |c: P| vec![outline(), ring(c)];
+        let poses = [
+            beside([0.8 - across([0.9, 0.5])[0], 0.5]),
+            beside([0.2 + across([0.1, 0.5])[0], 0.5]),
+            beside([0.5, 0.8 - across([0.5, 0.9])[1]]),
+            beside([0.5, 0.2 + across([0.5, 0.1])[1]]),
+            vec![
+                outline(),
+                ring([0.7, 0.5]),
+                ring([0.5 - across([0.6, 0.5])[0], 0.5]),
+            ],
+        ];
+        for (k, loops) in poses.iter().enumerate() {
+            assert_eq!(read_on(chart.clone(), loops), Ok(()), "pose {k}");
+            let (trim, cells, trees) = trimmed_on(chart.clone(), loops);
+            let apart = LoopsApart {
+                trim: &trim,
+                cells: &cells,
+                band: band(),
+                whole: trim.domain_arms(&cells, band()),
+            };
+            let [.., a, b] = &trees[..] else {
+                panic!("two loops");
+            };
+            let read = apart.clear(band().escalate(), a, b, visits);
+            assert!(read.is_some(), "pose {k} takes more than {visits} readings");
+        }
+    }
+}
+
 /// **A pair of loops that touch at a corner is halved to the end of its
 /// coordinates**, a thousand deep at the chart's origin, on any stack.
 ///
@@ -353,7 +412,14 @@ fn a_diagonal_gap_is_read_as_the_crow_flies() {
 
 /// The chart's trim of `loops`' first, its cells and each loop's tree.
 fn trimmed(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> (Trim<f64>, Vec<Patch<f64>>, Vec<Tree>) {
-    let chart = chart(x);
+    trimmed_on(chart(x), loops)
+}
+
+/// [`trimmed`] on any chart.
+fn trimmed_on(
+    chart: NurbsSurface<f64>,
+    loops: &[Vec<Piece<f64>>],
+) -> (Trim<f64>, Vec<Patch<f64>>, Vec<Tree>) {
     let cells = bezier_cells(&chart).unwrap();
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
     let sheet = TrimChart::of(&surface, &chart, band()).unwrap();
