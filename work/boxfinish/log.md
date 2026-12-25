@@ -6881,3 +6881,12 @@ differ in whose finality speaks. That is the lane's next PR.
   budget row cannot measure. Handed to the lane: pass the refusal, not its words.
 - Lesson: nobody had run editor-core on 11017 though it changes a blend refusal. A PR that touches
   `sweep/src/blend` runs `refusal_concision_chains` by name.
+
+## 2026-12-25 11:31Z — PR 11079 merged
+
+- A pick off the record asks for no identity proof (1e04afb9349). Compiled on main 73446893fbe together
+  with the heads of 11083, 11007 and 11076.
+- **A question that is put one way and then the other under one name needs its `Negative`**: without it
+  both ways leave one `Positive`, and a leaf wholly on the other side matches the witness. Found by the
+  lane before it was built, on `EdgePairPose::TouchAlike`, `TouchArcRead::Normal` and `InArc`. No suite
+  went red on it, since it is between leaves and not within one. The next PR lists who else drops a sign.
