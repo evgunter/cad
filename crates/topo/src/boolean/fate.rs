@@ -2470,12 +2470,6 @@ mod tie_rows {
     }
 }
 
-/// **A point the reduction put on a face within its contact's band is
-/// placed among the face's pieces**, its residual half a band past the
-/// zero band: a cut's end ([`lies`]) and a ring's vertex ([`rehome`]).
-///
-/// Red (a panic in `Held::check`) where either is held as constructed on
-/// the carrier.
 #[cfg(test)]
 mod held_off_rows {
     use super::{HELD_OFF_CARRIER, trim_at};
@@ -2500,6 +2494,12 @@ mod held_off_rows {
     }
 }
 
+/// **A point the reduction put on a face within its contact's band is
+/// placed among the face's pieces**, its residual half a band past the
+/// zero band: a cut's end ([`lies`]) and a ring's vertex ([`rehome`]).
+///
+/// Red (a panic in `Held::check`) where either is held as constructed on
+/// the carrier.
 #[cfg(test)]
 mod held_in_band_rows {
     #![allow(clippy::unwrap_used)]
