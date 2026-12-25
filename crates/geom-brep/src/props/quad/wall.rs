@@ -28,9 +28,8 @@
 //! weight enters it. It is algebraic, and smooth off the axis, where `u′` is
 //! refused already.
 
-use geom_core::Real;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, certified_lo};
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound};
 
 use super::rotational::{FrameJets, ProjectedEdgeQ, RotationalChartQ};
 use crate::props::bracket::pt;
@@ -70,7 +69,10 @@ impl WallQ {
     pub(super) fn reach(self) -> Interval {
         match self {
             Self::Round(r) => r,
-            Self::Elliptic([a, b]) => a.max(b),
+            Self::Elliptic([a, b]) => Interval::from_bounds(
+                max_bound(certified_lo(a), certified_lo(b)),
+                max_bound(certified_hi(a), certified_hi(b)),
+            ),
         }
     }
 
