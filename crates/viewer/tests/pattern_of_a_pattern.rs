@@ -581,7 +581,7 @@ fn own_index(session: &DocSession, grid: RecipeNodeId) -> VarId {
 #[test]
 fn a_pattern_of_each_changed_copy_is_a_grid() {
     for how in EACH {
-        let (mut session, _, read, volume) = each_changed(how);
+        let (mut session, made, read, volume) = each_changed(how);
         let holds = |session: &DocSession, count: f64, what: &str| {
             let got = product_volume(session, what);
             assert!(near(got, count * volume), "{how:?}, {what}: {got}");
@@ -598,6 +598,19 @@ fn a_pattern_of_each_changed_copy_is_a_grid() {
         let whole = entries.len() == 1 && entries[0].reads.left_out().is_empty();
         assert!(whole && !entries[0].is_member(), "{how:?}: {entries:?}");
         holds(&session, 6.0, "a grid");
+        // The picture draws the six, and not what they are copies of.
+        let index = common::plate_index(&session);
+        assert!(index.undrawn().is_empty(), "{how:?}: {:?}", index.undrawn());
+        let doc = session.committed_doc();
+        let drawn = viewer::world::drawn_bodies(doc, &session.run_standing());
+        let draws = |node, body| drawn.iter().any(|drawn| drawn.draws(node, body));
+        assert!((0..6).all(|body| draws(grid, body)), "{how:?}: {drawn:?}");
+        let repeated = (0..3).map(|member| match how {
+            Each::Half(port) => viewer::world::half_body(member, port),
+            Each::Cut | Each::Mirrored => member,
+        });
+        let mut repeated = repeated.filter(|&body| draws(made, body));
+        assert_eq!(repeated.next(), None, "{how:?}: {drawn:?}");
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
         assert!(session.committed_doc().bit_eq(&before), "{how:?}: one undo");
         assert!(session.perform(SessionOp::Redo).refusal.is_none());
