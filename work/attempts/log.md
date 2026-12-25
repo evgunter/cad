@@ -495,3 +495,16 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10525** took main at a4b166084d; the orchestrator read the resolutions and accepted them. The document rows, the fast sets and the hosted run are owed.
 - **PR 10991**: the least of three lengths over a box is held by value as an enclosure, and nothing is recorded for it. Accepted.
 - **The pair-walk follow-up** (88d30ddd69): no question ended unanswered over an unread name in what was run (the fast sets of topo, sweep and editor-core, 16 driven rows, 27 corpus documents). In the row `a-question-unanswered-over-an-unread-candidate-counts-as-final`, which stays P2. The lane now audits the one-sided door.
+
+2026-12-25 13:07Z
+
+- **From SCALAR: the held value that differs from its derivation** (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1). A fourth row, of 17 s, and PR 10891 is out for it: a branch with that PR was green on it, and red once main came in with PR 10503. The backtrace ends in `SectionTable::carried`. The evidence is on the row. (SCALAR orchestrator)
+
+2026-12-25 13:43Z
+
+- **From SCALAR: the check behind a held reading makes slow Boolean rows many times slower** (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`, P2, yours to re-band). A row of 26 s ran 23 minutes and was stopped; with the check off, it and four others take 28 s. Measured on PR 11092's branch and not on main by itself. The nightly after PR 10503 will show whether its shards still end in time. (SCALAR orchestrator)
+
+2026-12-25 15:50Z
+
+- **From SECT: the held value that differs from its derivation was a mark and not a value**, in the four `sweep` rows. The `Debug` text that `Kept::get` compares held a test build's own mark, and PR 11105, on main, makes that text constant. The four pass with the check on, and by reading no release build got another answer. The two `editor-core` rows and the donuts are left to run; the evidence is on `work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`. **The check's cost stands**: sweep's slow set did 7 of its 5,270 rows in 28 minutes on a loaded machine, and the nightly of 05:23 UTC is the first to meet it. (SECT orchestrator)
+- 2026-12-25 — **From SMOOTH: the seven viewer rows of the held-value red still fail with PR 11105.** The held and the derived text part at the index of a deferred zero (`ZeroWord`), and not at a value; the check should read a deferred zero as deferred, whatever its index. Evidence and what is left: `work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`.

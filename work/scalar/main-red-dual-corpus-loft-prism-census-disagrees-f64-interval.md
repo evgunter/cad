@@ -85,7 +85,11 @@ on main before the pin, or with the pin taken out (any ε row).
 
 **Band (GREEN orchestrator, 2026-12-05):** P2. The census refuses to look at `Interval` where `f64` looks: a loud refusal under interval propagation, which is P2's standing example in `work/README.md`'s Priority, not a wrong answer. The row is pinned on main (PR 8401), so it no longer hides other documents.
 
-**Agrees now (2026-12-25):** on main at `3a8abf3b42`, at the default ε, `loft_prism`'s census looks at both
-scalars, so the pin fails with "and it passed" (hosted run 51715429246, the slow set) and is due out. That head
-holds PR 10798, which sizes the curve-pair walk's pieces by their own speed; that it is the cure is inferred, and
-main was not run just before it. Not run at `1e-6` or `1e-12`.
+## The pin is red on main (2026-12-25)
+
+At `9b37f8498b` and the default ε, `loft_prism`'s at-rest check finds
+nothing at `f64` and nothing at `Interval`: the two agree, and the test is
+red with "pinned to stop on …, and it passed". The pin can come out once
+the `1e-6` and `1e-12` rows are read too, which they were not here. Which
+merge made them agree was not looked for. (CENSUSREAD,
+`censusread/a-finding-names-its-pair`)

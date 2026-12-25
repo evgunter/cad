@@ -1090,6 +1090,12 @@ fn witnessed<T: geom::StoresFoot>(
 
 /// The closest pair of the two carriers from `from`, held to the two spans, a
 /// step taken where `keep` accepts the metres.
+///
+/// A whole turn's two ends hold it as any others do, and lose nothing
+/// ([`Span::search_run`] says where they would). A stop's pair past the seam is
+/// in the piece at the other end, which stops there on its own. A witness and
+/// its crossing with the seam between them are both one stretch with it, so it
+/// is an end already found, and the two are its meeting.
 fn polished_from<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     from: (T, T),

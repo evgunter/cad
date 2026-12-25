@@ -861,14 +861,13 @@ pub struct SectionNode<T: Real> {
     /// counterclockwise about `normal` by less than a half turn.
     pub lines: [Vec3<T>; 2],
     /// The surface lying on `normal`'s side of the other in sector 0,
-    /// from `+lines[0]` to `+lines[1]`. `topo`'s vertex faces (`vtxfac`,
+    /// from `+lines[0]` to `+lines[1]`, `None` at a cone's apex: the cone has
+    /// no tangent plane there and lies on both sides of the partner's over a
+    /// sector it holds. `topo`'s vertex faces (`vtxfac`,
     /// `above_in`) decide on it: an equal cylinder pair's node and a cone
     /// pair's crossing tangency, where the value decided it
-    /// (`RulingRead::CrossingSide`). At a cone's apex the cone has no tangent
-    /// plane and lies on both sides of the partner's over a sector it holds,
-    /// so there is no such surface: the field holds the cone, and says
-    /// nothing. No apex node reaches a reader of it.
-    pub above: PairSide,
+    /// (`RulingRead::CrossingSide`).
+    pub above: Option<PairSide>,
 }
 
 impl<T: Real> SectionNode<T> {
@@ -921,13 +920,13 @@ impl<T: Real> SectionNode<T> {
     }
 
     /// The surface lying on `normal`'s side of the other in sector `i`
-    /// (from ray `i` to ray `i + 1`, mod 4).
+    /// (from ray `i` to ray `i + 1`, mod 4); `None` at a cone's apex.
     #[must_use]
-    pub const fn above_in(&self, sector: usize) -> PairSide {
+    pub fn above_in(&self, sector: usize) -> Option<PairSide> {
         if sector.is_multiple_of(2) {
             self.above
         } else {
-            self.above.other()
+            self.above.map(PairSide::other)
         }
     }
 }
@@ -1268,13 +1267,14 @@ pub struct SectionComponent<T: Real> {
     /// nothing here: its node-joined set, the connected component,
     /// claims it ([`PairSection::node_sets`]).
     pub winds: [bool; 2],
-    /// One point of it, where the arm names one: in closed form, or a
-    /// spline section's wall point with a point of the component
-    /// bracketed near it ([`spline_implicit`]).
+    /// One point of it, where the arm names one: in closed form; the
+    /// meeting of a ruling that the ruling sweep chose, over a box one of
+    /// each member; or a spline section's wall point with a point of the
+    /// component bracketed near it ([`spline_implicit`]).
     pub witness: Option<Point3<T>>,
     /// **How far the witness may stand from the component**, in metres:
-    /// zero for a closed form, the bracket's bound for a spline
-    /// section's.
+    /// zero for a closed form and for a chosen ruling's meeting, the
+    /// bracket's bound for a spline section's.
     pub pad: f64,
     /// Its carrier.
     pub carrier: ClassCarrier<T>,
@@ -1285,8 +1285,9 @@ pub struct SectionComponent<T: Real> {
     /// its reading's own width), not guaranteed within its zero; both the
     /// ends of the one marched branch the carry reads the component on
     /// (`PairSection::ended_by`), each within the branch's pad of its end
-    /// ([`PairSection::carry`]).
-    pub cut_ends: Option<[Point3<T>; 2]>,
+    /// ([`PairSection::carry`]). A found place, so at the value scalar: it
+    /// says which branch, and is stored nowhere.
+    pub cut_ends: Option<[Point3<T::Value>; 2]>,
 }
 
 impl<T: Real> SectionComponent<T> {
@@ -2213,7 +2214,8 @@ fn cylinder_sphere<T: Decide>(
                 let ruled = pose.ruled().unwrap_or_else(|| {
                     unreachable!("an off-axis stance's pose reads its ruled side")
                 });
-                let swept = ruling::sweep(&ruled, pose.sweep_ball(band), band)?;
+                let swept =
+                    ruling::sweep(&ruled.projected(), pose.sweep_ball(band).projected(), band)?;
                 debug_assert_eq!(
                     swept.loops,
                     if far.map(|f| f.sign) == Some(Sign::Positive) {
@@ -2237,7 +2239,7 @@ fn cylinder_sphere<T: Decide>(
                         None => Ok(SectionComponent::closed_form(
                             ComponentShape::Loop,
                             order(c.encircles, false),
-                            Some(c.witness),
+                            Some(c.witness.on(&ruled)),
                             ClassCarrier::General,
                         )),
                     })
@@ -2465,7 +2467,12 @@ impl PairSection<f64> {
         let component = |c: SectionComponent<f64>| -> Result<_, SectionError> {
             Ok(SectionComponent {
                 witness: c.witness.map(point),
-                cut_ends: c.cut_ends.map(|e| e.map(point)),
+                cut_ends: match c.cut_ends {
+                    None => None,
+                    Some(_) => unreachable!(
+                        "a spline section is no ruling sweep's, which alone lists cut ends"
+                    ),
+                },
                 carrier: match c.carrier {
                     ClassCarrier::Fitted(f) => ClassCarrier::Fitted(Box::new(match *f {
                         Ok(c) => Ok(carried(c)?),
@@ -2610,7 +2617,7 @@ impl<T: Decide> PairSection<T> {
         band: Band,
     ) -> Result<CarriedSection<T>, CarryError>
     where
-        T: geom::StoresFoot,
+        T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
     {
         let marched = || {
             let lane = lane.ok_or(CarryError::Refused(CarryRefusal::NoLane {
@@ -2654,7 +2661,7 @@ impl<T: Decide> PairSection<T> {
         band: Band,
     ) -> Result<CarriedSection<T>, CarryError>
     where
-        T: geom::StoresFoot,
+        T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
     {
         let components = match &self.components {
             Components::Marched => distinct(
@@ -2712,7 +2719,7 @@ impl<T: Decide> PairSection<T> {
         band: Band,
     ) -> Result<Vec<CarriedComponent<T>>, CarryError>
     where
-        T: geom::StoresFoot,
+        T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
     {
         let general: Vec<usize> = (0..listed.len())
             .filter(|&i| matches!(listed[i].carrier, ClassCarrier::General))
@@ -2734,9 +2741,17 @@ impl<T: Decide> PairSection<T> {
         };
         // `owner[j]`: the listed component branch `j` is matched to.
         let mut owner: Vec<Option<usize>> = vec![None; branches.len()];
+        // Which branch a component's cut ends end is a selection off found
+        // places, read on the value channel.
+        let on_values = T::view::<Branches>(&branches);
         for &i in &general {
             if let Some(ends) = listed[i].cut_ends {
-                let j = Self::ended_by(&branches, ends, listed[i].witness, band)?;
+                let j = PairSection::<T::Value>::ended_by(
+                    &on_values,
+                    ends,
+                    listed[i].witness.map(|w| w.projected()),
+                    band,
+                )?;
                 if owner[j].is_some() {
                     return Err(CarryError::Desync(
                         "two listed components' cut ends end one branch",
@@ -4473,6 +4488,34 @@ pub struct CarriedComponent<T: Real> {
     pub runs: Vec<TubeRun>,
 }
 
+/// **A march's branches as the carry matches them**, a geometry over a
+/// scalar ([`geom_core::OverScalar`]): what says which branch a point lies
+/// on. The projection holds no certificate, which no match reads. It runs only
+/// where a scalar with a tangent holds branches, and none does today: a
+/// dual's carry refuses before it marches any.
+struct Branches;
+
+impl geom_core::OverScalar for Branches {
+    type At<S: Real> = Vec<CarriedComponent<S>>;
+
+    fn projected<S: Real>(x: &Vec<CarriedComponent<S>>) -> Vec<CarriedComponent<S::Value>> {
+        x.iter()
+            .map(|c| CarriedComponent {
+                carrier: c.carrier.projected(),
+                span: c.span.projected(),
+                shape: c.shape,
+                certificate: None,
+                winds: c.winds,
+                pad: c.pad,
+                reach: c.reach,
+                witness: c.witness.projected(),
+                boxes: c.boxes.clone(),
+                runs: c.runs.clone(),
+            })
+            .collect()
+    }
+}
+
 /// **One cell of a component and the pad a site in it reads**
 /// ([`CarriedComponent::boxes`]): an enclosure of the cell's image on
 /// the wall, in metres, the farthest a point of it stands from the
@@ -4873,9 +4916,7 @@ impl<T: Decide> CarriedComponent<T> {
     {
         use geom::carrier_speed::{curvature_hi, curvature_hi_over, param_reach};
         use geom_core::SizedPass;
-        use geom_core::k_stats::{
-            decide_reported, detached, gate_rejection, splice, splice_superseded,
-        };
+        use geom_core::k_stats::{decide_reported, gate_rejection, sealed};
         let (at, d1) = self.carrier.ders1(t);
         let off = p - at;
         let along = d1.dot(off) / d1.norm();
@@ -4893,7 +4934,7 @@ impl<T: Decide> CarriedComponent<T> {
         // refused bound stays refused.
         let kappa = run.max(T::from_f64(f64::MIN_POSITIVE));
         let r = off.norm() + arc;
-        let (decided, record) = detached(|| {
+        let decided = sealed(|| {
             // The curvature radius less the site's reach, a length.
             let bend = decide_reported(
                 SectionSiteRead::SiteFootBend,
@@ -4932,19 +4973,20 @@ impl<T: Decide> CarriedComponent<T> {
                 SizedPass::Zero,
             ))
         });
-        if decided.is_ok() {
-            splice(record);
-            return Ok(t);
+        if decided.look().is_ok() {
+            return decided
+                .splice()
+                .map(|()| t)
+                .map_err(|e| SiteRefusal::undecided(e.erased()));
         }
-        let (end, end_record) = detached(|| self.past_its_end(t, along, band));
-        if let Some(end) = end {
-            splice_superseded(record);
-            splice(end_record);
-            return Ok(end);
+        let end = sealed(|| self.past_its_end(t, along, band));
+        if let Some(at) = *end.look() {
+            let (_foot, _end) = (decided.superseded(), end.splice());
+            return Ok(at);
         }
-        splice_superseded(end_record);
-        splice(record);
+        let _no_end = end.superseded();
         decided
+            .splice()
             .map(|()| t)
             .map_err(|e| SiteRefusal::undecided(e.erased()))
     }
@@ -5474,6 +5516,11 @@ fn decided_of(
 /// than twice the zero and `along` (`SectionSiteRead::SiteInSpanPast`). Past by
 /// less is a desync (`SectionSiteRead::SiteInSpanPastNear`), and the two
 /// meters disagreeing escalates on both bounds.
+///
+/// Inside and past are two questions and no two ends of one quantity, so
+/// they are not one decision over a gap between two bounds
+/// ([`Margin::less_between`]): past asks for twice the zero more than
+/// `along`, and its near side is read at the other meter.
 fn clear_of<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     t: T,
@@ -6022,7 +6069,7 @@ mod wiring {
             point: Point3::origin(),
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: super::PairSide::First,
+            above: Some(super::PairSide::First),
         };
         let pad_box = |lo: f64, hi: f64, node: Option<usize>| super::PadBox {
             lo: [lo, -1e-3, -1e-3],
@@ -6116,7 +6163,7 @@ mod wiring {
             point,
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: super::PairSide::First,
+            above: Some(super::PairSide::First),
         };
         let rays = [Vec3::unit_x(), Vec3::new(turn.cos(), turn.sin(), 0.0)];
         let section = |order: [usize; 2], nodes: [usize; 2]| super::CarriedSection {
@@ -8023,7 +8070,7 @@ mod end_at_rows {
             point: Point3::new(0.0, 0.0, 0.0),
             normal: Vec3::new(0.0, 0.0, 1.0),
             lines: [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
-            above: PairSide::First,
+            above: Some(PairSide::First),
         }
     }
 

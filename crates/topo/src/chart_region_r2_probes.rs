@@ -488,7 +488,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
     let c = uv(rect(0.1 + tau, 0.0, 1.0 + tau, 1.0), vec![]);
     assert!(matches!(
         seam_gate(&cyl, &a, &c, band()),
-        Err(ChartRegionError::SeamBranch)
+        Err(ChartRegionError::SeamBranch { .. })
     ));
     // EXACT full wrap: span is exactly τ ⇒ the Zero outcome passes.
     let w = uv(rect(0.0, 0.0, tau, 1.0), vec![]);
@@ -497,7 +497,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
     let over = uv(rect(0.0, 0.0, tau + 1e-6, 1.0), vec![]);
     assert!(matches!(
         seam_gate(&cyl, &over, &over, band()),
-        Err(ChartRegionError::SeamBranch)
+        Err(ChartRegionError::SeamBranch { .. })
     ));
     // A hair over τ but INSIDE the band (3e-9 rad × 2 m = 6e-9 m):
     // three-outcome honesty says this must not silently pass.

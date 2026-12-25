@@ -236,6 +236,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     let rows = recorded.rows.len();
     assert!(

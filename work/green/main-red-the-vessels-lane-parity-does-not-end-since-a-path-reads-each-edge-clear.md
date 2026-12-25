@@ -2,10 +2,13 @@
 id: main-red-the-vessels-lane-parity-does-not-end-since-a-path-reads-each-edge-clear
 kind: issue
 title: Main red: the vessel's lane parity, 99 s before PR 10902, does not end in over an hour
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
+pr: 11078
+branch: sect/clearance-ends
 ---
 
 `the_lanes_record_alike_at_the_nominal_interval::vessel` (`editor-core`, slow set),
@@ -33,3 +36,16 @@ measured.
 The nightly of 2026-12-25 stops both rows at 1,800 s as well, and
 `a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval::die_composed_tour`
 beside them, which the nightly before it did not.
+
+## Closed (2026-12-25)
+
+By PR 11078. The clearance is a floor on a distance, clamped at zero, and
+was decided as a value: where it read 0, which says nothing, the symbolic
+tier was asked to prove the zero, through the normal form of a hull's maxima
+and roots. A few such questions did not end; the rest took microseconds.
+`region::past_twice_the_band` decides it as a bound (`Margin::hull_bound`),
+which asks for no proof, and
+`a_clearance_by_distance_builds_no_normal_form_at_a_symbolic_scalar`
+(`topo`, fast) holds that no normal form is walked. The timings are in the
+PR. The same kind of question elsewhere is
+`other-distance-floors-are-asked-as-values-at-the-symbolic-scalar`.
