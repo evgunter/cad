@@ -230,6 +230,8 @@ mod wall_column_structure;
 mod whole_torus_one_face;
 #[path = "wild.rs"]
 mod wild;
+#[path = "review_b_turned_seams.rs"]
+mod review_b_turned_seams;
 #[path = "wrap_tip_review_witnesses.rs"]
 mod wrap_tip_review_witnesses;
 
