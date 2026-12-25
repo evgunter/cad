@@ -108,7 +108,7 @@
 //! band of an irregular point or of a line the normal is not continuous
 //! across, the seam escalates [`SeamEscalation::Crease`]. A closed
 //! chart's own seam is such a line only where the chart turns a corner
-//! there ([`crate::dihedral_side`]'s module docs).
+//! there ([`mod@crate::dihedral_side`]'s module docs).
 //!
 //! Its curvature arm is bracketed, not read. Its upper end is the reach,
 //! the fold's own ceiling. Its lower end is a certified lower bound on
