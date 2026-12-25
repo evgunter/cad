@@ -105,7 +105,7 @@ fn r1_meet_on_an_arc() {
                 *table.entry(format!("{order} shared")).or_default() += 1;
                 continue;
             }
-            let ts: Vec<(f64, bool)> = met.points.iter().map(|m| (if order == "ab" { m.params.0 } else { m.params.1 }, matches!(m.kind, MeetingKind::Touch { .. }))).collect();
+            let ts: Vec<(f64, bool)> = met.points.iter().map(|m| (one.off(m.point).1, matches!(m.kind, MeetingKind::Touch { .. }))).collect();
             // Every reported point is in the band of both.
             let mut verdict = "ok";
             for &(t, _) in &ts {
