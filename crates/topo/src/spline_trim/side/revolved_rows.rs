@@ -276,8 +276,8 @@ fn a_face_with_an_image_gone_is_named_by_the_pcurve_pass_alone() {
         let at: &crate::entity::HalfEdge = body.get_half_edge(half_edge).unwrap();
         body.get_loop(at.parent_loop).unwrap().face == face
     };
-    let mut its = body.half_edges().map(|(key, _)| key);
-    let gone = its.find(|&key| on_it(&body, key)).unwrap();
+    let all: Vec<_> = body.half_edges().map(|(key, _)| key).collect();
+    let gone = all.into_iter().find(|&key| on_it(&body, key)).unwrap();
     assert!(read(&body)[0].is_ok());
     assert!(body.detach_pcurve(gone).is_some());
     assert_eq!(
@@ -542,6 +542,80 @@ fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
     let first = faces(body)[0];
     let turned = body.flipped_face_sense_for_tests(first, Tol::witness());
     [read(body)[0], read(&turned.unwrap())[0]]
+}
+
+/// **A horn's cusp is each of its chart's two ends, told apart**: a face that
+/// reaches it from above passes one of them, so its loop encodes a side; the
+/// lune from the one end to the other passes both.
+///
+/// *Breaks if* the ends are told apart by where they are, which on a horn is
+/// one place.
+#[test]
+fn a_horns_cusp_is_two_ends_of_its_chart() {
+    use crate::validate::NoSide;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let sheet = geom::SpindleSheet::fixture(1.0, 1.0, tol);
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let on = Surface::Spindle { frame, sheet };
+    let pole = pole_of(&on);
+    let sense = FaceSense::ALONG;
+    let first_face = |body: &Body<f64>| {
+        let seen: Vec<_> = body.half_edges().map(|(key, _)| key).collect();
+        let first = body.get_face(faces(body)[0]).unwrap().outer;
+        let start = seen
+            .into_iter()
+            .find(|&he| body.get_half_edge(he).unwrap().parent_loop == first);
+        let cycle = body.loop_cycle_of(start.unwrap(), first).unwrap();
+        let image = crate::props::image_with_tips(body, &cycle).unwrap().0;
+        NoSide::of(&on, &[image.0.as_slice()], band)
+    };
+    for (down_to, want) in [(1.0, None), (-pole, Some(NoSide::BothPoles))] {
+        let mut body = Body::<f64>::new();
+        let cusp = Point3::origin();
+        let seed = body.mvfs(cusp, sense).unwrap();
+        let surface = FaceSurface::New {
+            surface: on.clone(),
+            sense,
+        };
+        let key = body.set_face_surface(seed.face, surface).unwrap();
+        let shared = FaceSurface::Shared { key, sense };
+        if want.is_some() {
+            // Cusp to cusp, the one vertex.
+            let lone = MefSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            let out = meridian(&on, key, 0.0, (pole, -pole));
+            let made = body.mef(lone, out, shared, tol).unwrap();
+            let next = MefSite::Chords {
+                he1: made.he_plus,
+                he2: made.he_plus,
+            };
+            let back = meridian(&on, key, 2.0, (-pole, pole));
+            let shared = FaceSurface::Shared { key, sense };
+            body.mef(next, back, shared, tol).unwrap();
+        } else {
+            let lone = MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            let down = meridian(&on, key, 0.0, (pole, down_to));
+            let down = body.mev(lone, on.eval(0.0, down_to), down, tol).unwrap();
+            let site = MevSite::Fan {
+                he1: down.he_minus,
+                he2: down.he_minus,
+            };
+            let along = parallel(&on, key, down_to, (0.0, 2.0));
+            let along = body.mev(site, on.eval(2.0, down_to), along, tol).unwrap();
+            let ends = MefSite::Chords {
+                he1: along.he_minus,
+                he2: down.he_plus,
+            };
+            let up = meridian(&on, key, 2.0, (down_to, pole));
+            body.mef(ends, up, shared, tol).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        assert_eq!(first_face(&body), want, "down to {down_to}");
+    }
 }
 
 /// The holes tried: one wide, and one 12ε square.

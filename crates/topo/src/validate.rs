@@ -8538,7 +8538,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
 /// is a face as good as the other. What reads such a face's bit is named at
 /// each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NoSide {
+pub(crate) enum NoSide {
     /// No loop bounds area on a surface that closes on itself: the face is
     /// the whole of it, signed by its bit alone (`docs/DESIGN.md`
     /// `[topology.tiers]`), which check 7 reads.
@@ -8549,6 +8549,7 @@ enum NoSide {
     /// The one loop passes each of the two singular points of a sphere or of
     /// a spindle sheet once (a lune, a hemisphere split at its poles): it is
     /// one closed curve through both, and neither side of it holds one. A
+    /// horn's two are the two ends of its chart, at one cusp. A
     /// loop that passes one of them again bounds more than two regions, and
     /// encodes a side. A sphere's seam region is asked first, and the census
     /// reads the faces of it together.
@@ -8557,9 +8558,9 @@ enum NoSide {
 
 impl NoSide {
     /// Which of them a face on `surface` is, whose loops with area are
-    /// `loops`; `None` where the loops encode a side. A point in band of a
+    /// `loops`; `None` where the loops encode a side. A pole in band of a
     /// vertex is not shown to be on the loop.
-    fn of<T: Decide>(
+    pub(crate) fn of<T: Decide>(
         surface: &Surface<T>,
         loops: &[&[geom_brep::props::LoopEdge<T>]],
         band: Band,
@@ -8568,18 +8569,16 @@ impl NoSide {
             (Surface::Torus { .. }, _) => Some(Self::ClosedBothWays),
             (Surface::Sphere { .. } | Surface::Spindle { .. }, []) => Some(Self::Whole),
             (Surface::Sphere { .. } | Surface::Spindle { .. }, [one]) => {
-                let once = |point| {
-                    let at = one.iter().filter(|edge| {
-                        let corner = edge.traversal_start();
-                        geom_brep::chart_singularity::vertex_at_singular_point(corner, point, band)
-                            == Ok(true)
-                    });
-                    at.count() == 1
-                };
-                geom_brep::chart_singularity::singular_points(surface)
-                    .into_iter()
-                    .all(|(_, point)| once(point))
-                    .then_some(Self::BothPoles)
+                let mut times = [0; 2];
+                for edge in one.iter() {
+                    let corner = edge.traversal_ends().1;
+                    let v = || edge.lifted.map(|end| end.exit);
+                    let at = crate::spline_trim::at_poles(surface, corner, v, band)?;
+                    for (times, at) in times.iter_mut().zip(at) {
+                        *times += usize::from(at == Some(true));
+                    }
+                }
+                (times == [1; 2]).then_some(Self::BothPoles)
             }
             _ => None,
         }

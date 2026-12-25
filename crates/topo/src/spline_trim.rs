@@ -1426,29 +1426,75 @@ pub(crate) fn chart_side<T: Decide>(
 }
 
 /// Whether the loops of the face `view`, taken together, pass both singular
-/// points of its surface, a sphere's or a spindle sheet's: a vertex of one
-/// lies on each. One in the band of it counts as on it.
+/// points of its surface, a sphere's or a spindle sheet's: an image ends at
+/// each ([`at_poles`]). One that is not told to be off a point counts as at
+/// it.
 fn passes_both_poles<T: Decide>(
     view: crate::FaceView<'_, T>,
     surface: &Surface<T>,
     band: Band,
 ) -> bool {
-    use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
-    let points = singular_points(surface);
     let Ok(area) = view.area_loops() else {
         return false;
     };
     let body = view.body();
-    let corners: Vec<_> = area
-        .cycles()
-        .flat_map(|(lp, _)| lp.cycle_loop().cycle())
-        .filter_map(|he| body.half_edge_start_point(he))
-        .collect();
-    let met = |point| {
-        let mut on = corners.iter();
-        on.any(|&corner| vertex_at_singular_point(corner, point, band) != Ok(false))
+    let mut met = [false; 2];
+    for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
+        let Some(corner) = body.half_edge_start_point(half_edge) else {
+            continue;
+        };
+        let v = || {
+            let stored = body.pcurve(half_edge)?;
+            let (start, end) = stored.params();
+            let on = body.get_edge(body.get_half_edge(half_edge)?.edge)?;
+            let entry = if on.he_plus == half_edge { start } else { end };
+            Some(stored.pcurve().eval(entry).y)
+        };
+        let Some(at) = at_poles(surface, corner, v, band) else {
+            return false;
+        };
+        for (met, at) in met.iter_mut().zip(at) {
+            *met |= at != Some(false);
+        }
+    }
+    met == [true; 2]
+}
+
+/// **Which of `surface`'s two singular points a loop is at where it passes
+/// `corner`**, in the order of
+/// [`singular_points`](geom_brep::chart_singularity::singular_points):
+/// whether it is at each, `None` where that is not told, and no answer on a
+/// surface that has not two.
+///
+/// They are two ends of the chart, and a horn's two are one place, its cusp.
+/// So where a sheet's corner is not off either, the chart's own `v` there says
+/// which end it is ([`sheet_apex_copy`]).
+///
+/// [`sheet_apex_copy`]: geom_brep::chart_singularity::sheet_apex_copy
+pub(crate) fn at_poles<T: Decide>(
+    surface: &Surface<T>,
+    corner: Point3<T>,
+    v: impl FnOnce() -> Option<T>,
+    band: Band,
+) -> Option<[Option<bool>; 2]> {
+    use geom_brep::chart_singularity::{
+        sheet_apex_copy, singular_points, vertex_at_singular_point,
     };
-    points.len() > 1 && points.into_iter().all(|(_, point)| met(point))
+    let [(_, up), (_, down)] = singular_points(surface)[..] else {
+        return None;
+    };
+    let mut at = [up, down].map(|point| vertex_at_singular_point(corner, point, band).ok());
+    if let Surface::Spindle { sheet, .. } = surface
+        && !at.contains(&Some(false))
+    {
+        let minor = geom_core::SupSpeed::new(sheet.radii().1);
+        match v().map(|v| sheet_apex_copy(v, minor, band)) {
+            Some(Ok(Some(geom_core::NonzeroSign::Positive))) => at[1] = Some(false),
+            Some(Ok(Some(geom_core::NonzeroSign::Negative))) => at[0] = Some(false),
+            _ => at = [None; 2],
+        }
+    }
+    Some(at)
 }
 
 /// [`chart_side`]'s reading of the face `view` on `sheet`, whose chart is
