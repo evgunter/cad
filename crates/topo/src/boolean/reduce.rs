@@ -2911,16 +2911,16 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
 }
 
-/// **What a covered arc of `x` meets of `face` where a parent of it was glued to
+/// **What an edge of `x` meets of `face` where a parent of it was glued to
 /// `face` a junction, and the two carriers meet at the rim alone**
-/// ([`super::JunctionCert::alone`]): the arc lies on its parent's carrier, so it
+/// ([`super::JunctionCert::alone`]): the edge lies on its parent's carrier, so it
 /// meets `face`'s where it meets the rim's circle, and its crossings of that
 /// carrier are not asked for. How far either face runs is not asked either: a
 /// point of the circle is placed in `face`'s trim, as any end on its carrier is.
-/// An arc clear of the circle between its ends meets it there alone, and they are
-/// its whole incidence ([`covered_ends`]). `None` where no such rim is there, or
-/// the arc is not read clear of it between its ends: the arc's crossing reading
-/// then answers.
+/// An edge clear of the circle between its ends meets it there alone, and they
+/// are its whole incidence ([`covered_ends`]). `None` where no such rim is
+/// there, or the edge is not read clear of it between its ends: its crossing
+/// reading then answers.
 ///
 /// Either parent answers, and what one left open beside another that answers is
 /// superseded.
@@ -4086,6 +4086,20 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             band,
         )
     };
+    // An edge that leaves a rim the glue joined its parent to `face` on is
+    // read against the rim, whatever its kind: beside it the carriers touch in
+    // band, and no crossing reading tells that from two crossings.
+    if let Some(event) = off_the_rim(
+        (x, x_is, edge_key, edge),
+        (&mut *y, face, &surface),
+        [(u, pu), (v, pv)],
+        declared,
+        contacts,
+        (band, tol),
+        frontier,
+    )? {
+        return Ok(event);
+    }
     match ((curve.carrier()).conic(), curve.carrier()) {
         (None, geom::Curve3::Line(_)) => {}
         (Some(_), _) => {
@@ -4097,20 +4111,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // coincident pair reach the one-sided cover rung whatever
             // its pose reads of the stored carriers.
             let on_carrier = on_declared_shared_carrier(x, x_is, edge, face, declared);
-            // An arc that leaves a rim the glue joined its parent to `face`
-            // on is read against the rim: beside it the carriers touch in
-            // band, and no crossing reading tells that from two crossings.
-            if let Some(event) = off_the_rim(
-                (x, x_is, edge_key, edge),
-                (&mut *y, face, &surface),
-                [(u, pu), (v, pv)],
-                declared,
-                contacts,
-                (band, tol),
-                frontier,
-            )? {
-                return Ok(event);
-            }
             // The covered arc's one crossing reading, which both rungs below
             // read.
             let crossed = (covered && !on_carrier).then(|| {
