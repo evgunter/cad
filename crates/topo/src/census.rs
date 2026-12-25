@@ -6428,11 +6428,18 @@ mod edge_in_face_agreement {
     /// is a ruling of, leaving it along `(cos t, sin t)` in `(y, z)` and
     /// bending toward `−z` where `down`, a quarter turn to `a`.
     fn slab_and_ruled_spike(t: f64, rho: f64, down: bool, b: (f64, f64)) -> Body<f64> {
+        spike_on_a_slab(2.0, t, rho, down, b)
+    }
+
+    /// [`slab_and_ruled_spike`] over a slab that runs `half` to each side
+    /// of the apex.
+    fn spike_on_a_slab(half: f64, t: f64, rho: f64, down: bool, b: (f64, f64)) -> Body<f64> {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
+        let (y0, y1) = (2.0 - half, 2.0 + half);
         along_x(
             &mut body,
-            &[(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)],
+            &[(y0, 0.0), (y1, 0.0), (y1, 1.0), (y0, 1.0)],
             (0.0, 4.0),
         );
         let (h, bend) = {
@@ -6475,6 +6482,36 @@ mod edge_in_face_agreement {
         crate::instance::graft_disjoint(&mut body, &spike).unwrap();
         body.merge_all_solids().unwrap();
         body
+    }
+
+    /// **A wall that comes back through the top is no rest.** A cylinder
+    /// wall of radius `0.2` rises from the apex at `0.05` and bends down,
+    /// back through the top `0.02` out. Over a slab `0.03` wide on each side
+    /// a crossing's point is `0.015` out, still above the top, and the wall
+    /// is in the slab before its side: the touch is in the band. Over the
+    /// wide slab it crosses, and a wall that bends up rests on either. Red
+    /// if a rest is taken from a chord read no farther out than a crossing.
+    #[test]
+    fn a_wall_that_comes_back_within_the_top_is_no_rest() {
+        let read =
+            |half: f64, down: bool| both(&spike_on_a_slab(half, 0.05, 0.2, down, (1.8, 1.6))).0;
+        assert_eq!(
+            read(0.03, true),
+            TouchVerdict::Unread(TouchUnread::InBand),
+            "back through a narrow top"
+        );
+        assert_eq!(
+            read(2.0, true),
+            TouchVerdict::Crossing,
+            "through a wide one"
+        );
+        for half in [0.03, 2.0] {
+            let up = read(half, false);
+            assert!(
+                matches!(up, TouchVerdict::Rest(_)),
+                "bends up, {half}: {up:?}"
+            );
+        }
     }
 
     /// **A cylinder wall leaving the top at a tilt inside the window

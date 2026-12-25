@@ -10,7 +10,7 @@
 
 use core::f64::consts::PI;
 
-use geom_core::{Band, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
+use geom_core::{Band, CertifiedBounds, Decide, Interval, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{corners, prism_on, revolved_about_y_at, sketch_from_axes};
 use topo::{AtRestPolicy, Body, Built, Cell, CensusContact, CertifiedPolicy, ContactRecords};
@@ -255,60 +255,6 @@ fn touches(found: &[ValidationError]) -> Vec<(Cell, Cell)> {
             _ => None,
         })
         .collect()
-}
-
-/// **A wall that comes back through the top is no rest.** Over a slab
-/// `0.06` wide a solid's wall of radius `0.2` rises from the middle of the
-/// top at `0.05` and is back through it `0.02` out, a third of the way to
-/// where its material ends, so it is in the slab by the slab's side. The
-/// body with the touch recorded is refused, and the touch is among what the
-/// census could not decide. Red if a rest is taken from the chord read as
-/// far out as a crossing is, whose point is still over the top there.
-#[test]
-fn a_wall_that_comes_back_within_the_top_is_no_rest() {
-    fn at<T: Decide + CertifiedPolicy + CertifiedBounds>() {
-        let (rho, rise, turn) = (0.2, 0.05, 1.0f64);
-        let chord = 2.0 * rho * (0.5 * turn).sin();
-        let (sin, cos) = (rise - 0.5 * turn).sin_cos();
-        let end = (chord * cos, chord * sin);
-        let solid = |section: &[(f64, f64, f64)], from: f64, height: f64| {
-            let c = T::from_f64;
-            let plane = sketch_from_axes(
-                Point3::new(c(0.0), c(0.0), c(from)),
-                Vec3::new(c(1.0), c(0.0), c(0.0)),
-                Vec3::new(c(0.0), c(1.0), c(0.0)),
-                tol(),
-            );
-            let section = section
-                .iter()
-                .map(|&(x, y, bulge)| (Point2::new(c(x), c(y)), c(bulge)))
-                .collect();
-            prism_on(plane, section, c(height), tol())
-        };
-        let over = [
-            (0.0, 0.0, -(0.25 * turn).tan()),
-            (end.0, end.1, 0.0),
-            (end.0, 0.5, 0.0),
-            (0.0, 0.5, 0.0),
-        ];
-        let slab = [
-            (-0.03, 0.0, 0.0),
-            (-0.03, -0.5, 0.0),
-            (0.03, -0.5, 0.0),
-            (0.03, 0.0, 0.0),
-        ];
-        let (slab, over) = (solid(&slab, 0.25, 0.5), solid(&over, 0.0, 1.0));
-        let found = found(&slab, &over);
-        assert!(seam_in_top(&found), "{found:?}");
-        let mut body = slab;
-        topo::graft_disjoint(&mut body, &over).unwrap();
-        let records = topo::test_support::records(&body, touches(&found));
-        let gated = topo::finish(Built::of(body).recording(records), tol());
-        println!("FOUND {found:#?}\nGATED {:#?}", gated.as_ref().err());
-        assert!(gated.is_err());
-    }
-    at::<f64>();
-    at::<Interval>();
 }
 
 /// **A rod at rest on a block along its seam is read to overlap it nowhere,
