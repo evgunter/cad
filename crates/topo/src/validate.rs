@@ -7534,6 +7534,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    ([`ValidationError::PinchCornerCrossed`]), and on a plane no loop
 ///    crossing itself anywhere else
 ///    ([`ValidationError::LoopCrossesItself`], [`crate::loop_crossing`]).
+///    Whether two loops meet is one question, and the record holds its
+///    answer: apart, apart in all that an arm reads, or met
+///    (`whether_loops_meet`).
 ///    A loop touching itself is no finding here: it is handed to the
 ///    at-rest gate, which asks for its contact record.
 /// 10. **One piece per solid** (solids with more than one shell,
@@ -18130,6 +18133,25 @@ mod tests {
                 "{label}: only a crossing is read: {errors:?}"
             );
         }
+    }
+
+    /// **Two rings found apart leave no answer on the record**: a search
+    /// asks of the pair (`RING_PAIRS`), and a clear candidate leaves nothing.
+    /// Each ring against the outer loop is asked by no search, and leaves its
+    /// one answer. The two discs' boxes overlap, so the pair is asked.
+    #[test]
+    fn two_rings_apart_leave_their_answers_against_the_outline_alone() {
+        let tol = Tol::witness();
+        let at = |x: f64| Point3::new(x, x, 0.0);
+        let rings = [Planted::Disc(at(-1.0), 1.0), Planted::Disc(at(0.5), 1.0)];
+        let (body, _, _) = lamina_with_rings(&rings, tol);
+        let bracket = geom_core::k_stats::Bracket::open();
+        assert!(check_9_words(&body, tol).is_empty());
+        let answers: Vec<Sign> = (bracket.finish().verdicts.iter())
+            .filter(|v| v.predicate == AtRestRead::LoopsMeet.erased())
+            .map(|v| v.sign)
+            .collect();
+        assert_eq!(answers, [Sign::Negative; 2]);
     }
 
     /// **Two rings of one face touching at a vertex refuse typed**,

@@ -3576,6 +3576,7 @@ failure-output = "immediate-final"
 # Random segments read over boxes (PR 10798's hosted kernel job, alone):
 #    3.558 s topo census::segment_fuzz::two_segments_overlap_exactly_where_their_meeting_is_a_run
 #    1.882 s topo census::segment_fuzz::a_box_and_its_members_read_one_overlap
+#    2.066 s topo validate::loops_meet_rows::a_box_answers_two_loops_as_every_member_does
 #    1.361 s topo census::segment_fuzz::a_pair_the_table_refuses_can_still_not_overlap
 #    0.261 s topo census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded
 # Rays nearly along a line edge (local, opt 0, alone, ε 1e-9):
@@ -4162,6 +4163,7 @@ not (
   (binary_id(sweep::all) & test(=a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it)) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
+  (binary_id(topo) & test(=validate::loops_meet_rows::a_box_answers_two_loops_as_every_member_does)) |
   (binary_id(topo) & test(=spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it)) |
   (binary_id(topo) & (test(=census::curved_edge_edge::a_spline_face_that_turns_past_the_other_between_the_points_refuses) | test(=census::curved_edge_edge::a_divided_edge_has_its_sides_read_on_its_own_stretch) | test(=census::curved_edge_edge::a_spline_beside_the_second_edge_is_read) | test(=census::curved_edge_edge::a_face_that_runs_on_smoothly_keeps_apart) | test(=census::curved_edge_edge::a_divided_edges_pieces_meet_the_whole_edges) | test(=census::curved_edge_edge::edges_the_band_holds_apart_are_still_paired) | test(=census::curved_edge_edge::a_tenth_of_slope_apart_is_shown_apart) | test(=census::arc_interiors::a_divided_edges_midpoint_answers_as_the_touch))) |
   (binary_id(topo) & (test(=boolean::sectors::one_run_rows::a_copy_near_the_band_is_one_run_or_refuses) | test(=boolean::sectors::one_run_rows::two_splines_with_one_pair_of_ends_are_not_one_run) | test(=boolean::sectors::one_run_rows::two_solids_unite_along_the_spline_edges_they_share))) |
