@@ -38,12 +38,13 @@ many pieces as any and gave exactly zero.
 
 - A chord on the lowest `v` is not integrated.
 - Along a chord on which `v` stands still, on weights constant along `v`,
-  the inner column is a function of `u` alone: on a span a polynomial of
-  degree `3p_u − 2` over `w(u)³`. `OuterRule::along` reads it at `3p_u − 1`
-  columns a span and integrates it by its series, with a certified Taylor
-  remainder (`props/quad/series.rs`, which holds the argument). It is read
-  once a call, to about its rounding, and the rounds are left with the
-  trim's own images.
+  the inner column is a function of `u` alone: on a span a polynomial over
+  `w(u)³`. `OuterRule::along` forms its Bernstein row by products of the
+  wall's own rows, and `props/quad/series.rs`, which holds the argument,
+  integrates it by the curved rims' Taylor rule at a higher order, with its
+  certified remainder. What it is wide by is the rows' rounding, at every
+  degree. It is read once a face, held with the face's area across the calls
+  on it, and the rounds are left with the trim's own images.
 - What the reading does not settle keeps the midpoint rule, and never
   refuses for it.
 

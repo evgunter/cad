@@ -231,6 +231,10 @@ pub struct HeldArea {
     /// Whether the area was read off the chart's density, which the next
     /// level then reads first.
     pub(super) off_density: bool,
+    /// The flux along the trim's straight chords, where every one of them was
+    /// read along itself, once for every round: a call that is handed it
+    /// back reads none again.
+    pub(super) rims: Option<Interval>,
 }
 
 impl LaneRun {

@@ -7,6 +7,7 @@ use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 use geom_core::spline::algebra;
+use geom_core::spline::derivative::row_product;
 use geom_core::spline::{KnotVector, Knots, ParamRange, RingRefinement, constant_weight};
 use geom_core::{Band, Bounds, Decide, Point2};
 
@@ -21,7 +22,7 @@ use super::net::{
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
-use super::series::{self, Sampled};
+use super::series;
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
 
@@ -1717,16 +1718,6 @@ impl Chord {
         pt(self.a.1) + (u - pt(self.a.0)) * self.slope
     }
 
-    /// The chord's `u` range cut at the chart's `u` knots inside it.
-    fn spans(&self, kv_u: &KnotVector) -> Vec<f64> {
-        let ubreaks: Vec<f64> = kv_u.breakpoints().collect();
-        let (lo, hi) = (self.a.0.min(self.b.0), self.a.0.max(self.b.0));
-        let mut cuts = vec![lo];
-        cuts.extend(knots_inside(&ubreaks, lo, hi));
-        cuts.push(hi);
-        cuts
-    }
-
     /// `∫_{u_a}^{u_b}` from the integral over the ascending cuts.
     fn oriented(&self, ascending: Interval) -> Interval {
         if self.b.0 > self.a.0 {
@@ -2098,13 +2089,11 @@ impl OuterRule<'_> {
 
     /// **The integral along a chord on which `v` stands still**, from its
     /// lower `u` to its higher: `G_f(u, v) = ∫_{v₀}^{v} f(u, s) ds` is then a
-    /// function of `u` alone, on each `u` span the polynomial `∫ N ds` of
-    /// degree `3p_u − 2` over `w(u)³` (over one on a polynomial chart):
-    /// `N = ⟨A, A_u×A_v⟩`, whose highest term `⟨a, p_u·a×a_v⟩`, `a` the
-    /// coefficient of `u^p_u` in `A`, is zero. It is
-    /// read at that polynomial's own count of columns and integrated by its
-    /// series ([`series::integral`]), a span at a time, so it is the same at
-    /// every round, to about its rounding.
+    /// function of `u` alone, on each `u` span the polynomial `∫ N ds` over
+    /// `w(u)³` (over one on a polynomial chart). Its Bernstein row is formed
+    /// by products of the chart's own rows ([`strip_rows`]) and integrated by
+    /// its series ([`series::integral`]), so the reading is the same at every
+    /// round, and what it is wide by is the rows' rounding.
     ///
     /// **Ends that differ in `v` by rounding** ([`ROUNDED`]), as a corner
     /// clipped a float off a rim leaves them, are read at the first one's
@@ -2118,8 +2107,27 @@ impl OuterRule<'_> {
     /// `None` where this does not hold or does not settle, and the chord
     /// takes the round's pieces: on the exact arm, which has a rule of its
     /// own; on weights that vary along `v`; on a chord that rises by more;
-    /// and where the series refuses or a box of `f` does.
-    fn along(&self, (kv_u, kv_v): (&KnotVector, &KnotVector), chord: &Chord) -> Option<Interval> {
+    /// and where the series refuses or a box of `f` does. Beside the answer,
+    /// the work that finding it took, spent either way: a span's rows at a
+    /// piece of the round's rule, which they take less than (measured in
+    /// release, bidegrees (1, 1) to (9, 3)), and the panels of its series.
+    fn along(
+        &self,
+        (kv_u, kv_v): (&KnotVector, &KnotVector),
+        chord: &Chord,
+    ) -> (Option<Interval>, usize) {
+        let mut spent = 0;
+        let read = self.read_along((kv_u, kv_v), chord, &mut spent);
+        (read, spent)
+    }
+
+    /// [`Self::along`], what it takes counted in `spent`.
+    fn read_along(
+        &self,
+        (kv_u, kv_v): (&KnotVector, &KnotVector),
+        chord: &Chord,
+        spent: &mut usize,
+    ) -> Option<Interval> {
         let f: &dyn PieceIntegrand = match self {
             Self::Exact(..) => return None,
             Self::Composite(f) => &**f,
@@ -2134,10 +2142,12 @@ impl OuterRule<'_> {
         };
         let most = |u: ParamRange, v: ParamRange| f.f(Collapse::Over(u), Collapse::Over(v)).mag();
         if let Some(du) = still(chord.a.0, chord.b.0, kv_u.domain()) {
-            let top = v.max(end);
-            let column = ParamRange::spanning(v_lo, top)?;
+            *spent += self.weight((kv_u.degree(), kv_v.degree()), 0);
+            // The columns run from `v₀`, which an end may stand below.
+            let (low, top) = (v_lo.min(v).min(end), v_lo.max(v).max(end));
+            let column = ParamRange::new(low, top)?;
             let across = ParamRange::spanning(chord.a.0, chord.b.0)?;
-            let height = certified_hi(pt(top) - pt(v_lo));
+            let height = certified_hi(pt(top) - pt(low));
             let bound = widen(Interval::zero(), du * height * most(across, column));
             return bound.is_certified().then_some(bound);
         }
@@ -2155,36 +2165,29 @@ impl OuterRule<'_> {
             return Some(Interval::zero());
         }
         let column = Column::under(&vbreaks, cell_of(&vbreaks, v));
-        let mut total = Interval::zero();
-        for w in chord.spans(kv_u).windows(2) {
-            let (p, q) = (w[0], w[1]);
-            let m = geom::mid_param(p, q);
-            if !(p < m && m < q) {
-                return None;
+        let ends = (chord.a.0.min(chord.b.0), chord.a.0.max(chord.b.0));
+        let spans = range_spans(kv_u.knots(), ends.0, ends.1);
+        *spent += spans.len() * self.weight((kv_u.degree(), kv_v.degree()), 0);
+        let g = strip_rows([Some(poly.s), poly.sv], ends, &nc, &column, pt(v))?;
+        let w = match quotient {
+            None => vec![vec![Interval::one()]; spans.len()],
+            Some(f) => {
+                let [w, ..] = f.q.w.rows_along_u(Collapse::At(f.v0), ends)?;
+                w
             }
-            let scale = pt(q) - pt(p);
-            // A polynomial of degree `d` along the span, by its values at the
-            // `d + 1` nodes.
-            let sampled = |d: usize, read: &dyn Fn(Collapse<'_>) -> Interval| {
-                #[allow(clippy::cast_precision_loss)]
-                let at = |j: usize| pt(p) + scale * (pt(j as f64) / pt(d as f64));
-                Sampled::through(
-                    (0..=d)
-                        .map(|j| read(Collapse::AtSpan { mid: m, t: &at(j) }))
-                        .collect(),
-                )
-            };
-            let g = sampled(3 * kv_u.degree() - 2, &|u| {
-                flux_column([Some(poly.s), poly.su, poly.sv], u, &nc, &column, pt(v))
-            });
-            let w = quotient.map_or_else(
-                || Sampled::through(vec![pt(1.0)]),
-                |f| sampled(kv_u.degree(), &|u| f.q.weight(u, Collapse::At(f.v0))),
-            );
-            total = total + scale * series::integral(&g, &w)?;
+        };
+        if g.len() != spans.len() || w.len() != spans.len() {
+            return None;
+        }
+        let mut total = Interval::zero();
+        for ((&(p, q), g), w) in spans.iter().zip(&g).zip(&w) {
+            let mut panels = 0;
+            let read = series::integral(g, w, &mut panels);
+            *spent += panels * series::W_PANEL;
+            total = total + read?;
             if rise > 0.0 {
                 let most = most(ParamRange::new(p, q)?, sliver);
-                total = widen(total, certified_hi(scale) * rise * most);
+                total = widen(total, certified_hi(pt(q) - pt(p)) * rise * most);
             }
         }
         total.is_certified().then_some(total)
@@ -2212,14 +2215,90 @@ fn flux_uu_of([s, su, sv, suu, suv, suuu, suuv]: [RVec3; 7]) -> Interval {
         )
 }
 
+/// **`∫_{v₀}^{top} N ds` along `u`, as Bernstein rows**: on each `u` span
+/// between `ends`, the row over `ξ ∈ [0, 1]` of `∫ ⟨A, A_ξ×A_v⟩ ds`, which
+/// is the integral of `⟨A, A_u×A_v⟩` once more in `u`'s own measure
+/// (`A_ξ dξ = A_u du`). `[A, A_v]` are read at the exact inner rule's nodes,
+/// each as rows along `u`; `A_ξ`'s are `A`'s differences; and a product of
+/// rows is a row of positive weights, so a high degree loses no digits to
+/// cancellation here.
+fn strip_rows(
+    [s, sv]: [Option<&PatchGrid>; 2],
+    ends: (f64, f64),
+    wv: &[Interval],
+    column: &Column,
+    top: Interval,
+) -> Option<Vec<Vec<Interval>>> {
+    let s = s?;
+    let mv = wv.len() - 1;
+    let mut out: Vec<Vec<Interval>> = Vec::new();
+    for (lo, hi, locator) in column_legs(column, top) {
+        let sc = hi - lo;
+        for (k, wv_k) in wv.iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let v_k = lo + sc * (pt(k as f64) / pt(mv as f64));
+            let at = Collapse::AtSpan {
+                mid: locator,
+                t: &v_k,
+            };
+            let a = s.rows_along_u(at, ends)?;
+            if out.is_empty() {
+                let p = a[0].first()?.len() - 1;
+                out = vec![vec![Interval::zero(); 3 * p]; a[0].len()];
+            }
+            // A chart with no `A_v` has no area, and its rows stay zero.
+            let Some(sv) = sv else { continue };
+            let av = sv.rows_along_u(at, ends)?;
+            for (j, sum) in out.iter_mut().enumerate() {
+                let row = triple(
+                    [&a[0][j], &a[1][j], &a[2][j]],
+                    [&av[0][j], &av[1][j], &av[2][j]],
+                )?;
+                for (x, r) in sum.iter_mut().zip(row) {
+                    *x = *x + sc * *wv_k * r;
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The Bernstein row of `⟨a, a′×b⟩`, three channels of rows each, `a′` the
+/// derivative of `a` on `[0, 1]`: of degree `3p − 1` for rows of degree `p`.
+fn triple(a: [&[Interval]; 3], b: [&[Interval]; 3]) -> Option<Vec<Interval>> {
+    #[allow(clippy::cast_precision_loss)]
+    let degree = pt((a[0].len() - 1) as f64);
+    let slope =
+        a.map(|a| -> Vec<Interval> { a.windows(2).map(|w| (w[1] - w[0]) * degree).collect() });
+    let mut out: Option<Vec<Interval>> = None;
+    for k in 0..3 {
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        let (x, y) = (row_product(&slope[i], b[j])?, row_product(&slope[j], b[i])?);
+        let cross: Vec<Interval> = x.into_iter().zip(y).map(|(x, y)| x - y).collect();
+        let term = row_product(a[k], &cross)?;
+        out = Some(match out {
+            None => term,
+            Some(sum) => sum.into_iter().zip(term).map(|(s, t)| s + t).collect(),
+        });
+    }
+    out
+}
+
 /// **The trim's straight chords read along themselves** ([`OuterRule::along`]),
 /// by edge: each the same at every round, so a call reads them once.
+///
+/// Where every one was read their sum is the face's, like its area, and a
+/// caller resuming the face hands it back ([`HeldArea`]).
 struct Along {
     read: Vec<Option<Interval>>,
     /// The straight chords that carry a `du` and are left to the rounds.
     left: usize,
-    /// What the reading cost, in pieces of the rule.
-    pieces: usize,
+    /// The sum over the straight chords, each the way it runs, where every
+    /// one of them was read.
+    whole: Option<Interval>,
+    /// What the readings took, answered or not, in
+    /// [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)'s unit.
+    work: usize,
 }
 
 impl Along {
@@ -2231,27 +2310,48 @@ impl Along {
         let mut out = Self {
             read: Vec::with_capacity(chords.len()),
             left: 0,
-            pieces: 0,
+            whole: None,
+            work: 0,
         };
+        let mut sum = Interval::zero();
         let (du, dv) = (knots.0.domain(), knots.1.domain());
         for (edge, c) in chords.iter().enumerate() {
             // Between the ends that the polygon has it between.
             let chord = (c.piece.is_none())
                 .then(|| Chord::of(&TrimCell::straight(edge, c).held_to(du, dv)))
                 .flatten();
-            let read = chord.as_ref().and_then(|chord| rule.along(knots, chord));
-            if let Some(chord) = &chord {
-                if read.is_none() {
-                    out.left += 1;
-                } else if !chord.stands_on(dv.0) {
-                    // `3p_u − 1` columns of `f` at a point a span, where a piece
-                    // reads one, one over its box of `f_uu`, and the slopes.
-                    out.pieces += knots.0.degree() * (chord.spans(knots.0).len() - 1);
-                }
-            }
+            let read = chord.and_then(|chord| {
+                let (read, spent) = rule.along(knots, &chord);
+                out.work += spent;
+                out.left += usize::from(read.is_none());
+                sum = sum + chord.oriented(read.unwrap_or(Interval::zero()));
+                read
+            });
             out.read.push(read);
         }
+        out.whole = (out.left == 0).then_some(sum);
         out
+    }
+
+    /// No chord read: each left to the rounds.
+    #[cfg(test)]
+    fn none() -> Self {
+        Self {
+            read: Vec::new(),
+            left: 0,
+            whole: None,
+            work: 0,
+        }
+    }
+
+    /// The chords' sum `rims`, held from an earlier call on the face.
+    fn held(rims: Interval) -> Self {
+        Self {
+            read: Vec::new(),
+            left: 0,
+            whole: Some(rims),
+            work: 0,
+        }
     }
 
     /// The reading of the straight chord that `c` is.
@@ -2326,7 +2426,7 @@ fn chord_polygon_flux(
     };
     let ubreaks: Vec<f64> = kv_u.breakpoints().collect();
     let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
-    let mut total = Interval::zero();
+    let mut total = along.whole.unwrap_or(Interval::zero());
     let mut removable = 0.0f64;
     // The composite rule's first-order bounds: for a piece an ulp wide, and
     // for the strip between `ℓ` and the knot it runs along, which is as
@@ -2343,6 +2443,9 @@ fn chord_polygon_flux(
         // image does off that line is the envelope's and the vertices' to
         // pay ([`Polygon`]).
         if chord.stands_on(vbreaks[0]) {
+            continue;
+        }
+        if c.iso && along.whole.is_some() {
             continue;
         }
         if let Some(read) = along.of(c) {
@@ -3348,14 +3451,17 @@ fn trimmed_rounds<T: Decide>(
     // counted so). The area's reads are charged to the call's entry by
     // the cells they read ([`Run::charge_entry`], [`climb_area`]).
     let images = chords.iter().filter(|c| c.piece.is_some()).count();
-    let along = Along::of_trim(&rule, (kv_u, kv_v), chords);
+    let along = match held.and_then(|face| face.rims) {
+        Some(rims) => Along::held(rims),
+        None => Along::of_trim(&rule, (kv_u, kv_v), chords),
+    };
     let straight = match rule {
         OuterRule::Exact(..) => chords.len() - images,
         OuterRule::Composite(_) | OuterRule::Rational(_) => along.left,
     };
     let cost = |round: usize| rule.round_cost((p_u, p_v), images, straight, round);
     let mut run = Run::enter(window, &cost);
-    run.charge_entry(rule.weight((p_u, p_v), 0).saturating_mul(along.pieces));
+    run.charge_entry(along.work);
     let mut round = run.first();
     let mut pieces = IMAGE_INIT_PIECES << round;
     let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
@@ -3443,6 +3549,7 @@ fn trimmed_rounds<T: Decide>(
                 &mut run,
                 &area_rule,
                 held,
+                (along.whole, along.work),
                 (&poly, pieces),
                 &polygon,
                 band,
@@ -4052,12 +4159,16 @@ fn climb_area(
     run: &mut Run<'_>,
     rule: &AreaRule<'_>,
     held: Option<HeldArea>,
+    (rims, rims_work): (Option<Interval>, usize),
     (entering, entering_m): (&Polygon, usize),
     polygon: &dyn Fn(usize) -> Result<Polygon, PropsError>,
     band: Band,
 ) -> Result<HeldArea, PropsError> {
+    // What a caller resuming the face spends on its rims again: nothing
+    // where it hands their sum back.
+    let again = if rims.is_some() { 0 } else { rims_work };
     if let Some(face) = held.filter(|face| face.settled) {
-        run.hold(face, 0);
+        run.hold(face, again);
         return Ok(face);
     }
     let mut last = held;
@@ -4078,7 +4189,7 @@ fn climb_area(
                         settled: true,
                         ..face
                     };
-                    run.hold(face, 0);
+                    run.hold(face, again);
                     return Ok(face);
                 }
                 (Err(refusal), None) => return Err(refusal),
@@ -4099,16 +4210,17 @@ fn climb_area(
             level,
             settled: finer.is_none(),
             off_density,
+            rims,
         };
         let Some(pieces) = finer else {
-            run.hold(face, 0);
+            run.hold(face, again);
             return Ok(face);
         };
         let next = spent
             .saturating_add(polygon_build_work(&poly.cells, rule.weight))
             .saturating_mul(2);
         if !run.admits(next) {
-            run.hold(face, next);
+            run.hold(face, next.saturating_add(again));
             return Ok(face);
         }
         last = Some(face);
@@ -4353,8 +4465,7 @@ mod tests {
         (
             read(1.0),
             read(f64::INFINITY),
-            rule.round_cost(degrees, images, along.left, 0)
-                + rule.weight(degrees, 0) * along.pieces,
+            rule.round_cost(degrees, images, along.left, 0) + along.work,
         )
     }
 
@@ -7942,7 +8053,15 @@ mod tests {
                 CrossingCut::Midpoint,
             )
             .unwrap();
-            climb_area(&mut run, &rule, held, (&entering, 3), polygon, band)
+            climb_area(
+                &mut run,
+                &rule,
+                held,
+                (None, 0),
+                (&entering, 3),
+                polygon,
+                band,
+            )
         };
         let whole = climb(None, &polygon).unwrap();
         assert!(whole.level > 0, "fixture: the area climbs: {whole:?}");

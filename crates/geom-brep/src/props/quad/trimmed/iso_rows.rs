@@ -7,12 +7,14 @@
 use geom_core::interval::Interval;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Tol};
 
 use super::super::net::{RVec3, lines_collapsed_by};
+use super::super::run::LaneEnd;
 use super::tests::clamped;
 use super::{
-    Along, Chart, Chord, InnerRule, OuterRule, TrimChord, chord_polygon_flux, exact_inner,
-    trim_cells,
+    Along, Chart, Chord, HeldArea, InnerRule, LaneRun, OuterRule, RoundWindow, TrimChord,
+    chord_polygon_flux, exact_inner, trim_cells, trimmed_patch_face_rounds,
 };
 use crate::props::bracket::pt;
 use crate::props::quad::test_target::patch;
@@ -83,7 +85,11 @@ impl Wall {
         let cells = trim_cells(&trim, 1).unwrap();
         let mut out = None;
         let lines = lines_collapsed_by(|| {
-            let along = Along::of_trim(&rule, (ku, kv), if rounds { &[] } else { &trim });
+            let along = if rounds {
+                Along::none()
+            } else {
+                Along::of_trim(&rule, (ku, kv), &trim)
+            };
             let read = chord_polygon_flux(&rule, ku, kv, &cells, &|_| pieces, &inner, &along);
             out = Some((read, along.left));
         });
@@ -133,25 +139,25 @@ fn a_chord_on_the_lowest_v_is_not_integrated() {
 }
 
 /// **A chord on which `v` stands still is read once, to its rounding**
-/// (counterexample search): on drawn walls of degrees 1 to 3 over one to
+/// (counterexample search): on drawn walls of degrees 1 to 9 over one to
 /// three spans, polynomial and with weights up to twenty to one apart, at
 /// control points held exactly and to a width, the chord's reading and the
 /// round's own rule at 48 pieces meet, and at exact points it is the
 /// narrower by a thousand times wherever the round's is wider than rounding.
-/// Red where a span's polynomial is read at too few columns, where a knot in
-/// the chord is not cut at, and without the series' remainder.
+/// Every one of them is read. Red where a product of the wall's rows drops
+/// one, where a knot in the chord is not cut at, and where a span is read
+/// past the chord's end.
 #[test]
 fn a_chord_with_v_still_reads_as_the_rounds_do_and_narrower() {
     let mut rng = test_utils::fuzz::start("iso-chord-along");
-    let mut read = 0;
-    for round in 0..test_utils::fuzz::scaled(12) {
-        let (p, q) = (1 + rng.below(3), 1 + rng.below(3));
+    for round in 0..test_utils::fuzz::scaled(18) {
+        let (p, q) = (1 + round % 9, 1 + rng.below(3));
         let inner: [&[f64]; 2] = [
             [&[][..], &[0.5], &[0.3, 0.8]][rng.below(3)],
             [&[][..], &[0.45]][rng.below(2)],
         ];
         let spread = [1.0, 1.5, 20.0][round % 3];
-        let drawn: Vec<f64> = (0..12)
+        let drawn: Vec<f64> = (0..30)
             .map(|_| rng.log_uniform(1.0, spread * 1.001))
             .collect();
         let mut wall = Wall::of((p, q), inner, |i| if spread > 1.0 { drawn[i] } else { 1.0 });
@@ -183,16 +189,12 @@ fn a_chord_with_v_still_reads_as_the_rounds_do_and_narrower() {
             along.flux.lo() <= rounds.flux.hi() && rounds.flux.lo() <= along.flux.hi(),
             "two enclosures of one integral meet: {at}"
         );
-        if along.left == 0 {
-            read += 1;
-            assert_eq!(along.removable, 0.0, "{at}");
-            assert!(
-                wide || along.flux.width() <= (1e-3 * rounds.flux.width()).max(1e-11),
-                "{at}"
-            );
-        }
+        assert_eq!((along.left, along.removable), (0, 0.0), "{at}");
+        assert!(
+            wide || along.flux.width() <= (1e-3 * rounds.flux.width()).max(1e-13),
+            "{at}"
+        );
     }
-    assert!(read > 0, "some chord is read along itself");
 }
 
 /// **A chord that rises by a rounding is read along itself and charged for
@@ -236,6 +238,22 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
             "a rise past rounding is the rounds'"
         );
     }
+    // Every span of the chord is charged: the whole chord by what its spans
+    // are, one by one.
+    let many = Wall::of((2, 2), [&[0.3, 0.5, 0.8], &[]], |i| [1.0, 0.7, 1.3][i % 3]);
+    let (v, rise) = (0.75f64, 1.0 / (1u64 << 49) as f64);
+    let charged = |(a, b): (f64, f64)| {
+        let read = |end: f64| many.flux(&[[(a, v), (b, end)]], 8, false).flux.width();
+        read(v + rise) - read(v)
+    };
+    let ends = [0.1, 0.3, 0.5, 0.8, 0.9];
+    let apart: Vec<f64> = ends.windows(2).map(|w| charged((w[0], w[1]))).collect();
+    let whole = charged((0.1, 0.9));
+    assert!(apart.iter().all(|&x| x > 0.0), "{apart:?}");
+    assert!(
+        (whole - apart.iter().sum::<f64>()).abs() < 0.2 * apart.iter().copied().fold(1.0, f64::min),
+        "{whole:e} against {apart:?}"
+    );
     // A rim with a corner a rounding off the chart is read between the corners
     // that the polygon holds to it.
     for (v, off) in [(1.0f64, 1.0f64.next_up()), (0.0, -1e-17)] {
@@ -249,6 +267,11 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
         let side = wall.flux(&[[(u, 0.9), (u.next_down(), 0.0)]], 8, false);
         let rounds = wall.flux(&[[(u, 0.9), (u.next_down(), 0.0)]], 8, true);
         assert_eq!(side.left, 0, "{u}");
+        // The column's integral there, by the chord a little beside it.
+        let beside = wall.flux(&[[(u - 1e-4, 0.9), (u, 0.9)]], 64, true).flux;
+        let column = beside.mag() * 1e4;
+        let du = u - u.next_down();
+        assert!(side.flux.width() >= 1.99 * du * column, "{u}: {column}");
         assert!(side.flux.lo() < 0.0 && side.flux.hi() > 0.0 && side.flux.width() < 1e-14);
         assert!(
             side.flux.lo() <= rounds.flux.hi() && rounds.flux.lo() <= side.flux.hi(),
@@ -268,5 +291,109 @@ fn a_chord_that_rises_by_an_ulp_is_charged_for_its_sliver() {
     };
     let rule = OuterRule::Rational(Box::new(q.integrand()));
     let chord = Chord::between((0.1, 0.6), (0.9, 0.6)).unwrap();
-    assert!(rule.along((ku, kv), &chord).is_none());
+    assert!(rule.along((ku, kv), &chord).0.is_none());
+}
+
+/// The wall's face over the rectangle `u × v`, `top` its upper right corner's
+/// `v`, read in `window` with what an earlier call held.
+fn face(
+    wall: &Wall,
+    [(u0, u1), (v0, v1)]: [(f64, f64); 2],
+    top: f64,
+    (window, held): (RoundWindow, Option<HeldArea>),
+    asked: f64,
+) -> LaneRun {
+    let [ku, kv] = &wall.knots();
+    let (control, ws): (Vec<RVec3>, Vec<f64>) = wall.points.iter().copied().unzip();
+    let corners = [(u0, v0), (u1, v0), (u1, top), (u0, v1)];
+    let chords: Vec<TrimChord> = (0..4)
+        .map(|i| TrimChord {
+            a: (pt(corners[i].0), pt(corners[i].1)),
+            b: (pt(corners[(i + 1) % 4].0), pt(corners[(i + 1) % 4].1)),
+            piece: None,
+            forward: true,
+            env: Interval::zero(),
+        })
+        .collect();
+    trimmed_patch_face_rounds::<f64>(
+        &patch(ku, kv, &control, &ws),
+        &[&chords],
+        Band::linear(Tol::witness()).unwrap(),
+        window,
+        held,
+        &mut |b, _| Ok(b.flux.width() <= asked),
+    )
+    .unwrap()
+}
+
+/// **A face whose sides are straight is as narrow at its first round as its
+/// finest rounds would be**: on a wall of degree 4 in `u` a hundred metres
+/// wide, asked to a few parts in 10¹² of the integrand's size, the call is
+/// met at round 0. Red where a rim's polynomial is held by its values at
+/// equal steps, whose rounding is a hundred times that, and no round removes.
+#[test]
+fn a_fine_ask_is_met_where_the_sides_are_straight() {
+    for degree in [4, 5, 9] {
+        let mut wall = Wall::of((degree, 2), [&[], &[]], |_| 1.0);
+        for (point, _) in &mut wall.points {
+            *point = point.map(|x| x * pt(100.0));
+        }
+        let run = face(
+            &wall,
+            [(0.1, 0.9), (0.2, 0.8)],
+            0.8,
+            (RoundWindow::at(0), None),
+            2e-6,
+        );
+        assert!(matches!(run.end, LaneEnd::Accepted(_)), "{degree}: {run:?}");
+    }
+}
+
+/// **A call spends what the call before it said**, a window a round at a
+/// time, the reading of the rims with it: held with the face's area where
+/// every side was read, and charged again where one was left to the rounds.
+/// Red where the rims are read again and not said, and where their charge is
+/// dropped.
+#[test]
+fn a_window_spends_what_the_one_before_said() {
+    let knots: Vec<f64> = (1..8).map(|k| f64::from(k) / 8.0).collect();
+    let wall = Wall::of((2, 2), [&knots, &[]], |i| [1.0, 0.7, 1.3][i % 3]);
+    for (top, whole) in [(0.8, true), (0.75, false)] {
+        let sides = [(0.1, 0.9), (0.2, 0.8)];
+        let call = |k, held| face(&wall, sides, top, (RoundWindow::at(k), held), 0.0);
+        let mut last = call(0, None);
+        assert_eq!(last.held.unwrap().rims.is_some(), whole, "{top}");
+        let first = last.spent;
+        for round in 1..4 {
+            assert!(last.held.unwrap().settled, "fixture: the area is settled");
+            let next = call(round, last.held);
+            assert_eq!(next.spent, last.next_cost, "{top}, round {round}");
+            if whole {
+                assert_eq!(next.bounds.flux.width(), last.bounds.flux.width());
+                assert!(next.spent < first, "{top}: nothing is read again");
+            }
+            last = next;
+        }
+    }
+}
+
+/// **A reading that is tried is charged, answered or not**: weights a
+/// million to one within a span take more panels than there are. Red where
+/// only an answer is charged.
+#[test]
+fn a_try_that_fails_is_charged() {
+    let [read, tried] = [1.3, 1e6].map(|heavy| {
+        let wall = Wall::of((6, 1), [&[], &[]], |i| if i % 2 == 0 { 1.0 } else { heavy });
+        let [ku, kv] = &wall.knots();
+        let (control, ws): (Vec<RVec3>, Vec<f64>) = wall.points.iter().copied().unzip();
+        let net = patch(ku, kv, &control, &ws);
+        let whole = Interval::from_bounds(0.0, 1.0);
+        let Chart::Rational(q) = Chart::of(&net, whole, whole).unwrap() else {
+            panic!("weights that move are a rational chart");
+        };
+        let rule = OuterRule::Rational(Box::new(q.integrand()));
+        rule.along((ku, kv), &Chord::between((0.0, 0.6), (1.0, 0.6)).unwrap())
+    });
+    assert!(read.0.is_some() && tried.0.is_none(), "{read:?} {tried:?}");
+    assert!(tried.1 >= read.1 && read.1 > 0, "{read:?} {tried:?}");
 }

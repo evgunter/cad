@@ -137,6 +137,7 @@
 //! (`SphereFaceRead::LoopClosed`). The vector area reads the loop-local vertex
 //! **tags** ([`LoopEdge`]) only to find each vertex's stored point.
 
+mod bernstein;
 mod bracket;
 mod closure;
 mod cone_shape;
