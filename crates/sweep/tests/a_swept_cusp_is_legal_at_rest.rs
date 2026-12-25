@@ -236,7 +236,7 @@ fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged() {
     )
     .expect("the lune lofts");
     assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
-    let seam = built.seam_edges[0][2][0].unwrap();
+    let seam = built.seam_edges[0][2][0].own().unwrap();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
     assert_eq!(marks.get(seam), Some(&ContactMark::SmoothUnderdetermined));
     let band = geom_core::Band::linear(tol).expect("a band");
@@ -364,7 +364,7 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
         let built = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
             .expect("mixed sections loft (same arc, different far vertex)");
         assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
-        let seam = built.seam_edges[0][j][0].unwrap();
+        let seam = built.seam_edges[0][j][0].own().unwrap();
         let marks = topo::contact_marks(&built.body, tol).expect("valid");
         assert_eq!(marks.get(seam), Some(&ContactMark::Transverse));
         let band = geom_core::Band::linear(tol).expect("a band");
