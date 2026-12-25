@@ -2229,6 +2229,7 @@ pub(crate) fn chart_boundary<T: Decide>(
 /// How many equal pieces [`chart_boundary`] cuts a step into
 /// ([`piece_cut`]), to read where along the locus each crosses it, and
 /// [`StepRead::spanned`] an image it reads by its boxes.
+// work-bound: unspendable — every piece is read, and how loose the reading is turns on how many
 const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on

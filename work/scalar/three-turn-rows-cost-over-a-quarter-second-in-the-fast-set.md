@@ -4,6 +4,8 @@ kind: issue
 title: three rows of loop_winding::turn_rows cost 0.29 to 0.68 s in the fast set, and it has no quick row on a curved edge short of its vertices
 status: open
 opened: 2026-12-24
+priority: P4
+cost: E
 ---
 
 
